@@ -17,6 +17,9 @@
 })();
 </script>
 <link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
 <link rel="stylesheet" href="../help.css">
 </head>
 <body class="help">
@@ -33,24 +36,25 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/settings.en.dark.png" width="2041" height="2561" alt="Settings: the window with its numbered parts">
-      <img class="on-light" src="../img/settings.en.light.png" width="2041" height="2561" alt="">
-      <a class="pin" style="--x:22.1%;--y:5.0%" href="#e-group-appearance" aria-label="1, Appearance">1</a>
-      <a class="pin" style="--x:23.1%;--y:7.7%" href="#e-setting-theme" aria-label="2, Appearance">2</a>
-      <a class="pin" style="--x:23.1%;--y:11.3%" href="#e-setting-language" aria-label="3, Language">3</a>
-      <a class="pin" style="--x:22.1%;--y:15.5%" href="#e-group-history" aria-label="4, Run history">4</a>
-      <a class="pin" style="--x:23.1%;--y:18.2%" href="#e-setting-history" aria-label="5, Write a report for every run">5</a>
-      <a class="pin" style="--x:22.1%;--y:23.1%" href="#e-group-startup" aria-label="6, Run at Windows startup">6</a>
-      <a class="pin" style="--x:23.1%;--y:25.8%" href="#e-setting-startup" aria-label="7, Run at Windows startup">7</a>
-      <a class="pin" style="--x:23.1%;--y:29.4%" href="#e-setting-startup-apply" aria-label="8, Apply startup choice">8</a>
-      <a class="pin" style="--x:23.1%;--y:33.0%" href="#e-setting-minimize" aria-label="9, Minimize to the tray icon">9</a>
-      <a class="pin" style="--x:23.1%;--y:37.3%" href="#e-setting-notification" aria-label="10, Notify when a job finishes">10</a>
-      <a class="pin" style="--x:22.1%;--y:42.2%" href="#e-group-windows" aria-label="11, Windows and window positions">11</a>
-      <a class="pin" style="--x:23.1%;--y:44.9%" href="#e-setting-autoplay" aria-label="12, Disable Windows AutoPlay">12</a>
-      <a class="pin" style="--x:23.1%;--y:51.0%" href="#e-setting-autoplay-system" aria-label="13, Windows AutoPlay settings..">13</a>
-      <a class="pin" style="--x:23.1%;--y:57.1%" href="#e-setting-commands" aria-label="14, Let other programs ask FileDO to work with my files, screen, clipboard or the network">14</a>
-      <a class="pin" style="--x:23.1%;--y:61.5%" href="#e-setting-reset" aria-label="15, Reset window positions">15</a>
-      <a class="pin" style="--x:95.8%;--y:0.8%" href="#e-help" aria-label="16, Help">16</a>
+      <img class="on-dark" src="../img/settings.en.dark.png" width="1164" height="1061" alt="Settings: the window with its numbered parts">
+      <img class="on-light" src="../img/settings.en.light.png" width="1164" height="1061" alt="">
+      <a class="pin" style="--x:23.1%;--y:8.8%" href="#e-group-appearance" aria-label="1, Appearance">1</a>
+      <a class="pin" style="--x:24.1%;--y:12.5%" href="#e-setting-theme" aria-label="2, Appearance">2</a>
+      <a class="pin" style="--x:24.1%;--y:17.6%" href="#e-setting-language" aria-label="3, Language">3</a>
+      <a class="pin" style="--x:23.1%;--y:23.5%" href="#e-group-history" aria-label="4, Run history">4</a>
+      <a class="pin" style="--x:24.1%;--y:27.2%" href="#e-setting-history" aria-label="5, Write a report for every run">5</a>
+      <a class="pin" style="--x:23.1%;--y:34.0%" href="#e-group-startup" aria-label="6, Run at Windows startup">6</a>
+      <a class="pin" style="--x:24.1%;--y:37.8%" href="#e-setting-startup" aria-label="7, Run at Windows startup">7</a>
+      <a class="pin" style="--x:24.1%;--y:42.9%" href="#e-setting-startup-apply" aria-label="8, Apply startup choice">8</a>
+      <a class="pin" style="--x:24.1%;--y:48.0%" href="#e-setting-minimize" aria-label="9, Minimize to the tray icon">9</a>
+      <a class="pin" style="--x:24.1%;--y:54.0%" href="#e-setting-notification" aria-label="10, Notify when a job finishes">10</a>
+      <a class="pin" style="--x:23.1%;--y:60.8%" href="#e-group-windows" aria-label="11, Windows and window positions">11</a>
+      <a class="pin" style="--x:24.1%;--y:64.6%" href="#e-setting-autoplay" aria-label="12, Disable Windows AutoPlay">12</a>
+      <a class="pin" style="--x:24.1%;--y:73.2%" href="#e-setting-autoplay-system" aria-label="13, Windows AutoPlay settings..">13</a>
+      <a class="pin" style="--x:24.1%;--y:81.9%" href="#e-setting-commands" aria-label="14, Let other programs ask FileDO to work with my files, screen, clipboard or the network">14</a>
+      <a class="pin" style="--x:24.1%;--y:87.9%" href="#e-setting-reset" aria-label="15, Reset window positions">15</a>
+      <a class="pin" style="--x:23.1%;--y:95.6%" href="#e-group-context-menu" aria-label="16, Windows Explorer context menu">16</a>
+      <a class="pin" style="--x:94.8%;--y:2.0%" href="#e-help" aria-label="17, Help">17</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -186,8 +190,18 @@
         </dl>
       </div>
     </details>
+    <details class="el" id="e-group-context-menu">
+      <summary><span class="mk">16</span><span><span class="name">Windows Explorer context menu</span><span class="one">Adds chosen FileDO operations to the Windows Explorer right-click menu.</span></span></summary>
+      <div class="full">
+        <p>Turns on a configurable FileDO.. submenu for files and folders in Windows Explorer (under Show more options on Windows 11). Choose which implemented operations appear for files and for folders, then click Apply context menu. Choosing a parameterized operation opens the FileDO window pre-filled with that path so you can pick options before running.</p>
+        <dl class="facts">
+          <dt>Next</dt><dd>FileDO writes or removes the submenu for your Windows account and tells you the result.</dd>
+          <dt>Undo</dt><dd>Turn the checkbox off and click Apply context menu again to remove the entries.</dd>
+        </dl>
+      </div>
+    </details>
     <details class="el" id="e-help">
-      <summary><span class="mk">16</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Opens the page you are reading.</span></span></summary>
+      <summary><span class="mk">17</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Opens the page you are reading.</span></span></summary>
       <div class="full">
         <p>Every FileDO window has this button in its top-right corner. It opens the help page of the window you are in, with a picture and every part explained, in your language.</p>
         <dl class="facts">
@@ -207,12 +221,13 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2611270100, 2026-11-27.</span>
+    <span>Captured against FileDO 2612071149, 2026-12-07.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
   </footer>
 
 </main>
+<script src="../uikit/sza-uikit.js"></script>
 <script>
 /* Progressive enhancement only: the page is complete without it. */
 (function () {
