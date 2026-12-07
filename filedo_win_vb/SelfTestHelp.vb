@@ -89,8 +89,11 @@ Partial Public Module SelfTest
         Dim owedAsk = baseline.Where(Function(b) b.StartsWith("ask ", StringComparison.Ordinal)).Select(Function(b) b.Substring(4)).ToList()
         Check("help:wired-or-baselined", unwired.All(Function(i) owedAsk.Contains(i)), Few(unwired.Where(Function(i) Not owedAsk.Contains(i))))
         Check("help:baseline-ask-not-stale", owedAsk.All(Function(i) unwired.Contains(i)), Few(owedAsk.Where(Function(i) Not unwired.Contains(i))))
-        Check("help:baseline-known-lines", baseline.All(Function(b) b.StartsWith("page ", StringComparison.Ordinal) OrElse b.StartsWith("ask ", StringComparison.Ordinal)),
-              Few(baseline.Where(Function(b) Not (b.StartsWith("page ", StringComparison.Ordinal) OrElse b.StartsWith("ask ", StringComparison.Ordinal)))))
+        ' The three line kinds of help-baseline.txt's header; packaging\check-help.ps1 judges the absent lines
+        ' against the pictures (CONTEXT-HELP 0.2 section 7 item C), this check only refuses an unknown kind.
+        Dim knownKinds = New String() {"page ", "ask ", "absent "}
+        Check("help:baseline-known-lines", baseline.All(Function(b) knownKinds.Any(Function(k) b.StartsWith(k, StringComparison.Ordinal))),
+              Few(baseline.Where(Function(b) Not knownKinds.Any(Function(k) b.StartsWith(k, StringComparison.Ordinal)))))
     End Sub
 
     ' An inheriting surface climbs to a parent that has a page of its own, without a loop.
