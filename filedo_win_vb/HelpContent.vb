@@ -188,6 +188,7 @@ Friend Module HelpContent
              E("st", "setting-autoplay-system", "settings_autoplay_open", "n", "help_st_setting_autoplay_system_one", locator:="setting:autoplay-system"),
              E("st", "setting-commands", "settings_commands_restricted", "u", "settings_commands_restricted_hint", locator:="setting:commands"),
              E("st", "setting-reset", "settings_reset", "nu", "settings_reset_hint", locator:="setting:reset"),
+             E("st", "group-context-menu", "settings_ctx_group", "nu", "help_st_group_context_menu_one", locator:="settings-group:context-menu:header"),
              HelpButtonElement()},
             {Win("about", "rail_job_about", "help_rel_about_note"),
              Win("history", "rail_job_history", "help_rel_history_note"),

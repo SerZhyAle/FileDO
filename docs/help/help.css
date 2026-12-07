@@ -137,3 +137,5 @@ details.el .name .glyph { display:inline-block; width:1.15em; height:1.15em; ver
 .facts.keys dt, .facts.states dt { text-transform: none; letter-spacing: 0; font-size: .85rem; color: var(--text); }
 .facts.states { grid-template-columns: minmax(8rem, max-content) 1fr; }
 details.el .one small { font-size: .82rem; }
+/* PAGE-STYLE 3.12 + 3.15: keep bare .gi in CanvasText under forced colors after glyphs.css. */
+@media (forced-colors: active) { .gi { background-color: CanvasText; } }

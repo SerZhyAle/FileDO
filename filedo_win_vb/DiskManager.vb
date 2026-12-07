@@ -343,7 +343,7 @@ Partial Public Class DiskManagerForm
         settingsBtn = NewGlyphButton("rail_job_settings", GlyphRef.Vocabulary("app.settings"), 24, True)
         AddHandler settingsBtn.Click, Sub()
                                          If AppHost.Current IsNot Nothing Then
-                                             AppHost.Current.ShowSettings(Me)
+                                             ShellCommands.Run(ShellCommandId.Settings, Me)
                                          Else
                                              Using dlg As New DiskSettingsDialog()
                                                  dlg.ShowDialog(Me)

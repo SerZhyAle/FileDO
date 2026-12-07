@@ -9,7 +9,7 @@ Imports System.Threading
 ' The Disk Manager is a window of its own rather than a page of the shell because its whole point
 ' is state at a glance: a page would hide the moment another job was chosen.
 '
-' Three ways in (spec 4.2): the Disks rail row "Disk manager", the list job's "Open in Disk manager",
+' Three ways in (spec 4.2): the Disks rail row "Disk manager", the list job's "Disk manager" button,
 ' and `filedo_win.exe --disks`, which starts straight into the manager with no shell window shown.
 ' A second `--disks` while this process runs asks it, by a registered window message, to bring the
 ' manager forward instead of opening a second copy.

@@ -18,10 +18,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  # Build and deploy stay separate jobs: deploy-pages can list the artifact before GitHub makes it
+  # visible ("No artifacts named github-pages", actions/deploy-pages#451). A separate job adds a gap,
+  # and "Re-run failed jobs" then reuses the one artifact instead of uploading a second one.
+  build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,6 +39,9 @@ jobs:
             --exclude='DOCUMENT_REGISTRY.jsonl' \
             --exclude='translation-fingerprints.json' \
             --exclude='help/help-baseline.txt' \
+            --exclude='kit/uikit/gallery.html' \
+            --exclude='kit/uikit/README.md' \
+            --exclude='kit/uikit/COVERAGE.md' \
             docs/ _site/
 
       - name: Upload artifact
@@ -46,6 +49,25 @@ jobs:
         with:
           path: _site
 
+
+  deploy:
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      # The listing lag has been seen to reach about a minute, so wait before the second attempt.
+      - name: Wait before retry
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 60
+
+      - name: Retry deploy to GitHub Pages
+        id: retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4

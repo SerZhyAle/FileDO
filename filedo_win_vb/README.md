@@ -29,21 +29,24 @@ the source, the issue tracker, the privacy page and the author's other tools.
 Its one action is **Send logs to the author**:
 
 1. The FileDO logs are looked for first - next to the exe and in FileDO's own state folder
-   `%LOCALAPPDATA%\FileDO\state\` (the window's log, `filedo_win.log` and its previous generation, in
+   `%LOCALAPPDATA%\FileDO\state\` (the window's log, `filedo_win.log` and its session logs, in
    `%LOCALAPPDATA%\FileDO`), never in the profile root or `%TEMP%`, where another program's file of the
    same name may sit: `filedo_win_debug.log` and the window's own logs. History and every list of files
    (the check, compare and delete reports, `damaged_files.log`, the skip and check lists) are never
-   packed. When there are none, the window says so and asks nothing.
-2. Otherwise a dialog states what will be collected, that paths inside the logs can contain your own
-   folder and account names and the names of the files you protected (history.json says which file
-   became which container), and that nothing is sent automatically. **Build the zip** or **Cancel**.
-   Archives older than seven days are removed the next time.
-3. The files are packed newest-first into `%TEMP%\FileDO_Logs\filedo-logs-<stamp>.zip`, together with a
-   generated `filedo-report.txt` (build stamps, OS, culture, and a manifest of what went in and what was
-   left out under the 40-file / 8 MB-per-file / 20 MB-total caps).
-4. Explorer opens with the zip selected, its path goes to the clipboard, and the default mail program
-   opens addressed to the author with an English subject and body template. `mailto:` cannot carry an
-   attachment, so attaching the zip is the one manual step - the closing dialog says so and shows the path.
+   packed. When there are none, the window says so and builds nothing.
+2. Otherwise the sanitized logs are packed newest-first into `%TEMP%\FileDO_Logs\filedo-logs-<stamp>.zip`,
+   together with a generated `filedo-report.txt` and count-only `environment.txt` (under the 40-file,
+   16 MB-per-file and 20 MB-total caps). Archives older than seven days are removed at the next export.
+3. `LogArchiveReviewDialog` opens before any mail client or folder handoff, showing the archive filename,
+   byte size, entry inventory (naming included, truncated/compacted, omitted and unreadable entries), a
+   live preview read from the redacted zip entries, **Open archive** and **Save copy..**, and a privacy
+   notice. Above the 20 MB mail-attachment ceiling, **Send..** is disabled with a clear notice while local
+   inspection and saving remain available. Cancelling the review deletes the temporary archive immediately.
+4. Pressing **Send..** opens the default mail client's Simple MAPI composer modal to the host window with
+   the archive attached; aborting the composer deletes the temporary archive. When Simple MAPI is
+   unavailable, the archive file is placed on the clipboard (`SetFileDropList`), Explorer opens with it
+   selected, and `mailto:` opens only when Windows has a registered mail handler (printing the full archive
+   path instead when none exists).
 
 ## How it finds filedo.exe
 

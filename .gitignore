@@ -143,8 +143,47 @@ shellext/out/
 # ..and not the shell's design-token source: `UiTokens.vb` is compiled (FileDOGUI.vbproj), and `*token*` would keep it
 # out of a clean clone (SP-0169 S1, found by check-build-inputs in SP-0171).
 !filedo_win_vb/UiTokens.vb
+# ..and not the vendored Sza.UiKit.Web design-token stylesheets (PAGE-STYLE 3.15, FILEDO-0267).
+!docs/kit/uikit/tokens.css
+!docs/help/uikit/tokens.css
 
 # Virtual-disk containers (SP-0004): a test run can leave a multi-gigabyte .fdd behind.
 *.fdd
 # ..but the conformance fixtures are tracked, byte-identical to the FDD-FORMAT vectors.
 !vdisk/testdata/vectors/*.fdd
+
+# Local-only repository contents (REPO-LAYOUT 0.12 rule 8, RELEASE-LEDGER 0.3, FILEDO-0258):
+# keep agent instructions/config/memory, local workflow trees and portfolio/harness glue on disk
+# without tracking them in the public repository.
+/CLAUDE.md
+/AGENTS.md
+/GEMINI.md
+/.agents/
+/.codex/
+/.gemini/
+/memory/
+/tasks/
+/docs/specifications/
+/dev/
+/DEV/
+/logs/
+/DOWNLOADS/
+/.secrets/
+/test_media/
+/spec-catalog*.jsonl
+/RELEASE_QUEUE*.md
+/RELEASE_READY.md
+/.sza-canon.json
+/.sza-profile.json
+/docs/contracts/
+/docs/DOCUMENT_REGISTRY.jsonl
+/docs/releases/
+/r[0-3].ps1
+/r[0-3].cmd
+/rs.ps1
+/rs.cmd
+/rm.ps1
+/rm.cmd
+/rw.ps1
+/rw.cmd
+/tools/harness.ps1

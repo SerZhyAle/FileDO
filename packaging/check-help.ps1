@@ -149,6 +149,19 @@ if (Test-Path $kit) {
     if (-not (Test-Path (Join-Path $Help 'sza-kit.css'))) { Fail 'pictures: sza-kit.css is not beside the pages' }
     elseif ((Get-FileHash $kit).Hash -ne (Get-FileHash (Join-Path $Help 'sza-kit.css')).Hash) { Fail 'pictures: sza-kit.css differs from docs\kit\sza-kit.css (regenerate with --build-help)' }
 }
+$kitUiDir = Join-Path $root 'docs\kit\uikit'
+$helpUiDir = Join-Path $Help 'uikit'
+foreach ($f in @('COVERAGE.md','gallery.html','glyphs.css','LICENSE.txt','README.md','sza-uikit.css','sza-uikit.js','sza-uikit.mjs','tokens.css','VERSION.json')) {
+    if (-not (Test-Path -LiteralPath (Join-Path $kitUiDir $f) -PathType Leaf)) { Fail "uikit: docs\kit\uikit\$f is missing" }
+}
+foreach ($f in @('tokens.css','glyphs.css','sza-uikit.css','sza-uikit.js','VERSION.json','LICENSE.txt')) {
+    $srcUi = Join-Path $kitUiDir $f
+    $dstUi = Join-Path $helpUiDir $f
+    if (-not (Test-Path -LiteralPath $dstUi -PathType Leaf)) { Fail "uikit: docs\help\uikit\$f is missing" }
+    elseif ((Test-Path -LiteralPath $srcUi -PathType Leaf) -and (Get-FileHash -LiteralPath $srcUi).Hash -ne (Get-FileHash -LiteralPath $dstUi).Hash) {
+        Fail "uikit: docs\help\uikit\$f differs from docs\kit\uikit\$f (regenerate with --build-help)"
+    }
+}
 if (-not (Test-Path (Join-Path $Help 'help.css'))) { Fail 'pictures: help.css is not beside the pages' }
 
 # CONTEXT-HELP 0.2 section 7 item G (SP-0183): a help page carries noindex. The generator source is checked here;
@@ -170,7 +183,12 @@ foreach ($q in @(
         @{ Text = 'Dim alt As String = If(title.IndexOf(MarkName, StringComparison.Ordinal) >= 0, "", MarkName)'; What = 'Q: the title picture''s alt is not empty beside a heading that names FileDO and FileDO beside one that does not (0.7 section 12)' }
         @{ Text = 'Friend Const PageIcon As String = "favicon.png"'; What = 'Q: the page icon is not docs\help\favicon.png' }
         @{ Text = '<link rel=""icon"" type=""image/png"" href=""../").Append(PageIcon)'; What = 'Q: the favicon link is not written' }
-        @{ Text = '.Append(InlineGlyph(glyphId)).Append(HtmlText(PartName(dict, e)))'; What = 'R: an element entry does not write its glyph before its name' })) {
+        @{ Text = '.Append(InlineGlyph(glyphId)).Append(HtmlText(PartName(dict, e)))'; What = 'R: an element entry does not write its glyph before its name' }
+        @{ Text = 'Friend ReadOnly UiKitHelpFiles As String() = {"tokens.css", "glyphs.css", "sza-uikit.css", "sza-uikit.js", "VERSION.json", "LICENSE.txt"}'; What = 'uikit: UiKitHelpFiles list is missing' }
+        @{ Text = '<link rel=""stylesheet"" href=""../uikit/tokens.css"">'; What = 'uikit: ../uikit/tokens.css link is missing' }
+        @{ Text = '<link rel=""stylesheet"" href=""../uikit/glyphs.css"">'; What = 'uikit: ../uikit/glyphs.css link is missing' }
+        @{ Text = '<link rel=""stylesheet"" href=""../uikit/sza-uikit.css"">'; What = 'uikit: ../uikit/sza-uikit.css link is missing' }
+        @{ Text = '<script src=""../uikit/sza-uikit.js""></script>'; What = 'uikit: ../uikit/sza-uikit.js classic script is missing' })) {
     if (-not $pagesSource.Contains($q.Text)) { Fail "identity: filedo_win_vb\HelpPages.vb - $($q.What) (CONTEXT-HELP 0.6 section 11)" }
 }
 $pagesSource = $null
@@ -201,7 +219,8 @@ foreach ($l in $langs) {
         if ($html -notmatch ('<html lang="' + $l + '" dir="ltr">')) { Fail "anatomy: $where has the wrong lang or dir" }
         if ($html -notmatch '<meta name="referrer" content="no-referrer">') { Fail "requests: $where does not withhold the referrer" }
         if ($html -match '<(?!a )[^>]*\b(src|href)="https?:') { Fail "requests: $where loads a resource from another origin" }
-        if ($html -match '@import|url\(' -or $html -match '<script[^>]*\bsrc=' -or $html -match 'fonts\.googleapis') { Fail "requests: $where imports a style, a script or a font" }
+        $badScriptSrc = @([regex]::Matches($html, '<script[^>]*\bsrc=([^\s>]+)') | Where-Object { $_.Groups[1].Value -ne '"../uikit/sza-uikit.js"' }).Count -gt 0
+        if ($html -match '@import|url\(' -or $badScriptSrc -or $html -match 'fonts\.googleapis') { Fail "requests: $where imports a style, a script or a font" }
 
         $isIndex = ($id -eq $map.index)
         $marks = if ($isIndex) { @('<h1>', 'class="lead"', 'class="related"', 'class="help-foot"') } else { @('<h1>', 'class="lead"', 'class="shot"', '<h2>', 'class="elements"', 'class="related"', 'class="help-foot"') }
@@ -263,6 +282,7 @@ if ($Exe) {
     try {
         New-Item -ItemType Directory -Force -Path $out, (Join-Path $scratch 'kit'), (Join-Path $scratch 'state') | Out-Null
         if (Test-Path $kit) { Copy-Item $kit (Join-Path $scratch 'kit\sza-kit.css') }
+        if (Test-Path $kitUiDir) { Copy-Item $kitUiDir (Join-Path $scratch 'kit\uikit') -Recurse -Force }
         $copy = Join-Path $scratch 'filedo_win_help.exe'
         Copy-Item $Exe $copy
         if (Test-Path "$Exe.config") { Copy-Item "$Exe.config" "$copy.config" }

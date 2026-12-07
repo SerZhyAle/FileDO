@@ -53,6 +53,7 @@ Friend Module HelpPages
     ' as byte copies, so a page names nothing outside its folder.
     Friend Const HeadPicture As String = "filedo-mark.svg"
     Friend Const PageIcon As String = "favicon.png"
+    Friend ReadOnly UiKitHelpFiles As String() = {"tokens.css", "glyphs.css", "sza-uikit.css", "sza-uikit.js", "VERSION.json", "LICENSE.txt"}
 
     ' ---- the whole set -----------------------------------------------------------
 
@@ -114,6 +115,15 @@ Friend Module HelpPages
     Private Sub CopyKit(folder As String)
         Dim kit = Path.GetFullPath(Path.Combine(folder, "..", "kit", "sza-kit.css"))
         If File.Exists(kit) Then File.Copy(kit, Path.Combine(folder, "sza-kit.css"), True)
+        Dim uikitSrc = Path.GetFullPath(Path.Combine(folder, "..", "kit", "uikit"))
+        If Directory.Exists(uikitSrc) Then
+            Dim uikitDst = Path.Combine(folder, "uikit")
+            Directory.CreateDirectory(uikitDst)
+            For Each name In UiKitHelpFiles
+                Dim srcFile = Path.Combine(uikitSrc, name)
+                If File.Exists(srcFile) Then File.Copy(srcFile, Path.Combine(uikitDst, name), True)
+            Next
+        End If
     End Sub
 
     ' LF line ends and no byte order mark, the way every other page of the site is written.
@@ -213,6 +223,9 @@ Friend Module HelpPages
         sb.Append("<link rel=""icon"" type=""image/png"" href=""../").Append(PageIcon).Append(""">").Append(vbLf)
         sb.Append(ThemeScript).Append(vbLf)
         sb.Append("<link rel=""stylesheet"" href=""../sza-kit.css"">").Append(vbLf)
+        sb.Append("<link rel=""stylesheet"" href=""../uikit/tokens.css"">").Append(vbLf)
+        sb.Append("<link rel=""stylesheet"" href=""../uikit/glyphs.css"">").Append(vbLf)
+        sb.Append("<link rel=""stylesheet"" href=""../uikit/sza-uikit.css"">").Append(vbLf)
         sb.Append("<link rel=""stylesheet"" href=""../help.css"">").Append(vbLf)
         sb.Append("</head>").Append(vbLf)
         Return sb.ToString()
@@ -363,6 +376,7 @@ Friend Module HelpPages
         ' 7. footer
         sb.Append(Footer(dict, stamp)).Append(vbLf)
         sb.Append("</main>").Append(vbLf)
+        sb.Append("<script src=""../uikit/sza-uikit.js""></script>").Append(vbLf)
         sb.Append(EnhanceScript).Append(vbLf)
         sb.Append("</body>").Append(vbLf)
         sb.Append("</html>").Append(vbLf)
@@ -476,6 +490,7 @@ Friend Module HelpPages
         sb.Append("    <a href=""").Append(HtmlText(Links.Site & "guides/support.html")).Append(""">").Append(HtmlText(T(dict, "help_ui_support"))).Append("</a>").Append(vbLf)
         sb.Append("  </footer>").Append(vbLf)
         sb.Append("</main>").Append(vbLf)
+        sb.Append("<script src=""../uikit/sza-uikit.js""></script>").Append(vbLf)
         sb.Append("</body>").Append(vbLf)
         sb.Append("</html>").Append(vbLf)
         Return sb.ToString()

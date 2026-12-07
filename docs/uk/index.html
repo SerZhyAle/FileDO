@@ -79,6 +79,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
     <style>
       html[data-lang="ru"] [data-l]:not([data-l="ru"]),
       html[data-lang="en"] [data-l]:not([data-l="en"]),
@@ -1202,13 +1205,14 @@
 html[data-theme="light"]{--acc:#237430;--acc-strong:#1f6b27;--gold:#8a5f10;--danger:#b42318}
 html[data-theme="light"] .pill{color:var(--acc-strong)}
 html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
-/* PAGE-STYLE 3.5 item 5: kit 3.13 (8d49a8f0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
+/* PAGE-STYLE 3.5 item 5: kit 3.14 (b784a1b0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
 /* SITE-EXPERIENCE rule 6 (SP-0186): a shell control named in the text carries the glyph the shell draws for it, drawn from the page's sprite (packaging/sync-guide-glyphs.ps1). */
 .cg{display:inline-block;width:1.15em;height:1.15em;margin-inline-end:.25em;vertical-align:-.2em;fill:currentColor}
 .cg-sprite{position:absolute;width:0;height:0;overflow:hidden}
 /* A guide card's heading links its guide, so each guide has an anchor that names it (SP-0166 F24, F25); it keeps the heading ink. */
 .card-title{color:inherit}
 .card-title:hover,.card-title:focus-visible{color:var(--acc)}
+@media (forced-colors: active) { .gi { background-color: CanvasText; } }
 </style>
   </head>
   <body>
@@ -1222,8 +1226,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
       <a class="brand-unit" href="#top"><img src="../assets/filedo.svg" width="46" height="46" alt="" /><span class="brand-name"><b>FileDO</b><small>Advanced File &amp; Storage Operations Tool</small></span></a>
       <nav class="header-nav" aria-labelledby="mainNavTitle"><span class="sr-only" id="mainNavTitle"><span data-l="uk">Основна навігація</span></span><a href="../guides/"><span data-l="uk">Посібники</span></a><a href="../guides/cli-reference.html"><span data-l="uk">Документація</span></a></nav>
 <nav class="lang-row" aria-label="Мови"><a href="../ru/" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../" data-set-lang="en" hreflang="en" lang="en">EN</a><span aria-current="page" lang="uk">UA</span><a href="../de/" hreflang="de" lang="de">DE</a><a href="../fr/" hreflang="fr" lang="fr">FR</a></nav>
-      <button class="theme-btn" id="themeBtn" aria-label="Змінити тему"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span data-l="uk">Тема</span></button
-      ><a
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Увімкнути світлу тему" title="Увімкнути світлу тему"><span class="gi gi-theme" aria-hidden="true"></span></button><a
         class="btn btn-primary btn-sm header-action"
         href="#get"
         ><span data-l="uk">Встановити</span></a
@@ -1971,6 +1974,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             ><b>doc-html-translate</b><span>Windows ebook converter</span></a
           ><a href="https://serzhyale.github.io/StreamsPlayer/"
             ><b>STREAMS Player</b><span>Windows stream player</span></a
+          ><a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a
           ><a href="https://serzhyale.github.io/universal-agent-kit/"
             ><b>Universal Agent Kit</b><span>AI-dev methodology</span></a
           ><a href="https://serzhyale.github.io/OneClickRunner/"
@@ -1978,6 +1982,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/DeviceInfo_Android/"
             ><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="uk">Набір для походів на Android і Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="uk">Заповнювач накопичувача на Android і Wear OS</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -1997,8 +2002,24 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
       </div>
     </footer>
     <button class="to-top" id="toTop" aria-label="На початок списку"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z" fill="currentColor"/></svg></button>
+    <script src="../kit/uikit/sza-uikit.js"></script>
     <script>
       (function () {
+        if (window.SzaUiKit && window.SzaUiKit.strings) {
+          window.SzaUiKit.strings.uk = {
+            'Копировать': 'Копіювати',
+            'Скопировано': 'Скопійовано',
+            'Выделено - скопируйте вручную (Ctrl+C)': 'Виділено - скопіюйте вручну (Ctrl+C)',
+            'Ещё': 'Ще',
+            'Закрыть': 'Закрити',
+            'Справка': 'Довідка',
+            'Развернуть': 'Розгорнути',
+            'Свернуть': 'Згорнути',
+            'Отмена': 'Скасувати',
+            'ОК': 'ОК',
+            'Применить': 'Застосувати'
+          };
+        }
         document.querySelectorAll("[data-set-lang]").forEach(function (b) {
           b.onclick = function () {
             try {
@@ -2008,31 +2029,48 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           };
         });
         var theme = document.getElementById("themeBtn");
+        function syncTheme(t) {
+          var label =
+            t === "light" ? "Увімкнути темну тему" : "Увімкнути світлу тему";
+          theme.setAttribute("aria-label", label);
+          theme.setAttribute("title", label);
+        }
+        syncTheme(document.documentElement.dataset.theme);
         theme.onclick = function () {
           var n =
             document.documentElement.dataset.theme === "light"
               ? "dark"
               : "light";
-          document.documentElement.dataset.theme = n;
+          if (window.SzaUiKit && window.SzaUiKit.setTheme) window.SzaUiKit.setTheme(n);
+          else document.documentElement.dataset.theme = n;
           localStorage.setItem("sza-theme", n);
           document.querySelector('meta[name="theme-color"]').content =
             n === "light" ? "#eef3ea" : "#0a0f0a";
-          theme.setAttribute(
-            "aria-label",
-            n === "light" ? "Переключити на світлу тему" : "Переключити на темну тему",
-          );
+          syncTheme(n);
         };
-        function fallback(t, done) {
+        function selectBoxCode(b) {
+          var box = b.closest ? b.closest(".copybox") : null;
+          var code = box ? box.querySelector("code") : null;
+          if (code && window.getSelection) {
+            var r = document.createRange();
+            r.selectNodeContents(code);
+            var s = window.getSelection();
+            if (s) { s.removeAllRanges(); s.addRange(r); }
+          }
+        }
+        function fallback(t, b, done) {
           var a = document.createElement("textarea");
           a.value = t;
           a.style.cssText = "position:fixed;opacity:0";
           document.body.appendChild(a);
           a.select();
+          var ok = false;
           try {
-            document.execCommand("copy");
+            ok = document.execCommand("copy");
           } catch (e) {}
           a.remove();
-          done();
+          if (ok) done();
+          else selectBoxCode(b);
         }
         // The feedback is a word in the page language, not a plain check mark:
         // that shape is action.confirm in ICON-SET, distinct from status.ok.
@@ -2051,11 +2089,21 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               }, 1600);
             }
             var t = b.dataset.copy;
-            if (navigator.clipboard)
+            if (window.SzaUiKit && window.SzaUiKit.copyText) {
+              window.SzaUiKit.copyText(t).then(
+                function (ok) { if (ok) done(); else selectBoxCode(b); },
+                function () {
+                  window.SzaUiKit.copyText(t, true).then(function (ok) {
+                    if (ok) done();
+                    else selectBoxCode(b);
+                  });
+                },
+              );
+            } else if (navigator.clipboard)
               navigator.clipboard.writeText(t).then(done, function () {
-                fallback(t, done);
+                fallback(t, b, done);
               });
-            else fallback(t, done);
+            else fallback(t, b, done);
           };
         });
         function fromHash() {

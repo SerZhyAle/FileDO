@@ -1,4 +1,5 @@
-' One system icon for the process. The menu delegates to the windows' existing action paths.
+' One system icon for the process. Its menu items are commands of ShellCommands: each is named and run
+' as the same command is everywhere else (BUTTONS 2.0 section 2 rule 1).
 Friend Class TrayIcon
     Implements IDisposable
 
@@ -7,16 +8,17 @@ Friend Class TrayIcon
     Private ReadOnly menu As New ContextMenuStrip()
     Private ticks As Integer
     Private ReadOnly timer As New Windows.Forms.Timer With {.Interval = 1000}
+    ' The menu as stable command ids (ShellCommands.All), "-" between its groups.
     Friend Shared Function MenuKeys(packaged As Boolean, mounted As Integer, jobs As Integer) As String()
-        Dim keys As New List(Of String) From {"tray_open", "tray_manager", "-"}
-        If Not packaged AndAlso mounted > 0 Then keys.Add("tray_unmount")
-        If jobs > 0 Then keys.Add("tray_stop")
+        Dim keys As New List(Of String) From {"app.show", "disks.manager", "-"}
+        If Not packaged AndAlso mounted > 0 Then keys.Add("disks.unmount-all")
+        If jobs > 0 Then keys.Add("jobs.stop-all")
         If keys.Last() <> "-" Then keys.Add("-")
-        keys.Add("settings_startup")
+        keys.Add("settings.startup")
         ' A tray application has no main window to carry the help button, so the menu opens the help
         ' index (CONTEXT-HELP section 2.5), and every window it opens answers F1 itself.
-        keys.Add("tray_help")
-        keys.Add("tray_exit")
+        keys.Add("help.index")
+        keys.Add("app.exit")
         Return keys.ToArray()
     End Function
 
@@ -63,23 +65,15 @@ Friend Class TrayIcon
                 menu.Items.Add(New ToolStripSeparator())
                 Continue For
             End If
-            Dim entry As New ToolStripMenuItem(Localization.T(key)) With {.ForeColor = Theme.Current.Text}
-            If key = "settings_startup" Then entry.Checked = Not Packaging.IsPackaged() AndAlso ShellSettings.Autostart() <> "off"
-            AddHandler entry.Click, Sub() Invoke(key)
+            Dim entryCmd = ShellCommands.FindId(key)
+            If entryCmd Is Nothing Then Continue For
+            Dim which = entryCmd.Command
+            Dim entry As New ToolStripMenuItem(Localization.T(entryCmd.LabelKey)) With {.ForeColor = Theme.Current.Text}
+            If which = ShellCommandId.StartupSettings Then entry.Checked = Not Packaging.IsPackaged() AndAlso ShellSettings.Autostart() <> "off"
+            ' No window of ours owns the tray, so the pointer's monitor decides where a window comes forward.
+            AddHandler entry.Click, Sub() ShellCommands.Run(which, Nothing)
             menu.Items.Add(entry)
         Next
-    End Sub
-
-    Private Sub Invoke(key As String)
-        Select Case key
-            Case "tray_open" : host.ShowShell()
-            Case "tray_manager" : host.ShowManager()
-            Case "tray_unmount" : host.UnmountAll()
-            Case "tray_stop" : host.StopJobs()
-            Case "settings_startup" : host.ShowSettings()
-            Case "tray_help" : Help.OpenIndex(Nothing)
-            Case "tray_exit" : host.RequestExit()
-        End Select
     End Sub
 
     Friend Sub Finished()

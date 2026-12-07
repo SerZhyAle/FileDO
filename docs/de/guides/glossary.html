@@ -69,6 +69,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
     <link rel="stylesheet" href="../../guides/guide.css" />
   </head>
   <body>
@@ -89,8 +92,7 @@
         ><button data-set-lang="en" data-go="../../guides/glossary.html">EN</button
         ><button data-set-lang="ua" data-go="../../guides/glossary.html">UA</button>
       </div>
-      <button class="theme-btn" id="themeBtn" aria-label="Design wechseln"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span data-l="de">Design</span></button
-      ><a class="btn btn-primary btn-sm" href="../#get"
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
         ><span data-l="de">Installation</span></a
       >
     </header>
@@ -202,6 +204,7 @@
         },
       };
     </script>
-    <script src="../../guides/guide.js"></script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
   </body>
 </html>

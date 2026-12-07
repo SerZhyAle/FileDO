@@ -1,7 +1,7 @@
 # Engineering notes
 
-The detail behind the one-line traps in [`AGENTS.md`](AGENTS.md), split out of it so the rules file stays short
-(SP-0122). `AGENTS.md` is the single source of truth for what an agent or contributor must do; this file is the
+The detail behind the one-line traps in `AGENTS.md` (present on maintainer checkouts, local-only), split out of it so the rules file stays short
+(SP-0122). `AGENTS.md` (when present) is the single source of truth for an agent or contributor; this file is the
 reference an edit in the named area reads first: the installer and its registry shape, the code map of
 `cmd/filedo`, the build and release scripts, the Store channel, the test gate in full, the GUI shell and the
 site mechanics. Nothing here restates the canon.
@@ -471,11 +471,10 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
 ### The build, release and ledger rules in short (moved from `AGENTS.md`)
 - **Build is not release** ("Build / release"): `build.ps1` contains no `git tag`; `release.ps1` is the only
   thing that tags `v*`. Build output is amd64 exactly as CI builds it; `-Resume` never cuts a new version.
-- **Release ledger** ("The release ledger" in `RELEASE.md`): `docs/releases/` (contract `RELEASE-LEDGER`, SP-0229) is written only
-  through `packaging/release-ledger.ps1`; `channels.json` is the one file edited by hand, `builds.json` and
-  `history.jsonl` are machine output (the history append-only) and `RELEASES.md` is a render. Every successful build and
-  every release channel step records itself, a ledger failure never fails the caller, and `release.ps1` allows the
-  folder dirty and leaves it out of the tag-equality check, as it does `winget/`.
+- **Release ledger** ("The release ledger" in `RELEASE.md`): `docs/releases/` (contract `RELEASE-LEDGER` 0.3, SP-0229) is local-only and
+  gitignored, written only through `packaging/release-ledger.ps1` (`channels.json` by hand, `builds.json` and
+  `history.jsonl` by machine, `RELEASES.md` rendered). Every successful build and every release channel step
+  records itself on disk without committing or pushing the folder, and a ledger failure never fails the caller.
 
 ## Store channel (`msix/`)
 [`msix/README.md`](msix/README.md) is the runbook; this section keeps only what must not be got wrong.
@@ -617,7 +616,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   (the rail's glyph map, with a shrink-only count of Segoe stand-ins), `rail-hue:`, `rail-group:`,
   `rail-accordion:` and `rail-band:` (the group icons' hues, no group of one job, one group open, the checker of
   bands), `glyph:` (the verdicts),
-  `state-tone:` (the shared `state.*` tones), `contrast:` (every glyph against its surface), `state-fill:` (the APP-STYLE 0.13 status fill roles and their one ink: the ink against every fill at 4.5:1, every fill against the card, window and rail at 3:1, the verdict badge read back as drawn - light, dark and the high-contrast mapping), `settings-follow:` (APP-SETTINGS 0.7 rule 1: the pure choice of the monitor to bring the settings window to, over invented screens), `result-numbers:` (CLI-EVENT-STREAM: a null in a result's `numbers` is absent and the card still draws) and `hit-target:` (the 28 logical px floor of ICON-RENDER rule 5 under a mouse or a pen, on the glyph buttons at every tier, the Disk Manager's list rows, the check boxes after `Ui.HitTargetFloor` and the plain dialog buttons). Its palette switch goes through
+  `state-tone:` (the shared `state.*` tones), `contrast:` (every glyph against its surface), `state-fill:` (the APP-STYLE 0.13 status fill roles and their one ink: the ink against every fill at 4.5:1, every fill against the card, window and rail at 3:1, the verdict badge read back as drawn - light, dark and the high-contrast mapping), `settings-follow:` (APP-SETTINGS 0.7 rule 1: the pure choice of the monitor to bring the settings window to, over invented screens), `result-numbers:` (CLI-EVENT-STREAM: a null in a result's `numbers` is absent and the card still draws), `diagnostic-016` (`DIAGNOSTIC-REPORT` 0.16 pre-send review, 20 MB ceiling guard, Simple MAPI / mail-handler ladder and cancel cleanup) and `hit-target:` (the 28 logical px floor of ICON-RENDER rule 5 under a mouse or a pen, on the glyph buttons at every tier, the Disk Manager's list rows, the check boxes after `Ui.HitTargetFloor` and the plain dialog buttons). Its palette switch goes through
   `Theme.UsePaletteForTest`, never through HKCU. It writes `filedo_win_selftest.log` beside the exe,
   ends it with a test verdict line (`selftest: PASS (run=N skipped=0)`, CHECK-VERDICT 0.14), and exits 0, 1, or 2
   (the last means its log could not be written, or a `FILEDO_SELFTEST_ONLY` subset ran: `COULD NOT VERIFY (.., only <groups>)`). It is a GUI-subsystem process, so from PowerShell it needs
@@ -924,11 +923,16 @@ keep, each held by the `ui-contracts` group of `--selftest`:
 - **Boolean options.** Every boolean option is a `BooleanOption` (`BooleanOption.vb`), never a native `CheckBox`:
   it is a `CheckBox` subclass, so `Checked`, `CheckedChanged`, Space and the one named checkbox are unchanged, and
   it draws the rest itself - a vector box (20 units) at the reading start on the first heading line, the optional
-  glyph, the name, and under them `Explanation` in the caption role, wrapping in `MaximumSize.Width` (or the width a
-  dock layout proposes), never cut. Only the heading band - box, glyph, name - toggles a pointer click; the
-  explanation and the background do not, and a disabled option toggles from no path and shows `DisabledReason`.
-  A Settings row hands its description to the option as the explanation. A caller may still colour the caption
-  through `ForeColor` (a destructive option that is on).
+  glyph, the name, an optional `app.help` `?` button (`OptionHelpSource`), and under them `Explanation` in the caption
+  role, wrapping in `MaximumSize.Width` (or the width a dock layout proposes), never cut. Only the heading band - box,
+  glyph, name - toggles a pointer click; the `?` button, the explanation and the background do not, and a disabled
+  option toggles from no path and shows `DisabledReason`. When `HelpSource` is set, hover or focus on `?` opens a
+  non-modal summary popup (kept open while the pointer traverses into it; dismissed on Escape), and activation opens a
+  non-modal persistent full-explanation popup with a Close button and Escape dismissal returning focus to `?`; both derive
+  from one source (`HelpContent` or literal text), and `LiveLanguage` updates both the accessible name and open popup
+  text. Under D6, `SettingsPanel` wires `setting:commands` (`commandsCheck`) to `OptionHelpSource.FromHelpElement("settings", "setting-commands")`;
+  self-explanatory options keep no `?` slot. A Settings row hands its description to the option as the explanation. A
+  caller may still colour the caption through `ForeColor` (a destructive option that is on).
 - **Groups.** A settings group's header is a `GroupHeader`: a filled state triangle at the reading start, a face that
   differs from the body, a bold caption, 32-unit height, the whole header toggling once. The shell rail's job groups
   are navigation parents and stay `RailEntry` rows.
@@ -970,7 +974,13 @@ keep, each held by the `ui-contracts` group of `--selftest`:
   (mount an image, adopt, the shutdown guard, the Path and Since columns, the detail pane). The selection's actions
   are the row's context menu too, and the window-wide items have no other place than More, which never leaves the
   toolbar. Dialog answers are never in a More menu.
-- **Not built yet:** local option help (the `?` beside an option's name), a command id per command.
+- **One id, one name, one path per command** (BUTTONS 2.1): a command the main window or the tray offers in more
+  than one place is a row of `ShellCommands.vb` - stable id (`app.show`, `disks.manager` and the rest), the one label key
+  its button, rail row and tray item read, its key in the main window, and `ShellCommands.Run`, the one path. The
+  tray menu is a list of those ids; the Disk Manager's own commands are `DiskAction` and `DiskShortcuts.All`.
+  A new tray item, main-window key or second place for a command is a table row first (`buttons:command-id:*`).
+- **All agent-doable S1-S7 components and harnesses are built.** Remaining work is the release-tier gate, captures,
+  timings and the owner's physical pass.
 - **Complete-frame page timings** (slice S5, the last step of `filedo_win.exe ui-drive run --out <folder>`,
   `PageTiming.vb`): on the real screen, one sample per page change from the rail row's own click path to the frame
   the compositor presented (posted work run, pending paints painted, `DwmFlush`), with the handler's return kept
@@ -981,7 +991,8 @@ keep, each held by the `ui-contracts` group of `--selftest`:
   page fails at warm p95 of 150 ms or more, first-visit p95 of 500 ms or more, two or more samples over its budget,
   a sample that never settled, or window objects growing across the warm rounds. Settings stay in process.
 - **The component showcase** (slice S4, `filedo_win.exe ui-showcase capture --out <folder>`, `Showcase.vb`) builds the
-  shared buttons (every rank and state, a stateful one, a capped caption), the boolean option's shapes, an open and a
+  shared buttons (every rank and state, a stateful one, a capped caption), the boolean option's shapes (checked,
+  unchecked, glyph, no explanation, disabled with reason, long translation, and local option help), an open and a
   shut group, the rail's row kinds and a destructive dialog in 18 combinations - every language at the ordinary size,
   light, dark and the high-contrast system colours, interface scale 0.875 to 2, text enlargement 1.5 on its own, the
   narrow width, and risky mixes (German at 2 with enlarged text in the narrow width) - and writes one picture per
@@ -1235,7 +1246,7 @@ specification behind it goes to `PLAN/notes/` and gets no id.
 
 ## External contracts: pointers and vectors (full text)
 What this repository produces or consumes - each contract's id, version, role and what we owe it - is the
-table in [`docs/contracts/README.md`](docs/contracts/README.md), one pointer file per contract beside it;
+table in `docs/contracts/README.md` (local-only on maintainer checkouts), one pointer file per contract beside it;
 the versions live in the pointers and nowhere else. The universal law (the contract changes before the code,
 comply or amend, never deviate in silence) is the canon's `CONTRACTS.md`. Two rules are this repository's:
 

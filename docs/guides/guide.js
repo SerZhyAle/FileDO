@@ -2,18 +2,66 @@
   // A standalone locale page (de, fr) is written in one language: it carries
   // data-page-lang, keeps it, and never writes it to the shared sza-lang key.
   var own = document.documentElement.dataset.pageLang;
-  // The theme control shows the word and the app.theme glyph; its accessible name is the ICON-SET
-  // qualified label ("Switch theme") in the page language, never English on a ru, ua, de or fr page.
-  var themeNames = {
-    ru: "Сменить тему",
-    en: "Switch theme",
-    ua: "Змінити тему",
-    de: "Design wechseln",
-    fr: "Changer de thème",
+  if (window.SzaUiKit && window.SzaUiKit.strings) {
+    window.SzaUiKit.strings.uk = {
+      'Копировать': 'Копіювати',
+      'Скопировано': 'Скопійовано',
+      'Выделено - скопируйте вручную (Ctrl+C)': 'Виділено - скопіюйте вручну (Ctrl+C)',
+      'Ещё': 'Ще',
+      'Закрыть': 'Закрити',
+      'Справка': 'Довідка',
+      'Развернуть': 'Розгорнути',
+      'Свернуть': 'Згорнути',
+      'Отмена': 'Скасувати',
+      'ОК': 'ОК',
+      'Применить': 'Застосувати'
+    };
+    window.SzaUiKit.strings.de = {
+      'Копировать': 'Kopieren',
+      'Скопировано': 'Kopiert',
+      'Выделено - скопируйте вручную (Ctrl+C)': 'Ausgewählt - manuell kopieren (Ctrl+C)',
+      'Ещё': 'Mehr',
+      'Закрыть': 'Schließen',
+      'Справка': 'Hilfe',
+      'Развернуть': 'Erweitern',
+      'Свернуть': 'Einklappen',
+      'Отмена': 'Abbrechen',
+      'ОК': 'OK',
+      'Применить': 'Anwenden'
+    };
+    window.SzaUiKit.strings.fr = {
+      'Копировать': 'Copier',
+      'Скопировано': 'Copié',
+      'Выделено - скопируйте вручную (Ctrl+C)': 'Sélectionné - copier manuellement (Ctrl+C)',
+      'Ещё': 'Plus',
+      'Закрыть': 'Fermer',
+      'Справка': 'Aide',
+      'Развернуть': 'Déplier',
+      'Свернуть': 'Replier',
+      'Отмена': 'Annuler',
+      'ОК': 'OK',
+      'Применить': 'Appliquer'
+    };
+  }
+  // PAGE-STYLE 4.3 (3.14): icon-only theme toggle with localized aria-label and title
+  // naming the next theme action, updated on load, toggle, and language switch.
+  var themeLabels = {
+    en: { dark: "Switch to light theme", light: "Switch to dark theme" },
+    ru: { dark: "Включить светлую тему", light: "Включить тёмную тему" },
+    ua: { dark: "Увімкнути світлу тему", light: "Увімкнути темну тему" },
+    de: { dark: "Zum hellen Design wechseln", light: "Zum dunklen Design wechseln" },
+    fr: { dark: "Passer au thème clair", light: "Passer au thème sombre" },
   };
   function nameTheme(l) {
     var b = document.getElementById("themeBtn");
-    if (b) b.setAttribute("aria-label", themeNames[l] || themeNames.en);
+    if (!b) return;
+    var pair = themeLabels[l] || themeLabels.en;
+    var label =
+      document.documentElement.dataset.theme === "light"
+        ? pair.light
+        : pair.dark;
+    b.setAttribute("aria-label", label);
+    b.setAttribute("title", label);
   }
   function setLang(l) {
     if (own) l = own;
@@ -55,7 +103,7 @@
     .forEach(function (container) {
       container.insertAdjacentHTML(
         "afterbegin",
-        '<p class="footer-tools-title" id="footerToolsTitle"><span data-l="en">More tools by SZA</span><span data-l="ru">Другие инструменты SZA</span><span data-l="ua">Інші інструменти SZA</span><span data-l="de">Weitere Tools von SZA</span><span data-l="fr">Autres outils de SZA</span></p><nav class="tools-grid" aria-labelledby="footerToolsTitle"><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a><a href="https://serzhyale.github.io/FastMediaSorter_Lite/"><b>Fast Media Sorter &amp; Sharing for Windows</b><span>Windows media and file manager</span></a><a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a><a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a><a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Windows ebook converter</span></a><a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a><a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a><a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a><a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="en">Android and Wear OS hiking kit</span><span data-l="ru">Набор для походов на Android и Wear OS</span><span data-l="ua">Набір для походів на Android і Wear OS</span><span data-l="de">Wanderpaket für Android und Wear OS</span><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a></nav>',
+        '<p class="footer-tools-title" id="footerToolsTitle"><span data-l="en">More tools by SZA</span><span data-l="ru">Другие инструменты SZA</span><span data-l="ua">Інші інструменти SZA</span><span data-l="de">Weitere Tools von SZA</span><span data-l="fr">Autres outils de SZA</span></p><nav class="tools-grid" aria-labelledby="footerToolsTitle"><a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a><a href="https://serzhyale.github.io/FastMediaSorter_Lite/"><b>Fast Media Sorter &amp; Sharing for Windows</b><span>Windows media and file manager</span></a><a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a><a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a><a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Windows ebook converter</span></a><a href="https://serzhyale.github.io/StreamsPlayer/"><b>STREAMS Player</b><span>Windows stream player</span></a><a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a><a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a><a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a><a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="en">Android and Wear OS hiking kit</span><span data-l="ru">Набор для походов на Android и Wear OS</span><span data-l="ua">Набір для походів на Android і Wear OS</span><span data-l="de">Wanderpaket für Android und Wear OS</span><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="en">Android and Wear OS storage filler</span><span data-l="ru">Заполнитель накопителя на Android и Wear OS</span><span data-l="ua">Заповнювач накопичувача на Android і Wear OS</span><span data-l="de">Speicherfüller für Android und Wear OS</span><span data-l="fr">Outil de remplissage de stockage pour Android et Wear OS</span></a><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a></nav>',
       );
       var pages = siblingPages[own];
       if (pages) {
@@ -83,11 +131,15 @@
   theme.addEventListener("click", function () {
     var next =
       document.documentElement.dataset.theme === "light" ? "dark" : "light";
-    document.documentElement.dataset.theme = next;
+    if (window.SzaUiKit && window.SzaUiKit.setTheme) {
+      window.SzaUiKit.setTheme(next);
+    } else {
+      document.documentElement.dataset.theme = next;
+    }
     localStorage.setItem("sza-theme", next);
     document.querySelector('meta[name="theme-color"]').content =
       next === "light" ? "#eef3ea" : "#0a0f0a";
-    nameTheme(document.documentElement.dataset.lang);
+    nameTheme(own || document.documentElement.dataset.lang);
   });
   // The feedback is a word in the page language, not a plain check mark: that
   // shape is action.confirm in ICON-SET, distinct from status.ok.
@@ -103,22 +155,50 @@
       button.classList.remove("done");
     }, 1600);
   }
+  function selectBoxCode(button) {
+    var box = button.closest ? button.closest(".copybox") : null;
+    var code = box ? box.querySelector("code") : null;
+    if (code && window.getSelection) {
+      var range = document.createRange();
+      range.selectNodeContents(code);
+      var sel = window.getSelection();
+      if (sel) {
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+  }
   function fallback(text, button) {
     var box = document.createElement("textarea");
     box.value = text;
     box.style.cssText = "position:fixed;opacity:0";
     document.body.appendChild(box);
     box.select();
+    var ok = false;
     try {
-      document.execCommand("copy");
+      ok = document.execCommand("copy");
     } catch (e) {}
     box.remove();
-    copied(button);
+    if (ok) copied(button);
+    else selectBoxCode(button);
   }
   document.querySelectorAll(".copy").forEach(function (button) {
     button.addEventListener("click", function () {
       var text = button.dataset.copy;
-      if (navigator.clipboard) {
+      if (window.SzaUiKit && window.SzaUiKit.copyText) {
+        window.SzaUiKit.copyText(text).then(
+          function (ok) {
+            if (ok) copied(button);
+            else selectBoxCode(button);
+          },
+          function () {
+            window.SzaUiKit.copyText(text, true).then(function (ok) {
+              if (ok) copied(button);
+              else selectBoxCode(button);
+            });
+          },
+        );
+      } else if (navigator.clipboard) {
         navigator.clipboard.writeText(text).then(
           function () {
             copied(button);

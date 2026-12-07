@@ -305,8 +305,10 @@ Partial Public Module SelfTest
             Next
             Dim index = HelpPages.RenderIndex(lang, dict, "2610211200")
             Dim missingLinks = HelpContent.Pages.Where(Function(p) Not index.Contains("href=""" & p.Id & ".html""")).Select(Function(p) p.Id)
-            Check("help:index:" & lang, index.Contains("lang=""" & lang & """") AndAlso Not missingLinks.Any() AndAlso ProductPictureProblems(index).Count = 0,
-                  Few(missingLinks.Concat(ProductPictureProblems(index))))
+            Dim indexExtra As New List(Of String)(ProductPictureProblems(index))
+            indexExtra.AddRange(UiKitProblems(index))
+            Check("help:index:" & lang, index.Contains("lang=""" & lang & """") AndAlso Not missingLinks.Any() AndAlso indexExtra.Count = 0,
+                  Few(missingLinks.Concat(indexExtra)))
         Next
     End Sub
 
@@ -326,10 +328,27 @@ Partial Public Module SelfTest
         Return bad
     End Function
 
+    Private Function UiKitProblems(html As String) As List(Of String)
+        Dim bad As New List(Of String)
+        Dim sheets = New String() {"../sza-kit.css", "../uikit/tokens.css", "../uikit/glyphs.css", "../uikit/sza-uikit.css", "../help.css"}
+        Dim at = -1
+        For Each href In sheets
+            Dim i = html.IndexOf("<link rel=""stylesheet"" href=""" & href & """>", at + 1, StringComparison.Ordinal)
+            If i < 0 Then
+                bad.Add("stylesheet " & href)
+                Exit For
+            End If
+            at = i
+        Next
+        If Not html.Contains("<script src=""../uikit/sza-uikit.js""></script>") Then bad.Add("uikit classic script")
+        Return bad
+    End Function
+
     Private Function HelpPageProblems(p As HelpPageDef, lang As String, dict As Dictionary(Of String, String), whole As String,
                                       glyphCount As Integer) As List(Of String)
         Dim bad As New List(Of String)
         bad.AddRange(ProductPictureProblems(whole))
+        bad.AddRange(UiKitProblems(whole))
         ' CONTEXT-HELP 0.6 item R: one inline glyph per recorded element, before its name, hidden from a screen reader.
         Dim glyphs = Regex.Matches(whole, "<span class=""name""><svg class=""glyph"" viewBox=""[^""]+"" aria-hidden=""true"" focusable=""false"">")
         If glyphs.Count <> glyphCount Then bad.Add("glyphs " & glyphs.Count.ToString() & " of " & glyphCount.ToString())
@@ -351,7 +370,9 @@ Partial Public Module SelfTest
         If Not Regex.IsMatch(html, "<img class=""on-dark""[^>]* alt=""[^""]+""") Then bad.Add("alt")
         ' No request of its own: nothing but an anchor leads to another origin, and no style imports one.
         If Regex.IsMatch(html, "<(?!a )[^>]*\b(src|href)=""https?:") Then bad.Add("remote resource")
-        If html.Contains("@import") OrElse html.Contains("url(") OrElse Regex.IsMatch(html, "<script[^>]*\bsrc=") Then bad.Add("import/url/script src")
+        Dim badScriptSrc = Regex.Matches(html, "<script[^>]*\bsrc=([^\s>]+)").Cast(Of Match)().
+            Any(Function(m) m.Groups(1).Value <> """../uikit/sza-uikit.js""")
+        If html.Contains("@import") OrElse html.Contains("url(") OrElse badScriptSrc Then bad.Add("import/url/script src")
         If Regex.IsMatch(html, "<link[^>]*(fonts\.googleapis|googleapis)") Then bad.Add("web font")
         ' Entries.
         Dim ids = Regex.Matches(html, "<details class=""el"" id=""([^""]+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).ToList()

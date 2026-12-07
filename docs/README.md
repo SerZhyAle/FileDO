@@ -43,27 +43,27 @@ five landing pages and at the top of the READMEs, are recorded by `msix/make-dem
 [`cli-commands.json`](cli-commands.json) (the command manifest, the source) and [`CLI.md`](CLI.md) (a render of it, written by
 `packaging/write-cli-docs.ps1`, never by hand),
 the IndexNow key file `ac596e568e538e6f5b1d5a60660ae226.txt` (its name is the key; keep it),
-[`kit/sza-kit.css`](kit/sza-kit.css), `_config.yml`, `.nojekyll`.
+[`kit/sza-kit.css`](kit/sza-kit.css), [`kit/uikit/`](kit/uikit/VERSION.json) (`Sza.UiKit.Web 0.1.0` additive layer), `_config.yml`, `.nojekyll`.
 
 `ru/` ([`ru/index.html`](ru/index.html)) and `uk/` ([`uk/index.html`](uk/index.html)) hold **standalone landing pages** in Russian and Ukrainian (`PAGE-STYLE` 3.9, SP-0199), each with its own canonical link, localized Open Graph/JSON-LD metadata, and `hreflang` cluster, and both are listed in `sitemap.xml`. `ua/` ([`ua/index.html`](ua/index.html)) is a **redirect stub** that sets `sza-lang` to `ua` and forwards to `../uk/`. `de/` and `fr/` are **standalone pages** (SP-0154): the landing, the privacy page and the guides in German and French, each with its own canonical link and listed in `sitemap.xml`.
 
 ## Repository documentation and release ledger
 
 The Pages workflow (`.github/workflows/pages.yml`) excludes `contracts/`, this `README.md`,
-`DOCUMENT_REGISTRY.jsonl`, [`translation-fingerprints.json`](translation-fingerprints.json) and
-`help/help-baseline.txt` when it stages the site artifact.
+`DOCUMENT_REGISTRY.jsonl`, [`translation-fingerprints.json`](translation-fingerprints.json),
+`help/help-baseline.txt`, and the non-runtime `kit/uikit/{gallery.html,README.md,COVERAGE.md}` files when it stages the site artifact.
 
-[`contracts/`](contracts/README.md) holds one pointer file per shared contract this product produces or
+`contracts/` (local-only and gitignored on maintainer checkouts; omitted from public clones) holds one pointer file per shared contract this product produces or
 consumes - id, version, the catalog folder it lives in, this repo's role, and what we must keep doing to
 stay conformant. The contract catalog and its rules are described in `AGENTS.md`, "External contracts".
 
-[`releases/`](releases/RELEASES.md) is the release ledger (`RELEASE-LEDGER`): `channels.json` declares the
+`releases/` (local-only and gitignored per `RELEASE-LEDGER` 0.3) is the release ledger: `channels.json` declares the
 packages and the channels each ships to, `builds.json` keeps the last build of each package, `history.jsonl`
-every publication, and `RELEASES.md` renders the three. The scripts write them (`packaging/release-ledger.ps1`,
-see `RELEASE.md`, "The release ledger"); only `channels.json` is edited by hand. The ledger is accessible by
-its file paths and sits outside the site's sitemap and navigation.
+every publication, and `RELEASES.md` renders the three. The scripts write them on disk (`packaging/release-ledger.ps1`,
+see `RELEASE.md`, "The release ledger"); only `channels.json` is edited by hand. The ledger sits outside the site's
+sitemap and navigation.
 
-[`DOCUMENT_REGISTRY.jsonl`](DOCUMENT_REGISTRY.jsonl) declares every maintained document in the repository -
+`DOCUMENT_REGISTRY.jsonl` (local-only and gitignored per `DOC-INTERNAL-QUALITY` 0.14 AA) declares every maintained public document in the repository -
 this tree, the READMEs, `AGENTS.md`, `RELEASE.md`, the per-folder READMEs and the winget manifests - with
 its topic, product area, update triggers, role (`source` or `render`) and corpus (`internal` or
 `external`), plus ignore records for what is deliberately not a document. `packaging/check-internal-docs.ps1`

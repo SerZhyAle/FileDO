@@ -284,17 +284,19 @@ Module Showcase
         flow.Controls.Add(MakeButton(L("shell_btn_close"), Nothing, GlyphButtonFace.Normal))
     End Sub
 
-    Private Function OptionOf(text As String, explanation As String, glyph As String, checkedValue As Boolean) As BooleanOption
+    Private Function OptionOf(text As String, explanation As String, glyph As String, checkedValue As Boolean,
+                              Optional help As OptionHelpSource = Nothing) As BooleanOption
         Dim o As New BooleanOption With {.Text = text, .Font = BodyFont(), .AutoSize = True, .Checked = checkedValue,
                                          .ForeColor = Theme.Current.Text, .Margin = New Padding(0, 0, 0, Dp(UiTokens.Scaled(8)))}
         If explanation IsNot Nothing Then o.Explanation = explanation
         If glyph IsNot Nothing Then o.Glyph = GlyphRef.Vocabulary(glyph)
+        If help IsNot Nothing Then o.HelpSource = help
         o.AccessibleName = text
         Return o
     End Function
 
-    ' Checked, unchecked, disabled with its reason, with and without a glyph and an explanation, and the
-    ' long translation the column has to wrap.
+    ' Checked, unchecked, disabled with its reason, with and without a glyph, with local help, without
+    ' an explanation, and the long translation the column has to wrap.
     Private Sub BuildOptions(flow As FlowLayoutPanel, width As Integer)
         Dim cap = New Size(width, 0)
         Dim items As New List(Of BooleanOption)
@@ -306,6 +308,8 @@ Module Showcase
         off.Enabled = False
         items.Add(off)
         items.Add(OptionOf(L("vd_part_destroy_wipe"), L("settings_theme_hint") & " " & L("shell_settings_history_hint"), "action.delete", False))
+        items.Add(OptionOf(L("settings_commands_restricted"), L("settings_commands_restricted_hint"), Nothing, False,
+                           OptionHelpSource.FromHelpElement("settings", "setting-commands")))
         For Each o In items
             o.MaximumSize = cap
             flow.Controls.Add(o)
@@ -422,13 +426,26 @@ Module Showcase
         Dim target = Ui.Px(flow, UiTokens.Target())
         Dim list = flow.Controls.OfType(Of BooleanOption)().ToList()
         For Each o In list
-            Dim name = If(o.Enabled, "", "disabled:") & If(o.Glyph IsNot Nothing, "glyph:", "") & ClipText(o.Text)
+            Dim name = If(o.Enabled, "", "disabled:") & If(o.Glyph IsNot Nothing, "glyph:", "") & If(o.HasHelp, "help:", "") & ClipText(o.Text)
             Row("option", name, "target", o.Height.ToString(), ">= " & target.ToString(), o.Height >= target)
             Dim lay = o.LayoutFor(o.Width)
             Row("option", name, "not-clipped", o.Width.ToString() & "x" & o.Height.ToString(),
                 ">= " & lay.Size.Width.ToString() & "x" & lay.Size.Height.ToString(), o.Height >= lay.Size.Height AndAlso lay.Caption.Right <= o.Width)
             Row("option", name, "box-leading", lay.Box.Left.ToString(), "0", lay.Box.Left = 0)
             Row("option", name, "in-column", o.Right.ToString(), "<= " & column.ToString(), o.Right <= column)
+            If o.HasHelp AndAlso o.HelpButton IsNot Nothing Then
+                Row("option", name, "help-target", o.HelpButton.Height.ToString(), ">= " & target.ToString(),
+                    o.HelpButton.Width >= target AndAlso o.HelpButton.Height >= target)
+                Row("option", name, "help-inside", RectText(o.HelpButton.Bounds), RectText(o.ClientRectangle),
+                    o.ClientRectangle.Contains(o.HelpButton.Bounds))
+                Dim clearOfText = Not o.HelpButton.Bounds.IntersectsWith(lay.Caption) AndAlso
+                                  (lay.Note.Height = 0 OrElse Not o.HelpButton.Bounds.IntersectsWith(lay.Note))
+                Row("option", name, "help-no-overlap", o.HelpButton.Bounds.ToString(), "clear", clearOfText)
+                If o.Enabled Then
+                    Dim hc = o.HelpButton.ColoursFor(p)
+                    Contrast("option", name, "help-glyph", hc.Glyph, hc.Back, 3.0)
+                End If
+            End If
             If Not o.Enabled Then
                 Row("option", name, "reason-shown", ClipText(o.ShownNote()), "holds the reason", o.ShownNote().Contains(o.DisabledReason))
             Else

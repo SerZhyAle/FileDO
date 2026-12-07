@@ -59,14 +59,14 @@ Partial Public Module SelfTest
             For Each mounted In New Integer() {0, 2}
                 For Each jobs In New Integer() {0, 1}
                     Dim keys = TrayIcon.MenuKeys(packaged, mounted, jobs)
-                    Check("tray:unmount:" & packaged & ":" & mounted & ":" & jobs, keys.Contains("tray_unmount") = (Not packaged AndAlso mounted > 0), "")
-                    Check("tray:stop:" & packaged & ":" & mounted & ":" & jobs, keys.Contains("tray_stop") = (jobs > 0), "")
-                    Check("tray:exit-last:" & packaged & ":" & mounted & ":" & jobs, keys.Last() = "tray_exit" AndAlso keys(0) = "tray_open" AndAlso keys(1) = "tray_manager", "")
+                    Check("tray:unmount:" & packaged & ":" & mounted & ":" & jobs, keys.Contains("disks.unmount-all") = (Not packaged AndAlso mounted > 0), "")
+                    Check("tray:stop:" & packaged & ":" & mounted & ":" & jobs, keys.Contains("jobs.stop-all") = (jobs > 0), "")
+                    Check("tray:exit-last:" & packaged & ":" & mounted & ":" & jobs, keys.Last() = "app.exit" AndAlso keys(0) = "app.show" AndAlso keys(1) = "disks.manager", "")
                     Check("tray:no-destructive:" & packaged & ":" & mounted & ":" & jobs, Not keys.Any(Function(k) k.Contains("wipe") OrElse k.Contains("destroy") OrElse k.Contains("format")), "")
                 Next
             Next
         Next
-        Check("tray:menu-order", String.Join(",", TrayIcon.MenuKeys(False, 1, 1)) = "tray_open,tray_manager,-,tray_unmount,tray_stop,-,settings_startup,tray_help,tray_exit", "")
+        Check("tray:menu-order", String.Join(",", TrayIcon.MenuKeys(False, 1, 1)) = "app.show,disks.manager,-,disks.unmount-all,jobs.stop-all,-,settings.startup,help.index,app.exit", "")
         Check("tray:exit-with-job-asks", DiskManagerForm.DecisionOnClose(True, False, False) = DiskManagerForm.CloseDecision.Ask, "")
         ShellSettings.SavePlacementOf(ShellSettings.ShellPrefix, 10, 10, 900, 600, False, 96)
         ShellSettings.ResetPlacements()
@@ -150,7 +150,7 @@ Partial Public Module SelfTest
             m.SetBusyForTest(containers(0).Key, "")
             m.ApplySnapshotForTest(imageOnly, "")
             Check("tray:count-image-only", m.MountedCount = 0 AndAlso m.UnmountAllTargetsForTest().Count = 0 AndAlso
-                                           Not TrayIcon.MenuKeys(False, m.MountedCount, 0).Contains("tray_unmount"), m.MountedCount.ToString())
+                                           Not TrayIcon.MenuKeys(False, m.MountedCount, 0).Contains("disks.unmount-all"), m.MountedCount.ToString())
         Catch ex As Exception
             Check("tray:unmount-all", False, ex.GetType().Name & ": " & ex.Message)
         Finally
@@ -267,6 +267,7 @@ Partial Public Module SelfTest
         Guard("logs", AddressOf CheckLogArchives)
         Guard("diagnostic", AddressOf CheckDiagnosticExport)
         Guard("diagnostic-lists", AddressOf CheckNoFileListInArchive)
+        Guard("diagnostic-016", AddressOf CheckDiagnosticHandoff016)
 
         ' SP-0004 P6: the Disks jobs - the command of every page, the credential kept out of every
         ' line, the elevation split, the double-click routes, a mount outliving the window, and the
@@ -305,6 +306,7 @@ Partial Public Module SelfTest
         ' PC cannot create - when it is chosen, and that all five languages carry it.
         Guard("fdsec-name", AddressOf CheckFdsecDestinationName)
         Guard("locale-keys", AddressOf CheckLocaleKeySets)
+        Guard("context-menu", AddressOf CheckContextMenu)
     End Sub
 
     ' FILEDO_SELFTEST_ONLY=page,expert runs just the groups whose names start with one of the words
@@ -3653,6 +3655,150 @@ Partial Public Module SelfTest
             LogReport.RootsForTest = Nothing
             Try
                 Directory.Delete(root, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    ' DIAGNOSTIC-REPORT 0.16: pre-send review inventory and redacted preview, attachment-ceiling
+    ' guard, Simple MAPI / mail-handler-registered ladder policy, and cancellation cleanup.
+    Private Sub CheckDiagnosticHandoff016()
+        Dim dir = Path.Combine(Path.GetTempPath(), "filedo_selftest_diag016_" & Guid.NewGuid().ToString("N"))
+        Try
+            Directory.CreateDirectory(dir)
+            Dim normalLog = Path.Combine(dir, "normal.log")
+            File.WriteAllText(normalLog, "ok-016-line" & vbCrLf & "password=secret-016-canary" & vbCrLf, New UTF8Encoding(False))
+
+            Dim compactLog = Path.Combine(dir, "compacted.log")
+            File.WriteAllText(compactLog,
+                              "2026-12-07 01:00:00.000 INFO head-016" & vbCrLf &
+                              "[Diag] LOG COMPACTED | dropped_middle_bytes=512 | kept_head_bytes=32 | kept_tail_bytes=32" & vbCrLf &
+                              "2026-12-07 01:00:01.000 INFO tail-016" & vbCrLf,
+                              New UTF8Encoding(False))
+
+            Dim hugeLog = Path.Combine(dir, "huge.log")
+            Using fs As New FileStream(hugeLog, FileMode.Create, FileAccess.Write)
+                fs.SetLength(16L * 1024L * 1024L + 1L)
+            End Using
+
+            Dim lockedLog = Path.Combine(dir, "locked.log")
+            File.WriteAllText(lockedLog, "locked-016-canary", New UTF8Encoding(False))
+
+            Dim pkg As LogArchivePackage = Nothing
+            Using exclusiveLock As New FileStream(lockedLog, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                pkg = LogReport.ArchivePackageForTest(New String() {normalLog, compactLog, hugeLog, lockedLog}, dir)
+            End Using
+
+            Check("diagnostic:016:package-built",
+                  pkg IsNot Nothing AndAlso File.Exists(pkg.ArchivePath) AndAlso pkg.ByteSize > 0 AndAlso Not pkg.OverAttachmentCeiling,
+                  If(pkg Is Nothing, "(null)", pkg.FileName & " " & pkg.ByteSize.ToString()))
+
+            Dim hasIncluded = pkg.Entries.Any(Function(e) e.Name = "logs/log-01.txt" AndAlso e.Status = LogArchiveEntryStatus.Included AndAlso e.InZip)
+            Dim hasTruncated = pkg.Entries.Any(Function(e) e.Name = "logs/log-02.txt" AndAlso e.Status = LogArchiveEntryStatus.Truncated AndAlso e.InZip)
+            Dim hasOmitted = pkg.Entries.Any(Function(e) e.Name = "logs/log-03.txt" AndAlso e.Status = LogArchiveEntryStatus.Omitted AndAlso e.InZip)
+            Dim hasUnreadable = pkg.Entries.Any(Function(e) e.Status = LogArchiveEntryStatus.Unreadable AndAlso Not e.InZip)
+            Check("diagnostic:016:inventory-statuses",
+                  hasIncluded AndAlso hasTruncated AndAlso hasOmitted AndAlso hasUnreadable,
+                  String.Join("; ", pkg.Entries.Select(Function(e) e.Name & ":" & e.Status.ToString()).ToArray()))
+
+            Using fs As New FileStream(pkg.ArchivePath, FileMode.Open, FileAccess.Read)
+                Using zip As New System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Read)
+                    Check("diagnostic:016:no-orphan-unreadable-entry",
+                          zip.GetEntry("logs/log-04.txt") Is Nothing,
+                          "unreadable source must not leave an empty zip entry")
+                End Using
+            End Using
+
+            Dim wasTruncated As Boolean = False
+            Dim preview = LogReport.ReadEntryPreview(pkg.ArchivePath, "logs/log-01.txt", wasTruncated)
+            Check("diagnostic:016:preview-redacted",
+                  preview.Contains("ok-016-line") AndAlso preview.Contains("[REDACTED]") AndAlso
+                  Not preview.Contains("secret-016-canary") AndAlso Not wasTruncated,
+                  preview)
+
+            Using dlg As New LogArchiveReviewDialog(pkg, Localization.GetDict("en"), Nothing)
+                Dim summaryOk = dlg.SummaryTextForTest.Contains(pkg.FileName) AndAlso
+                    dlg.SummaryTextForTest.Contains(LogReport.FormatByteSize(pkg.ByteSize))
+                Dim unreadableIdx = Array.FindIndex(pkg.Entries.ToArray(), Function(e) e.Status = LogArchiveEntryStatus.Unreadable)
+                Dim initialPreview = dlg.PreviewTextForTest
+                dlg.SelectEntryForTest(unreadableIdx)
+                Dim unreadablePreview = dlg.PreviewTextForTest
+                Check("diagnostic:016:review-dialog",
+                      summaryOk AndAlso dlg.SendEnabledForTest AndAlso dlg.OpenEnabledForTest AndAlso
+                      dlg.SaveEnabledForTest AndAlso Not dlg.OverCeilingVisibleForTest AndAlso
+                      dlg.CancelButton IsNot Nothing AndAlso initialPreview.Contains("ok-016-line") AndAlso
+                      unreadablePreview = Localization.T("logs_review_preview_unavailable"),
+                      dlg.SummaryTextForTest)
+            End Using
+
+            LogReport.AttachmentCeilingForTest = 32
+            Dim overPkg As LogArchivePackage = Nothing
+            Try
+                overPkg = LogReport.ArchivePackageForTest(New String() {normalLog}, dir)
+                Using overDlg As New LogArchiveReviewDialog(overPkg, Localization.GetDict("en"), Nothing)
+                    Check("diagnostic:016:ceiling-guard",
+                          overPkg.OverAttachmentCeiling AndAlso Not overDlg.SendEnabledForTest AndAlso
+                          overDlg.OpenEnabledForTest AndAlso overDlg.SaveEnabledForTest AndAlso overDlg.OverCeilingVisibleForTest,
+                          "over=" & overPkg.OverAttachmentCeiling.ToString() & ", sendEnabled=" & overDlg.SendEnabledForTest.ToString())
+                End Using
+            Finally
+                LogReport.AttachmentCeilingForTest = 0
+                If overPkg IsNot Nothing Then LogReport.DiscardArchive(overPkg.ArchivePath)
+            End Try
+
+            Dim mapiUnicodeOk = LogReport.SendViaSimpleMapiCore(
+                "sza@ukr.net", pkg.ArchivePath, "subj", "body", IntPtr.Zero,
+                Function(r As String, p As String, s As String, b As String, h As IntPtr, ByRef rc As Integer) As Boolean
+                    rc = LogReport.MapiSuccess
+                    Return True
+                End Function,
+                Nothing)
+            Dim mapiAnsiFallback = LogReport.SendViaSimpleMapiCore(
+                "sza@ukr.net", pkg.ArchivePath, "subj", "body", IntPtr.Zero,
+                Function(r As String, p As String, s As String, b As String, h As IntPtr, ByRef rc As Integer) As Boolean
+                    Return False
+                End Function,
+                Function(r As String, p As String, s As String, b As String, h As IntPtr, ByRef rc As Integer) As Boolean
+                    rc = LogReport.MapiUserAbort
+                    Return True
+                End Function)
+            Dim mapiMissingFile = LogReport.SendViaSimpleMapiCore(
+                "sza@ukr.net", Path.Combine(dir, "absent.zip"), "subj", "body", IntPtr.Zero, Nothing, Nothing)
+
+            Check("diagnostic:016:mapi-core",
+                  mapiUnicodeOk = NativeMailOutcome.Sent AndAlso
+                  mapiAnsiFallback = NativeMailOutcome.Cancelled AndAlso
+                  mapiMissingFile = NativeMailOutcome.Unavailable AndAlso
+                  LogReport.ClassifyMapiResult(LogReport.MapiNotSupported) = NativeMailOutcome.Unavailable,
+                  mapiUnicodeOk.ToString() & "/" & mapiAnsiFallback.ToString() & "/" & mapiMissingFile.ToString())
+
+            Check("diagnostic:016:handoff-ladder",
+                  LogReport.DecideAfterReview(False, NativeMailOutcome.Sent, True) = DiagnosticHandoffAction.DiscardedOnCancel AndAlso
+                  LogReport.DecideAfterReview(True, NativeMailOutcome.Sent, False) = DiagnosticHandoffAction.Completed AndAlso
+                  LogReport.DecideAfterReview(True, NativeMailOutcome.Cancelled, True) = DiagnosticHandoffAction.DiscardedOnCancel AndAlso
+                  LogReport.DecideAfterReview(True, NativeMailOutcome.Unavailable, True) = DiagnosticHandoffAction.FallbackWithMailto AndAlso
+                  LogReport.DecideAfterReview(True, NativeMailOutcome.Unavailable, False) = DiagnosticHandoffAction.FallbackPathOnly,
+                  "all 5 ladder branches")
+
+            Dim existingExe = normalLog
+            Check("diagnostic:016:handler-probe",
+                  Not LogReport.IsMailHandlerRegistered("", False, "", "", New String() {}, Function(p) p = existingExe) AndAlso
+                  Not LogReport.IsMailHandlerRegistered("StaleProgId", False, "", """C:\Missing\mail.exe"" %1", New String() {}, Function(p) p = existingExe) AndAlso
+                  LogReport.IsMailHandlerRegistered("AppXMail", True, "", "", New String() {}, Function(p) False) AndAlso
+                  LogReport.IsMailHandlerRegistered("", False, "", """" & existingExe & """ ""%1""", New String() {}, Function(p) p = existingExe) AndAlso
+                  LogReport.IsMailHandlerRegistered("", False, "", "", New String() {"Thunderbird"}, Function(p) False),
+                  "handler matrix")
+
+            Dim discarded = LogReport.DiscardArchive(pkg.ArchivePath)
+            Check("diagnostic:016:cancel-cleanup",
+                  discarded AndAlso Not File.Exists(pkg.ArchivePath),
+                  "discarded=" & discarded.ToString())
+        Catch ex As Exception
+            Check("diagnostic:016", False, ex.GetType().Name & ": " & ex.Message)
+        Finally
+            LogReport.AttachmentCeilingForTest = 0
+            Try
+                If Directory.Exists(dir) Then Directory.Delete(dir, True)
             Catch
             End Try
         End Try

@@ -188,9 +188,12 @@
     </Compile>
     <Compile Include="StartupLaunch.vb" />
     <Compile Include="TrayIcon.vb" />
+    <Compile Include="ShellCommands.vb" />
     <Compile Include="WindowPlacement.vb" />
     <Compile Include="TargetPath.vb" />
     <Compile Include="WipeSafety.vb" />
+    <Compile Include="ContextMenu.vb" />
+    <Compile Include="SelfTestContextMenu.vb" />
     <Compile Include="Program.vb" />
   </ItemGroup>
   <ItemGroup>

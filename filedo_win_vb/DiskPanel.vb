@@ -898,7 +898,7 @@ End Class
 '
 ' The list is the snapshot of `vd status json` (SP-0063 8.1), read by DiskSnapshot: the registered
 ' containers, or what is mounted, are two views of that one document - no line of human text is
-' parsed for a column. "Open in Disk manager" takes the same rows to the window that keeps them true.
+' parsed for a column. Its "Disk manager" button takes the same rows to the window that keeps them true.
 Public Class DiskResultPanel
     Inherits TableLayoutPanel
 
@@ -952,7 +952,8 @@ Public Class DiskResultPanel
         AddHandler unmountBtn.Click, Sub() RequestForSelected("rail_job_vd_unmount", "")
         autoOffBtn = NewButton("vd_btn_auto_off_row", GlyphRef.Vocabulary("action.auto-mount"))
         AddHandler autoOffBtn.Click, Sub() RequestForSelected("rail_job_vd_auto", "off")
-        managerBtn = NewButton("vd_btn_open_manager", GlyphRef.Vocabulary("nav.go-to"))
+        ' The Disk manager's own command and name (ShellCommands), as its rail row and the tray item have.
+        managerBtn = NewButton(ShellCommands.Find(ShellCommandId.DiskManager).LabelKey, GlyphRef.Vocabulary("nav.go-to"))
         AddHandler managerBtn.Click, Sub() RaiseEvent ManagerRequested()
         buttonRow.Controls.Add(openDriveBtn)
         buttonRow.Controls.Add(unmountBtn)

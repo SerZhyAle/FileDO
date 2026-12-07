@@ -81,6 +81,32 @@ Module ShellSettings
     Public Sub SetFinishNotification(value As Boolean)
         WriteValue("ShellFinishNotification", If(value, 1, 0))
     End Sub
+
+    ' FILEDO-0263: Windows Explorer file/folder context menu integration (HKCU\Software\Classes).
+    ' Off until enabled and applied in Settings; default operations are non-destructive until saved.
+    Public Function ContextMenuEnabled() As Boolean
+        Dim v = ReadValue("ContextMenuEnabled")
+        Return TypeOf v Is Integer AndAlso CInt(v) <> 0
+    End Function
+
+    Public Sub SetContextMenuEnabled(enabled As Boolean)
+        WriteValue("ContextMenuEnabled", If(enabled, 1, 0))
+    End Sub
+
+    Public Function ContextMenuOps() As HashSet(Of String)
+        Dim v = TryCast(ReadValue("ContextMenuOps"), String)
+        If v Is Nothing Then Return ContextMenu.DefaultSelectedIds()
+        Dim result As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each part In v.Split(";"c)
+            Dim k = part.Trim()
+            If k <> "" AndAlso ContextMenu.FindById(k) IsNot Nothing Then result.Add(k)
+        Next
+        Return result
+    End Function
+
+    Public Sub SetContextMenuOps(ids As IEnumerable(Of String))
+        WriteValue("ContextMenuOps", String.Join(";", ContextMenu.NormalizeSelectedIds(ids)))
+    End Sub
     ' Placement stamps only: no user data is removed. The next opening uses its default geometry.
     Private ReadOnly resetPrefixes As New HashSet(Of String)()
     Public Sub ResetPlacements()
@@ -120,7 +146,9 @@ Module ShellSettings
 
     Friend Function SettingsGroupExpanded(id As String) As Boolean
         Dim value = ReadValue("SettingsGroup_" & id)
-        Return Not TypeOf value Is Integer OrElse CInt(value) <> 0
+        If TypeOf value Is Integer Then Return CInt(value) <> 0
+        If id = "context-menu" Then Return ContextMenuEnabled()
+        Return True
     End Function
 
     Friend Sub SetSettingsGroupExpanded(id As String, expanded As Boolean)

@@ -17,6 +17,9 @@ assets/menu-icons/*.ico binary
 # pages (HelpPages.CopyKit) and packaging/check-help.ps1 compares the two files, so both are never converted.
 docs/kit/sza-kit.css -text
 docs/help/sza-kit.css -text
+# The vendored Sza.UiKit.Web component library layer is kept byte for byte (PAGE-STYLE 3.15).
+docs/kit/uikit/** -text
+docs/help/uikit/** -text
 # The product's pictures are held to the SHA-256 in assets/identity/identity-manifest.json (PRODUCT-IDENTITY
 # section 5) and assets/make-product-icons.ps1 -Check compares them byte for byte, so the master's SVG forms,
 # the manifest and the SVG copies the site and the help pages show are never converted.

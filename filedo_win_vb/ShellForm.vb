@@ -110,8 +110,10 @@ Public Class ShellForm
     ' SP-0004 6.4): which Disks page, read-only or not, the facts `info` gave, and whether the run
     ' has nothing left to ask and goes at once when the window is shown.
     Private diskStart As DiskRoute.Decision = Nothing
+    Private contextStart As ContextMenu.ContextLaunch = Nothing
 
-    Public Sub New(openTarget As String, diskDecision As DiskRoute.Decision)
+    Public Sub New(openTarget As String, diskDecision As DiskRoute.Decision,
+                   Optional contextLaunch As ContextMenu.ContextLaunch = Nothing)
         dict = Localization.GetDict(ShellSettings.Language())
         Theme.Refresh()
         BuildLayout()
@@ -119,6 +121,7 @@ Public Class ShellForm
         RestorePlacement()
 
         diskStart = diskDecision
+        contextStart = contextLaunch
         If Not OpenOnTarget(openTarget) Then
             ' D5: Default to Command page after first-run tour / on startup
             SelectJobByKey(ShellSettings.LastPage())
@@ -134,6 +137,18 @@ Public Class ShellForm
     ' image into a .fd-sec is not what dropping or double-clicking one means. It opens the Disks
     ' page its start asked for: Mount, or Unmount for --unmount.
     Private Function OpenOnTarget(path As String) As Boolean
+        If contextStart IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(contextStart.TargetPath) Then
+            If contextStart.GuiJobKey = "rail_job_command" Then
+                SelectJobByKey("rail_job_command")
+                commandView.ChooseOperationOnTarget(contextStart.Op, contextStart.TargetPath)
+                Return True
+            End If
+            If JobCatalogue.GetJob(contextStart.GuiJobKey) IsNot Nothing Then
+                SelectJobByKey(contextStart.GuiJobKey)
+                jobView.SetTarget(contextStart.TargetPath)
+                Return True
+            End If
+        End If
         If String.IsNullOrWhiteSpace(path) Then Return False
         Try
             If Not IO.File.Exists(path) Then Return False
@@ -164,6 +179,10 @@ Public Class ShellForm
         MyBase.OnShown(e)
         If diskStart IsNot Nothing AndAlso diskStart.AutoRun AndAlso jobViewValue IsNot Nothing AndAlso jobViewValue.CurrentJobId = diskStart.JobKey Then
             diskStart.AutoRun = False
+            jobView.RunFromShell()
+        End If
+        If contextStart IsNot Nothing AndAlso contextStart.AutoRun AndAlso jobViewValue IsNot Nothing AndAlso jobViewValue.CurrentJobId = contextStart.GuiJobKey Then
+            contextStart.AutoRun = False
             jobView.RunFromShell()
         End If
         If leftoverOfferPending Then
@@ -240,7 +259,7 @@ Public Class ShellForm
             End Sub
         AddHandler view.CleanRequested, AddressOf OpenCleanOn
         AddHandler view.DiskJobRequested, AddressOf OpenDiskJobOn
-        AddHandler view.DiskManagerRequested, Sub() AppHost.OpenDiskManager(Me)
+        AddHandler view.DiskManagerRequested, Sub() ShellCommands.Run(ShellCommandId.DiskManager, Me)
         AddHandler view.RunFinished, AddressOf AnyRunFinished
         pageHost.Controls.Add(view)
         view.ApplyTheme()
@@ -444,7 +463,8 @@ Public Class ShellForm
 
     ' F1 asks for help, here and nowhere else (CONTEXT-HELP rule 1): the window's own key, never a
     ' system-wide chord. It and the button go through OpenHelp, so they cannot answer differently.
-    ' Ctrl+Shift+D opens the Disk manager from anywhere in the window.
+    ' A key of ShellCommands (Ctrl+Shift+D, the Disk manager) acts from anywhere in the window, on the
+    ' path its rail row, its buttons and the tray item take.
     Protected Overrides Function ProcessCmdKey(ByRef msg As Message, keyData As Keys) As Boolean
         If keyData = Keys.F1 Then
             OpenHelp()
@@ -458,8 +478,9 @@ Public Class ShellForm
             SelectJobByKey("rail_job_command")
             Return True
         End If
-        If keyData = (Keys.Control Or Keys.Shift Or Keys.D) Then
-            AppHost.OpenDiskManager(Me)
+        Dim shellCmd = ShellCommands.ForChord(keyData)
+        If shellCmd IsNot Nothing Then
+            ShellCommands.Run(shellCmd.Command, Me)
             Return True
         End If
         ' F6 and Shift+F6 go between the rail, the header's Help button and the page on screen
@@ -618,8 +639,7 @@ Public Class ShellForm
         End If
         ' The label wraps and the row grows to hold it (LayoutRail), so the whole label is always on
         ' screen; the tooltip is where the job's purpose is, in every locale.
-        Dim shortcut = If(key = RailRow.DiskManagerKey,
-                          " (" & DiskShortcuts.KeyText(Keys.Control Or Keys.Shift Or Keys.D) & ")", "")
+        Dim shortcut = If(key = RailRow.DiskManagerKey, ShellCommands.KeySuffix(ShellCommandId.DiskManager), "")
         tips.SetToolTip(e, L(key) & shortcut & Environment.NewLine & L(PurposeKeyFor(key)))
         AddHandler e.Click, AddressOf RailEntry_Click
         entries.Add(e)
@@ -1002,7 +1022,7 @@ Public Class ShellForm
         ' The Disk Manager is a window of its own (SP-0063 D1): its row opens it, or brings it
         ' forward, and leaves the page on screen here as it was.
         If chosen.Key = RailRow.DiskManagerKey Then
-            AppHost.OpenDiskManager(Me)
+            ShellCommands.Run(ShellCommandId.DiskManager, Me)
             Return
         End If
 

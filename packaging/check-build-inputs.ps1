@@ -18,7 +18,8 @@
       msix\screenshots\ and msix\testdata\;
     * a source or project file of any language (.go .vb .vbproj .wxs .wxl .cpp .h .rc .def
       .manifest .resx .ps1 .yml) outside the build-output folders (bin, obj, dist, out, stage)
-      and outside PLAN\ and .claude\.
+      and outside PLAN\ and .claude\, and except the local runner scripts (r0-r3, rs, rm, rw at the
+  root, tools\harness.ps1) that .gitignore keeps out of git on purpose and that build nothing.
   A tracked file is never reported, even when a rule would ignore it: it is in the checkout.
 
   Exit code: 0 = no build input is ignored, 1 = at least one is, 2 = could not verify.
@@ -48,7 +49,7 @@ if ($LASTEXITCODE -ne 0) {
 $folderInput = '^(assets/(glyphs|menu-icons)/|assets/[^/]+$|packaging/wix/[^/]+$|shellext/[^/]+$|msix/[^/]+$|msix/(listing|screenshots|testdata)/)'
 $sourceInput = '\.(go|vb|vbproj|wxs|wxl|cpp|h|rc|def|manifest|resx|ps1|yml)$'
 $outputFolder = '(^|/)(bin|obj|dist|out|stage)/'
-$notInput = '^(PLAN|\.claude|temp|tmp)/'
+$notInput = '^((PLAN|\.claude|temp|tmp)/|(r[0-3]|rs|rm|rw)\.ps1$|tools/harness\.ps1$)'
 
 $defects = [System.Collections.Generic.List[string]]::new()
 foreach ($path in $ignored) {

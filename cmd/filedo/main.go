@@ -417,6 +417,7 @@ func saveToHistory(entry HistoryEntry) error {
 var shortUsage = fmt.Sprintf(`
                             FileDO v%s
                     Advanced File & Storage Operations Tool
+               Author: Serhii Zhyhunenko - https://sza.od.ua
 ═══════════════════════════════════════════════════════════════════════════════
 BASIC USAGE:
   filedo.exe <target> [operation] [options]
@@ -493,13 +494,14 @@ MORE INFO:
   filedo.exe help                 → Show detailed help
   filedo.exe /help                → Show detailed help
 
-  GitHub: https://github.com/SerZhyAle/FileDO
+  Website: https://serzhyale.github.io/FileDO/
+  GitHub:  https://github.com/SerZhyAle/FileDO
 `, version)
 
 var usage = fmt.Sprintf(`
                             FileDO v%s
                     Advanced File & Storage Operations Tool
-                           Created by sza@ukr.net
+               Author: Serhii Zhyhunenko - https://sza.od.ua
 ═══════════════════════════════════════════════════════════════════════════════
 OVERVIEW:
   FileDO is a comprehensive tool for testing, analyzing, and managing files on
@@ -1243,7 +1245,8 @@ Help & Support:
   filedo.exe help                  → Show detailed help (this screen)
   filedo.exe /help                 → Show detailed help (this screen)
 
-  GitHub: https://github.com/SerZhyAle/FileDO
+  Website: https://serzhyale.github.io/FileDO/
+  GitHub:  https://github.com/SerZhyAle/FileDO
 `, version)
 
 var list_of_flags_for_device = []string{"device", "dev", "disk", "d"}
@@ -1507,7 +1510,8 @@ func main() {
 	// stdout: no banner before it and no finish line after it.
 	machineOutput := vdMachineOutput(os.Args)
 
-	hi_message := "\n" + start_time.Format("2006-01-02 15:04:05") + " sza@ukr.net " + version + "\n"
+	// Startup banner (ABOUT-PAGE 1.1 rule 6: author name and site, no e-mail).
+	hi_message := "\n" + start_time.Format("2006-01-02 15:04:05") + " FileDO " + version + " - Author: Serhii Zhyhunenko - https://sza.od.ua\n"
 	if !machineOutput {
 		fmt.Print(hi_message)
 	}

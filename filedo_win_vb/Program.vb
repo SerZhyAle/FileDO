@@ -291,6 +291,21 @@ Module Program
         mode = call_.Mode
         Return call_.ExitCode
     End Function
+
+    Friend Function ParseContextOpForTest(argv As String(), ByRef op As String, ByRef target As String,
+                                          ByRef jobKey As String, ByRef autoRun As Boolean) As Integer
+        op = Nothing
+        target = Nothing
+        jobKey = Nothing
+        autoRun = False
+        Dim call_ = ContextMenu.ParseLaunch(argv)
+        If call_ Is Nothing Then Return -1
+        op = call_.Op
+        target = call_.TargetPath
+        jobKey = call_.GuiJobKey
+        autoRun = call_.AutoRun
+        Return call_.ExitCode
+    End Function
     <STAThread>
     Public Sub Main()
         Application.EnableVisualStyles()
@@ -315,6 +330,15 @@ Module Program
             Return
         End If
 
+        ' Explorer context-menu launch (FILEDO-0263): `filedo_win.exe --context-op <op> --path <target>`
+        ' runs in its own per-target window with no single-instance claim and no handover.
+        Dim contextCall = ContextMenu.ParseLaunch(argv)
+        If contextCall IsNot Nothing AndAlso contextCall.ExitCode <> 0 Then
+            Console.Error.WriteLine(contextCall.Message)
+            Environment.Exit(contextCall.ExitCode)
+            Return
+        End If
+
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
         AddHandler Application.ThreadException, AddressOf OnThreadException
         AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException
@@ -324,12 +348,13 @@ Module Program
         ' window would drop it. Each double-clicked container therefore gets its own window - which
         ' is also what makes the "remove the copy now" of a reveal belong to one file rather than
         ' to whichever reveal ran last.
-        Dim target = If(openCall IsNot Nothing, openCall.TargetPath, StartupTarget())
+        Dim target = If(openCall IsNot Nothing, openCall.TargetPath,
+                        If(contextCall IsNot Nothing, contextCall.TargetPath, StartupTarget()))
         ' `--disks` starts straight into the Disk Manager, with no shell window (SP-0063 4.2); a
         ' second one while this program runs brings the running copy's manager forward (D1).
-        Dim disksOnly = openCall Is Nothing AndAlso target Is Nothing AndAlso WantsDiskManager(Environment.GetCommandLineArgs())
-        Dim first = If(openCall IsNot Nothing, False, ClaimSingleInstance())
-        If openCall Is Nothing AndAlso WantsHandOver(target, first) Then
+        Dim disksOnly = openCall Is Nothing AndAlso contextCall Is Nothing AndAlso target Is Nothing AndAlso WantsDiskManager(Environment.GetCommandLineArgs())
+        Dim first = If(openCall IsNot Nothing OrElse contextCall IsNot Nothing, False, ClaimSingleInstance())
+        If openCall Is Nothing AndAlso contextCall Is Nothing AndAlso WantsHandOver(target, first) Then
             If disksOnly AndAlso AppHost.HandOverDisks() Then Return
             ' A plain start asks the running copy for its shell window - which it opens if the copy was
             ' started as the Disk Manager alone (the Start menu's FileDO entry after its Disk Manager
@@ -342,7 +367,7 @@ Module Program
         ' that is mounted already opens its drive in Explorer and nothing else, which is what a user
         ' means by opening it - no window flashes up only to point elsewhere.
         Dim diskDecision As DiskRoute.Decision = Nothing
-        If target IsNot Nothing AndAlso DiskRoute.IsContainer(target) Then
+        If contextCall Is Nothing AndAlso target IsNot Nothing AndAlso DiskRoute.IsContainer(target) Then
             diskDecision = If(openCall IsNot Nothing,
                               DiskStartDecision(target, openCall.Mode),
                               DiskStartDecision(target, Environment.GetCommandLineArgs()))
@@ -365,14 +390,14 @@ Module Program
         ' process when the last of them has closed (SP-0063 D1).
         Dim host As AppHost = Nothing
         Try
-            If target Is Nothing AndAlso StartupLaunch.HiddenStart(argv) Then
+            If target Is Nothing AndAlso contextCall Is Nothing AndAlso StartupLaunch.HiddenStart(argv) Then
                 host = New AppHost(Nothing, False, True)
             ElseIf disksOnly Then
                 host = New AppHost(Nothing, True)
             Else
-                Dim startShell As New ShellForm(target, diskDecision)
+                Dim startShell As New ShellForm(target, diskDecision, contextCall)
                 ' A plain start, with no file to open, is where leftover test files are asked about (SP-0194).
-                startShell.OffersLeftoverCleanup = (target Is Nothing)
+                startShell.OffersLeftoverCleanup = (target Is Nothing AndAlso contextCall Is Nothing)
                 host = New AppHost(startShell, False)
             End If
         Catch ex As Exception

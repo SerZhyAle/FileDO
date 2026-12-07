@@ -373,10 +373,9 @@ try {
     # binaries the gate rebuilds), so an uncommitted source edit or an unignored file - a
     # signing key at the root, a runtime list - stops the release here instead of riding into
     # the public "Build v<version>" commit. -Resume commits only winget\, which a failed
-    # step 6 may have left rewritten. docs\releases\ (the release ledger) is allowed dirty in both: every
-    # build writes builds.json, so a plain build before the release is not a reason to stop, and the ledger
-    # is committed with the build (step 3) or after the tag.
-    $allowedDirty = if ($Resume) { @('winget', 'docs/releases') } else { @('exe_to_download', 'docs/releases') }
+    # step 6 may have left rewritten. docs\releases\ (the release ledger) is local-only and gitignored
+    # per RELEASE-LEDGER 0.3, so local writes there do not pollute git status or commits.
+    $allowedDirty = if ($Resume) { @('winget') } else { @('exe_to_download') }
     $dirty = @(Get-DirtyOutside $allowedDirty)
     if ($dirty.Count) {
         $dirty | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
@@ -594,11 +593,11 @@ try {
     }
 
     # The gate built from the tree the preflight saw. Anything it changed outside
-    # exe_to_download\ and the ledger docs\releases\ would make the tagged commit differ from what was tested.
-    $dirtyAfter = @(Get-DirtyOutside @('exe_to_download', 'docs/releases'))
+    # exe_to_download\ would make the tagged commit differ from what was tested.
+    $dirtyAfter = @(Get-DirtyOutside @('exe_to_download'))
     if ($dirtyAfter.Count) {
         $dirtyAfter | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-        Fail "the gate changed $($dirtyAfter.Count) file(s) outside exe_to_download\ and docs\releases\ - the tested tree is not the one that would be tagged. Nothing tagged."
+        Fail "the gate changed $($dirtyAfter.Count) file(s) outside exe_to_download\ - the tested tree is not the one that would be tagged. Nothing tagged."
     }
     Write-Host "release-preflight ${Version}: PASS" -ForegroundColor Green
     $script:inPreflight = $false
@@ -607,17 +606,17 @@ try {
     # 3. Commit refreshed artifacts (binaries are tracked in exe_to_download\)
     # -----------------------------------------------------------------------
     Step "3/10 Commit"
-    # REL-01: exe_to_download\ and the ledger docs\releases\, nothing else. A dry run does not touch the index at all.
+    # REL-01: exe_to_download\ only (docs\releases\ stays local-only per RELEASE-LEDGER 0.3). A dry run does not touch the index at all.
     if ($DryRun) {
-        $wouldCommit = @(Invoke-Checked 'git status' { git status --porcelain --untracked-files=all -- exe_to_download docs/releases } 2)
+        $wouldCommit = @(Invoke-Checked 'git status' { git status --porcelain --untracked-files=all -- exe_to_download } 2)
         if ($wouldCommit.Count) {
-            Write-Host "  [dry-run] would commit (exe_to_download\ and docs\releases\ only):" -ForegroundColor Yellow
+            Write-Host "  [dry-run] would commit (exe_to_download\ only):" -ForegroundColor Yellow
             $wouldCommit | ForEach-Object { Write-Host "      $_" }
         } else {
             Write-Host "  nothing to commit (tree already matches build output)."
         }
     } else {
-        Invoke-Checked 'git add exe_to_download docs/releases' { git add -- exe_to_download docs/releases } | Out-Null
+        Invoke-Checked 'git add exe_to_download' { git add -- exe_to_download } | Out-Null
         $staged = Invoke-Checked 'git diff --cached' { git diff --cached --name-only }
         if ($staged) {
             Invoke-Checked "git commit" { git commit -m "Build $tag" }
@@ -867,25 +866,9 @@ try {
         Step "8/10 Store MSIX"; Write-Host "  skipped (-SkipStore)."
     }
 
-    # RELEASE-LEDGER: what the channel steps and the Store build wrote since the tag is committed apart
-    # ("Ledger: v<stamp>") and pushed before the site sync, which stays tag-equal outside winget\ and
-    # docs\releases\. A failure here is a note, never a stop.
-    $ledgerAddCode = Invoke-Native { git add -- docs/releases }
-    if ($ledgerAddCode -eq 0) {
-        $ledgerStaged = @(git diff --cached --name-only -- docs/releases)
-        if ($LASTEXITCODE -eq 0 -and $ledgerStaged.Count) {
-            $ledgerCommitCode = Invoke-Native { git commit -m "Ledger: $tag" -- docs/releases }
-            if ($ledgerCommitCode -eq 0) {
-                $ledgerPushCode = Invoke-Native { git push origin main }
-                if ($ledgerPushCode -eq 0) { Write-Host "  ledger  : docs\releases committed and pushed (Ledger: $tag)." }
-                else { Write-Host "  ledger  : committed, not pushed (git push origin main failed, exit $ledgerPushCode)." -ForegroundColor Yellow }
-            } else {
-                Write-Host "  ledger  : git commit of docs\releases failed (exit $ledgerCommitCode)." -ForegroundColor Yellow
-            }
-        }
-    } else {
-        Write-Host "  ledger  : git add docs\releases failed (exit $ledgerAddCode)." -ForegroundColor Yellow
-    }
+    # RELEASE-LEDGER 0.3: docs/releases/ is local-only and gitignored, so channel steps and the
+    # Store build stay recorded on disk without a Ledger commit or push.
+    Write-Host "  ledger  : docs\releases\ updated locally (gitignored)."
 
     # -----------------------------------------------------------------------
     # 9. Sync site release manifest + landing pages (PAGE-STYLE 3.10)

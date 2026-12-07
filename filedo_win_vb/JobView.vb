@@ -35,7 +35,7 @@ Public Class JobView
     ' itself.
     Public Event DiskJobRequested(key As String, target As String, preset As String)
 
-    ' The list's "Open in Disk manager" (SP-0063 4.2): the window opens it.
+    ' The list's "Disk manager" button (SP-0063 4.2): the window opens it.
     Public Event DiskManagerRequested()
 
     Private ReadOnly runner As New Runner()

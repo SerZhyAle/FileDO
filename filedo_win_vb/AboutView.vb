@@ -23,6 +23,7 @@ Public Class AboutView
     Private buildLabel As Label
     Private cliLabel As Label
     Private authorLabel As Label
+    Private authorSiteLink As LinkLabel
     Private linksHeader As Label
     Private relatedHeader As Label
     Private licenseLabel As Label
@@ -86,7 +87,7 @@ Public Class AboutView
             .AutoSize = True,
             .AutoSizeMode = AutoSizeMode.GrowAndShrink,
             .ColumnCount = 1,
-            .RowCount = 11,
+            .RowCount = 12,
             .Margin = New Padding(0)
         }
         t.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
@@ -94,9 +95,14 @@ Public Class AboutView
         ' What the program is for comes first (SETTINGS-NAVIGATION 2.0 section 3.3, the complete set):
         ' the same sentence the store listing leads with, in every language.
         descriptionLabel = New Label With {.Text = L("about_description"), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 10)}
-        buildLabel =New Label With {.Text = L("about_build") & " " & LogReport.BuildStamp(), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 2)}
+        buildLabel = New Label With {.Text = L("about_build") & " " & LogReport.BuildStamp(), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 2)}
         cliLabel = New Label With {.Text = L("about_cli") & " " & LogReport.CliVersion(L("about_cli_missing")), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 2)}
-        authorLabel = New Label With {.Text = L("about_author") & " " & Links.AuthorName, .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 10)}
+        ' Author block (ABOUT-PAGE 1.1 rules 3 and 4): localized label, Latin name, and https://sza.od.ua
+        ' readable as text, placed with description and version above links, related products and licence.
+        authorLabel = New Label With {.Text = L("about_author") & " " & Links.AuthorName, .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 0, 0, 2)}
+        authorSiteLink = NewLink(Links.Portfolio, Links.Portfolio)
+        authorSiteLink.Margin = Ui.PxPad(Me, 0, 0, 0, 10)
+        authorSiteLink.Name = "about:author-site"
 
         linksHeader = New Label With {.Text = L("about_links"), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 6, 0, 4)}
 
@@ -120,8 +126,6 @@ Public Class AboutView
         linkFlow.Controls.Add(NewLink(L("about_issues"), Links.Issues))
         linkFlow.Controls.Add(NewLink(L("about_privacy"), Links.Privacy))
         linkFlow.Controls.Add(NewLink(L("about_license_text"), Links.License))
-        linkFlow.Controls.Add(NewLink(L("about_portfolio"), Links.Portfolio))
-        linkFlow.Controls.Add(NewLink(Links.AuthorEmail, "mailto:" & Links.AuthorEmail))
 
         ' The related programs, from the one inventory in Links.vb (section 3.4), each with its purpose.
         relatedHeader = New Label With {.Text = L("about_related"), .AutoSize = True, .Margin = Ui.PxPad(Me, 0, 6, 0, 4)}
@@ -154,13 +158,14 @@ Public Class AboutView
         t.Controls.Add(buildLabel, 0, 1)
         t.Controls.Add(cliLabel, 0, 2)
         t.Controls.Add(authorLabel, 0, 3)
-        t.Controls.Add(linksHeader, 0, 4)
-        t.Controls.Add(linkFlow, 0, 5)
-        t.Controls.Add(relatedHeader, 0, 6)
-        t.Controls.Add(relatedFlow, 0, 7)
-        t.Controls.Add(licenseLabel, 0, 8)
-        t.Controls.Add(logsHintLabel, 0, 9)
-        t.Controls.Add(sendLogsBtn, 0, 10)
+        t.Controls.Add(authorSiteLink, 0, 4)
+        t.Controls.Add(linksHeader, 0, 5)
+        t.Controls.Add(linkFlow, 0, 6)
+        t.Controls.Add(relatedHeader, 0, 7)
+        t.Controls.Add(relatedFlow, 0, 8)
+        t.Controls.Add(licenseLabel, 0, 9)
+        t.Controls.Add(logsHintLabel, 0, 10)
+        t.Controls.Add(sendLogsBtn, 0, 11)
 
         card.Controls.Add(t)
         root.Controls.Add(card, 0, 0)
@@ -184,7 +189,7 @@ Public Class AboutView
             .Margin = Ui.PxPad(Me, 0, 2, 0, 2),
             .Tag = url
         }
-        lbl.AccessibleName = If(url = "", text, text & " - " & url)
+        lbl.AccessibleName = If(url = "" OrElse url = text, text, text & " - " & url)
         If url <> "" Then tips.SetToolTip(lbl, url)
         AddHandler lbl.LinkClicked, Sub(s As Object, e As LinkLabelLinkClickedEventArgs)
                                       If onClick IsNot Nothing Then

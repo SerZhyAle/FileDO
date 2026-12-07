@@ -67,11 +67,12 @@ Friend Module LiveLanguage
         End If
         control.AccessibleName = Translate(control.AccessibleName, byText, target)
         control.AccessibleDescription = Translate(control.AccessibleDescription, byText, target)
-        ' A boolean option's explanation and disabled reason are drawn text, not a child control's Text.
+        ' A boolean option's explanation, disabled reason and local help are drawn or hosted from its own state.
         Dim boolOption = TryCast(control, BooleanOption)
         If boolOption IsNot Nothing Then
             boolOption.Explanation = Translate(boolOption.Explanation, byText, target)
             boolOption.DisabledReason = Translate(boolOption.DisabledReason, byText, target)
+            boolOption.RefreshHelpText(target)
         End If
         Dim combo = TryCast(control, ComboBox)
         If combo IsNot Nothing AndAlso combo.DropDownStyle = ComboBoxStyle.DropDownList Then

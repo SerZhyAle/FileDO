@@ -208,7 +208,7 @@ What it does, in order:
    authenticated, an interactive desktop session (required for the pre-release
    in-app help freshness check unless `-Resume`), on `main`, and **the tree clean**:
    `git status --porcelain --untracked-files=all` may list nothing outside
-   `exe_to_download\` and `docs\releases\` (the release ledger, below), or the release stops (exit 1) - an uncommitted edit or
+   `exe_to_download\`, or the release stops (exit 1) - an uncommitted edit or
    an unignored file (a key at the root, a runtime list) never rides into the
    public commit. The stamp must be a real `yyMMddHHmm` date and newer than
    every `v\d{10}` tag, and its MSI version must be greater than the
@@ -229,10 +229,11 @@ What it does, in order:
    session check, failing closed with exit 2 when non-interactive).
    The gate's build records itself in the release ledger as a release build.
    Fails *before* anything is tagged, and so does a gate that changed any file
-   outside `exe_to_download\` and `docs\releases\`.
-3. **Commit** - stages `exe_to_download\` and the ledger `docs\releases\` and
-   nothing else, and commits them as `Build v<version>` if the build changed
-   them. A dry run lists what it would commit and does not touch the index.
+   outside `exe_to_download\`.
+3. **Commit** - stages `exe_to_download\` (`docs\releases\` stays local-only
+   and gitignored per `RELEASE-LEDGER` 0.3) and commits it as
+   `Build v<version>` if the build changed anything. A dry run lists what it
+   would commit and does not touch the index.
 4. **Push** - `git push origin main`, then create + push `v<version>`.
    **This is the point of no return** - it triggers the GitHub release.
 5. **Wait** - polls until the GitHub Release carries all six assets (setup
@@ -302,8 +303,8 @@ What it does, in order:
    `packaging\render-site-release.ps1`, verifies `packaging\check-external-docs.ps1`,
    commits `Sync site to v<stamp>` and pushes `main`. Runs after Store MSIX so
    `Get-TagSourceDrift` continues checking exact tag equality outside `winget\`
-   and `docs\releases\`. Just before it, what the channel steps wrote to the
-   release ledger since the tag is committed as `Ledger: v<stamp>` and pushed.
+   (plus `:!docs/releases` for historical tags and scratch tests); the
+   release ledger under `docs\releases\` stays local-only and gitignored.
    After the site step the SP-0167 **dynamic audit stand** fixes the tagged build
    by SHA-256 (`-LockBuild -Tag v<stamp>`, into `temp\evidence\build-lock.json`), then runs its self-test and its control run (`PLAN\SP-0167 dynamic-audit-five-properties\dynaudit.ps1
    -SelfTest`, then `-Control`). Neither starts the product; both write their
@@ -410,8 +411,8 @@ same exit codes as the build gate (0, 1, 2).
 
 ### The release ledger
 
-`docs\releases\` is the repository's record of what was built, what each channel carries and what was published
-before (`RELEASE-LEDGER` 0.1, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
+`docs\releases\` is the local, gitignored repository ledger of what was built, what each channel carries and what was published
+before (`RELEASE-LEDGER` 0.3, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
 packages and the channels), `builds.json` (the last build of each package, flavor and kind), `history.jsonl`
 (every publication event, append-only) and `RELEASES.md` (rendered after every write, never edited). There are
 two packages - `filedo` (the zip, the MSI and the setup installer, one `yyMMddHHmm` stamp) and `filedo-msix` (the
@@ -429,8 +430,8 @@ which finds the installed sza plugin's copy:
 Who writes what: `build.ps1` and `msix\build-msix.ps1` record the build as their last step (a `test` build, except
 the gate build of `release.ps1` and a Store package built with `-Stamp`, which are `release` builds); `release.ps1`
 records each channel step as it happens (step 5 GitHub and the installer `live`, step 7 winget `submitted` - or
-`pending` when the submit failed - and step 8 the MSIX `pending`) and commits what it wrote after the tag as
-`Ledger: v<stamp>`. A ledger failure is one yellow line and never fails a build or a release. What no script
+`pending` when the submit failed - and step 8 the MSIX `pending`) locally in `docs\releases\` without
+committing or pushing the ledger (`RELEASE-LEDGER` 0.3). A ledger failure is one yellow line and never fails a build or a release. What no script
 sees - the Store submission, a merged winget pull request - is the owner's moment: run `probe` after it, or
 `confirm` it with the page that shows it. Two edges of the writer: its winget probe cannot see an open pull
 request whose version has no dot (a FileDO stamp), so `release.ps1` records the pull request itself (or `publish`

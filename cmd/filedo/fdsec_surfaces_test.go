@@ -28,10 +28,10 @@ import (
 // test binary runs in cmd/filedo, so the root is two levels up; it is
 // resolved rather than hard-coded relative, so a failure names a real path.
 //
-// The marker is AGENTS.md. It used to be FDSEC-FORMAT.md, which stopped being
-// a file in this repository when the contract moved to the shared catalog -
-// and a marker that no longer exists turns this whole gate into a silent skip,
-// which is the one failure mode a cross-surface check may not have.
+// The marker is the tracked root go.mod (AGENTS.md is local-only and gitignored
+// under REPO-LAYOUT, so fresh CI clones do not carry it). A marker absent on CI
+// turns this whole gate into a failure or silent skip, which a cross-surface
+// check may not do.
 func repoRoot(t *testing.T) string {
 	t.Helper()
 	wd, err := os.Getwd()
@@ -39,7 +39,7 @@ func repoRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	root := filepath.Clean(filepath.Join(wd, "..", ".."))
-	if _, err := os.Stat(filepath.Join(root, "AGENTS.md")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		if os.Getenv("FILEDO_FDSEC_REQUIRE_REPO_ROOT") == "1" {
 			t.Fatalf("FDSEC_SURFACES_REPO_ROOT_MISSING: not running inside the repository tree (%v)", err)
 		}
@@ -447,6 +447,7 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 		{"CyrFlip", "Windows layout fixer"},
 		{"doc-html-translate", "Windows ebook converter"},
 		{"STREAMS Player", "Windows stream player"},
+		{"StreamsPlayer", "Android and Wear OS stream player"},
 		{"OneClickRunner", "Windows tray launcher"},
 		{"Universal Agent Kit", "AI-dev methodology"},
 		{"DeviceInfo", "Android and Wear OS device information"},
@@ -459,10 +460,12 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 		"https://serzhyale.github.io/CyrFlip/",
 		"https://serzhyale.github.io/doc-html-translate/",
 		"https://serzhyale.github.io/StreamsPlayer/",
+		"https://serzhyale.github.io/StreamsPlayer_Android/",
 		"https://serzhyale.github.io/OneClickRunner/",
 		"https://serzhyale.github.io/universal-agent-kit/",
 		"https://serzhyale.github.io/DeviceInfo_Android/",
 		"https://serzhyale.github.io/Tourist_Android/",
+		"https://serzhyale.github.io/Filler_Android/",
 		"https://sza.od.ua",
 	}
 	for _, rel := range sources {
@@ -477,8 +480,9 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 				t.Errorf("%s footer grid lacks the map's label and type %s", rel, want)
 			}
 		}
-		if strings.Contains(body, "<b>StreamsPlayer</b>") {
-			t.Errorf("%s still labels STREAMS Player with its repository name", rel)
+		const androidTile = `<a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b>`
+		if strings.Count(body, "<b>StreamsPlayer</b>") != strings.Count(body, androidTile) {
+			t.Errorf("%s labels a non-Android tile with <b>StreamsPlayer</b>", rel)
 		}
 		if strings.Contains(body, "github.com/SerZhyAle/OneClickRunner") {
 			t.Errorf("%s still links OneClickRunner's repository", rel)
@@ -634,7 +638,7 @@ func TestSurfaces_TheRuntimePagesDefaultToEnglishAndMapUkToUa(t *testing.T) {
 // pointer docs/contracts/PAGE-STYLE.md. The in-app help set carries a second copy
 // (HelpPages.CopyKit), which packaging/check-help.ps1 compares with the first.
 func TestSurfaces_TheVendoredKitIsHeldByteForByte(t *testing.T) {
-	const catalogKitSHA256 = "8d49a8f0a36369da62faf56a4dd9f026097f5aeba43b6d8f4f8c0edc56417e42" // reference/sza-kit.css, PAGE-STYLE 3.13 revision, 2026-11-17
+	const catalogKitSHA256 = "b784a1b0237a86aa554757abd249b12dba62773704f4e14e061864e281c550da" // reference/sza-kit.css, PAGE-STYLE 3.14 revision, 2026-12-02
 	root := repoRoot(t)
 	for _, rel := range []string{filepath.Join("docs", "kit", "sza-kit.css"), filepath.Join("docs", "help", "sza-kit.css")} {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
@@ -692,60 +696,91 @@ func sitePages(t *testing.T, root string) []string {
 	return pages
 }
 
-// PAGE-STYLE 4.3 (1.4), 9 and the 2026-10-17 amendment item 6: the theme control is
-// labelled - the ICON-SET glyph app.theme beside a word in the page language, never the
-// text glyph U+25D0 - and its accessible name is the page language too. The drawing is
-// the catalog's iconography/glyphs/app.theme.svg inlined (the site has no glyph folder),
-// so its path data is pinned here; guide.js names the control in every language.
-func TestSurfaces_TheThemeControlIsLabelledWithItsGlyph(t *testing.T) {
-	const appThemePath = `M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z`
+// PAGE-STYLE 4.3, 9, and Amendment 2026-12-02 (3.14): the theme control is icon-only
+// (<span class="gi gi-theme" aria-hidden="true"></span>) with no visible caption and no
+// text glyph U+25D0. It carries localized aria-label and title naming the next theme
+// action, updated on load, toggle, and language switch by guide.js and standalone scripts.
+func TestSurfaces_TheThemeControlIsIconOnlyWithItsGlyph(t *testing.T) {
+	const iconInner = `<span class="gi gi-theme" aria-hidden="true"></span>`
 	root := repoRoot(t)
 	for _, rel := range sitePages(t, root) {
 		body := readSurface(t, root, filepath.Join("docs", filepath.FromSlash(rel)))
-		start := strings.Index(body, `<button class="theme-btn" id="themeBtn"`)
+		if strings.Contains(body, "◐") {
+			t.Errorf("%s still draws the theme control with the text glyph U+25D0", rel)
+		}
+		start := strings.Index(body, `<button type="button" class="theme-btn" id="themeBtn"`)
 		if start < 0 {
-			t.Errorf("%s has no theme control", rel)
+			t.Errorf("%s has no PAGE-STYLE 3.14 icon-only theme control", rel)
 			continue
 		}
-		end := strings.Index(body[start:], `</button`)
+		end := strings.Index(body[start:], `</button>`)
 		if end < 0 {
 			t.Errorf("%s: the theme control is not closed", rel)
 			continue
 		}
 		button := body[start : start+end]
-		if strings.Contains(body, "◐") {
-			t.Errorf("%s still draws the theme control with the text glyph U+25D0", rel)
+		gt := strings.Index(button, ">")
+		if gt < 0 {
+			t.Errorf("%s: malformed theme control opening tag", rel)
+			continue
 		}
-		if !strings.Contains(button, `<svg`) || !strings.Contains(button, appThemePath) {
-			t.Errorf("%s: the theme control does not carry the app.theme glyph", rel)
+		openTag := button[:gt+1]
+		inner := button[gt+1:]
+		if inner != iconInner {
+			t.Errorf("%s: the theme control must be icon-only (%s), got %q", rel, iconInner, inner)
 		}
-		langs := []string{"ru", "en", "ua"}
+		wantLabel := "Switch to light theme"
 		switch {
-		case rel == "index.html":
-			langs = []string{"en"}
 		case strings.HasPrefix(rel, "de/"):
-			langs = []string{"de"}
+			wantLabel = "Zum hellen Design wechseln"
 		case strings.HasPrefix(rel, "fr/"):
-			langs = []string{"fr"}
+			wantLabel = "Passer au thème clair"
 		case strings.HasPrefix(rel, "ru/"):
-			langs = []string{"ru"}
+			wantLabel = "Включить светлую тему"
 		case strings.HasPrefix(rel, "uk/"):
-			langs = []string{"uk"}
+			wantLabel = "Увімкнути світлу тему"
 		}
-		for _, l := range langs {
-			if !strings.Contains(button, `<span data-l="`+l+`">`) {
-				t.Errorf("%s: the theme control has no visible %s name", rel, l)
-			}
+		if !strings.Contains(openTag, `aria-label="`+wantLabel+`"`) {
+			t.Errorf("%s: the theme control lacks initial aria-label=%q", rel, wantLabel)
+		}
+		if !strings.Contains(openTag, `title="`+wantLabel+`"`) {
+			t.Errorf("%s: the theme control lacks initial title=%q", rel, wantLabel)
 		}
 	}
 	js := readSurface(t, root, filepath.Join("docs", "guides", "guide.js"))
-	for _, want := range []string{`ru: "Сменить тему"`, `en: "Switch theme"`, `ua: "Змінити тему"`, `de: "Design wechseln"`, `fr: "Changer de thème"`} {
+	for _, want := range []string{
+		`b.setAttribute("aria-label", label)`,
+		`b.setAttribute("title", label)`,
+		`Switch to light theme`, `Switch to dark theme`,
+		`Включить светлую тему`, `Включить тёмную тему`,
+		`Увімкнути світлу тему`, `Увімкнути темну тему`,
+		`Zum hellen Design wechseln`, `Zum dunklen Design wechseln`,
+		`Passer au thème clair`, `Passer au thème sombre`,
+	} {
 		if !strings.Contains(js, want) {
-			t.Errorf("docs/guides/guide.js does not name the theme control: %s", want)
+			t.Errorf("docs/guides/guide.js is missing %q for the 3.14 theme toggle", want)
 		}
 	}
-	if strings.Contains(js, "Switch to dark theme") || strings.Contains(js, "Switch to light theme") {
-		t.Error("docs/guides/guide.js still renames the theme control in English after a click")
+	standalone := []struct {
+		rel   string
+		wants []string
+	}{
+		{"index.html", []string{`t === "light" ? "Switch to dark theme" : "Switch to light theme"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{filepath.Join("ru", "index.html"), []string{`t === "light" ? "Включить тёмную тему" : "Включить светлую тему"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{filepath.Join("uk", "index.html"), []string{`t === "light" ? "Увімкнути темну тему" : "Увімкнути світлу тему"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{filepath.Join("de", "index.html"), []string{`t === "light" ? "Zum dunklen Design wechseln" : "Zum hellen Design wechseln"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{filepath.Join("fr", "index.html"), []string{`t === "light" ? "Passer au thème sombre" : "Passer au thème clair"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{"privacy.html", []string{`Switch to light theme`, `Switch to dark theme`, `Включить светлую тему`, `Включить тёмную тему`, `Увімкнути світлу тему`, `Увімкнути темну тему`, `b.setAttribute("aria-label", label)`, `b.setAttribute("title", label)`}},
+		{filepath.Join("de", "privacy.html"), []string{`t === "light" ? "Zum dunklen Design wechseln" : "Zum hellen Design wechseln"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+		{filepath.Join("fr", "privacy.html"), []string{`t === "light" ? "Passer au thème sombre" : "Passer au thème clair"`, `theme.setAttribute("aria-label", label)`, `theme.setAttribute("title", label)`}},
+	}
+	for _, s := range standalone {
+		body := readSurface(t, root, filepath.Join("docs", s.rel))
+		for _, w := range s.wants {
+			if !strings.Contains(body, w) {
+				t.Errorf("docs/%s is missing %q for the 3.14 theme toggle", s.rel, w)
+			}
+		}
 	}
 }
 
@@ -896,12 +931,17 @@ func TestSurfaces_TheEraseGuideIsListedAndKeepsItsCaveats(t *testing.T) {
 		}
 	}
 	sitemap := readSurface(t, root, filepath.Join("docs", "sitemap.xml"))
-	registry := readSurface(t, root, filepath.Join("docs", "DOCUMENT_REGISTRY.jsonl"))
+	regBytes, regErr := os.ReadFile(filepath.Join(root, "docs", "DOCUMENT_REGISTRY.jsonl"))
+	if regErr != nil && !os.IsNotExist(regErr) {
+		t.Fatalf("read docs/DOCUMENT_REGISTRY.jsonl: %v", regErr)
+	}
+	hasRegistry := regErr == nil
+	registry := string(regBytes)
 	for _, page := range []string{"guides/erase.html", "de/guides/erase.html", "fr/guides/erase.html"} {
 		if !strings.Contains(sitemap, "/FileDO/"+page) {
 			t.Errorf("%s is published but absent from docs/sitemap.xml", page)
 		}
-		if !strings.Contains(registry, `"path":"docs/`+page+`"`) {
+		if hasRegistry && !strings.Contains(registry, `"path":"docs/`+page+`"`) {
 			t.Errorf("%s is not in docs/DOCUMENT_REGISTRY.jsonl", page)
 		}
 	}
@@ -1148,5 +1188,63 @@ func TestSurfaces_EveryPageHasASkipLinkAndLabelledLandmarks(t *testing.T) {
 	}
 	if pages < 40 {
 		t.Errorf("only %d site pages were found under docs - the walk is not seeing the site", pages)
+	}
+}
+
+// PAGE-STYLE 3.15 (FILEDO-0267): the vendored Sza.UiKit.Web 0.1.0 layer is held byte-for-byte
+// against the delivered Stage C SHA-256 hashes, kept -text in .gitattributes, mirrored into
+// docs/help/uikit/ for offline help, and linked additively after sza-kit.css across all site pages.
+func TestSurfaces_TheVendoredUiKitWebIsHeldByteForByteAndLinked(t *testing.T) {
+	root := repoRoot(t)
+	pinned := map[string]string{
+		"tokens.css":    "5a80cd029b891acc82530a11dbf653dee3fb837faa55c3f90dda9963e67c2d4e",
+		"glyphs.css":    "910d1c38bb48e39a0c427619384fefae4d8eeaf43cf6878f99dbe919aeafe329",
+		"sza-uikit.css": "fcfd16ef6c6dfc53c92be159e8c2ebde5a22391520ff2c6525f9f28aa77d1a5c",
+		"sza-uikit.js":  "8d8a4cb5809afa1509b45e38fa91cc6af4caafab2a76ff3eff24695a40e94ad3",
+		"VERSION.json":  "adc2af64022271695afa3e65ca21ba2a0993541b1e9c424f4582d65566003bae",
+		"LICENSE.txt":   "7b9bd8aab89de19319a0ea7be96519c6ab965b7e983816c8a7d72aa95a5d64a5",
+	}
+	for name, want := range pinned {
+		for _, dir := range []string{filepath.Join("docs", "kit", "uikit"), filepath.Join("docs", "help", "uikit")} {
+			raw, err := os.ReadFile(filepath.Join(root, dir, name))
+			if err != nil {
+				t.Fatalf("%s/%s cannot be read: %v", dir, name, err)
+			}
+			sum := sha256.Sum256(raw)
+			if got := hex.EncodeToString(sum[:]); got != want {
+				t.Errorf("%s/%s SHA-256 is %s, want %s", dir, name, got, want)
+			}
+		}
+	}
+	attrs, err := os.ReadFile(filepath.Join(root, ".gitattributes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	attrText := strings.ReplaceAll(string(attrs), "\r\n", "\n")
+	for _, line := range []string{"docs/kit/uikit/** -text", "docs/help/uikit/** -text"} {
+		if !strings.Contains("\n"+attrText, "\n"+line+"\n") {
+			t.Errorf(".gitattributes does not list %q", line)
+		}
+	}
+	for _, rel := range sitePages(t, root) {
+		body := readSurface(t, root, filepath.Join("docs", filepath.FromSlash(rel)))
+		tokens := []string{
+			"sza-kit.css",
+			"uikit/tokens.css",
+			"uikit/glyphs.css",
+			"uikit/sza-uikit.css",
+		}
+		at := -1
+		for _, tok := range tokens {
+			idx := strings.Index(body[at+1:], tok)
+			if idx < 0 {
+				t.Errorf("%s does not link %s in order after sza-kit.css", rel, tok)
+				break
+			}
+			at = at + 1 + idx
+		}
+		if !strings.Contains(body, `uikit/sza-uikit.js"></script>`) {
+			t.Errorf("%s does not load classic uikit/sza-uikit.js", rel)
+		}
 	}
 }

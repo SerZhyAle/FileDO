@@ -1241,6 +1241,11 @@ Public Class CommandView
         Return True
     End Function
 
+    Friend Sub ChooseOperationOnTarget(word As String, target As String)
+        ChooseOperation(word)
+        targetCombo.Text = If(target, "")
+    End Sub
+
     ' Browse commands..: the dialog that describes every operation (SP-0204). Cancel, Escape and the close
     ' box leave the list as it was; Use this command sets it; Full descriptions hands the word to the shell.
     Private Sub BrowseOperations()

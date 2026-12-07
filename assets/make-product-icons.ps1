@@ -287,8 +287,16 @@ function New-ShapeBrush($fill) {
     return [System.Drawing.SolidBrush]::new($fill.C)
 }
 
+# Pin 96 DPI before creating Graphics so PNG pHYs, BMP XPelsPerMeter, and point-sized fonts stay
+# deterministic regardless of the host session's display scaling.
+function New-Canvas([int]$w, [int]$h) {
+    $bmp = [System.Drawing.Bitmap]::new($w, $h)
+    $bmp.SetResolution(96.0, 96.0)
+    return $bmp
+}
+
 function Render-FileDOIcon([int]$size) {
-    $bmp = [System.Drawing.Bitmap]::new($size, $size)
+    $bmp = New-Canvas $size $size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -514,7 +522,7 @@ function Render-SocialCard([int]$w, [int]$h, [string]$outPath) {
     $s  = [float][Math]::Min($w / $designW, $h / $designH)
     $ox = [float](($w - $designW * $s) / 2.0)
     $oy = [float](($h - $designH * $s) / 2.0)
-    $bmp = [System.Drawing.Bitmap]::new($w, $h)
+    $bmp = New-Canvas $w $h
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -551,7 +559,7 @@ function Render-SocialCard([int]$w, [int]$h, [string]$outPath) {
 function New-MsixLogo([string]$src, [string]$dst, [int]$size) {
     $img = [System.Drawing.Image]::FromFile($src)
     try {
-        $bmp = [System.Drawing.Bitmap]::new($size, $size)
+        $bmp = New-Canvas $size $size
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
         $g.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
@@ -578,7 +586,7 @@ function Write-InstallerArt([string]$iconPng, [string]$bannerPath, [string]$dial
     try {
         # banner.bmp 493x58 - the strip across the top of every wizard page: the icon on the right, a plain
         # light field the black title reads on.
-        $b = New-Object System.Drawing.Bitmap 493, 58
+        $b = New-Canvas 493 58
         $bg = [System.Drawing.Graphics]::FromImage($b)
         $bg.SmoothingMode     = "AntiAlias"
         $bg.InterpolationMode = "HighQualityBicubic"
@@ -593,7 +601,7 @@ function Write-InstallerArt([string]$iconPng, [string]$bannerPath, [string]$dial
 
         # dialog.bmp 493x312 - the background of the Welcome and Finish pages: a band down the left with the
         # icon, the name and the one line that says what this program is for.
-        $d = New-Object System.Drawing.Bitmap 493, 312
+        $d = New-Canvas 493 312
         $dg = [System.Drawing.Graphics]::FromImage($d)
         $dg.SmoothingMode     = "AntiAlias"
         $dg.InterpolationMode = "HighQualityBicubic"

@@ -11,8 +11,8 @@ Imports System.Diagnostics
 Module Links
     Public Const FMSInstall As String = "https://serzhyale.github.io/FastMediaSorter_Lite/"
 
-    Public Const AuthorName As String = "Serhii Zhyhunenko (sza)"
-    Public Const AuthorEmail As String = LogReport.AuthorEmail
+    ' Author identity for the About block (ABOUT-PAGE 1.1 rule 3: Latin name, no handle, no e-mail).
+    Public Const AuthorName As String = "Serhii Zhyhunenko"
 
     Public Const Site As String = "https://serzhyale.github.io/FileDO/"
     Public Const GitHub As String = "https://github.com/SerZhyAle/FileDO"

@@ -310,7 +310,7 @@ html[data-lang="fr"] [data-l]:not([data-l="fr"]) {
 html[data-theme="light"]{--acc:#237430;--acc-strong:#1f6b27;--gold:#8a5f10;--danger:#b42318}
 html[data-theme="light"] .pill{color:var(--acc-strong)}
 html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
-/* PAGE-STYLE 3.5 item 5: kit 3.13 (8d49a8f0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
+/* PAGE-STYLE 3.5 item 5: kit 3.14 (b784a1b0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
 
 /* Release notes page (SP-0158): one list per shipped release, newest first. */
 .release-list {
@@ -433,3 +433,5 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
   color: var(--acc);
   font-weight: 600;
 }
+/* PAGE-STYLE 3.12 + 3.15: keep bare .gi in CanvasText under forced colors after glyphs.css. */
+@media (forced-colors: active) { .gi { background-color: CanvasText; } }

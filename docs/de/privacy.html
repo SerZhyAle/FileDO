@@ -77,6 +77,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
     <style>
       html[data-lang="ru"] [data-l]:not([data-l="ru"]),
       html[data-lang="en"] [data-l]:not([data-l="en"]),
@@ -275,11 +278,12 @@
 html[data-theme="light"]{--acc:#237430;--acc-strong:#1f6b27;--gold:#8a5f10;--danger:#b42318}
 html[data-theme="light"] .pill{color:var(--acc-strong)}
 html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
-/* PAGE-STYLE 3.5 item 5: kit 3.13 (8d49a8f0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
+/* PAGE-STYLE 3.5 item 5: kit 3.14 (b784a1b0) draws .seg with the --text ink; the mute-ink override the old e438fef2 kit needed is gone with the SP-0169 S6 re-vendor. */
 .pills.spaced{margin-top:.9rem}
     /* SITE-EXPERIENCE rule 6 (SP-0186): a shell control named in the text carries the glyph the shell draws for it, drawn from the page's sprite (packaging/sync-guide-glyphs.ps1). */
     .cg{display:inline-block;width:1.15em;height:1.15em;margin-inline-end:.25em;vertical-align:-.2em;fill:currentColor}
     .cg-sprite{position:absolute;width:0;height:0;overflow:hidden}
+    @media (forced-colors: active) { .gi { background-color: CanvasText; } }
     </style>
   </head>
   <body>
@@ -298,8 +302,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
         ><button data-set-lang="en" data-go="../privacy.html">EN</button
         ><button data-set-lang="ua" data-go="../privacy.html">UA</button>
       </div>
-      <button class="theme-btn" id="themeBtn" aria-label="Design wechseln"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.85 7 7.93s-3.05 7.44-7 7.93V4.07z" fill="currentColor"/></svg><span data-l="de">Design</span></button
-      ><a
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a
         class="btn btn-primary btn-sm header-action"
         href="./#get"
         ><span data-l="de">Installation</span></a
@@ -567,10 +570,10 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="de"><b>Bereinigung vor dem Packen.</b> Zeilen mit Zugangsdaten, URLs und absoluten Pfaden werden zu <code>[REDACTED]</code>; Blöcke mit privaten Schlüsseln werden vollständig entfernt. Die Original-Logs auf dem Datenträger bleiben unverändert. Freitext kann persönliche Angaben enthalten, prüfen Sie das Archiv daher, bevor Sie es senden.</span>
             </li>
             <li>
-              <span data-l="de"><b>Sie sehen zuerst das Archiv.</b> Das Zip wird nach <code>%TEMP%\FileDO_Logs\</code> geschrieben, der Ordner öffnet sich mit der markierten Datei, und der vollständige Pfad landet in Ihrer Zwischenablage. Öffnen Sie es, entfernen Sie alles, was Sie lieber nicht teilen möchten, oder löschen Sie es einfach - dann ist die Sache erledigt.</span>
+              <span data-l="de"><b>Sie sehen zuerst das Archiv.</b> Das Zip wird nach <code>%TEMP%\FileDO_Logs\</code> geschrieben und vor dem Start eines Mailprogramms in einem Prüffenster mit Dateiname, Größe, Eintragsliste und bereinigter Vorschau angezeigt. Öffnen Sie es, speichern Sie eine Kopie oder drücken Sie Abbrechen, um das temporäre Zip sofort zu löschen - dann ist die Sache erledigt.</span>
             </li>
             <li>
-              <span data-l="de"><b>Sie senden es, nicht das Programm.</b> FileDO öffnet Ihr eigenes Mailprogramm mit der Adresse des Autors, einem Betreff und einem Entwurfstext. Sie hängen das Archiv selbst an und senden die Mail selbst, von Ihrem eigenen Konto. FileDO hat keinen Server, kein eigenes Mailsenden und keine Netzwerkanfragen - hier wie überall sonst.</span>
+              <span data-l="de"><b>Sie senden es, nicht das Programm.</b> Senden öffnet Ihr eigenes Mailprogramm mit der Adresse des Autors, einem Betreff, einem Entwurfstext und dem per Simple MAPI angehängten Archiv (oder legt die Archivdatei in die Zwischenablage und markiert sie im Explorer, falls direktes Anhängen nicht verfügbar ist). Sie senden die Mail selbst von Ihrem eigenen Konto; Abbrechen des Mailfensters löscht das temporäre Zip. FileDO hat keinen Server, kein eigenes Mailsenden und keine Netzwerkanfragen - hier wie überall sonst.</span>
             </li>
             <li>
               <span data-l="de"><b>Was mit dem geschieht, was Sie senden.</b> Die Mail kommt im persönlichen Postfach des Autors an und dient nur dazu, Ihr Problem zu klären. Sie landet in keiner Datenbank, keiner Analytik und nicht in den Händen Dritter.</span>
@@ -689,10 +692,12 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/CyrFlip/de/"><b>CyrFlip</b><span>Windows layout fixer</span></a
           ><a href="https://serzhyale.github.io/doc-html-translate/de/"><b>doc-html-translate</b><span>Windows ebook converter</span></a
           ><a href="https://serzhyale.github.io/StreamsPlayer/de/"><b>STREAMS Player</b><span>Windows stream player</span></a
+          ><a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b><span>Android and Wear OS stream player</span></a
           ><a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a
           ><a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a
           ><a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="de">Wanderpaket für Android und Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="de">Speicherfüller für Android und Wear OS</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -709,8 +714,24 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
       </div>
     </footer>
     <button class="to-top" id="toTop" aria-label="Zum Seitenanfang"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z" fill="currentColor"/></svg></button>
+    <script src="../kit/uikit/sza-uikit.js"></script>
     <script>
       (function () {
+        if (window.SzaUiKit && window.SzaUiKit.strings) {
+          window.SzaUiKit.strings.de = {
+            'Копировать': 'Kopieren',
+            'Скопировано': 'Kopiert',
+            'Выделено - скопируйте вручную (Ctrl+C)': 'Ausgewählt - manuell kopieren (Ctrl+C)',
+            'Ещё': 'Mehr',
+            'Закрыть': 'Schließen',
+            'Справка': 'Hilfe',
+            'Развернуть': 'Erweitern',
+            'Свернуть': 'Einklappen',
+            'Отмена': 'Abbrechen',
+            'ОК': 'OK',
+            'Применить': 'Anwenden'
+          };
+        }
         document.querySelectorAll("[data-set-lang]").forEach(function (b) {
           b.onclick = function () {
             try {
@@ -720,19 +741,24 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           };
         });
         var theme = document.getElementById("themeBtn");
+        function syncTheme(t) {
+          var label =
+            t === "light" ? "Zum dunklen Design wechseln" : "Zum hellen Design wechseln";
+          theme.setAttribute("aria-label", label);
+          theme.setAttribute("title", label);
+        }
+        syncTheme(document.documentElement.dataset.theme);
         theme.onclick = function () {
           var n =
             document.documentElement.dataset.theme === "light"
               ? "dark"
               : "light";
-          document.documentElement.dataset.theme = n;
+          if (window.SzaUiKit && window.SzaUiKit.setTheme) window.SzaUiKit.setTheme(n);
+          else document.documentElement.dataset.theme = n;
           localStorage.setItem("sza-theme", n);
           document.querySelector('meta[name="theme-color"]').content =
             n === "light" ? "#eef3ea" : "#0a0f0a";
-          theme.setAttribute(
-            "aria-label",
-            n === "light" ? "Zum dunklen Design wechseln" : "Zum hellen Design wechseln",
-          );
+          syncTheme(n);
         };
         var top = document.getElementById("toTop");
         addEventListener("scroll", function () {

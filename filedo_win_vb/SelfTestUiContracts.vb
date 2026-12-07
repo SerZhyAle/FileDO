@@ -13,10 +13,12 @@ Partial Public Module SelfTest
     Private Sub CheckUiContracts()
         CheckUiSizing()
         CheckButtonsContract()
+        CheckShellCommandIds()
         CheckButtonStateWidth()
         CheckGroupContract()
         CheckDialogAnswerOrder()
         CheckBooleanOptionContract()
+        CheckBooleanOptionHelp()
         CheckOptionsAdopted()
         CheckSettingsNavigation()
     End Sub
@@ -68,6 +70,45 @@ Partial Public Module SelfTest
     End Sub
 
     ' ---- BUTTONS ---------------------------------------------------------------------------------
+
+    ' Section 2 rule 1: every command of the main window and the tray (ShellCommands) has a unique stable
+    ' id, its one name in every shipped language and at most one key; every tray item is one of them; and
+    ' the places that offer a command name it with that one name - the Disk manager's rail row, and the
+    ' Disk manager window's own button and key for the main window (DiskShortcuts.All).
+    Private Sub CheckShellCommandIds()
+        Dim ids = ShellCommands.All.Select(Function(c) c.Id).ToList()
+        Check("buttons:command-id:unique",
+              ids.All(Function(i) Not String.IsNullOrEmpty(i)) AndAlso ids.Distinct(StringComparer.Ordinal).Count() = ids.Count AndAlso
+              ShellCommands.All.Select(Function(c) c.Command).Distinct().Count() = ShellCommands.All.Length,
+              String.Join(",", ids.ToArray()))
+        Dim chords = ShellCommands.All.Where(Function(c) c.Chord <> Keys.None).Select(Function(c) c.Chord).ToList()
+        Check("buttons:command-id:one-key",
+              chords.Distinct().Count() = chords.Count AndAlso ShellCommands.ForChord(Keys.None) Is Nothing AndAlso
+              ShellCommands.ForChord(Keys.Control Or Keys.Shift Or Keys.D) Is ShellCommands.Find(ShellCommandId.DiskManager),
+              String.Join(",", chords.Select(Function(k) DiskShortcuts.KeyText(k)).ToArray()))
+        Dim missing As New List(Of String)
+        For Each lang In Localization.Languages
+            Dim own = Localization.OwnKeysForTest(lang)
+            For Each c In ShellCommands.All
+                If Not own.Contains(c.LabelKey) Then missing.Add(lang & ":" & c.LabelKey)
+            Next
+        Next
+        Check("buttons:command-id:named", missing.Count = 0,
+              If(missing.Count = 0, "every name in every language", String.Join(", ", missing.ToArray())))
+        Dim strays As New List(Of String)
+        For Each packaged In New Boolean() {False, True}
+            For Each item In TrayIcon.MenuKeys(packaged, 1, 1)
+                If item <> "-" AndAlso ShellCommands.FindId(item) Is Nothing Then strays.Add(item)
+            Next
+        Next
+        Check("buttons:command-id:tray", strays.Count = 0,
+              If(strays.Count = 0, "every tray item is a command of the table", String.Join(", ", strays.ToArray())))
+        Dim mainKey = DiskShortcuts.All.Where(Function(s) s.Command = DiskCommand.MainWindow).Select(Function(s) s.LabelKey).FirstOrDefault()
+        Dim managerKey = ShellCommands.Find(ShellCommandId.DiskManager).LabelKey
+        Check("buttons:command-id:one-name",
+              managerKey = RailRow.DiskManagerKey AndAlso mainKey = ShellCommands.Find(ShellCommandId.ShowMain).LabelKey,
+              "Disk manager " & managerKey & ", main window " & If(mainKey, "none"))
+    End Sub
 
     Private Sub CheckButtonsContract()
         Dim wasScale = UiTokens.InterfaceScale
@@ -451,6 +492,195 @@ Partial Public Module SelfTest
         End Using
     End Sub
 
+    ' BOOLEAN-OPTION 2.3 section 4: optional local option help (?, non-modal hover/focus summary,
+    ' persistent activated full explanation from one source, Escape dismissal, focus return, no toggle).
+    Private Sub CheckBooleanOptionHelp()
+        Using host As New Form
+            Dim wasDpi = Theme.CurrentDpi
+            Theme.CurrentDpi = Ui.DpiFor(host)
+            Try
+                host.Font = Theme.FontBody()
+                Dim src = OptionHelpSource.FromHelpElement("settings", "setting-commands")
+                Dim o As New BooleanOption With {.Text = Localization.T("settings_commands_restricted"), .Font = Theme.FontBody()}
+                o.Explanation = Localization.T("settings_commands_restricted_hint")
+                host.Controls.Add(o)
+
+                ' 1. Absent help reserves no slot.
+                Dim bareWidth = o.GetPreferredSize(Size.Empty).Width
+                Dim bareLay = o.LayoutFor(Integer.MaxValue)
+                o.HelpSource = src
+                o.HelpSource = Nothing
+                Dim afterClearWidth = o.GetPreferredSize(Size.Empty).Width
+                Check("option:help:absent-no-slot",
+                      Not o.HasHelp AndAlso o.HelpButton Is Nothing AndAlso bareLay.HelpButton.IsEmpty AndAlso afterClearWidth = bareWidth,
+                      "bare " & bareWidth.ToString() & ", cleared " & afterClearWidth.ToString())
+
+                ' 2. Layout, tokens, and not pushed to distant edge when widened.
+                o.HelpSource = src
+                Dim pref = o.GetPreferredSize(Size.Empty)
+                o.Size = New Size(Ui.Px(o, 700), pref.Height)
+                o.PerformLayout()
+                Dim lay = o.LayoutFor(o.Width)
+                Dim cellGap = Ui.Px(o, UiTokens.OptionCellGap())
+                Dim targetPx = Ui.Px(o, UiTokens.Target())
+                Dim btn = o.HelpButton
+                Check("option:help:layout-and-gap",
+                      btn IsNot Nothing AndAlso btn.Glyph IsNot Nothing AndAlso btn.Glyph.Id = "app.help" AndAlso
+                      btn.IconOnly AndAlso btn.Tier = 16 AndAlso
+                      lay.HelpButton.Left - lay.Caption.Right = cellGap AndAlso
+                      btn.Left = lay.HelpButton.Left AndAlso
+                      btn.Width >= targetPx AndAlso btn.Height >= targetPx,
+                      "gap " & (lay.HelpButton.Left - lay.Caption.Right).ToString() & ", btn " & If(btn Is Nothing, "none", btn.Bounds.ToString()))
+
+                ' 3. Narrow layout wraps cleanly without overlap or clipping, keeping reading order before explanation.
+                Dim narrowWidth = Ui.Px(o, 220)
+                o.MaximumSize = New Size(narrowWidth, 0)
+                Dim narrowSize = o.GetPreferredSize(Size.Empty)
+                o.Size = narrowSize
+                o.PerformLayout()
+                Dim narrowLay = o.LayoutFor(o.Width)
+                Check("option:help:narrow-wrap",
+                      narrowSize.Width <= narrowWidth AndAlso
+                      narrowLay.HelpButton.Right <= o.Width AndAlso
+                      Not narrowLay.HelpButton.IntersectsWith(narrowLay.Caption) AndAlso
+                      (narrowLay.Note.Height = 0 OrElse (Not narrowLay.HelpButton.IntersectsWith(narrowLay.Note) AndAlso narrowLay.Note.Top >= narrowLay.HelpButton.Bottom)) AndAlso
+                      narrowLay.HelpButton.Height >= targetPx,
+                      "size " & narrowSize.ToString() & ", help " & narrowLay.HelpButton.ToString() & ", note " & narrowLay.Note.ToString())
+
+                ' 4. RTL mirrors the help button to reading-end without overlapping caption.
+                o.MaximumSize = Size.Empty
+                o.Size = o.GetPreferredSize(Size.Empty)
+                o.RightToLeft = RightToLeft.Yes
+                o.PerformLayout()
+                Dim rtlLay = o.LayoutFor(o.Width)
+                Dim rtlCap = New Rectangle(o.Width - rtlLay.Caption.Right, rtlLay.Caption.Top, rtlLay.Caption.Width, rtlLay.Caption.Height)
+                Check("option:help:rtl",
+                      btn.Left >= 0 AndAlso btn.Right <= rtlCap.Left AndAlso Not btn.Bounds.IntersectsWith(rtlCap),
+                      "btn " & btn.Bounds.ToString() & ", caption " & rtlCap.ToString())
+                o.RightToLeft = RightToLeft.No
+                o.PerformLayout()
+
+                ' 5. Accessibility and keyboard Tab order: checkbox then help button.
+                Dim afterOption = host.GetNextControl(o, True)
+                Check("option:help:a11y",
+                      btn.TabStop AndAlso btn.AccessibleName = Help.ButtonName() & ": " & o.Text AndAlso afterOption Is btn,
+                      "name '" & btn.AccessibleName & "', next " & If(afterOption Is Nothing, "none", afterOption.Name))
+
+                ' 6. Single authored source across all 5 languages + FromText first-sentence rule.
+                Dim singleSourceOk = src IsNot Nothing
+                If singleSourceOk Then
+                    For Each lang In Localization.Languages
+                        Dim d = Localization.GetDict(lang)
+                        Dim sum = src.Summary(d)
+                        Dim full = src.FullText(d)
+                        If String.IsNullOrWhiteSpace(sum) OrElse String.IsNullOrWhiteSpace(full) OrElse sum = full Then
+                            singleSourceOk = False
+                        End If
+                    Next
+                End If
+                Dim literalSrc = OptionHelpSource.FromText("First sentence here. More detail follows.")
+                Check("option:help:single-source",
+                      singleSourceOk AndAlso literalSrc.Summary() = "First sentence here." AndAlso
+                      literalSrc.FullText() = "First sentence here. More detail follows.",
+                      "5 languages + literal summary='" & literalSrc.Summary() & "'")
+
+                ' 7. Help interactions and clicking the help button never toggle the option.
+                o.Checked = False
+                o.TriggerHelpHoverForTest()
+                o.TriggerHelpFocusForTest()
+                o.TriggerHelpActivateForTest()
+                o.TriggerHelpCloseButtonForTest()
+                Dim helpCenter As New Point(btn.Left + btn.Width \ 2, btn.Top + btn.Height \ 2)
+                o.ClickAtForTest(helpCenter)
+                Check("option:help:no-toggle", Not o.Checked, "checked " & o.Checked.ToString())
+
+                ' 8. Hover shows non-modal summary without close button; pointer traversal keeps open; Escape dismisses.
+                o.TriggerHelpHoverForTest()
+                Dim hoverOpen = o.ActiveHelpMode = OptionHelpMode.Summary AndAlso Not o.ActiveHelpIsModal AndAlso
+                                Not o.ActiveHelpHasCloseButton AndAlso o.ActiveHelpText = src.Summary()
+                o.TriggerHelpPointerIntoPopupForTest()
+                Dim keptOnTraverse = o.ActiveHelpMode = OptionHelpMode.Summary
+                Dim escClosedHover = o.TriggerHelpEscapeForTest() AndAlso o.ActiveHelpMode = OptionHelpMode.None
+                Check("option:help:hover-and-traversal", hoverOpen AndAlso keptOnTraverse AndAlso escClosedHover,
+                      "hover " & hoverOpen.ToString() & ", traverse " & keptOnTraverse.ToString() & ", esc " & escClosedHover.ToString())
+
+                ' 9. Activation shows non-modal persistent full help with close button; close and Escape return focus to help button.
+                o.TriggerHelpActivateForTest()
+                Dim persOpen = o.ActiveHelpMode = OptionHelpMode.Persistent AndAlso Not o.ActiveHelpIsModal AndAlso
+                               o.ActiveHelpHasCloseButton AndAlso o.ActiveHelpText = src.FullText()
+                o.TriggerHelpCloseButtonForTest()
+                Dim closedWithFocus = o.ActiveHelpMode = OptionHelpMode.None AndAlso host.ActiveControl Is btn
+                o.TriggerHelpActivateForTest()
+                Dim escClosedPers = o.TriggerHelpEscapeForTest() AndAlso o.ActiveHelpMode = OptionHelpMode.None AndAlso host.ActiveControl Is btn
+                Check("option:help:persistent-and-focus-return", persOpen AndAlso closedWithFocus AndAlso escClosedPers,
+                      "pers " & persOpen.ToString() & ", closeFocus " & closedWithFocus.ToString() & ", escFocus " & escClosedPers.ToString())
+
+                ' 10. Popup placement: below when room, flips above near bottom, never overlaps option, clamps in workArea.
+                Dim wa As New Rectangle(0, 0, 800, 600)
+                Dim popSize As New Size(300, 120)
+                Dim optTop As New Rectangle(40, 100, 420, 40)
+                Dim btnTop As New Rectangle(420, 100, 32, 32)
+                Dim pBelow = BooleanOption.PlacePopup(optTop, btnTop, popSize, wa, 4)
+                Dim optBot As New Rectangle(40, 520, 420, 40)
+                Dim btnBot As New Rectangle(650, 520, 32, 32)
+                Dim pAbove = BooleanOption.PlacePopup(optBot, btnBot, popSize, wa, 4)
+                Dim rBelow As New Rectangle(pBelow, popSize)
+                Dim rAbove As New Rectangle(pAbove, popSize)
+                Check("option:help:placement",
+                      pBelow.Y >= optTop.Bottom AndAlso pAbove.Y + popSize.Height <= optBot.Top AndAlso
+                      Not rBelow.IntersectsWith(optTop) AndAlso Not rAbove.IntersectsWith(optBot) AndAlso
+                      wa.Contains(rBelow) AndAlso wa.Contains(rAbove),
+                      "below " & rBelow.ToString() & ", above " & rAbove.ToString())
+
+                ' 11. Live language updates accessible name and open popup text; contrast meets 3:1 glyph and 4.5:1 text.
+                Dim en = Localization.GetDict("en"), ru = Localization.GetDict("ru")
+                Using langProbe As New Form
+                    Dim lo As New BooleanOption With {.Text = en("settings_commands_restricted"), .Font = Theme.FontBody()}
+                    lo.Explanation = Localization.Multiline(en("settings_commands_restricted_hint"))
+                    lo.HelpSource = src
+                    langProbe.Controls.Add(lo)
+                    lo.TriggerHelpActivateForTest()
+                    LiveLanguage.RebindWindow(langProbe, "en", "ru")
+                    Dim ruOk = lo.HelpButton.AccessibleName = ru("vd_mgr_name_help") & ": " & ru("settings_commands_restricted") AndAlso
+                               lo.ActiveHelpText = src.FullText(ru)
+                    LiveLanguage.RebindWindow(langProbe, "ru", "en")
+                    Dim enOk = lo.HelpButton.AccessibleName = en("vd_mgr_name_help") & ": " & en("settings_commands_restricted") AndAlso
+                               lo.ActiveHelpText = src.FullText(en)
+                    lo.DismissHelp(False)
+                    Check("option:help:live-language", ruOk AndAlso enOk, "ru " & ruOk.ToString() & ", en " & enOk.ToString())
+                End Using
+
+                For Each dark In New Boolean() {False, True}
+                    Dim pal = Theme.PaletteFor(dark)
+                    Dim tag = If(dark, "dark", "light")
+                    Dim hc = btn.ColoursFor(pal)
+                    Dim pc = BooleanOption.PopupColoursFor(pal)
+                    ContrastPair("option:help:contrast:" & tag & ":glyph", hc.Glyph, hc.Back, 3.0)
+                    ContrastPair("option:help:contrast:" & tag & ":popup-text", pc.Item3, pc.Item1, 4.5)
+                Next
+
+                ' 12. D6 wiring on SettingsPanel: setting:commands carries local help, while other boolean rows stay without ?.
+                Using sv As New SettingsView()
+                    Dim rows = sv.Panel.Groups.SelectMany(Function(g) g.Body.Controls.OfType(Of SettingRow)()).ToList()
+                    Dim cmdRow = rows.FirstOrDefault(Function(r) r.Name = "setting:commands")
+                    Dim cmdOpt = If(cmdRow Is Nothing, Nothing, TryCast(cmdRow.Editor, BooleanOption))
+                    Dim otherWithHelp = rows.Where(Function(r) r.Name <> "setting:commands" AndAlso TypeOf r.Editor Is BooleanOption AndAlso
+                                                               DirectCast(r.Editor, BooleanOption).HasHelp).Select(Function(r) r.Name).ToList()
+                    Check("option:help:settings-commands",
+                          cmdOpt IsNot Nothing AndAlso cmdOpt.HasHelp AndAlso cmdOpt.HelpSource.PageId = "settings" AndAlso
+                          cmdOpt.HelpSource.ElementId = "setting-commands" AndAlso otherWithHelp.Count = 0,
+                          "commands help=" & If(cmdOpt Is Nothing, "missing", cmdOpt.HasHelp.ToString()) &
+                          ", others=" & String.Join(",", otherWithHelp.ToArray()))
+                End Using
+
+                host.Controls.Remove(o)
+                o.Dispose()
+            Finally
+                Theme.CurrentDpi = wasDpi
+            End Try
+        End Using
+    End Sub
+
     ' Every boolean option the shell and the Disk Manager build is the shared component (no native
     ' check box is left), and the Settings rows carry their explanation in it. In one flow of glyph
     ' buttons with uncapped captions every button asks for the same height (BUTTONS 3.4).
@@ -544,10 +774,94 @@ Partial Public Module SelfTest
                   "label ends " & labelRight.ToString() & ", mark starts " & markLeft.ToString() & ", action rows " & actions.ToString())
         End Using
 
+        CheckActionRowEvidence()
         CheckAboutSet()
         CheckSettingsDialogNavigation()
         CheckNarrowNavigation()
     End Sub
+
+    ' SETTINGS-NAVIGATION 2.4 item H, 4: the evidence an action row owes, on the built shell
+    ' (FILEDO-0250). The window it opens is a form of this program, so there is no install in
+    ' which the row must be left out, and with no manager open - installed and stopped - the row
+    ' is on the rail and enabled. Enter, Space and the accessible default action choose it as a
+    ' click does, and that click leaves the page on screen, the selection and the groups as they
+    ' were: it goes through the row's own path and, with no host (the self-test's state), ends
+    ' where the window would be opened. To assistive technology it is a button whose default
+    ' action is the verb of opening a window, never a page row's verb. About stays the final row.
+    ' What needs a real window on a real screen - focus and typed input across a real opening,
+    ' the captures - is a release item of the contract pointer, not claimed here.
+    Private Sub CheckActionRowEvidence()
+        Dim shell As ShellForm = Nothing
+        Try
+            shell = New ShellForm()
+            shell.SelectPageForTest("rail_job_settings")
+            Dim opener = shell.DiskManagerButtonForTest
+            Dim pageRow = shell.RailEntriesForTest().First(Function(r) r.Key = "rail_job_settings")
+            Dim disksHeader = shell.RailEntriesForTest().First(Function(r) r.Key = "rail_group_disks")
+            If disksHeader.Collapsed Then shell.ToggleGroupForTest("rail_group_disks")
+            If opener Is Nothing Then
+                Check("settings-nav:action-accessible", False, "the shell has no Disk manager row")
+                Return
+            End If
+
+            ' The verb of the action row in every language: said, and another word than a page's.
+            Dim unspoken As New List(Of String)
+            For Each lang In Localization.Languages
+                Dim openWindow = "", openPage = ""
+                If Not Localization.GetDict(lang).TryGetValue("shell_acc_open_window", openWindow) OrElse openWindow = "" OrElse
+                   Not Localization.GetDict(lang).TryGetValue("shell_acc_open", openPage) OrElse openWindow = openPage Then unspoken.Add(lang)
+            Next
+            Check("settings-nav:action-accessible",
+                  GetType(DiskManagerForm).Assembly Is GetType(ShellForm).Assembly AndAlso
+                  opener.Enabled AndAlso opener.TabStop AndAlso
+                  opener.AccessibleRole = AccessibleRole.PushButton AndAlso opener.AccessibleName = opener.Text AndAlso
+                  opener.AccessibleDescription <> "" AndAlso opener.AccessibilityObject.DefaultAction = opener.DefaultActionText AndAlso
+                  opener.DefaultActionText <> pageRow.DefaultActionText AndAlso unspoken.Count = 0,
+                  "role " & opener.AccessibleRole.ToString() & ", action '" & opener.DefaultActionText & "', page '" &
+                  pageRow.DefaultActionText & "', languages without the verb " & unspoken.Count.ToString())
+
+            If AppHost.Current IsNot Nothing Then
+                ' A host is running: activating the row would open the window for real.
+                Check("settings-nav:action-keyboard", False, "not activated: the self-test runs with a host")
+                Check("settings-nav:action-keeps-page", False, "not activated: the self-test runs with a host")
+            Else
+                ' Enter and Space choose the row as a click does (Rail.vb, "input"), and so does the
+                ' action assistive technology invokes.
+                Dim keyHandler = GetType(RailEntry).GetMethod("OnKeyDown", BindingFlags.Instance Or BindingFlags.NonPublic)
+                Dim clicks = 0
+                AddHandler opener.Click, Sub() clicks += 1
+                Dim groupsBefore = RailGroupState(shell)
+                If keyHandler IsNot Nothing Then
+                    keyHandler.Invoke(opener, New Object() {New KeyEventArgs(Keys.Enter)})
+                    keyHandler.Invoke(opener, New Object() {New KeyEventArgs(Keys.Space)})
+                End If
+                opener.AccessibilityObject.DoDefaultAction()
+                Check("settings-nav:action-keyboard", clicks = 3,
+                      clicks.ToString() & " clicks from Enter, Space and the default action")
+                Check("settings-nav:action-keeps-page",
+                      shell.CurrentRailKey() = "rail_job_settings" AndAlso Not opener.Selected AndAlso
+                      RailGroupState(shell) = groupsBefore,
+                      "page " & shell.CurrentRailKey() & ", selected " & opener.Selected.ToString() &
+                      ", groups " & RailGroupState(shell))
+            End If
+
+            ' Section 3 rule 3: About is the final row, and the action row stands before it.
+            Dim aboutAt = Array.FindIndex(RailRow.All, Function(r) r.Key = "rail_job_about")
+            Dim actionAt = Array.FindIndex(RailRow.All, Function(r) r.Key = RailRow.DiskManagerKey)
+            Check("settings-nav:action-order", aboutAt = RailRow.All.Length - 1 AndAlso actionAt >= 0 AndAlso actionAt < aboutAt,
+                  "About at " & aboutAt.ToString() & " of " & RailRow.All.Length.ToString() & ", the action row at " & actionAt.ToString())
+        Catch ex As Exception
+            Check("settings-nav:action-evidence", False, ex.GetType().Name & ": " & ex.Message)
+        Finally
+            If shell IsNot Nothing Then shell.Dispose()
+        End Try
+    End Sub
+
+    ' The headers of the rail with whether each is shut or open, as one line to compare.
+    Private Function RailGroupState(shell As ShellForm) As String
+        Return String.Join(",", shell.RailEntriesForTest().Where(Function(r) r.IsGroupHeader).
+                           Select(Function(r) r.Key & If(r.Collapsed, ":shut", ":open")).ToArray())
+    End Function
 
     ' Section 2.6 (decision D2): below the documented breakpoint the rail becomes a navigation view of
     ' its own - the Pages button opens it, Escape or a chosen row brings back the page - and the design
@@ -655,6 +969,28 @@ Partial Public Module SelfTest
                   Links.Related.Length.ToString() & " related" &
                   If(absent.Count = 0, "", ", not shown: " & String.Join(", ", absent.ToArray())) &
                   If(untranslated.Count = 0, "", ", untranslated: " & String.Join(", ", untranslated.ToArray())))
+
+            ' ABOUT-PAGE 1.1 rules 2, 3 and 4: Latin author name without handle or e-mail, https://sza.od.ua
+            ' readable as text once above the links and licence sections, localized Author label in every locale.
+            Dim authorIssues As New List(Of String)
+            Dim authorLbl = all.OfType(Of Label)().FirstOrDefault(Function(l) l.Name = "help:author")
+            If authorLbl Is Nothing OrElse Not authorLbl.Text.Contains(Links.AuthorName) Then authorIssues.Add("author name")
+            If Links.AuthorName <> "Serhii Zhyhunenko" Then authorIssues.Add("author constant")
+            If authorLbl IsNot Nothing AndAlso (authorLbl.Text.Contains("(") OrElse authorLbl.Text.Contains("@")) Then authorIssues.Add("handle/email in author label")
+            Dim authorSite = all.OfType(Of LinkLabel)().FirstOrDefault(Function(l) l.Name = "about:author-site")
+            If authorSite Is Nothing OrElse authorSite.Text <> Links.Portfolio OrElse CStr(authorSite.Tag) <> Links.Portfolio Then authorIssues.Add("author site text/url")
+            If urls.Count(Function(u) u = Links.Portfolio) <> 1 Then authorIssues.Add("author site count=" & urls.Count(Function(u) u = Links.Portfolio).ToString())
+            If urls.Any(Function(u) u.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)) Then authorIssues.Add("mailto link in about")
+            Dim linksPanel = all.FirstOrDefault(Function(c) c.Name = "help:links")
+            Dim tbl = If(authorSite IsNot Nothing, TryCast(authorSite.Parent, TableLayoutPanel), Nothing)
+            If tbl Is Nothing OrElse linksPanel Is Nothing OrElse tbl.GetRow(authorSite) >= tbl.GetRow(linksPanel) Then authorIssues.Add("author site not above links")
+            For Each lang In Localization.Languages
+                Dim v As String = Nothing
+                If Not Localization.GetDict(lang).TryGetValue("about_author", v) OrElse String.IsNullOrWhiteSpace(v) Then authorIssues.Add(lang & ":about_author")
+            Next
+            Check("about:author", authorIssues.Count = 0,
+                  If(authorIssues.Count = 0, Links.AuthorName & " / " & Links.Portfolio & " (" & Localization.Languages.Length.ToString() & " locales)",
+                     String.Join(", ", authorIssues.ToArray())))
         Catch ex As Exception
             Check("about:resources", False, ex.GetType().Name & ": " & ex.Message)
         Finally

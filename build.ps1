@@ -1058,7 +1058,7 @@ function Build-FileDOInstaller {
                   "icons\action.secure.ico", "icons\action.unsecure.ico", "icons\action.wipe.ico",
                   "icons\action.verify.ico", "icons\app.info.ico", "icons\content.secret-file.ico",
                   "icons\content.disk-container.ico", "icons\app.disk-manager.ico",
-                  "help\help-map.json", "help\help.css", "help\en\index.html")
+                  "help\help-map.json", "help\help.css", "help\uikit\sza-uikit.css", "help\uikit\sza-uikit.js", "help\en\index.html")
     $missing = $required | Where-Object { -not (Test-Path "$stage\$_") }
     if ($missing) {
         Write-Host "No installer this run: the stage is missing $($missing -join ', ')." -ForegroundColor Yellow

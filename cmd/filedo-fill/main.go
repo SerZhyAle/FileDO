@@ -105,5 +105,7 @@ EXIT CODES: 0 passed or done; 1 defect found; 2 unclassified failure;
 14 hardware I/O; 15 network failure; 16 stopped by the caller. This launcher
 returns 10 for its own usage errors and 2 if filedo.exe cannot be started.
 
+Author: Serhii Zhyhunenko - https://sza.od.ua
+Website: https://serzhyale.github.io/FileDO/
 `, version)
 }
