@@ -1,3 +1,5 @@
+Imports System.Runtime.InteropServices
+
 ' The shell's main window (SP-0006).
 ' Hosts the rail navigation, the 3-card job view, history & reports view, and expert command view.
 '
@@ -87,6 +89,33 @@ Public Class ShellForm
 
     ' WM_SETTINGCHANGE - Windows broadcasts it when the user switches light and dark, among many other things.
     Private Const WM_SETTINGCHANGE As Integer = &H1A
+
+    ' WM_GETMINMAXINFO - lifted for off-screen help captures taller than the primary display (FILEDO-0273).
+    Private Const WM_GETMINMAXINFO As Integer = &H24
+    Private Const SWP_NOZORDER As UInteger = &H4UI
+    Private Const SWP_NOACTIVATE As UInteger = &H10UI
+    Private captureMaxSize As Size = Size.Empty
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure POINTAPI
+        Public X As Integer
+        Public Y As Integer
+    End Structure
+
+    <StructLayout(LayoutKind.Sequential)>
+    Private Structure MINMAXINFO
+        Public ptReserved As POINTAPI
+        Public ptMaxSize As POINTAPI
+        Public ptMaxPosition As POINTAPI
+        Public ptMinTrackSize As POINTAPI
+        Public ptMaxTrackSize As POINTAPI
+    End Structure
+
+    <DllImport("user32.dll", SetLastError:=True)>
+    Private Shared Function SetWindowPos(hWnd As IntPtr, hWndInsertAfter As IntPtr,
+                                         x As Integer, y As Integer, cx As Integer, cy As Integer,
+                                         uFlags As UInteger) As Boolean
+    End Function
 
     ' Closing while a run is active (APP-BEHAVIOUR rule 3, SP-0006 section 14): the user chose Stop
     ' and close, the stop file is written, and the window closes itself when the run has ended.
@@ -927,6 +956,16 @@ Public Class ShellForm
         Return tips.GetToolTip(c)
     End Function
 
+    ' Off-screen help capture sizing (FILEDO-0273): WinForms Form.SetBoundsCore and DefWindowProc's
+    ' WM_GETMINMAXINFO both clamp a top-level window to SystemInformation.MaxWindowTrackSize (about
+    ' screen height + 20 px), cutting tall pages like Settings even when the recipe asks for 1180x1500.
+    ' Raising ptMaxTrackSize in WndProc and sizing via SetWindowPos lets the off-screen window take
+    ' the requested pixel dimensions at any display height or DPI.
+    Friend Sub SetCaptureBounds(x As Integer, y As Integer, width As Integer, height As Integer)
+        captureMaxSize = New Size(width, height)
+        SetWindowPos(Handle, IntPtr.Zero, x, y, width, height, SWP_NOZORDER Or SWP_NOACTIVATE)
+    End Sub
+
     Friend Sub ShowPageForCapture(key As String, target As String)
         SelectJobByKey(key)
         If Not String.IsNullOrEmpty(target) AndAlso JobCatalogue.GetJob(key) IsNot Nothing Then jobView.SetTarget(target)
@@ -1390,7 +1429,12 @@ Public Class ShellForm
 
     Protected Overrides Sub WndProc(ByRef m As Message)
         MyBase.WndProc(m)
-        If m.Msg = WM_SETTINGCHANGE Then
+        If m.Msg = WM_GETMINMAXINFO AndAlso Not captureMaxSize.IsEmpty AndAlso m.LParam <> IntPtr.Zero Then
+            Dim mmi = Marshal.PtrToStructure(Of MINMAXINFO)(m.LParam)
+            If mmi.ptMaxTrackSize.X < captureMaxSize.Width Then mmi.ptMaxTrackSize.X = captureMaxSize.Width
+            If mmi.ptMaxTrackSize.Y < captureMaxSize.Height Then mmi.ptMaxTrackSize.Y = captureMaxSize.Height
+            Marshal.StructureToPtr(mmi, m.LParam, False)
+        ElseIf m.Msg = WM_SETTINGCHANGE Then
             If ShellSettings.ThemeChoice() = "auto" Then
                 Dim wasDark = Theme.Current.IsDark
                 Theme.Refresh()

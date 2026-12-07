@@ -55,6 +55,7 @@ Friend Module HelpCapture
             shell.ShowInTaskbar = False
             shell.Bounds = New Rectangle(-32000, -32000, Ui.Px(shell, design.Width), Ui.Px(shell, design.Height))
             shell.Show()
+            shell.SetCaptureBounds(-32000, -32000, Ui.Px(shell, design.Width), Ui.Px(shell, design.Height))
             shell.ShowPageForCapture(railKey, target)
             shell.PrepareForHelpCapture(railKey)
             Settle()
