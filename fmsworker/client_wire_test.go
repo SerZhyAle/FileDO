@@ -46,14 +46,34 @@ func okReply(map[string]any) any { return map[string]any{"schemaVersion": 2, "ok
 func uniquePipe() string {
 	return fmt.Sprintf(`\\.\pipe\filedo-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
 }
+
+// closeListener closes a test pipe listener with a bounded wait. go-winio v0.6.2
+// can lose the close signal when it lands while a pending connect ends with an
+// unexpected error: listenerRoutine goes back to its select and Close waits on
+// doneCh forever, which hung a release gate for the whole 10 min test timeout.
+// The listener only serves the test, so a stuck Close is logged and left to
+// process exit instead of failing the test that already passed.
+func closeListener(t *testing.T, l net.Listener) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		l.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Log("pipe listener Close did not return within 5 s (go-winio close race); left to process exit")
+	}
+}
 func TestNamedPipeConnectAndDiskStatus(t *testing.T) {
 	name := uniquePipe()
 	l, err := winio.ListenPipe(name, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
-	sharedAt := time.Date(2026, 10, 1, 12, 30, 45, 0, time.UTC)
+	defer closeListener(t, l)
+	sharedAt :=time.Date(2026, 10, 1, 12, 30, 45, 0, time.UTC)
 	requests := make(chan map[string]any, 8)
 	go func() {
 		for {

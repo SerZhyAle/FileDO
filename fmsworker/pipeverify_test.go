@@ -132,7 +132,7 @@ func TestClientRefusesForeignPipeServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeListener(t, l)
 	var bytesRead atomic.Int64
 	go func() {
 		for {
@@ -192,7 +192,7 @@ func TestRealPipeServerIsVerifiedByProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeListener(t, l)
 	go func() {
 		for {
 			conn, e := l.Accept()
