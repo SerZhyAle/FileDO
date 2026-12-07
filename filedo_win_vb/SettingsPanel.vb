@@ -215,12 +215,12 @@ Public Class SettingsPanel
             .Padding = New Padding(0)
         }
 
-        For Each op In ContextMenu.FileOps()
+        For Each op In Global.FileDOGUI.ContextMenu.FileOps()
             Dim chk = NewContextOpCheck(op)
             ContextMenuOpChecks(op.Id) = chk
             filesFlow.Controls.Add(chk)
         Next
-        For Each op In ContextMenu.FolderOps()
+        For Each op In Global.FileDOGUI.ContextMenu.FolderOps()
             Dim chk = NewContextOpCheck(op)
             ContextMenuOpChecks(op.Id) = chk
             foldersFlow.Controls.Add(chk)
@@ -275,7 +275,7 @@ Public Class SettingsPanel
         For Each pair In ContextMenuOpChecks
             If pair.Value.Checked Then selected.Add(pair.Key)
         Next
-        If ContextMenu.Apply(ContextMenuEnabledCheck.Checked, selected, FindForm()) Then
+        If Global.FileDOGUI.ContextMenu.Apply(ContextMenuEnabledCheck.Checked, selected, FindForm()) Then
             If Not ContextMenuEnabledCheck.Checked Then
                 ctxStatus.Text = Localization.T("settings_ctx_removed")
             ElseIf selected.Count = 0 Then
