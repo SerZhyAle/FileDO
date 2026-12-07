@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
 PackageIdentifier: SerZhyAle.FileDO
-PackageVersion: "2611270100"
+PackageVersion: "2612071149"
 InstallerType: zip
 NestedInstallerType: portable
 NestedInstallerFiles:
@@ -19,8 +19,8 @@ NestedInstallerFiles:
 ArchiveBinariesDependOnPath: true
 Installers:
 - Architecture: x64
-  InstallerUrl: https://github.com/SerZhyAle/FileDO/releases/download/v2611270100/FileDO-2611270100-windows-x64.zip
-  InstallerSha256: D0C13F0974C628FAFD12BE3829CA7D5C35B4CEDCB570F8617473D017CEF85A77
+  InstallerUrl: https://github.com/SerZhyAle/FileDO/releases/download/v2612071149/FileDO-2612071149-windows-x64.zip
+  InstallerSha256: D29669BA06D031D907C25F6FA7ED264E28A2668D68B1DF75A3301DE094C6E1CB
 ManifestType: installer
 ManifestVersion: 1.28.0
-ReleaseDate: 2026-11-27
+ReleaseDate: 2026-12-07

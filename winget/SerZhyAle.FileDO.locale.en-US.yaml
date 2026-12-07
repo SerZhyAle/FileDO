@@ -2,7 +2,7 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
 PackageIdentifier: SerZhyAle.FileDO
-PackageVersion: "2611270100"
+PackageVersion: "2612071149"
 PackageLocale: en-US
 Publisher: SZA
 PublisherUrl: https://github.com/SerZhyAle
@@ -52,6 +52,6 @@ Tags:
 - usb-tester
 - virtual-disk
 - wipe
-ReleaseNotesUrl: https://github.com/SerZhyAle/FileDO/releases/tag/v2611270100
+ReleaseNotesUrl: https://github.com/SerZhyAle/FileDO/releases/tag/v2612071149
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0
