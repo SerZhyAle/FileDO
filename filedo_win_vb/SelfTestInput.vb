@@ -62,7 +62,9 @@ Partial Public Module SelfTest
             Check("icons:retry:buttons-draw-retry", False, "the shell's sources were not found beside the exe, so the call sites could not be read")
             Return
         End If
-        Dim call_ As New Regex("Localization\.T\(""shell_btn_retry""\)\s*,\s*offerLogs:=False,\s*actionGlyph:=GlyphRef\.Vocabulary\(""([a-z.-]+)""\)")
+        ' \bT( takes Localization.T( and a form's own T( lookup (LogSender's review form reads its chosen
+        ' language's dictionary); both must still ask for action.retry.
+        Dim call_ As New Regex("\bT\(""shell_btn_retry""\)\s*,\s*offerLogs:=False,\s*actionGlyph:=GlyphRef\.Vocabulary\(""([a-z.-]+)""\)")
         Dim uses = 0, wellFormed = 0, drawn As New List(Of String)
         For Each srcFile In src.GetFiles("*.vb")
             If srcFile.Name.StartsWith("Localization", StringComparison.Ordinal) OrElse srcFile.Name.StartsWith("SelfTest", StringComparison.Ordinal) Then Continue For

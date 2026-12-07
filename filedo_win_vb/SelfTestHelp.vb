@@ -280,7 +280,7 @@ Partial Public Module SelfTest
         Finally
             Help.OpenerForTest = Nothing
         End Try
-        Check("help:tray-entry", TrayIcon.MenuKeys(False, 0, 0).Contains("tray_help") AndAlso TrayIcon.MenuKeys(True, 0, 0).Contains("tray_help"), "")
+        Check("help:tray-entry", TrayIcon.MenuKeys(False, 0, 0).Contains("help.index") AndAlso TrayIcon.MenuKeys(True, 0, 0).Contains("help.index"), "")
     End Sub
 
     ' ---- the pages (rules 8-14) -------------------------------------------------------------
