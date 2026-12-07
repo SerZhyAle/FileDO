@@ -53,8 +53,3 @@ ask disk.settings
 ask disk.share
 ask disk.welcome
 ask shortcut-dialog
-# 2026-12-07, release 2612071149: the Settings page grew the Explorer context-menu group; its picture is cut below it in the four longer languages (en shows it). Paid by enlarging the Settings capture.
-absent de settings e-group-context-menu
-absent fr settings e-group-context-menu
-absent ru settings e-group-context-menu
-absent uk settings e-group-context-menu
