@@ -1,0 +1,90 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <SatelliteResourceLanguages>en;ru;uk;de;fr</SatelliteResourceLanguages>
+    <RootNamespace>FileDOWpf</RootNamespace>
+    <AssemblyName>filedo_win</AssemblyName>
+    <StartupObject>FileDOWpf.Program</StartupObject>
+    <MyType>Empty</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <!-- Localization.vb is shared with option-strict off; all WPF code enforces Option Strict On. -->
+    <OptionStrict>Off</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <ApplicationIcon>..\assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Deterministic>true</Deterministic>
+    <BuildStamp Condition="'$(BuildStamp)' == ''">dev</BuildStamp>
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
+    <FileVersion>$(AssemblyVersion)</FileVersion>
+    <InformationalVersion>$(BuildStamp)</InformationalVersion>
+    <UiKitPackageFile>packages\Sza.UiKit.0.5.0.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>d589d2025910930dcc8635a524c487ec47b80c5a0f0604fc1ed54d6c917e9d36</UiKitPackageSha256>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildStamp</_Parameter1>
+      <_Parameter2>$(BuildStamp)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="0.5.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\assets\icon.ico">
+      <Link>icon.ico</Link>
+      <LogicalName>FileDOWpf.icon.ico</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\assets\glyphs\*.svg;..\assets\glyphs\palette.json;..\assets\glyphs\PROVENANCE.txt">
+      <Link>glyphs\%(Filename)%(Extension)</Link>
+      <LogicalName>FileDOWpf.glyphs.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\docs\cli-commands.json">
+      <Link>docs\cli-commands.json</Link>
+      <LogicalName>FileDOWpf.cli-commands.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\assets\menu-icons\*.ico">
+      <Link>menuicons\%(Filename)%(Extension)</Link>
+      <LogicalName>FileDOWpf.menuicons.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\cmd\filedo\testdata\events\sample-v1.jsonl">
+      <Link>testdata\events\sample-v1.jsonl</Link>
+      <LogicalName>FileDOWpf.events.sample-v1.jsonl</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\cmd\filedo\testdata\redaction\vectors.tsv">
+      <Link>testdata\redaction\vectors.tsv</Link>
+      <LogicalName>FileDOWpf.redaction.vectors.tsv</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\cmd\filedo\vdisk_verbs.go">
+      <Link>testdata\vdisk_verbs.go</Link>
+      <LogicalName>FileDOWpf.vdisk_verbs.go</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\cmd\filedo\testdata\vdstatus\golden.json">
+      <Link>testdata\vdstatus\golden.json</Link>
+      <LogicalName>FileDOWpf.vdstatus.golden.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(UiKitPackageFile)')" Text="Vendored Sza.UiKit package is missing: $(UiKitPackageFile)" />
+    <GetFileHash Files="$(UiKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualUiKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualUiKitPackageSha256)', '$(UiKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(UiKitPackageFile): expected $(UiKitPackageSha256), actual $(ActualUiKitPackageSha256)." />
+  </Target>
+</Project>

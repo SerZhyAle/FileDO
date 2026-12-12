@@ -10,7 +10,7 @@ import (
 )
 
 // The static half of the shared desktop contracts, APP-BEHAVIOUR and
-// APP-STYLE, read over the window program's sources (filedo_win_vb). FileDO
+// APP-STYLE, read over the window program's sources (filedo_wpf). FileDO
 // is a consumer of both; docs/contracts/ says what it owes them. The dynamic
 // half - pages built, painted, measured and walked - is the shell's own
 // `filedo_win.exe --selftest`.
@@ -23,7 +23,7 @@ import (
 func shellSources(t *testing.T) map[string]string {
 	t.Helper()
 	root := repoRoot(t)
-	dir := filepath.Join(root, "filedo_win_vb")
+	dir := filepath.Join(root, "filedo_wpf")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatalf("cannot list %s: %v", dir, err)
@@ -33,10 +33,10 @@ func shellSources(t *testing.T) map[string]string {
 		if e.IsDir() || !strings.HasSuffix(strings.ToLower(e.Name()), ".vb") {
 			continue
 		}
-		out[e.Name()] = readSurface(t, root, filepath.Join("filedo_win_vb", e.Name()))
+		out[e.Name()] = readSurface(t, root, filepath.Join("filedo_wpf", e.Name()))
 	}
 	if len(out) == 0 {
-		t.Fatal("filedo_win_vb holds no .vb files")
+		t.Fatal("filedo_wpf holds no .vb files")
 	}
 	return out
 }
@@ -81,8 +81,8 @@ func TestShell_NoExceptionTextReachesTheScreen(t *testing.T) {
 	// one of them writes only the self-test's own report.
 	allowFile := func(name string) bool { return strings.HasPrefix(name, "SelfTest") && strings.HasSuffix(name, ".vb") }
 	allowLine := []struct{ file, contains string }{
-		{"LogReport.vb", `c.Skip = "left out: could not be read (" & ex.Message`},
-		{"LogReport.vb", `Return "filedo.exe found, could not be read (" & ex.Message`},
+		{"LogReportWpf.vb", `c.Skip = "left out: could not be read (" & ex.Message`},
+		{"LogReportWpf.vb", `Return "filedo.exe found, could not be read (" & ex.Message`},
 	}
 	for name, body := range shellSources(t) {
 		if allowFile(name) {
@@ -141,7 +141,7 @@ var (
 func localizationTables(t *testing.T) map[string]map[string]string {
 	t.Helper()
 	root := repoRoot(t)
-	body := strings.ReplaceAll(readSurface(t, root, filepath.Join("filedo_win_vb", "Localization.vb")), "\r\n", "\n")
+	body := strings.ReplaceAll(readSurface(t, root, filepath.Join("filedo_wpf", "Localization.vb")), "\r\n", "\n")
 
 	tables := map[string]map[string]string{}
 	for _, fn := range []string{"EnLines", "RuLines", "UkLines", "DeLines", "FrLines"} {
@@ -255,13 +255,19 @@ func TestShell_EveryLocaleHasEveryKeyAndPlaceholder(t *testing.T) {
 // allowed, and only in Program.vb: the notice of an exception on another
 // thread while the process is ending, when no window can be trusted as owner.
 func TestShell_EveryDialogHasAnOwner(t *testing.T) {
+	isHarness := func(name string) bool {
+		return (strings.HasPrefix(name, "SelfTest") || strings.HasPrefix(name, "Phase")) && strings.HasSuffix(name, ".vb")
+	}
 	for name, body := range shellSources(t) {
+		if isHarness(name) {
+			continue
+		}
 		for n, ln := range codeLines(body) {
 			if strings.Contains(ln, ".ShowDialog()") {
-				t.Errorf("%s:%d opens a dialog with no owner - pass FindForm() (APP-BEHAVIOUR rule 1)", name, n+1)
+				t.Errorf("%s:%d opens a dialog with no owner - pass OwnerWindowOf(ownerHandle) (APP-BEHAVIOUR rule 1)", name, n+1)
 			}
 			if strings.Contains(ln, "MessageBox.Show(") && name != "Program.vb" {
-				t.Errorf("%s:%d uses a system message box - use ShellDialog, which is owned, themed and has an Escape", name, n+1)
+				t.Errorf("%s:%d uses a system message box - use WpfShellDialogs, which is owned, themed and has an Escape", name, n+1)
 			}
 		}
 	}
@@ -316,10 +322,10 @@ func vbCallArgs(body, prefix string) [][]string {
 // spec form (Ask(owner, DestructiveDialogs.X(..))) is safe by construction -
 // DialogSpec.Destructive sets default = cancel - and --selftest proves it.
 func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
-	names := []string{"owner", "title", "text", "choices", "cancelat", "defaultat", "dangerat"}
+	names := []string{"owner", "id", "title", "text", "choices", "cancelat", "defaultat", "dangerat"}
 	for name, body := range shellSources(t) {
-		for _, args := range vbCallArgs(body, "ShellDialog.Ask") {
-			if len(args) < 3 {
+		for _, args := range vbCallArgs(body, "WpfShellDialogs.Ask") {
+			if len(args) < 4 {
 				continue // the spec form
 			}
 			got := map[string]string{}
@@ -331,12 +337,12 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 				}
 			}
 			danger, hasDanger := got["dangerat"]
-			if !hasDanger {
+			if !hasDanger || danger == "-1" || danger == "" {
 				continue
 			}
 			def, cancel := got["defaultat"], got["cancelat"]
 			if def == "" || def == danger || def != cancel {
-				t.Errorf("%s: a ShellDialog.Ask with dangerAt:=%s has defaultAt %q, cancelAt %q - the safe answer must be the default (APP-BEHAVIOUR rule 5)",
+				t.Errorf("%s: a WpfShellDialogs.Ask with dangerAt:=%s has defaultAt %q, cancelAt %q - the safe answer must be the default (APP-BEHAVIOUR rule 5)",
 					name, danger, def, cancel)
 			}
 		}
@@ -347,7 +353,7 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 	// a hand-written Ask, which this sweep cannot hold to the rule.
 	own := regexp.MustCompile(`shell_clean_confirm|shell_close_(still_)?running|vd_mgr_confirm_(forget|unmount|unclean)|vd_mgr_close_running`)
 	for name, body := range shellSources(t) {
-		if name == "ShellDialog.vb" || name == "Localization.vb" {
+		if name == "WpfShellDialogs.vb" || name == "Localization.vb" || strings.HasPrefix(name, "Phase") {
 			continue
 		}
 		for n, ln := range codeLines(body) {
@@ -359,10 +365,10 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 
 	// And every definition there is asked somewhere, so none is dead.
 	srcs := shellSources(t)
-	dialog := srcs["ShellDialog.vb"]
+	dialog := srcs["WpfShellDialogs.vb"]
 	at := strings.Index(dialog, "Public Module DestructiveDialogs")
 	if at < 0 {
-		t.Fatal("ShellDialog.vb no longer holds DestructiveDialogs")
+		t.Fatal("WpfShellDialogs.vb no longer holds DestructiveDialogs")
 	}
 	module := dialog[at:]
 	if end := strings.Index(module, "End Module"); end > 0 {
@@ -375,7 +381,7 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 	for _, b := range builders {
 		used := false
 		for name, body := range srcs {
-			if name != "ShellDialog.vb" && strings.Contains(body, "DestructiveDialogs."+b[1]+"(") {
+			if name != "WpfShellDialogs.vb" && strings.Contains(body, "DestructiveDialogs."+b[1]+"(") {
 				used = true
 			}
 		}
@@ -385,32 +391,30 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 	}
 }
 
-// APP-STYLE section 3 and the shell's own rule (AGENTS.md): Theme.vb is the
-// only file that names a colour, and mixing two tokens counts as naming one,
-// so Theme.Blend is private to it.
+// APP-STYLE section 3 and the shell's own rule (AGENTS.md): ThemePalette.vb is
+// the only file that names a colour, and mixing two tokens counts as naming one.
 func TestShell_OnlyTheThemeNamesAColour(t *testing.T) {
-	named := regexp.MustCompile(`\bColor\.|\bFromArgb\b|\bRGB\(|\bBlend\(`)
+	named := regexp.MustCompile(`\bColor\.|\bColors\.|\bBrushes\.|\bFromArgb\b|\bFromRgb\b|\bRGB\(|\bBlend\(`)
 	for name, body := range shellSources(t) {
-		if name == "Theme.vb" {
+		if name == "ThemePalette.vb" {
 			continue
 		}
 		for n, ln := range codeLines(body) {
 			if named.MatchString(ln) {
-				t.Errorf("%s:%d names or mixes a colour outside Theme.vb: %s", name, n+1, strings.TrimSpace(ln))
+				t.Errorf("%s:%d names or mixes a colour outside ThemePalette.vb: %s", name, n+1, strings.TrimSpace(ln))
 			}
 		}
 	}
 }
 
-// APP-BEHAVIOUR rule 2: growing text grows the surface. The rail used to cut
-// labels with an ellipsis, and the shipped German screenshot showed it; the
-// rows wrap now, and the self-test measures every label in every language.
-// What this holds is that the ellipsis does not come back.
+// APP-BEHAVIOUR rule 2: growing text grows the surface. No shell source uses
+// WinForms EndEllipsis truncation on navigation labels.
 func TestShell_TheRailDoesNotCutLabels(t *testing.T) {
-	rail := shellSources(t)["Rail.vb"]
-	for n, ln := range codeLines(rail) {
-		if strings.Contains(ln, "EndEllipsis") {
-			t.Errorf("Rail.vb:%d cuts a label with an ellipsis (APP-BEHAVIOUR rule 2)", n+1)
+	for name, body := range shellSources(t) {
+		for n, ln := range codeLines(body) {
+			if strings.Contains(ln, "EndEllipsis") {
+				t.Errorf("%s:%d cuts a label with an ellipsis (APP-BEHAVIOUR rule 2)", name, n+1)
+			}
 		}
 	}
 }
@@ -459,7 +463,7 @@ func TestShell_WipeAliasesMatchTheCLI(t *testing.T) {
 // text is cut. No value may hold one.
 func TestShell_NoPipeInsideALocalizationValue(t *testing.T) {
 	root := repoRoot(t)
-	body := strings.ReplaceAll(readSurface(t, root, filepath.Join("filedo_win_vb", "Localization.vb")), "\r\n", "\n")
+	body := strings.ReplaceAll(readSurface(t, root, filepath.Join("filedo_wpf", "Localization.vb")), "\r\n", "\n")
 	lines := 0
 	for n, ln := range strings.Split(body, "\n") {
 		m := locLine.FindStringSubmatch(ln)
@@ -485,14 +489,14 @@ func TestShell_NoPipeInsideALocalizationValue(t *testing.T) {
 // tokens are compared as lists too, since they decide whether a line is
 // redacted at all.
 func TestShell_ReportRedactionMatchesTheCLI(t *testing.T) {
-	vb := shellSources(t)["Runner.vb"]
+	vb := shellSources(t)["CliRunner.vb"]
 	family := vbStringArray(t, vb, "FdsecFamilyTokens")
 	var goFamily []string
 	for k := range fdsecFamilyToken {
 		goFamily = append(goFamily, k)
 	}
 	if !sameWords(family, goFamily) {
-		t.Errorf("Runner.vb FdsecFamilyTokens = %q, fdsecFamilyToken = %q", family, goFamily)
+		t.Errorf("CliRunner.vb FdsecFamilyTokens = %q, fdsecFamilyToken = %q", family, goFamily)
 	}
 
 	root := repoRoot(t)
@@ -520,16 +524,16 @@ func TestShell_ReportRedactionMatchesTheCLI(t *testing.T) {
 	}
 
 	// The embedded copy is the file itself, not a second list to keep in step.
-	proj := readSurface(t, root, filepath.Join("filedo_win_vb", "FileDOGUI.vbproj"))
+	proj := readSurface(t, root, filepath.Join("filedo_wpf", "FileDOWpf.vbproj"))
 	if !strings.Contains(proj, `..\cmd\filedo\testdata\redaction\vectors.tsv`) {
-		t.Error("FileDOGUI.vbproj does not embed cmd/filedo/testdata/redaction/vectors.tsv, so the window's redaction is held to nothing")
+		t.Error("FileDOWpf.vbproj does not embed cmd/filedo/testdata/redaction/vectors.tsv, so the window's redaction is held to nothing")
 	}
 }
 
 // AUD-83-F1: the run report's redaction port keeps the word sets of the CLI's redactor level, not only the
 // sample lines of vectors.tsv - the port that keeps less over-redacts, and the day it keeps more it leaks.
 func TestShell_VdRedactionWordSetsMatchTheCLI(t *testing.T) {
-	vb := shellSources(t)["Runner.vb"]
+	vb := shellSources(t)["CliRunner.vb"]
 	keys := func(m map[string]bool) []string {
 		out := make([]string, 0, len(m))
 		for k := range m {

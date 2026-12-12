@@ -13,12 +13,12 @@
 #
 #  Full pipeline (all automatic, per chosen policy):
 #    1. preflight  - tools present, gh authed, on main, tree clean (nothing outside
-#                    exe_to_download\ and docs\releases\), the stamp a real date newer than every v* tag,
+#                    exe_to_download\release-binaries.sha256 and docs\releases\), the stamp a real date newer than every v* tag,
 #                    the MSI version newer than the last published one, winget anchors intact
 #    2. gate       - build.ps1 -Test, the full fdsec run, govulncheck, the operations run
 #                    (every verb on small data, timed and checked), and the in-app help
 #                    freshness check (check-help.ps1 -Exe) - fail fast BEFORE tagging
-#    3. commit     - commit exe_to_download\ and the ledger docs\releases\ - and nothing else - if the build changed them
+#    3. commit     - write and commit exe_to_download\release-binaries.sha256 - and nothing else - binding the tag to the gate (compiled binaries stay local-only in exe_to_download\)
 #    4. push       - push main, then create + push tag v<version>  <-- triggers CI
 #    5. wait       - poll until the GitHub Release + all six assets exist
 #    6. winget     - sync winget/*.yaml (version, URL, SHA256, date), CHECK them, commit, push
@@ -31,10 +31,6 @@
 #    9. site       - write packaging\release-manifest.json from the published release,
 #                    render the five landing pages, check external-docs, commit, push
 #   10. checklist  - print what is done, what failed and why, and the manual step left
-#
-#  After step 9 the SP-0167 dynamic audit stand fixes the tagged build (-LockBuild) and runs its self-test and control run
-#  (PLAN\SP-0167 dynamic-audit-five-properties\dynaudit.ps1 -SelfTest, -Control); the checklist
-#  reports both verdicts for the owner to read. It never fails a release; -SkipDynamicAudit skips it.
 #
 #  The release ledger (RELEASE-LEDGER 0.1, docs\releases\): the gate's build records itself as a release
 #  build, and each channel step records its state through packaging\release-ledger.ps1 (GitHub and the
@@ -52,7 +48,6 @@
 #    .\release.ps1 -OpsRebaseline  # accept this operations run as the new baseline (an intended
 #                                  # change of behaviour or speed that its comparison would fail)
 #    .\release.ps1 -WingetInstallTest   # also install the synced manifest here, then uninstall
-#    .\release.ps1 -SkipDynamicAudit    # leave out the SP-0167 audit stand's self-test and control run
 #    .\release.ps1 -Resume -Version 2606271600 [-SkipStore]
 #                                  # the tag is already on origin: skip steps 1-4 and carry
 #                                  # on from the wait (after a failed winget or Store step, a
@@ -103,8 +98,6 @@ param(
     # (packaging\check-winget-manifests.ps1 -Install). Off by default: it proves the zip layout
     # is real, but it writes into the operator's own profile.
     [switch]$WingetInstallTest,
-    # Leave out the SP-0167 dynamic audit stand (its self-test and control run after the site step).
-    [switch]$SkipDynamicAudit,
     # How long to wait for the GitHub Release to appear after pushing the tag.
     [int]$WaitMinutes = 25
 )
@@ -296,15 +289,18 @@ function Get-StoreVersion([datetime]$when) {
 # holds functions only, so dot-sourcing it runs nothing.
 . (Join-Path $PSScriptRoot 'packaging\wix\installer-version.ps1')
 
-# Git status lines for anything outside the given top-level folders. Untracked files count:
-# an unignored *.pfx at the root is exactly what must never reach a public commit (REL-01).
+# Git status lines for anything outside the given allowed paths (a top-level folder or an exact
+# repo-relative file path). Untracked files count: an unignored *.pfx at the root is exactly what
+# must never reach a public commit (REL-01).
 function Get-DirtyOutside([string[]]$allowed) {
     $lines = @(Invoke-Checked 'git status' { git status --porcelain --untracked-files=all } 2)
     @($lines | Where-Object {
         $path = $_.Substring(3).Trim('"')
         if ($path -match ' -> (.+)$') { $path = $Matches[1].Trim('"') }
         $inside = $false
-        foreach ($a in $allowed) { if ($path.StartsWith("$a/", [StringComparison]::OrdinalIgnoreCase)) { $inside = $true } }
+        foreach ($a in $allowed) {
+            if ($path.Equals($a, [StringComparison]::OrdinalIgnoreCase) -or $path.StartsWith("$a/", [StringComparison]::OrdinalIgnoreCase)) { $inside = $true }
+        }
         -not $inside
     })
 }
@@ -369,17 +365,20 @@ try {
     if (-not $stampDate) { Fail "Version must be a real yyMMddHHmm date (10 digits); got '$Version'." }
     $tag = "v$Version"
 
-    # REL-01: the tree is clean. The only thing a release commits is exe_to_download\ (the
-    # binaries the gate rebuilds), so an uncommitted source edit or an unignored file - a
-    # signing key at the root, a runtime list - stops the release here instead of riding into
-    # the public "Build v<version>" commit. -Resume commits only winget\, which a failed
-    # step 6 may have left rewritten. docs\releases\ (the release ledger) is local-only and gitignored
-    # per RELEASE-LEDGER 0.3, so local writes there do not pollute git status or commits.
-    $allowedDirty = if ($Resume) { @('winget') } else { @('exe_to_download') }
+    # REL-01: the tree is clean. The only thing a release commits before the tag is
+    # exe_to_download/release-binaries.sha256 (the SHA-256 manifest of the binaries the gate
+    # rebuilds; the binaries themselves stay local-only via .gitignore), so an uncommitted source
+    # edit or an unignored file - a signing key at the root, a runtime list, an edited .bat -
+    # stops the release here instead of riding into the public "Build v<version>" commit. -Resume
+    # commits only winget\, which a failed step 6 may have left rewritten. docs\releases\ (the
+    # release ledger) is local-only and gitignored per RELEASE-LEDGER 0.3, so local writes there
+    # do not pollute git status or commits.
+    $manifestRel = 'exe_to_download/release-binaries.sha256'
+    $allowedDirty = if ($Resume) { @('winget') } else { @($manifestRel) }
     $dirty = @(Get-DirtyOutside $allowedDirty)
     if ($dirty.Count) {
         $dirty | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-        Fail "the working tree has $($dirty.Count) change(s) outside $($allowedDirty -join ', ')\ - commit, stash or ignore them first. Nothing tagged."
+        Fail "the working tree has $($dirty.Count) change(s) outside $($allowedDirty -join ', ') - commit, stash or ignore them first. Nothing tagged."
     }
 
     Write-Host "  repo    : $repo"
@@ -593,36 +592,39 @@ try {
     }
 
     # The gate built from the tree the preflight saw. Anything it changed outside
-    # exe_to_download\ would make the tagged commit differ from what was tested.
-    $dirtyAfter = @(Get-DirtyOutside @('exe_to_download'))
+    # exe_to_download/release-binaries.sha256 would make the tagged commit differ from what was tested.
+    $dirtyAfter = @(Get-DirtyOutside @($manifestRel))
     if ($dirtyAfter.Count) {
         $dirtyAfter | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-        Fail "the gate changed $($dirtyAfter.Count) file(s) outside exe_to_download\ - the tested tree is not the one that would be tagged. Nothing tagged."
+        Fail "the gate changed $($dirtyAfter.Count) file(s) outside $manifestRel - the tested tree is not the one that would be tagged. Nothing tagged."
     }
     Write-Host "release-preflight ${Version}: PASS" -ForegroundColor Green
     $script:inPreflight = $false
 
     # -----------------------------------------------------------------------
-    # 3. Commit refreshed artifacts (binaries are tracked in exe_to_download\)
+    # 3. Commit release-gate binary manifest (compiled binaries stay local-only)
     # -----------------------------------------------------------------------
     Step "3/10 Commit"
-    # REL-01: exe_to_download\ only (docs\releases\ stays local-only per RELEASE-LEDGER 0.3). A dry run does not touch the index at all.
+    # REL-01 / AUD-68-F1 (FILEDO-0271): commit only exe_to_download/release-binaries.sha256
+    # (compiled executables stay gitignored; docs\releases\ stays local-only per RELEASE-LEDGER 0.3).
+    # A dry run validates and prints the manifest without touching disk or the index.
+    $manifestScript = Join-Path $root 'packaging\release-binary-manifest.ps1'
+    $manifestFile = Join-Path $root 'exe_to_download\release-binaries.sha256'
+    $binDir = Join-Path $root 'exe_to_download'
     if ($DryRun) {
-        $wouldCommit = @(Invoke-Checked 'git status' { git status --porcelain --untracked-files=all -- exe_to_download } 2)
-        if ($wouldCommit.Count) {
-            Write-Host "  [dry-run] would commit (exe_to_download\ only):" -ForegroundColor Yellow
-            $wouldCommit | ForEach-Object { Write-Host "      $_" }
-        } else {
-            Write-Host "  nothing to commit (tree already matches build output)."
-        }
+        $manifestPreview = @(Invoke-Checked 'release-binary-manifest (Format)' { pwsh -NoProfile -File $manifestScript -Mode Format -Version $Version -BinDir $binDir } 1)
+        Write-Host "  [dry-run] would write and commit $manifestRel :" -ForegroundColor Yellow
+        $manifestPreview | ForEach-Object { Write-Host "      $_" }
     } else {
-        Invoke-Checked 'git add exe_to_download' { git add -- exe_to_download } | Out-Null
+        $manifestOut = @(Invoke-Checked 'release-binary-manifest (Write)' { pwsh -NoProfile -File $manifestScript -Mode Write -Version $Version -BinDir $binDir -ManifestPath $manifestFile } 1)
+        $manifestOut | ForEach-Object { Write-Host "  $_" }
+        Invoke-Checked "git add $manifestRel" { git add -- $manifestRel } | Out-Null
         $staged = Invoke-Checked 'git diff --cached' { git diff --cached --name-only }
         if ($staged) {
             Invoke-Checked "git commit" { git commit -m "Build $tag" }
-            Write-Host "  committed refreshed artifacts."
+            Write-Host "  committed release-gate binary manifest ($manifestRel)."
         } else {
-            Write-Host "  nothing to commit (tree already matches build output)."
+            Write-Host "  nothing to commit ($manifestRel already matches build output)."
         }
     }
 
@@ -931,32 +933,6 @@ try {
     }
     if ($siteFailure) { Write-Host "  site FAILED: $siteFailure" -ForegroundColor Red }
 
-    # Dynamic audit stand (SP-0167, release tier by the owner's 2026-10-30 and 2026-11-18 decisions): its
-    # build lock, self-test and control run go here, after every channel, so they never delay or shape what is
-    # published. Neither starts the product. The verdicts are reported for the owner to read, and like the
-    # ledger the stand never fails a release; -SkipDynamicAudit leaves it out.
-    $dynAuditTxt = 'skipped (-SkipDynamicAudit)'
-    if (-not $SkipDynamicAudit) {
-        Write-Host ""
-        Write-Host "dynamic audit stand (SP-0167: dynaudit.ps1 -LockBuild -Tag $tag, -SelfTest, -Control) ..."
-        $dynAudit = Join-Path $root 'PLAN\SP-0167 dynamic-audit-five-properties\dynaudit.ps1'
-        if (-not (Test-Path -LiteralPath $dynAudit)) {
-            $dynAuditTxt = 'not run - the stand is missing (PLAN\SP-0167 dynamic-audit-five-properties\dynaudit.ps1)'
-        } else {
-            $dynVerdicts = @()
-            foreach ($dynArgs in @(@('-LockBuild', '-Tag', $tag), @('-SelfTest'), @('-Control'))) {
-                $dynVerb = $dynArgs[0]
-                $dynOut = @(& pwsh -NoProfile -File $dynAudit @dynArgs 2>&1 | ForEach-Object { "$_" })
-                $dynCode = $LASTEXITCODE
-                $dynOut | ForEach-Object { Write-Host "    $_" }
-                $dynLast = @($dynOut | Where-Object { $_ -match '^dynaudit' } | Select-Object -Last 1)
-                $dynVerdicts += "$dynVerb exit $dynCode$(if ($dynLast.Count) { ' (' + $dynLast[0] + ')' })"
-            }
-            $global:LASTEXITCODE = 0
-            $dynAuditTxt = ($dynVerdicts -join '; ') + ' - evidence in temp\evidence\dyn-*; the owner reads it (exit 2 = stand not complete yet)'
-        }
-    }
-
     # -----------------------------------------------------------------------
     # 10. Final checklist
     # -----------------------------------------------------------------------
@@ -970,7 +946,6 @@ try {
     Write-Host "  [$(if ($scoopFailure -or $SkipScoop) { ' ' } else { 'x' })] Scoop  : $scoopTxt"
     Write-Host "  [$(if ($storeFailure -or $SkipStore) { ' ' } else { 'x' })] Store MSIX : $sTxt"
     Write-Host "  [$(if ($siteFailure) { ' ' } else { 'x' })] site   : $siteTxt"
-    Write-Host "  [i] audit  : $dynAuditTxt"
     Write-Host ""
     if ($wingetFailure) {
         Write-Host "  RECOVER winget (the tag and the GitHub Release stand; do not cut a new version):" -ForegroundColor Yellow

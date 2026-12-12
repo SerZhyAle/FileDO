@@ -4,9 +4,9 @@
 *.so
 *.dylib
 
-# ..but the distributable build output IS tracked: build.ps1 / `/build` refresh
-# every variant here, and all of them must be committed (not just filedo.exe).
-!exe_to_download/*.exe
+# Local build output in exe_to_download\ stays local-only (FILEDO-0271, REL-01):
+# *.exe above ignores all five compiled binaries. Only the .bat helpers (CI/WiX inputs) and
+# exe_to_download/release-binaries.sha256 (the release-gate manifest) are tracked.
 
 # Go build artifacts
 /filedo
@@ -140,9 +140,6 @@ shellext/out/
 # and a build input (SP-0049 AUD-18-F1). Re-include exactly these two folders' icon files.
 !assets/glyphs/*.svg
 !assets/menu-icons/*.ico
-# ..and not the shell's design-token source: `UiTokens.vb` is compiled (FileDOGUI.vbproj), and `*token*` would keep it
-# out of a clean clone (SP-0169 S1, found by check-build-inputs in SP-0171).
-!filedo_win_vb/UiTokens.vb
 # ..and not the vendored Sza.UiKit.Web design-token stylesheets (PAGE-STYLE 3.15, FILEDO-0267).
 !docs/kit/uikit/tokens.css
 !docs/help/uikit/tokens.css

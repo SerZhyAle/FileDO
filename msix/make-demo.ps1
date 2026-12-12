@@ -6,8 +6,8 @@
 .DESCRIPTION
   The window is driven the way make-screenshots.ps1 drives it, without the mouse, the keyboard focus or the
   foreground, so the run neither needs an idle machine nor captures anything but the FileDO window:
-    - a rail row, a group header or a button is pressed through its accessible default action (MSAA, APP-BEHAVIOUR
-      rule 9), found by its label (read from filedo_win_vb\Localization.vb for the rail);
+    - a rail row, a group header or a button is pressed through UI Automation (`InvokePattern` /
+      `SelectionItemPattern` / MSAA fallback), found by its label (read from `filedo_wpf\Localization.vb`);
     - a path is typed into its box as WM_CHAR messages to the box's edit control, so the page sees real typing and
       updates its target and its command line;
     - the page is scrolled with WM_MOUSEWHEEL messages to its scroll panel.
@@ -34,7 +34,7 @@
   replaced, since the files are copied there only at the end); 2 = could not start (no exe, no ffmpeg, the window already open, the drive letter taken).
 
 .PARAMETER Exe
-  filedo_win.exe to record, with filedo.exe and filedo_win.exe.config beside it. Default: the installed program,
+  filedo_win.exe to record, with filedo.exe beside it. Default: the installed program,
   %ProgramFiles%\FileDO\filedo_win.exe. A release zip extracted to a folder works the same.
 
 .PARAMETER Monitor
@@ -90,8 +90,8 @@ function Stop-Demo([int]$code, [string]$msg) {
     exit $code
 }
 if (-not (Test-Path -LiteralPath $Exe)) { Stop-Demo 2 "$Exe not found (pass -Exe)" }
-foreach ($need in 'filedo.exe', 'filedo_win.exe.config') {
-    if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { Stop-Demo 2 "$need is not beside $Exe (the window needs both)" }
+foreach ($need in @('filedo.exe')) {
+    if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { Stop-Demo 2 "$need is not beside $Exe" }
 }
 if (Get-Process filedo_win -ErrorAction SilentlyContinue) { Stop-Demo 2 'a filedo_win window is already open; a second launch hands over to it (single instance)' }
 $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
@@ -169,7 +169,7 @@ function Find-ShellWindow([int]$procId) {
     return $null
 }
 function Get-Label([string]$key) {
-    $src = [System.IO.File]::ReadAllText((Join-Path $repo 'filedo_win_vb\Localization.vb'))
+    $src = [System.IO.File]::ReadAllText((Join-Path $repo 'filedo_wpf\Localization.vb'))
     $start = $src.IndexOf('Private Function EnLines()')
     if ($start -lt 0) { throw 'Localization.vb has no EnLines table' }
     $m = [regex]::Match($src.Substring($start), '"' + [regex]::Escape($key) + '\|([^"]*)"')

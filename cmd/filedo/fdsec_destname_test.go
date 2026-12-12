@@ -189,22 +189,22 @@ func destFourNames() []string {
 
 // The window's side: the result card turns a run into its own-language sentence
 // by the words the CLI's refusal carries (FdsecResults.DestinationNameRefusal
-// in filedo_win_vb\JobCatalogue.vb), and every language table holds the
+// in filedo_wpf\JobCatalogue.vb), and every language table holds the
 // sentence. The shell's self-test (group fdsec-name) holds the rest.
 func TestDestinationName_TheWindowLooksForTheWordsTheCLISays(t *testing.T) {
-	vb, err := os.ReadFile(filepath.Join("..", "..", "filedo_win_vb", "JobCatalogue.vb"))
+	vb, err := os.ReadFile(filepath.Join("..", "..", "filedo_wpf", "JobCatalogue.vb"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(vb), `"`+fdsecDestinationNameMarker+`"`) {
-		t.Errorf("filedo_win_vb/JobCatalogue.vb does not look for %q: the card would show no sentence for a name this PC cannot create", fdsecDestinationNameMarker)
+		t.Errorf("filedo_wpf/JobCatalogue.vb does not look for %q: the card would show no sentence for a name this PC cannot create", fdsecDestinationNameMarker)
 	}
 	for _, use := range []fdsecNameUse{fdsecUseFile, fdsecUseReveal, fdsecUseTreeEntry} {
 		if err := fdsecDestinationNameCheck(`a|b`, use); err == nil || !strings.Contains(err.Error(), fdsecDestinationNameMarker) {
 			t.Errorf("use %d: the CLI sentence does not carry the marker the window looks for: %v", use, err)
 		}
 	}
-	loc, err := os.ReadFile(filepath.Join("..", "..", "filedo_win_vb", "Localization.vb"))
+	loc, err := os.ReadFile(filepath.Join("..", "..", "filedo_wpf", "Localization.vb"))
 	if err != nil {
 		t.Fatal(err)
 	}

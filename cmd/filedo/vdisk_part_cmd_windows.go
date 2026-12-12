@@ -1471,18 +1471,36 @@ func vdPartListState(e vdRegEntry, disks []vdDisk) string {
 var vdSnapPartFn = vdSnapPart
 
 var (
-	vdSnapDisksOnce sync.Once
-	vdSnapDisks     []vdDisk
+	vdSnapDisksMu    sync.Mutex
+	vdSnapDisksReady bool
+	vdSnapDisks      []vdDisk
 )
 
+func vdSnapDisksReset() {
+	vdSnapDisksMu.Lock()
+	vdSnapDisksReady = false
+	vdSnapDisks = nil
+	vdSnapDisksMu.Unlock()
+}
+
+func vdSnapDisksList() []vdDisk {
+	vdSnapDisksMu.Lock()
+	defer vdSnapDisksMu.Unlock()
+	if !vdSnapDisksReady {
+		vdSnapDisks, _ = vdDiscoverDisks()
+		vdSnapDisksReady = true
+	}
+	return vdSnapDisks
+}
+
 func vdSnapPart(row *vdSnapContainer, wantID string) {
-	vdSnapDisksOnce.Do(func() { vdSnapDisks, _ = vdDiscoverDisks() })
+	disks := vdSnapDisksList()
 	e, ok := vdPartEntryFor(row.Locator)
 	if !ok {
 		row.File, row.FileError = "unreadable", "the partition disk is not registered on this machine"
 		return
 	}
-	row.File, row.FileError = vdPartState(e, vdSnapDisks)
+	row.File, row.FileError = vdPartState(e, disks)
 	switch e.partPending() {
 	case vdPendingCreate:
 		row.File, row.FileError = "unreadable", "its creation did not complete"

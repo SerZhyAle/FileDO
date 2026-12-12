@@ -103,7 +103,7 @@ func utf16Len(s string) int { return len(utf16.Encode([]rune(s))) }
 const fdsecWindowsRefusedNameChars = "\"<>|"
 
 // fdsecDestinationNameMarker is the words every destination-name refusal below
-// carries and the window looks for (filedo_win_vb\JobCatalogue.vb,
+// carries and the window looks for (filedo_wpf\JobCatalogue.vb,
 // FdsecResults.DestinationNameRefusal; a Go test reads that file for it), so
 // the result card can say it in the user's language.
 const fdsecDestinationNameMarker = "cannot be created on this PC"

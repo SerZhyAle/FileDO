@@ -418,7 +418,7 @@ func TestVD_Surfaces_TheStoreListingPromisesNoMount(t *testing.T) {
 // data is read, not verified.
 func TestVD_Surfaces_TheShellNeverCallsObfuscationEncryption(t *testing.T) {
 	root := repoRoot(t)
-	body := readSurface(t, root, filepath.Join("filedo_win_vb", "Localization.vb"))
+	body := readSurface(t, root, filepath.Join("filedo_wpf", "Localization.vb"))
 	rowRe := regexp.MustCompile(`"((?:vd_|purpose_job_vd_|rail_job_vd_)[a-z0-9_]+)\|([^"]*)"`)
 	for fn, code := range map[string]string{"EnLines": "en", "RuLines": "ru", "UkLines": "ua", "DeLines": "de", "FrLines": "fr"} {
 		start := strings.Index(body, "Private Function "+fn+"() As String()")

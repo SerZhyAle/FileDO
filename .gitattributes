@@ -1,5 +1,5 @@
 # Vendored contract artifacts are held byte for byte to the SHA-256 in their PROVENANCE.txt, and the
-# shell refuses a glyph whose hash does not match (filedo_win_vb/Glyphs.vb). An end-of-line conversion
+# shell refuses a glyph whose hash does not match (filedo_wpf/GlyphProvenance.vb). An end-of-line conversion
 # on checkout - core.autocrlf, on a developer machine or on the release runner - would change every
 # hash, so these files are never converted (assets/sync-icon-glyphs.ps1).
 assets/glyphs/** -text

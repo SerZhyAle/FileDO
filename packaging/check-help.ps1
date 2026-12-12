@@ -60,7 +60,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 function Fail([string]$m) { $failures.Add($m) }
 
 # ---- the language set ---------------------------------------------------------------------------
-$locFile = Join-Path $root 'filedo_win_vb\Localization.vb'
+$locFile = Join-Path $root 'filedo_wpf\Localization.vb'
 $langs = @('en', 'ru', 'uk', 'de', 'fr')
 if (Test-Path $locFile) {
     $m = [regex]::Match((Get-Content $locFile -Raw), 'Languages As String\(\) = \{([^}]*)\}')
@@ -166,8 +166,8 @@ if (-not (Test-Path (Join-Path $Help 'help.css'))) { Fail 'pictures: help.css is
 
 # CONTEXT-HELP 0.2 section 7 item G (SP-0183): a help page carries noindex. The generator source is checked here;
 # the committed pages are checked against a fresh build with -Exe, and they carry the tag only after a release regenerates them.
-if ((Get-Content (Join-Path $root 'filedo_win_vb\HelpPages.vb') -Raw) -notmatch [regex]::Escape('<meta name=""robots"" content=""noindex"">')) {
-    Fail 'robots: filedo_win_vb\HelpPages.vb does not write <meta name="robots" content="noindex"> (CONTEXT-HELP 0.2 section 7 item G)'
+if ((Get-Content (Join-Path $root 'filedo_wpf\HelpPages.vb') -Raw) -notmatch [regex]::Escape('<meta name=""robots"" content=""noindex"">')) {
+    Fail 'robots: filedo_wpf\HelpPages.vb does not write <meta name="robots" content="noindex"> (CONTEXT-HELP 0.2 section 7 item G)'
 }
 
 # CONTEXT-HELP 0.6 section 11 items Q and R (FILEDO-0236): the generator writes the product's picture before every
@@ -176,7 +176,7 @@ if ((Get-Content (Join-Path $root 'filedo_win_vb\HelpPages.vb') -Raw) -notmatch 
 # 12, FILEDO-0245). The source is checked here, with the two files the pages name beside them (renditions of
 # PRODUCT-IDENTITY, byte copies the identity manifest lists); the committed pages carry both only after a release
 # regenerates them.
-$pagesSource = Get-Content (Join-Path $root 'filedo_win_vb\HelpPages.vb') -Raw
+$pagesSource = Get-Content (Join-Path $root 'filedo_wpf\HelpPages.vb') -Raw
 foreach ($q in @(
         @{ Text = 'Friend Const HeadPicture As String = "filedo-mark.svg"'; What = 'Q: the title picture is not docs\help\filedo-mark.svg' }
         @{ Text = '<div class=""title-row""><img class=""product-mark"" src=""../" & HeadPicture & """ width=""48"" height=""48"" alt=""" & HtmlText(alt) & """>"'; What = 'Q: the title row with the product picture is not written' }
@@ -189,7 +189,7 @@ foreach ($q in @(
         @{ Text = '<link rel=""stylesheet"" href=""../uikit/glyphs.css"">'; What = 'uikit: ../uikit/glyphs.css link is missing' }
         @{ Text = '<link rel=""stylesheet"" href=""../uikit/sza-uikit.css"">'; What = 'uikit: ../uikit/sza-uikit.css link is missing' }
         @{ Text = '<script src=""../uikit/sza-uikit.js""></script>'; What = 'uikit: ../uikit/sza-uikit.js classic script is missing' })) {
-    if (-not $pagesSource.Contains($q.Text)) { Fail "identity: filedo_win_vb\HelpPages.vb - $($q.What) (CONTEXT-HELP 0.6 section 11)" }
+    if (-not $pagesSource.Contains($q.Text)) { Fail "identity: filedo_wpf\HelpPages.vb - $($q.What) (CONTEXT-HELP 0.6 section 11)" }
 }
 $pagesSource = $null
 foreach ($pair in @(@('filedo-mark.svg', 'assets\identity\master\filedo-mark-medium.svg'), @('favicon.png', 'docs\assets\filedo.png'))) {

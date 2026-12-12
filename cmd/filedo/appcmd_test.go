@@ -604,7 +604,7 @@ func TestAppCommands_C13_ReleaseToolingSpellingsAreListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	program, err := os.ReadFile(filepath.Join("..", "..", "filedo_win_vb", "Program.vb"))
+	program, err := os.ReadFile(filepath.Join("..", "..", "filedo_wpf", "Program.vb"))
 	if err != nil {
 		t.Fatalf("read the window program's table: %v", err)
 	}
@@ -734,20 +734,20 @@ func TestAppCommands_C13_ContainerOpenSpellingsAreListed(t *testing.T) {
 	if isAppCommandWord("open") {
 		t.Error("open is a reserved first word of filedo.exe")
 	}
-	program, err := os.ReadFile(filepath.Join("..", "..", "filedo_win_vb", "Program.vb"))
+	program, err := os.ReadFile(filepath.Join("..", "..", "filedo_wpf", "Program.vb"))
 	if err != nil {
 		t.Fatalf("read Program.vb: %v", err)
 	}
 	if !bytes.Contains(program, []byte("OpenCallOf")) {
 		t.Error("Program.vb does not define OpenCallOf")
 	}
-	diskJobs, err := os.ReadFile(filepath.Join("..", "..", "filedo_win_vb", "DiskJobs.vb"))
+	diskJobs, err := os.ReadFile(filepath.Join("..", "..", "filedo_wpf", "DiskModels.vb"))
 	if err != nil {
-		t.Fatalf("read DiskJobs.vb: %v", err)
+		t.Fatalf("read DiskModels.vb: %v", err)
 	}
 	for _, sw := range []string{`"--mount"`, `"--mount-ro"`, `"--unmount"`} {
 		if !bytes.Contains(diskJobs, []byte(sw)) {
-			t.Errorf("DiskJobs.vb does not list %s", sw)
+			t.Errorf("DiskModels.vb does not list %s", sw)
 		}
 	}
 }

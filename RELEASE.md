@@ -55,7 +55,7 @@ read is exit 2. The reader is `Get-MsiProductVersion`, shared by `build.ps1` and
 ## BUILD - `build.ps1`
 
 Local only. A plain run builds **everything that is distributable**: the five
-executables into `exe_to_download\`, and both installer artifacts into `dist\`.
+executables into `exe_to_download\` (local-only via `.gitignore`), and both installer artifacts into `dist\`.
 No switch is needed for that - the switches below only subtract work, demand
 the installer, or add the test gate.
 
@@ -64,7 +64,7 @@ the installer, or add the test gate.
 .\build.ps1                       # exes + installer (the normal case)
 .\build.ps1 -Test                 # ..and run the smoke-run + go test gate
 .\build.ps1 -Test -Commit "msg"   # ..and commit, ONLY if both pass
-.\build.ps1 -SkipGui              # Go variants only (no MSBuild needed)
+.\build.ps1 -SkipGui              # Go variants only (no .NET 10 SDK needed)
 .\build.ps1 -SkipInstaller        # no dist\ artifacts (fast inner loop)
 .\build.ps1 -Install              # build, then RUN the installer here
 .\build.ps1 -DeployTo C:\Tools    # ..and copy the programs there, last (default: C:\GD\tc\SZA\_APP if present)
@@ -82,12 +82,15 @@ unchanged for a `cmd.exe` prompt.
   workflow rebuilds every executable on its runner, re-runs the gate's go
   tests on the tagged source first and smoke-checks its own build, and the
   GUI selftest and the PE-shape checks run only here (AUD-68-F1).
-  `exe_to_download\` holds amd64 executables. Prerequisites that are missing
-  or different end the run with exit 2 before anything is built: a local Go
-  other than the pinned one (install it, or set `GOTOOLCHAIN=go1.26.8`),
-  goversioninfo other than `v1.4.1`
+  `exe_to_download\` holds amd64 executables. Any installed Go will do: the
+  script runs every go command under `GOTOOLCHAIN=go1.26.8`, so go starts the
+  pinned toolchain from the module cache (fetching it once) even when a newer
+  Go is on PATH - `GOTOOLCHAIN=auto` alone would only ever switch up to the pin.
+  Prerequisites that are missing or different end the run with exit 2 before
+  anything is built: a pinned toolchain go cannot start (no network on its
+  first fetch), goversioninfo other than `v1.4.1`
   (`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1`),
-  or a Windows that cannot run amd64 programs. A missing MSBuild is exit 2 as
+  or a Windows that cannot run amd64 programs. A missing .NET 10 SDK is exit 2 as
   well, unless `-SkipGui` said so.
 - `-Test` runs twelve gate steps, recorded under these names in this order
   (a failing run prints the names; a green one prints
@@ -188,7 +191,6 @@ Full pipeline. Cuts from `main` only, with a clean/committed tree.
 .\release.ps1 -SkipOpsMount   # operations run without its mounted-disk tier (no UAC prompt)
 .\release.ps1 -OpsRebaseline  # accept this operations run as the new baseline (an intended change)
 .\release.ps1 -WingetInstallTest   # also install the synced manifest here, then uninstall
-.\release.ps1 -SkipDynamicAudit    # leave out the SP-0167 audit stand's self-test and control run
 .\release.ps1 -Resume -Version 2606271600 [-SkipStore]   # continue a release whose tag is out
 ```
 
@@ -208,7 +210,7 @@ What it does, in order:
    authenticated, an interactive desktop session (required for the pre-release
    in-app help freshness check unless `-Resume`), on `main`, and **the tree clean**:
    `git status --porcelain --untracked-files=all` may list nothing outside
-   `exe_to_download\`, or the release stops (exit 1) - an uncommitted edit or
+   `exe_to_download/release-binaries.sha256`, or the release stops (exit 1) - an uncommitted edit or
    an unignored file (a key at the root, a runtime list) never rides into the
    public commit. The stamp must be a real `yyMMddHHmm` date and newer than
    every `v\d{10}` tag, and its MSI version must be greater than the
@@ -229,11 +231,13 @@ What it does, in order:
    session check, failing closed with exit 2 when non-interactive).
    The gate's build records itself in the release ledger as a release build.
    Fails *before* anything is tagged, and so does a gate that changed any file
-   outside `exe_to_download\`.
-3. **Commit** - stages `exe_to_download\` (`docs\releases\` stays local-only
-   and gitignored per `RELEASE-LEDGER` 0.3) and commits it as
-   `Build v<version>` if the build changed anything. A dry run lists what it
-   would commit and does not touch the index.
+   outside `exe_to_download/release-binaries.sha256`.
+3. **Commit** - writes `exe_to_download\release-binaries.sha256` (via
+   `packaging\release-binary-manifest.ps1 -Mode Write`, recording the stamp, PE
+   version and SHA-256 of the six freshly built outputs while keeping the
+   binaries themselves gitignored; `docs\releases\` stays local-only per
+   `RELEASE-LEDGER` 0.3) and commits it as `Build v<version>` if it changed. A
+   dry run validates and prints the manifest without touching disk or the index.
 4. **Push** - `git push origin main`, then create + push `v<version>`.
    **This is the point of no return** - it triggers the GitHub release.
 5. **Wait** - polls until the GitHub Release carries all six assets (setup
@@ -254,8 +258,7 @@ What it does, in order:
    whoever runs the release, which is why it is opt-in, and it refuses if
    FileDO is already installed from winget on that machine. The manifest sets
    `ArchiveBinariesDependOnPath: true`: winget puts the package folder on PATH
-   instead of a symlink per alias, because .NET Framework reads
-   `filedo_win.exe.config` beside the path the GUI was launched from.
+   instead of a symlink per alias, keeping the package layout uniform with direct launches.
 7. **Submit** - `wingetcreate submit` opens the PR to `microsoft/winget-pkgs`.
    The GitHub token reaches it in `WINGET_CREATE_GITHUB_TOKEN`, set for that
    one call - never on a command line, where the process list sees it. The
@@ -305,13 +308,6 @@ What it does, in order:
    `Get-TagSourceDrift` continues checking exact tag equality outside `winget\`
    (plus `:!docs/releases` for historical tags and scratch tests); the
    release ledger under `docs\releases\` stays local-only and gitignored.
-   After the site step the SP-0167 **dynamic audit stand** fixes the tagged build
-   by SHA-256 (`-LockBuild -Tag v<stamp>`, into `temp\evidence\build-lock.json`), then runs its self-test and its control run (`PLAN\SP-0167 dynamic-audit-five-properties\dynaudit.ps1
-   -SelfTest`, then `-Control`). Neither starts the product; both write their
-   evidence under `temp\evidence\dyn-*`. The checklist prints the three exit codes and
-   verdict lines for the owner to read (exit 2 means the stand itself is not
-   complete yet). Like the ledger it never fails a release; `-SkipDynamicAudit`
-   leaves it out.
 10. **Checklist** - prints what is done, what failed and why, and the one
     manual step left. A channel that failed after the tag (winget sync, push,
     submit, the MSIX, or site sync) does not stop the ones after it, is shown
@@ -500,13 +496,15 @@ the tag:
   `yyMMddHHmm` date whose commit is on `origin/main`; anything else stops in
   "Resolve version", before an artifact exists. A dispatched run checks out
   `refs/tags/<input>`, never a branch of the same name.
-- **The tag is bound to a gate verdict** (AUD-68-F1). "Bind the tag to the
-  release gate" runs the tagged tree's own `exe_to_download\filedo.exe -?`
-  and fails unless it prints the tag's stamp, and requires
-  `exe_to_download\filedo_win.exe`'s FileVersion to equal the stamp's PE
-  version. Only `release.ps1` puts those there: its gate builds them with the
-  stamp and step 3 commits them as `Build v<stamp>`. A `v*` tag pushed by
-  hand on another commit stops here.
+- **The tag is bound to a gate verdict** (AUD-68-F1, REL-01). "Bind the tag to
+  the release gate" runs `packaging\release-binary-manifest.ps1 -Mode Verify`
+  against the tagged tree's `exe_to_download\release-binaries.sha256` and fails
+  unless the manifest records the tag's stamp, its PE version, and valid SHA-256
+  hashes for all five release-gate outputs (`filedo.exe`, `filedo_check.exe`,
+  `filedo_fill.exe`, `filedo_test.exe`, `filedo_win.exe`). Only `release.ps1` puts that there: its gate builds
+  and verifies the local binaries with the stamp and step 3 commits the manifest
+  as `Build v<stamp>`, while the compiled binaries themselves stay local-only. A
+  `v*` tag pushed by hand on another commit stops here.
 - **The gate's go tests run before anything is built** (AUD-68-F1, owner
   decision 2026-10-01). "Go test gate (as build.ps1)" runs, with the pinned
   Go and `windows/amd64`, the same `go test` calls as `build.ps1 -Test`: the
@@ -545,7 +543,7 @@ the tag:
 - govulncheck - `go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`.
 - For the operations run's mounted-disk tier: the ability to accept one UAC prompt, and the Windows iSCSI
   initiator service (the same the Disk Manager needs). Without them pass `-SkipOpsMount`.
-- For the MSIX: Windows SDK (`makeappx`) + VS Build Tools (MSBuild) - see
+- For the MSIX: Windows SDK (`makeappx`) + .NET 10 SDK (`dotnet`) - see
   `msix/README.md`. Skip with `-SkipStore` if unavailable.
 
 ### The installer, and what has to be proven about it

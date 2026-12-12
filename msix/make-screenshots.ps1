@@ -3,11 +3,11 @@
   Capture the FileDO window, one PNG per page and interface language, for the Store listing.
 
 .DESCRIPTION
-  filedo_win.exe is a WinForms window, so unlike a web UI it cannot be driven by a URL. The
+  filedo_win.exe is a WPF window (`filedo_wpf`), so unlike a web UI it cannot be driven by a URL. The
   script starts the freshly staged exe once per language and page, sizes the window, chooses the
-  page's row in the left rail by doing its accessible default action (APP-BEHAVIOUR rule 9 - the
-  row is found by its label, read from filedo_win_vb\Localization.vb), and grabs the client area
-  with PrintWindow.
+  page's row in the left rail by UI Automation (`InvokePattern` / `SelectionItemPattern` - the row
+  is found by its label, read from `filedo_wpf\Localization.vb`), and grabs the client area with
+  PrintWindow.
 
   It takes the foreground for a few seconds per shot and parks the mouse pointer in a corner so
   no row is drawn hovered: run it when the machine is not in use.
@@ -26,7 +26,7 @@
 
 .PARAMETER Exe
   filedo_win.exe to run. Default: msix\stage\filedo_win.exe (build-msix.ps1 stages it beside
-  filedo.exe and filedo_win.exe.config, which the GUI needs).
+  filedo.exe and the self-contained .NET runtime).
 
 .PARAMETER Language
   Interface languages (comma separated). Default: en,ru,uk,de,fr - the five the GUI ships.
@@ -85,8 +85,8 @@ $Languages = @($Language -split '[,; ]+' | Where-Object { $_ })
 $Pages     = @($Page -split '[,; ]+' | Where-Object { $_ })
 
 if (-not (Test-Path $Exe)) { throw "make-screenshots: $Exe not found. Run msix\build-msix.ps1 first (it stages the exes) or pass -Exe." }
-foreach ($need in 'filedo.exe', 'filedo_win.exe.config') {
-    if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { throw "make-screenshots: $need is not beside $Exe (the GUI needs both)." }
+foreach ($need in @('filedo.exe')) {
+    if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { throw "make-screenshots: $need is not beside $Exe." }
 }
 if (Get-Process filedo_win -ErrorAction SilentlyContinue) {
     throw "make-screenshots: a filedo_win window is already open. A second launch would hand over to it (single-instance) and the capture would show the wrong window. Close it first."
@@ -181,8 +181,8 @@ function Find-ShellWindow([int]$procId) {
     $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $procId)
     for ($i = 0; $i -lt 80; $i++) {
         foreach ($w in $AE::RootElement.FindAll('Children', $cond)) {
-            # The shell's window is titled exactly "FileDO"; a question it asks is a second window.
-            if ($w.Current.Name -eq 'FileDO' -and -not $w.Current.IsOffscreen -and $w.Current.NativeWindowHandle -ne 0) { return $w }
+            # The shell's window is titled "FileDO" or "<Page> - FileDO"; a question it asks is a second window.
+            if (($w.Current.Name -eq 'FileDO' -or $w.Current.Name -like '* - FileDO') -and -not $w.Current.IsOffscreen -and $w.Current.NativeWindowHandle -ne 0) { return $w }
         }
         Start-Sleep -Milliseconds 250
     }
@@ -224,7 +224,7 @@ function Get-RailLabel([string]$lang, [string]$key) {
     # The row's label in the language the window was started in, read from the one table the
     # window reads it from, so the script never carries a second copy of the strings.
     $fn = @{ en = 'EnLines'; ru = 'RuLines'; uk = 'UkLines'; de = 'DeLines'; fr = 'FrLines' }[$lang]
-    $src = [System.IO.File]::ReadAllText((Join-Path $msix "..\filedo_win_vb\Localization.vb"))
+    $src = [System.IO.File]::ReadAllText((Join-Path $msix "..\filedo_wpf\Localization.vb"))
     $start = $src.IndexOf("Private Function $fn()")
     if ($start -lt 0) { throw "Localization.vb has no $fn table" }
     $m = [regex]::Match($src.Substring($start), '"' + [regex]::Escape($key) + '\|([^"]*)"')
@@ -233,19 +233,33 @@ function Get-RailLabel([string]$lang, [string]$key) {
 }
 
 function Invoke-RailRow($win, [string]$lang, [string]$key) {
-    # A rail row's default action is its click (Rail.vb, APP-BEHAVIOUR rule 9). The managed UI
-    # Automation client does not bridge MSAA, so it sees the row only as a named pane: the row is
-    # found by its label and its default action is done through MSAA - no pixel is looked for
-    # and no mouse is moved.
     $label = Get-RailLabel $lang $key
-    $cond = New-Object System.Windows.Automation.AndCondition(
-        (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $label)),
-        (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Pane)))
-    $row = $win.FindFirst('Descendants', $cond)
-    if (-not $row) { throw "the rail row '$label' ($key) was not found" }
-    $h = [IntPtr]$row.Current.NativeWindowHandle
-    if (-not [FdMsaa]::DefaultAction($h)) { throw "the rail row '$label' ($key) has no default action (APP-BEHAVIOUR rule 9 - see Rail.vb)" }
-    [FdMsaa]::DoDefault($h)
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $label)
+    $candidates = @($win.FindAll('Descendants', $cond))
+    foreach ($row in $candidates) {
+        $ip = $null
+        if ($row.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$ip)) {
+            $ip.Invoke()
+            return
+        }
+        $sp = $null
+        if ($row.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$sp)) {
+            $sp.Select()
+            return
+        }
+        $tp = $null
+        if ($row.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$tp)) {
+            $tp.Toggle()
+            return
+        }
+    }
+    if ($candidates.Count -eq 0) { throw "the rail row '$label' ($key) was not found" }
+    $h = [IntPtr]$candidates[0].Current.NativeWindowHandle
+    if ($h -ne [IntPtr]::Zero -and [FdMsaa]::DefaultAction($h)) {
+        [FdMsaa]::DoDefault($h)
+        return
+    }
+    throw "the rail row '$label' ($key) supports neither InvokePattern, SelectionItemPattern, nor MSAA default action"
 }
 
 function Hide-VolumeLabel($win) {

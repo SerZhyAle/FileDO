@@ -10,7 +10,7 @@
     3. Offline purity of runtime assets (no http(s):// outside data:image/svg+xml, no import/export or localStorage/sza-theme in sza-uikit.js).
     4. .gitattributes pins docs/kit/uikit/** and docs/help/uikit/** with -text.
     5. All 63 site pages link uikit/tokens.css, uikit/glyphs.css, uikit/sza-uikit.css once after sza-kit.css and load classic uikit/sza-uikit.js once.
-    6. filedo_win_vb/HelpPages.vb and SelfTestHelp.vb emit and allow the ../uikit/* links and UiKitHelpFiles.
+    6. filedo_wpf/HelpPages.vb and SelfTestHelp.vb emit and allow the ../uikit/* links and UiKitHelpFiles.
     7. Unless -SkipBrowser, launches parallel headless Edge processes over file:/// with --host-resolver-rules=MAP * 127.0.0.1
        to verify SzaUiKit API, full device width, dark/light theme + non-storage contrast hook, copy fallback chain,
        native <details> disclosure, and all 5 locales for both site landings and synthesized offline help previews.
@@ -122,8 +122,8 @@ foreach ($sp in $sitePages) {
     }
 }
 
-$helpPagesVb = [IO.File]::ReadAllText((Join-Path $root 'filedo_win_vb\HelpPages.vb'))
-$selfTestHelpVb = [IO.File]::ReadAllText((Join-Path $root 'filedo_win_vb\SelfTestHelp.vb'))
+$helpPagesVb = [IO.File]::ReadAllText((Join-Path $root 'filedo_wpf\HelpPages.vb'))
+$selfTestHelpVb = [IO.File]::ReadAllText((Join-Path $root 'filedo_wpf\SelfTestHelp.vb'))
 foreach ($tok in @('UiKitHelpFiles', '../uikit/tokens.css', '../uikit/glyphs.css', '../uikit/sza-uikit.css', '../uikit/sza-uikit.js')) {
     if (-not $helpPagesVb.Contains($tok)) { Fail "HelpPages.vb missing '$tok'" }
 }

@@ -1,0 +1,235 @@
+Option Strict On
+Option Explicit On
+Option Infer On
+
+Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Model
+
+' WPF question, notice, problem, and destructive-confirmation builders on Sza.UiKit QuestionDialog / KitDialogs.
+' Ports filedo_win_vb/ShellDialog.vb and DestructiveDialogs.
+Public Module WpfShellDialogs
+
+    Public Function BuildQuestion(id As String, title As String, text As String, choices As String(),
+                                  cancelAt As Integer, Optional defaultAt As Integer = -1,
+                                  Optional dangerAt As Integer = -1, Optional glyphs As String() = Nothing) As QuestionDialog
+        Dim items = If(choices, Array.Empty(Of String)())
+        Dim effectiveCancel = If(cancelAt >= 0 AndAlso cancelAt < items.Length, cancelAt, items.Length - 1)
+        Dim effectiveDefault = If(defaultAt >= 0 AndAlso defaultAt < items.Length, defaultAt, effectiveCancel)
+        If dangerAt >= 0 AndAlso dangerAt < items.Length Then
+            ' Destructive confirmations never default to the destructive answer.
+            effectiveDefault = effectiveCancel
+        End If
+
+        Dim answers As New List(Of DialogAnswer)(items.Length)
+        For i = 0 To items.Length - 1
+            Dim role As AnswerRole
+            Dim glyphId As String = Nothing
+            If items.Length = 1 Then
+                role = AnswerRole.Cancel
+                glyphId = "nav.close"
+            ElseIf i = dangerAt Then
+                role = AnswerRole.Destructive
+                glyphId = If(glyphs IsNot Nothing AndAlso i < glyphs.Length, glyphs(i), Nothing)
+            ElseIf i = effectiveCancel Then
+                role = AnswerRole.Cancel
+                glyphId = "action.cancel"
+            ElseIf i = effectiveDefault Then
+                role = AnswerRole.Affirmative
+                glyphId = If(glyphs IsNot Nothing AndAlso i < glyphs.Length, glyphs(i), "action.confirm")
+            Else
+                role = AnswerRole.Other
+                glyphId = If(glyphs IsNot Nothing AndAlso i < glyphs.Length, glyphs(i), Nothing)
+            End If
+
+            answers.Add(New DialogAnswer("ans-" & i.ToString(), items(i), role) With {
+                .Glyph = glyphId,
+                .IsDefault = (i = effectiveDefault)
+            })
+        Next
+
+        Return New QuestionDialog(id, title, text) With {
+            .Severity = If(dangerAt >= 0, Tone.Warning, Tone.Info),
+            .Width = DialogWidth.Medium,
+            .Answers = answers.ToArray()
+        }
+    End Function
+
+    Public Function BuildDestructive(id As String, title As String, text As String, choices As String(),
+                                     safeAt As Integer, dangerAt As Integer,
+                                     Optional glyphs As String() = Nothing) As QuestionDialog
+        Return BuildQuestion(id, title, text, choices, safeAt, safeAt, dangerAt, glyphs)
+    End Function
+
+    Public Function Ask(ownerHandle As IntPtr, spec As QuestionDialog) As Integer
+        If spec Is Nothing Then Return -1
+        Dim outcome = KitDialogs.Show(ownerHandle, spec)
+        If outcome Is Nothing OrElse String.IsNullOrEmpty(outcome.AnswerId) Then
+            Return CancelIndexOf(spec)
+        End If
+        If outcome.AnswerId.StartsWith("ans-", StringComparison.Ordinal) Then
+            Dim idx As Integer
+            If Integer.TryParse(outcome.AnswerId.Substring(4), idx) Then Return idx
+        End If
+        Return CancelIndexOf(spec)
+    End Function
+
+    Public Function Ask(ownerHandle As IntPtr, id As String, title As String, text As String, choices As String(),
+                        cancelAt As Integer, Optional defaultAt As Integer = -1,
+                        Optional dangerAt As Integer = -1, Optional glyphs As String() = Nothing) As Integer
+        Return Ask(ownerHandle, BuildQuestion(id, title, text, choices, cancelAt, defaultAt, dangerAt, glyphs))
+    End Function
+
+    Public Sub Notice(ownerHandle As IntPtr, title As String, text As String)
+        Ask(ownerHandle, "notice", title, text, New String() {Localization.T("shell_btn_close")}, 0)
+    End Sub
+
+    Public Function Problem(ownerHandle As IntPtr, text As String, Optional actionText As String = Nothing,
+                            Optional offerLogs As Boolean = True, Optional actionGlyph As String = Nothing) As Boolean
+        Dim choices As New List(Of String)()
+        Dim glyphs As New List(Of String)()
+        If Not String.IsNullOrEmpty(actionText) Then
+            choices.Add(actionText)
+            glyphs.Add(If(actionGlyph, "action.confirm"))
+        End If
+        Dim logsAt = -1
+        If offerLogs Then
+            logsAt = choices.Count
+            choices.Add(Localization.T("shell_btn_send_logs"))
+            glyphs.Add("action.email")
+        End If
+        choices.Add(Localization.T("shell_btn_close"))
+        glyphs.Add("action.cancel")
+        Dim closeAt = choices.Count - 1
+
+        Dim body = If(text, "")
+        If offerLogs Then
+            body &= Environment.NewLine & Environment.NewLine & Localization.T("shell_problem_logged")
+        End If
+
+        Dim spec = BuildQuestion("problem", Localization.T("shell_problem_title"), body,
+                                 choices.ToArray(), closeAt,
+                                 If(String.IsNullOrEmpty(actionText), closeAt, 0), -1, glyphs.ToArray())
+        spec.Severity = Tone.Danger
+        Dim pick = Ask(ownerHandle, spec)
+        If logsAt >= 0 AndAlso pick = logsAt Then
+            LogSender.Run(ownerHandle)
+            Return False
+        End If
+        Return (Not String.IsNullOrEmpty(actionText)) AndAlso pick = 0
+    End Function
+
+    Private Function CancelIndexOf(spec As QuestionDialog) As Integer
+        If spec.Answers Is Nothing Then Return 0
+        For i = 0 To spec.Answers.Length - 1
+            If spec.Answers(i).Role = AnswerRole.Cancel Then Return i
+        Next
+        Return Math.Max(0, spec.Answers.Length - 1)
+    End Function
+
+End Module
+
+Public Module DestructiveDialogs
+
+    Private Function T(d As Dictionary(Of String, String), key As String) As String
+        Dim v As String = Nothing
+        If d IsNot Nothing AndAlso d.TryGetValue(key, v) Then Return v
+        Return Localization.T(key)
+    End Function
+
+    Private Function TM(d As Dictionary(Of String, String), key As String) As String
+        Return Localization.Multiline(T(d, key))
+    End Function
+
+    Public Function CleanTestFiles(d As Dictionary(Of String, String), target As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("clean", T(d, "shell_clean_confirm_title"),
+                                                Localization.Format(T(d, "shell_clean_confirm_fmt"), target),
+                                                New String() {T(d, "shell_btn_clean_remove"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.delete", "action.cancel"})
+    End Function
+
+    Public Function LeftoverTestFiles(d As Dictionary(Of String, String), folder As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("leftover-test-files", T(d, "shell_leftover_title"),
+                                                Localization.Format(T(d, "shell_leftover_fmt"), folder),
+                                                New String() {T(d, "shell_btn_leftover_open"), T(d, "shell_btn_leftover_keep")},
+                                                1, 0, New String() {"action.delete", "action.cancel"})
+    End Function
+
+    Public Function StopAndClose(d As Dictionary(Of String, String), runName As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("stop-and-close", T(d, "shell_close_running_title"),
+                                                Localization.Format(TM(d, "shell_close_running"), runName),
+                                                New String() {T(d, "shell_btn_stop_close"), T(d, "shell_btn_keep_running")},
+                                                1, 0, New String() {"action.cancel", "action.cancel"})
+    End Function
+
+    Public Function EndRunNow(d As Dictionary(Of String, String), runName As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("end-run-now", T(d, "shell_close_running_title"),
+                                                Localization.Format(TM(d, "shell_close_still_running"), runName),
+                                                New String() {T(d, "shell_btn_end_now"), T(d, "shell_btn_keep_waiting")},
+                                                1, 0, New String() {"action.cancel", "action.cancel"})
+    End Function
+
+    Public Function CloseDiskManagerBusy(d As Dictionary(Of String, String), names As String, background As Boolean) As QuestionDialog
+        Dim choices As New List(Of String) From {T(d, "vd_mgr_btn_wait"), T(d, "vd_mgr_btn_stop_close")}
+        Dim glyphs As New List(Of String) From {"action.cancel", "action.cancel"}
+        If background Then
+            choices.Add(T(d, "vd_mgr_btn_finish_bg"))
+            glyphs.Add("nav.close")
+        End If
+        Return WpfShellDialogs.BuildDestructive(If(background, "disk-manager-busy", "disk-manager-busy-no-background"),
+                                                T(d, "vd_mgr_close_running_title"),
+                                                Localization.Format(TM(d, "vd_mgr_close_running_fmt"), names),
+                                                choices.ToArray(), 0, 1, glyphs.ToArray())
+    End Function
+
+    Public Function ForgetDisks(d As Dictionary(Of String, String), names As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("forget-disks", T(d, "vd_mgr_confirm_forget_title"),
+                                                Localization.Format(TM(d, "vd_mgr_confirm_forget_fmt"), names),
+                                                New String() {T(d, "vd_mgr_btn_remove"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.remove", "action.cancel"})
+    End Function
+
+    Public Function UnmountDirtyRam(d As Dictionary(Of String, String), diskName As String, dirtyText As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("unmount-dirty-ram", T(d, "vd_mgr_confirm_unmount_title"),
+                                                Localization.Format(TM(d, "vd_mgr_confirm_unmount_ram_fmt"), diskName, dirtyText),
+                                                New String() {T(d, "vd_mgr_btn_unmount"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.unmount-disk", "action.cancel"})
+    End Function
+
+    Public Function MountUnclean(d As Dictionary(Of String, String), diskName As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("mount-unclean", T(d, "vd_mgr_confirm_unclean_title"),
+                                                Localization.Format(TM(d, "vd_mgr_confirm_unclean_fmt"), diskName),
+                                                New String() {T(d, "vd_mgr_btn_mount"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.mount-disk", "action.cancel"})
+    End Function
+
+    Public Function RepairVolume(d As Dictionary(Of String, String), diskName As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("repair-volume", T(d, "vd_mgr_confirm_repair_title"),
+                                                Localization.Format(TM(d, "vd_mgr_confirm_repair_fmt"), diskName),
+                                                New String() {T(d, "vd_mgr_btn_repair"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.recover-drive", "action.cancel"})
+    End Function
+
+    Public Function CreatePartition(d As Dictionary(Of String, String), text As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("create-partition", T(d, "vd_part_confirm_title"),
+                                                Localization.Multiline(text),
+                                                New String() {T(d, "vd_part_btn_create_go"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.create-disk", "action.cancel"})
+    End Function
+
+    Public Function AllForTest(d As Dictionary(Of String, String)) As List(Of KeyValuePair(Of String, QuestionDialog))
+        Return New List(Of KeyValuePair(Of String, QuestionDialog)) From {
+            New KeyValuePair(Of String, QuestionDialog)("clean", CleanTestFiles(d, "D:\Test")),
+            New KeyValuePair(Of String, QuestionDialog)("leftover-test-files", LeftoverTestFiles(d, "C:\Temp\FileDO_Operations")),
+            New KeyValuePair(Of String, QuestionDialog)("stop-and-close", StopAndClose(d, "Wipe")),
+            New KeyValuePair(Of String, QuestionDialog)("end-run-now", EndRunNow(d, "Wipe")),
+            New KeyValuePair(Of String, QuestionDialog)("disk-manager-busy", CloseDiskManagerBusy(d, "Mount - Test", True)),
+            New KeyValuePair(Of String, QuestionDialog)("disk-manager-busy-no-background", CloseDiskManagerBusy(d, "Mount - Test", False)),
+            New KeyValuePair(Of String, QuestionDialog)("forget-disks", ForgetDisks(d, "test")),
+            New KeyValuePair(Of String, QuestionDialog)("unmount-dirty-ram", UnmountDirtyRam(d, "test", "12 MB")),
+            New KeyValuePair(Of String, QuestionDialog)("mount-unclean", MountUnclean(d, "test")),
+            New KeyValuePair(Of String, QuestionDialog)("repair-volume", RepairVolume(d, "test")),
+            New KeyValuePair(Of String, QuestionDialog)("create-partition", CreatePartition(d, "Disk 2"))
+        }
+    End Function
+
+End Module

@@ -19,7 +19,7 @@
 #    2. filedo_fill.exe   - standalone "fill" tool   (cmd\filedo-fill)
 #    3. filedo_check.exe  - standalone "check" tool  (cmd\filedo-check)
 #    4. filedo_test.exe   - standalone "test" tool   (cmd\filedo-test)
-#    5. filedo_win.exe    - Windows GUI front-end    (filedo_win_vb, VB.NET)
+#    5. filedo_win.exe    - Windows GUI front-end    (filedo_wpf, WPF / .NET 10)
 #
 #  Requirements: Go toolchain on PATH - exactly the version go.mod's `toolchain`
 #  line pins - plus goversioninfo v1.4.1 (Go variants), and MSBuild / VS Build
@@ -53,7 +53,7 @@
 #  Deploying goes to -DeployTo <folder>, else the FILEDO_DEPLOY_DIR environment
 #  variable, else the tools folder C:\GD\tc\SZA\_APP when it exists (-DeployTo ''
 #  turns it off). It runs last - after the gate and the installer - and copies only
-#  the *.exe, *.bat and *.config files, so a build that failed never overwrites
+#  the *.exe and *.bat files, so a build that failed never overwrites
 #  working tools and no log or history file travels along (REL-07). A file that is
 #  in use is reported and skipped; it never fails a build that passed.
 #
@@ -97,7 +97,7 @@ param(
     # Explicit user restriction: do not invoke Git, and report the Git-dependent step as unverified.
     [switch]$NoGit,
     # Use this exact yyMMddHHmm stamp instead of the current time. release.ps1
-    # passes the tag's stamp so the gate, tracked binaries and tag agree.
+    # passes the tag's stamp so the gate, binary manifest and tag agree.
     [ValidatePattern('^\d{10}$')]
     [string]$Version,
     # Commit message. When set, stages everything and commits ONLY if the build
@@ -452,21 +452,27 @@ if (-not $runsAmd64) {
 # CI-03: one toolchain for every channel. go.mod's `toolchain` line is the pin (the `go` line
 # stays the language floor); release.yml installs the same version and the gate checks that
 # it does. A different local Go would compile a different binary from the one the tag ships.
+# GOTOOLCHAIN=auto only ever switches UP to the pin, so a newer installed Go (go1.27 on PATH
+# against a go1.26 pin) would silently build with itself. Every go command of this process
+# therefore runs under GOTOOLCHAIN=<pin>: go starts that exact toolchain from the module cache
+# (fetching it once), whatever Go is installed, and the check below proves it did. The finally
+# at the end of the script restores the caller's value.
 $goModText = Get-Content "$root\go.mod" -Raw
 if ($goModText -notmatch '(?m)^toolchain\s+(go\d+\.\d+(?:\.\d+)?)\s*$') {
     Write-Host "go.mod has no 'toolchain goX.Y.Z' line - the release toolchain is not pinned." -ForegroundColor Red
     Exit-Gate 1 'toolchain-pin'
 }
 $pinnedToolchain = $Matches[1]
+$env:GOTOOLCHAIN = $pinnedToolchain
 $localToolchain = (& go env GOVERSION | Out-String).Trim()
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "Cannot verify: 'go env GOVERSION' failed ($LASTEXITCODE): $localToolchain" -ForegroundColor Yellow
+    Write-Host "Cannot verify: go could not start the pinned $pinnedToolchain ('go env GOVERSION' exit $LASTEXITCODE)." -ForegroundColor Yellow
+    Write-Host "  go fetches it into the module cache on first use - check the network and GOPROXY, or install $pinnedToolchain." -ForegroundColor Yellow
     Exit-Gate 2 'go env GOVERSION failed'
 }
 if ($localToolchain -ne $pinnedToolchain) {
-    Write-Host "Cannot verify: the local Go is $localToolchain, the release builds with $pinnedToolchain (go.mod toolchain)." -ForegroundColor Yellow
-    Write-Host "  Install $pinnedToolchain, or set GOTOOLCHAIN=$pinnedToolchain so go fetches it, or move the pin" -ForegroundColor Yellow
-    Write-Host "  (go.mod 'toolchain' and release.yml 'go-version') to the new version together." -ForegroundColor Yellow
+    Write-Host "Cannot verify: GOTOOLCHAIN=$pinnedToolchain still runs $localToolchain, the release builds with $pinnedToolchain (go.mod toolchain)." -ForegroundColor Yellow
+    Write-Host "  Install $pinnedToolchain, or move the pin (go.mod 'toolchain' and release.yml 'go-version') to the new version together." -ForegroundColor Yellow
     Exit-Gate 2 "local $localToolchain is not the pinned $pinnedToolchain"
 }
 
@@ -488,8 +494,9 @@ if ($gviVersion -ne $goversioninfoPin) {
 }
 
 # From here on every go command in this process - builds, go test, go vet - targets what
-# ships. The finally at the end of the script restores the caller's values.
-$env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOTOOLCHAIN = $pinnedToolchain
+# ships (GOTOOLCHAIN is already the pin, set above). The finally at the end of the script
+# restores the caller's values.
+$env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
 
 # goversioninfo -64 into resource.syso, which `go build` links from the package directory:
 # the PE version fields and app.manifest, exactly the release.yml invocation. The file is
@@ -545,35 +552,43 @@ foreach ($b in $builds) {
 $guiUnverified = $null
 
 # ---- Windows GUI variant (filedo_win.exe) ----------------------------------
-# Built every run as a first-class variant. Requires MSBuild (VS Build Tools).
+# Built every run as a self-contained compressed single-file .NET 10 win-x64 publish.
 if ($SkipGui) {
     Write-Host "Building filedo_win (GUI)... SKIPPED (-SkipGui)"
 } else {
     Write-Host "Building filedo_win (GUI)..." -NoNewline
-    $vsw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    $msbuild = $null
-    if (Test-Path $vsw) {
-        $msbuild = & $vsw -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-    }
-    if ($msbuild -and (Test-Path $msbuild)) {
+    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($dotnet) {
         $guiVersion = $peVersion
-        & $msbuild "$root\filedo_win_vb\FileDOGUI.vbproj" /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:BuildStamp=$version /p:AssemblyVersion=$guiVersion /v:quiet /nologo | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host " FAILED: MSBuild exit code $LASTEXITCODE"
-            $failed += "filedo_win"
-        } else {
-            Copy-Item "$root\filedo_win_vb\bin\Release\filedo_win.exe" "$out\filedo_win.exe" -Force
-            # The GUI's app.config travels with the exe or the DPI declaration in it does nothing:
-            # the manifest inside the exe makes the process per-monitor aware, and this file is
-            # what makes WinForms rescale its controls. Shipping one without the other looks worse
-            # than shipping neither (SP-0006 M0).
-            $guiConfig = "$root\filedo_win_vb\bin\Release\filedo_win.exe.config"
-            if (Test-Path $guiConfig) { Copy-Item $guiConfig "$out\filedo_win.exe.config" -Force }
-            Write-Host " OK"
+        $guiPubDir = Join-Path $env:TEMP ("filedo_wpf_pub_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+        New-Item -ItemType Directory -Path $guiPubDir -Force | Out-Null
+        try {
+            $pubOut = & $dotnet.Source publish "$root\filedo_wpf\FileDOWpf.vbproj" `
+                -c Release -r win-x64 --self-contained true `
+                --configfile "$root\filedo_wpf\nuget.config" `
+                -p:PublishSingleFile=true `
+                -p:EnableCompressionInSingleFile=true `
+                -p:IncludeNativeLibrariesForSelfExtract=true `
+                "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+                -p:DebugType=None -p:DebugSymbols=false `
+                "-p:BuildStamp=$version" "-p:AssemblyVersion=$guiVersion" `
+                -o $guiPubDir 2>&1
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host " FAILED: dotnet publish exit code $LASTEXITCODE"
+                $pubOut | ForEach-Object { Write-Host "  $_" }
+                $failed += "filedo_win"
+            } else {
+                Copy-Item (Join-Path $guiPubDir "filedo_win.exe") "$out\filedo_win.exe" -Force
+                Remove-Item "$out\filedo_win.exe.config" -Force -ErrorAction SilentlyContinue
+                Remove-Item "$out\filedo_win.pdb" -Force -ErrorAction SilentlyContinue
+                Write-Host " OK"
+            }
+        } finally {
+            Remove-Item $guiPubDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     } else {
-        Write-Host " NOT BUILT: MSBuild not found (install VS Build Tools, or pass -SkipGui)" -ForegroundColor Yellow
-        $guiUnverified = "MSBuild not found - filedo_win.exe was not built"
+        Write-Host " NOT BUILT: .NET SDK (dotnet) not found (install .NET 10 SDK, or pass -SkipGui)" -ForegroundColor Yellow
+        $guiUnverified = "dotnet SDK not found - filedo_win.exe was not built"
     }
 }
 
@@ -825,7 +840,7 @@ if ($Test) {
     Record-GateStep 'filedo-cli-and-vet' $stepCode ($cliDetails -join "`n")
     Write-GoTestReport $cliResult
 
-    # The GUI's own gate (filedo_win_vb\SelfTest.vb): it builds every job page, checks the
+    # The GUI's own gate (filedo_wpf\SelfTest.vb): it builds every job page, checks the
     # command each one would run and the localization keys behind it, then exits 0 or 1. A page
     # that throws on the way up, or a job whose label is missing in a locale, fails here rather
     # than on the first click after a release.
@@ -845,7 +860,6 @@ if ($Test) {
         $guiEvidence = Join-Path $root ("temp\evidence\build-gate-$version-" + [guid]::NewGuid().ToString('N') + '\gui')
         New-Item -ItemType Directory -Path $guiEvidence -Force | Out-Null
         Copy-Item -LiteralPath $guiExe -Destination (Join-Path $guiEvidence 'filedo_win.exe') -Force
-        Copy-Item -LiteralPath "$out\filedo_win.exe.config" -Destination $guiEvidence -Force
         Copy-Item -LiteralPath "$out\filedo.exe" -Destination $guiEvidence -Force
         # The help set beside the exe, where the application reads it (SP-0168): the self-test's help rows
         # diff the map against the surfaces, and a copy that has no map would read as "nothing to check".
@@ -858,12 +872,17 @@ if ($Test) {
         if ($staleLog) {
             Record-GateStep 'gui-selftest' 2 "could not verify: the previous selftest log could not be removed ($staleLog)"
         } else {
-            $selfTest = Start-Process (Join-Path $guiEvidence 'filedo_win.exe') -ArgumentList "--selftest" -PassThru -Wait -WindowStyle Hidden
+            $stdLog = Join-Path $guiEvidence 'filedo_win_selftest_stdout.txt'
+            $selfTest = Start-Process (Join-Path $guiEvidence 'filedo_win.exe') -ArgumentList "--selftest" -RedirectStandardOutput $stdLog -PassThru -Wait -WindowStyle Hidden
             if (-not (Test-Path $log)) {
                 Record-GateStep 'gui-selftest' 2 "could not verify: no selftest log (exit $($selfTest.ExitCode))"
             } elseif ($selfTest.ExitCode -ne 0) {
                 $logLines = Get-Content $log
-                Record-GateStep 'gui-selftest' $selfTest.ExitCode (($logLines | Where-Object { $_ -like 'FAIL *' -or $_ -like 'selftest:*' }) -join "`n")
+                $failLines = @($logLines | Where-Object { $_ -like 'FAIL *' -or $_ -like 'selftest:*' })
+                if (Test-Path $stdLog) {
+                    $failLines += @(Get-Content $stdLog | Where-Object { $_ -like 'FAIL *' })
+                }
+                Record-GateStep 'gui-selftest' $selfTest.ExitCode ($failLines -join "`n")
             } else {
                 Record-GateStep 'gui-selftest' 0
             }
@@ -1038,7 +1057,7 @@ function Build-FileDOInstaller {
     }
 
     Copy-Item "$out\filedo*.exe"        $stage -Force
-    Copy-Item "$out\filedo_win.exe.config" $stage -Force -ErrorAction SilentlyContinue
+    Remove-Item "$stage\filedo_win.exe.config" -Force -ErrorAction SilentlyContinue
     Copy-Item "$out\*.bat"              $stage -Force
     Copy-Item "$root\LICENSE"           $stage -Force
     Copy-Item "$root\THIRD-PARTY-NOTICES.txt" $stage -Force
@@ -1050,9 +1069,46 @@ function Build-FileDOInstaller {
     # The in-app help: pages in every language, their pictures and the help map (SP-0168).
     Copy-Item "$root\docs\help" "$stage\help" -Recurse -Force
 
+    # Publish loose self-contained .NET 10 win-x64 runtime files for the MSI, keeping only the
+    # 5 shipped languages (en;ru;uk;de;fr) and moving filedo_win.exe to $stage to avoid duplicates.
+    $guiRuntimeDir = "$env:TEMP\filedo_gui_runtime_$([guid]::NewGuid().ToString('N').Substring(0,8))"
+    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+    if (-not $dotnet) {
+        Write-Host "No installer this run: .NET SDK (dotnet) not found for loose WPF runtime." -ForegroundColor Yellow
+        if ($installerNeeded) { Exit-Gate 2 "installer: dotnet SDK not found" }
+        return
+    }
+    New-Item -ItemType Directory -Force -Path $guiRuntimeDir | Out-Null
+    $looseOut = & $dotnet.Source publish "$root\filedo_wpf\FileDOWpf.vbproj" `
+        -c Release -r win-x64 --self-contained true `
+        --configfile "$root\filedo_wpf\nuget.config" `
+        -p:PublishSingleFile=false `
+        "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+        -p:DebugType=None -p:DebugSymbols=false `
+        "-p:BuildStamp=$version" "-p:AssemblyVersion=$peVersion" `
+        -o $guiRuntimeDir 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host " FAILED: dotnet loose publish exit $LASTEXITCODE"
+        $looseOut | ForEach-Object { Write-Host "  $_" }
+        Exit-Gate 1 'installer: gui loose publish'
+    }
+    Get-ChildItem $guiRuntimeDir -Recurse -File -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
+    $badSatellites = @(Get-ChildItem $guiRuntimeDir -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+    if ($badSatellites.Count -gt 0) {
+        Write-Host " FAILED: unexpected satellite folders in loose publish: $($badSatellites.Name -join ', ')" -ForegroundColor Red
+        Exit-Gate 1 'installer: unexpected satellite locales'
+    }
+    foreach ($reqRuntime in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
+        if (-not (Test-Path (Join-Path $guiRuntimeDir $reqRuntime))) {
+            Write-Host " FAILED: loose publish missing $reqRuntime" -ForegroundColor Red
+            Exit-Gate 1 "installer: missing $reqRuntime"
+        }
+    }
+    Move-Item (Join-Path $guiRuntimeDir 'filedo_win.exe') "$stage\filedo_win.exe" -Force
+
     # Every file the wxs names must be in the stage, or wix reports it one at
     # a time. Saying so here names them all at once.
-    $required = @("filedo.exe", "filedo_win.exe", "filedo_win.exe.config", "filedo_check.exe",
+    $required = @("filedo.exe", "filedo_win.exe", "filedo_check.exe",
                   "filedo_fill.exe", "filedo_test.exe", "FileDO.ico", "LICENSE", "THIRD-PARTY-NOTICES.txt", "README.md",
                   "filedo_cd.bat", "filedo_clean.bat", "filedo_fill.bat", "filedo_speed.bat", "filedo_test.bat",
                   "icons\action.secure.ico", "icons\action.unsecure.ico", "icons\action.wipe.ico",
@@ -1075,6 +1131,7 @@ function Build-FileDOInstaller {
         -ext WixToolset.UI.wixext `
         -d "ProductVersion=$productVersion" `
         -d "StageDir=$stage" `
+        -d "GuiRuntimeDir=$guiRuntimeDir" `
         -d "IconFile=$root\assets\icon.ico" `
         -d "LicenseRtf=$root\packaging\wix\License.rtf" `
         -d "BannerBmp=$root\packaging\wix\banner.bmp" `
@@ -1119,6 +1176,7 @@ function Build-FileDOInstaller {
     # Leaving it next to the two artifacts is what makes a person ask which of
     # the three things in dist\ is the installer.
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item $guiRuntimeDir -Recurse -Force -ErrorAction SilentlyContinue
 
     # PACKAGE-VERSIONING P5 / W4 (SP-0171 W7): the version the two files really carry, read back from the
     # files wix just wrote and compared with the one the stamp maps to. $productVersion was only ever an
@@ -1227,7 +1285,7 @@ if ($DeployTo) {
     if (-not (Test-Path $DeployTo -PathType Container)) {
         Write-Host "Deploy skipped: $DeployTo is not a folder (from -DeployTo or FILEDO_DEPLOY_DIR)." -ForegroundColor Yellow
     } else {
-        $deployFiles = @(Get-ChildItem $out -File | Where-Object { $_.Extension -in '.exe', '.bat', '.config' })
+        $deployFiles = @(Get-ChildItem $out -File | Where-Object { $_.Extension -in '.exe', '.bat' })
         Write-Host "Deploying $($deployFiles.Count) files to $DeployTo ..." -NoNewline
         $deployFailed = @()
         foreach ($deployFile in $deployFiles) {

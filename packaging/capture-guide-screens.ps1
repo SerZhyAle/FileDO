@@ -32,7 +32,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'docs\assets\guides'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-if (-not $Gui) { $Gui = Join-Path $root 'filedo_win_vb\bin\Release\filedo_win.exe' }
+if (-not $Gui) { $Gui = Join-Path $root 'filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe' }
 if (-not (Test-Path -LiteralPath $Gui)) { Write-Host "capture: COULD NOT VERIFY (no GUI build at $Gui - run build.ps1 first)" -ForegroundColor Yellow; exit 2 }
 
 $failed = $false

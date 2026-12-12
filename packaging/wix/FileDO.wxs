@@ -99,6 +99,7 @@
     <Feature Id="Main" Title="FileDO program" Level="1" Display="expand" AllowAbsent="no"
              Description="The program itself, into C:\Program Files\FileDO: the FileDO window, the filedo command line and its three companion tools (check, fill, test), and the helper scripts. Adds the folder to the system PATH so filedo works in any terminal, and puts FileDO and its Disk Manager in the Start menu. Required.">
       <ComponentGroupRef Id="FileDOFiles" />
+      <ComponentGroupRef Id="GuiRuntimeFiles" />
       <ComponentGroupRef Id="HelpPages" />
       <ComponentRef Id="EnvPath" />
       <ComponentRef Id="StartMenuShortcut" />
@@ -446,13 +447,6 @@
       <Component Id="FileDOWinExe" Guid="*">
         <File Source="$(var.StageDir)\filedo_win.exe" KeyPath="yes" />
       </Component>
-      <!-- The GUI's app.config. It is not optional decoration: the manifest inside the exe makes
-           the process per-monitor DPI aware, and this file is what makes WinForms rescale its
-           controls to match. An install that carries one without the other renders worse than one
-           that carries neither (SP-0006 M0). -->
-      <Component Id="FileDOWinExeConfig" Guid="*">
-        <File Source="$(var.StageDir)\filedo_win.exe.config" KeyPath="yes" />
-      </Component>
       <!-- The document type's icon has to be a file on disk, not the icon
            embedded in the MSI: DefaultIcon is a path the shell reads at draw
            time, long after the installer is gone. -->
@@ -519,6 +513,10 @@
       <Component Id="ReadmeFile" Guid="*">
         <File Source="$(var.StageDir)\README.md" KeyPath="yes" />
       </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="GuiRuntimeFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.GuiRuntimeDir)\**" />
     </ComponentGroup>
 
     <!-- The in-app help (SP-0168, CONTEXT-HELP rule 12): the pages, their pictures, the style sheets and

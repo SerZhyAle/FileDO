@@ -1663,6 +1663,9 @@ func vdMount(args []string, batch bool) error {
 	EmitFindingEvent("info", "Disk mounted", map[string]interface{}{"vdMount": map[string]interface{}{"containerId": info.ContainerID, "mountPath": res.MountPath, "volumeGuid": res.VolumeGUID, "letter": res.Letter, "readOnly": ro}})
 	vdLogf("mount %s at %s%s", path, res.MountPath, vdConsentTag())
 	vdTouchRegistry(info.ContainerID)
+	if info.Clean && !ro {
+		vdClearRecovery(info.ContainerID)
+	}
 	return nil
 }
 
@@ -1883,6 +1886,9 @@ func vdUnmountOne(row vdMountRow, force, nosave, batch bool) (alive bool, how st
 		return nil
 	}); err != nil {
 		return alive, how, res, err
+	}
+	if how == "clean" || !alive {
+		vdClearRecovery(row.ContainerID)
 	}
 	if stopErr != nil {
 		vdLogf("unmount %s from %s: %s, server close failed: %v", row.Path, vdRowPlace(row), how, stopErr)

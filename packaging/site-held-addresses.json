@@ -12,13 +12,13 @@
     "msix/listing/*.txt",
     ".github/workflows/*.yml",
     "winget/*.yaml",
-    "filedo_win_vb/Links.vb"
+    "filedo_wpf/LinksWpf.vb"
   ],
   "addresses": [
     {
       "address": "",
       "heldBy": [
-        "filedo_win_vb/Links.vb",
+        "filedo_wpf/LinksWpf.vb",
         "msix/store-listing.md",
         "winget/SerZhyAle.FileDO.locale.en-US.yaml"
       ]
@@ -26,7 +26,7 @@
     {
       "address": "privacy.html",
       "heldBy": [
-        "filedo_win_vb/Links.vb",
+        "filedo_wpf/LinksWpf.vb",
         "msix/store-listing.md",
         "msix/test-store-package.ps1"
       ]
@@ -34,7 +34,7 @@
     {
       "address": "guides/",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
@@ -52,26 +52,26 @@
       "address": "guides/fms-sharing.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/virtual-disks.html",
       "heldBy": [
-        "filedo_win_vb/Links.vb",
+        "filedo_wpf/LinksWpf.vb",
         "README.md"
       ]
     },
     {
       "address": "guides/topics.html",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/support.html",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
@@ -84,42 +84,42 @@
       "address": "guides/virtual-disks.html#manager",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/check-storage.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/files-and-copies.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/erase.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/fd-sec-containers.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/fd-sec-containers.html#backup",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
@@ -132,7 +132,7 @@
       "address": "guides/gui-command-builder.html",
       "heldBy": [
         "README.md",
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
@@ -402,31 +402,31 @@
     {
       "address": "guides/virtual-disks.html#create",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/virtual-disks.html#read",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/virtual-disks.html#change",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/virtual-disks.html#protection",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     },
     {
       "address": "guides/virtual-disks.html#autostart",
       "heldBy": [
-        "filedo_win_vb/Links.vb"
+        "filedo_wpf/LinksWpf.vb"
       ]
     }
   ]

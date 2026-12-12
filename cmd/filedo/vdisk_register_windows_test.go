@@ -379,7 +379,7 @@ func TestMenuIcons_TheDiskContainerIconIsInTheRepository(t *testing.T) {
 	if len(body) < 6 || body[0] != 0 || body[1] != 0 || body[2] != 1 || body[3] != 0 {
 		t.Errorf("assets\\menu-icons\\%s.ico is not an icon file", vdContainerIcon)
 	}
-	if src := readSurface(t, root, filepath.Join("filedo_win_vb", "MenuIcons.vb")); !strings.Contains(src, `"`+vdContainerIcon+`"`) {
+	if src := readSurface(t, root, filepath.Join("filedo_wpf", "MenuIcons.vb")); !strings.Contains(src, `"`+vdContainerIcon+`"`) {
 		t.Errorf("MenuIcons.Ids does not name %s, so --write-menu-icons and --selftest skip it", vdContainerIcon)
 	}
 	if wxs := readSurface(t, root, filepath.Join("packaging", "wix", "FileDO.wxs")); !strings.Contains(wxs, `$(var.StageDir)\icons\`+vdContainerIcon+`.ico`) {

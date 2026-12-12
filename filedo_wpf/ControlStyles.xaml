@@ -1,0 +1,174 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:glyphs="clr-namespace:Sza.UiKit.Glyphs;assembly=Sza.UiKit"
+                    xmlns:probe="clr-namespace:Sza.UiKit.Probe;assembly=Sza.UiKit">
+
+    <!-- The two controls Sza.UiKit has no fitting style for. Everything else takes the kit's own
+         Kit.* styles (WpfControlKit). Colours are Theme.* resources only, never literals: a stock WPF
+         template paints its own light-theme colours and is unreadable on the dark theme. -->
+
+    <!-- A button that keeps its own fill. Kit.RowButton repaints the fill on hover, which would put the
+         ink of a filled (Accent, Danger) button on a neutral surface. Here hover and press lay a veil of
+         the button's ink over its fill. The disabled ink is set by WpfControlKit.ApplyButtonTone. -->
+    <Style x:Key="FileDo.Button" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.Control}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Face"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
+                        <Grid>
+                            <Border x:Name="Veil"
+                                    Background="{TemplateBinding Foreground}"
+                                    Opacity="0"
+                                    IsHitTestVisible="False" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                              RecognizesAccessKey="True" />
+                            <Rectangle x:Name="FocusRect"
+                                       Margin="2"
+                                       Fill="Transparent"
+                                       Stroke="{TemplateBinding Foreground}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Veil" Property="Opacity" Value="0.08" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Veil" Property="Opacity" Value="0.15" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The arrow of the editable combo box: the only part of it that opens the list. -->
+    <ControlTemplate x:Key="FileDo.ComboBoxArrow" TargetType="{x:Type ToggleButton}">
+        <Border x:Name="Back" Background="Transparent">
+            <glyphs:KitGlyph GlyphId="nav.dropdown"
+                             Side="{DynamicResource Metric.Glyph}"
+                             Ink="{TemplateBinding Foreground}"
+                             HorizontalAlignment="Center"
+                             VerticalAlignment="Center"
+                             probe:ProbeHint.Allow="Decorative" />
+        </Border>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Back" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <!-- The typing part: the frame belongs to the combo box around it. -->
+    <ControlTemplate x:Key="FileDo.ComboBoxText" TargetType="{x:Type TextBox}">
+        <ScrollViewer x:Name="PART_ContentHost"
+                      Background="Transparent"
+                      Focusable="False"
+                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+    </ControlTemplate>
+
+    <!-- Kit.ComboBox has no PART_EditableTextBox, so a box the person can type in needs its own template;
+         the rows of the list are the kit's. -->
+    <Style x:Key="FileDo.EditableComboBox" TargetType="{x:Type ComboBox}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="ItemContainerStyle" Value="{DynamicResource Kit.ComboBoxItem}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ComboBox}">
+                    <Grid>
+                        <Border x:Name="Face"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="PART_EditableTextBox"
+                                         Grid.Column="0"
+                                         Template="{StaticResource FileDo.ComboBoxText}"
+                                         AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         CaretBrush="{TemplateBinding Foreground}"
+                                         Padding="{TemplateBinding Padding}"
+                                         VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                         IsReadOnly="{TemplateBinding IsReadOnly}"
+                                         FocusVisualStyle="{x:Null}" />
+                                <ToggleButton x:Name="PART_Toggle"
+                                              Grid.Column="1"
+                                              Template="{StaticResource FileDo.ComboBoxArrow}"
+                                              AutomationProperties.Name="{TemplateBinding AutomationProperties.Name}"
+                                              Foreground="{TemplateBinding Foreground}"
+                                              MinWidth="{DynamicResource Metric.TargetMin}"
+                                              Focusable="False"
+                                              ClickMode="Press"
+                                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup"
+                               Placement="Bottom"
+                               Focusable="False"
+                               PopupAnimation="None"
+                               IsOpen="{TemplateBinding IsDropDownOpen}">
+                            <Border Background="{DynamicResource Theme.SurfaceRaised}"
+                                    BorderBrush="{DynamicResource Theme.Border}"
+                                    BorderThickness="{DynamicResource Metric.BorderThickness}"
+                                    TextElement.Foreground="{DynamicResource Theme.TextPrimary}"
+                                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                    MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                    SnapsToDevicePixels="True">
+                                <ScrollViewer Focusable="False">
+                                    <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

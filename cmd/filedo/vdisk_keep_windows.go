@@ -79,11 +79,127 @@ type vdKeepEnv struct {
 	// when the disk is mounted with a live server - an already healthy mount
 	// included.
 	mount func() error
+	// mountWasUnclean reports whether the latest mount attempt took the
+	// unclean read-only recovery path, which records its own recovery status.
+	mountWasUnclean func() bool
+	// record persists the latest recovery status for `vd status json`.
+	record func(vdSnapRecovery)
 	// stopped: the owner asked the watch to end (stop file, interrupt).
 	stopped func() bool
 	// wait sleeps; false means the watch was asked to end meanwhile.
 	wait func(time.Duration) bool
 	logf func(format string, args ...interface{})
+}
+
+func vdKeepRecord(env vdKeepEnv, rec vdSnapRecovery) {
+	if env.record != nil {
+		env.record(rec)
+	}
+}
+
+func vdKeepNow(env vdKeepEnv) time.Time {
+	if env.now != nil {
+		return env.now()
+	}
+	return time.Now()
+}
+
+// vdKeepWithRO returns a copy of args carrying "ro" unless read-only is
+// already requested, so unattended recovery of an unclean container never
+// mounts read-write.
+func vdKeepWithRO(args []string) []string {
+	out := make([]string, 0, len(args)+1)
+	hasRO := false
+	for _, a := range args {
+		if strings.EqualFold(a, "ro") || strings.EqualFold(a, "readonly") {
+			hasRO = true
+		}
+		out = append(out, a)
+	}
+	if !hasRO {
+		out = append(out, "ro")
+	}
+	return out
+}
+
+// vdKeepMountUnclean handles an unclean container for the unattended keep
+// watcher: it clears any stale dead-server row, runs a read-only chkdsk scan
+// on file containers (never chkdsk fix), mounts strictly read-only, and
+// records the recovery outcome.
+func vdKeepMountUnclean(
+	path string,
+	plain []string,
+	attempts int,
+	now func() time.Time,
+	clearStale func() error,
+	checkFn func(string) error,
+	mountFn func([]string) error,
+	record func(vdSnapRecovery),
+) error {
+	if now == nil {
+		now = time.Now
+	}
+	if attempts < 1 {
+		attempts = 1
+	}
+	emit := func(rec vdSnapRecovery) {
+		if record != nil {
+			record(rec)
+		}
+	}
+	emit(vdSnapRecovery{
+		Kind:     vdRecoveryKindUncleanRO,
+		State:    vdRecoveryStateRetrying,
+		At:       vdStamp(now()),
+		Attempts: attempts,
+	})
+	if clearStale != nil {
+		if err := clearStale(); err != nil {
+			emit(vdSnapRecovery{
+				Kind:     vdRecoveryKindUncleanRO,
+				State:    vdRecoveryStateFailed,
+				At:       vdStamp(now()),
+				Attempts: attempts,
+				Reason:   err.Error(),
+			})
+			return err
+		}
+	}
+	check := vdRecoveryCheckSkipped
+	checkReason := ""
+	if !isPartLocator(path) && checkFn != nil {
+		cerr := checkFn(path)
+		switch {
+		case cerr == nil:
+			check = vdRecoveryCheckClean
+		case errors.Is(cerr, vdisk.ErrDamaged):
+			check = vdRecoveryCheckProblems
+		default:
+			check = vdRecoveryCheckFailed
+			checkReason = cerr.Error()
+		}
+	}
+	merr := mountFn(vdKeepWithRO(plain))
+	if merr != nil {
+		emit(vdSnapRecovery{
+			Kind:     vdRecoveryKindUncleanRO,
+			State:    vdRecoveryStateFailed,
+			Check:    check,
+			At:       vdStamp(now()),
+			Attempts: attempts,
+			Reason:   merr.Error(),
+		})
+		return merr
+	}
+	emit(vdSnapRecovery{
+		Kind:     vdRecoveryKindUncleanRO,
+		State:    vdRecoveryStateMountedRO,
+		Check:    check,
+		At:       vdStamp(now()),
+		Attempts: attempts,
+		Reason:   checkReason,
+	})
+	return nil
 }
 
 // vdKeepPermanent is a mount failure no retry fixes: the file is damaged, not
@@ -137,33 +253,48 @@ func vdKeepGrow(d time.Duration) time.Duration {
 // vdKeepResolve is the first stage of the watch: the container is read until
 // its identity is known, with the growing pause and the stop checks of every
 // other stage. done means the watch is over, with err as its result.
-func vdKeepResolve(env vdKeepEnv) (done bool, err error) {
+func vdKeepResolve(env vdKeepEnv) (done bool, reconnected bool, attempts int, err error) {
 	pause := vdKeepBackoffMin
 	var note vdKeepNote
 	for {
 		if env.stopped() {
-			return true, nil
+			return true, false, attempts, nil
 		}
 		rerr := env.resolve()
 		if rerr == nil {
 			break
 		}
+		attempts++
 		if vdKeepPermanent(rerr) {
+			vdKeepRecord(env, vdSnapRecovery{
+				Kind:     vdRecoveryKindReconnect,
+				State:    vdRecoveryStateFailed,
+				At:       vdStamp(vdKeepNow(env)),
+				Attempts: attempts,
+				Reason:   rerr.Error(),
+			})
 			env.logf("keep: the container cannot be watched, the watch ends: %v", rerr)
-			return true, rerr
+			return true, false, attempts, rerr
 		}
+		vdKeepRecord(env, vdSnapRecovery{
+			Kind:     vdRecoveryKindReconnect,
+			State:    vdRecoveryStateRetrying,
+			At:       vdStamp(vdKeepNow(env)),
+			Attempts: attempts,
+			Reason:   rerr.Error(),
+		})
 		if note.changed(rerr.Error(), pause) {
 			env.logf("keep: the container cannot be read yet (%v); trying again in %s", rerr, pause)
 		}
 		if !env.wait(pause) {
-			return true, nil
+			return true, false, attempts, nil
 		}
 		pause = vdKeepGrow(pause)
 	}
 	if env.ready != nil && !env.ready() {
-		return true, nil
+		return true, false, attempts, nil
 	}
-	return false, nil
+	return false, attempts > 0, attempts, nil
 }
 
 // vdKeepReadRow reads the mount row. While the state cannot be read it waits a
@@ -193,14 +324,22 @@ func vdKeepLoop(env vdKeepEnv) error {
 	if now == nil {
 		now = time.Now
 	}
+	reconnected := false
+	resolveAttempts := 0
 	if env.resolve != nil {
-		if done, err := vdKeepResolve(env); done {
+		done, reconn, resAtt, err := vdKeepResolve(env)
+		if done {
 			return err
 		}
+		reconnected = reconn
+		resolveAttempts = resAtt
 	}
 	backoff := vdKeepBackoffMin
 	everUp := false   // the disk has been seen healthy by this watch
 	retrying := false // a remount after a crash has failed and is being retried
+	fromCrash := false
+	crashAttempts := 0
+	mountAttempts := 0
 	// fresh: this watch mounted the disk, and it has not yet run for
 	// vdKeepStable. A crash while the disk is fresh is a short life, and its
 	// remount waits the grown pause first.
@@ -238,6 +377,14 @@ func vdKeepLoop(env vdKeepEnv) error {
 			}
 			env.logf("keep: the block server of %s (pid %d) is gone; remounting", r.Path, r.ServerPID)
 			retrying = true
+			fromCrash = true
+			crashAttempts++
+			vdKeepRecord(env, vdSnapRecovery{
+				Kind:     vdRecoveryKindRemount,
+				State:    vdRecoveryStateRetrying,
+				At:       vdStamp(now()),
+				Attempts: crashAttempts,
+			})
 			if fresh {
 				// A short life: the disk died soon after this watch mounted it.
 				// Pause before the next try, and let the owner unmount meanwhile.
@@ -261,6 +408,36 @@ func vdKeepLoop(env vdKeepEnv) error {
 		}
 		// Not mounted yet (first start), or crashed: mount, healing a stale row.
 		if err := env.mount(); err != nil {
+			if env.mountWasUnclean == nil || !env.mountWasUnclean() {
+				mountAttempts++
+				kind := ""
+				switch {
+				case fromCrash:
+					kind = vdRecoveryKindRemount
+				case reconnected:
+					kind = vdRecoveryKindReconnect
+				}
+				if kind != "" {
+					att := crashAttempts
+					if mountAttempts > att {
+						att = mountAttempts
+					}
+					if resolveAttempts > att && kind == vdRecoveryKindReconnect {
+						att = resolveAttempts
+					}
+					st := vdRecoveryStateRetrying
+					if vdKeepPermanent(err) {
+						st = vdRecoveryStateFailed
+					}
+					vdKeepRecord(env, vdSnapRecovery{
+						Kind:     kind,
+						State:    st,
+						At:       vdStamp(now()),
+						Attempts: att,
+						Reason:   err.Error(),
+					})
+				}
+			}
 			if vdKeepPermanent(err) {
 				env.logf("keep: the mount failed for good, the watch ends: %v", err)
 				return err
@@ -275,6 +452,36 @@ func vdKeepLoop(env vdKeepEnv) error {
 			backoff = vdKeepGrow(backoff)
 			continue
 		}
+		if env.mountWasUnclean == nil || !env.mountWasUnclean() {
+			switch {
+			case fromCrash:
+				att := crashAttempts
+				if att < 1 {
+					att = 1
+				}
+				vdKeepRecord(env, vdSnapRecovery{
+					Kind:     vdRecoveryKindRemount,
+					State:    vdRecoveryStateRecovered,
+					At:       vdStamp(now()),
+					Attempts: att,
+				})
+			case reconnected:
+				att := resolveAttempts
+				if att < 1 {
+					att = 1
+				}
+				vdKeepRecord(env, vdSnapRecovery{
+					Kind:     vdRecoveryKindReconnect,
+					State:    vdRecoveryStateRecovered,
+					At:       vdStamp(now()),
+					Attempts: att,
+				})
+			}
+		}
+		fromCrash = false
+		crashAttempts = 0
+		mountAttempts = 0
+		reconnected = false
 		failNote.clear()
 		// The pause is not reset here: only a disk that runs for vdKeepStable
 		// earns that (the alive branch above).
@@ -482,6 +689,16 @@ func vdKeep(path string, plain []string, batch bool) error {
 		}
 	}()
 
+	record := func(rec vdSnapRecovery) {
+		targetID := id
+		if targetID == "" {
+			targetID = regID
+		}
+		_ = vdWriteRecovery(targetID, rec)
+	}
+	var lastMountWasUnclean bool
+	uncleanAttempts := 0
+
 	env := vdKeepEnv{
 		resolve: func() error {
 			if id != "" {
@@ -515,6 +732,7 @@ func vdKeep(path string, plain []string, batch bool) error {
 		row:   func() (vdMountRow, bool, error) { return vdKeepRow(id) },
 		alive: vdServerAlive,
 		mount: func() error {
+			lastMountWasUnclean = false
 			if m, ok := vdFindMount(id); ok && vdServerAlive(m) {
 				return nil
 			}
@@ -524,10 +742,30 @@ func vdKeep(path string, plain []string, batch bool) error {
 				if err := vdKeepUnattendedOK(info, path); err != nil {
 					return err
 				}
+				if !info.Clean && info.Profile != vdisk.ProfileSealed {
+					lastMountWasUnclean = true
+					uncleanAttempts++
+					err := vdKeepMountUnclean(
+						path,
+						plain,
+						uncleanAttempts,
+						time.Now,
+						func() error { return vdClearStaleMount(id, path, true) },
+						func(p string) error { return vdChkdsk([]string{p}, true) },
+						func(a []string) error { return vdMount(a, true) },
+						record,
+					)
+					if err == nil {
+						uncleanAttempts = 0
+					}
+					return err
+				}
 			}
 			return vdMount(plain, true)
 		},
-		stopped: stopped,
+		mountWasUnclean: func() bool { return lastMountWasUnclean },
+		record:          record,
+		stopped:         stopped,
 		wait: func(d time.Duration) bool {
 			return vdKeepSleep(d, stopped, vdKeepNap)
 		},

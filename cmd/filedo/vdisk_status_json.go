@@ -76,12 +76,14 @@ import (
 // administrator consent to read), and `protection` comes from the registry.
 // The disks themselves are `filedo vd disks json`, schema `filedo.vd-disks`
 // version 1 (vdisk_disks_windows.go; described in ENGINEERING.md "The GUI
-// shell" and filedo_win_vb/README.md).
+// shell").
 //
 // `mount.ram.save_error` (AUD-35-F5, 2026-10-01) is additive the same way: the
 // last save's error while saving a ram buffer to its file fails, absent while
-// saves succeed. The version stays 1 - it is the major the reader refuses
-// above (DiskSnapshot.KnownVersion), and an optional field is not a major.
+// saves succeed. `recovery` is additive the same way (omitted when absent):
+// the latest automatic recovery status from `vd-<id>.recovery.json`. The
+// version stays 1 - it is the major the reader refuses above
+// (DiskSnapshot.KnownVersion), and an optional field is not a major.
 //
 // What it never carries: a credential, a port, a process id, an IQN, a
 // session id or a serial. Those stay in vdisk-state.json and in the text of
@@ -190,8 +192,9 @@ type vdSnapContainer struct {
 	ShareReadOnly bool         `json:"share_read_only,omitempty"`
 	// Carrier is "file" or "partition" (SP-0148 9.3, additive). A partition
 	// disk has no path: Path is empty and Locator is its fdpart:{GUID}.
-	Carrier string `json:"carrier,omitempty"`
-	Locator string `json:"locator,omitempty"`
+	Carrier  string          `json:"carrier,omitempty"`
+	Locator  string          `json:"locator,omitempty"`
+	Recovery *vdSnapRecovery `json:"recovery,omitempty"`
 }
 
 type vdSnapMount struct {
@@ -226,6 +229,7 @@ var (
 	vdSnapshotTransport = vdTransportState
 	vdSnapshotAlive     = vdServerAlive
 	vdSnapshotGuard     = vdGuardState
+	vdSnapshotRecovery  = vdReadRecovery
 	vdSnapshotNow       = time.Now
 )
 
@@ -396,10 +400,16 @@ func vdBuildSnapshot() (vdSnapshot, error) {
 		fillShared(row, sd)
 		rows, wantIDs = append(rows, row), append(wantIDs, sd.ContainerID)
 	}
+	vdSnapDisksReset()
 	if err := vdSnapFiles(rows, wantIDs); err != nil {
 		return s, err
 	}
 	for _, row := range rows {
+		if row.ContainerID != "" {
+			if rec, ok := vdSnapshotRecovery(row.ContainerID); ok {
+				row.Recovery = vdFilterRecovery(row, rec)
+			}
+		}
 		s.Disks = append(s.Disks, *row)
 	}
 	images := vdLetteredImages(state.Images) // AUD-34-F2: only rows with a letter

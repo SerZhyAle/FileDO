@@ -328,7 +328,7 @@ func TestSurfaces_TheInstallTrustPageKeepsItsContract(t *testing.T) {
 // five tables in Localization.vb and insists on each key in each of them.
 func TestSurfaces_EveryShellStringExistsInAllFiveLocales(t *testing.T) {
 	root := repoRoot(t)
-	body := readSurface(t, root, filepath.Join("filedo_win_vb", "Localization.vb"))
+	body := readSurface(t, root, filepath.Join("filedo_wpf", "Localization.vb"))
 
 	blocks := map[string]string{}
 	for _, fn := range []string{"EnLines", "RuLines", "UkLines", "DeLines", "FrLines"} {
@@ -385,9 +385,9 @@ func TestSurfaces_EveryShellStringExistsInAllFiveLocales(t *testing.T) {
 // process alone.
 func TestSurfaces_TheShellPassesTheCredentialOutOfBand(t *testing.T) {
 	root := repoRoot(t)
-	view := readSurface(t, root, filepath.Join("filedo_win_vb", "JobView.vb"))
+	view := readSurface(t, root, filepath.Join("filedo_wpf", "JobPageSpec.vb"))
 
-	if !strings.Contains(view, `args.Add("pe:" & CredentialEnvName)`) {
+	if !strings.Contains(view, `args.Add("pe:" & DiskCommands.CredentialEnvName)`) {
 		t.Error("the shell no longer passes the credential by environment-variable name")
 	}
 	for _, forbidden := range []string{`args.Add(credBox.Text)`, `args.Add("p:" & credBox.Text)`} {

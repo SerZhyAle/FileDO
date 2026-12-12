@@ -142,11 +142,9 @@ for ($i = 0; $i -lt $aliases.Count; $i++) {
     if ($paths[$i] -cne "$($aliases[$i]).exe") { $badPath += "$($paths[$i]) is not $($aliases[$i]).exe" }
 }
 Check "every RelativeFilePath is its alias plus .exe, at the zip root" ($badPath.Count -eq 0) ($badPath -join '; ')
-# SP-0030 PKG-04: the package folder goes on PATH instead of a symlink per alias. .NET Framework
-# reads <exe>.config beside the path it was launched from, so through a symlink in WinGet\Links
-# filedo_win.exe would start without filedo_win.exe.config - and without its DPI declaration.
+# SP-0030 PKG-04: the package folder goes on PATH instead of a symlink per alias.
 $dependsOnPath = Get-Field $raw['installer'] 'ArchiveBinariesDependOnPath'
-Check "ArchiveBinariesDependOnPath is true (the GUI starts beside its .config)" ($dependsOnPath -ceq 'true') "found: $dependsOnPath"
+Check "ArchiveBinariesDependOnPath is true (the GUI starts beside its runtime files)" ($dependsOnPath -ceq 'true') "found: $dependsOnPath"
 
 # --- version consistency -----------------------------------------------------
 Write-Host "VERSION" -ForegroundColor Cyan
@@ -218,12 +216,9 @@ if ($Install) {
         $dir = @(Get-ChildItem $pkgRoot -Directory -Filter "$AnchorIdentifier*" -ErrorAction SilentlyContinue)
         Check "the package landed in $pkgRoot" ($dir.Count -eq 1) "found $($dir.Count) directories"
         if ($dependsOnPath -ceq 'true') {
-            # ArchiveBinariesDependOnPath: no symlinks; the package folder itself joins the
-            # user PATH, so every alias is an exe (and the GUI's .config) in that folder.
             $pkgDir = if ($dir.Count -eq 1) { $dir[0].FullName } else { $null }
             $noExe = @($AnchorAliases | Where-Object { -not $pkgDir -or -not (Test-Path (Join-Path $pkgDir "$_.exe")) })
             Check "all five executables are in the package folder" ($noExe.Count -eq 0) ($noExe -join ', ')
-            Check "filedo_win.exe.config sits beside filedo_win.exe" ([bool]$pkgDir -and (Test-Path (Join-Path $pkgDir 'filedo_win.exe.config'))) "the GUI would start without its DPI declaration"
             $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
             Check "the package folder is on the user PATH" ([bool]$pkgDir -and (@($userPath -split ';') -contains $pkgDir)) "user PATH does not name $pkgDir"
             $shim = if ($pkgDir) { Join-Path $pkgDir "filedo.exe" } else { $null }

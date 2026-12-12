@@ -1,0 +1,377 @@
+Option Strict On
+Option Explicit On
+Option Infer On
+
+Imports System.Diagnostics
+Imports System.IO
+Imports System.Text.Json
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Media
+
+' In-app help (SP-0168; contract CONTEXT-HELP 0.1): one resolver and one map.
+Public Class HelpSurface
+    Public Id As String = ""
+    Public Name As String = ""
+    Public NameKey As String = ""
+    Public Form As String = ""
+    Public HelpId As String = ""
+    Public Parent As String = ""
+    Public Reason As String = ""
+    Public Rail As String = ""
+    Public ClassName As String = ""
+    Public Fallback As String = ""
+End Class
+
+Public Class HelpTarget
+    Public SurfaceId As String = ""
+    Public HelpId As String = ""
+    Public Anchor As String = ""
+End Class
+
+Public Class HelpMap
+    Public ReadOnly Surfaces As New List(Of HelpSurface)()
+    Public SchemaVersion As Integer = 0
+    Public Product As String = ""
+    Public Index As String = "index"
+
+    Public Function ById(id As String) As HelpSurface
+        Return Surfaces.FirstOrDefault(Function(s) String.Equals(s.Id, id, StringComparison.Ordinal))
+    End Function
+
+    Public Function ByRail(key As String) As HelpSurface
+        Return Surfaces.FirstOrDefault(Function(s) String.Equals(s.Rail, key, StringComparison.Ordinal))
+    End Function
+
+    Public Shared Function Parse(json As String) As HelpMap
+        If String.IsNullOrWhiteSpace(json) Then Return Nothing
+        Try
+            Using doc = JsonDocument.Parse(json)
+                Dim root = doc.RootElement
+                If root.ValueKind <> JsonValueKind.Object Then Return Nothing
+                Dim map As New HelpMap()
+                map.SchemaVersion = IntOf(root, "schemaVersion")
+                map.Product = StrOf(root, "product")
+                Dim idx = StrOf(root, "index")
+                If idx <> "" Then map.Index = idx
+                Dim rows As JsonElement
+                If Not root.TryGetProperty("surfaces", rows) OrElse rows.ValueKind <> JsonValueKind.Array Then
+                    Return Nothing
+                End If
+                For Each row In rows.EnumerateArray()
+                    If row.ValueKind <> JsonValueKind.Object Then Continue For
+                    map.Surfaces.Add(New HelpSurface() With {
+                        .Id = StrOf(row, "id"),
+                        .Name = StrOf(row, "name"),
+                        .NameKey = StrOf(row, "nameKey"),
+                        .Form = StrOf(row, "form"),
+                        .HelpId = StrOf(row, "help"),
+                        .Parent = StrOf(row, "parent"),
+                        .Reason = StrOf(row, "reason"),
+                        .Rail = StrOf(row, "rail"),
+                        .ClassName = StrOf(row, "class"),
+                        .Fallback = StrOf(row, "fallback")
+                    })
+                Next
+                Return map
+            End Using
+        Catch ex As Exception
+            ShellLog.Write("help map", ex)
+            Return Nothing
+        End Try
+    End Function
+
+    Private Shared Function StrOf(obj As JsonElement, key As String) As String
+        Dim el As JsonElement
+        If Not obj.TryGetProperty(key, el) Then Return ""
+        Select Case el.ValueKind
+            Case JsonValueKind.String : Return If(el.GetString(), "")
+            Case JsonValueKind.Number, JsonValueKind.True, JsonValueKind.False : Return el.ToString()
+            Case Else : Return ""
+        End Select
+    End Function
+
+    Private Shared Function IntOf(obj As JsonElement, key As String) As Integer
+        Dim el As JsonElement
+        If Not obj.TryGetProperty(key, el) Then Return 0
+        If el.ValueKind = JsonValueKind.Number Then
+            Dim n As Integer
+            If el.TryGetInt32(n) Then Return n
+        End If
+        Dim parsed As Integer
+        If Integer.TryParse(StrOf(obj, key), parsed) Then Return parsed
+        Return 0
+    End Function
+End Class
+
+Public Module Help
+
+    Public Const IndexId As String = "index"
+    Public Const MapFile As String = "help-map.json"
+
+    Private mapValue As HelpMap = Nothing
+    Private mapLoaded As Boolean = False
+
+    Friend RootForTest As String = Nothing
+    Friend OpenerForTest As Action(Of String) = Nothing
+
+    Public Function Root() As String
+        If RootForTest IsNot Nothing Then Return RootForTest
+        Try
+            Dim bases As New List(Of String)()
+            Dim procDir = Path.GetDirectoryName(If(Environment.ProcessPath, ""))
+            If Not String.IsNullOrEmpty(procDir) Then bases.Add(procDir)
+            If Not String.IsNullOrEmpty(AppContext.BaseDirectory) AndAlso
+               Not bases.Any(Function(b) String.Equals(b, AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase)) Then
+                bases.Add(AppContext.BaseDirectory)
+            End If
+            For Each b In bases
+                Dim beside = Path.Combine(b, "help")
+                If File.Exists(Path.Combine(beside, MapFile)) Then Return beside
+            Next
+            For Each b In bases
+                Dim dir As New DirectoryInfo(b)
+                For i = 1 To 7
+                    dir = dir.Parent
+                    If dir Is Nothing Then Exit For
+                    Dim candidate = Path.Combine(dir.FullName, "docs", "help")
+                    If File.Exists(Path.Combine(candidate, MapFile)) Then Return candidate
+                Next
+            Next
+        Catch ex As Exception
+            ShellLog.Write("help root", ex)
+        End Try
+        Return ""
+    End Function
+
+    Public Function Map() As HelpMap
+        If Not mapLoaded Then
+            mapLoaded = True
+            Dim r = Help.Root()
+            If r <> "" Then
+                Try
+                    mapValue = HelpMap.Parse(File.ReadAllText(Path.Combine(r, MapFile)))
+                Catch ex As Exception
+                    ShellLog.Write("help map read", ex)
+                End Try
+            End If
+        End If
+        Return mapValue
+    End Function
+
+    Public Sub ResetForTest()
+        mapLoaded = False
+        mapValue = Nothing
+    End Sub
+
+    Public Function NormalizeSurfaceId(surfaceId As String) As String
+        If String.IsNullOrWhiteSpace(surfaceId) Then Return IndexId
+        Select Case surfaceId
+            Case "filedo.disk-manager" : Return "disk-manager"
+            Case "filedo.shell" : Return "shell"
+            Case "filedo.disk-settings" : Return "disk.settings"
+        End Select
+        If surfaceId.StartsWith("rail_job_", StringComparison.Ordinal) Then
+            Return ShellSurfaceId(surfaceId)
+        End If
+        Return surfaceId
+    End Function
+
+    Public Function ShellSurfaceId(railKey As String) As String
+        Const prefix As String = "rail_job_"
+        If railKey IsNot Nothing AndAlso railKey.StartsWith(prefix, StringComparison.Ordinal) Then
+            Return "shell." & railKey.Substring(prefix.Length)
+        End If
+        Return "shell"
+    End Function
+
+    Public Function Resolve(surfaceId As String, Optional elementId As String = Nothing) As HelpTarget
+        Dim normId = NormalizeSurfaceId(surfaceId)
+        If String.Equals(normId, IndexId, StringComparison.OrdinalIgnoreCase) Then
+            Return IndexTarget()
+        End If
+        Dim m = Map()
+        Dim s As HelpSurface = If(m Is Nothing, Nothing, m.ById(normId))
+        Dim hops = 0
+        While s IsNot Nothing AndAlso s.Form = "inherit" AndAlso s.Parent <> "" AndAlso hops < 8
+            s = m.ById(s.Parent)
+            hops += 1
+        End While
+        If s Is Nothing OrElse s.HelpId = "" OrElse s.Form = "none" OrElse s.Form = "inherit" Then
+            Return New HelpTarget() With {.SurfaceId = normId, .HelpId = IndexId}
+        End If
+        Dim helpId = s.HelpId
+        Dim lang = ShellSettings.Language()
+        If Not PageExists(helpId, lang) AndAlso s.Fallback <> "" Then helpId = s.Fallback
+        Dim anchor = ""
+        If Not String.IsNullOrEmpty(elementId) AndAlso HelpContent.HasElement(helpId, elementId) Then
+            anchor = HelpContent.AnchorOf(elementId)
+        End If
+        Return New HelpTarget() With {.SurfaceId = s.Id, .HelpId = helpId, .Anchor = anchor}
+    End Function
+
+    Public Function IndexTarget() As HelpTarget
+        Return New HelpTarget() With {.HelpId = IndexId}
+    End Function
+
+    Public Function ElementOf(d As DependencyObject) As String
+        Dim cur = d
+        While cur IsNot Nothing
+            Dim candidates As New List(Of String)(2)
+            Dim autoId = AutomationProperties.GetAutomationId(cur)
+            If Not String.IsNullOrEmpty(autoId) Then candidates.Add(autoId)
+            Dim fe = TryCast(cur, FrameworkElement)
+            If fe IsNot Nothing AndAlso Not String.IsNullOrEmpty(fe.Name) Then candidates.Add(fe.Name)
+            For Each n In candidates
+                If n = "help:help" OrElse n = "@help" Then Return ""
+                If n.StartsWith("help:", StringComparison.Ordinal) Then Return n.Substring(5)
+                If n.StartsWith("setting:", StringComparison.Ordinal) Then Return "setting-" & n.Substring(8)
+                If n.StartsWith("settings-group:", StringComparison.Ordinal) Then
+                    Dim id = n.Substring(15)
+                    Dim colon = id.IndexOf(":"c)
+                    Return "group-" & If(colon > 0, id.Substring(0, colon), id)
+                End If
+            Next
+            Dim parent As DependencyObject = Nothing
+            Try
+                parent = VisualTreeHelper.GetParent(cur)
+            Catch
+                parent = Nothing
+            End Try
+            If parent Is Nothing Then
+                Try
+                    parent = LogicalTreeHelper.GetParent(cur)
+                Catch
+                    parent = Nothing
+                End Try
+            End If
+            cur = parent
+        End While
+        Return ""
+    End Function
+
+    Public Function PageFile(helpId As String, lang As String) As String
+        Dim r = Help.Root()
+        If r = "" OrElse helpId = "" Then Return ""
+        For Each l In New String() {lang, "en"}
+            Dim f = Path.Combine(r, l, helpId & ".html")
+            If File.Exists(f) Then Return f
+        Next
+        Return ""
+    End Function
+
+    Public Function PageExists(helpId As String, lang As String) As Boolean
+        Return PageFile(helpId, lang) <> ""
+    End Function
+
+    Public Function Address(target As HelpTarget) As String
+        Dim lang = ShellSettings.Language()
+        Dim themeName = If(ThemePalette.ResolveIsDark(), "dark", "light")
+        Dim found = PageFile(target.HelpId, lang)
+        Dim tail = "?theme=" & themeName & If(target.Anchor <> "", "#" & target.Anchor, "")
+        If found <> "" Then
+            Dim readable = ReadableCopyOf(found)
+            Return New Uri(readable).AbsoluteUri & tail
+        End If
+        Return Links.Site & "help/" & lang & "/" & target.HelpId & ".html" & tail
+    End Function
+
+    Private Function ReadableCopyOf(source As String) As String
+        If RootForTest IsNot Nothing OrElse Not PackagingInfo.IsPackaged() Then Return source
+        Try
+            Dim r = Help.Root()
+            Dim dest = Path.Combine(Path.GetTempPath(), "FileDO-help", LogReport.BuildStamp())
+            Dim marker = Path.Combine(dest, "copied")
+            If Not File.Exists(marker) Then
+                CopyTree(r, dest)
+                File.WriteAllText(marker, "")
+            End If
+            Return Path.Combine(dest, source.Substring(r.Length).TrimStart("\"c))
+        Catch ex As Exception
+            ShellLog.Write("help copy", ex)
+            Return source
+        End Try
+    End Function
+
+    Private Sub CopyTree(src As String, dest As String)
+        Directory.CreateDirectory(dest)
+        For Each f In Directory.GetFiles(src)
+            File.Copy(f, Path.Combine(dest, Path.GetFileName(f)), True)
+        Next
+        For Each d In Directory.GetDirectories(src)
+            CopyTree(d, Path.Combine(dest, Path.GetFileName(d)))
+        Next
+    End Sub
+
+    Public Sub Open(ownerHandle As IntPtr, surfaceId As String, Optional elementId As String = Nothing)
+        Go(ownerHandle, Address(Resolve(surfaceId, elementId)))
+    End Sub
+
+    Public Sub OpenIndex(ownerHandle As IntPtr)
+        Go(ownerHandle, Address(IndexTarget()))
+    End Sub
+
+    Private Sub Go(ownerHandle As IntPtr, address As String)
+        If OpenerForTest IsNot Nothing Then
+            OpenerForTest(address)
+        ElseIf address.StartsWith("file:", StringComparison.OrdinalIgnoreCase) AndAlso TryDefaultBrowser(address) Then
+            Return
+        Else
+            Links.Open(ownerHandle, address)
+        End If
+    End Sub
+
+    Private Function TryDefaultBrowser(address As String) As Boolean
+        Try
+            Dim command As String = Nothing
+            For Each scheme In New String() {"https", "http"}
+                Dim progId = TryCast(Microsoft.Win32.Registry.GetValue(
+                    "HKEY_CURRENT_USER\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" & scheme & "\UserChoice", "ProgId", Nothing), String)
+                If String.IsNullOrEmpty(progId) Then Continue For
+                command = TryCast(Microsoft.Win32.Registry.GetValue("HKEY_CLASSES_ROOT\" & progId & "\shell\open\command", "", Nothing), String)
+                If Not String.IsNullOrEmpty(command) Then Exit For
+            Next
+            Dim exe As String = Nothing
+            Dim args As String = Nothing
+            If Not SplitBrowserCommand(command, address, exe, args) Then Return False
+            Process.Start(New ProcessStartInfo(exe, args) With {.UseShellExecute = False})
+            Return True
+        Catch ex As Exception
+            ShellLog.Write("help browser", ex)
+            Return False
+        End Try
+    End Function
+
+    Public Function SplitBrowserCommand(command As String, address As String, ByRef exe As String, ByRef args As String) As Boolean
+        If String.IsNullOrWhiteSpace(command) Then Return False
+        Dim text = command.Trim()
+        Dim rest As String
+        If text.StartsWith("""", StringComparison.Ordinal) Then
+            Dim close = text.IndexOf(""""c, 1)
+            If close < 0 Then Return False
+            exe = text.Substring(1, close - 1)
+            rest = text.Substring(close + 1).Trim()
+        Else
+            Dim space = text.IndexOf(" "c)
+            exe = If(space < 0, text, text.Substring(0, space))
+            rest = If(space < 0, "", text.Substring(space + 1).Trim())
+        End If
+        exe = Environment.ExpandEnvironmentVariables(exe)
+        If exe = "" OrElse Not exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) Then Return False
+        If rest.Contains("%1") OrElse rest.Contains("%L") OrElse rest.Contains("%l") Then
+            args = rest.Replace("%1", address).Replace("%L", address).Replace("%l", address)
+        Else
+            args = (rest & " """ & address & """").Trim()
+        End If
+        Return True
+    End Function
+
+    Public Function ButtonName() As String
+        Return Localization.T("vd_mgr_name_help")
+    End Function
+
+    Public Function ButtonTip() As String
+        Return ButtonName() & " (F1)"
+    End Function
+
+End Module

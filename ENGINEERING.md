@@ -414,13 +414,14 @@ before launch; `run.bat` keeps the console open on failure.
 - **`.\release.ps1`** = RELEASE ("релиз"): the **only** thing that tags `v*` and triggers GitHub CI, then
   fans out to winget (`wingetcreate submit`) and an MSIX build; the Microsoft Store step is a manual
   Partner Center upload. Its preflight refuses a tree with anything uncommitted or untracked outside
-  `exe_to_download/`, a stamp that is not a real date or not newer than every `v*` tag, and an MSI
+  `exe_to_download/release-binaries.sha256`, a stamp that is not a real date or not newer than every `v*` tag, and an MSI
   version not greater than the one the latest release's MSI carries. Its gate re-runs
   `build.ps1 -Test -Msi` when WiX is present (a wxs that does not compile must fail before the tag, not
   inside the tagged run) and plain `-Test` when it is not, then the full fdsec run and `govulncheck
   -mode=binary` over the four Go exes (the workflow repeats that scan after the tag, so it must pass
-  before), and it aborts on any non-zero exit. It commits
-  `exe_to_download/` and nothing else. After the tag a failed channel (winget sync, push, submit, the
+  before), and it aborts on any non-zero exit. It writes and commits
+  `exe_to_download/release-binaries.sha256` (via `packaging/release-binary-manifest.ps1`) and nothing else -
+  compiled binaries in `exe_to_download/` stay local-only via `.gitignore` (FILEDO-0271, REL-01). After the tag a failed channel (winget sync, push, submit, the
   MSIX) is reported `[ ]` with its reason and makes the exit code 1; **`-Resume -Version <stamp>`**
   continues a release whose tag is already on origin, from the wait for the GitHub Release on - never cut
   a new version to repair one.
@@ -435,8 +436,8 @@ before launch; `run.bat` keeps the console open on failure.
   so it is opt-in (`release.ps1 -WingetInstallTest`) and refuses outright if that package is already
   installed. winget's own output is localized - only its exit code is read (`0`, or `-1978335192` for
   warnings, which winget-pkgs accepts). The installer manifest carries `ArchiveBinariesDependOnPath: true`
-  (checked here): winget puts the package folder on PATH instead of a symlink per alias, because .NET
-  Framework reads `filedo_win.exe.config` beside the path the GUI was started from (SP-0030 PKG-04).
+  (checked here): winget puts the package folder on PATH instead of a symlink per alias, keeping the
+  package folder layout consistent with direct CLI and GUI launches (SP-0030 PKG-04).
 - **`packaging/verify-sha256-sidecars.ps1`** is called by `release.yml` after the three artifacts are
   built: it re-reads every `.sha256` and re-hashes the asset it names. That file is the download page's
   integrity contract *and* the source `InstallerSha256` is synced from, so a drifted sidecar is wrong in
@@ -460,9 +461,9 @@ before launch; `run.bat` keeps the console open on failure.
   The verdict is read from the report's `OVERALL_RESULT`, never from the exit code: appcert returns 0 for
   a session that ran and found failures.
 - Single-target builds: `go build -o filedo.exe .\cmd\filedo` (main CLI); each companion tool builds from
-  its own `cmd\filedo-*` directory. The GUI is MSBuild, not Go: `MSBuild filedo_win_vb\FileDOGUI.vbproj
-  /p:Configuration=Release /p:Platform=AnyCPU` (locate it with `vswhere -latest -find
-  "MSBuild\**\Bin\MSBuild.exe"`); `.\build.ps1 -SkipGui` drops it when VS Build Tools are absent.
+  its own `cmd\filedo-*` directory. The GUI is .NET 10 WPF (`filedo_wpf\FileDOWpf.vbproj`), published as
+  self-contained single-file for the portable zip (`exe_to_download\`) and loose self-contained runtime for
+  the MSI/Store installers; `.\build.ps1 -SkipGui` drops it when the .NET 10 SDK is absent.
 
 Both are PowerShell and both must be invoked through the PowerShell tool, or from Bash as
 `pwsh -NoProfile -File ./build.ps1 -Test` (between releases `-Fast` instead). Prefer the in-repo skills `/build` and `/release`;
@@ -567,7 +568,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   tag and re-runs the same `go test` gate before packaging - and the `cmd/filedo` suite's own
   exe is linked with the same version resource and manifest. Its last line is `build-gate <stamp>: PASS`,
   `FAIL`, or `COULD NOT VERIFY`. Its exit codes are **0 = pass**, **1 = a defect was found**, and **2 = the gate
-  could not verify** (a missing prerequisite - Go other than the pin, goversioninfo, MSBuild without
+  could not verify** (a missing prerequisite - Go other than the pin, goversioninfo, .NET 10 SDK without
   `-SkipGui` - is 2 as well). Exit 2 is not a pass and not a defect report; treat it as "nothing was proven".
 - `cmd/filedo-test` is **its own module**, so the compile-check must run from inside it
   (`cd cmd\filedo-test; go test ./...`). Addressing that module from the repository root fails with
@@ -698,15 +699,15 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   system TEMP; writes at `C:` redirect to `%TEMP%\FileDO_Operations`. The duplicate-finder hash cache keys on
   path + size + **modtime**.
 
-## The GUI shell (`filedo_win_vb/`)
-The VB.NET project holds one window, `ShellForm` - the shell built under SP-0006 - and `Program.Main` is
-its entry point. The command builder that shipped before it (`MainForm`, `AboutForm`) was **retired**;
-`--legacy-builder` is still accepted and simply opens the shell, so an old shortcut keeps working. The
-shell's Command page is where a hand-written command line lives. `filedo_win.exe` is a frozen anchor (one
-name, one winget alias, one MSIX `Application Id`), so the shell is a **form**, never a second program.
+## The GUI shell (`filedo_wpf/`)
+The WPF project builds on `Sza.UiKit` (`FileDOWpf.vbproj`, target `net10.0-windows`, assembly name `filedo_win`)
+and `Program.Main` is its entry point. The command builder that shipped before it (`MainForm`, `AboutForm`)
+was **retired**; `--legacy-builder` is still accepted and opens the shell so an old shortcut keeps working.
+The shell's Command page is where a hand-written command line lives. `filedo_win.exe` is a frozen anchor
+(one name, one winget alias, one MSIX `Application Id`).
 
 **One process, one shell window, plus the Disk manager** (SP-0063, which amends SP-0006 D15's "never a
-second window"). `DiskManagerForm` (`DiskManager.vb`, with `DiskHelp.vb`, `GlyphButton.vb`, `DiskGlyphs.vb`,
+second window"). `DiskManagerWindowSpec` (`DiskManagerWindowSpec.vb`, with `DiskPageDialogs.vb`, `DiskSmallDialogs.vb`,
 `DiskStates.vb`, `DiskSnapshot.vb`, `DiskDialogs.vb`) is a companion window of the **same** `filedo_win.exe`,
 hosted with the shell by `AppHost` (`--disks` starts it alone; the MSI's *FileDO Disk Manager* Start menu
 entry runs exactly that). The two open each other - the first row of the shell's Disks group and `Ctrl+Shift+D`, the
@@ -803,12 +804,17 @@ the Go test and `--selftest` - and a reveal, `fdsec info|verify` or `unsecure ..
 verdict and the exit code only, never the output that names a sealed file. An empty password on a
 Protect page travels as the visible `p:`; a real one only as `pe:FILEDO_SHELL_CRED`.
 
-Four rules a change here must not break:
+Five rules a change here must not break:
 - **`Theme.vb` is the only file allowed to name a colour.** No `Color.`, `FromArgb` or `RGB(` anywhere
   else in the shell - and mixing two tokens counts as naming one, which is why `Theme.Blend` is private to
   it and a mix a view needs becomes a named palette role. `cmd/filedo/shell_contract_test.go` makes the
   search on every build. A mix is done in `Integer`: a `Byte` minus a larger `Byte` throws in VB, which is
   what once painted the light theme's selected rail row as a red cross.
+- **No stock WPF control on a page.** A stock template paints its own light-theme colours, so its text is lost
+  on the dark theme. Build controls through `WpfControlKit` (`WpfCheckOptions.vb`): it gives each one its
+  `Kit.*` style, or one of FileDO's own two in `ControlStyles.xaml` (the filled button, the editable combo box).
+  Status text takes the `*Ink` roles (`WpfControlKit.TextInk`); `Success`, `Info`, `Warning` and `Danger` are
+  mark and fill tones. `--selftest` proves the controls (`control-ink:`).
 - **No fixed coordinates.** Layout comes from `TableLayoutPanel`, `FlowLayoutPanel`, docking and
   anchoring - a `System.Drawing.Point(..)` is exactly what a per-monitor-DPI window must not have.
 - **A glyph is the vocabulary's drawing, and the drawing is the catalog's file.** The shell's icons are
@@ -830,10 +836,8 @@ Four rules a change here must not break:
   generic mono icon of the `.fdd` type by `--selftest` (`menu-icon:app.disk-manager:*`) and
   `TestMenuIcons_TheDiskManagerIconIsAPlateNotTheGenericGlyph`; `MenuIcons.AllIds` is the
   set that is written, embedded and counted (`msix/build-msix.ps1` asserts 8).
-- **The DPI declaration is two files and both must ship.** `app.manifest` is linked into the exe;
-  `app.config` becomes a separate `filedo_win.exe.config` that `build.ps1`, `packaging/wix/FileDO.wxs`,
-  `msix/build-msix.ps1` and the release workflow each have to carry. Shipping the manifest without the
-  config renders worse than shipping neither, because the window is told the real DPI and then ignores it.
+- **The DPI declaration is embedded in `app.manifest`.** `app.manifest` is linked directly into `filedo_win.exe`
+  (`.NET 10` WPF); no separate `filedo_win.exe.config` file is needed or shipped.
 
 Every user-visible string goes through `Localization.vb` in all five languages (`en`, `ru`, `uk`, `de`,
 `fr`), in its `key|value` format - no `|` inside a value, `\n` for a line break, English as the fallback.
@@ -1031,7 +1035,7 @@ only, to keep this system preference outside package registry virtualization.
 
 - **The manifest is the source.** `docs/cli-commands.json` lists every command with its risk class, cold start,
   time bound, options, exit codes and examples. `cmd/filedo/cli-commands.json` is its byte copy for `go:embed`
-  and `filedo_win.exe` embeds the docs file itself (`FileDOGUI.vbproj`); case C1 and the `internal-docs` step
+  and `filedo_win.exe` embeds the docs file itself (`FileDOWpf.vbproj`); case C1 and the `internal-docs` step
   hold the copies equal. A new command is a manifest row first.
 - **The front is Go** (`appcmd.go`, `appcmd_pipe_windows.go`): `main()` hands the command line to
   `appCommandMain` before anything loads; the manifest's verbs are reserved first words and win over a path
@@ -1157,7 +1161,7 @@ has to be seen goes inside `.download-block`.
 
 ## Project shape and frozen anchors (full text)
 Windows-first Go **CLI** (storage speed test, fake-capacity/counterfeit-flash detection, secure wipe,
-fill, duplicate management) plus a co-shipped **VB.NET GUI** (`filedo_win_vb/`, `filedo_win.exe`) - one
+fill, duplicate management) plus a co-shipped **WPF GUI** (`filedo_wpf/`, `filedo_win.exe`) - one
 release, one tag, a companion binary, *not* a separate edition. Distributed on the desktop channels
 (GitHub Release + winget + Microsoft Store) plus a direct-download setup EXE (and its bare MSI), and the own Scoop bucket `SerZhyAle/scoop-bucket`, whose `bucket/filedo.json` release step 7b brings to each release (`packaging/update-scoop-bucket.ps1`).
 
@@ -1165,7 +1169,8 @@ release, one tag, a companion binary, *not* a separate edition. Distributed on t
   shared top-level packages `fileduplicates/`, `helpers/`, `fsx/`, `statedir/`. **Multi-module**: 4
   separate `go.mod`/`go.sum`, mixed `go` language lines (1.25.0 / 1.21) but **one toolchain**: the root
   `go.mod`'s `toolchain go1.26.8` is what every channel builds with - `release.yml` installs it,
-  `build.ps1` and `msix/build-msix.ps1` refuse any other local Go. Module path `filedo` (a frozen anchor).
+  `build.ps1` and `msix/build-msix.ps1` run go under `GOTOOLCHAIN=<pin>` (whatever Go is installed) and
+  refuse to go on unless `go env GOVERSION` then reports the pin. Module path `filedo` (a frozen anchor).
 - **Version shape.** Separator-less `yyMMddHHmm` (e.g. `2606120121`) - a sortable 10-digit integer. Git
   tag `v<stamp>`, validated by `release.ps1` as a real date newer than every `v\d{10}` tag before it
   prefixes the `v`, and stamped into the binaries via `-ldflags "-X main.version="`. Remapped
@@ -1173,7 +1178,8 @@ release, one tag, a companion binary, *not* a separate edition. Distributed on t
   (`yy.M.<minute of the month>` - Windows Installer compares three fields) and MSIX only; the table is
   in [`RELEASE.md`](RELEASE.md) "Version scheme".
 - **Release-mechanics** are top-level channel siblings (no `publishing/` umbrella): `winget/`, `msix/`,
-  `packaging/wix/`, committed `exe_to_download/`. `winget/` holds the three manifests and **nothing else**:
+  `packaging/wix/`, and `exe_to_download/` (which tracks the five `.bat` helpers plus the release-gate manifest
+  `release-binaries.sha256`, while compiled binaries stay local-only via `.gitignore`). `winget/` holds the three manifests and **nothing else**:
   `winget validate` is pointed at the directory and parses every file in it as YAML, which is why the
   manifest checker lives in `packaging/` (below) and not beside what it checks.
 - **Frozen anchors** (reserve once; changing orphans installs): winget `PackageIdentifier

@@ -53,7 +53,7 @@
 .EXAMPLE
   .\msix\build-msix.ps1 -SelfSign -ExplorerCommand           # local test WITH the Explorer command
 .NOTES
-  Needs Go, goversioninfo, VS Build Tools (MSBuild) and the Windows SDK (makeappx). With
+  Needs Go, goversioninfo, .NET 10 SDK (`dotnet`) and the Windows SDK (makeappx). With
   -ExplorerCommand also the VS C++ x64 tools (MSVC, for shellext\FileDOShell.dll - component
   Microsoft.VisualStudio.Component.VC.Tools.x86.x64).
     winget install Microsoft.WindowsSDK.10.0.26100
@@ -192,27 +192,20 @@ function Find-SdkTool([string]$name) {
     }
     Fail "$name not found in any Windows SDK bin\x64 folder."
 }
-function Find-MSBuild {
-    $vsw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (-not (Test-Path $vsw)) { Fail "vswhere not found. Install VS Build Tools with the MSBuild component to build the GUI." }
-    $mb = & $vsw -latest -products * -requires Microsoft.Component.MSBuild -find "MSBuild\**\Bin\MSBuild.exe" | Select-Object -First 1
-    if (-not $mb -or -not (Test-Path $mb)) { Fail "MSBuild.exe not found via vswhere." }
-    return $mb
-}
-foreach ($t in 'go', 'goversioninfo') {
+foreach ($t in 'go', 'goversioninfo', 'dotnet') {
     if (-not (Get-Command $t -ErrorAction SilentlyContinue)) {
         Fail "'$t' is not on PATH.$(if ($t -eq 'goversioninfo') { ' Install: go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1' })"
     }
 }
-# One toolchain for every channel (SP-0030 CI-03): the Store's filedo.exe is compiled by the Go
-# that go.mod's `toolchain` line pins - the one release.yml installs and build.ps1 tests with.
 $pinnedGo = if ((Get-Content (Join-Path $root "go.mod") -Raw) -match '(?m)^toolchain\s+(go\S+)\s*$') { $Matches[1] } else { $null }
 if (-not $pinnedGo) { Fail "go.mod has no 'toolchain goX.Y.Z' line - the release toolchain is not pinned." }
-$localGo = (& go env GOVERSION | Out-String).Trim()
-if ($localGo -ne $pinnedGo) { Fail "the local Go is $localGo, but every channel builds with $pinnedGo (go.mod toolchain). Install it, or set GOTOOLCHAIN=$pinnedGo." }
+$savedToolchain = $env:GOTOOLCHAIN
+$env:GOTOOLCHAIN = $pinnedGo
+try { $localGo = (& go env GOVERSION | Out-String).Trim(); $goEnvExit = $LASTEXITCODE } finally { $env:GOTOOLCHAIN = $savedToolchain }
+if ($goEnvExit -ne 0) { Fail "go could not start the pinned $pinnedGo ('go env GOVERSION' exit $goEnvExit). go fetches it into the module cache on first use - check the network and GOPROXY, or install it." }
+if ($localGo -ne $pinnedGo) { Fail "GOTOOLCHAIN=$pinnedGo still runs $localGo, but every channel builds with $pinnedGo (go.mod toolchain). Install it." }
 $makeappx = Find-SdkTool "makeappx.exe"
 $makepri  = Find-SdkTool "makepri.exe"
-$msbuild  = Find-MSBuild
 try { Add-Type -AssemblyName System.Drawing -ErrorAction Stop } catch { Add-Type -AssemblyName System.Drawing.Common }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
@@ -240,7 +233,7 @@ New-Item -ItemType Directory -Path $stage, $assetsOut, $outDir -Force | Out-Null
 # differently from the zip and the MSI. -trimpath, CGO off, no -s -w (stripping raises the
 # false-positive rate of AV heuristics for Go binaries) - all as in release.yml.
 Write-Host "Building filedo.exe..." -NoNewline
-$saved = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED }
+$saved = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED; GOTOOLCHAIN = $env:GOTOOLCHAIN }
 Push-Location (Join-Path $root "cmd\filedo")
 try {
     $fv = "$vMaj.$vMin.$vPat.$vBld"
@@ -248,7 +241,7 @@ try {
         -product-ver-major $vMaj -product-ver-minor $vMin -product-ver-patch $vPat -product-ver-build $vBld `
         -file-version $fv -product-version $fv -o resource.syso versioninfo.json
     if ($LASTEXITCODE -ne 0) { Fail "goversioninfo failed ($LASTEXITCODE)" }
-    $env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"
+    $env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"; $env:GOTOOLCHAIN = $pinnedGo
     $goOut = & go build -trimpath -ldflags "-X main.version=$Stamp" -o (Join-Path $stage "filedo.exe") . 2>&1
     if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($goOut | Out-String); Fail "go build failed ($LASTEXITCODE)" }
 } finally {
@@ -262,25 +255,33 @@ Write-Host " OK"
 $smoke = & (Join-Path $stage "filedo.exe") "-?" 2>&1 | Out-String
 if ($smoke -notmatch [regex]::Escape($Stamp)) { Fail "the built filedo.exe does not print the stamp $Stamp - the version wiring is broken." }
 
-# --- filedo_win.exe (the VB.NET GUI) -----------------------------------------
+# --- filedo_win.exe (WPF .NET 10 GUI, loose self-contained win-x64) -----------
 # Stamped the way build.ps1 and release.yml stamp it (PKG-03): BuildStamp is the release stamp
-# About and Send logs print, AssemblyVersion the PE version yy.M.d.HHmm. Without them the Store
-# copy of the GUI was 0.0.0.0, and every Store install reported a file-time fallback.
+# About and Send logs print, AssemblyVersion the PE version yy.M.d.HHmm.
 Write-Host "Building filedo_win.exe (GUI)..." -NoNewline
 $guiVersion = "$vMaj.$vMin.$vPat.$vBld"
-$guiOut = & $msbuild (Join-Path $root "filedo_win_vb\FileDOGUI.vbproj") /t:Rebuild /p:Configuration=Release /p:Platform=AnyCPU /p:BuildStamp=$Stamp /p:AssemblyVersion=$guiVersion /v:quiet /nologo 2>&1
-if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($guiOut | Out-String); Fail "GUI build failed ($LASTEXITCODE)" }
-$guiBin = Join-Path $root "filedo_win_vb\bin\Release"
-Copy-Item (Join-Path $guiBin "filedo_win.exe") (Join-Path $stage "filedo_win.exe") -Force
-# Read back, as build.ps1's smoke does: what was asked of MSBuild is not what was built until
-# the staged exe says so.
+$guiPubDir = Join-Path $outDir "gui-publish"
+if (Test-Path $guiPubDir) { Remove-Item $guiPubDir -Recurse -Force }
+New-Item -ItemType Directory -Path $guiPubDir -Force | Out-Null
+$guiOut = & dotnet publish (Join-Path $root "filedo_wpf\FileDOWpf.vbproj") `
+    -c Release -r win-x64 --self-contained true `
+    --configfile (Join-Path $root "filedo_wpf\nuget.config") `
+    -p:PublishSingleFile=false `
+    "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+    -p:DebugType=None -p:DebugSymbols=false `
+    "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `
+    -o $guiPubDir 2>&1
+if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($guiOut | Out-String); Fail "GUI publish failed ($LASTEXITCODE)" }
+Get-ChildItem $guiPubDir -Recurse -File -Filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
+$badSatellites = @(Get-ChildItem $guiPubDir -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+if ($badSatellites.Count -gt 0) { Fail "GUI publish contains unexpected satellite folders: $($badSatellites.Name -join ', ')" }
+foreach ($reqRuntime in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
+    if (-not (Test-Path (Join-Path $guiPubDir $reqRuntime))) { Fail "GUI publish missing $reqRuntime" }
+}
+Copy-Item (Join-Path $guiPubDir "*") $stage -Recurse -Force
+Remove-Item $guiPubDir -Recurse -Force -ErrorAction SilentlyContinue
 $guiFileVersion = (Get-Item (Join-Path $stage "filedo_win.exe")).VersionInfo.FileVersion
 if ($guiFileVersion -ne $guiVersion) { Fail "the staged filedo_win.exe has PE version '$guiFileVersion', want '$guiVersion' - the GUI build ignored the stamp." }
-# The DPI declaration is two files and both must ship: the manifest inside the exe makes the
-# process per-monitor aware, and this config is what makes WinForms rescale its controls.
-$cfg = Join-Path $guiBin "filedo_win.exe.config"
-if (-not (Test-Path $cfg)) { Fail "filedo_win.exe.config was not produced by the GUI build; shipping the manifest without it renders worse than shipping neither." }
-Copy-Item $cfg (Join-Path $stage "filedo_win.exe.config") -Force
 Write-Host " OK"
 
 # --- FileDOShell.dll (the first-level Explorer command, SP-0020) -------------
@@ -486,7 +487,7 @@ foreach ($p in (Test-DiskContainerAssociation -Manifest $packed -Entries $entrie
 # one CLSID in three places (verb, COM class, the DLL's source) and the DLL in the package.
 $srcClsid = if ($ExplorerCommand) { Get-FileDOShellClsid (Join-Path $root "shellext\FileDOShell.cpp") } else { $null }
 foreach ($p in (Test-ExplorerCommand -Manifest $packed -Entries $entries -ExplorerCommand ([bool]$ExplorerCommand) -SourceClsid $srcClsid)) { [void]$problems.Add($p) }
-foreach ($need in 'filedo_win.exe.config', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'Assets\StoreLogo.png', 'help\help-map.json', 'help\en\index.html') {
+foreach ($need in 'filedo_win.dll', 'coreclr.dll', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'Assets\StoreLogo.png', 'help\help-map.json', 'help\en\index.html') {
     if ($entries -notcontains $need) { [void]$problems.Add("$need is not in the package") }
 }
 foreach ($need in @('resources.pri') + $logoVariants) {

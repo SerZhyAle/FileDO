@@ -31,7 +31,7 @@ preflight runs before the tag (`release.ps1`, see [`RELEASE.md`](../RELEASE.md) 
 ```powershell
 winget install Microsoft.WindowsSDK.10.0.26100                                 # makeappx.exe, signtool.exe
 go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1   # PE version + manifest, as in CI
-# Go and VS Build Tools (MSBuild, for filedo_win.exe) must be present too.
+# Go and .NET 10 SDK (`dotnet`, for filedo_win.exe) must be present too.
 ```
 
 ## 2. Identity - reserve once, record once
@@ -88,7 +88,7 @@ Output `out\FileDO_<ver>.msix` (unsigned) and a `.sha256`. What it does and asse
   in the dashboard - look.
 - **Binaries** are built as the release workflow builds them: `goversioninfo` embeds the PE version info
   and `cmd\filedo\app.manifest` (UTF-8 code page, long paths), `-trimpath`, `CGO_ENABLED=0`, no `-s -w`.
-  `filedo_win.exe.config` ships beside the GUI or its DPI declaration does nothing.
+  self-contained `.NET 10` `win-x64` runtime files (`filedo_win.dll`, `coreclr.dll`, and the 5-language satellites) ship loose beside `filedo_win.exe`.
 - **Read-back.** The packed `AppxManifest.xml` is opened from the `.msix` and checked: Identity
   Name/Publisher/Version, PublisherDisplayName, exactly one capability (`runFullTrust`), every
   `Executable` and logo present, the 16/24/32/48/256 target-size/unplated logo variants and
@@ -327,5 +327,5 @@ a fresh install cannot catch an identity mistake.
   (exit 2) and writes nothing: Windows keeps a packaged app's `Software\Classes` writes to the app, where Explorer
   never looks, and the command lines would point into `C:\Program Files\WindowsApps\..`, which Explorer cannot run.
   `filedo vd register` refuses the same way, as unsupported (exit 6, the vd family's class).
-- The window needs .NET Framework 4.8, which is in the box from Windows 10 1903; the manifest floor
-  (`10.0.18362.0`) says so. The MSI and zip channels have no such floor.
+- The window bundles self-contained `.NET 10` (`win-x64`); the manifest floor
+  (`10.0.18362.0`) is kept unchanged for Store compatibility. The MSI and zip channels have no such floor.

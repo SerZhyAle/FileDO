@@ -169,6 +169,10 @@ func vdChkdsk(args []string, batch bool) error {
 		vdLogf("chkdsk %s: %s (exit %d)", path, what, res.ChkdskExit)
 		return fmt.Errorf("%w: chkdsk %s in the volume of %s (exit %d). Repair it with: filedo %s chkdsk fix", vdisk.ErrDamaged, what, path, res.ChkdskExit, where)
 	}
+	// Clear recovery sidecar after a successful repair.
+	if o.fix {
+		vdClearRecovery(info.ContainerID)
+	}
 	// The window words its outcome line from this number, not from the sentences below.
 	runNumber("chkdsk_exit", res.ChkdskExit)
 	if o.fix {

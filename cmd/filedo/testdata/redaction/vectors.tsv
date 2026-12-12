@@ -1,5 +1,5 @@
 # Credential redaction vectors (SP-0029 SHELL-01): redactCredentialArgs in cmd/filedo/fdsec_redact.go
-# and Runner.RedactCredentialArgs in filedo_win_vb (the run report's Command line) are both held to
+# and CliRunner.RedactCommandArgs in filedo_wpf (the run report's Command line) are both held to
 # this file - TestShell_ReportRedactionMatchesTheCLI reads it, and filedo_win.exe --selftest reads the
 # copy embedded in the exe. One vector per line: the input tokens, a lone "=>", the expected tokens,
 # every token separated by a tab. A line starting with # is a comment.

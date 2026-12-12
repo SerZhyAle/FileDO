@@ -35,7 +35,7 @@ func vdRefuseMounted(path string, info vdisk.Info, verb string) error {
 // volume, and the container keeps its marker (AUD-36-F2).
 //
 // vdOfflineWriterRefusal is the words of that refusal the window looks for
-// (filedo_win_vb\DiskJobs.vb, DiskCommands.OfflineWriterRefusal): a batch run
+// (filedo_wpf\DiskModels.vb, DiskCommands.OfflineWriterRefusal): a batch run
 // is class 2 for many reasons, and this one gets a sentence of its own.
 const vdOfflineWriterRefusal = "was not closed cleanly and needs an answer"
 

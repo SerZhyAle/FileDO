@@ -17,7 +17,7 @@
   Runs under Windows PowerShell 5.1 (the GUI is a .NET Framework exe).
 
 .EXAMPLE
-  .\tests\capture-dpi.ps1 -Exe filedo_win_vb\bin\Release\filedo_win.exe -Monitor \\.\DISPLAY5 -Path launch -OutDir $env:TEMP\dpi
+  .\tests\capture-dpi.ps1 -Exe filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe -Monitor \\.\DISPLAY5 -Path launch -OutDir $env:TEMP\dpi
 #>
 [CmdletBinding()]
 param(

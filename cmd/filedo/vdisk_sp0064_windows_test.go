@@ -138,12 +138,12 @@ func TestVD_OfflineWriterRefusalCarriesTheWindowsMarker(t *testing.T) {
 			t.Errorf("%s: the refusal does not carry %q: %v", name, vdOfflineWriterRefusal, err)
 		}
 	}
-	src, err := os.ReadFile(`..\..\filedo_win_vb\DiskJobs.vb`)
+	src, err := os.ReadFile(`..\..\filedo_wpf\DiskModels.vb`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(src), `"`+vdOfflineWriterRefusal+`"`) {
-		t.Errorf("filedo_win_vb\\DiskJobs.vb does not look for %q: the window would show the generic class 2 sentence", vdOfflineWriterRefusal)
+		t.Errorf("filedo_wpf\\DiskModels.vb does not look for %q: the window would show the generic class 2 sentence", vdOfflineWriterRefusal)
 	}
 }
 

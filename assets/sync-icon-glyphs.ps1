@@ -7,7 +7,7 @@
     The iconography catalog (contracts ICON-SET / ICON-RENDER / ICON-EXTERNAL) is the source of truth.
     FileDO vendors only the glyph files it draws, plus the shared palette its state colours are held
     to, into assets/glyphs/ with the SHA-256 of every file in assets/glyphs/PROVENANCE.txt. The shell
-    embeds that folder and refuses to draw a byte whose hash does not match (filedo_win_vb/Glyphs.vb).
+    embeds that folder and refuses to draw a byte whose hash does not match (filedo_wpf/GlyphProvenance.vb).
     Never hand-edit the folder - re-run this script.
 
     Without -Check the script re-imports the declared glyphs and palette.json and rewrites
@@ -18,7 +18,7 @@
     With -Check it writes nothing and compares the vendored files against the CATALOG, not against
     the local provenance record, so a glyph redrawn in the catalog is drift even while every local
     hash still matches. It also reports a meaning the shell is still waiting for (GlyphRef.Waiting
-    in filedo_win_vb) once the catalog has a glyph for it, because that is the day the rail row can
+    in filedo_wpf) once the catalog has a glyph for it, because that is the day the rail row can
     move to the vocabulary.
 
     The catalog root: -CatalogRoot, then SZA_CONTRACTS_ROOT in the process, then the same variable
@@ -48,7 +48,7 @@ trap {
     exit 2
 }
 
-# The declared subset: every vocabulary id the shell draws (GlyphRef.Vocabulary in filedo_win_vb).
+# The declared subset: every vocabulary id the shell and Sza.UiKit chrome draw.
 # The catalog remains the source of truth; mapping a new meaning means adding it here as well, and
 # the shell's self-test fails on an id it draws that is not vendored.
 $glyphIds = @(
@@ -57,16 +57,16 @@ $glyphIds = @(
     'action.clear-all', 'action.clear-input', 'action.compact',
     'action.compare', 'action.copy', 'action.confirm', 'action.create-disk',
     'action.delete', 'action.email', 'action.export', 'action.fill-space', 'action.find-duplicates', 'action.format', 'action.grow',
-    'action.image-to-file', 'action.install', 'action.mount-disk', 'action.recover-drive', 'action.refresh', 'action.remember-name',
+    'action.image-to-file', 'action.install', 'action.mount-disk', 'action.paste', 'action.recover-drive', 'action.redo', 'action.refresh', 'action.remember-name',
     'action.remove', 'action.reset', 'action.run', 'action.save',
-    'action.seal', 'action.secure', 'action.share', 'action.sort', 'action.unarchive', 'action.unmount-disk', 'action.unsecure', 'action.verify',
+    'action.seal', 'action.search', 'action.secure', 'action.share', 'action.sort', 'action.unarchive', 'action.undo', 'action.unmount-disk', 'action.unsecure', 'action.verify',
     'action.wipe',
     'action.autoplay-disable', 'action.create-shortcut', 'action.retry', 'action.skip',
     'app.command-line', 'app.help', 'app.info', 'app.settings', 'app.tour', 'content.disk-container', 'content.folder',
     'content.history', 'content.partition-disk', 'content.secret-file',
     'feature.capacity-test', 'feature.raw-probe', 'feature.speed-test',
-    'nav.close', 'nav.collapse', 'nav.expand', 'nav.go-to', 'nav.menu', 'nav.more', 'nav.open-external',
-    'status.error', 'status.not-proven', 'status.ok', 'status.stopped', 'status.warning',
+    'nav.back', 'nav.close', 'nav.collapse', 'nav.dropdown', 'nav.exit', 'nav.expand', 'nav.forward', 'nav.go-to', 'nav.menu', 'nav.more', 'nav.open-external',
+    'status.error', 'status.locked', 'status.not-proven', 'status.ok', 'status.stopped', 'status.unknown', 'status.warning',
     'system.storage', 'view.table'
 )
 $dataFiles = @('palette.json')
@@ -147,7 +147,7 @@ if (Test-Path -LiteralPath $provenancePath) {
 
 # The meanings the shell draws a stand-in for while the vocabulary has no record (GlyphRef.Waiting).
 $waiting = [System.Collections.Generic.SortedSet[string]]::new()
-foreach ($source in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'filedo_win_vb') -Filter '*.vb') {
+foreach ($source in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'filedo_wpf') -Filter '*.vb') {
     foreach ($m in [regex]::Matches((Get-Content -LiteralPath $source.FullName -Raw), 'GlyphRef\.Waiting\("([a-z0-9.-]+)"')) {
         [void]$waiting.Add($m.Groups[1].Value)
     }

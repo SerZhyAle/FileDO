@@ -26,8 +26,8 @@ concurrency:
 
 jobs:
   build:
-    # Windows is REQUIRED here, not a default: the VB.NET WinForms GUI targets
-    # .NET Framework 4.8, which only builds with Windows MSBuild. Moving the
+    # Windows is REQUIRED here, not a default: the VB.NET WPF GUI targets .NET 10
+    # (net10.0-windows) and Windows-only packaging (WiX MSI/Setup EXE). Moving the
     # Go/MSI steps to Linux is possible but not worth it for a release-only
     # pipeline (see PR notes). Windows bills at 2x Linux on PRIVATE repos; on this
     # public repo standard runners are free, so this is hygiene, not a cost cut.
@@ -82,8 +82,10 @@ jobs:
             cmd/filedo-check/go.sum
             cmd/filedo-test/go.sum
 
-      - name: Set up MSBuild
-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+      - name: Set up .NET
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          dotnet-version: '10.0.x'
 
       # CI-01: the tag reaches the script only through the environment - never spliced into
       # the script text, where a crafted dispatch input would be code. It must be a v + a
@@ -127,30 +129,27 @@ jobs:
           "installerVersion=$installerVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           Write-Host "Tag: $tag  Version: $version  (PE $vMaj.$vMin.$vPat.$vBld, installer $installerVersion)"
 
-      # AUD-68-F1 (1): the tag is bound to a gate verdict. release.ps1 tags only after
-      # `build.ps1 -Test -Version <stamp>` passed, and the commit it tags carries the gate's
-      # own exe_to_download\ - built with that stamp. So the tagged tree's filedo.exe must
-      # print the tag's stamp and its filedo_win.exe must carry the stamp's PE version. A tag
-      # pushed by hand on a commit no release gate stamped (a manual recovery, `git push
-      # --tags`) carries another stamp there and stops here, before anything is built.
+      # AUD-68-F1 / REL-01 (FILEDO-0271): the tag is bound to a gate verdict. release.ps1 tags
+      # only after `build.ps1 -Test -Version <stamp>` (plus full fdsec, govulncheck, operations
+      # run and help freshness) passed, and commits exe_to_download\release-binaries.sha256
+      # recording that stamp, its PE version and the SHA-256 of the six freshly built outputs
+      # (the binaries themselves stay local-only via .gitignore). A tag pushed by hand on a commit
+      # no release gate stamped carries an older stamp or no manifest and stops here, before
+      # anything is built or published.
       - name: Bind the tag to the release gate
         shell: pwsh
         env:
           VERSION: ${{ steps.ver.outputs.version }}
           PE_VERSION: ${{ steps.ver.outputs.peVersion }}
         run: |
-          $cli = Join-Path $env:GITHUB_WORKSPACE 'exe_to_download\filedo.exe'
-          $gui = Join-Path $env:GITHUB_WORKSPACE 'exe_to_download\filedo_win.exe'
-          foreach ($p in $cli, $gui) { if (-not (Test-Path $p)) { throw "$p is missing from the tagged tree - no release gate committed this stamp." } }
-          $text = & $cli '-?' 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0 -or $text -notmatch [regex]::Escape($env:VERSION)) {
-            throw "the tagged exe_to_download\filedo.exe does not print $env:VERSION - release.ps1's gate did not build and commit this stamp at this commit. Nothing is built or published."
+          pwsh -NoProfile -File packaging\release-binary-manifest.ps1 `
+            -Mode Verify `
+            -Version $env:VERSION `
+            -PeVersion $env:PE_VERSION `
+            -ManifestPath (Join-Path $env:GITHUB_WORKSPACE 'exe_to_download\release-binaries.sha256')
+          if ($LASTEXITCODE -ne 0) {
+            throw "the tagged exe_to_download\release-binaries.sha256 does not bind $env:VERSION (PE $env:PE_VERSION) - release.ps1's gate did not commit this stamp at this commit. Nothing is built or published."
           }
-          $guiVer = (Get-Item $gui).VersionInfo.FileVersion
-          if ($guiVer -ne $env:PE_VERSION) {
-            throw "the tagged exe_to_download\filedo_win.exe is $guiVer, not $env:PE_VERSION - release.ps1's gate did not build and commit this stamp at this commit. Nothing is built or published."
-          }
-          Write-Host "tag bound to the release gate: exe_to_download carries $env:VERSION (GUI $guiVer)"
 
       - name: Check the toolchain pin
         shell: pwsh
@@ -316,12 +315,40 @@ jobs:
           PE_VERSION: ${{ steps.ver.outputs.peVersion }}
         run: |
           $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
-          # filedo_win.exe is the VB.NET GUI shell; ships alongside the CLI.
-          msbuild filedo_win_vb\FileDOGUI.vbproj -p:Configuration=Release -p:Platform=AnyCPU "-p:BuildStamp=$env:VERSION" "-p:AssemblyVersion=$env:PE_VERSION" -v:minimal -nologo
-          if ($LASTEXITCODE -ne 0) { throw "GUI build failed" }
-          Copy-Item filedo_win_vb\bin\Release\filedo_win.exe $stage -Force
-          if (Test-Path filedo_win_vb\bin\Release\filedo_win.exe.config) {
-            Copy-Item filedo_win_vb\bin\Release\filedo_win.exe.config $stage -Force
+          $singleOut = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-single'
+          $looseOut  = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-runtime'
+          New-Item -ItemType Directory -Force -Path $singleOut, $looseOut | Out-Null
+
+          # 1. Single-file compressed self-contained publish for the Portable ZIP.
+          dotnet publish filedo_wpf\FileDOWpf.vbproj `
+            -c Release -r win-x64 --self-contained true `
+            --configfile filedo_wpf\nuget.config `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+            -p:DebugType=None -p:DebugSymbols=false `
+            "-p:BuildStamp=$env:VERSION" "-p:AssemblyVersion=$env:PE_VERSION" `
+            -o $singleOut
+          if ($LASTEXITCODE -ne 0) { throw "GUI single-file publish failed" }
+          Copy-Item (Join-Path $singleOut 'filedo_win.exe') $stage -Force
+          Remove-Item $singleOut -Recurse -Force -ErrorAction SilentlyContinue
+
+          # 2. Loose self-contained publish for the WiX MSI/Setup EXE.
+          dotnet publish filedo_wpf\FileDOWpf.vbproj `
+            -c Release -r win-x64 --self-contained true `
+            --configfile filedo_wpf\nuget.config `
+            -p:PublishSingleFile=false `
+            "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+            -p:DebugType=None -p:DebugSymbols=false `
+            "-p:BuildStamp=$env:VERSION" "-p:AssemblyVersion=$env:PE_VERSION" `
+            -o $looseOut
+          if ($LASTEXITCODE -ne 0) { throw "GUI loose publish failed" }
+          Get-ChildItem $looseOut -Recurse -File -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
+          $badSat = @(Get-ChildItem $looseOut -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+          if ($badSat.Count -gt 0) { throw "unexpected satellite folders in loose publish: $($badSat.Name -join ', ')" }
+          foreach ($req in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
+            if (-not (Test-Path (Join-Path $looseOut $req))) { throw "loose publish missing $req" }
           }
 
       - name: Smoke staged release artifacts
@@ -384,7 +411,12 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           INSTALLER_VERSION: ${{ steps.ver.outputs.installerVersion }}
         run: |
-          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
+          $zipStage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
+          $msiStage = Join-Path $env:GITHUB_WORKSPACE 'dist\msi-stage'
+          $looseDir = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-runtime'
+          if (Test-Path $msiStage) { Remove-Item $msiStage -Recurse -Force }
+          Copy-Item $zipStage $msiStage -Recurse -Force
+          Move-Item (Join-Path $looseDir 'filedo_win.exe') (Join-Path $msiStage 'filedo_win.exe') -Force
           $msiName = "FileDO-$env:VERSION-windows-x64.msi"
           $msiPath = Join-Path $env:GITHUB_WORKSPACE "dist\$msiName"
           $iconFile = Join-Path $env:GITHUB_WORKSPACE 'assets\icon.ico'
@@ -398,7 +430,8 @@ jobs:
             -arch x64 `
             -ext WixToolset.UI.wixext `
             -d "ProductVersion=$env:INSTALLER_VERSION" `
-            -d "StageDir=$stage" `
+            -d "StageDir=$msiStage" `
+            -d "GuiRuntimeDir=$looseDir" `
             -d "IconFile=$iconFile" `
             -d "LicenseRtf=$licenseRtf" `
             -d "BannerBmp=$wixDir\banner.bmp" `

@@ -21,10 +21,9 @@
   account that holds the waiver, `-Cli none` drops the CLI application, and the
   Store's own verdict at upload is the arbiter.
 
-  MinVersion is 10.0.18362.0 (Windows 10 1903), not 1809: filedo_win.exe targets
-  .NET Framework 4.8, which is in the box from 1903 on, and a package cannot
-  declare a .NET Framework dependency. Declaring 1809 would offer the Store copy
-  to machines where the graphical shell cannot start.
+  MinVersion is 10.0.18362.0 (Windows 10 1903): kept for Store compatibility while
+  filedo_win.exe ships loose self-contained .NET 10 win-x64 runtime files inside
+  the MSIX package.
 
   The Store build cannot write the classic `HKCU\Software\Classes` context-menu
   keys (they are virtualized into the package), so its "File DO.." group would be
