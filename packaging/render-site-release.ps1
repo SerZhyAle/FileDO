@@ -12,15 +12,16 @@
     docs/ru/index.html
     docs/uk/index.html
 
-  Updates #heroSetupLink, #setupLink, #setupFile (unhidden), #releaseTagLink, #releaseVersion,
-  #releaseDate, #setupName, #setupMb, #setupHash, #zipLink, and #msiLink while keeping #releaseLink
-  on the durable /releases/latest URL. Never touches data-l translation spans.
+  Updates #heroSetupLink, #heroVersion, #heroDate, #setupLink, #setupFile (unhidden), #releaseTagLink,
+  #releaseVersion, #releaseDate, #setupName, #setupMb, #setupHash, #zipLink, and #msiLink while keeping
+  #releaseLink on the durable /releases/latest URL. Never touches data-l translation spans.
 
   The install guide (docs/guides/install-and-explorer.html and its de and fr pages) hands the visitor
   commands to copy: every release asset name inside a <div class="copybox"> - the visible command and
   its data-copy value - is rendered as the manifest's asset name (FileDO-<stamp>-setup.exe,
-  -windows-x64.msi, -windows-x64.zip). Prose inside data-l spans keeps the FileDO-<version> pattern: a
-  span is a translation unit, and a release must never change its text.
+  -windows-x64.msi, -windows-x64.zip). Prose inside data-l spans names release files by suffix
+  (-setup.exe, -windows-x64.msi, -windows-x64.zip), because a span is a translation unit and a release
+  must never change its text.
 
   Exit codes (CHECK-VERDICT):
     0  rendered (or -Check matched all 5 landing pages and the 3 install guide pages)
@@ -134,6 +135,8 @@ foreach ($rel in $landingPages) {
     foreach ($id in $linkTargets.Keys) {
         $next = Set-ElementHref $next $rel $id $linkTargets[$id] $problems
     }
+    $next = Set-ElementSingle $next $rel '<code id="heroVersion">' '(?s)(<code\s+id="heroVersion">)[^<]*(</code>)' { param($m) $m.Groups[1].Value + [string]$manifest.tag + $m.Groups[2].Value } $problems
+    $next = Set-ElementSingle $next $rel '<time id="heroDate">' '(?s)(<time\s+id="heroDate"\s+datetime=")[^"]*(">)[^<]*(</time>)' { param($m) $m.Groups[1].Value + [string]$manifest.date + $m.Groups[2].Value + [string]$manifest.date + $m.Groups[3].Value } $problems
     $next = Set-ElementSingle $next $rel '<span id="setupFile">' '(?s)<span\s+id="setupFile"(?:\s+hidden)?\s*>' { param($m) '<span id="setupFile">' } $problems
     $next = Set-ElementSingle $next $rel '<code id="releaseVersion">' '(?s)(<code\s+id="releaseVersion">)[^<]*(</code>)' { param($m) $m.Groups[1].Value + [string]$manifest.tag + $m.Groups[2].Value } $problems
     $next = Set-ElementSingle $next $rel '<time id="releaseDate">' '(?s)(<time\s+id="releaseDate"\s+datetime=")[^"]*(">)[^<]*(</time>)' { param($m) $m.Groups[1].Value + [string]$manifest.date + $m.Groups[2].Value + [string]$manifest.date + $m.Groups[3].Value } $problems

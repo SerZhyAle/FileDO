@@ -1575,6 +1575,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="en">Android and Wear OS hiking kit</span><span data-l="ru">Набор для походов на Android и Wear OS</span><span data-l="ua">Набір для походів на Android і Wear OS</span></a
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="en">Android and Wear OS storage filler</span><span data-l="ru">Заполнитель накопителя на Android и Wear OS</span><span data-l="ua">Заповнювач накопичувача на Android і Wear OS</span></a
+          ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="en">Turn-based survival puzzle</span><span data-l="ru">Пошаговая головоломка на выживание</span><span data-l="ua">Покрокова головоломка на виживання</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -1614,17 +1615,14 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ru: {
             t: "Конфиденциальность FileDO - без сети, телеметрии, аккаунтов",
             d: "FileDO работает только на вашем устройстве: ничего не отправляет, нет телеметрии и аккаунтов. Что программа читает, что пишет локально и как этим управлять.",
-            alt: "Логотип и название FileDO с английским девизом Know your storage before you trust it на тёмно-зелёном фоне",
           },
           en: {
             t: "FileDO privacy - local-only processing without analytics",
             d: "FileDO processes data locally on your device without analytics or tracking. What it reads, what it writes locally, and how to control it.",
-            alt: "FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background",
           },
           ua: {
             t: "Конфіденційність FileDO - без мережі, телеметрії, акаунтів",
             d: "FileDO працює лише на вашому пристрої: нічого не надсилає, немає телеметрії та акаунтів. Що програма читає, що пише локально і як цим керувати.",
-            alt: "Логотип і назва FileDO з англійським гаслом Know your storage before you trust it на темно-зеленому тлі",
           },
         };
         function lang(l) {
@@ -1670,15 +1668,20 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             b.setAttribute("title", label);
           }
           syncTheme(l);
+          var hubHref =
+            l === "ru"
+              ? "https://sza.od.ua/ru/"
+              : l === "ua"
+                ? "https://sza.od.ua/uk/"
+                : "https://sza.od.ua";
+          document.querySelectorAll('a[href^="https://sza.od.ua"]').forEach(function (a) {
+            if (/^https:\/\/sza\.od\.ua(?:\/(?:ru|uk)\/?|\/)?$/.test(a.getAttribute("href"))) {
+              a.setAttribute("href", hubHref);
+            }
+          });
           document.title = meta[l].t;
           document.querySelector('meta[name="description"]').content =
             meta[l].d;
-          document.querySelector('meta[property="og:title"]').content =
-            meta[l].t;
-          document.querySelector('meta[property="og:description"]').content =
-            meta[l].d;
-          document.querySelector('meta[property="og:image:alt"]').content =
-            meta[l].alt;
         }
         document.querySelectorAll("[data-set-lang]").forEach(function (b) {
           b.onclick = function () {

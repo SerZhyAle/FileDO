@@ -39,8 +39,8 @@
                aggregateRating, review, FAQPage, HowTo or softwareVersion (not eligible is the
                honest outcome - PROMOTION section 3; a version is never retyped into a page).
                The per-locale titles and descriptions the page swaps in at runtime are held to
-               the same lengths, and a page whose script swaps og:title per locale swaps
-               og:image:alt too, with the English entry equal to the static tag. The page's
+               the same lengths, and no page script rewrites og: or twitter: share-card tags
+               at runtime. The page's
                own-language entry (en on a runtime page) carries the static <title> and meta
                description verbatim, so the two never drift apart.
     locales    rule 3. On the runtime pages every run of sibling data-l spans carries ru, en and ua
@@ -653,9 +653,8 @@ Add-Section 'seo' {
         $rt = [regex]::Match($text, '(?s)(?:window\.guideMeta|var meta)\s*=\s*\{(.*?)\n\s*\};')
         # The landing root is the static English page of the per-locale split (SP-0199): it swaps nothing.
         if (-not $rt.Success) { if (-not $loc -and $rel -ne 'docs/index.html') { $failures.Add("$rel has no runtime per-locale title and description") }; continue }
-        # A page whose script swaps og:title per locale swaps the share image's alt text with it (the alt is read by the same crawlers).
-        $swapsOgTitle = $text -match 'meta\[property=["'']og:title["'']\]'
-        if ($swapsOgTitle -and $text -notmatch 'meta\[property=["'']og:image:alt["'']\]') { $failures.Add("$rel swaps og:title per locale at runtime but never swaps og:image:alt") }
+        # Share-card tags (og:* / twitter:*) must stay static per URL so crawlers and visitors see the same card.
+        if ($text -match 'meta\[(?:property=["'']og:|name=["'']twitter:)[^\]]+\]\s*\)\s*\.content\s*=') { $failures.Add("$rel rewrites og:/twitter: share-card meta tags in JavaScript") }
         foreach ($l in $(if ($loc) { @($loc) } else { $siteLangs })) {
             $b = [regex]::Match($rt.Groups[1].Value, "(?s)\b$l\s*:\s*\{(.*?)\}")
             if (-not $b.Success) { $failures.Add("$rel runtime meta has no '$l' entry"); continue }
@@ -667,9 +666,6 @@ Add-Section 'seo' {
             $ownLang = if ($loc) { $loc } else { 'en' }
             if ($l -eq $ownLang -and $rtDesc.Success -and $desc -and $rtDesc.Groups[1].Value -ne $desc) { $failures.Add("$rel runtime $l description differs from the static meta description") }
             if ($l -eq $ownLang -and $rtTitle.Success -and $staticTitle -and $rtTitle.Groups[1].Value -ne $staticTitle) { $failures.Add("$rel runtime $l title '$($rtTitle.Groups[1].Value)' differs from the static <title> '$staticTitle'") }
-            $rtAlt = [regex]::Match($b.Groups[1].Value, '(?s)\balt\s*:\s*"([^"]*)"')
-            if ($swapsOgTitle -and (-not $rtAlt.Success -or -not $rtAlt.Groups[1].Value.Trim())) { $failures.Add("$rel runtime $l has no og:image:alt, but the page swaps og:title per locale") }
-            if ($l -eq 'en' -and $rtAlt.Success -and $staticAlt -and $rtAlt.Groups[1].Value -ne $staticAlt) { $failures.Add("$rel runtime en og:image:alt differs from the static og:image:alt") }
         }
     }
     # A redirect stub is no public page, yet a keywords meta there is the same dead weight.
@@ -1390,6 +1386,9 @@ Add-Section 'releasemanifest' {
             @{ Label = 'msiLink';       Pattern = '(?s)<a\b[^>]*?\bid="msiLink"[^>]*?\bhref="([^"]*)"';       Want = [string]$mf.assets.msi.url },
             @{ Label = 'releaseTagLink';Pattern = '(?s)<a\b[^>]*?\bid="releaseTagLink"[^>]*?\bhref="([^"]*)"';PatternGroup = 1; Want = $expectedReleaseUrl },
             @{ Label = 'releaseLink';   Pattern = '(?s)<a\b[^>]*?\bid="releaseLink"[^>]*?\bhref="([^"]*)"';   Want = $durableLatest },
+            @{ Label = 'heroVersion';   Pattern = '(?s)<code\s+id="heroVersion">([^<]*)</code>';              Want = $mTag },
+            @{ Label = 'heroDate@datetime'; Pattern = '(?s)<time\s+id="heroDate"\s+datetime="([^"]*)">[^<]*</time>'; Want = $expectedDate },
+            @{ Label = 'heroDate';      Pattern = '(?s)<time\s+id="heroDate"\s+datetime="[^"]*">([^<]*)</time>'; Want = $expectedDate },
             @{ Label = 'releaseVersion';Pattern = '(?s)<code\s+id="releaseVersion">([^<]*)</code>';           Want = $mTag },
             @{ Label = 'releaseDate@datetime'; Pattern = '(?s)<time\s+id="releaseDate"\s+datetime="([^"]*)">[^<]*</time>'; Want = $expectedDate },
             @{ Label = 'releaseDate';   Pattern = '(?s)<time\s+id="releaseDate"\s+datetime="[^"]*">([^<]*)</time>'; Want = $expectedDate },
@@ -1413,8 +1412,8 @@ Add-Section 'releasemanifest' {
         }
     }
     # The install guide hands the visitor commands to copy (SP-0166 F8): every release asset name inside a copybox
-    # names the manifest's release, as packaging/render-site-release.ps1 renders it. Prose in data-l spans keeps
-    # the FileDO-<version> pattern and is not looked at here.
+    # names the manifest's release, as packaging/render-site-release.ps1 renders it. Prose in data-l spans names
+    # release files by suffix (-setup.exe, -windows-x64.msi, -windows-x64.zip) and is not looked at here.
     foreach ($rel in @('docs/guides/install-and-explorer.html', 'docs/de/guides/install-and-explorer.html', 'docs/fr/guides/install-and-explorer.html')) {
         if (-not $pages.Contains($rel)) { $failures.Add("$rel is missing from the site page set"); continue }
         $script:manifestChecked++

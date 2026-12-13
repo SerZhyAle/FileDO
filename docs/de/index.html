@@ -1187,11 +1187,10 @@
 .brand-unit img{width:46px;height:46px;border-radius:11px;box-shadow:none}
 .brand-name{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .brand-name b{font-size:clamp(1.5rem,2.3vw,1.8rem);font-weight:800}
-.brand-name small{font-size:.82rem;font-weight:600;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .header-nav a{display:inline-flex;align-items:center;min-height:44px;font-size:.9rem}
 .site-header .lang-row{margin:0;width:auto;max-width:none;justify-content:flex-start}
 .site-header .seg.seg-dup{display:none}
-@media (max-width:820px){.header-nav{display:none}.brand-name small{display:none}}
+@media (max-width:820px){.header-nav{display:none}}
 @media (max-width:640px){.site-header{flex-wrap:wrap;row-gap:0}}
 /* SITE-EXPERIENCE reach as amended 2026-10-29 item A (SP-0169 S6 re-vendor): controls covered by UI-SIZING (buttons, segments, theme, copy) follow the vendored kit's 32/48 profile targets; other controls that are not inline links in running text keep a 44 x 44 px hit target under any pointer. */
 .seg{flex:none}
@@ -1222,7 +1221,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
       <div class="blob blob-3"></div>
     </div>
     <header class="site-header">
-      <a class="brand-unit" href="#top"><img src="../assets/filedo.svg" width="46" height="46" alt="" /><span class="brand-name"><b>FileDO</b><small>Advanced File &amp; Storage Operations Tool</small></span></a>
+      <a class="brand-unit" href="#top"><img src="../assets/filedo.svg" width="46" height="46" alt="" /><span class="brand-name"><b>FileDO</b></span></a>
       <nav class="header-nav" aria-labelledby="mainNavTitle"><span class="sr-only" id="mainNavTitle"><span data-l="de">Hauptnavigation</span></span><a href="guides/"><span data-l="de">Anleitungen</span></a><a href="guides/cli-reference.html"><span data-l="de">Dokumentation</span></a></nav>
 <nav class="lang-row" aria-label="Sprachen"><a href="../ru/" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../uk/" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><span aria-current="page" lang="de">DE</span><a href="../fr/" hreflang="fr" lang="fr">FR</a></nav>
       <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a
@@ -1258,9 +1257,12 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <a class="btn btn-ghost" href="guides/"
                 ><span data-l="de">Aufgabe wählen</span></a
               >
+              <a class="btn btn-ghost" href="guides/cli-reference.html"
+                ><span data-l="de">Befehlsreferenz</span></a
+              >
             </div>
             <p class="install-note">
-              <span data-l="de">Das Installationsprogramm ist nicht code-signiert: <a href="guides/install-trust.html">warum, und was anzuklicken ist</a></span>
+              <span><code id="heroVersion">v2612071149</code> · <time id="heroDate" datetime="2026-12-07">2026-12-07</time> · </span><span data-l="de">Das Installationsprogramm ist nicht code-signiert: <a href="guides/install-trust.html">warum, und was anzuklicken ist</a></span>
             </p>
             <div class="hero-proof" aria-label="Produktfakten">
               <span
@@ -1391,7 +1393,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="de">Installation</span>
             </h2>
             <p class="whatfor">
-              <span data-l="de">Das Windows-x64-Installationsprogramm: eine Datei herunterladen und ausführen. Die anderen Wege sind der Microsoft Store, winget, Scoop, ein portables ZIP und die blanke MSI; jeder Link unten führt immer zum neuesten Release. <a href="guides/microsoft-store.html">Was die Microsoft-Store-Version kann und was nicht</a></span>
+              <span data-l="de">Das Windows-x64-Installationsprogramm: eine Datei herunterladen und ausführen. Die anderen Wege sind der Microsoft Store, winget, Scoop, ein portables ZIP und die blanke MSI. <a href="guides/microsoft-store.html">Was die Microsoft-Store-Version kann und was nicht</a></span>
             </p>
           </div>
           <div class="install-panel">
@@ -1493,7 +1495,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 ><span data-l="de">Installationsprogramm</span></span
               >
               <p>
-                <span data-l="de">Die <code>FileDO-&lt;version&gt;-setup.exe</code> aus den Releases installiert FileDO als gewöhnliches Windows-Programm: <code>filedo</code> im <code>PATH</code>, zwei Startmenü-Einträge (FileDO und FileDO Disk Manager) und ein Desktop-Symbol, dazu - als abwählbares Feature - die Gruppe <code>File DO..</code> im Kontextmenü jeder Datei und den Dokumenttyp <code>.fd-sec</code>. winget, Scoop und das ZIP registrieren nichts; <code>filedo fdsec register</code> legt dieselben Einträge an. <a href="guides/install-and-explorer.html">Ganze Anleitung</a>.</span>
+                <span data-l="de">Die <code>-setup.exe</code> aus den Releases installiert FileDO als gewöhnliches Windows-Programm: <code>filedo</code> im <code>PATH</code>, zwei Startmenü-Einträge (FileDO und FileDO Disk Manager) und ein Desktop-Symbol, dazu - als abwählbares Feature - die Gruppe <code>File DO..</code> im Kontextmenü jeder Datei und den Dokumenttyp <code>.fd-sec</code>. winget, Scoop und das ZIP registrieren nichts; <code>filedo fdsec register</code> legt dieselben Einträge an. <a href="guides/install-and-explorer.html">Ganze Anleitung</a>.</span>
               </p>
             </div>
           </div>
@@ -1728,33 +1730,33 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
         <div class="grid feature">
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/quick-start.html"><span data-l="de">Kommandos für den Schnellstart</span></a>
+              <a class="card-title" id="gcard-quick-start" href="guides/quick-start.html"><span data-l="de">Kommandos für den Schnellstart</span></a>
             </h3>
             <p>
               <span data-l="de">Die üblichen Aufgaben als Kommandozeilen direkt aus filedo -?, mit dem, was jede ändert.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/quick-start.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-quick-start" aria-labelledby="gopen-quick-start gcard-quick-start" href="guides/quick-start.html"
                 ><span data-l="de">Öffnen</span></a
               >
             </p>
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/check-storage.html"><span data-l="de">Speicher prüfen</span></a>
+              <a class="card-title" id="gcard-check-storage" href="guides/check-storage.html"><span data-l="de">Speicher prüfen</span></a>
             </h3>
             <p>
               <span data-l="de">Information, Kapazität, Tempo und Lese-Checks - mit den Testdateien und der Administratoranforderung erklärt.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/check-storage.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-check-storage" aria-labelledby="gopen-check-storage gcard-check-storage" href="guides/check-storage.html"
                 ><span data-l="de">Öffnen</span></a
               >
             </p>
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/files-and-copies.html"><span data-l="de">Duplikate und Kopien</span></a>
+              <a class="card-title" id="gcard-files-and-copies" href="guides/files-and-copies.html"><span data-l="de">Duplikate und Kopien</span></a>
             </h3>
             <p>
               <span data-l="de">Wie Sie zuerst eine Liste oder einen Bericht erstellen, eine Kopie anlegen und den Sicherungsordner prüfen.</span>
@@ -1762,6 +1764,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <p class="actions">
               <a
                 class="btn btn-ghost btn-sm"
+                id="gopen-files-and-copies"
+                aria-labelledby="gopen-files-and-copies gcard-files-and-copies"
                 href="guides/files-and-copies.html"
                 ><span data-l="de">Öffnen</span></a
               >
@@ -1769,20 +1773,20 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/erase.html"><span data-l="de">Löschen und Überschreiben</span></a>
+              <a class="card-title" id="gcard-erase" href="guides/erase.html"><span data-l="de">Löschen und Überschreiben</span></a>
             </h3>
             <p>
               <span data-l="de">Eine Datei überschreiben, einen Ordner leeren, den freien Speicher überschreiben - was jedes zuerst fragt, was es abweist und was es auf einer SSD nicht versprechen kann.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/erase.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-erase" aria-labelledby="gopen-erase gcard-erase" href="guides/erase.html"
                 ><span data-l="de">Öffnen</span></a
               >
             </p>
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/gui-command-builder.html"><span data-l="de">Das FileDO-Fenster (GUI)</span></a>
+              <a class="card-title" id="gcard-gui-command-builder" href="guides/gui-command-builder.html"><span data-l="de">Das FileDO-Fenster (GUI)</span></a>
             </h3>
             <p>
               <span data-l="de">Wie Sie eine Aufgabe wählen, ihre Seite durcharbeiten, prüfen und im Fenster <code>filedo_win</code> ausführen; die Seite <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>„Befehl“ und geheime Dateien.</span>
@@ -1790,6 +1794,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <p class="actions">
               <a
                 class="btn btn-ghost btn-sm"
+                id="gopen-gui-command-builder"
+                aria-labelledby="gopen-gui-command-builder gcard-gui-command-builder"
                 href="guides/gui-command-builder.html"
                 ><span data-l="de">Öffnen</span></a
               >
@@ -1797,20 +1803,20 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/install-trust.html"><span data-l="de">Die Windows-Warnung</span></a>
+              <a class="card-title" id="gcard-install-trust" href="guides/install-trust.html"><span data-l="de">Die Windows-Warnung</span></a>
             </h3>
             <p>
               <span data-l="de">Warum „Der Computer wurde durch Windows geschützt“ erscheint, was Sie anklicken müssen und was die App niemals tut.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/install-trust.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-install-trust" aria-labelledby="gopen-install-trust gcard-install-trust" href="guides/install-trust.html"
                 ><span data-l="de">Öffnen</span></a
               >
             </p>
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/install-and-explorer.html"><span data-l="de">Installation und Explorer</span></a>
+              <a class="card-title" id="gcard-install-and-explorer" href="guides/install-and-explorer.html"><span data-l="de">Installation und Explorer</span></a>
             </h3>
             <p>
               <span data-l="de">Was das Installationsprogramm hinzufügt und wie Sie die Kontextmenü-Einträge ein- oder ausschalten.</span>
@@ -1818,6 +1824,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             <p class="actions">
               <a
                 class="btn btn-ghost btn-sm"
+                id="gopen-install-and-explorer"
+                aria-labelledby="gopen-install-and-explorer gcard-install-and-explorer"
                 href="guides/install-and-explorer.html"
                 ><span data-l="de">Öffnen</span></a
               >
@@ -1825,26 +1833,26 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/fd-sec-containers.html"><span data-l="de">Geheime Dateien</span></a>
+              <a class="card-title" id="gcard-fd-sec-containers" href="guides/fd-sec-containers.html"><span data-l="de">Geheime Dateien</span></a>
             </h3>
             <p>
               <span data-l="de"><code>.fd-sec</code>-Container: packen, wiederherstellen, ohne Entpacken öffnen - und was jede Wahl verspricht.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/fd-sec-containers.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-fd-sec-containers" aria-labelledby="gopen-fd-sec-containers gcard-fd-sec-containers" href="guides/fd-sec-containers.html"
                 ><span data-l="de">Öffnen</span></a
               >
             </p>
           </article>
           <article class="card">
             <h3>
-              <a class="card-title" href="guides/virtual-disks.html"><span data-l="de">Virtuelle Datenträger</span></a>
+              <a class="card-title" id="gcard-virtual-disks" href="guides/virtual-disks.html"><span data-l="de">Virtuelle Datenträger</span></a>
             </h3>
             <p>
               <span data-l="de"><code>.fdd</code>-Container: anlegen, einbinden, ohne Einbinden lesen - und wie sich Verschleierung von Verschlüsselung unterscheidet.</span>
             </p>
             <p class="actions">
-              <a class="btn btn-ghost btn-sm" href="guides/virtual-disks.html"
+              <a class="btn btn-ghost btn-sm" id="gopen-virtual-disks" aria-labelledby="gopen-virtual-disks gcard-virtual-disks" href="guides/virtual-disks.html"
                 ><span data-l="de">Öffnen</span></a
               ><a class="btn btn-ghost btn-sm" href="guides/fms-sharing.html"
                 ><span data-l="de">Teilen</span></a
@@ -1886,6 +1894,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             ><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="de">Wanderpaket für Android und Wear OS</span></a
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="de">Speicherfüller für Android und Wear OS</span></a
+          ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="de">Rundenbasiertes Überlebensrätsel</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -2075,6 +2084,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             if (x.tag_name) {
               var rv = document.getElementById("releaseVersion");
               if (rv) rv.textContent = x.tag_name;
+              var hv = document.getElementById("heroVersion");
+              if (hv) hv.textContent = x.tag_name;
               var m = /^v(\d{2})(\d{2})(\d{2})\d{4}$/.exec(x.tag_name);
               var iso = m
                 ? "20" + m[1] + "-" + m[2] + "-" + m[3]
@@ -2085,6 +2096,11 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               if (rd && iso) {
                 rd.setAttribute("datetime", iso);
                 rd.textContent = iso;
+              }
+              var hd = document.getElementById("heroDate");
+              if (hd && iso) {
+                hd.setAttribute("datetime", iso);
+                hd.textContent = iso;
               }
             }
             if (x.html_url) {

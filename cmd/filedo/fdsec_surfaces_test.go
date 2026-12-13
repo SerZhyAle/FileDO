@@ -549,8 +549,15 @@ func TestSurfaces_EveryFooterLinksSupportAndTheHub(t *testing.T) {
 		if !supportLink.MatchString(footer) {
 			t.Errorf("%s: the footer does not link the support page", rel)
 		}
-		if !strings.Contains(footer, `href="https://sza.od.ua"`) {
-			t.Errorf("%s: the footer does not link the hub", rel)
+		hubHref := `href="https://sza.od.ua"`
+		switch {
+		case strings.HasPrefix(rel, "ru/"):
+			hubHref = `href="https://sza.od.ua/ru/"`
+		case strings.HasPrefix(rel, "uk/"):
+			hubHref = `href="https://sza.od.ua/uk/"`
+		}
+		if !strings.Contains(footer, hubHref) {
+			t.Errorf("%s: the footer does not link the hub (%s)", rel, hubHref)
 		}
 		if !strings.Contains(footer, `href="mailto:sza@ukr.net"`) {
 			t.Errorf("%s: the footer does not carry the contact line", rel)
@@ -638,7 +645,7 @@ func TestSurfaces_TheRuntimePagesDefaultToEnglishAndMapUkToUa(t *testing.T) {
 // pointer docs/contracts/PAGE-STYLE.md. The in-app help set carries a second copy
 // (HelpPages.CopyKit), which packaging/check-help.ps1 compares with the first.
 func TestSurfaces_TheVendoredKitIsHeldByteForByte(t *testing.T) {
-	const catalogKitSHA256 = "b784a1b0237a86aa554757abd249b12dba62773704f4e14e061864e281c550da" // reference/sza-kit.css, PAGE-STYLE 3.14 revision, 2026-12-02
+	const catalogKitSHA256 = "40061d690214ab92a8350901739caaa8d101dfcd51b0105272ec73df45e7bd03" // reference/sza-kit.css, PAGE-STYLE 3.16 revision, 2026-12-13
 	root := repoRoot(t)
 	for _, rel := range []string{filepath.Join("docs", "kit", "sza-kit.css"), filepath.Join("docs", "help", "sza-kit.css")} {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
@@ -1048,7 +1055,7 @@ func TestSurfaces_TheFrontPageCarriesItsIdentity(t *testing.T) {
 		header = header[:strings.Index(header, `</header>`)]
 		for _, want := range []string{
 			`assets/filedo.svg" width="46" height="46" alt=""`,
-			`<small>Advanced File &amp; Storage Operations Tool</small>`,
+			`<span class="brand-name"><b>FileDO</b></span>`,
 			`<nav class="header-nav" aria-labelledby="mainNavTitle">`,
 			`guides/">`,
 			`guides/cli-reference.html">`,
@@ -1068,7 +1075,14 @@ func TestSurfaces_TheFrontPageCarriesItsIdentity(t *testing.T) {
 		if regexp.MustCompile(`(?s)\.tools-grid\s*\{\s*display:\s*none`).MatchString(body) {
 			t.Errorf("docs/%s hides the other-tools footer grid", rel)
 		}
-		for _, want := range []string{`<nav class="tools-grid"`, `<a href="https://sza.od.ua">Serhii Zhyhunenko</a>`, `https://github.com/SerZhyAle`} {
+		hubAuthor := `<a href="https://sza.od.ua">Serhii Zhyhunenko</a>`
+		switch {
+		case strings.HasPrefix(rel, "ru"+string(filepath.Separator)):
+			hubAuthor = `<a href="https://sza.od.ua/ru/">Serhii Zhyhunenko</a>`
+		case strings.HasPrefix(rel, "uk"+string(filepath.Separator)):
+			hubAuthor = `<a href="https://sza.od.ua/uk/">Serhii Zhyhunenko</a>`
+		}
+		for _, want := range []string{`<nav class="tools-grid"`, hubAuthor, `https://github.com/SerZhyAle`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("docs/%s: the footer lacks %s", rel, want)
 			}
