@@ -138,8 +138,8 @@ func TestSecureStopFileKeepsOriginal(t *testing.T) {
 	events := filepath.Join(dir, "ev.jsonl")
 
 	out, code := run(t, dir, "--events", events, "--stop-file", stop, "big.bin", "secure", "del", "-y", "p:pw")
-	if code != 0 {
-		t.Fatalf("a stopped run exits 0 (rule 15), got %d\n%s", code, out)
+	if code != 16 {
+		t.Fatalf("a stopped run exits 16 (rule 15), got %d\n%s", code, out)
 	}
 	if v := lastResult(t, events)["verdict"]; v != "Stopped" {
 		t.Fatalf("verdict %v, want Stopped\n%s", v, out)

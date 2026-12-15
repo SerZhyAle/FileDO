@@ -216,12 +216,13 @@ func TestVDPart_Resolution(t *testing.T) {
 	if _, _, err := vdResolvePart(rec, retyped); !errors.Is(err, errVdPartChanged) {
 		t.Errorf("retyped: %v", err)
 	}
-	// Not connected: class 5 for a read, 7 for a mount.
+	// Not connected: 11 (target missing) for a read, 23 for a mount
+	// (CLI-EVENT-STREAM 0.19 rule 11).
 	_, _, err = vdResolvePart(rec, recordedDisks())
 	if !errors.Is(err, errVdPartNotConnected) {
 		t.Fatalf("missing: %v", err)
 	}
-	if vdExitClass(vdPartClass(err, false)) != vdisk.ExitIO || vdExitClass(vdPartClass(err, true)) != vdExitTransport {
+	if vdExitClass(vdPartClass(err, false)) != vdisk.ExitTargetMissing || vdExitClass(vdPartClass(err, true)) != vdExitTransport {
 		t.Fatalf("classes: read %d, mount %d", vdExitClass(vdPartClass(err, false)), vdExitClass(vdPartClass(err, true)))
 	}
 	// A cloned disk carries the partition twice: ambiguous, never picked.

@@ -13,10 +13,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"filedo/backupzip"
 	"filedo/fdsec"
+	"filedo/fsx"
 	"filedo/statedir"
 )
 
@@ -212,6 +212,7 @@ func TestArchiveWildcardMaskOverlapAndBasenameCollision(t *testing.T) {
 	root := t.TempDir()
 	writeArchiveFixtureFile(t, filepath.Join(root, "dir1", "note.txt"), "from-dir1")
 	writeArchiveFixtureFile(t, filepath.Join(root, "dir2", "note.txt"), "from-dir2")
+	writeArchiveFixtureFile(t, filepath.Join(root, "dir3", "note.txt"), "from-dir3")
 	writeArchiveFixtureFile(t, filepath.Join(root, "dir1", "extra.log"), "log1")
 	archiveDst := filepath.Join(root, "out.zip")
 
@@ -219,7 +220,8 @@ func TestArchiveWildcardMaskOverlapAndBasenameCollision(t *testing.T) {
 		t, "pack",
 		filepath.Join(root, "dir1"),
 		filepath.Join(root, "dir1", "note.txt"), // nested inside dir1 -> collapsed
-		filepath.Join(root, "dir2", "note.txt"), // basename collision with dir1/note.txt
+		filepath.Join(root, "dir2", "note.txt"), // two files of one name ..
+		filepath.Join(root, "dir3", "note.txt"), // .. kept apart by their folders
 		filepath.Join(root, "dir1", "*.log"),    // wildcard inside dir1 -> collapsed
 		"to", archiveDst, "--json",
 	)
@@ -227,14 +229,42 @@ func TestArchiveWildcardMaskOverlapAndBasenameCollision(t *testing.T) {
 		t.Fatalf("pack failed: code=%d raw=%s", code, raw)
 	}
 	entries := readZipEntriesMap(t, archiveDst)
-	if len(entries) != 3 {
-		t.Fatalf("expected 3 deduplicated entries, got %d: %v", len(entries), entries)
+	if len(entries) != 4 {
+		t.Fatalf("expected 4 deduplicated entries, got %d: %v", len(entries), entries)
 	}
-	if entries["dir1/note.txt"] != "from-dir1" || entries["dir1/extra.log"] != "log1" || entries["dir2/note.txt"] != "from-dir2" {
+	if entries["dir1/note.txt"] != "from-dir1" || entries["dir1/extra.log"] != "log1" ||
+		entries["dir2/note.txt"] != "from-dir2" || entries["dir3/note.txt"] != "from-dir3" {
 		t.Fatalf("unexpected entries after collision disambiguation: %v", entries)
 	}
 	if _, err := backupzip.VerifyArchive(archiveDst, backupzip.VerifyArchiveOptions{}); err != nil {
 		t.Fatalf("VerifyArchive failed: %v", err)
+	}
+}
+
+// A selected folder and a same-named file from elsewhere can claim one entry
+// name. Such a zip could never be restored, so nothing is written.
+func TestArchiveRefusesTwoSourcesClaimingOneEntry(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	root := t.TempDir()
+	writeArchiveFixtureFile(t, filepath.Join(root, "x", "sub", "note.txt"), "in-the-folder")
+	writeArchiveFixtureFile(t, filepath.Join(root, "sub", "note.txt"), "loose")
+	writeArchiveFixtureFile(t, filepath.Join(root, "other", "note.txt"), "other")
+	archiveDst := filepath.Join(root, "out.zip")
+
+	ans, raw, code := runJSONDispatch(
+		t, "pack",
+		filepath.Join(root, "x", "sub"),
+		filepath.Join(root, "sub", "note.txt"),
+		filepath.Join(root, "other", "note.txt"),
+		"to", archiveDst, "--json",
+	)
+	if code != 10 || ans.Status != "refused" || ans.Reason != "backup-source-refused" || !strings.Contains(raw, "sub/note.txt") {
+		t.Fatalf("expected a refusal naming the entry: code=%d raw=%s", code, raw)
+	}
+	for _, p := range []string{archiveDst, archiveDst + fsx.PartialSuffix} {
+		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a refused pack must leave no %s: %v", p, err)
+		}
 	}
 }
 

@@ -324,7 +324,8 @@ Public Module CommandCatalog
                     doc.Dispose()
                 Next
             Catch ex As Exception
-                _loadError = ex.Message
+                ' A named cause, never the exception's own text (APP-BEHAVIOUR rule 6): the log has the rest.
+                _loadError = ex.GetType().Name
                 ShellLog.Write("read the command catalog", ex)
             End Try
             _shared = sharedOpts

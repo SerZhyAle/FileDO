@@ -14,6 +14,10 @@ func TestSmallFilesScaling_CompareDelete(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping scaling test in short mode")
 	}
+	// The default delete moves to the Recycle Bin. A test never puts thousands of
+	// files into the person's own bin, and this one measures FileDO's per-file
+	// work, not the shell's.
+	_ = newFakeRecycleBackend(t)
 	runBench := func(n int) time.Duration {
 		src := filepath.Join(t.TempDir(), "src")
 		dst := filepath.Join(t.TempDir(), "dst")

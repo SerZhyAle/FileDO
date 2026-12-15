@@ -112,8 +112,8 @@ BASIC USAGE:
   filedo.exe <command> [target] [options]
 
 MAIN OPERATIONS:
-  ui           → Bring the main window forward, opening it when the program runs without one. (ui or -ui)
-  dm           → Bring the Disk Manager window forward, opening it alone when no window is open. (dm or -dm)
+  ui           → Brings the FileDO main window forward, opening it if needed. (ui or -ui)
+  dm           → Brings the Disk Manager window forward, opening it alone if needed. (dm or -dm)
   info         → Shows a drive's, folder's or file's size, free space and file system. Changes nothing.
   copy         → Copies files and folders. It picks the speed settings itself and steps down to a gentle mode if a drive fails.
   compare      → Compares two folders and shows what is missing or different. An optional rule can delete matching files.
@@ -152,8 +152,8 @@ MAIN OPERATIONS:
   apply        → Execute a saved dry-run JSON plan after snapshot check.
   receipt      → receipt verify: Verify a JSON proof receipt seal and optionally check disk files.
   hist         → Shows what FileDO did recently.
-  vm start     → Start one Hyper-V guest by name and wait for it to run.
-  vm stop      → Shut one Hyper-V guest down through its own shutdown and wait for it to be off.
+  vm start     → Starts a Hyper-V virtual machine and waits until it runs.
+  vm stop      → Shuts a Hyper-V virtual machine down and waits until it is off.
   secure       → Packs a file or folder into a password-protected .fd-sec container.
   unsecure     → Takes a file or folder out of a .fd-sec container, after the password.
   reveal       → Opens a file from a .fd-sec container in its own program, from a temporary read-only copy that is removed afterwards.

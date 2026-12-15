@@ -1539,7 +1539,11 @@ Public NotInheritable Class WpfCommandPageView
             Case WpfDiskOptionsPanel.FormatWord : confirmKey = "vd_confirm_format"
             Case WpfDiskOptionsPanel.DestroyWord : confirmKey = "vd_confirm_destroy"
             Case "DISCARD" : confirmKey = "vd_confirm_nosave"
-            Case "DELETE" : confirmKey = "shell_dup_delete_confirm"
+            Case "DELETE"
+                ' The line runs as typed: what happens to the files is what the line says (FILEDO-0371).
+                confirmKey = If(args.Any(Function(a) String.Equals(a, PermanentDelete.Flag, StringComparison.OrdinalIgnoreCase) OrElse
+                                                     String.Equals(a, "--no-undo", StringComparison.OrdinalIgnoreCase)),
+                                "shell_cmd_delete_permanent_confirm", "shell_cmd_delete_confirm")
             Case "MOVE" : confirmKey = "shell_dup_move_confirm"
             Case "RECOVER" : confirmKey = "shell_cmd_recover_confirm"
             Case "FIX" : confirmKey = "shell_cmd_probe_fix_confirm"

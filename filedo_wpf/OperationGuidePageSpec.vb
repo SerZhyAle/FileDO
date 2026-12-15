@@ -20,13 +20,17 @@ Imports Sza.UiKit.Model
 Public NotInheritable Class OperationEntry
     Public ReadOnly Command As CatalogCommand
 
-    Public Sub New(command As CatalogCommand)
+    ' The window's own variant of a command ("backup sec" is backup with sec), "" for the command itself.
+    Private ReadOnly _variant As String
+
+    Public Sub New(command As CatalogCommand, Optional variantWord As String = "")
         Me.Command = command
+        _variant = variantWord
     End Sub
 
     Public ReadOnly Property Word As String
         Get
-            Return Command.Name
+            Return If(_variant = "", Command.Name, _variant)
         End Get
     End Property
 
@@ -36,20 +40,35 @@ Public NotInheritable Class OperationEntry
         End Get
     End Property
 
+    ' A variant's example is the command's with the variant's own word after it.
     Public ReadOnly Property Example As String
         Get
-            Return Command.Example()
+            Dim line = Command.Example()
+            If _variant = "" OrElse line = "" Then Return line
+            Return line & _variant.Substring(Command.Name.Length)
         End Get
     End Property
 
-    ' The one-line description in the window's language (or the given one).
+    ' The one-line description in the window's language (or the given one). The database describes the
+    ' command, so a variant's line is the window's own ("op_backup_sec").
     Public Function ShortText(Optional lang As String = Nothing) As String
-        Return CommandCatalog.CommandText(Word, "short", lang)
+        If _variant = "" Then Return CommandCatalog.CommandText(Word, "short", lang)
+        Dim want = If(String.IsNullOrEmpty(lang), ShellSettings.Language(), lang)
+        If _variantLang <> want Then
+            _variantLine = Localization.Multiline(Localization.GetDict(want)("op_" & _variant.Replace(" ", "_")))
+            _variantLang = want
+        End If
+        Return _variantLine
     End Function
 
-    ' The three paragraphs: what it does, when to use it, what it changes.
+    Private _variantLine As String = ""
+    Private _variantLang As String = ""
+
+    ' The three paragraphs: what it does, when to use it, what it changes. A variant says its own line first.
     Public Function FullText(Optional lang As String = Nothing) As String
-        Return CommandCatalog.FullText(Word, lang)
+        Dim text = CommandCatalog.FullText(Command.Name, lang)
+        If _variant = "" Then Return text
+        Return ShortText(lang) & Environment.NewLine & Environment.NewLine & text
     End Function
 
     ' Everything a search box may match: the name, the aliases, the texts, the objects and the safety.
@@ -78,15 +97,21 @@ Public Module OperationGuide
 
     Private _entries As OperationEntry()
 
-    ' Every user command the database marks for the guide, in group order.
+    ' Every user command the database marks for the guide, in group order, each followed by the variants
+    ' the Command page offers as operations of their own.
     Public ReadOnly Property Entries As OperationEntry()
         Get
             If _entries Is Nothing Then
-                _entries = CommandCatalog.GuideCommands().Select(Function(c) New OperationEntry(c)).ToArray()
+                _entries = CommandCatalog.GuideCommands().SelectMany(Function(c) RowsOf(c)).ToArray()
             End If
             Return _entries
         End Get
     End Property
+
+    Private Function RowsOf(c As CatalogCommand) As OperationEntry()
+        If c.Name = "backup" Then Return New OperationEntry() {New OperationEntry(c), New OperationEntry(c, "backup sec")}
+        Return New OperationEntry() {New OperationEntry(c)}
+    End Function
 
     Public Function EntriesOf(group As String) As List(Of OperationEntry)
         Return Entries.Where(Function(e) String.Equals(e.Group, group, StringComparison.Ordinal)).ToList()
@@ -117,11 +142,17 @@ Public Module OperationGuidePageSpec
 
     ' Opens the guide on one word. A custom page has no row anchor of its own.
     Public Sub ShowWord(session As IPageSession, word As String)
-        Dim cmd = CommandCatalog.Resolve(word)
-        _pendingWord = If(cmd IsNot Nothing, cmd.Name, word)
+        _pendingWord = RowWordFor(word)
         session?.Navigate("rail_job_commands")
         _applyPending?.Invoke()
     End Sub
+
+    ' The guide row of a word: the row of that word, else the row of the command the word means.
+    Friend Function RowWordFor(word As String) As String
+        If OperationGuide.Entries.Any(Function(e) String.Equals(e.Word, word, StringComparison.Ordinal)) Then Return word
+        Dim cmd = CommandCatalog.Resolve(word)
+        Return If(cmd IsNot Nothing, cmd.Name, word)
+    End Function
 
     Public Function Build(host As FileDoKitHost,
                           Optional onUse As Action(Of String, IPageSession) = Nothing) As CustomPage

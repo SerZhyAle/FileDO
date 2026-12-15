@@ -122,8 +122,8 @@ func TestFdsecVerifyObservesStop(t *testing.T) {
 	for _, c := range []string{"plain.fd-sec", "sub.fd-sec"} {
 		events := filepath.Join(dir, c+".ev.jsonl")
 		out, code := run(t, dir, "--events", events, "--stop-file", stop, "fdsec", "verify", c, "p:pw")
-		if code != 0 {
-			t.Fatalf("%s: a stopped run exits 0, got %d\n%s", c, code, out)
+		if code != 16 {
+			t.Fatalf("%s: a stopped run exits 16 (stopped by the caller), got %d\n%s", c, code, out)
 		}
 		if strings.Contains(out, "OK ") {
 			t.Errorf("%s: a stopped verify claimed a pass\n%s", c, out)

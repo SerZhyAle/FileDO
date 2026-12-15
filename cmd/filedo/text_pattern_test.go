@@ -501,7 +501,7 @@ func TestText_PairsMixedModesAtomic(t *testing.T) {
 			{"mode": "insert-before", "line": 1, "new": "# header"},
 			{"mode": "regex", "old": "^ver=(\\d+)$", "new": "ver=$1.0"},
 			{"mode": "insert-after", "old": "top", "new": "after-top"},
-			{"mode": "delete-lines", "lines": "4"},
+			{"mode": "delete-lines", "lines": "5"},
 			{"mode": "literal", "old": "end", "new": "done"},
 			{"mode": "append", "new": "# footer"}
 		]

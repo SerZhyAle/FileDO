@@ -116,15 +116,16 @@ func TestSurfaces_EveryReadmeLocaleCarriesTheExitVocabulary(t *testing.T) {
 	root := repoRoot(t)
 	// The English words are the contract's own; the other locales translate
 	// them (SP-0195), so what must not drift there is the set of codes, in
-	// order, in one bold block: 0, 1, 2 and 10-16.
-	const block = "0 passed or done, 1 ran and found a defect, 2 could not be verified"
+	// order, in one bold block: 0, 1, 2, 10-16 and the container band 20-24
+	// (CLI-EVENT-STREAM 0.19).
+	const block = "0 passed or done (also reveal clean sandbox close on stop), 1 ran and found a defect or failed, 2 could not be verified"
 	if !strings.Contains(readSurface(t, root, "README.md"), block) {
 		t.Errorf("README.md does not carry the CLI exit-code vocabulary %q", block)
 	}
-	codes := regexp.MustCompile(`\*\*0 [^*]+, 1 [^*]+, 2 [^*]+, 10 [^*]+, 11 [^*]+, 12 [^*]+, 13 [^*]+, 14 [^*]+, 15 [^*]+, 16 [^*]+\.\*\*`)
+	codes := regexp.MustCompile(`\*\*0 [^*]+, 1 [^*]+, 2 [^*]+, 10 [^*]+, 11 [^*]+, 12 [^*]+, 13 [^*]+, 14 [^*]+, 15 [^*]+, 16 [^*]+, 20 [^*]+, 21 [^*]+, 22 [^*]+, 23 [^*]+, 24 [^*]+\.\*\*`)
 	for _, rel := range []string{"README.md", "README.ru.md", "README.ua.md", "README.de.md", "README.fr.md"} {
 		if !codes.MatchString(readSurface(t, root, rel)) {
-			t.Errorf("%s does not carry the CLI exit codes 0, 1, 2 and 10-16 in one block", rel)
+			t.Errorf("%s does not carry the CLI exit codes 0, 1, 2, 10-16 and 20-24 in one block", rel)
 		}
 	}
 }

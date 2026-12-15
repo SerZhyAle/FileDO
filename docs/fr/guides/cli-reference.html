@@ -508,8 +508,8 @@
                   <tbody>
                     <tr><td><code>--strict</code> (<code>-strict</code>)</td><td><code>bool</code></td><td>Mode strict (--strict).</td></tr>
                     <tr><td><code>--by-hash</code> (<code>-by-hash</code>)</td><td><code>bool</code></td><td>Comparer par SHA-256 (--by-hash).</td></tr>
-                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>same</code>, <code>diff</code>, <code>only</code></td><td>Suppression (del) (valeurs: <code>same, diff, only</code>).</td></tr>
-                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code> · par défaut <code>target</code></td><td>Côté (source|target) (valeurs: <code>source, target</code>).</td></tr>
+                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>source</code>, <code>target</code>, <code>old</code>, <code>new</code>, <code>small</code>, <code>big</code></td><td>Suppression (del) (valeurs: <code>source, target, old, new, small, big</code>).</td></tr>
+                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code></td><td>Côté (source|target) (valeurs: <code>source, target</code>).</td></tr>
                     <tr><td><code>--allow-mismatch</code></td><td><code>bool</code></td><td>Autoriser les écarts (--allow-mismatch).</td></tr>
                   </tbody>
                 </table>
@@ -1374,8 +1374,9 @@
         <h4><span data-l="fr">Disques virtuels</span></h4>
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-vd-new">
-            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="fr">Crée un nouveau conteneur .fdd ou une partition.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="fr">Crée un nouveau disque virtuel : un fichier .fdd, ou une partition dans l'espace libre d'un disque.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Crée un nouveau disque virtuel vide. Par défaut, c'est un seul fichier .fdd qui contient un volume entier ; avec part, c'est une nouvelle partition créée dans l'espace libre d'un disque GPT. Vous indiquez la taille et un profil (plain|fast|ram|vault) : plain grandit au fil des écritures, fast réserve toute la taille tout de suite, ram garde le volume en mémoire et l'enregistre dans le fichier toutes les quelques secondes, et le dernier est toujours chiffré et demande deux fois le mot de passe.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1403,8 +1404,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-mount">
-            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="fr">Monte un conteneur .fdd comme lettre de lecteur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="fr">Connecte un disque virtuel à Windows sous une lettre de lecteur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Connecte un disque .fdd, donné par son fichier ou par le nom de votre liste, sous une lettre de lecteur, si bien qu'il ressemble à n'importe quel autre lecteur dans l'Explorateur. Vous pouvez choisir la lettre, ou ajouter ro pour le connecter en lecture seule. Un disque chiffré demande son mot de passe, et le mot de passe n'est jamais mis dans une ligne de commande.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1461,8 +1463,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unmount">
-            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="fr">Démonte un disque virtuel monté.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
+            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="fr">Déconnecte un disque virtuel monté, en enregistrant d'abord ses données.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Déconnecte un disque virtuel monté, donné par son nom, son fichier ou sa lettre de lecteur. Un disque ram est d'abord enregistré dans son fichier, et le disque est marqué comme fermé proprement. Avec nosave, les modifications non enregistrées d'un disque ram sont abandonnées, et on vous demande de taper DISCARD pour le confirmer.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1488,8 +1491,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-info">
-            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="fr">Affiche les métadonnées d'en-tête d'un conteneur .fdd.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="fr">Affiche les caractéristiques d'un disque virtuel sans le monter.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lit l'en-tête d'un fichier .fdd ou d'un disque sur partition et affiche sa taille, son profil et sa version, et dit si le disque est seulement camouflé ou vraiment chiffré. Elle ne monte pas le disque.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1506,8 +1510,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-verify">
-            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="fr">Vérifie la structure et l'intégrité du conteneur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="fr">Lit un disque virtuel en entier et signale les dommages.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lit les en-têtes, la carte et chaque cluster utilisé d'un disque .fdd sans le monter, et signale les dommages. Elle lit les données mais ne peut pas les prouver, car le format ne garde aucune somme de contrôle du contenu. Un disque chiffré demande son mot de passe.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1524,8 +1529,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-export">
-            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="fr">Exporte l'image brute du volume d'un disque virtuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="fr">Écrit tout le volume d'un disque virtuel dans un fichier image brut.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Copie le volume qui est dans un disque virtuel vers un fichier image ordinaire, raw ou .vhd, que d'autres programmes peuvent ouvrir. Le disque n'est pas monté, et pour un disque dans un fichier, aucun droit d'administrateur n'est nécessaire. Un disque chiffré demande son mot de passe.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1542,8 +1548,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-save">
-            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="fr">Enregistre les blocs modifiés d'un disque RAM dans son conteneur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="fr">Enregistre tout de suite dans son fichier les modifications non enregistrées d'un disque ram.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à un disque ram monté d'écrire tout de suite ce qui est en mémoire dans son fichier .fdd, au lieu d'attendre l'enregistrement automatique suivant, et attend que ce soit terminé. Elle n'exige pas de droits d'administrateur.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1559,8 +1566,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-compact">
-            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="fr">Compacte un conteneur .fdd pour libérer l'espace inutilisé.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="fr">Réduit le fichier .fdd en rendant l'espace que le disque n'utilise pas.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Réécrit un fichier .fdd sans l'espace dont le disque n'a plus besoin, si bien que le fichier sur votre lecteur devient plus petit. La taille du disque, telle que vous la voyez de l'intérieur, ne change pas.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1577,8 +1585,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-grow">
-            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="fr">Augmente la taille logique d'un conteneur .fdd.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="fr">Agrandit un disque virtuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Agrandit le volume d'un disque .fdd jusqu'à la taille que vous donnez, pour que plus de fichiers y tiennent. Elle ne fait qu'agrandir : elle ne rend jamais un disque plus petit.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1603,8 +1612,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-format">
-            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="fr">Formate le volume à l'intérieur d'un conteneur virtuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-danger">Définitif</b><b class="cmd-badge is-warn">Droits administrateur requis</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
+            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="fr">Efface le volume d'un disque virtuel non monté et le formate de nouveau.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-danger">Définitif</b><b class="cmd-badge is-warn">Droits administrateur requis</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Vide le volume d'un disque virtuel et le formate à neuf en NTFS ou exFAT (fs ntfs ou fs exfat). Le disque ne doit pas être monté : FileDO le connecte lui-même un instant, le formate et le déconnecte de nouveau.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1629,8 +1639,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-chkdsk">
-            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="fr">Vérifie ou répare le système de fichiers d'un disque virtuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-warn">Partiellement réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="fr">Vérifie le système de fichiers d'un disque virtuel non monté et le répare sur demande.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-warn">Partiellement réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lance la vérification de disque de Windows sur le volume d'un disque virtuel. Par défaut, elle ne fait qu'analyser et n'écrit rien. Avec fix, elle lance la réparation (chkdsk /f) et demande d'abord.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1655,8 +1666,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-seal">
-            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="fr">Scelle un disque virtuel dans une copie protégée.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="fr">Écrit une copie scellée d'un disque virtuel, en lecture seule.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Écrit un nouveau fichier .fdd qui contient le même disque, mais dans lequel on ne pourra plus jamais écrire. L'original reste tel qu'il était. Ajoutez nopass pour que la copie soit camouflée au lieu d'être chiffrée.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1672,8 +1684,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-clone">
-            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="fr">Clone un disque virtuel avec un nouvel identifiant.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="fr">Fait une copie d'un disque virtuel dans laquelle on peut écrire, avec sa propre identité.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Écrit un nouveau fichier .fdd avec le même contenu et une nouvelle identité, si bien que FileDO le traite comme un autre disque. L'original reste tel qu'il était. Ajoutez nopass pour que la copie soit camouflée au lieu d'être chiffrée.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1689,8 +1702,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-pass">
-            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="fr">Modifie le mot de passe ou la clé d'un disque virtuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="fr">Change le mot de passe d'un disque virtuel chiffré.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande le mot de passe actuel et le nouveau, deux fois, et change la clé qui protège le disque sans réécrire ses données, donc c'est rapide sur un disque de n'importe quelle taille. Un nouveau mot de passe vide est refusé : un mot de passe n'est jamais retiré sur place.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1706,8 +1720,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-destroy">
-            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="fr">Détruit définitivement un conteneur ou une partition.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-danger">Définitif</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
+            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="fr">Supprime un disque virtuel pour de bon : son fichier ou sa partition.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-danger">Définitif</b><b class="cmd-badge is-danger">Confirmation requise</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Supprime un disque virtuel. Un fichier .fdd est supprimé, et avec wipe il est d'abord écrasé. Un disque sur partition est supprimé de son disque, et sa place redevient libre. Un disque monté est toujours refusé, et l'exécution demande d'abord une confirmation tapée.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1732,8 +1747,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-list">
-            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="fr">Liste les conteneurs de disques virtuels enregistrés.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="fr">Liste les disques virtuels que FileDO connaît par leur nom.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Affiche les disques de la liste de FileDO : chaque nom et l'endroit où se trouve son fichier ou sa partition.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1750,8 +1766,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-status">
-            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="fr">Affiche les disques montés, l'état du transport et de la garde.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="fr">Montre quels disques virtuels sont montés et si le gardien d'arrêt est activé.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Montre ce qui est monté maintenant, sous quelle lettre de lecteur et en lecture seule ou non, quel disque est tenu par Fast Media Sorter pour le partage, l'état du serveur de blocs qui présente les disques à Windows, et la dernière exécution du gardien d'arrêt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1767,8 +1784,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-add">
-            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="fr">Enregistre un conteneur .fdd existant sous un nom.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="fr">Ajoute un fichier .fdd à la liste de FileDO sous un nom court.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Enregistre un fichier .fdd existant sous un nom, par exemple vd add work.fdd as work. Ensuite, vous pouvez taper le nom à la place du long chemin, et le disque apparaît dans le Gestionnaire de disques. Elle ne monte pas le disque.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1792,8 +1810,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-forget">
-            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="fr">Retire un conteneur du registre sans supprimer le fichier.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="fr">Retire un disque de la liste de FileDO sans rien supprimer.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Retire le nom d'un disque de la liste. Le fichier, ou la partition, reste où il est, avec toutes ses données.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1809,8 +1828,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-auto">
-            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="fr">Active ou désactive le montage automatique à l'ouverture de session.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="fr">Monte un disque tout seul à chaque ouverture de session Windows.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Active ou désactive le montage automatique d'un disque enregistré. Quand il est activé, une tâche planifiée monte le disque à chaque ouverture de session ; off retire la tâche. Cela ne marche que pour un disque camouflé : pour un disque chiffré, FileDO devrait garder le mot de passe là où l'ordinateur peut le lire sans vous, et il n'en garde aucun.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1834,8 +1854,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-share">
-            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="fr">Configure le partage d'un disque virtuel via FMS pour Windows.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="fr">Propose un disque virtuel à vos téléphones et tablettes associés via Fast Media Sorter.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Active ou désactive le partage d'un disque enregistré. Les téléphones et tablettes que vous avez associés à Fast Media Sorter pour Windows voient alors le disque comme un dossier de plus. FileDO n'ouvre aucune connexion réseau pour cela : il ne fait que prévenir ce programme, qui fournit les fichiers. L'accès est en lecture et écriture, sauf si vous ajoutez ro, et un disque scellé est toujours en lecture seule.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1860,8 +1881,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-open">
-            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="fr">Ouvre un disque virtuel partagé dans FMS pour Windows.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="fr">Rend un disque virtuel partagé disponible tout de suite à vos appareils associés.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à Fast Media Sorter pour Windows d'ouvrir le disque partagé, afin que vos téléphones et tablettes associés puissent lire ses fichiers. Un disque chiffré est déverrouillé ici, sur ce PC, avec son mot de passe, jamais depuis le téléphone.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1877,8 +1899,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-close">
-            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="fr">Ferme un disque virtuel partagé dans FMS pour Windows.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="fr">Arrête de fournir un disque virtuel partagé à vos appareils associés.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à Fast Media Sorter pour Windows de fermer le disque partagé : les appareils associés perdent l'accès, mais le disque reste dans la liste et son partage reste configuré. Si un appareil l'utilise encore, on vous le demande d'abord, et force saute cette question.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1902,8 +1925,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-autostart">
-            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="fr">Bascule le démarrage automatique du disque partagé dans FMS.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="fr">Rouvre un disque partagé tout seul après un redémarrage.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Active ou désactive l'ouverture automatique d'un disque partagé au démarrage de Fast Media Sorter pour Windows. Avec on, le mot de passe d'un disque chiffré est gardé sur ce PC, protégé pour ce programme, jusqu'à ce que vous désactiviez le démarrage automatique, arrêtiez le partage ou changiez le mot de passe.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1927,8 +1951,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-stop">
-            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="fr">Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="fr">Arrête un serveur de blocs inactif des disques virtuels quand rien n'est monté.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Fait en sorte qu'aucun serveur de blocs des disques virtuels ne reste actif tant qu'aucun disque n'est monté. Si un disque est encore monté, elle refuse et le nomme, car chaque serveur se termine avec le démontage de son propre disque.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1944,8 +1969,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-disks">
-            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="fr">Liste les disques physiques et l'espace GPT libre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="fr">Liste les disques physiques et l'espace libre où un disque sur partition peut aller.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Montre chaque disque de cet ordinateur avec ses partitions et son espace libre. Pour chaque zone libre, elle dit si un disque sur partition peut y être créé, et sinon pourquoi : les disques MBR, dynamiques, USB, amovibles, Storage Spaces et iSCSI sont refusés. Elle affiche aussi la ligne exacte à utiliser avec vd new part.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1961,8 +1987,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-image">
-            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="fr">Exporte une image brute d'un disque virtuel sur partition.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="fr">Copie un disque sur partition dans un fichier .fdd ordinaire.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Lit un disque sur partition et écrit son contenu dans un nouveau fichier .fdd, que FileDO ouvre sans droits d'administrateur.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1978,8 +2005,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-adopt">
-            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="fr">Ajoute une partition GPT FileDO existante au registre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="fr">Ajoute à la liste de FileDO une partition FileDO trouvée sur un disque.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Enregistre sous un nom un disque sur partition FileDO que cet ordinateur ne connaît pas encore, donné par son adresse fdpart:{GUID}, afin qu'il puisse être monté ici. Windows demande l'accord de l'administrateur pour examiner le disque.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2003,8 +2031,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-guard">
-            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="fr">Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
+            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="fr">Met en place le gardien d'arrêt qui enregistre et démonte les disques quand votre session se termine.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b><b class="cmd-badge is-warn">Droits administrateur requis</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Avec install, elle ajoute une tâche qui s'exécute à la fin de votre session, lors d'un arrêt, d'un redémarrage ou d'une déconnexion, jamais à la mise en veille. Elle enregistre d'abord les disques ram, puis démonte chaque disque monté, si bien que chacun est fermé proprement. status montre la dernière exécution, et remove retire la tâche.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2028,8 +2057,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-register">
-            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="fr">Enregistre l'association .fdd et les menus de l'Explorateur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="fr">Apprend à l'Explorateur Windows à ouvrir les fichiers .fdd avec FileDO.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Donne aux fichiers .fdd leur icône et trois entrées qui ouvrent FileDO : un double-clic monte le disque, et le menu du clic droit ajoute Mount read-only et Unmount. C'est pour votre propre compte Windows ; avec -all-users, c'est pour tout le monde, ce qui demande une console avec les droits d'administrateur.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2053,8 +2083,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unregister">
-            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="fr">Supprime l'association .fdd et les menus de l'Explorateur.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="fr">Retire l'icône .fdd et les entrées de l'Explorateur que FileDO a ajoutées.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Retire l'icône et les entrées du double-clic et du clic droit pour les fichiers .fdd qu'a écrites register, et seulement celles-là. Avec -all-users, elle le fait pour tout le monde, ce qui demande une console avec les droits d'administrateur.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2352,8 +2383,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-system">
-            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="fr">Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="fr">Montre la version de Windows, la durée de fonctionnement, les processeurs et la mémoire.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Affiche la build de Windows, si le système est en 64 bits, depuis combien de temps l'ordinateur fonctionne, combien de processeurs logiques il a et combien de mémoire physique.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2369,8 +2401,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-cpu">
-            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="fr">Mesure l'utilisation globale du processeur Windows sur un court intervalle.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="fr">Mesure à quel point le processeur est occupé en ce moment.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Mesure un court instant la charge de tout le processeur et l'affiche en pourcentage.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2386,8 +2419,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-processes">
-            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="fr">Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="fr">Liste les programmes en cours d'exécution, ou en trouve un par son nom de fichier.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Liste les programmes en cours d'exécution avec leur numéro de processus, le numéro du programme qui les a lancés, leur chemin, la mémoire qu'ils utilisent et leur heure de démarrage. Avec --name, elle ne montre que le programme qui porte exactement ce nom de fichier.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2411,8 +2445,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-drives">
-            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="fr">Liste les lecteurs locaux avec nom, système de fichiers et espace libre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="fr">Liste les lettres de lecteur avec leur nom, leur système de fichiers, leur taille et leur espace libre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Liste les lecteurs locaux : lettre, nom du volume, système de fichiers, octets au total, libres et disponibles, et pourcentage utilisé.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2428,8 +2463,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-devices">
-            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="fr">Liste les périphériques Windows présents ou filtre par classe.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="fr">Liste les périphériques que Windows voit maintenant, ou seulement une de leurs classes.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Liste les périphériques présents maintenant. Avec --class, elle ne montre qu'une classe d'installation de périphériques, comme DiskDrive ou USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2453,8 +2489,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-git">
-            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="fr">Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="fr">Montre l'état Git d'un fichier : dépôt, branche, modifications et derniers commits.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Pour un fichier situé dans un dépôt Git, elle montre la racine du dépôt, la branche actuelle, s'il y a des modifications non validées, et les derniers commits qui ont touché ce fichier, en suivant les renommages. --limit fixe le nombre de commits.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2478,8 +2515,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-vm">
-            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="fr">Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="fr">Liste les machines virtuelles Hyper-V de cet ordinateur, ou une seule par son nom.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Montre chaque invité Hyper-V avec son état, sa durée de fonctionnement, sa mémoire, ses processeurs, ses adresses réseau et ses fichiers de disque. Avec --name, elle montre celui qui porte exactement ce nom.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2503,8 +2541,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-start">
-            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="fr">Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="fr">Démarre une machine virtuelle Hyper-V et attend qu'elle fonctionne.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Démarre un invité Hyper-V par son nom et attend qu'il fonctionne, jusqu'à deux minutes sauf si --wait dit autre chose. Un invité déjà en marche est laissé tel quel.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2529,8 +2568,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-stop">
-            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="fr">Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="fr">Arrête une machine virtuelle Hyper-V et attend qu'elle soit éteinte.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à un invité Hyper-V de s'arrêter par son propre arrêt, comme si vous choisissiez Arrêter à l'intérieur, et attend qu'il soit éteint, jusqu'à deux minutes sauf si --wait dit autre chose. L'alimentation n'est jamais coupée. Un invité déjà éteint est laissé tel quel.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2555,8 +2595,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-commands">
-            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="fr">Affiche la liste des commandes acceptées par le programme.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="fr">Affiche la liste des commandes que FileDO accepte.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Affiche chaque commande que le programme accepte, avec une ligne sur ce qu'elle fait. --developer ajoute les commandes de développeur, et --json affiche la liste complète sous la forme que lisent les programmes et les agents.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2580,8 +2621,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-version">
-            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="fr">Affiche le nom du produit, sa version et la version du jeu de commandes.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="fr">Affiche la version de FileDO et la version de son jeu de commandes.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Affiche le nom du produit, la version de ce filedo.exe et la version du jeu de commandes.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2597,8 +2639,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-status">
-            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="fr">Indique si l'application fenêtrée FileDO est active et prête.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="fr">Dit si la fenêtre de FileDO tourne et est prête à recevoir des commandes.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Interroge le programme à fenêtre FileDO en cours d'exécution et indique sa version, si la fenêtre principale et le Gestionnaire de disques sont ouverts, combien de tâches sont en cours, et si l'interrupteur des Réglages qui permet à d'autres programmes de demander à FileDO de travailler est activé. Si le programme ne tourne pas, elle le dit et ne démarre rien.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2614,8 +2657,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-show">
-            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="fr">Met la fenêtre principale au premier plan ou l'ouvre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="fr">Met la fenêtre principale de FileDO au premier plan, en l'ouvrant si besoin.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Montre la fenêtre principale devant les autres. Si le programme tourne sans fenêtre, par exemple seulement dans la zone de notification, elle en ouvre une. Si le programme ne tourne pas, elle le démarre.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2632,8 +2676,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-quit">
-            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="fr">Ferme proprement l'application fenêtrée FileDO en cours.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="fr">Ferme proprement le programme à fenêtre FileDO en cours d'exécution.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Ferme le programme comme le fait son propre Quitter. S'il n'en tourne aucun, il n'y a rien à faire. Une tâche en cours la fait refuser, car Quitter vous poserait la question ; avec --stop-jobs, elle arrête d'abord les tâches, comme le bouton Arrêter, attend qu'elles se terminent, puis ferme.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2657,8 +2702,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-disk-manager-show">
-            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="fr">Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="fr">Met la fenêtre du Gestionnaire de disques au premier plan, en l'ouvrant seule si besoin.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Montre le Gestionnaire de disques, la fenêtre avec une ligne pour chaque disque virtuel, devant les autres. Si le programme n'a pas de fenêtre, elle ouvre le Gestionnaire de disques seul, sans la fenêtre principale.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2675,8 +2721,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-settings-show">
-            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="fr">Ouvre la page Paramètres de la fenêtre principale.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="fr">Ouvre la page Réglages de la fenêtre principale.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Amène la fenêtre principale au premier plan sur sa page Réglages, sur l'écran que vous utilisez maintenant.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2692,8 +2739,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-tray-start">
-            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="fr">Démarre l'application masquée dans la zone de notification.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="fr">Démarre FileDO caché, avec son icône dans la zone de notification et sans fenêtre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Démarre le programme à fenêtre en arrière-plan : seulement son icône près de l'horloge, sans fenêtre. Si une copie tourne déjà, rien ne change.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2710,8 +2758,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-list">
-            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="fr">Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="fr">Liste les tâches en cours et les opérations en attente.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Liste les tâches en cours dans la fenêtre principale et dans le Gestionnaire de disques, et les opérations qui attendent dans la file du Gestionnaire de disques : où se trouve chacune, sa commande, si elle tourne ou attend, son étape actuelle et son pourcentage. Aucun chemin ni nom de fichier à vous n'est affiché.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2727,8 +2776,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-stop">
-            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="fr">Demande l'arrêt propre des tâches en cours et attend leur fin.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="fr">Demande aux tâches en cours de s'arrêter, comme le fait le bouton Arrêter.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Demande à chaque tâche en cours de s'arrêter proprement, vide la file du Gestionnaire de disques et attend qu'il ne reste plus aucune tâche de cette fenêtre. --where choisit all, shell pour la fenêtre principale, ou manager pour le Gestionnaire de disques.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2752,8 +2802,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-open">
-            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="fr">Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="fr">Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre FileDO.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
             <div class="cmd-body" data-l="fr">
+              <p class="cmd-desc">Ouvre le fichier dans sa propre fenêtre FileDO, comme le fait un double-clic dans l'Explorateur. Un disque .fdd est monté, ou son lecteur est ouvert dans l'Explorateur s'il est déjà monté. --mode mount-ro le monte en lecture seule, et --mode unmount le déconnecte. Un conteneur protégé .fd-sec s'ouvre dans sa propre fenêtre.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2863,6 +2914,7 @@
               <ul>
                 <li><code>--max-files &lt;int&gt;</code> (FILEDO_CHECK_MAX_FILES)</li>
                 <li><code>--max-seconds &lt;float&gt;</code> (FILEDO_CHECK_MAX_DURATION_SEC)</li>
+                <li><code>--max-duration &lt;dur&gt;</code> (FILEDO_CHECK_MAX_DURATION) - s'arrêter au bout de ce temps (500ms, 30s, 1h30m) et finir honnêtement sur « non prouvé », avec les comptes partiels</li>
                 <li><code>--precount</code> / <code>--no-precount</code> (FILEDO_CHECK_PRECOUNT)</li>
               </ul>
             </li>
@@ -2872,6 +2924,7 @@
                 <li><code>--verbose</code> (FILEDO_CHECK_VERBOSE)</li>
                 <li><code>--quiet</code> (FILEDO_CHECK_QUIET)</li>
                 <li><code>--resume</code> (FILEDO_CHECK_RESUME) - reprendre : ignorer les fichiers déjà lus sans erreur lors d'une exécution précédente (liste des fichiers sains)</li>
+                <li><code>--reset</code> (FILEDO_CHECK_RESET) - oublier la liste des fichiers sains des exécutions précédentes et relire tous les fichiers</li>
               </ul>
             </li>
             <li>Rapports
@@ -2955,7 +3008,8 @@ filedo network \\pc\share info</code></pre>
           <pre><code># Comparer deux dossiers et enregistrer un rapport
 filedo compare D:\Data E:\Backup
 
-# Comparer et supprimer (permanent, sans confirmation)
+# Comparer et supprimer (demande d'abord ; les fichiers vont à la Corbeille : filedo undo &lt;numéro&gt;)
+# Là où la Corbeille ne peut pas les prendre (clé USB, carte SD, partage réseau), ajoutez --permanent - sans retour
 filedo cmp D:\Data E:\Backup del source  # supprimer dans Source si présent dans Target
 filedo cmp D:\Data E:\Backup del target  # supprimer dans Target si présent dans Source
 filedo cmp D:\Data E:\Backup del old     # supprimer le plus ancien (mtime), égal: ignorer

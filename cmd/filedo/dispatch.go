@@ -404,8 +404,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			if len(args) >= 2 && isOperationWord(args[1]) {
 				opName, _ = canonicalGenericOp(args[1], args[2:])
 			}
-			usageFailure(opName, args, "%v", refuseUnsupportedResume(opName, rOpts))
-			return errLineFailed
+			if rErr := refuseUnsupportedResume(opName, rOpts); rErr != nil {
+				usageFailure(opName, args, "%v", rErr)
+				return errLineFailed
+			}
 		}
 	}
 
@@ -509,8 +511,14 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 
 	switch verb {
 	case "device", "folder", "file", "network":
-		if rErr := refuseUnsupportedResume(verb, rOpts); rErr != nil {
-			usageFailure(verb, args, "%v", rErr)
+		// `folder <src> copy <dst>` is a copy: the operation says what can
+		// resume, not the word that names the kind of target.
+		resumeVerb := verb
+		if len(rest) >= 2 && isOperationWord(rest[1]) {
+			resumeVerb, _ = canonicalGenericOp(rest[1], rest[2:])
+		}
+		if rErr := refuseUnsupportedResume(resumeVerb, rOpts); rErr != nil {
+			usageFailure(resumeVerb, args, "%v", rErr)
 			return errLineFailed
 		}
 		cmdType := map[string]CommandType{"device": CommandDevice, "folder": CommandFolder, "file": CommandFile, "network": CommandNetwork}[verb]

@@ -487,8 +487,10 @@ func commonArchiveAncestor(paths []string) string {
 	return `\\` + filepath.Join(common...)
 }
 
+// archivePathParts splits an entry path, written with either separator, into its
+// names. splitNonEmpty cuts at `\` only, so the separators are turned that way.
 func archivePathParts(p string) []string {
-	return splitNonEmpty(strings.ReplaceAll(p, `\`, "/"))
+	return splitNonEmpty(strings.ReplaceAll(p, "/", `\`))
 }
 
 func assignArchiveRelPaths(sources []archiveSourceTarget) error {
@@ -816,7 +818,36 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 		combined.Bytes += subWalk.Bytes
 	}
 
+	if name := archiveEntryClash(combined.Entries); name != "" {
+		return backupzip.Walked{}, backupSourceRefused("two selected sources map to the same archive entry %q", name)
+	}
+
 	return combined, nil
+}
+
+// archiveEntryClash names the first entry Windows would treat as one with
+// another: two of one name, or a name used both as a file and as a folder. The
+// walk of a selected folder can meet the path that a same-named file from
+// elsewhere was given, and a zip holding both cannot be restored.
+func archiveEntryClash(entries []backupzip.Entry) string {
+	isDir := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		key := strings.Map(unicode.ToUpper, e.Rel)
+		if dir, seen := isDir[key]; seen && !(dir && e.Dir) {
+			return e.Rel
+		}
+		isDir[key] = e.Dir
+	}
+	for _, e := range entries {
+		key := strings.Map(unicode.ToUpper, e.Rel)
+		for i := strings.LastIndexByte(key, '/'); i > 0; i = strings.LastIndexByte(key, '/') {
+			key = key[:i]
+			if dir, seen := isDir[key]; seen && !dir {
+				return e.Rel
+			}
+		}
+	}
+	return ""
 }
 
 func verifyArchiveSourcesUnchanged(sources []archiveSourceTarget, skipLinks bool) string {

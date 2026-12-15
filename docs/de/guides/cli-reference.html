@@ -508,8 +508,8 @@
                   <tbody>
                     <tr><td><code>--strict</code> (<code>-strict</code>)</td><td><code>bool</code></td><td>Strenger Modus (--strict).</td></tr>
                     <tr><td><code>--by-hash</code> (<code>-by-hash</code>)</td><td><code>bool</code></td><td>Per SHA-256 vergleichen (--by-hash).</td></tr>
-                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>same</code>, <code>diff</code>, <code>only</code></td><td>Löschen (del) (Werte: <code>same, diff, only</code>).</td></tr>
-                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code> · Standard <code>target</code></td><td>Seite (source|target) (Werte: <code>source, target</code>).</td></tr>
+                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>source</code>, <code>target</code>, <code>old</code>, <code>new</code>, <code>small</code>, <code>big</code></td><td>Löschen (del) (Werte: <code>source, target, old, new, small, big</code>).</td></tr>
+                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code></td><td>Seite (source|target) (Werte: <code>source, target</code>).</td></tr>
                     <tr><td><code>--allow-mismatch</code></td><td><code>bool</code></td><td>Abweichungen erlauben (--allow-mismatch).</td></tr>
                   </tbody>
                 </table>
@@ -1374,8 +1374,9 @@
         <h4><span data-l="de">Virtuelle Datenträger</span></h4>
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-vd-new">
-            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="de">Erstellt einen neuen .fdd-Container oder eine Partition.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="de">Erstellt einen neuen virtuellen Datenträger: eine .fdd-Datei oder eine Partition im freien Speicherplatz eines Datenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Erstellt einen neuen, leeren virtuellen Datenträger. Standardmäßig ist das eine einzige .fdd-Datei, die ein ganzes Volume enthält; mit part ist es eine neue Partition im freien Speicherplatz eines GPT-Datenträgers. Sie geben die Größe und ein Profil an (plain|fast|ram|vault): plain wächst, so wie Sie ihn füllen, fast reserviert sofort die ganze Größe, ram hält das Volume im Arbeitsspeicher und speichert es alle paar Sekunden in die Datei, und das letzte Profil ist immer verschlüsselt und fragt zweimal nach dem Passwort.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1403,8 +1404,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-mount">
-            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="de">Hängt einen .fdd-Container als Laufwerksbuchstaben ein.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
+            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="de">Bindet einen virtuellen Datenträger in Windows als Laufwerk mit Buchstaben ein.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bindet einen .fdd-Datenträger, angegeben per Datei oder per Namen aus Ihrer Liste, als Laufwerksbuchstaben ein, sodass er im Explorer wie jedes andere Laufwerk aussieht. Sie können den Buchstaben wählen oder mit ro schreibgeschützt einbinden. Ein verschlüsselter Datenträger fragt nach seinem Passwort, und das Passwort steht nie in einer Befehlszeile.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1461,8 +1463,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unmount">
-            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="de">Hängt einen eingehängten virtuellen Datenträger aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
+            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="de">Trennt einen eingebundenen virtuellen Datenträger und speichert vorher seine Daten.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Trennt einen eingebundenen virtuellen Datenträger, angegeben per Name, Datei oder Laufwerksbuchstaben. Ein ram-Datenträger wird vorher in seine Datei gespeichert, und der Datenträger wird als sauber geschlossen markiert. Mit nosave werden die nicht gespeicherten Änderungen eines ram-Datenträgers verworfen, und zur Bestätigung müssen Sie DISCARD eintippen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1488,8 +1491,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-info">
-            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="de">Zeigt Kopfmetadaten eines .fdd-Containers oder einer Partition.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="de">Zeigt die Fakten zu einem virtuellen Datenträger, ohne ihn einzubinden.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Liest den Kopfbereich einer .fdd-Datei oder eines Partitionsdatenträgers und zeigt Größe, Profil und Version, außerdem ob der Datenträger nur verschleiert oder wirklich verschlüsselt ist. Er wird nicht eingebunden.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1506,8 +1510,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-verify">
-            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="de">Prüft Struktur und Datenintegrität des Containers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="de">Liest einen virtuellen Datenträger vollständig und meldet jeden Schaden.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Liest die Kopfbereiche, die Zuordnungskarte und jeden belegten Cluster eines .fdd-Datenträgers, ohne ihn einzubinden, und meldet Schäden. Es liest die Daten, kann ihre Richtigkeit aber nicht belegen, weil das Format keine Prüfsummen der Inhalte führt. Ein verschlüsselter Datenträger fragt nach seinem Passwort.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1524,8 +1529,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-export">
-            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="de">Exportiert das Rohabbild eines virtuellen Datenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="de">Schreibt das gesamte Volume eines virtuellen Datenträgers als Rohabbild in eine Datei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Kopiert das Volume in einem virtuellen Datenträger in eine gewöhnliche Abbilddatei, roh oder als .vhd, die andere Programme öffnen können. Der Datenträger wird nicht eingebunden, und für einen Datenträger in einer Datei braucht es keine Administratorrechte. Ein verschlüsselter Datenträger fragt nach seinem Passwort.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1542,8 +1548,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-save">
-            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="de">Schreibt geänderte RAM-Profil-Blöcke in den Container.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="de">Speichert die nicht gespeicherten Änderungen eines ram-Datenträgers sofort in seine Datei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet einen eingebundenen ram-Datenträger, den Inhalt des Arbeitsspeichers sofort in seine .fdd-Datei zu schreiben, statt auf die nächste automatische Sicherung zu warten, und wartet, bis das erledigt ist. Es braucht keine Administratorrechte.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1559,8 +1566,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-compact">
-            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="de">Gibt ungenutzten Speicherplatz in einem .fdd-Container frei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="de">Verkleinert die .fdd-Datei, indem der vom Datenträger nicht genutzte Platz zurückgegeben wird.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schreibt eine .fdd-Datei ohne den Platz neu, den der Datenträger nicht mehr nutzt, sodass die Datei auf Ihrem Laufwerk kleiner wird. Die Größe des Datenträgers, wie Sie sie von innen sehen, ändert sich nicht.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1577,8 +1585,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-grow">
-            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="de">Vergrößert die logische Größe eines .fdd-Containers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="de">Vergrößert einen virtuellen Datenträger.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Vergrößert das Volume eines .fdd-Datenträgers auf die angegebene Größe, damit mehr Dateien hineinpassen. Es vergrößert nur: Ein Datenträger wird nie kleiner gemacht.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1603,8 +1612,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-format">
-            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="de">Formatiert das Volume in einem virtuellen Datenträger.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-danger">Dauerhaft</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
+            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="de">Löscht das Volume in einem nicht eingebundenen virtuellen Datenträger und formatiert es neu.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-danger">Dauerhaft</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Leert das Volume in einem virtuellen Datenträger und formatiert es neu als NTFS oder exFAT (fs ntfs oder fs exfat). Der Datenträger darf nicht eingebunden sein: FileDO bindet ihn kurz selbst ein, formatiert ihn und trennt ihn wieder.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1629,8 +1639,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-chkdsk">
-            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="de">Prüft oder repariert das Dateisystem im virtuellen Datenträger.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-warn">Teilweise umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
+            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="de">Prüft das Dateisystem in einem nicht eingebundenen virtuellen Datenträger und repariert es auf Wunsch.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-warn">Teilweise umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Startet die Windows-Datenträgerprüfung für das Volume in einem virtuellen Datenträger. Standardmäßig wird nur geprüft und nichts geschrieben. Mit fix läuft die Reparatur (chkdsk /f), und es wird vorher gefragt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1655,8 +1666,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-seal">
-            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="de">Versiegelt einen virtuellen Datenträger in eine geschützte Kopie.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="de">Schreibt eine versiegelte, schreibgeschützte Kopie eines virtuellen Datenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schreibt eine neue .fdd-Datei, die denselben Datenträger enthält, in die aber nie wieder geschrieben werden kann. Das Original bleibt, wie es war. Mit nopass wird die Kopie verschleiert statt verschlüsselt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1672,8 +1684,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-clone">
-            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="de">Klont einen virtuellen Datenträger mit neuer Kennung.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="de">Erstellt eine beschreibbare Kopie eines virtuellen Datenträgers mit eigener Identität.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schreibt eine neue .fdd-Datei mit demselben Inhalt und einer neuen Identität, sodass FileDO sie als anderen Datenträger behandelt. Das Original bleibt, wie es war. Mit nopass wird die Kopie verschleiert statt verschlüsselt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1689,8 +1702,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-pass">
-            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="de">Ändert Passwort oder Schlüssel eines virtuellen Datenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="de">Ändert das Passwort eines verschlüsselten virtuellen Datenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Fragt nach dem aktuellen Passwort und nach dem neuen, zweimal, und ändert den Schlüssel, der den Datenträger schützt, ohne seine Daten neu zu schreiben; deshalb geht es bei jeder Datenträgergröße schnell. Ein leeres neues Passwort wird abgelehnt: Ein Passwort wird nie an Ort und Stelle entfernt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1706,8 +1720,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-destroy">
-            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="de">Zerstört einen virtuellen Datenträger oder eine Partition endgültig.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-danger">Dauerhaft</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
+            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="de">Löscht einen virtuellen Datenträger endgültig: seine Datei oder seine Partition.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-danger">Dauerhaft</b><b class="cmd-badge is-danger">Bestätigung erforderlich</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Entfernt einen virtuellen Datenträger. Eine .fdd-Datei wird gelöscht, mit wipe wird sie vorher überschrieben. Ein Partitionsdatenträger wird von seinem Datenträger gelöscht, und sein Platz wird wieder frei. Ein eingebundener Datenträger wird immer abgelehnt, und der Lauf verlangt zuerst eine eingetippte Bestätigung.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1732,8 +1747,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-list">
-            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="de">Listet registrierte virtuelle Datenträger auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="de">Listet die virtuellen Datenträger auf, die FileDO mit Namen kennt.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt die Datenträger in der Liste von FileDO: jeden Namen und wo seine Datei oder Partition liegt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1750,8 +1766,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-status">
-            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="de">Zeigt eingehängte Datenträger, Transport und Herunterfahrschutz.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="de">Zeigt, welche virtuellen Datenträger eingebunden sind und ob die Abschaltwache eingeschaltet ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt, was jetzt eingebunden ist, unter welchem Laufwerksbuchstaben und ob schreibgeschützt, welcher Datenträger von Fast Media Sorter für die Freigabe gehalten wird, den Zustand des Hilfsprogramms, das die Datenträger für Windows bereitstellt, und den letzten Lauf der Abschaltwache.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1767,8 +1784,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-add">
-            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="de">Registriert einen vorhandenen .fdd-Container unter einem Namen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="de">Fügt eine .fdd-Datei unter einem kurzen Namen zur Liste von FileDO hinzu.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Registriert eine vorhandene .fdd-Datei unter einem Namen, zum Beispiel vd add work.fdd as work. Danach können Sie den Namen statt des langen Pfads eintippen, und der Datenträger erscheint in der Datenträgerverwaltung. Er wird nicht eingebunden.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1792,8 +1810,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-forget">
-            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="de">Entfernt einen Container aus der Liste ohne Dateilöschung.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="de">Nimmt einen Datenträger aus der Liste von FileDO, ohne etwas zu löschen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Entfernt den Namen eines Datenträgers aus der Liste. Die Datei oder die Partition bleibt mit allen Daten, wo sie ist.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1809,8 +1828,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-auto">
-            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="de">Aktiviert oder deaktiviert automatisches Einhängen beim Anmelden.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="de">Bindet einen Datenträger bei jeder Anmeldung an Windows automatisch ein.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schaltet das automatische Einbinden eines registrierten Datenträgers ein oder aus. Ist es eingeschaltet, bindet eine geplante Aufgabe den Datenträger bei jeder Anmeldung ein; mit off wird die Aufgabe entfernt. Es funktioniert nur bei einem verschleierten Datenträger: Bei einem verschlüsselten müsste FileDO das Passwort dort speichern, wo der Computer es ohne Sie lesen kann, und es speichert keines.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1834,8 +1854,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-share">
-            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="de">Konfiguriert die Freigabe über FMS für Windows.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="de">Bietet einen virtuellen Datenträger Ihren gekoppelten Telefonen und Tablets über Fast Media Sorter an.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schaltet die Freigabe eines registrierten Datenträgers ein oder aus. Telefone und Tablets, die Sie mit Fast Media Sorter for Windows gekoppelt haben, sehen den Datenträger dann als einen weiteren Ordner. FileDO öffnet dafür keine Netzwerkverbindung: Es teilt es nur diesem Programm mit, das die Dateien bereitstellt. Der Zugriff ist Lesen und Schreiben, außer Sie geben ro an, und ein versiegelter Datenträger ist immer schreibgeschützt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1860,8 +1881,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-open">
-            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="de">Öffnet einen freigegebenen Datenträger in FMS für Windows.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="de">Macht einen freigegebenen virtuellen Datenträger sofort für Ihre gekoppelten Geräte verfügbar.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet Fast Media Sorter for Windows, den freigegebenen Datenträger zu öffnen, damit Ihre gekoppelten Telefone und Tablets seine Dateien lesen können. Ein verschlüsselter Datenträger wird hier, auf diesem PC, mit seinem Passwort entsperrt, nie vom Telefon aus.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1877,8 +1899,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-close">
-            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="de">Schließt einen freigegebenen Datenträger in FMS für Windows.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="de">Beendet die Bereitstellung eines freigegebenen virtuellen Datenträgers für Ihre gekoppelten Geräte.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet Fast Media Sorter for Windows, den freigegebenen Datenträger zu schließen: Die gekoppelten Geräte verlieren den Zugriff, während der Datenträger in der Liste bleibt und seine Freigabe eingerichtet bleibt. Nutzt noch ein Gerät ihn, werden Sie zuerst gefragt, und force überspringt diese Frage.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1902,8 +1925,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-autostart">
-            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="de">Schaltet den Autostart freigegebener Datenträger in FMS um.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="de">Öffnet einen freigegebenen Datenträger nach einem Neustart von selbst wieder.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schaltet das automatische Öffnen eines freigegebenen Datenträgers beim Start von Fast Media Sorter for Windows ein oder aus. Mit on wird das Passwort eines verschlüsselten Datenträgers auf diesem PC aufbewahrt, für dieses Programm geschützt, bis Sie autostart ausschalten, die Freigabe beenden oder das Passwort ändern.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1927,8 +1951,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-stop">
-            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="de">Stoppt ungenutzte Block-Server, wenn nichts eingehängt ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="de">Beendet ein ungenutztes Hilfsprogramm der virtuellen Datenträger, wenn nichts eingebunden ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Sorgt dafür, dass kein Hilfsprogramm der virtuellen Datenträger weiterläuft, solange kein Datenträger eingebunden ist. Ist noch ein Datenträger eingebunden, lehnt es ab und nennt ihn, weil jedes Hilfsprogramm mit dem Trennen seines eigenen Datenträgers endet.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1944,8 +1969,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-disks">
-            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="de">Listet physische Datenträger und freien GPT-Speicher auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="de">Listet die physischen Datenträger und den freien Platz auf, wo ein Partitionsdatenträger entstehen kann.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt jeden Datenträger dieses Computers mit seinen Partitionen und seinem freien Platz. Für jeden freien Bereich sagt es, ob dort ein Partitionsdatenträger entstehen kann, und wenn nicht, warum: MBR-, dynamische, USB-, Wechsel-, Storage-Spaces- und iSCSI-Datenträger werden abgelehnt. Es gibt außerdem die genaue Zeile aus, die Sie mit vd new part verwenden.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1961,8 +1987,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-image">
-            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="de">Exportiert ein Rohabbild eines Partitionsdatenträgers.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="de">Kopiert einen Partitionsdatenträger in eine gewöhnliche .fdd-Datei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Liest einen Partitionsdatenträger und schreibt seinen Inhalt in eine neue .fdd-Datei, die FileDO ohne Administratorrechte öffnet.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -1978,8 +2005,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-adopt">
-            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="de">Übernimmt eine vorhandene FileDO-GPT-Partition in die Liste.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
+            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="de">Fügt eine auf einem Datenträger gefundene FileDO-Partition zur Liste von FileDO hinzu.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Registriert einen FileDO-Partitionsdatenträger, den dieser Computer noch nicht kennt, angegeben durch seine Adresse fdpart:{GUID}, unter einem Namen, damit er hier eingebunden werden kann. Windows fragt nach der Zustimmung eines Administrators, um den Datenträger anzusehen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2003,8 +2031,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-guard">
-            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="de">Prüft, installiert oder entfernt den Schutz beim Herunterfahren.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
+            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="de">Richtet die Abschaltwache ein, die Datenträger speichert und trennt, wenn Ihre Sitzung endet.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b><b class="cmd-badge is-warn">Erfordert Administratorrechte</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Mit install fügt es eine Aufgabe hinzu, die läuft, wenn Ihre Sitzung endet, bei einem Herunterfahren, einem Neustart oder einer Abmeldung, nie im Standbymodus. Sie speichert zuerst die ram-Datenträger und trennt dann jeden eingebundenen Datenträger, sodass jeder sauber geschlossen wird. status zeigt den letzten Lauf, und remove entfernt die Aufgabe.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2028,8 +2057,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-register">
-            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="de">Registriert die .fdd-Dateizuordnung und Explorer-Befehle.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="de">Bringt dem Windows-Explorer bei, .fdd-Dateien mit FileDO zu öffnen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt .fdd-Dateien ihr Symbol und drei Einträge, die FileDO öffnen: Ein Doppelklick bindet den Datenträger ein, und das Rechtsklickmenü ergänzt «Mount read-only» und «Unmount». Das gilt für Ihr eigenes Windows-Konto; mit -all-users für alle, was eine Konsole mit Administratorrechten braucht.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2053,8 +2083,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unregister">
-            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="de">Entfernt die .fdd-Dateizuordnung und Explorer-Befehle.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="de">Entfernt das .fdd-Symbol und die Explorer-Einträge, die FileDO hinzugefügt hat.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Entfernt das Symbol und die Doppelklick- und Rechtsklick-Einträge für .fdd-Dateien, die register geschrieben hat, und nur diese. Mit -all-users geschieht das für alle, was eine Konsole mit Administratorrechten braucht.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2352,8 +2383,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-system">
-            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="de">Zeigt Windows-Build, Architektur, Laufzeit, Kerne und Arbeitsspeicher.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="de">Zeigt die Windows-Version, die Laufzeit, die Prozessoren und den Arbeitsspeicher.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt den Windows-Build aus, ob das System 64-Bit ist, wie lange der Computer schon läuft, wie viele logische Prozessoren er hat und wie viel physischen Arbeitsspeicher.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2369,8 +2401,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-cpu">
-            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="de">Misst die gesamte Windows-CPU-Auslastung über ein kurzes Intervall.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="de">Misst, wie stark der Prozessor gerade ausgelastet ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Misst kurz die Auslastung des gesamten Prozessors und gibt sie als Prozentwert aus.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2386,8 +2419,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-processes">
-            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="de">Listet laufende Prozesse mit PID, Pfad, Speicher und Startzeit auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="de">Listet die jetzt laufenden Programme auf oder findet eines anhand seines Dateinamens.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die laufenden Programme mit ihrer Prozessnummer, der Nummer des Programms, das sie gestartet hat, ihrem Pfad, dem belegten Arbeitsspeicher und ihrer Startzeit. Mit --name zeigt es nur das Programm mit genau diesem Dateinamen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2411,8 +2445,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-drives">
-            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="de">Listet lokale Laufwerke mit Bezeichnung, Dateisystem und freiem Speicher auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="de">Listet die Laufwerksbuchstaben mit Bezeichnung, Dateisystem, Größe und freiem Platz auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die lokalen Laufwerke: Buchstabe, Volumebezeichnung, Dateisystem, gesamte, freie und verfügbare Bytes und den belegten Anteil in Prozent.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2428,8 +2463,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-devices">
-            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="de">Listet vorhandene Windows-Geräte oder filtert nach Klasse.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="de">Listet die Geräte auf, die Windows jetzt sieht, oder nur eine Klasse davon.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Geräte auf, die jetzt vorhanden sind. Mit --class zeigt es nur eine Geräteinstallationsklasse, etwa DiskDrive oder USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2453,8 +2489,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-git">
-            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="de">Liest Repository-Stamm, Branch, Status und Git-Commits zu einer Datei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="de">Zeigt den Git-Zustand einer Datei: Repository, Branch, Änderungen und letzte Commits.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Für eine Datei in einem Git-Repository zeigt es das Stammverzeichnis des Repositorys, den aktuellen Branch, ob es nicht committete Änderungen gibt, und die letzten Commits, die diese Datei berührt haben, auch über Umbenennungen hinweg. --limit legt fest, wie viele Commits gezeigt werden.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2478,8 +2515,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-vm">
-            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="de">Listet die Hyper-V-Gäste dieses Computers mit Zustand, Laufzeit, Speicher, Prozessoren, Netzwerkadressen und Datenträgerdateien auf, oder einen Gast mit genauem Namen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="de">Listet die virtuellen Hyper-V-Maschinen dieses Computers auf oder eine nach Namen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt jeden Hyper-V-Gast mit Zustand, Laufzeit, Arbeitsspeicher, Prozessoren, Netzwerkadressen und Datenträgerdateien. Mit --name zeigt es den mit genau diesem Namen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2503,8 +2541,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-start">
-            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="de">Startet einen Hyper-V-Gast nach Namen und wartet, bis er läuft.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="de">Startet eine virtuelle Hyper-V-Maschine und wartet, bis sie läuft.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Startet einen Hyper-V-Gast anhand seines Namens und wartet, bis er läuft, bis zu zwei Minuten, sofern --wait nichts anderes festlegt. Ein bereits laufender Gast bleibt, wie er ist.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2529,8 +2568,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-stop">
-            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="de">Fährt einen Hyper-V-Gast über sein eigenes Herunterfahren aus und wartet, bis er aus ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="de">Fährt eine virtuelle Hyper-V-Maschine herunter und wartet, bis sie aus ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet einen Hyper-V-Gast, sich über sein eigenes Herunterfahren auszuschalten, als hätten Sie darin Herunterfahren gewählt, und wartet, bis er aus ist, bis zu zwei Minuten, sofern --wait nichts anderes festlegt. Der Strom wird nie gekappt. Ein bereits ausgeschalteter Gast bleibt, wie er ist.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2555,8 +2595,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-commands">
-            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="de">Gibt die Liste aller unterstützten Befehle aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="de">Gibt die Liste der Befehle aus, die FileDO annimmt.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt jeden Befehl aus, den das Programm annimmt, jeweils mit einer Zeile dazu, was er tut. --developer fügt die Entwicklerbefehle hinzu, und --json gibt die vollständige Liste in der Form aus, die Programme und Agenten lesen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2580,8 +2621,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-version">
-            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="de">Gibt Produktname, Programmversion und Befehlssatzversion aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="de">Gibt die FileDO-Version und die Version seines Befehlssatzes aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt den Produktnamen, die Version dieser filedo.exe und die Version des Befehlssatzes aus.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2597,8 +2639,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-status">
-            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="de">Prüft, ob das FileDO-Fensterprogramm läuft und bereit ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="de">Sagt, ob das FileDO-Fenster läuft und bereit für Befehle ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Fragt das laufende FileDO-Fensterprogramm und meldet seine Version, ob das Hauptfenster und die Datenträgerverwaltung offen sind, wie viele Läufe gerade laufen und ob der Schalter in den Einstellungen eingeschaltet ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten. Läuft das Programm nicht, sagt es das und startet nichts.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2614,8 +2657,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-show">
-            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="de">Holt das Hauptfenster in den Vordergrund oder öffnet es.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="de">Bringt das FileDO-Hauptfenster nach vorn und öffnet es bei Bedarf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt das Hauptfenster vor den anderen. Läuft das Programm ohne Fenster, zum Beispiel nur im Infobereich, öffnet es eines. Läuft das Programm nicht, wird es gestartet.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2632,8 +2676,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-quit">
-            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="de">Beendet das laufende FileDO-Fensterprogramm sauber.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="de">Schließt das laufende FileDO-Fensterprogramm sauber.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schließt das Programm so, wie es sein eigenes «Beenden» tut. Läuft keines, gibt es nichts zu tun. Läuft gerade ein Lauf, lehnt es ab, weil «Beenden» Sie fragen würde; mit --stop-jobs hält es zuerst die Läufe an, wie es die Schaltfläche Anhalten tut, wartet, bis sie enden, und schließt dann.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2657,8 +2702,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-disk-manager-show">
-            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="de">Holt den Datenträger-Manager in den Vordergrund oder öffnet ihn.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="de">Bringt das Fenster der Datenträgerverwaltung nach vorn und öffnet es bei Bedarf allein.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt die Datenträgerverwaltung, das Fenster mit einer Zeile für jeden virtuellen Datenträger, vor den anderen. Hat das Programm kein Fenster, öffnet es die Datenträgerverwaltung allein, ohne das Hauptfenster.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2675,8 +2721,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-settings-show">
-            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="de">Öffnet die Einstellungsseite im Hauptfenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="de">Öffnet die Seite Einstellungen des Hauptfensters.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bringt das Hauptfenster auf seiner Seite Einstellungen nach vorn, auf dem Bildschirm, den Sie gerade benutzen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2692,8 +2739,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-tray-start">
-            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="de">Startet das Fensterprogramm minimiert im Infobereich.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="de">Startet FileDO verborgen, mit Symbol im Infobereich und ohne Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Startet das Fensterprogramm im Hintergrund: nur sein Symbol neben der Uhr, kein Fenster. Läuft schon eine Kopie, ändert sich nichts.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2710,8 +2758,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-list">
-            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="de">Listet laufende Vorgänge im Hauptfenster und Datenträger-Manager auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="de">Listet die laufenden Läufe und die wartenden Vorgänge auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Läufe auf, die im Hauptfenster und in der Datenträgerverwaltung laufen, und die Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten: in welchem Fenster jeder ist, seinen Befehl, ob er läuft oder wartet, seinen aktuellen Schritt und seinen Prozentwert. Kein Pfad und kein Dateiname von Ihnen wird gezeigt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2727,8 +2776,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-stop">
-            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="de">Stoppt laufende Vorgänge sauber und wartet auf den Abschluss.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="de">Bittet die laufenden Läufe anzuhalten, so wie es die Schaltfläche Anhalten tut.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet jeden laufenden Lauf, sauber anzuhalten, leert die Warteschlange der Datenträgerverwaltung und wartet, bis kein Lauf dieses Fensters mehr übrig ist. --where wählt all, shell für das Hauptfenster oder manager für die Datenträgerverwaltung.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2752,8 +2802,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-open">
-            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="de">Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="de">Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen FileDO-Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Öffnet die Datei in einem eigenen FileDO-Fenster, so wie es ein Doppelklick im Explorer tut. Ein .fdd-Datenträger wird eingebunden, oder sein Laufwerk wird im Explorer geöffnet, wenn er schon eingebunden ist. --mode mount-ro bindet ihn schreibgeschützt ein, und --mode unmount trennt ihn. Ein geschützter .fd-sec-Container öffnet sich in einem eigenen Fenster.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -2863,6 +2914,7 @@
               <ul>
                 <li><code>--max-files &lt;int&gt;</code> (FILEDO_CHECK_MAX_FILES)</li>
                 <li><code>--max-seconds &lt;float&gt;</code> (FILEDO_CHECK_MAX_DURATION_SEC)</li>
+                <li><code>--max-duration &lt;dur&gt;</code> (FILEDO_CHECK_MAX_DURATION) - nach diesem Zeitbudget (500ms, 30s, 1h30m) anhalten und ehrlich mit „nicht bewiesen“ und den Teilzahlen enden</li>
                 <li><code>--precount</code> / <code>--no-precount</code> (FILEDO_CHECK_PRECOUNT)</li>
               </ul>
             </li>
@@ -2872,6 +2924,7 @@
                 <li><code>--verbose</code> (FILEDO_CHECK_VERBOSE)</li>
                 <li><code>--quiet</code> (FILEDO_CHECK_QUIET)</li>
                 <li><code>--resume</code> (FILEDO_CHECK_RESUME) - fortsetzen: Dateien überspringen, die ein früherer Lauf bereits fehlerfrei gelesen hat (Liste guter Dateien)</li>
+                <li><code>--reset</code> (FILEDO_CHECK_RESET) - die Liste guter Dateien früherer Läufe verwerfen und alle Dateien neu lesen</li>
               </ul>
             </li>
             <li>Berichte
@@ -2955,7 +3008,8 @@ filedo network \\pc\share info</code></pre>
           <pre><code># Zwei Ordner vergleichen und Bericht speichern
 filedo compare D:\Data E:\Backup
 
-# Vergleichen und löschen (permanent, ohne Rückfrage)
+# Vergleichen und löschen (fragt zuerst; Gelöschtes kommt in den Papierkorb: filedo undo &lt;Nummer&gt;)
+# Wo der Papierkorb nicht geht (USB-Stick, SD-Karte, Netzwerkfreigabe), --permanent ergänzen - ohne Zurück
 filedo cmp D:\Data E:\Backup del source  # in Source löschen, wenn in Target vorhanden
 filedo cmp D:\Data E:\Backup del target  # in Target löschen, wenn in Source vorhanden
 filedo cmp D:\Data E:\Backup del old     # ältere Seite löschen (mtime), Gleichheit: überspringen

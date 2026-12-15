@@ -345,14 +345,17 @@ func TestCheckpoint_RestoreAndBackupResume(t *testing.T) {
 	if _, err := backupzip.Pack(arc, w, backupzip.PackOptions{Level: 0, Name: "MyData"}); err != nil {
 		t.Fatal(err)
 	}
-	restoreDest := filepath.Join(dir, "restored-target")
+	// `to` names an existing folder, so the tree lands in <to>\<archive root name>:
+	// that is the folder a resume continues into.
+	restoreTo := filepath.Join(dir, "restored-target")
+	restoreDest := filepath.Join(restoreTo, "MyData")
 	if err := os.MkdirAll(restoreDest, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(restoreDest, "one.txt"), []byte("hello one"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ans, raw, code := runJSONDispatch(t, "restore", arc, "to", restoreDest, "--resume", "--json")
+	ans, raw, code := runJSONDispatch(t, "restore", arc, "to", restoreTo, "--resume", "--json")
 	if code != 0 || ans.Status != "done" {
 		t.Fatalf("restore --resume failed: code=%d raw=%s", code, raw)
 	}
@@ -380,7 +383,7 @@ func TestCheckpoint_RestoreAndBackupResume(t *testing.T) {
 	fp1, _ := computeFileFingerprint(filepath.Join(srcDir, "one.txt"), nil)
 	absSrc, _ := filepath.Abs(srcDir)
 	absTo, _ := filepath.Abs(outZip)
-	cpKey := canonicalResumePath(absSrc) + "\x00" + canonicalResumePath(absTo) + "\x00lvl=0;sec=false;gen=0;kd=0;stem="
+	cpKey := canonicalResumePath(absSrc) + "\x00" + canonicalResumePath(absTo) + "\x00lvl=0;sec=false;gen=0;kd=0;stem=;incroot=false"
 	bCPPath, _ := checkpointPath("backup", cpKey)
 	if err := saveCheckpointJSON(bCPPath, map[string]interface{}{
 		"schema":        "filedo.backup-checkpoint",

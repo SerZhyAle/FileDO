@@ -2100,14 +2100,8 @@ Public NotInheritable Class WpfJobPageView
                 reversibility = "partly reversible"
             End If
         End If
-        If _job.DefaultVerb = "cd" Then
-            If _dupActionDelete.IsChecked.GetValueOrDefault() Then
-                reversibility = "permanent"
-            ElseIf _dupActionMove.IsChecked.GetValueOrDefault() Then
-                reversibility = "partly reversible"
-            End If
-        End If
-        If CmpIsDestructiveNow() Then reversibility = "permanent"
+        ' Deleted files stay in the Recycle Bin where the drive has one (FILEDO-0371).
+        If DupIsDestructiveNow() OrElse CmpIsDestructiveNow() Then reversibility = "partly reversible"
         If IsDisk() Then reversibility = _diskPanel.ReversibilityNow(reversibility)
         If BackupIsDestructiveNow() Then reversibility = "partly reversible"
         If IsBackup() AndAlso _backupPanel.RetiresBackups Then reversibility = "partly reversible"
@@ -2554,7 +2548,7 @@ Public NotInheritable Class WpfJobPageView
     End Sub
 
     Private Async Sub StartBtn_Click(sender As Object, e As RoutedEventArgs)
-        If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing Then Return
+        If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing OrElse _settlingDelete Then Return
         If _job.DefaultVerb = "clean" AndAlso Not ConfirmClean() Then Return
 
         If _showsDup AndAlso DupIsDestructiveNow() Then
@@ -2563,6 +2557,13 @@ Public NotInheritable Class WpfJobPageView
         End If
 
         Dim args = BuildCommandArgs()
+        Dim request = BinRequestNow()
+        If request IsNot Nothing Then
+            Dim setUp = args
+            args = Await SettleDeletionAsync(args, request)
+            ' Nothing starts that is no longer what the page showed when the drives were read.
+            If args Is Nothing OrElse _controller.JobRun.IsRunning OrElse Not BuildCommandArgs().SequenceEqual(setUp) Then Return
+        End If
         Dim env As Dictionary(Of String, String) = Nothing
         If IsFdsec() OrElse BackupWantsPassword() Then
             If Not String.IsNullOrEmpty(_credPair.Text) Then
@@ -2654,20 +2655,18 @@ Public NotInheritable Class WpfJobPageView
     End Sub
 
     Private Async Sub OnDupPreviewApply()
-        If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing Then Return
+        If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing OrElse _settlingDelete Then Return
         Dim pending = _controller.PendingDupPreview
         If pending Is Nothing OrElse pending.Plan Is Nothing OrElse pending.Plan.DuplicateGroups <= 0 Then Return
 
-        _controller.PendingDupPreview = Nothing
-        Dim applyArgs As New List(Of String) From {"cd", "from", "plan", pending.PlanPath}
-        If String.Equals(pending.Action, "move", StringComparison.OrdinalIgnoreCase) Then
-            applyArgs.Add("move")
-            applyArgs.Add(pending.MoveDir)
-        Else
-            applyArgs.Add("del")
+        Dim applyArgs = DupApplyArgs(pending)
+        Dim request = DupBinRequest(pending)
+        If request IsNot Nothing Then
+            ' The preview stays on screen until the run really starts.
+            applyArgs = Await SettleDeletionAsync(applyArgs, request)
+            If applyArgs Is Nothing OrElse _controller.JobRun.IsRunning OrElse pending IsNot _controller.PendingDupPreview Then Return
         End If
-        applyArgs.Add("-y")
-        If pending.NoHist Then applyArgs.Add("nohist")
+        _controller.PendingDupPreview = Nothing
 
         _suppressKeepOnUnload = True
         Try
@@ -2680,6 +2679,104 @@ Public NotInheritable Class WpfJobPageView
             _suppressKeepOnUnload = False
         End Try
     End Sub
+
+    Private Function DupApplyArgs(pending As PendingDuplicateCleanup) As List(Of String)
+        Dim args As New List(Of String) From {"cd", "from", "plan", pending.PlanPath}
+        If String.Equals(pending.Action, "move", StringComparison.OrdinalIgnoreCase) Then
+            args.Add("move")
+            args.Add(pending.MoveDir)
+        Else
+            args.Add("del")
+        End If
+        args.Add("-y")
+        If pending.NoHist Then args.Add("nohist")
+        Return args
+    End Function
+
+    ' ---- Deleting where there is no Recycle Bin (FILEDO-0371) ----
+
+    Private _settlingDelete As Boolean
+
+    ' The copies a duplicate cleanup deletes; Nothing for a cleanup that moves them.
+    Private Function DupBinRequest(pending As PendingDuplicateCleanup) As BinRequest
+        If Not String.Equals(pending.Action, "del", StringComparison.OrdinalIgnoreCase) Then Return Nothing
+        Dim request As New BinRequest With {.Kind = DeleteKind.Duplicates}
+        Dim side As New BinSide With {.Folder = pending.TargetPath}
+        For Each g In pending.Plan.Groups
+            For Each v In g.Victims
+                side.Files.Add(New KeyValuePair(Of String, Long)(v.Path, v.Size))
+                request.Bytes += v.Size
+            Next
+        Next
+        request.Sides.Add(side)
+        Return request
+    End Function
+
+    ' What the run set up on the page deletes; Nothing when it deletes nothing that could be kept.
+    Private Function BinRequestNow() As BinRequest
+        Dim target = GetRawTarget()
+        If target = "" Then Return Nothing
+        If CmpIsDestructiveNow() Then
+            ' "del old" deletes from either folder, "del source" and "del old target" from one.
+            Dim words = CliRules.CmpRuleTokens(_cmpRuleCombo.SelectedIndex).Split(" "c)
+            Dim one = If(words.Length > 2, words(2), If(words(1) = "source" OrElse words(1) = "target", words(1), ""))
+            Dim request As New BinRequest With {.Kind = DeleteKind.Compare}
+            ' The sizes are not known before the comparison, so only the drive itself is judged.
+            If one <> "target" Then request.Sides.Add(BinSideOf("source", target, 0))
+            If one <> "source" Then request.Sides.Add(BinSideOf("target", ResolvedOrRaw(_secondTargetBox.Text), 0))
+            Return request
+        End If
+        If Not IsFdsec() Then Return Nothing
+        Dim kind As DeleteKind
+        If _job.DefaultVerb = "secure" AndAlso _fdsecDelRadio.IsChecked.GetValueOrDefault() Then
+            kind = DeleteKind.Secure
+        ElseIf _job.DefaultVerb = "unsecure" AndAlso _fdsecDelContainerCheck.IsChecked.GetValueOrDefault() Then
+            kind = DeleteKind.Unsecure
+        Else
+            Return Nothing
+        End If
+        Dim sealed As New BinRequest With {.Kind = kind}
+        sealed.Sides.Add(BinSideOf("", target, -1))
+        Return sealed
+    End Function
+
+    Private Shared Function BinSideOf(side As String, path As String, size As Long) As BinSide
+        Dim result As New BinSide With {.Side = side, .Folder = path}
+        result.Files.Add(New KeyValuePair(Of String, Long)(path, size))
+        Return result
+    End Function
+
+    ' The run's arguments once the drives are read and, where there is no Recycle Bin, the person has
+    ' answered; Nothing: do not start.
+    Private Async Function SettleDeletionAsync(args As List(Of String), request As BinRequest) As Task(Of List(Of String))
+        _settlingDelete = True
+        Try
+            _startBtn.IsEnabled = False
+            ' A sealed folder is counted and a sleeping drive woken: off the UI thread.
+            Await Task.Run(Sub() request.Judge())
+            UpdateStartButtonState()
+            Return PermanentDelete.Settle(args, request, _dict,
+                                          Function(q) WpfShellDialogs.Ask(OwnerHandle(), q))
+        Finally
+            _settlingDelete = False
+        End Try
+    End Function
+
+    Friend Function StartArgsForTest(answer As Func(Of QuestionDialog, Integer)) As List(Of String)
+        Dim args = BuildCommandArgs()
+        Dim request = BinRequestNow()
+        If request Is Nothing Then Return args
+        request.Judge()
+        Return PermanentDelete.Settle(args, request, _dict, answer)
+    End Function
+
+    Friend Function DupApplyArgsForTest(pending As PendingDuplicateCleanup, answer As Func(Of QuestionDialog, Integer)) As List(Of String)
+        Dim args = DupApplyArgs(pending)
+        Dim request = DupBinRequest(pending)
+        If request Is Nothing Then Return args
+        request.Judge()
+        Return PermanentDelete.Settle(args, request, _dict, answer)
+    End Function
 
     Private Function ConfirmClean() As Boolean
         Dim dlg = DestructiveDialogs.CleanTestFiles(_dict, GetRawTarget())

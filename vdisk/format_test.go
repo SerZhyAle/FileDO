@@ -385,7 +385,7 @@ func TestVD_XTS_MatchesXCrypto(t *testing.T) {
 // error from the store underneath is I/O.
 func TestVD_Errors(t *testing.T) {
 	want := map[error]int{
-		ErrUsage: 2, ErrCredential: 3, ErrDamaged: 4, ErrIO: 5, ErrUnsupported: 6, ErrBusy: 8,
+		ErrUsage: ExitUsage, ErrCredential: ExitCredential, ErrDamaged: ExitDamaged, ErrIO: ExitIO, ErrUnsupported: ExitUnsupported, ErrBusy: ExitBusy,
 		ErrStopped: ExitStopped,
 	}
 	seen := map[int]bool{}

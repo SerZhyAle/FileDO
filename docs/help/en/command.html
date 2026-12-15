@@ -64,7 +64,7 @@
   <h2>The elements</h2>
   <div class="elements">
     <details class="el" id="e-operation">
-      <summary><span class="mk">1</span><span><span class="name">Operation</span><span class="one">Which FileDO operation to build.</span></span></summary>
+      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Operation</span><span class="one">Which FileDO operation to build.</span></span></summary>
       <div class="full">
         <p>The list holds every operation of the command line: checks, copies, wipes, secure files, backups and virtual disks. The line under the list says in a sentence what the chosen one does and whether it changes anything.</p>
         <dl class="facts">
@@ -74,7 +74,7 @@
       </div>
     </details>
     <details class="el" id="e-target">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2zM7.1 12.4a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2zm4.9 0a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2zm4.9 0a1.1 1.1 0 1 0 0 2.2a1.1 1.1 0 1 0 0-2.2z" fill="currentColor" fill-rule="evenodd"/></svg>Drive, folder or file</span><span class="one">The drive, folder or file the operation works on.</span></span></summary>
+      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Drive, folder or file</span><span class="one">The drive, folder or file the operation works on.</span></span></summary>
       <div class="full">
         <p>Type a full path or use Folder.. and File.. to browse. An operation that needs two places has a second box for the other one.</p>
         <dl class="facts">
@@ -162,6 +162,1564 @@
     </details>
   </div>
 
+  <h2>The operations and their options</h2>
+  <div class="elements catalog">
+    <details class="el op" id="op-info"><summary><span><span class="name">info</span><span class="one">Shows a drive's, folder's or file's size, free space and file system. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Shows what a drive, folder, file or network share is: its size, free space and file system. On a drive it can also count every file and folder. Use it first when you plug in something new, or when you only want to know how much room is left. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive, Folder, File, Network share</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--hash</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Compute hash (--hash) (values: `sha256, sha1, md5`).</dd>
+          <dt><code>--text</code></dt><dd>Inspect text (--text).</dd>
+          <dt><code>short</code></dt><dd>Compact output (short).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Reads every file to find ones that cannot be read or are suspiciously slow. Marks them as damaged.</span></span></summary>
+      <div class="full">
+        <p>Reads every file in a folder or on a drive, from start to end, to find files that cannot be read or that read suspiciously slowly. A file that fails is marked as damaged. You can stop it and carry on later. Use it on an old disk, a card from a camera or a backup you are about to rely on. It only reads, and it keeps its notes in its own folder, never beside your files. A file it cannot open at all is reported as could not check, never as damaged.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, File, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--mode</code> <code>quick, balanced, deep (quick)</code></dt><dd>Mode (--mode) (values: `quick, balanced, deep`).</dd>
+          <dt><code>--threshold</code> <code>1.. s</code></dt><dd>Read delay threshold (--threshold) (min 1).</dd>
+          <dt><code>--max-seconds</code> <code>1.. s</code></dt><dd>Max seconds (--max-seconds) (min 1).</dd>
+          <dt><code>--workers</code> <code>1..64</code></dt><dd>Worker count (--workers) (range 1..64).</dd>
+          <dt><code>--buf-kb</code> <code>4..65536 KB</code></dt><dd>Buffer KB (--buf-kb) (range 4..65536).</dd>
+          <dt><code>--reset</code></dt><dd>Reset state (--reset).</dd>
+          <dt><code>--report</code> <code>csv, json</code></dt><dd>Report format (--report) (values: `csv, json`).</dd>
+          <dt><code>--report-file</code> <code>path</code></dt><dd>Report path (--report-file).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-list"><summary><span><span class="name">list</span><span class="one">Lists files by name pattern, modification age and size with full totals. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Lists files in a folder, drive or network share with filters for name pattern, modification age and size, plus sorting, depth and count limits. Always reports the total file count and total size of everything that matched, even when only the first entries are shown. Use it to find recently changed files, large files or files matching a pattern, and pass --json for a single machine-readable answer line. It only reads. Folders that cannot be opened are named and the total is marked incomplete.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--name</code> <code>glob</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>--newer</code> <code>string</code></dt><dd>Newer than (--newer).</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Older than (--older).</dd>
+          <dt><code>--min-size</code> <code>0B..</code></dt><dd>Min file size (--min-size) (min 0B).</dd>
+          <dt><code>--max-size</code> <code>1B..</code></dt><dd>Max file size (--max-size) (min 1B).</dd>
+          <dt><code>--sort</code> <code>name, size, mtime (name)</code></dt><dd>Sort field (--sort) (values: `name, size, mtime`).</dd>
+          <dt><code>--asc</code></dt><dd>Ascending (--asc).</dd>
+          <dt><code>--desc</code></dt><dd>Descending (--desc).</dd>
+          <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max items (--limit) (min 1).</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
+          <dt><code>--type</code> <code>file, dir, all (file)</code></dt><dd>Entry type (--type) (values: `file, dir, all`).</dd>
+          <dt><code>--dirs</code></dt><dd>Folders only (--dirs).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-sizes"><summary><span><span class="name">sizes</span><span class="one">Sums subfolder sizes and file counts, largest first, with grand totals. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Sums the size and file count of each subfolder in a folder, drive or network share and prints them largest first, together with files directly in the root and the grand total. Use it to see what takes up space on a drive or inside a project folder, with --depth and --limit when you only want top levels or the biggest folders. It only reads. Unreadable subfolders are listed and the totals are marked incomplete.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
+          <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max items (--limit) (min 1).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-hash"><summary><span><span class="name">hash</span><span class="one">Computes SHA-256, SHA-1 or MD5 checksums, checks against a value or saved list, or writes a list.</span></span></summary>
+      <div class="full">
+        <p>Computes SHA-256, SHA-1 or MD5 checksums of a single file or a whole folder, compares a file against an expected checksum (--expect), verifies a folder against a saved checksum list (--check) or writes such a list (--write). Use it to verify a download against a published checksum or to check whether files in a folder changed, went missing or were added. To rewrite files with a new SHA-256 in place, use 'filedo rehash' instead. It only reads your files. Only --write creates a checksum list file, and it refuses to overwrite an existing file unless --force is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--algo</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Hash algorithm (--algo) (values: `sha256, sha1, md5`).</dd>
+          <dt><code>--expect</code> <code>string</code></dt><dd>Expected value (--expect).</dd>
+          <dt><code>--write</code> <code>path</code></dt><dd>Write checksum file (--write).</dd>
+          <dt><code>--check</code> <code>path</code></dt><dd>Verify checksum file (--check).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-text-info"><summary><span><span class="name">text-info</span><span class="one">Reports text encoding, BOM, line-ending style and broken characters. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Inspects one or more files or folders and reports each text file's encoding, byte-order mark (BOM), line-ending style (LF, CRLF or mixed) and broken or unexpected characters. Use it with --only-mixed or --only-issues to audit source trees, translations or generated manifests before a commit or release. It only reads. Nothing on disk is modified.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--name</code> <code>glob</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
+          <dt><code>--only-mixed</code></dt><dd>Only mixed endings (--only-mixed).</dd>
+          <dt><code>--only-issues</code></dt><dd>Only files with issues (--only-issues).</dd>
+          <dt><code>--include-binary</code></dt><dd>Include binary files (--include-binary).</dd>
+          <dt><code>--include-git</code></dt><dd>Include .git folder (--include-git).</dd>
+          <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max items (--limit) (min 1).</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Text encoding (--encoding).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-read-text"><summary><span><span class="name">read-text</span><span class="one">Prints a text file or line range as UTF-8 with its encoding, BOM and line endings. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Reads one text file, detects or applies its encoding (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R or ISO-8859-1), reports the encoding, BOM and line endings, and hands over the text or selected line range as UTF-8. Binary files and files above the byte limit are refused. Use it in scripts and shell-only agents instead of raw console reads when Cyrillic or non-UTF-8 files must be read safely or sliced by line range. It only reads. Nothing on disk is modified.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--lines</code> <code>string</code></dt><dd>1-based inclusive line range (--lines &lt;from&gt;-&lt;to&gt;, &lt;N&gt;, or &lt;from&gt;-).</dd>
+          <dt><code>--head</code> <code>1.. lines</code></dt><dd>Print the first N lines (--head &lt;N&gt;, min 1).</dd>
+          <dt><code>--tail</code> <code>1.. lines</code></dt><dd>Print the last N lines (--tail &lt;N&gt;, min 1).</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Explicit input encoding (--encoding &lt;name&gt;).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-speed"><summary><span><span class="name">speed</span><span class="one">Measures how fast a drive or folder writes and reads, using a temporary file it removes afterwards.</span></span></summary>
+      <div class="full">
+        <p>Measures how fast a drive or folder really writes and reads, using a temporary test file. You can name the size of that file in megabytes, or take the maximum. Use it to compare drives, or to see whether a card or a stick is as fast as its box says. It writes one temporary file and removes it again. Your own files are not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>size</code> <code>1MB..10GB MB (100MB)</code></dt><dd>Size (1MB..10GB) (range 1MB..10GB).</dd>
+          <dt><code>max</code></dt><dd>Use maximum 10GB (max).</dd>
+          <dt><code>nodel</code></dt><dd>Keep test file (nodel).</dd>
+          <dt><code>short</code></dt><dd>Compact output (short).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-test"><summary><span><span class="name">test</span><span class="one">Checks that a drive really holds what it claims, to spot fake USB sticks and cards. Add del to clean up afterwards.</span></span></summary>
+      <div class="full">
+        <p>Checks whether a drive really holds as much as it claims. A fake flash drive or card reports a big size, but loses data once the real space is used up. This writes about a hundred files over most of the free space, reads every one back and tells you whether the data is intact. Use it on any new or unknown USB stick or memory card before you trust it with photos or backups. It writes FileDO's own test files only. Your files are not touched. Add del to remove the test files when it is done.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>count</code> <code>1..1000000 files (100)</code></dt><dd>Number of test files / entries (range 1..1000000).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-probe"><summary><span><span class="name">probe</span><span class="one">A one-minute check of a drive's real size straight on the disk. Needs Administrator.</span></span></summary>
+      <div class="full">
+        <p>A quick check of a drive's real size that does not copy files. It writes small markers straight onto the drive, reads them back and puts back what was there before. It takes about a minute. Use it when you want a fast answer instead of the full test. It needs Administrator rights and asks you to confirm before it starts. It works on the raw disk, below the files, so use it on a drive you can spare for a minute. If a run is ever cut short, the Recover command can repair the drive.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive</dd>
+          <dt>Safety</dt><dd>Permanent - Requires Administrator - Destructive confirmation (PROBE)</dd>
+          <dt><code>fix</code></dt><dd>Attempt repair (fix).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-recover"><summary><span><span class="name">recover</span><span class="one">Repairs a drive Windows cannot read properly (chkdsk, then an optional quick format). Needs Administrator.</span></span></summary>
+      <div class="full">
+        <p>Repairs a drive that Windows can no longer read properly, for example after a probe was interrupted. It runs the Windows disk repair (chkdsk) first. Only if the drive still cannot be read does it offer a quick format, and it asks before doing it. It needs Administrator rights, and it asks you to type the drive letter before it does anything. A quick format erases what is on the drive, so choose it only when the files cannot be reached any other way.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive</dd>
+          <dt>Safety</dt><dd>Permanent - Requires Administrator - Destructive confirmation (RECOVER)</dd>
+          <dt><code>format</code></dt><dd>Quick format if needed (format).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-compare"><summary><span><span class="name">compare</span><span class="one">Compares two folders and shows what is missing or different. An optional rule can delete matching files.</span></span></summary>
+      <div class="full">
+        <p>Compares two folders and reports what differs: files that are missing on one side, and files that are different. It matches files by their path inside each folder. Use it to check that a copy or a backup is complete. You can also give it a rule, for example delete the older file of each matched pair, or the files in the source that also exist in the target. Without a delete rule it changes nothing. A delete rule shows how many files it will remove and asks first. Removed files go to the Recycle Bin and undo brings them back; with --permanent they are gone for good.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (DELETE)</dd>
+          <dt><code>--strict</code></dt><dd>Strict exit 1 (--strict).</dd>
+          <dt><code>--by-hash</code></dt><dd>Compare by SHA-256 (--by-hash).</dd>
+          <dt><code>del</code> <code>source, target, old, new, small, big</code></dt><dd>Delete mode (del) (values: `source, target, old, new, small, big`).</dd>
+          <dt><code>side</code> <code>source, target</code></dt><dd>Target side (source|target) (values: `source, target`).</dd>
+          <dt><code>--allow-mismatch</code></dt><dd>Allow mismatch (--allow-mismatch).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-check-duplicates"><summary><span><span class="name">check-duplicates</span><span class="one">Finds identical copies of a file by their contents. It can keep one and delete or move the rest.</span></span></summary>
+      <div class="full">
+        <p>Finds files that are exact copies of each other. It compares their contents, not just their names. By default it only reports them. To clean up, you choose which copy is the original - the newest, the oldest, or the first or last name alphabetically - and whether the others are deleted or moved to a folder you name. It asks before each file, and compares each copy byte for byte with the one it keeps just before it goes. Until you ask it to delete or move the other copies, it changes nothing. A drive root and system folders always need a typed confirmation.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (DELETE)</dd>
+          <dt><code>action</code> <code>list, delete, move, archive-del (list)</code></dt><dd>Action (values: `list, delete, move, archive-del`).</dd>
+          <dt><code>move-dir</code> <code>path</code></dt><dd>Move destination folder.</dd>
+          <dt><code>from list</code> <code>path</code></dt><dd>From list file.</dd>
+          <dt><code>from plan</code> <code>path</code></dt><dd>From plan JSON.</dd>
+          <dt><code>old|new|abc|xyz</code> <code>old, new, abc, xyz (old)</code></dt><dd>Which copies to remove (values: `old, new, abc, xyz`; default `old`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-delete"><summary><span><span class="name">delete</span><span class="one">Moves files, folders or patterns to the Recycle Bin with a numbered undo run.</span></span></summary>
+      <div class="full">
+        <p>Moves files, folders or matching patterns to the Windows Recycle Bin and returns a numbered undo run so the removal can be reversed. Protected roots and system folders are refused. Use it instead of permanent removal when you want a safe, reversible cleanup from scripts or the command line. Add --permanent only when you explicitly want to bypass the Recycle Bin. Moved items go to the Recycle Bin and are recorded in the undo journal unless --no-undo or --permanent is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-mkdir"><summary><span><span class="name">mkdir</span><span class="one">Creates one or several folders with their missing parents and records a numbered undo run.</span></span></summary>
+      <div class="full">
+        <p>Creates one or several folder paths along with every missing parent folder and prints a single answer line listing what was created and what was already there. Existing files at a path or parent, drive and share roots, reparse points, and protected system folders are refused before anything changes. Use it in scripts, chains, or plans to prepare output, scratch, or evidence folders with FileDO's uniform --json output, path-safety guards, and undo support. Creates only the missing folders on disk and records an undo run that removes created folders if they are still empty, unless --no-undo or --permanent is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-undo"><summary><span><span class="name">undo</span><span class="one">Lists recent undoable runs or restores a previous run without overwriting newer files.</span></span></summary>
+      <div class="full">
+        <p>Lists recent undoable runs (undo list) or reverses a previous delete, move, copy-replace or replace-text run by its run number. Use it when an operation removed, moved or edited files you want back. Each restore checks that no newer file stands in the way. It restores only the items from that run and refuses to overwrite a newer conflicting file at the original path.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>list</code></dt><dd>List recent undo runs (list).</dd>
+          <dt><code>--limit</code> <code>1.. runs (20)</code></dt><dd>Max items (--limit) (min 1).</dd>
+          <dt><code>--all</code></dt><dd>Show all runs (--all).</dd>
+          <dt><code>run-id</code> <code>1..</code></dt><dd>Undo run ID (run-id) (min 1).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-select"><summary><span><span class="name">select</span><span class="one">Filter files by rules and run an action on the matches.</span></span></summary>
+      <div class="full">
+        <p>Scans a folder using list filters (--name, --newer, --older, --min-size, --max-size, --depth, --limit) and passes matched paths to --then archive, copy, move, delete, hash or replace-text. Use it for targeted bulk housekeeping, such as archiving old logs or hashing files above a size threshold. Depends on the chosen --then action; with --dry-run it only reports the matched items without writing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (DELETE)</dd>
+          <dt><code>--name</code> <code>glob</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>--newer</code> <code>string</code></dt><dd>Newer than (--newer).</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Older than (--older).</dd>
+          <dt><code>--min-size</code> <code>0B..</code></dt><dd>Min file size (--min-size) (min 0B).</dd>
+          <dt><code>--max-size</code> <code>1B..</code></dt><dd>Max file size (--max-size) (min 1B).</dd>
+          <dt><code>--sort</code> <code>name, size, mtime (name)</code></dt><dd>Sort field (--sort) (values: `name, size, mtime`).</dd>
+          <dt><code>--asc</code></dt><dd>Ascending (--asc).</dd>
+          <dt><code>--desc</code></dt><dd>Descending (--desc).</dd>
+          <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max items (--limit) (min 1).</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
+          <dt><code>--strict</code></dt><dd>Strict exit 1 (--strict).</dd>
+          <dt><code>--detail-file</code> <code>path</code></dt><dd>Detail JSON file (--detail-file).</dd>
+          <dt><code>--overwrite</code></dt><dd>Overwrite detail file (--overwrite).</dd>
+          <dt><code>--then</code> <code>archive, copy, move, delete, hash, replace-text</code></dt><dd>Action to run (--then) (values: `archive, copy, move, delete, hash, replace-text`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-clean"><summary><span><span class="name">clean</span><span class="one">Deletes the test files FileDO left behind (FILL_ and speedtest_ files). Asks first.</span></span></summary>
+      <div class="full">
+        <p>Deletes the test files that FileDO itself left on a drive or folder - the ones whose names start with FILL_ or speedtest_. It lists them first and asks before it deletes anything. Use it after a fill or a test whose files you chose to keep. Nothing except FileDO's own test files is ever deleted.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Permanent - Destructive confirmation (CLEAN)</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-copy"><summary><span><span class="name">copy</span><span class="one">Copies files and folders. It picks the speed settings itself and steps down to a gentle mode if a drive fails.</span></span></summary>
+      <div class="full">
+        <p>Copies a folder, a whole drive or a single file to a new place. It looks at the drives involved, picks the number of threads and the buffer size by itself, and switches to a gentler mode on its own if a drive starts to report errors. Use it for everyday copying when you do not want to think about settings. Add --resume (or tick Resume interrupted large transfers) to keep local checkpoints for 7 days on large files and continue after an interruption. The source is never changed. Each file is written under a temporary name and renamed only when it is complete, a different file already at the target is never overwritten, and a file that is already there with the same size and time is skipped.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fastcopy"><summary><span><span class="name">fastcopy</span><span class="one">Copies large amounts of data quickly, with many files at once.</span></span></summary>
+      <div class="full">
+        <p>A copy tuned for speed on large amounts of data: it copies many files at the same time and adapts its buffers as it goes. Use it for big folders between fast drives, or from a network share, where the plain copy would leave the drives idle. The source is never changed, and the safety rules of copy apply: temporary names, nothing overwritten, equal files skipped. Files that stall or fail are retried in the safe mode.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-synccopy"><summary><span><span class="name">synccopy</span><span class="one">A slow, careful copy that avoids the cache, to show how fast the drives really are.</span></span></summary>
+      <div class="full">
+        <p>A slow, careful copy that uses one thread and goes around the system cache. It is not meant to be fast: its job is to show how fast the drives really read and write, without the cache hiding it. Use it to find out why a drive is slow, or to compare two drives honestly. The source is never changed, and the same safety rules as every copy apply.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-balanced"><summary><span><span class="name">balanced</span><span class="one">Copies between hard disks with four threads and large buffers.</span></span></summary>
+      <div class="full">
+        <p>A copy tuned for spinning hard disks: four threads and large 64 MB buffers, which keep a mechanical disk reading in long runs instead of jumping about. Use it to copy from one hard disk to another, or from a network share to a hard disk. The source is never changed, and the same safety rules as every copy apply.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-maxcopy"><summary><span><span class="name">maxcopy</span><span class="one">The fastest and most demanding copy: 16 threads, 128 MB buffers.</span></span></summary>
+      <div class="full">
+        <p>The most forceful copy: sixteen threads and 128 MB buffers, using as much of the computer as it can to finish as soon as possible. Use it for large amounts of data between fast drives, when nothing else needs the machine. Other programs may run slower while it works. The source is never changed, and the same safety rules as every copy apply.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-smartcopy"><summary><span><span class="name">smartcopy</span><span class="one">Looks at the drives first, then chooses the best way to copy.</span></span></summary>
+      <div class="full">
+        <p>Studies the drives first - whether they are SSD, hard disk or USB, and how the file system is laid out - and then picks the best way to copy by itself. Use it when you want the best result and do not know what the drives are. The source is never changed, and the same safety rules as every copy apply.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-safecopy"><summary><span><span class="name">safecopy</span><span class="one">A gentle copy for damaged drives. It skips unreadable files and lists them.</span></span></summary>
+      <div class="full">
+        <p>A very gentle copy for a damaged or failing drive. It uses one thread and small buffers to spare the drive, gives up on a file that makes no progress for ten seconds, skips it, and writes it to a list so you know exactly what was not copied. Use it to rescue what can still be read from a drive you do not trust. Copy first, and think about repairs afterwards. The source is never changed. A skipped file is tried again on the next run if it has changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--precount</code></dt><dd>Precount totals (--precount).</dd>
+          <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-offload"><summary><span><span class="name">offload</span><span class="one">Copy files to destination, verify SHA-256 and recycle verified sources.</span></span></summary>
+      <div class="full">
+        <p>Copies a file or merges a folder tree into a destination, reads back every destination file to confirm byte-for-byte SHA-256 equality, and sends verified sources to the Recycle Bin. Use it when moving data off a drive onto an archive or NAS and you want cryptographic proof before freeing source space. Writes destination files via partial staging and recycles verified sources under one undo run (or per file with --reclaim).</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>--strategy</code> <code>auto, balanced, fast, sync, max, safe, rescue (auto)</code></dt><dd>Copy strategy (--strategy) (values: `auto, balanced, fast, sync, max, safe, rescue`).</dd>
+          <dt><code>--reclaim</code></dt><dd>Per-file source recycle (--reclaim).</dd>
+          <dt><code>--keep-empty-dirs</code></dt><dd>Keep empty folders (--keep-empty-dirs).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-mirror"><summary><span><span class="name">mirror</span><span class="one">One-way folder sync with optional pruning and read-back verification.</span></span></summary>
+      <div class="full">
+        <p>Updates a destination folder to match the source folder, copying new or changed files and optionally pruning extra destination entries. Use it to keep a mirror backup folder current; empty-source protection stops accidental wipes unless --allow-empty-source is set. Copies changed files to destination and moves pruned extra items to the Recycle Bin under one undo run unless --no-prune or --permanent.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Network share</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (DELETE)</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>--strategy</code> <code>auto, balanced, fast, sync, max, safe, rescue (auto)</code></dt><dd>Copy strategy (--strategy) (values: `auto, balanced, fast, sync, max, safe, rescue`).</dd>
+          <dt><code>--prune</code> <code>(true)</code></dt><dd>Prune extra targets (--prune).</dd>
+          <dt><code>--verify</code></dt><dd>Verify after write (verify).</dd>
+          <dt><code>--by-hash</code></dt><dd>Compare by SHA-256 (--by-hash).</dd>
+          <dt><code>--allow-empty-source</code></dt><dd>Allow empty source (--allow-empty-source).</dd>
+          <dt><code>--keep-empty-dirs</code></dt><dd>Keep empty folders (--keep-empty-dirs).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-move"><summary><span><span class="name">move</span><span class="one">Moves files or folders with a numbered undo run and optional safe replacement.</span></span></summary>
+      <div class="full">
+        <p>Moves files or folders to a destination folder or new path and records a numbered undo run. Existing files at the destination are never overwritten unless --replace is given, in which case the replaced version goes to the Recycle Bin. Use it to relocate files safely from scripts or the console with a way back through undo. The source items move to the destination and the run is recorded so undo can put them back without overwriting newer files.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
+          <dt><code>--replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-rehash"><summary><span><span class="name">rehash</span><span class="one">Rewrites files in place with a new SHA-256 and a tiny valid size change, skipping unsupported files.</span></span></summary>
+      <div class="full">
+        <p>Rewrites each supported file in place so that it gets a new whole-file SHA-256 and a tiny format-valid size change, preserving decoded content and metadata. Supports PNG, JPEG, HEIC, AVIF, WebP, GIF89a, BMP, TIFF, DNG/RAW, PDF, ZIP, Office, ODF, EPUB, RTF, TXT, Markdown, HTML, CSS, JS, INI, JSON, XML, SVG, WAV, FLAC, MP3, AIFF, MP4, MOV, 3GP, MKV, WebM, AVI, MPEG-TS, MPG and VOB. Use it on a single file, a folder with subfolders or a mounted data drive when files need a new hash and must still open in their usual applications. Run it as many times as you want. To compute or verify checksums without changing any file, use 'filedo hash'. The original file is replaced by the changed one only after a strict reader has verified it, and no other files are kept. Unsupported, malformed, read-only or digitally signed files are skipped with a reason; Windows and Program Files are refused.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Partly undoable</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-wipe"><summary><span><span class="name">wipe</span><span class="one">Deletes everything inside a folder and keeps the folder. You must type WIPE first.</span></span></summary>
+      <div class="full">
+        <p>Deletes everything inside a folder, or on a whole drive, quickly. The folder itself stays, with its permissions and attributes. Use it to empty a temporary folder or to clear a drive you are reusing. Deleted files are gone for good: this is not the Recycle Bin, and the contents are not overwritten, so special recovery tools may still find them until the space is used again. It always asks you to type WIPE first. A drive or share root, and your profile, Windows and Program Files folders, always need that confirmation, even when a skip-the-question option is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, File, Network share</dd>
+          <dt>Safety</dt><dd>Permanent - Destructive confirmation (WIPE)</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fill"><summary><span><span class="name">fill</span><span class="one">Fills the free space with test files until it is full. With del it removes them afterwards, which overwrites the free space.</span></span></summary>
+      <div class="full">
+        <p>Fills the free space of a drive or folder with test files until it is full. You can name the size of each file. With del the files are removed afterwards, and that overwrites the free space, which makes deleted data harder to recover. With verify it reads back what an earlier fill wrote. Use it to test a drive to its last byte, or to overwrite the free space before you give a drive away. The space is full while it runs, so other programs may complain that the disk is full. Only FileDO's own test files are written. On an SSD the overwrite promises nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive, Folder, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>size</code> <code>1MB..10GB MB (100MB)</code></dt><dd>Size (1MB..10GB) (range 1MB..10GB).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-backup"><summary><span><span class="name">backup</span><span class="one">Packs a folder, drive or share into one zip any program can open, named source-date-time: Photos-2611171652.zip.</span></span></summary>
+      <div class="full">
+        <p>Packs a folder, a drive or a network share into one ordinary zip file that any zip program can open. FileDO looks at a sample of your data first to choose how hard to compress it. A plain zip may also be named .apk, .apks, .aab, .jar, .msix or .appx when to names such a file; the answer then says ZIP format (data.format = zip with --json). A sealed backup is always .fd-sec. Use it for a restorable copy in one file. The file is named after the source, then the date and time: Photos-2611171652.zip is a backup of the folder Photos made on 17 November 2026 at 16:52. By default it is written next to the folder; you can name another folder, and the zip gets the same kind of name there. It only reads the folder and writes the zip. For a whole drive it shows the size and asks first, and the Windows drive itself is refused.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
+          <dt><code>sec</code></dt><dd>Encrypt as .fd-sec (sec).</dd>
+          <dt><code>root</code></dt><dd>Include root folder (root).</dd>
+          <dt><code>skip-links</code></dt><dd>Skip reparse links (skip-links).</dd>
+          <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Keep generations (1..999) (range 1..999).</dd>
+          <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Keep days (1..999) (range 1..999).</dd>
+          <dt><code>keep-monthly</code></dt><dd>Keep monthly (keep-monthly).</dd>
+          <dt><code>stem</code> <code>string</code></dt><dd>Archive name stem (stem).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-backup-verify"><summary><span><span class="name">backup verify</span><span class="one">Verifies a saved backup zip or sealed backup on demand without unpacking or changing it.</span></span></summary>
+      <div class="full">
+        <p>Reads a saved backup archive - a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or a sealed .fd-sec backup - from start to finish, screens every restore path for unsafe names, and verifies every file's checksum. For a sealed backup it asks for the password and authenticates the container first. Use it to check older backups on external drives, flash sticks or network shares before you need them in an emergency. Read errors from a disconnected drive or share are reported as Not proven rather than Damaged. It only reads the archive. Nothing is unpacked, nothing is written beside the archive, and cancelling stops cleanly with no temporary files left behind.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-archive"><summary><span><span class="name">archive</span><span class="one">Archive files with optional encryption, retention and verified deletion.</span></span></summary>
+      <div class="full">
+        <p>Packs one or more files, folders or masks into a zip or .fd-sec archive, verifies every member, and can delete or wipe the originals only after verification passes. A plain zip may be named .zip, .apk, .apks, .aab, .jar, .msix or .appx; the answer then says ZIP format (data.format = zip with --json). A sealed archive is always .fd-sec. The words list, extract and add after archive are commands of their own (archive list, archive extract, archive add); a source with one of those names is written .\list. Use it to free space safely by archiving old folders with retention rules (gen or keep-days) and automatic cleanup. Creates the archive first via a partial file; sources are touched only if del or wipe is given and verification succeeds.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (WIPE)</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
+          <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Keep generations (1..999) (range 1..999).</dd>
+          <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Keep days (1..999) (range 1..999).</dd>
+          <dt><code>keep-monthly</code></dt><dd>Keep monthly (keep-monthly).</dd>
+          <dt><code>stem</code> <code>string</code></dt><dd>Archive name stem (stem).</dd>
+          <dt><code>sec</code></dt><dd>Encrypt as .fd-sec (sec).</dd>
+          <dt><code>keep-zip</code></dt><dd>Keep intermediate zip (keep-zip).</dd>
+          <dt><code>verify</code></dt><dd>Verify after write (verify).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>wipe</code></dt><dd>Overwrite and wipe sources (wipe).</dd>
+          <dt><code>skip-links</code></dt><dd>Skip reparse links (skip-links).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-restore"><summary><span><span class="name">restore</span><span class="one">Unpacks a FileDO backup, zip or sealed, and rebuilds the folder.</span></span></summary>
+      <div class="full">
+        <p>Unpacks a backup made by FileDO - a zip, or a sealed .fd-sec backup - and rebuilds the folder. For a sealed backup it asks for the password. By default the folder is rebuilt beside the archive. You can name another place. An existing folder is never merged into or replaced: it offers to write beside it under a new name. A backup whose file names would reach outside the destination is refused whole, before anything is written.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>suffix</code></dt><dd>Append timestamp suffix (suffix).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--plan-out</code> <code>path</code></dt><dd>Write a reviewable JSON plan file for filedo apply.</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-secure"><summary><span><span class="name">secure</span><span class="one">Packs a file or folder into a password-protected .fd-sec container.</span></span></summary>
+      <div class="full">
+        <p>Packs a file or a whole folder into one protected container with the ending .fd-sec, behind a password. The real name, the real size and the dates are sealed inside, so without the password only the size of the container itself is visible. Use it to keep private documents or photos safe on a disk, a stick or in the cloud. It writes a new container and leaves the original where it is, unless you ask to remove or overwrite it. If you forget the password, there is no way to get the contents back. An empty password gives no secrecy at all.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (WIPE)</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>rename</code></dt><dd>Rename container (rename).</dd>
+          <dt><code>suite2</code></dt><dd>Headerless quiet suite (suite2).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>wipe</code></dt><dd>Overwrite and wipe sources (wipe).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-unsecure"><summary><span><span class="name">unsecure</span><span class="one">Takes a file or folder out of a .fd-sec container, after the password.</span></span></summary>
+      <div class="full">
+        <p>Takes a file or folder out of a .fd-sec container and puts it back under its true name, after you give the password. Use it when you want the file back for good, to edit or move it. The container itself stays, unless you ask to remove it. An existing folder is never merged into or replaced. A wrong password and a damaged container look the same: it says it could not open the container.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Secure container (.fd-sec), File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>here</code></dt><dd>Extract beside container (here).</dd>
+          <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
+          <dt><code>rename</code></dt><dd>Rename container (rename).</dd>
+          <dt><code>start</code></dt><dd>Open after unsecure (start).</dd>
+          <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-reveal"><summary><span><span class="name">reveal</span><span class="one">Opens a file from a .fd-sec container in its own program, from a temporary read-only copy that is removed afterwards.</span></span></summary>
+      <div class="full">
+        <p>Opens a file from a .fd-sec container in its usual program without unpacking it for good. The copy lives in a private folder that only you can read, is read-only, and is removed when the program lets go of it. Use it to look at a protected document or photo quickly and leave nothing behind. If the computer loses power meanwhile, the copy is removed the next time FileDO starts. Programs and scripts are never started: they are only extracted, and you decide. The container is not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>-rw</code></dt><dd>Read-write sandbox (-rw).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--stop-file</code> <code>path</code></dt><dd>Path watched to trigger a graceful stop.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-info"><summary><span><span class="name">fdsec info</span><span class="one">Shows the facts about a .fd-sec container. Needs the password.</span></span></summary>
+      <div class="full">
+        <p>Shows the facts about a .fd-sec container - its layout and settings - without unpacking anything. It needs the password, because nothing in the file says that it really is a container. Use it to find out what kind of container you have. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-verify"><summary><span><span class="name">fdsec verify</span><span class="one">Checks that a .fd-sec container is whole and unaltered. Needs the password.</span></span></summary>
+      <div class="full">
+        <p>Checks that a .fd-sec container is whole: it reads every part of it and proves that everything matches. It needs the password. Use it before you rely on a container, or after copying it to another place. It only reads. A wrong password and a damaged container give the same answer: it could not be opened.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-new"><summary><span><span class="name">vd new</span><span class="one">Creates a new virtual disk: a .fdd file, or a partition in free space on a disk.</span></span></summary>
+      <div class="full">
+        <p>Creates a new, empty virtual disk. By default it is one .fdd file that holds a whole volume; with part it is a new partition made in the free space of a GPT disk. You give the size and a profile (plain|fast|ram|vault): plain grows as you fill it, fast reserves the whole size at once, ram keeps the volume in memory and saves it to the file every few seconds, and the last one is always encrypted and asks for the password twice. Use it to get a separate drive that lives in one file you can copy or back up, or an encrypted disk for private files. The new disk is not mounted yet: mount it next. It only creates the new file or partition. It never overwrites an existing file: if the name is taken, it stops. A partition is made only in free space, and nothing that is already on the disk is resized or written.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd), GPT partition</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Size (1MB..10GB) (min 16MB).</dd>
+          <dt><code>profile</code> <code>plain, fast, ram, vault (fast)</code></dt><dd>Container profile (values: `plain, fast, ram, vault`).</dd>
+          <dt><code>part</code></dt><dd>Use GPT partition (part).</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-mount"><summary><span><span class="name">vd mount</span><span class="one">Connects a virtual disk to Windows as a drive letter.</span></span></summary>
+      <div class="full">
+        <p>Connects a .fdd disk, given by file or by the name from your list, as a drive letter, so it looks like any other drive in Explorer. You can choose the letter, or add ro to connect it read-only. An encrypted disk asks for its password, and the password never goes on a command line. Use it when you want to work with the files inside the disk. Windows asks for administrator consent every time, because connecting a drive needs it. A disk that was not closed cleanly is reported first, and a disk that is shared through Fast Media Sorter is refused while that program holds it. It adds a drive letter and lets you write inside the disk, unless you chose ro. Nothing else on the computer changes. Closing the FileDO window leaves the drive connected. The Microsoft Store version cannot mount.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
+          <dt><code>letter</code> <code>string</code></dt><dd>Drive letter (D:..Z:).</dd>
+          <dt><code>ro</code></dt><dd>Read-only mount (ro).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-unmount"><summary><span><span class="name">vd unmount</span><span class="one">Disconnects a mounted virtual disk, saving its data first.</span></span></summary>
+      <div class="full">
+        <p>Disconnects a mounted virtual disk, given by name, file or drive letter. A ram disk is saved to its file first, and the disk is marked as closed cleanly. With nosave the unsaved changes of a ram disk are thrown away, and you are asked to type DISCARD to confirm that. Use it when you have finished working, and before you unplug the drive that holds the file, copy or move the file, or shut the computer down. Windows asks for administrator consent. It removes the drive letter. The files inside stay in the disk file. Changes thrown away with nosave cannot be brought back.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd), Drive</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Requires Administrator - Destructive confirmation (DISCARD)</dd>
+          <dt><code>nosave</code></dt><dd>Discard dirty RAM writes (nosave).</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-info"><summary><span><span class="name">vd info</span><span class="one">Shows the facts about a virtual disk without mounting it.</span></span></summary>
+      <div class="full">
+        <p>Reads the header of a .fdd file or a partition disk and shows its size, profile and version, and whether the disk is only obfuscated or really encrypted. It does not mount the disk. Use it to find out what kind of disk you have, above all whether a password protects it. For a file it needs no administrator rights; for a partition disk Windows asks for consent. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-verify"><summary><span><span class="name">vd verify</span><span class="one">Reads a whole virtual disk and reports any damage.</span></span></summary>
+      <div class="full">
+        <p>Reads the headers, the map and every used cluster of a .fdd disk without mounting it, and reports damage. It reads the data but cannot prove it, because the format keeps no checksums of the contents. An encrypted disk asks for its password. Use it before you rely on a disk, after copying it to another place, or after a crash or a disk that was not closed cleanly. On a big disk it takes a while, and --background lets it run behind the scenes. It only reads. It changes nothing in the disk. If it finds damage, the run ends with the damaged result.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-export"><summary><span><span class="name">vd export</span><span class="one">Writes the whole volume of a virtual disk out as a raw image file.</span></span></summary>
+      <div class="full">
+        <p>Copies the volume inside a virtual disk into an ordinary image file, raw or .vhd, which other programs can open. The disk is not mounted, and for a file disk no administrator rights are needed. An encrypted disk asks for its password. Use it to get your data out of the FileDO format, to hand a disk to another program, or to keep a plain copy of its volume. Keep the image safe: it is not encrypted, even when the disk was. It only writes the new image file and never changes the disk.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-save"><summary><span><span class="name">vd save</span><span class="one">Saves the unsaved changes of a RAM disk to its file right now.</span></span></summary>
+      <div class="full">
+        <p>Asks a mounted ram disk to write what is in memory to its .fdd file at once, instead of waiting for the next automatic save, and waits until it is done. It needs no administrator rights. Use it before something risky, before you unplug or put the computer to sleep, or after a long job: what came after the last save is lost in a crash. A plain or fast disk has nothing to save, because it writes straight to its file. It writes the contents of the memory into the disk file. Nothing else changes.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd), Drive</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-compact"><summary><span><span class="name">vd compact</span><span class="one">Makes the .fdd file smaller by giving back the space the disk does not use.</span></span></summary>
+      <div class="full">
+        <p>Rewrites a .fdd file without the space that the disk no longer uses, so the file on your drive gets smaller. The size of the disk, as you see it inside, does not change. Use it after you deleted a lot of files from a plain disk, or before you copy or back up the file. The disk must not be mounted. A partition disk has a fixed size and cannot be compacted. It changes only how much room the file takes on your drive, not what is inside the disk.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-grow"><summary><span><span class="name">vd grow</span><span class="one">Makes a virtual disk bigger.</span></span></summary>
+      <div class="full">
+        <p>Makes the volume of a .fdd disk larger, to the size you give, so more files fit. It only grows a disk: it never makes one smaller. Use it when a disk is getting full. The disk must not be mounted. A partition disk has a fixed size and cannot be grown. It changes the size of the disk and of its file. The files already inside stay as they are.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Size (1MB..10GB) (min 16MB).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-format"><summary><span><span class="name">vd format</span><span class="one">Erases the volume inside an unmounted virtual disk and formats it again.</span></span></summary>
+      <div class="full">
+        <p>Clears the volume inside a virtual disk and formats it afresh as NTFS or exFAT (fs ntfs or fs exfat). The disk must not be mounted: FileDO connects it for a moment by itself, formats it and disconnects it again. Use it to start a disk over or to change its file system. It always asks you to type FORMAT first; force skips only that question. Windows asks for administrator consent, and a mounted disk is always refused. Everything inside the disk is gone for good. The disk file, its size and its password stay.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Permanent - Requires Administrator - Destructive confirmation (FORMAT)</dd>
+          <dt><code>fs</code> <code>ntfs, exfat (ntfs)</code></dt><dd>Filesystem (ntfs|exfat) (values: `ntfs, exfat`).</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-chkdsk"><summary><span><span class="name">vd chkdsk</span><span class="one">Checks the file system inside an unmounted virtual disk, and repairs it on request.</span></span></summary>
+      <div class="full">
+        <p>Runs the Windows disk check on the volume inside a virtual disk. By default it only scans and writes nothing. With fix it runs the repair (chkdsk /f) and asks first. Use it after a disk was not closed cleanly, for example after a crash or a power loss, or when the files inside misbehave. The disk must not be mounted, and Windows asks for administrator consent. A plain scan changes nothing. A repair can change the file system inside the disk and may drop entries it cannot save, so copy the disk file first if the files matter.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Partly undoable - Requires Administrator</dd>
+          <dt><code>fix</code></dt><dd>Attempt repair (fix).</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-seal"><summary><span><span class="name">vd seal</span><span class="one">Writes a read-only sealed copy of a virtual disk.</span></span></summary>
+      <div class="full">
+        <p>Writes a new .fdd file that holds the same disk but can never be written to again. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted. Use it for a version that must stay exactly as it is: a finished project, or something you hand to other people. It only writes the new file and never changes the original. The sealed copy stays read-only for good.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-clone"><summary><span><span class="name">vd clone</span><span class="one">Makes a writable copy of a virtual disk with an identity of its own.</span></span></summary>
+      <div class="full">
+        <p>Writes a new .fdd file with the same contents and a fresh identity, so FileDO treats it as another disk. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted. Use it for a safe working copy before a risky change. It is also the one way to remove a password: nopass writes an obfuscated copy, which anyone who has the file and FileDO can read. It only writes the new file and never changes the original.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-pass"><summary><span><span class="name">vd pass</span><span class="one">Changes the password of an encrypted virtual disk.</span></span></summary>
+      <div class="full">
+        <p>Asks for the current password and the new one, twice, and changes the key that protects the disk without rewriting its data, so it is quick on a disk of any size. An empty new password is refused: a password is never removed in place. Use it when you want a new password. Copies of the file made earlier still open with the old one, and a forgotten password cannot be recovered. To drop the password, make an obfuscated copy with clone and nopass. It changes only the protected key in the file. The files inside the disk stay as they are.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-destroy"><summary><span><span class="name">vd destroy</span><span class="one">Deletes a virtual disk for good: its file, or its partition.</span></span></summary>
+      <div class="full">
+        <p>Removes a virtual disk. A .fdd file is deleted, and with wipe it is overwritten first. A partition disk is deleted from its disk, and its space becomes free again. A mounted disk is always refused, and the run asks for a typed confirmation first. Use it when you no longer need a disk and want it gone. For a partition disk this is the safe way, unlike deleting the partition in Windows Disk Management, which does not ask anything about the contents. It cannot be undone, and everything inside the disk is lost. Without wipe, special recovery tools may still find the data until the space is used again.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd), GPT partition</dd>
+          <dt>Safety</dt><dd>Permanent - Destructive confirmation (DESTROY)</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-list"><summary><span><span class="name">vd list</span><span class="one">Lists the virtual disks FileDO knows by name.</span></span></summary>
+      <div class="full">
+        <p>Shows the disks in FileDO's list: each name and where its file or partition is. Use it to recall the name to type in other vd commands, or to check that a disk was added. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-status"><summary><span><span class="name">vd status</span><span class="one">Shows which virtual disks are mounted and whether the shutdown guard is on.</span></span></summary>
+      <div class="full">
+        <p>Shows what is mounted now, on which drive letter and whether read-only, which disk is held by Fast Media Sorter for sharing, the state of the helper that serves the disks to Windows, and the last run of the shutdown guard. Use it to see what is connected before you unplug a drive or shut down, or in scripts with --json. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-add"><summary><span><span class="name">vd add</span><span class="one">Adds a .fdd file to FileDO's list under a short name.</span></span></summary>
+      <div class="full">
+        <p>Registers an existing .fdd file under a name, for example vd add work.fdd as work. After that you can type the name instead of the long path, and the disk shows up in the Disk Manager. It does not mount the disk. Use it for a disk you already have, copied from another place or made earlier. It only adds an entry to FileDO's list. The file itself is not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>name</code> <code>string</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-forget"><summary><span><span class="name">vd forget</span><span class="one">Takes a disk off FileDO's list without deleting anything.</span></span></summary>
+      <div class="full">
+        <p>Drops the name of a disk from the list. The file, or the partition, stays where it is, with all its data. Use it when you do not want a disk in the list any more, or when its file was moved away. It only removes the list entry. The disk and its data are not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-auto"><summary><span><span class="name">vd auto</span><span class="one">Mounts a disk by itself every time you sign in to Windows.</span></span></summary>
+      <div class="full">
+        <p>Turns the automatic mount of a registered disk on or off. When it is on, a scheduled task mounts the disk each time you sign in; off removes the task. It works only for an obfuscated disk: for an encrypted one FileDO would have to keep the password where the computer can read it without you, and it keeps none. Use it for a disk you always want ready after sign-in, such as a working disk. Windows asks for administrator consent to set the task up. It adds or removes one scheduled task of your account. The disk itself is not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-share"><summary><span><span class="name">vd share</span><span class="one">Offers a virtual disk to your paired phones and tablets through Fast Media Sorter.</span></span></summary>
+      <div class="full">
+        <p>Turns the sharing of a registered disk on or off. Phones and tablets that you paired with Fast Media Sorter for Windows then see the disk as one more folder. FileDO opens no network connection for this: it only tells that program, which serves the files. Access is read and write unless you add ro, and a sealed disk is always read-only. Use it to reach the files of a disk from your phone or tablet. Fast Media Sorter for Windows must be installed, and its Share Manager started first. Then use open to make the disk available. It changes the sharing setting of this one disk. The files inside are not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
+          <dt><code>ro</code></dt><dd>Read-only mount (ro).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-open"><summary><span><span class="name">vd open</span><span class="one">Makes a shared virtual disk available to your paired devices now.</span></span></summary>
+      <div class="full">
+        <p>Asks Fast Media Sorter for Windows to open the shared disk, so that your paired phones and tablets can read its files. An encrypted disk is unlocked here, on this PC, with its password, never from the phone. Use it after share, or after a restart when autostart is off. While the disk is open, every paired device can read its files, and FileDO cannot mount it. It starts serving the disk to your paired devices, and that program holds the disk until you close it. Nothing inside the disk is changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-close"><summary><span><span class="name">vd close</span><span class="one">Stops serving a shared virtual disk to your paired devices.</span></span></summary>
+      <div class="full">
+        <p>Asks Fast Media Sorter for Windows to close the shared disk: the paired devices lose access, while the disk stays in the list and its sharing stays set up. If a device is still using it, you are asked first, and force skips that question. Use it when you are done sharing for now, or before you want to mount the disk on this computer. It only stops serving the disk. The files are not changed, and sharing stays set up, so open can start it again.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-autostart"><summary><span><span class="name">vd autostart</span><span class="one">Opens a shared disk again by itself after a restart.</span></span></summary>
+      <div class="full">
+        <p>Turns on or off the automatic opening of a shared disk when Fast Media Sorter for Windows starts. With on, the password of an encrypted disk is kept on this PC, protected for that program, until you turn autostart off, stop sharing or change the password. Use it when your phones should reach the disk after every restart without anyone touching this PC. Only the Server edition of that program keeps shared disks available with nobody signed in. It changes only the autostart setting of the shared disk, and for an encrypted disk it keeps the password as described. The files are not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-stop"><summary><span><span class="name">vd stop</span><span class="one">Stops an idle helper server of the virtual disks when nothing is mounted.</span></span></summary>
+      <div class="full">
+        <p>Makes sure that no helper server of the virtual disks is left running while no disk is mounted. If a disk is still mounted, it refuses and names it, because each helper ends with the unmount of its own disk. Use it only for tidying up after something went wrong. Normally unmount already does this. It can stop idle helper programs only. No disk file is touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-disks"><summary><span><span class="name">vd disks</span><span class="one">Lists the physical disks and the free space where a partition disk can go.</span></span></summary>
+      <div class="full">
+        <p>Shows every disk of this computer with its partitions and its free space. For each free stretch it says whether a partition disk can be made there, and if not, why: MBR, dynamic, USB, removable, Storage Spaces and iSCSI disks are refused. It also prints the exact line to use with vd new part. Use it before you make a partition disk, to pick the disk and the place. It needs no administrator rights. It is not available in the Microsoft Store version. It only reads. It changes nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-image"><summary><span><span class="name">vd image</span><span class="one">Copies a partition disk into an ordinary .fdd file.</span></span></summary>
+      <div class="full">
+        <p>Reads a partition disk and writes its contents into a new .fdd file, which FileDO opens without administrator rights. Use it to back up a partition disk, to move it into a file, or to read its data without the consent prompt. Windows asks for consent once, to read the partition. It only writes the new file. The partition disk is not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-adopt"><summary><span><span class="name">vd adopt</span><span class="one">Adds a FileDO partition found on a disk to FileDO's list.</span></span></summary>
+      <div class="full">
+        <p>Registers a FileDO partition disk that this computer does not know yet, given by its fdpart:{GUID} locator, under a name, so that it can be mounted here. Windows asks for administrator consent to look at the disk. Use it for a disk moved here from another computer, or for a partition disk whose name was forgotten. It only adds an entry to FileDO's list. The partition is not changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>GPT partition</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
+          <dt><code>name</code> <code>string</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-guard"><summary><span><span class="name">vd guard</span><span class="one">Sets up the shutdown guard that saves and unmounts disks when your session ends.</span></span></summary>
+      <div class="full">
+        <p>With install it adds a task that runs when your session ends, on a shutdown, a restart or a sign-out, never on sleep. It saves the ram disks first and then unmounts every mounted disk, so each one is closed cleanly. status shows the last run, and remove takes the task away. Use it if you keep disks mounted, above all ram disks, and want a shutdown never to leave one not closed cleanly. Windows asks for administrator consent to set it up. It is not available in the Microsoft Store version. It adds or removes one task of your account. Disks are not touched until a session ends.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
+          <dt><code>action</code> <code>status, install, remove</code></dt><dd>Action (values: `status, install, remove`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-register"><summary><span><span class="name">vd register</span><span class="one">Teaches Windows Explorer to open .fdd files with FileDO.</span></span></summary>
+      <div class="full">
+        <p>Gives .fdd files their icon and three entries that open FileDO: a double-click mounts the disk, and the right-click menu adds Mount read-only and Unmount. It is for your own Windows account; with -all-users it is for everyone, which needs a console with administrator rights. The installer already does this when you choose that feature. Use this command for a portable copy, or to put the entries back. It changes only the entries FileDO writes, and unregister removes exactly those. Your .fdd files are not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-unregister"><summary><span><span class="name">vd unregister</span><span class="one">Removes the .fdd icon and the Explorer entries that FileDO added.</span></span></summary>
+      <div class="full">
+        <p>Takes away the icon and the double-click and right-click entries for .fdd files that register wrote, and only those. With -all-users it does so for everyone, which needs a console with administrator rights. Use it before you delete a portable copy of FileDO, or to get Explorer back as it was. It removes only the entries FileDO wrote. Your .fdd files are not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-replace-text"><summary><span><span class="name">replace-text</span><span class="one">Replaces plain text or .NET regex patterns and inserts, appends or deletes lines atomically.</span></span></summary>
+      <div class="full">
+        <p>Replaces exact plain text or .NET regular expressions (--regex with $1/${name} groups) and runs line operations (--insert-after, --insert-before, --append, --delete-lines) from files or per-pair JSON (--pairs), preserving encoding, BOM, line endings and trailing newline. Use it for safe, scriptable edits without shell-quoting corruption. It checks expected match counts, refuses binary files, unexpected shrinkage or empty results, and writes atomically across all targets or none. Edited files are updated atomically and recorded in the undo journal unless --dry-run or --no-undo is used.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--old-file</code> <code>path</code></dt><dd>Old text or pattern file (--old-file).</dd>
+          <dt><code>--new-file</code> <code>path</code></dt><dd>New or inserted text file (--new-file).</dd>
+          <dt><code>--pairs</code> <code>path</code></dt><dd>Pairs JSON file with optional per-pair mode (--pairs).</dd>
+          <dt><code>--regex</code></dt><dd>Treat old text or anchor as a .NET regular expression (--regex).</dd>
+          <dt><code>--insert-after</code> <code>string</code></dt><dd>Insert --new-file text after a 1-based line number or matching anchor (--insert-after).</dd>
+          <dt><code>--insert-before</code> <code>string</code></dt><dd>Insert --new-file text before a 1-based line number or matching anchor (--insert-before).</dd>
+          <dt><code>--append</code></dt><dd>Append --new-file text to the end of each target file (--append).</dd>
+          <dt><code>--delete-lines</code> <code>string</code></dt><dd>Delete 1-based lines N, from-to, or from-$ (--delete-lines).</dd>
+          <dt><code>--expect</code> <code>string</code></dt><dd>Expected value (--expect).</dd>
+          <dt><code>--allow-shrink</code></dt><dd>Allow shrink (--allow-shrink).</dd>
+          <dt><code>--max-shrink</code> <code>1..99 percent</code></dt><dd>Max shrink % (--max-shrink) (range 1..99).</dd>
+          <dt><code>--allow-empty</code></dt><dd>Allow empty result (--allow-empty).</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Text encoding (--encoding).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-wait"><summary><span><span class="name">wait</span><span class="one">Waits until a file, folder, log line or process meets a condition within a timeout.</span></span></summary>
+      <div class="full">
+        <p>Waits until a file, folder, log line or running process meets a condition - --exists, --absent, --stable, --unlocked, --contains or --pid - within a mandatory --timeout. Use it in scripts and automation instead of fixed sleeps: it notices local changes through Windows directory notifications, names locking programs when --unlocked waits, and reports the last observed state on timeout. It only reads and observes. Nothing is created or changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--exists</code></dt><dd>Wait until path exists (--exists).</dd>
+          <dt><code>--absent</code></dt><dd>Wait until path vanishes (--absent).</dd>
+          <dt><code>--stable</code> <code>1ms.. (2s)</code></dt><dd>Wait until size stable (--stable) (min 1ms).</dd>
+          <dt><code>--unlocked</code></dt><dd>Wait until unlocked (--unlocked).</dd>
+          <dt><code>--contains</code> <code>string</code></dt><dd>Wait for text (--contains).</dd>
+          <dt><code>--from-start</code></dt><dd>Read from start (--from-start).</dd>
+          <dt><code>--pid</code> <code>1.. pid</code></dt><dd>Wait for PID exit (--pid) (min 1).</dd>
+          <dt><code>--timeout</code> <code>1ms..</code></dt><dd>Max wait timeout (--timeout) (min 1ms).</dd>
+          <dt><code>--poll</code> <code>10ms.. (200ms)</code></dt><dd>Poll interval (--poll) (min 10ms).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-from"><summary><span><span class="name">from</span><span class="one">Runs a list of FileDO commands from a text file, one per line.</span></span></summary>
+      <div class="full">
+        <p>Runs a list of FileDO commands from a text file, one command on each line. Empty lines and lines that start with # are ignored. Use it to repeat the same checks on several drives or folders in one go. Each line does what its own command does. A batch never answers a question with yes, so a line that would delete or format needs its skip-the-question option.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>List or plan file</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (WIPE)</dd>
+          <dt><code>--reset</code></dt><dd>Reset state (--reset).</dd>
+          <dt><code>--stop-on-error</code></dt><dd>Stop on first error (--stop-on-error).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-chain"><summary><span><span class="name">chain</span><span class="one">Run a multi-step command pipeline with result gates.</span></span></summary>
+      <div class="full">
+        <p>Parses and pre-validates a sequence of FileDO commands, binds artifacts between named steps (--as) and stops or continues according to --require gates. Use it to automate multi-step workflows such as verify, copy, and generate a receipt in one command. Executes each step in order; with --atomic, reversible steps roll back automatically if any step or gate fails.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>List or plan file</dd>
+          <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (WIPE)</dd>
+          <dt><code>--step</code> <code>string</code></dt><dd>Inline step (--step).</dd>
+          <dt><code>--as</code> <code>string</code></dt><dd>Step alias (--as).</dd>
+          <dt><code>--require</code> <code>string</code></dt><dd>Step result gate (--require).</dd>
+          <dt><code>--stdin</code></dt><dd>Read steps from stdin (--stdin).</dd>
+          <dt><code>--file</code> <code>path</code></dt><dd>Read steps from file (--file).</dd>
+          <dt><code>--detail-file</code> <code>path</code></dt><dd>Detail JSON file (--detail-file).</dd>
+          <dt><code>--overwrite</code></dt><dd>Overwrite detail file (--overwrite).</dd>
+          <dt><code>--continue-on-error</code></dt><dd>Continue on error (--continue-on-error).</dd>
+          <dt><code>--stop-on-error</code> <code>(true)</code></dt><dd>Stop on first error (--stop-on-error).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-apply"><summary><span><span class="name">apply</span><span class="one">Execute a saved dry-run JSON plan after snapshot check.</span></span></summary>
+      <div class="full">
+        <p>Reads a plan file created by --dry-run --plan-out, verifies that every target file size, timestamp and ID still matches the plan snapshot, and performs the planned actions. Use it for two-phase review-then-apply workflows where a human or script inspects the plan before touching files. Performs the planned copy, move, delete, restore or duplicate cleanup actions; supports --atomic and --dry-run.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>List or plan file</dd>
+          <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
+          <dt><code>del</code> <code>del, move</code></dt><dd>Duplicate action (del|move) (values: `del, move`).</dd>
+          <dt><code>move-dir</code> <code>path</code></dt><dd>Move destination folder.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
+          <dt><code>--on-conflict</code> <code>keep, replace, newer, rename, fail</code></dt><dd>Choose conflict handling: keep, replace, newer, rename, or fail.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-receipt-verify"><summary><span><span class="name">receipt verify</span><span class="one">Verify a JSON proof receipt seal and optionally check disk files.</span></span></summary>
+      <div class="full">
+        <p>Recomputes the canonical SHA-256 seal of a FileDO proof receipt and, with --check-files, re-hashes every recorded output file to prove nothing was altered or deleted. Use it to audit a completed run's proof receipt later or confirm archive outputs have not drifted. Read-only: reads the receipt JSON and optionally target files, changing nothing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>List or plan file</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--check-files</code></dt><dd>Re-hash output files (--check-files).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-hist"><summary><span><span class="name">hist</span><span class="one">Shows what FileDO did recently.</span></span></summary>
+      <div class="full">
+        <p>Shows what FileDO did recently: the last operations, when they ran and how they ended. Passwords are never stored there. Use it to find out what a run did, or to repeat a command that worked. It only reads.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>count</code> <code>1.. entries (20)</code></dt><dd>Number of test files / entries (min 1).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-register"><summary><span><span class="name">fdsec register</span><span class="one">Adds the File DO.. menu and the .fd-sec file type to Windows Explorer.</span></span></summary>
+      <div class="full">
+        <p>Adds a File DO.. group to the Explorer right-click menu, so you can pack, unpack, wipe, check or inspect files from Explorer, and makes a double-click on a .fd-sec container open it in FileDO. It is for your own Windows account; with -all-users it is for everyone, which needs a console with Administrator rights. The installer already does this when you choose that feature. Use this command for a portable copy, or to put the entries back. It changes only the entries FileDO writes, and Unregister removes exactly those.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-unregister"><summary><span><span class="name">fdsec unregister</span><span class="one">Removes exactly what Register added to Explorer.</span></span></summary>
+      <div class="full">
+        <p>Removes the File DO.. menu and the .fd-sec file type that Register added. Use it before you delete a portable copy of FileDO, or to get the Explorer menu back to how it was. It removes exactly what FileDO wrote and nothing else. Your files are not touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
   <h2>Related</h2>
   <ul class="related">
     <li><a href="job-page.html"><b>The job page</b><span class="pill">Window</span><small>How every job is done: choose, set, read the plan, run.</small></a></li>
@@ -172,9 +1730,11 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612111332, 2026-12-11.</span>
+    <span>Captured against FileDO 2612160009, 2026-12-16.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
   </footer>
 
 </main>

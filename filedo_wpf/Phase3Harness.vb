@@ -166,7 +166,12 @@ Public Module Phase3Harness
                 "shell_cmd_probe_write_confirm", "shell_cmd_probe_fix_confirm", "shell_cmd_recover_confirm",
                 "vd_confirm_format", "vd_confirm_destroy", "vd_confirm_nosave",
                 "shell_cred_empty", "shell_cred_short", "shell_cred_mismatch", "shell_cred_ok",
-                "shell_busy_fmt", "shell_close_running_title", "shell_close_running"
+                "shell_busy_fmt", "shell_close_running_title", "shell_close_running",
+                "shell_cmd_delete_confirm", "shell_cmd_delete_permanent_confirm",
+                "shell_nobin_title", "shell_nobin_network", "shell_nobin_drive", "shell_nobin_off", "shell_nobin_large",
+                "shell_nobin_dup_fmt", "shell_nobin_cmp_fmt", "shell_nobin_secure_fmt", "shell_nobin_unsecure_fmt",
+                "shell_nobin_sides_fmt", "shell_nobin_mixed_fmt", "shell_btn_delete_for_good",
+                "shell_btn_source_to_bin", "shell_btn_target_to_bin", "shell_btn_source_for_good", "shell_btn_target_for_good"
             }
             phase3Keys.AddRange(RunExplanation.TableKeys)
             For Each jid In allJobIds
@@ -490,6 +495,9 @@ Public Module Phase3Harness
                   jBv.CurrentCommand().Contains("pe:FILEDO_SHELL_CRED") AndAlso
                   Not jBv.CurrentCommand().Contains("BackupPass123"),
                   jBv.CurrentCommand())
+
+            ' FILEDO-0371: deleting where there is no Recycle Bin.
+            SelfTestRecycleBin.RunChecks(check, host, makeJob)
 
             ' 18..34. All 17 Disks job pages
             Dim mountedFacts = New ContainerFacts With {.Path = "D:\Vault.fdd", .Read = True, .Protection = DiskProtection.Encrypted, .MountedLetter = "V:", .Clean = True}

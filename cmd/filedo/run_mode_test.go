@@ -264,8 +264,17 @@ func TestVerifyWrittenFileAndMismatch(t *testing.T) {
 	if !errors.Is(err, errDefect) {
 		t.Fatalf("expected errors.Is(err, errDefect) == true, got false (%v)", err)
 	}
-	if failureExitCode(err) != 1 {
-		t.Fatalf("failureExitCode = %d, want 1", failureExitCode(err))
+	// What a caller sees is the run's end: a mismatch is a defect, so the verdict
+	// is Failed and the exit code 1 (FILEDO-0308). failureExitCode classifies
+	// only errors that are not judgements, and is never asked about this one.
+	resetRunOutcome()
+	t.Cleanup(resetRunOutcome)
+	err = verifyWrittenFile(context.Background(), p, sum, int64(len(payload)))
+	runFailure(err)
+	verdict, reason := currentRun.verdict(), currentRun.defectReason
+	finishRun()
+	if verdict != VerdictFailed || globalExitCode != 1 || reason != reasonVerifyMismatch {
+		t.Fatalf("mismatch run: verdict=%q exit=%d reason=%q, want Failed, 1, %q", verdict, globalExitCode, reason, reasonVerifyMismatch)
 	}
 }
 

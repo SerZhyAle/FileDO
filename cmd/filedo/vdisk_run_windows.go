@@ -198,8 +198,8 @@ func parseVdRunArgs(args []string) (vdRunOptions, error) {
 			}
 			continue
 		case low == "no-verify" || key == "--no-verify" || key == "-no-verify":
+			// verify stays as it was said: both words together are refused below.
 			opts.noVerify = true
-			opts.verify = false
 			continue
 		case low == "nosave" || key == "--nosave" || key == "-nosave":
 			opts.nosave = true

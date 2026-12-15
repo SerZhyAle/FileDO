@@ -499,9 +499,10 @@ func TestDestName_FormatRefusalsStayDamage(t *testing.T) {
 				if strings.Contains(out, fdsecDestinationNameMarker) {
 					t.Errorf("%v: a format refusal is worded as a destination failure\n%s", verb, out)
 				}
-				// The closed token belongs to a destination refusal alone.
-				if strings.Contains(out, fdsecReasonLine) || len(destFindingReasons(t, events)) != 0 {
-					t.Errorf("%v: a format refusal carries the destination-name token\n%s\n%s", verb, out, events)
+				// The closed token belongs to a destination refusal alone; the
+				// one reason here is the container class (CLI-EVENT-STREAM rule 17).
+				if reasons := destFindingReasons(t, events); strings.Contains(out, fdsecReasonLine) || len(reasons) != 1 || reasons[0] != reasonDamaged {
+					t.Errorf("%v: a format refusal's reasons are %q, want only %q and no destination-name token\n%s\n%s", verb, reasons, reasonDamaged, out, events)
 				}
 			}
 			for name := range destNames(t, dir) {

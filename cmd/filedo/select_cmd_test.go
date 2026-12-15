@@ -355,7 +355,7 @@ func TestSelectSafetyGuardsAndStrictMode(t *testing.T) {
 
 	// 3. Guardrail --max-files refusal touches nothing.
 	writeArchiveFixtureFile(t, filepath.Join(root, "two.log"), "log2")
-	ansCap, rawCap, codeCap := runJSONDispatch(t, "select", root, "--name", "*.log", "--max-files", "1", "--then", "delete", "--yes", "--json")
+	_, rawCap, codeCap := runJSONDispatch(t, "select", root, "--name", "*.log", "--max-files", "1", "--then", "delete", "--yes", "--json")
 	if codeCap != 10 {
 		t.Fatalf("expected exit 10 on --max-files 1, got code=%d raw=%s", codeCap, rawCap)
 	}

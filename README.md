@@ -83,12 +83,14 @@ Flags mirror FILEDO_CHECK_* environment variables and have precedence. Use them 
 - Limits
 	- `--max-files <int>` (FILEDO_CHECK_MAX_FILES)
 	- `--max-seconds <float>` (FILEDO_CHECK_MAX_DURATION_SEC)
+	- `--max-duration <dur>` (FILEDO_CHECK_MAX_DURATION) - stop at this time budget (500ms, 30s, 1h30m) and end honestly, not proven, with the partial counts
 	- `--precount` / `--no-precount` (FILEDO_CHECK_PRECOUNT)
 - Behavior & output
 	- `--dry-run` (FILEDO_CHECK_DRYRUN)
 	- `--verbose` (FILEDO_CHECK_VERBOSE)
 	- `--quiet` (FILEDO_CHECK_QUIET)
 	- `--resume` (FILEDO_CHECK_RESUME) - carry on: skip the files an earlier run already read cleanly (the good list)
+	- `--reset` (FILEDO_CHECK_RESET) - forget the good list of earlier runs and read every file again
 - Reporting
 	- `--report csv|json` (FILEDO_CHECK_REPORT)
 	- `--report-file <path>` (FILEDO_CHECK_REPORT_FILE)
@@ -765,7 +767,7 @@ _Generated from the command database (`catalog/`); run `packaging/write-readme-c
 
 | Command | What it does | Applies to | Parameters | Safety | Example |
 |---|---|---|---|---|---|
-| `compare` (also `cmp`) | Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file. | File, Folder, Network share | `--strict`; `--by-hash`; `del` (`same`, `diff`, `only`); `side` (`source`, `target`) - default target; `--allow-mismatch` | Partly undoable, Destructive confirmation | `filedo compare D:\Source E:\Target --strict` |
+| `compare` (also `cmp`) | Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file. | File, Folder, Network share | `--strict`; `--by-hash`; `del` (`source`, `target`, `old`, `new`, `small`, `big`); `side` (`source`, `target`); `--allow-mismatch` | Partly undoable, Destructive confirmation | `filedo compare D:\Source E:\Target --strict` |
 | `check-duplicates` (also `cd`, `duplicate`) | Find duplicate files and optionally delete or move them. | Folder, Drive, Network share | `action` (`list`, `delete`, `move`, `archive-del`) - default list; `move-dir`; `from list`; `from plan`; `old\|new\|abc\|xyz` (`old`, `new`, `abc`, `xyz`) - default old | Partly undoable, Destructive confirmation | `filedo D:\Photos cd` |
 | `delete` (also `del`, `rm`) | Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run. | File, Folder, File mask |  | Undoable or safe, Destructive confirmation | `filedo delete D:\Temp\old.log` |
 | `mkdir` (also `md`) | Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets. | Folder |  | Undoable or safe | `filedo mkdir .\a\b\c --json` |
@@ -1032,7 +1034,8 @@ filedo network \\pc\share info
 # Compare two folders and show summary + save report
 filedo compare D:\Data E:\Backup
 
-# Compare and delete (permanent, no confirmation)
+# Compare and delete (asks first; removed files go to the Recycle Bin: filedo undo <number>)
+# Where the bin cannot take them (USB stick, SD card, network share) add --permanent - no undo
 filedo cmp D:\Data E:\Backup del source  # delete in Source if also exists in Target
 filedo cmp D:\Data E:\Backup del target  # delete in Target if also exists in Source
 filedo cmp D:\Data E:\Backup del old     # delete older side (by mtime), equal time: skip
@@ -1240,17 +1243,36 @@ FileDO/
 
 ## Version History
 
-**Unreleased**
-- **Unified exit codes, `--json` and history**: every console verb, `fdsec`, `vd` and window command now uses one unified exit-code table (`0`, `1`, `2`, `10-16`, `20-24`; missing targets exit `11`, usage and declined confirmations exit `10`, non-bypassable dangerous `--json` prompts exit `12`, stopped container commands exit `16` except clean `reveal` sandbox close at `0`), one unified `--json` answer shape (`command`, `verdict`, `exitCode`, `status`, `reason`, `message`), a unified console `Result:` summary line, and canonical `command`, `targetKind`, `exitCode`, `verdict`, `reason` and `success` fields in `history.json` - with no compatibility mode or transition period
+**v2612152335** (Current)
+- **New window**: the window program, still `filedo_win.exe`, is rewritten in WPF, and an update keeps your settings, history and file associations. It carries its own .NET 10 runtime, so there is nothing else to install and the downloads are noticeably larger. Drag the edge of the section list to set its width; the window remembers it.
+- **New pages in the window**: **Files, sizes & checksums** lists files by name, age and size, adds up folder sizes and computes or checks checksums; **Verify a backup** reads a saved zip or sealed backup through without unpacking or changing it.
+- **Cleanup, copy and drive facts in the window**: **Duplicate files** shows which files will be kept and which will go before you press **Apply cleanup**, and skips a file that changed in between; **Copy files** can resume interrupted large transfers; pages offer the **Fastest**, **Background** and **Verified write** run modes where they apply; **Target info** shows a drive's health counters as Windows reports them.
+- **Command list in the window**: the **Command** page and **About operations** now cover the new commands and their options, and **About operations** filters them by what they work on and by whether they are read-only, undoable or permanent.
+- **Disk manager**: a disk check now says what was checked and what to do next; a disk that was not closed cleanly gets a **Repair** button; an auto-mounted one comes up read-only and is never repaired without your click; and a partition disk that is plugged back in is noticed.
+- **Exit codes changed - check your scripts**: every console command, `fdsec`, `vd` and window command now uses one table: `0`, `1`, `2`, `10-16`, `20-24`. A missing target exits `11`, a usage error or a declined confirmation `10`, a dangerous target that needs a person under `--json` `12`, a stopped container command `16` (a clean `reveal` close stays `0`). `fdsec` and `vd` leave their old codes: a wrong password is `20`, damage `21`, unsupported `22`, no transport `23`, busy `24`. There is no compatibility mode and no transition period.
+- **One answer and history shape**: `--json` on any command, window commands included, answers with one line holding `command`, `verdict`, `exitCode`, `status`, `reason` and `message`, plus elapsed time, created files and the undo number where they apply. Text runs end with a `Result:` line, and `history.json` keeps `command`, `targetKind`, `exitCode`, `verdict`, `reason` and `success`.
+- **Recycle Bin instead of permanent removal - check your scripts**: `compare .. del`, duplicate cleanup, `secure` and `unsecure` with `del`, `restore .. del` and `rehash` now keep what they remove or replace in the Windows Recycle Bin, with an undo number. FileDO relies on a Recycle Bin on fixed local drives only, so on a USB stick, SD card or network share these runs stop before changing anything unless you add `--permanent`. Disk space is freed only when the bin is emptied, and until then the original of a sealed file is still there: use `secure .. wipe` or `--permanent` when it must not stay.
+- **Copy refuses unknown options**: `copy` and its variants now refuse an option they do not know (exit `10`) instead of ignoring it - before, `copy --dry-run` copied the files.
+- **Delete, move and undo**: new `delete`, `move`, `mkdir` and `copy .. replace`; a plain `copy`, `restore` and batch runs get an undo number too; `undo list` shows recent runs and `undo <number>` puts things back without overwriting a newer file.
+- **Looking at files**: new `list`, `sizes`, `hash`, `read-text` and `text-info`; `info` can add a checksum (`--hash`) or an encoding summary (`--text`) and now shows link targets and drive health counters.
+- **Editing text**: `replace-text` replaces exact text, or a pattern with `--regex`, and inserts, appends or deletes lines. It keeps the encoding and line endings, changes all the files or none, and refuses when the number of matches is not the one you expected.
+- **Waiting**: `wait` ends as soon as a file appears, disappears, stops growing or is released, a line shows up in a file, or a process exits; a `--timeout` is required.
+- **Facts about the computer**: `query system`, `cpu`, `processes`, `drives`, `devices`, `git` and `vm` report on Windows, the processor, running programs, drives, devices, a file's local git history and Hyper-V guests. `vm start` and `vm stop` start a guest or shut it down, and only while the Settings switch **Let other programs ask FileDO to work with my files, screen, clipboard or the network** is on - it is off until you turn it on.
+- **Several steps in one command**: `offload` copies, checks SHA-256 by reading back and then recycles the sources; `mirror` makes a folder match its source, sending the extra files to the Recycle Bin (`--no-prune` keeps them); `select` filters files and then archives, copies, moves, deletes, hashes or edits them; `chain` runs steps and stops at the first failure; `vd run` mounts a virtual disk, runs a command in it and unmounts it.
+- **Archives and backups**: `archive` packs files, masks or folders into a verified zip or `.fd-sec` and can then delete or wipe the sources; `archive list`, `archive extract` and `archive add` work inside a zip; a zip may be named `.apk`, `.apks`, `.aab`, `.jar`, `.msix` or `.appx`; also new are `backup verify`, `backup .. --include-root` and `restore .. into-existing`.
+- **Safety options**: `--dry-run` shows a change without making it (`--plan-out` saves it for `apply`); `--max-files`, `--max-bytes` and `--max-duration` cap a run; `--atomic` rolls the run back when one item fails; `from --stop-on-error` stops a batch at the first failed line; `--on-conflict keep|replace|newer|rename|fail` decides about existing files; `--retry-locked 5s` waits out a short lock, and a failure names the program that holds the file; `--receipt` writes a proof file that `receipt verify` checks; `--resume` now continues more kinds of long run.
+- **Speed and run modes**: `--turbo` uses more of the machine, `--background` stays out of your way, and `--verified` reads what was written back from the drive and compares it; more operations now work on several files at once, with the number chosen by the kind of drive.
+- **Copy filters**: `--exclude-dir` and `--exclude-file` leave folders and files out of a copy, and the answer counts them; `--no-keep-empty-dirs` skips empty folders.
+- **Help for one command**: `filedo help <command>` prints a card with its options, allowed values, safety notes, exit codes and examples.
 
-**v2612071149** (Current)
+**v2612071149** (Previous)
 - **Explorer context menu**: a new Settings group, **Windows Explorer context menu**, puts a **FileDO..** entry on the right-click menu of files and folders (under *Show more options* on Windows 11); it stays off until you switch it on, you tick which of the 9 file operations and 13 folder operations it offers - the tests, the fill and the operations that change or delete files start unticked - and **Apply context menu** writes it for your own Windows account with no administrator rights, or removes FileDO's own entries and nothing else; an entry opens FileDO in a window of its own on that operation's page with the file or folder already filled in, so you choose the destination and options - for a backup, where and how - before anything runs; *Target info* reads at once, and *Wipe this file* asks for the typed WIPE confirmation in a console; in the Microsoft Store build the group only explains that the Explorer menu comes with the package
 - **Send logs**: **Send logs to the author** on the About page now builds the zip first and shows it in a review window before any mail program opens - the archive's name and size, every entry with its state (included, shortened, left out or unreadable) and a preview of the already-redacted text, with **Open archive** and **Save copy..**; an archive over 20 MB cannot be sent from there but can still be opened or saved; **Send..** attaches the zip to a new message where your mail program supports Simple MAPI, and otherwise puts the archive file itself on the clipboard to paste into a mail, selects it in Explorer and opens a mail link only when a mail program is registered; Cancel or Escape in the review, or discarding the message with the zip attached, deletes the temporary zip at once
 - **About and author**: the About page names the author as Serhii Zhyhunenko with the site `https://sza.od.ua` written out under the name, and no longer carries an e-mail link or a separate link to the author's other tools; the line `filedo.exe` prints when it starts, its help and the usage text of `filedo_check.exe`, `filedo_fill.exe` and `filedo_test.exe` name the author and that site instead of an e-mail address and give the address of the product site
 - **Names and help**: a command has one name wherever it is offered - the tray's *Open FileDO* now reads **FileDO operations**, like the Disk manager's button for the same command, and the tray item and the disk list's *Open in Disk manager* button read **Disk manager**, like the rail row; the tray's Disk manager item brings the window forward on the monitor the pointer is on; in Settings the option **Let other programs ask FileDO to work with my files, screen, clipboard or the network** has a **?** button - pointing at it or focusing it shows a short explanation, a click keeps the full one open until Escape or Close - and the button never switches the option
 - **Site and help pages**: the site and the help pages installed with FileDO use one shared set of page controls, still with no request to any other server and still working when a help page is opened straight from disk; the theme button is a single icon whose tooltip names the theme it switches to; a copy button that cannot reach the clipboard selects the command so that Ctrl+C copies it; the support guide and the privacy page describe the new review step of *Send logs*, and the footer of the start and privacy pages lists StreamsPlayer and Filler for Android and Wear OS
 
-**v2611270100** (Previous)
+**v2611270100**
 - **Rehash**: `filedo rehash <path>` rewrites each supported file in place so that it gets a new SHA-256 and a tiny, format-valid change of size, while its content and metadata stay the same and it still opens in its usual program - PNG, JPEG (phone photos with a gain map or a motion photo included), HEIC and AVIF, WebP, GIF89a, BMP, TIFF and RAW, PDF, ZIP, Office, OpenDocument and EPUB, RTF, text and web files, JSON, XML and SVG, WAV, FLAC, MP3, AIFF, MP4, MOV and 3GP, MKV and WebM, AVI, MPEG-TS and MPG; the original is replaced only after a strict reader has checked the new file, unsupported, damaged, read-only and signed files are skipped with a reason, Windows and Program Files are refused, and the same files can be processed again any number of times
 - **Backup**: `keep-days <1-999>` keeps dated backups and removes those older than that many days, judged by the date in the file name only; `keep-monthly` also keeps the first backup of every month for good; old files are removed only after the new one has been read back, and **Back up a folder** offers both
 - **Guides**: the pages of the main window and the Disk manager link to the site guide of what you are doing, in your language where the site has it and in English otherwise
@@ -1376,7 +1398,7 @@ Before the releases on GitHub:
 
 <div align="center">
 
-**FileDO v2612071149** - Advanced File & Storage Operations Tool
+**FileDO v2612152335** - Advanced File & Storage Operations Tool
 
 Created by **sza@ukr.net** | [MIT License](LICENSE) | [GitHub Repository](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

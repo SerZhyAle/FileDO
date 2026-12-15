@@ -122,7 +122,7 @@ func TestDupArchiveDel_MultiRootPreferDirRecycleBinAndUndo(t *testing.T) {
 
 	// Undo restores both Inbox copies back to their original paths even after
 	// --prune-empty-dirs removed Inbox/drop, while the verified archive remains.
-	undoAns, undoRaw, undoCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ans.Undo.RunID), "--yes", "--json")
+	undoAns, undoRaw, undoCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ans.Undo.RunID), "--json")
 	if undoCode != 0 || undoAns.Status != "done" {
 		t.Fatalf("undo failed: code=%d raw=%s", undoCode, undoRaw)
 	}

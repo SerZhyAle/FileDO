@@ -159,7 +159,7 @@ func TestCopyReplace_KeepsEmptySubfoldersByDefaultAndSkipsWithFlag(t *testing.T)
 	assertPathExists(t, filepath.Join(dstKeep, "README.md"), false)
 
 	// Undo of `copy replace` must also remove the created empty subfolders.
-	if ans.Undo == nil || !ans.Undo.Undoable || ans.Undo.RunID <= 0 {
+	if ans.Undo == nil || !ans.Undo.Available || ans.Undo.RunID <= 0 {
 		t.Fatalf("copy replace missing undo metadata: %+v (%s)", ans.Undo, raw)
 	}
 	_, undoRaw, undoCode := runJSONDispatch(t, "undo", strconv.FormatInt(ans.Undo.RunID, 10), "--json")
@@ -209,7 +209,7 @@ func TestCopyReplace_EmptyFoldersOnlyTreeCreatesAndUndoesCleanly(t *testing.T) {
 	}
 	assertPathExists(t, filepath.Join(dst, "alpha", "beta"), true)
 	assertPathExists(t, filepath.Join(dst, "gamma"), true)
-	if ans.Undo == nil || !ans.Undo.Undoable || ans.Undo.RunID <= 0 {
+	if ans.Undo == nil || !ans.Undo.Available || ans.Undo.RunID <= 0 {
 		t.Fatalf("expected undoable run for empty-only copy replace: %s", raw)
 	}
 	_, undoRaw, undoCode := runJSONDispatch(t, "undo", strconv.FormatInt(ans.Undo.RunID, 10), "--json")

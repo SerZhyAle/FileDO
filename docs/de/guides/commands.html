@@ -110,8 +110,9 @@
         <!-- BEGIN GENERATED: commands-app -->
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-app-commands">
-            <summary><code class="cmd-name">filedo commands</code><span class="cmd-short"><span data-l="de">Gibt die Liste aller unterstützten Befehle aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo commands</code><span class="cmd-short"><span data-l="de">Gibt die Liste der Befehle aus, die FileDO annimmt.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt jeden Befehl aus, den das Programm annimmt, jeweils mit einer Zeile dazu, was er tut. --developer fügt die Entwicklerbefehle hinzu, und --json gibt die vollständige Liste in der Form aus, die Programme und Agenten lesen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -136,8 +137,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-version">
-            <summary><code class="cmd-name">filedo version</code><span class="cmd-short"><span data-l="de">Gibt Produktname, Programmversion und Befehlssatzversion aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo version</code><span class="cmd-short"><span data-l="de">Gibt die FileDO-Version und die Version seines Befehlssatzes aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt den Produktnamen, die Version dieser filedo.exe und die Version des Befehlssatzes aus.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -154,8 +156,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-status">
-            <summary><code class="cmd-name">filedo status</code><span class="cmd-short"><span data-l="de">Prüft, ob das FileDO-Fensterprogramm läuft und bereit ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo status</code><span class="cmd-short"><span data-l="de">Sagt, ob das FileDO-Fenster läuft und bereit für Befehle ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Fragt das laufende FileDO-Fensterprogramm und meldet seine Version, ob das Hauptfenster und die Datenträgerverwaltung offen sind, wie viele Läufe gerade laufen und ob der Schalter in den Einstellungen eingeschaltet ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten. Läuft das Programm nicht, sagt es das und startet nichts.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -172,8 +175,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-show">
-            <summary><code class="cmd-name">filedo show</code><span class="cmd-short"><span data-l="de">Holt das Hauptfenster in den Vordergrund oder öffnet es.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo show</code><span class="cmd-short"><span data-l="de">Bringt das FileDO-Hauptfenster nach vorn und öffnet es bei Bedarf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt das Hauptfenster vor den anderen. Läuft das Programm ohne Fenster, zum Beispiel nur im Infobereich, öffnet es eines. Läuft das Programm nicht, wird es gestartet.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -191,8 +195,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-quit">
-            <summary><code class="cmd-name">filedo quit</code><span class="cmd-short"><span data-l="de">Beendet das laufende FileDO-Fensterprogramm sauber.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo quit</code><span class="cmd-short"><span data-l="de">Schließt das laufende FileDO-Fensterprogramm sauber.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schließt das Programm so, wie es sein eigenes «Beenden» tut. Läuft keines, gibt es nichts zu tun. Läuft gerade ein Lauf, lehnt es ab, weil «Beenden» Sie fragen würde; mit --stop-jobs hält es zuerst die Läufe an, wie es die Schaltfläche Anhalten tut, wartet, bis sie enden, und schließt dann.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -217,8 +222,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-disk-manager-show">
-            <summary><code class="cmd-name">filedo disk-manager show</code><span class="cmd-short"><span data-l="de">Holt den Datenträger-Manager in den Vordergrund oder öffnet ihn.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo disk-manager show</code><span class="cmd-short"><span data-l="de">Bringt das Fenster der Datenträgerverwaltung nach vorn und öffnet es bei Bedarf allein.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt die Datenträgerverwaltung, das Fenster mit einer Zeile für jeden virtuellen Datenträger, vor den anderen. Hat das Programm kein Fenster, öffnet es die Datenträgerverwaltung allein, ohne das Hauptfenster.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -236,8 +242,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-settings-show">
-            <summary><code class="cmd-name">filedo settings show</code><span class="cmd-short"><span data-l="de">Öffnet die Einstellungsseite im Hauptfenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo settings show</code><span class="cmd-short"><span data-l="de">Öffnet die Seite Einstellungen des Hauptfensters.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bringt das Hauptfenster auf seiner Seite Einstellungen nach vorn, auf dem Bildschirm, den Sie gerade benutzen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -254,8 +261,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-tray-start">
-            <summary><code class="cmd-name">filedo tray start</code><span class="cmd-short"><span data-l="de">Startet das Fensterprogramm minimiert im Infobereich.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo tray start</code><span class="cmd-short"><span data-l="de">Startet FileDO verborgen, mit Symbol im Infobereich und ohne Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Startet das Fensterprogramm im Hintergrund: nur sein Symbol neben der Uhr, kein Fenster. Läuft schon eine Kopie, ändert sich nichts.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -273,8 +281,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-list">
-            <summary><code class="cmd-name">filedo job list</code><span class="cmd-short"><span data-l="de">Listet laufende Vorgänge im Hauptfenster und Datenträger-Manager auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo job list</code><span class="cmd-short"><span data-l="de">Listet die laufenden Läufe und die wartenden Vorgänge auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Läufe auf, die im Hauptfenster und in der Datenträgerverwaltung laufen, und die Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten: in welchem Fenster jeder ist, seinen Befehl, ob er läuft oder wartet, seinen aktuellen Schritt und seinen Prozentwert. Kein Pfad und kein Dateiname von Ihnen wird gezeigt.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -291,8 +300,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-stop">
-            <summary><code class="cmd-name">filedo job stop</code><span class="cmd-short"><span data-l="de">Stoppt laufende Vorgänge sauber und wartet auf den Abschluss.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo job stop</code><span class="cmd-short"><span data-l="de">Bittet die laufenden Läufe anzuhalten, so wie es die Schaltfläche Anhalten tut.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Bittet jeden laufenden Lauf, sauber anzuhalten, leert die Warteschlange der Datenträgerverwaltung und wartet, bis kein Lauf dieses Fensters mehr übrig ist. --where wählt all, shell für das Hauptfenster oder manager für die Datenträgerverwaltung.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -330,8 +340,9 @@
         <!-- BEGIN GENERATED: commands-query -->
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-query-system">
-            <summary><code class="cmd-name">filedo query system</code><span class="cmd-short"><span data-l="de">Zeigt Windows-Build, Architektur, Laufzeit, Kerne und Arbeitsspeicher.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query system</code><span class="cmd-short"><span data-l="de">Zeigt die Windows-Version, die Laufzeit, die Prozessoren und den Arbeitsspeicher.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt den Windows-Build aus, ob das System 64-Bit ist, wie lange der Computer schon läuft, wie viele logische Prozessoren er hat und wie viel physischen Arbeitsspeicher.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -347,8 +358,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-cpu">
-            <summary><code class="cmd-name">filedo query cpu</code><span class="cmd-short"><span data-l="de">Misst die gesamte Windows-CPU-Auslastung über ein kurzes Intervall.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query cpu</code><span class="cmd-short"><span data-l="de">Misst, wie stark der Prozessor gerade ausgelastet ist.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Misst kurz die Auslastung des gesamten Prozessors und gibt sie als Prozentwert aus.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -364,8 +376,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-processes">
-            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="de">Listet laufende Prozesse mit PID, Pfad, Speicher und Startzeit auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="de">Listet die jetzt laufenden Programme auf oder findet eines anhand seines Dateinamens.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die laufenden Programme mit ihrer Prozessnummer, der Nummer des Programms, das sie gestartet hat, ihrem Pfad, dem belegten Arbeitsspeicher und ihrer Startzeit. Mit --name zeigt es nur das Programm mit genau diesem Dateinamen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -389,8 +402,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-drives">
-            <summary><code class="cmd-name">filedo query drives</code><span class="cmd-short"><span data-l="de">Listet lokale Laufwerke mit Bezeichnung, Dateisystem und freiem Speicher auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query drives</code><span class="cmd-short"><span data-l="de">Listet die Laufwerksbuchstaben mit Bezeichnung, Dateisystem, Größe und freiem Platz auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die lokalen Laufwerke: Buchstabe, Volumebezeichnung, Dateisystem, gesamte, freie und verfügbare Bytes und den belegten Anteil in Prozent.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -406,8 +420,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-devices">
-            <summary><code class="cmd-name">filedo query devices</code><span class="cmd-short"><span data-l="de">Listet vorhandene Windows-Geräte oder filtert nach Klasse.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query devices</code><span class="cmd-short"><span data-l="de">Listet die Geräte auf, die Windows jetzt sieht, oder nur eine Klasse davon.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Geräte auf, die jetzt vorhanden sind. Mit --class zeigt es nur eine Geräteinstallationsklasse, etwa DiskDrive oder USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -431,8 +446,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-git">
-            <summary><code class="cmd-name">filedo query git</code><span class="cmd-short"><span data-l="de">Liest Repository-Stamm, Branch, Status und Git-Commits zu einer Datei.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query git</code><span class="cmd-short"><span data-l="de">Zeigt den Git-Zustand einer Datei: Repository, Branch, Änderungen und letzte Commits.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Für eine Datei in einem Git-Repository zeigt es das Stammverzeichnis des Repositorys, den aktuellen Branch, ob es nicht committete Änderungen gibt, und die letzten Commits, die diese Datei berührt haben, auch über Umbenennungen hinweg. --limit legt fest, wie viele Commits gezeigt werden.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -456,8 +472,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-vm">
-            <summary><code class="cmd-name">filedo query vm</code><span class="cmd-short"><span data-l="de">Listet die Hyper-V-Gäste dieses Computers mit Zustand, Laufzeit, Speicher, Prozessoren, Netzwerkadressen und Datenträgerdateien auf, oder einen Gast mit genauem Namen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo query vm</code><span class="cmd-short"><span data-l="de">Listet die virtuellen Hyper-V-Maschinen dieses Computers auf oder eine nach Namen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt jeden Hyper-V-Gast mit Zustand, Laufzeit, Arbeitsspeicher, Prozessoren, Netzwerkadressen und Datenträgerdateien. Mit --name zeigt es den mit genau diesem Namen.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -528,8 +545,9 @@
         <!-- BEGIN GENERATED: commands-open -->
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-app-open">
-            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="de">Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="de">Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen FileDO-Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Öffnet die Datei in einem eigenen FileDO-Fenster, so wie es ein Doppelklick im Explorer tut. Ein .fdd-Datenträger wird eingebunden, oder sein Laufwerk wird im Explorer geöffnet, wenn er schon eingebunden ist. --mode mount-ro bindet ihn schreibgeschützt ein, und --mode unmount trennt ihn. Ein geschützter .fd-sec-Container öffnet sich in einem eigenen Fenster.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -565,8 +583,9 @@
         <!-- BEGIN GENERATED: commands-developer -->
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-dev-selftest-run">
-            <summary><code class="cmd-name">filedo_win.exe selftest run</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Führt den Selbsttest des Fensterprogramms aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe selftest run</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: führt den eigenen Selbsttest des Fensterprogramms aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Führt den in filedo_win.exe eingebauten Selbsttest aus, der die Fenster, Seiten, Texte und Dialoge des Programms durchgeht und Bestehen oder Durchfallen in seinem Exitcode meldet.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -582,8 +601,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-dev-help-pages-build">
-            <summary><code class="cmd-name">filedo_win.exe help-pages build</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Erstellt die Offline-Hilfeseiten und Bilder.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe help-pages build</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: baut die Offline-Hilfeseiten und ihre Bilder in einen Ordner.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Baut die Seiten und Bilder der Hilfe in der App in den vorhandenen Ordner, den Sie mit --out angeben.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -607,8 +627,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-dev-screens-capture">
-            <summary><code class="cmd-name">filedo_win.exe screens capture</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Erstellt Handbuch-Screenshots der echten Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe screens capture</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: erstellt die Screenshots für die Anleitungen aus den echten Fenstern.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Öffnet die Fenster des Programms und nimmt die in den Anleitungen verwendeten Bilder in den vorhandenen Ordner auf, den Sie mit --out angeben.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -632,8 +653,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-dev-menu-icons-write">
-            <summary><code class="cmd-name">filedo_win.exe menu-icons write</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Schreibt Explorer-Kontextmenü-Symbole (.ico).</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe menu-icons write</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: schreibt die Symbole des Explorer-Menüs in einen Ordner.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Schreibt die .ico-Dateien, die das Menü File DO.. des Explorers verwendet, in den vorhandenen Ordner, den Sie mit --out angeben.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -657,8 +679,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-dev-ui-drive-run">
-            <summary><code class="cmd-name">filedo_win.exe ui-drive run</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Führt die automatisierte UI-Abnahme auf dem Bildschirm aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe ui-drive run</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: klickt sich selbstständig durch die Fenster, um sie zu testen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Steuert die Fenster des Programms auf dem Bildschirm so, wie es ein Mensch täte, als automatische Abnahmeprüfung, und schreibt seinen Bericht in den vorhandenen Ordner, den Sie mit --out angeben.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -682,8 +705,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-dev-ui-showcase-capture">
-            <summary><code class="cmd-name">filedo_win.exe ui-showcase capture</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: Rendert die UI-Komponentenübersicht samt Geometriebericht.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe ui-showcase capture</code><span class="cmd-short"><span data-l="de">Entwicklerwerkzeug: zeichnet jedes Bedienelement der Oberfläche und vermisst es.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
             <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Rendert eine Übersicht aller Bedienelemente der Oberfläche und einen Bericht über ihre Geometrie in den vorhandenen Ordner, den Sie mit --out angeben.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>

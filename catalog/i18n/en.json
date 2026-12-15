@@ -461,7 +461,7 @@
       "summary": "Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file.",
       "whatItDoes": "Compares two folders and reports what differs: files that are missing on one side, and files that are different. It matches files by their path inside each folder.",
       "whenToUse": "Use it to check that a copy or a backup is complete. You can also give it a rule, for example delete the older file of each matched pair, or the files in the source that also exist in the target.",
-      "whatItChanges": "Without a delete rule it changes nothing. A delete rule shows how many files it will remove and asks first. Deleted files are gone for good.",
+      "whatItChanges": "Without a delete rule it changes nothing. A delete rule shows how many files it will remove and asks first. Removed files go to the Recycle Bin and undo brings them back; with --permanent they are gone for good.",
       "params": {
         "strict": {
           "label": "Strict exit 1 (--strict)",
@@ -475,8 +475,8 @@
         },
         "del": {
           "label": "Delete mode (del)",
-          "tooltip": "Delete mode (del) (values: `same, diff, only`).",
-          "help": "Parameter del (enum) (values: `same, diff, only`)."
+          "tooltip": "Delete mode (del) (values: `source, target, old, new, small, big`).",
+          "help": "Parameter del (enum) (values: `source, target, old, new, small, big`)."
         },
         "side": {
           "label": "Target side (source|target)",
@@ -1687,11 +1687,11 @@
       }
     },
     "vd.new": {
-      "short": "Create a new .fdd virtual disk container or partition disk.",
+      "short": "Creates a new virtual disk: a .fdd file, or a partition in free space on a disk.",
       "summary": "Create a new .fdd virtual disk container or partition disk.",
-      "whatItDoes": "Create a new .fdd virtual disk container or partition disk.",
-      "whenToUse": "Use filedo vd new when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Creates a new, empty virtual disk. By default it is one .fdd file that holds a whole volume; with part it is a new partition made in the free space of a GPT disk. You give the size and a profile (plain|fast|ram|vault): plain grows as you fill it, fast reserves the whole size at once, ram keeps the volume in memory and saves it to the file every few seconds, and the last one is always encrypted and asks for the password twice.",
+      "whenToUse": "Use it to get a separate drive that lives in one file you can copy or back up, or an encrypted disk for private files. The new disk is not mounted yet: mount it next.",
+      "whatItChanges": "It only creates the new file or partition. It never overwrites an existing file: if the name is taken, it stops. A partition is made only in free space, and nothing that is already on the disk is resized or written.",
       "params": {
         "size": {
           "label": "Size (1MB..10GB)",
@@ -1716,11 +1716,11 @@
       }
     },
     "vd.mount": {
-      "short": "Mount a .fdd container or registered disk as a drive letter.",
+      "short": "Connects a virtual disk to Windows as a drive letter.",
       "summary": "Mount a .fdd container or registered disk as a drive letter.",
-      "whatItDoes": "Mount a .fdd container or registered disk as a drive letter.",
-      "whenToUse": "Use filedo vd mount when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Connects a .fdd disk, given by file or by the name from your list, as a drive letter, so it looks like any other drive in Explorer. You can choose the letter, or add ro to connect it read-only. An encrypted disk asks for its password, and the password never goes on a command line.",
+      "whenToUse": "Use it when you want to work with the files inside the disk. Windows asks for administrator consent every time, because connecting a drive needs it. A disk that was not closed cleanly is reported first, and a disk that is shared through Fast Media Sorter is refused while that program holds it.",
+      "whatItChanges": "It adds a drive letter and lets you write inside the disk, unless you chose ro. Nothing else on the computer changes. Closing the FileDO window leaves the drive connected. The Microsoft Store version cannot mount.",
       "params": {
         "letter": {
           "label": "Drive letter (D:..Z:)",
@@ -1774,11 +1774,11 @@
       }
     },
     "vd.unmount": {
-      "short": "Unmount a mounted virtual disk.",
+      "short": "Disconnects a mounted virtual disk, saving its data first.",
       "summary": "Unmount a mounted virtual disk.",
-      "whatItDoes": "Unmount a mounted virtual disk.",
-      "whenToUse": "Use filedo vd unmount when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Disconnects a mounted virtual disk, given by name, file or drive letter. A ram disk is saved to its file first, and the disk is marked as closed cleanly. With nosave the unsaved changes of a ram disk are thrown away, and you are asked to type DISCARD to confirm that.",
+      "whenToUse": "Use it when you have finished working, and before you unplug the drive that holds the file, copy or move the file, or shut the computer down. Windows asks for administrator consent.",
+      "whatItChanges": "It removes the drive letter. The files inside stay in the disk file. Changes thrown away with nosave cannot be brought back.",
       "params": {
         "nosave": {
           "label": "Discard dirty RAM writes (nosave)",
@@ -1793,51 +1793,51 @@
       }
     },
     "vd.info": {
-      "short": "Show header metadata for a .fdd container or partition disk.",
+      "short": "Shows the facts about a virtual disk without mounting it.",
       "summary": "Show header metadata for a .fdd container or partition disk.",
-      "whatItDoes": "Show header metadata for a .fdd container or partition disk.",
-      "whenToUse": "Use filedo vd info when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Read-only: inspects container or disk state without modifying user data.",
+      "whatItDoes": "Reads the header of a .fdd file or a partition disk and shows its size, profile and version, and whether the disk is only obfuscated or really encrypted. It does not mount the disk.",
+      "whenToUse": "Use it to find out what kind of disk you have, above all whether a password protects it. For a file it needs no administrator rights; for a partition disk Windows asks for consent.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "vd.verify": {
-      "short": "Verify container structure and data integrity.",
+      "short": "Reads a whole virtual disk and reports any damage.",
       "summary": "Verify container structure and data integrity.",
-      "whatItDoes": "Verify container structure and data integrity.",
-      "whenToUse": "Use filedo vd verify when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Read-only: inspects container or disk state without modifying user data.",
+      "whatItDoes": "Reads the headers, the map and every used cluster of a .fdd disk without mounting it, and reports damage. It reads the data but cannot prove it, because the format keeps no checksums of the contents. An encrypted disk asks for its password.",
+      "whenToUse": "Use it before you rely on a disk, after copying it to another place, or after a crash or a disk that was not closed cleanly. On a big disk it takes a while, and --background lets it run behind the scenes.",
+      "whatItChanges": "It only reads. It changes nothing in the disk. If it finds damage, the run ends with the damaged result.",
       "params": {}
     },
     "vd.export": {
-      "short": "Export a virtual disk's raw volume image.",
+      "short": "Writes the whole volume of a virtual disk out as a raw image file.",
       "summary": "Export a virtual disk's raw volume image.",
-      "whatItDoes": "Export a virtual disk's raw volume image.",
-      "whenToUse": "Use filedo vd export when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Copies the volume inside a virtual disk into an ordinary image file, raw or .vhd, which other programs can open. The disk is not mounted, and for a file disk no administrator rights are needed. An encrypted disk asks for its password.",
+      "whenToUse": "Use it to get your data out of the FileDO format, to hand a disk to another program, or to keep a plain copy of its volume. Keep the image safe: it is not encrypted, even when the disk was.",
+      "whatItChanges": "It only writes the new image file and never changes the disk.",
       "params": {}
     },
     "vd.save": {
-      "short": "Flush and save dirty RAM-profile disk blocks to its container.",
+      "short": "Saves the unsaved changes of a RAM disk to its file right now.",
       "summary": "Flush and save dirty RAM-profile disk blocks to its container.",
-      "whatItDoes": "Flush and save dirty RAM-profile disk blocks to its container.",
-      "whenToUse": "Use filedo vd save when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Asks a mounted ram disk to write what is in memory to its .fdd file at once, instead of waiting for the next automatic save, and waits until it is done. It needs no administrator rights.",
+      "whenToUse": "Use it before something risky, before you unplug or put the computer to sleep, or after a long job: what came after the last save is lost in a crash. A plain or fast disk has nothing to save, because it writes straight to its file.",
+      "whatItChanges": "It writes the contents of the memory into the disk file. Nothing else changes.",
       "params": {}
     },
     "vd.compact": {
-      "short": "Reclaim unused space inside a .fdd container.",
+      "short": "Makes the .fdd file smaller by giving back the space the disk does not use.",
       "summary": "Reclaim unused space inside a .fdd container.",
-      "whatItDoes": "Reclaim unused space inside a .fdd container.",
-      "whenToUse": "Use filedo vd compact when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Rewrites a .fdd file without the space that the disk no longer uses, so the file on your drive gets smaller. The size of the disk, as you see it inside, does not change.",
+      "whenToUse": "Use it after you deleted a lot of files from a plain disk, or before you copy or back up the file. The disk must not be mounted. A partition disk has a fixed size and cannot be compacted.",
+      "whatItChanges": "It changes only how much room the file takes on your drive, not what is inside the disk.",
       "params": {}
     },
     "vd.grow": {
-      "short": "Increase the logical size of a .fdd container.",
+      "short": "Makes a virtual disk bigger.",
       "summary": "Increase the logical size of a .fdd container.",
-      "whatItDoes": "Increase the logical size of a .fdd container.",
-      "whenToUse": "Use filedo vd grow when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Makes the volume of a .fdd disk larger, to the size you give, so more files fit. It only grows a disk: it never makes one smaller.",
+      "whenToUse": "Use it when a disk is getting full. The disk must not be mounted. A partition disk has a fixed size and cannot be grown.",
+      "whatItChanges": "It changes the size of the disk and of its file. The files already inside stay as they are.",
       "params": {
         "size": {
           "label": "Size (1MB..10GB)",
@@ -1847,11 +1847,11 @@
       }
     },
     "vd.format": {
-      "short": "Format the volume inside a virtual disk container.",
+      "short": "Erases the volume inside an unmounted virtual disk and formats it again.",
       "summary": "Format the volume inside a virtual disk container.",
-      "whatItDoes": "Format the volume inside a virtual disk container.",
-      "whenToUse": "Use filedo vd format when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Irreversible action on container or volume; requires confirmation or force.",
+      "whatItDoes": "Clears the volume inside a virtual disk and formats it afresh as NTFS or exFAT (fs ntfs or fs exfat). The disk must not be mounted: FileDO connects it for a moment by itself, formats it and disconnects it again.",
+      "whenToUse": "Use it to start a disk over or to change its file system. It always asks you to type FORMAT first; force skips only that question. Windows asks for administrator consent, and a mounted disk is always refused.",
+      "whatItChanges": "Everything inside the disk is gone for good. The disk file, its size and its password stay.",
       "params": {
         "fs": {
           "label": "Filesystem (ntfs|exfat)",
@@ -1866,11 +1866,11 @@
       }
     },
     "vd.chkdsk": {
-      "short": "Check or repair the filesystem inside a virtual disk.",
+      "short": "Checks the file system inside an unmounted virtual disk, and repairs it on request.",
       "summary": "Check or repair the filesystem inside a virtual disk.",
-      "whatItDoes": "Check or repair the filesystem inside a virtual disk.",
-      "whenToUse": "Use filedo vd chkdsk when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Runs the Windows disk check on the volume inside a virtual disk. By default it only scans and writes nothing. With fix it runs the repair (chkdsk /f) and asks first.",
+      "whenToUse": "Use it after a disk was not closed cleanly, for example after a crash or a power loss, or when the files inside misbehave. The disk must not be mounted, and Windows asks for administrator consent.",
+      "whatItChanges": "A plain scan changes nothing. A repair can change the file system inside the disk and may drop entries it cannot save, so copy the disk file first if the files matter.",
       "params": {
         "fix": {
           "label": "Attempt repair (fix)",
@@ -1885,35 +1885,35 @@
       }
     },
     "vd.seal": {
-      "short": "Seal a virtual disk into an encrypted copy.",
+      "short": "Writes a read-only sealed copy of a virtual disk.",
       "summary": "Seal a virtual disk into an encrypted copy.",
-      "whatItDoes": "Seal a virtual disk into an encrypted copy.",
-      "whenToUse": "Use filedo vd seal when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Writes a new .fdd file that holds the same disk but can never be written to again. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted.",
+      "whenToUse": "Use it for a version that must stay exactly as it is: a finished project, or something you hand to other people.",
+      "whatItChanges": "It only writes the new file and never changes the original. The sealed copy stays read-only for good.",
       "params": {}
     },
     "vd.clone": {
-      "short": "Clone a virtual disk into a new container with a fresh id.",
+      "short": "Makes a writable copy of a virtual disk with an identity of its own.",
       "summary": "Clone a virtual disk into a new container with a fresh id.",
-      "whatItDoes": "Clone a virtual disk into a new container with a fresh id.",
-      "whenToUse": "Use filedo vd clone when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Writes a new .fdd file with the same contents and a fresh identity, so FileDO treats it as another disk. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted.",
+      "whenToUse": "Use it for a safe working copy before a risky change. It is also the one way to remove a password: nopass writes an obfuscated copy, which anyone who has the file and FileDO can read.",
+      "whatItChanges": "It only writes the new file and never changes the original.",
       "params": {}
     },
     "vd.pass": {
-      "short": "Change the password or key of a virtual disk.",
+      "short": "Changes the password of an encrypted virtual disk.",
       "summary": "Change the password or key of a virtual disk.",
-      "whatItDoes": "Change the password or key of a virtual disk.",
-      "whenToUse": "Use filedo vd pass when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Asks for the current password and the new one, twice, and changes the key that protects the disk without rewriting its data, so it is quick on a disk of any size. An empty new password is refused: a password is never removed in place.",
+      "whenToUse": "Use it when you want a new password. Copies of the file made earlier still open with the old one, and a forgotten password cannot be recovered. To drop the password, make an obfuscated copy with clone and nopass.",
+      "whatItChanges": "It changes only the protected key in the file. The files inside the disk stay as they are.",
       "params": {}
     },
     "vd.destroy": {
-      "short": "Permanently destroy a virtual disk container or partition.",
+      "short": "Deletes a virtual disk for good: its file, or its partition.",
       "summary": "Permanently destroy a virtual disk container or partition.",
-      "whatItDoes": "Permanently destroy a virtual disk container or partition.",
-      "whenToUse": "Use filedo vd destroy when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Irreversible action on container or volume; requires confirmation or force.",
+      "whatItDoes": "Removes a virtual disk. A .fdd file is deleted, and with wipe it is overwritten first. A partition disk is deleted from its disk, and its space becomes free again. A mounted disk is always refused, and the run asks for a typed confirmation first.",
+      "whenToUse": "Use it when you no longer need a disk and want it gone. For a partition disk this is the safe way, unlike deleting the partition in Windows Disk Management, which does not ask anything about the contents.",
+      "whatItChanges": "It cannot be undone, and everything inside the disk is lost. Without wipe, special recovery tools may still find the data until the space is used again.",
       "params": {
         "force": {
           "label": "Force operation (force)",
@@ -1923,27 +1923,27 @@
       }
     },
     "vd.list": {
-      "short": "List registered virtual disk containers.",
+      "short": "Lists the virtual disks FileDO knows by name.",
       "summary": "List registered virtual disk containers.",
-      "whatItDoes": "List registered virtual disk containers.",
-      "whenToUse": "Use filedo vd list when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Read-only: inspects container or disk state without modifying user data.",
+      "whatItDoes": "Shows the disks in FileDO's list: each name and where its file or partition is.",
+      "whenToUse": "Use it to recall the name to type in other vd commands, or to check that a disk was added.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "vd.status": {
-      "short": "Show mounted virtual disks, transport state and shutdown guard status.",
+      "short": "Shows which virtual disks are mounted and whether the shutdown guard is on.",
       "summary": "Show mounted virtual disks, transport state and shutdown guard status.",
-      "whatItDoes": "Show mounted virtual disks, transport state and shutdown guard status.",
-      "whenToUse": "Use filedo vd status when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Read-only: inspects container or disk state without modifying user data.",
+      "whatItDoes": "Shows what is mounted now, on which drive letter and whether read-only, which disk is held by Fast Media Sorter for sharing, the state of the helper that serves the disks to Windows, and the last run of the shutdown guard.",
+      "whenToUse": "Use it to see what is connected before you unplug a drive or shut down, or in scripts with --json.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "vd.add": {
-      "short": "Register an existing .fdd container by name.",
+      "short": "Adds a .fdd file to FileDO's list under a short name.",
       "summary": "Register an existing .fdd container by name.",
-      "whatItDoes": "Register an existing .fdd container by name.",
-      "whenToUse": "Use filedo vd add when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Registers an existing .fdd file under a name, for example vd add work.fdd as work. After that you can type the name instead of the long path, and the disk shows up in the Disk Manager. It does not mount the disk.",
+      "whenToUse": "Use it for a disk you already have, copied from another place or made earlier.",
+      "whatItChanges": "It only adds an entry to FileDO's list. The file itself is not touched.",
       "params": {
         "name": {
           "label": "Name pattern (--name)",
@@ -1953,19 +1953,19 @@
       }
     },
     "vd.forget": {
-      "short": "Remove a container from the registry without deleting its file.",
+      "short": "Takes a disk off FileDO's list without deleting anything.",
       "summary": "Remove a container from the registry without deleting its file.",
-      "whatItDoes": "Remove a container from the registry without deleting its file.",
-      "whenToUse": "Use filedo vd forget when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Drops the name of a disk from the list. The file, or the partition, stays where it is, with all its data.",
+      "whenToUse": "Use it when you do not want a disk in the list any more, or when its file was moved away.",
+      "whatItChanges": "It only removes the list entry. The disk and its data are not touched.",
       "params": {}
     },
     "vd.auto": {
-      "short": "Enable or disable automatic mount at logon for a registered disk.",
+      "short": "Mounts a disk by itself every time you sign in to Windows.",
       "summary": "Enable or disable automatic mount at logon for a registered disk.",
-      "whatItDoes": "Enable or disable automatic mount at logon for a registered disk.",
-      "whenToUse": "Use filedo vd auto when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Turns the automatic mount of a registered disk on or off. When it is on, a scheduled task mounts the disk each time you sign in; off removes the task. It works only for an obfuscated disk: for an encrypted one FileDO would have to keep the password where the computer can read it without you, and it keeps none.",
+      "whenToUse": "Use it for a disk you always want ready after sign-in, such as a working disk. Windows asks for administrator consent to set the task up.",
+      "whatItChanges": "It adds or removes one scheduled task of your account. The disk itself is not changed.",
       "params": {
         "state": {
           "label": "State (on|off)",
@@ -1975,11 +1975,11 @@
       }
     },
     "vd.share": {
-      "short": "Configure sharing of a virtual disk through FMS for Windows.",
+      "short": "Offers a virtual disk to your paired phones and tablets through Fast Media Sorter.",
       "summary": "Configure sharing of a virtual disk through FMS for Windows.",
-      "whatItDoes": "Configure sharing of a virtual disk through FMS for Windows.",
-      "whenToUse": "Use filedo vd share when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Turns the sharing of a registered disk on or off. Phones and tablets that you paired with Fast Media Sorter for Windows then see the disk as one more folder. FileDO opens no network connection for this: it only tells that program, which serves the files. Access is read and write unless you add ro, and a sealed disk is always read-only.",
+      "whenToUse": "Use it to reach the files of a disk from your phone or tablet. Fast Media Sorter for Windows must be installed, and its Share Manager started first. Then use open to make the disk available.",
+      "whatItChanges": "It changes the sharing setting of this one disk. The files inside are not changed.",
       "params": {
         "state": {
           "label": "State (on|off)",
@@ -1994,19 +1994,19 @@
       }
     },
     "vd.open": {
-      "short": "Open a shared virtual disk in FMS for Windows.",
+      "short": "Makes a shared virtual disk available to your paired devices now.",
       "summary": "Open a shared virtual disk in FMS for Windows.",
-      "whatItDoes": "Open a shared virtual disk in FMS for Windows.",
-      "whenToUse": "Use filedo vd open when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Asks Fast Media Sorter for Windows to open the shared disk, so that your paired phones and tablets can read its files. An encrypted disk is unlocked here, on this PC, with its password, never from the phone.",
+      "whenToUse": "Use it after share, or after a restart when autostart is off. While the disk is open, every paired device can read its files, and FileDO cannot mount it.",
+      "whatItChanges": "It starts serving the disk to your paired devices, and that program holds the disk until you close it. Nothing inside the disk is changed.",
       "params": {}
     },
     "vd.close": {
-      "short": "Close a shared virtual disk in FMS for Windows.",
+      "short": "Stops serving a shared virtual disk to your paired devices.",
       "summary": "Close a shared virtual disk in FMS for Windows.",
-      "whatItDoes": "Close a shared virtual disk in FMS for Windows.",
-      "whenToUse": "Use filedo vd close when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Asks Fast Media Sorter for Windows to close the shared disk: the paired devices lose access, while the disk stays in the list and its sharing stays set up. If a device is still using it, you are asked first, and force skips that question.",
+      "whenToUse": "Use it when you are done sharing for now, or before you want to mount the disk on this computer.",
+      "whatItChanges": "It only stops serving the disk. The files are not changed, and sharing stays set up, so open can start it again.",
       "params": {
         "force": {
           "label": "Force operation (force)",
@@ -2016,11 +2016,11 @@
       }
     },
     "vd.autostart": {
-      "short": "Toggle shared-disk autostart in FMS for Windows.",
+      "short": "Opens a shared disk again by itself after a restart.",
       "summary": "Toggle shared-disk autostart in FMS for Windows.",
-      "whatItDoes": "Toggle shared-disk autostart in FMS for Windows.",
-      "whenToUse": "Use filedo vd autostart when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Turns on or off the automatic opening of a shared disk when Fast Media Sorter for Windows starts. With on, the password of an encrypted disk is kept on this PC, protected for that program, until you turn autostart off, stop sharing or change the password.",
+      "whenToUse": "Use it when your phones should reach the disk after every restart without anyone touching this PC. Only the Server edition of that program keeps shared disks available with nobody signed in.",
+      "whatItChanges": "It changes only the autostart setting of the shared disk, and for an encrypted disk it keeps the password as described. The files are not changed.",
       "params": {
         "state": {
           "label": "State (on|off)",
@@ -2030,35 +2030,35 @@
       }
     },
     "vd.stop": {
-      "short": "Stop idle virtual disk block servers when nothing is mounted.",
+      "short": "Stops an idle helper server of the virtual disks when nothing is mounted.",
       "summary": "Stop idle virtual disk block servers when nothing is mounted.",
-      "whatItDoes": "Stop idle virtual disk block servers when nothing is mounted.",
-      "whenToUse": "Use filedo vd stop when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Makes sure that no helper server of the virtual disks is left running while no disk is mounted. If a disk is still mounted, it refuses and names it, because each helper ends with the unmount of its own disk.",
+      "whenToUse": "Use it only for tidying up after something went wrong. Normally unmount already does this.",
+      "whatItChanges": "It can stop idle helper programs only. No disk file is touched.",
       "params": {}
     },
     "vd.disks": {
-      "short": "List physical disks and free GPT space for partition containers.",
+      "short": "Lists the physical disks and the free space where a partition disk can go.",
       "summary": "List physical disks and free GPT space for partition containers.",
-      "whatItDoes": "List physical disks and free GPT space for partition containers.",
-      "whenToUse": "Use filedo vd disks when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Read-only: inspects container or disk state without modifying user data.",
+      "whatItDoes": "Shows every disk of this computer with its partitions and its free space. For each free stretch it says whether a partition disk can be made there, and if not, why: MBR, dynamic, USB, removable, Storage Spaces and iSCSI disks are refused. It also prints the exact line to use with vd new part.",
+      "whenToUse": "Use it before you make a partition disk, to pick the disk and the place. It needs no administrator rights. It is not available in the Microsoft Store version.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "vd.image": {
-      "short": "Export a raw image of a partition virtual disk.",
+      "short": "Copies a partition disk into an ordinary .fdd file.",
       "summary": "Export a raw image of a partition virtual disk.",
-      "whatItDoes": "Export a raw image of a partition virtual disk.",
-      "whenToUse": "Use filedo vd image when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Reads a partition disk and writes its contents into a new .fdd file, which FileDO opens without administrator rights.",
+      "whenToUse": "Use it to back up a partition disk, to move it into a file, or to read its data without the consent prompt. Windows asks for consent once, to read the partition.",
+      "whatItChanges": "It only writes the new file. The partition disk is not changed.",
       "params": {}
     },
     "vd.adopt": {
-      "short": "Adopt an existing FileDO GPT partition into the registry.",
+      "short": "Adds a FileDO partition found on a disk to FileDO's list.",
       "summary": "Adopt an existing FileDO GPT partition into the registry.",
-      "whatItDoes": "Adopt an existing FileDO GPT partition into the registry.",
-      "whenToUse": "Use filedo vd adopt when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Registers a FileDO partition disk that this computer does not know yet, given by its fdpart:{GUID} locator, under a name, so that it can be mounted here. Windows asks for administrator consent to look at the disk.",
+      "whenToUse": "Use it for a disk moved here from another computer, or for a partition disk whose name was forgotten.",
+      "whatItChanges": "It only adds an entry to FileDO's list. The partition is not changed.",
       "params": {
         "name": {
           "label": "Name pattern (--name)",
@@ -2068,11 +2068,11 @@
       }
     },
     "vd.guard": {
-      "short": "Inspect, install or remove the shutdown save guard.",
+      "short": "Sets up the shutdown guard that saves and unmounts disks when your session ends.",
       "summary": "Inspect, install or remove the shutdown save guard.",
-      "whatItDoes": "Inspect, install or remove the shutdown save guard.",
-      "whenToUse": "Use filedo vd guard when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "With install it adds a task that runs when your session ends, on a shutdown, a restart or a sign-out, never on sleep. It saves the ram disks first and then unmounts every mounted disk, so each one is closed cleanly. status shows the last run, and remove takes the task away.",
+      "whenToUse": "Use it if you keep disks mounted, above all ram disks, and want a shutdown never to leave one not closed cleanly. Windows asks for administrator consent to set it up. It is not available in the Microsoft Store version.",
+      "whatItChanges": "It adds or removes one task of your account. Disks are not touched until a session ends.",
       "params": {
         "action": {
           "label": "Action",
@@ -2082,11 +2082,11 @@
       }
     },
     "vd.register": {
-      "short": "Register the .fdd file association and Explorer verbs.",
+      "short": "Teaches Windows Explorer to open .fdd files with FileDO.",
       "summary": "Register the .fdd file association and Explorer verbs.",
-      "whatItDoes": "Register the .fdd file association and Explorer verbs.",
-      "whenToUse": "Use filedo vd register when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Gives .fdd files their icon and three entries that open FileDO: a double-click mounts the disk, and the right-click menu adds Mount read-only and Unmount. It is for your own Windows account; with -all-users it is for everyone, which needs a console with administrator rights.",
+      "whenToUse": "The installer already does this when you choose that feature. Use this command for a portable copy, or to put the entries back.",
+      "whatItChanges": "It changes only the entries FileDO writes, and unregister removes exactly those. Your .fdd files are not touched.",
       "params": {
         "all-users": {
           "label": "Machine-wide HKLM (-all-users)",
@@ -2096,11 +2096,11 @@
       }
     },
     "vd.unregister": {
-      "short": "Remove the .fdd file association and Explorer verbs.",
+      "short": "Removes the .fdd icon and the Explorer entries that FileDO added.",
       "summary": "Remove the .fdd file association and Explorer verbs.",
-      "whatItDoes": "Remove the .fdd file association and Explorer verbs.",
-      "whenToUse": "Use filedo vd unregister when managing .fdd virtual disks or FileDO GPT partitions.",
-      "whatItChanges": "Updates virtual disk container, mount state or registry entry.",
+      "whatItDoes": "Takes away the icon and the double-click and right-click entries for .fdd files that register wrote, and only those. With -all-users it does so for everyone, which needs a console with administrator rights.",
+      "whenToUse": "Use it before you delete a portable copy of FileDO, or to get Explorer back as it was.",
+      "whatItChanges": "It removes only the entries FileDO wrote. Your .fdd files are not touched.",
       "params": {
         "all-users": {
           "label": "Machine-wide HKLM (-all-users)",
@@ -2110,27 +2110,27 @@
       }
     },
     "query.system": {
-      "short": "Show the Windows build, native architecture, uptime, logical processor count and physical memory.",
+      "short": "Shows the Windows version, uptime, processors and memory.",
       "summary": "Show the Windows build, native architecture, uptime, logical processor count and physical memory.",
-      "whatItDoes": "Show the Windows build, native architecture, uptime, logical processor count and physical memory.",
-      "whenToUse": "Use filedo query system from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "Prints the Windows build, whether the system is 64-bit, how long the computer has been running, how many logical processors it has and how much physical memory.",
+      "whenToUse": "Use it in scripts, or when you report a problem and want the facts about this computer in one place. Add --json for programs.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "query.cpu": {
-      "short": "Sample overall Windows CPU utilization over a short interval.",
+      "short": "Measures how busy the processor is right now.",
       "summary": "Sample overall Windows CPU utilization over a short interval.",
-      "whatItDoes": "Sample overall Windows CPU utilization over a short interval.",
-      "whenToUse": "Use filedo query cpu from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "Samples the load of the whole processor for a short moment and prints it as a percentage.",
+      "whenToUse": "Use it in a script to wait for a quiet computer before a heavy job, or to see whether something else is using the processor.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "query.processes": {
-      "short": "List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.",
+      "short": "Lists the programs that are running now, or finds one by its file name.",
       "summary": "List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.",
-      "whatItDoes": "List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.",
-      "whenToUse": "Use filedo query processes from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "Lists the running programs with their process number, the number of the program that started them, their path, the memory they use and their start time. With --name it shows only the program with that exact file name.",
+      "whenToUse": "Use it to check that a program is running, or to see what is using memory. Add --json for programs.",
+      "whatItChanges": "It only reads. It does not stop or start anything.",
       "params": {
         "name": {
           "label": "Name pattern (--name)",
@@ -2140,19 +2140,19 @@
       }
     },
     "query.drives": {
-      "short": "List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.",
+      "short": "Lists the drive letters with label, file system, size and free space.",
       "summary": "List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.",
-      "whatItDoes": "List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.",
-      "whenToUse": "Use filedo query drives from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "Lists the local drives: letter, volume label, file system, total, free and available bytes, and the percentage in use.",
+      "whenToUse": "Use it before copying or filling, to see which drive has room, or in scripts. Add --json for programs.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "query.devices": {
-      "short": "List present Windows devices or filter by setup class.",
+      "short": "Lists the devices Windows sees now, or only one class of them.",
       "summary": "List present Windows devices or filter by setup class.",
-      "whatItDoes": "List present Windows devices or filter by setup class.",
-      "whenToUse": "Use filedo query devices from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "Lists the devices that are present now. With --class it shows only one device setup class, such as DiskDrive or USB.",
+      "whenToUse": "Use it to check that a USB stick, a card reader or another device is detected at all.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {
         "class": {
           "label": "Device setup class (--class)",
@@ -2162,11 +2162,11 @@
       }
     },
     "query.git": {
-      "short": "Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.",
+      "short": "Shows the Git state of one file: repository, branch, changes and recent commits.",
       "summary": "Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.",
-      "whatItDoes": "Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.",
-      "whenToUse": "Use filedo query git from scripts or diagnostics when live host facts are needed.",
-      "whatItChanges": "Read-only: queries Windows or local Git metadata without changing any files.",
+      "whatItDoes": "For a file inside a Git repository it shows the repository root, the current branch, whether there are uncommitted changes, and the latest commits that touched this file, following renames. --limit sets how many commits.",
+      "whenToUse": "Use it in scripts or reviews to see who changed a file lately and when.",
+      "whatItChanges": "It only reads. It changes nothing in the repository.",
       "params": {
         "limit": {
           "label": "Max items (--limit)",
@@ -2176,11 +2176,11 @@
       }
     },
     "query.vm": {
-      "short": "List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.",
+      "short": "Lists the Hyper-V virtual machines of this computer, or one by name.",
       "summary": "List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.",
-      "whatItDoes": "List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.",
-      "whenToUse": "Use filedo query vm from scripts or diagnostics to see which guests exist and where they can be reached.",
-      "whatItChanges": "Read-only: queries Hyper-V without changing any guest or file. Needs the right to manage Hyper-V.",
+      "whatItDoes": "Shows each Hyper-V guest with its state, uptime, memory, processors, network addresses and disk files. With --name it shows the one with that exact name.",
+      "whenToUse": "Use it from scripts or diagnostics to see which test machines exist and where they can be reached. It needs the right to manage Hyper-V.",
+      "whatItChanges": "It only reads. It changes no guest and no file.",
       "params": {
         "name": {
           "label": "Guest name (--name)",
@@ -2190,11 +2190,11 @@
       }
     },
     "vm.start": {
-      "short": "Start one Hyper-V guest by name and wait for it to run.",
+      "short": "Starts a Hyper-V virtual machine and waits until it runs.",
       "summary": "Start one Hyper-V guest by name and wait for it to run.",
-      "whatItDoes": "Start one Hyper-V guest by name and wait for it to run.",
-      "whenToUse": "Use filedo vm start from scripts to bring a test machine up. It works only while the Settings switch that lets other programs ask FileDO to work is on.",
-      "whatItChanges": "Starts a Hyper-V guest; a guest that is already running is left as it is.",
+      "whatItDoes": "Starts one Hyper-V guest by its name and waits until it runs, up to two minutes unless --wait says otherwise. A guest that is already running is left as it is.",
+      "whenToUse": "Use it from scripts to bring a test machine up. It works only while the Settings switch that lets other programs ask FileDO to work is on.",
+      "whatItChanges": "It starts the guest and nothing else. Nothing inside the guest is changed.",
       "params": {
         "guest": {
           "label": "Guest name",
@@ -2209,11 +2209,11 @@
       }
     },
     "vm.stop": {
-      "short": "Shut one Hyper-V guest down through its own shutdown and wait for it to be off.",
+      "short": "Shuts a Hyper-V virtual machine down and waits until it is off.",
       "summary": "Shut one Hyper-V guest down through its own shutdown and wait for it to be off.",
-      "whatItDoes": "Shut one Hyper-V guest down through its own shutdown and wait for it to be off.",
-      "whenToUse": "Use filedo vm stop from scripts to bring a test machine down. It works only while the Settings switch that lets other programs ask FileDO to work is on.",
-      "whatItChanges": "Asks a running Hyper-V guest to shut down; the power is never cut. A guest that is already off is left as it is.",
+      "whatItDoes": "Asks one Hyper-V guest to shut down through its own shutdown, as if you chose Shut down inside it, and waits until it is off, up to two minutes unless --wait says otherwise. The power is never cut. A guest that is already off is left as it is.",
+      "whenToUse": "Use it from scripts to bring a test machine down cleanly. It works only while the Settings switch that lets other programs ask FileDO to work is on.",
+      "whatItChanges": "It shuts the guest down the way the guest itself does it, so its own programs get the chance to close. Nothing else is changed.",
       "params": {
         "guest": {
           "label": "Guest name",
@@ -2228,11 +2228,11 @@
       }
     },
     "app.commands": {
-      "short": "Print the list of commands this product accepts.",
+      "short": "Prints the list of commands FileDO accepts.",
       "summary": "Print the list of commands this product accepts.",
-      "whatItDoes": "Print the list of commands this product accepts.",
-      "whenToUse": "Run filedo commands [--developer] [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Prints every command the program accepts, each with a line about what it does. --developer adds the developer commands, and --json prints the full list in the form that programs and agents read.",
+      "whenToUse": "Use it to see what you can type, or from a script or an agent to find out which commands exist.",
+      "whatItChanges": "It only prints. It opens no window and changes nothing.",
       "params": {
         "developer": {
           "label": "Include developer tools (--developer)",
@@ -2242,35 +2242,35 @@
       }
     },
     "app.version": {
-      "short": "Print the product name, its version and the version of its command set.",
+      "short": "Prints the FileDO version and the version of its command set.",
       "summary": "Print the product name, its version and the version of its command set.",
-      "whatItDoes": "Print the product name, its version and the version of its command set.",
-      "whenToUse": "Run filedo version [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Prints the product name, the version of this filedo.exe and the version of the command set.",
+      "whenToUse": "Use it in a bug report, or in a script that has to check the version.",
+      "whatItChanges": "It only prints. It changes nothing.",
       "params": {}
     },
     "app.status": {
-      "short": "Say whether the FileDO window program is running and ready to take commands.",
+      "short": "Says whether the FileDO window is running and ready for commands.",
       "summary": "Say whether the FileDO window program is running and ready to take commands.",
-      "whatItDoes": "Say whether the FileDO window program is running and ready to take commands.",
-      "whenToUse": "Run filedo status [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Asks the running FileDO window program and reports its version, whether the main window and the Disk Manager are open, how many runs are going, and whether the Settings switch that lets other programs ask FileDO to work is on. If the program is not running, it says so and starts nothing.",
+      "whenToUse": "Use it in a script before you send other window commands, or to see whether something is still running.",
+      "whatItChanges": "It only asks. Nothing changes and nothing is started.",
       "params": {}
     },
     "app.show": {
-      "short": "Bring the main window forward, opening it when the program runs without one.",
+      "short": "Brings the FileDO main window forward, opening it if needed.",
       "summary": "Bring the main window forward, opening it when the program runs without one.",
-      "whatItDoes": "Bring the main window forward, opening it when the program runs without one.",
-      "whenToUse": "Run filedo show [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Shows the main window in front of the others. If the program runs with no window, for example only in the tray, it opens one. If the program is not running, it starts it.",
+      "whenToUse": "Use it from a shortcut or a script to bring FileDO up.",
+      "whatItChanges": "It only shows a window, and starts the program when it is not running. Your files are not touched.",
       "params": {}
     },
     "app.quit": {
-      "short": "Close the running window program cleanly; with none running there is nothing to do.",
+      "short": "Closes the running FileDO window program cleanly.",
       "summary": "Close the running window program cleanly; with none running there is nothing to do. A run in progress makes it refuse, unless --stop-jobs stops the runs first.",
-      "whatItDoes": "Close the running window program cleanly; with none running there is nothing to do.",
-      "whenToUse": "Run filedo quit [--stop-jobs] [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Closes the program the way its own Exit does. With none running there is nothing to do. A run in progress makes it refuse, because Exit would ask you; with --stop-jobs it first stops the runs, as the Stop button does, waits for them to end and then closes.",
+      "whenToUse": "Use it before you install an update, or when a script has to be sure that FileDO is not running.",
+      "whatItChanges": "It closes the window program, and with --stop-jobs it stops operations in progress: what they have already done stays done. Mounted virtual disks stay mounted.",
       "params": {
         "stop-jobs": {
           "label": "Stop running jobs (--stop-jobs)",
@@ -2280,43 +2280,43 @@
       }
     },
     "app.disk-manager_show": {
-      "short": "Bring the Disk Manager window forward, opening it alone when no window is open.",
+      "short": "Brings the Disk Manager window forward, opening it alone if needed.",
       "summary": "Bring the Disk Manager window forward, opening it (alone, without the main window) when the program has none.",
-      "whatItDoes": "Bring the Disk Manager window forward, opening it alone when no window is open.",
-      "whenToUse": "Run filedo disk-manager show [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Shows the Disk Manager, the window with one row for each virtual disk, in front of the others. If the program has no window, it opens the Disk Manager alone, without the main window.",
+      "whenToUse": "Use it from a shortcut or a script that works with virtual disks.",
+      "whatItChanges": "It only shows a window. No disk is touched.",
       "params": {}
     },
     "app.settings_show": {
-      "short": "Open the Settings page of the main window.",
+      "short": "Opens the Settings page of the main window.",
       "summary": "Open the Settings page of the main window, on the screen the person is using.",
-      "whatItDoes": "Open the Settings page of the main window.",
-      "whenToUse": "Run filedo settings show [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Brings the main window forward on its Settings page, on the screen you are using now.",
+      "whenToUse": "Use it from a shortcut or a script to take someone straight to the settings, for example to turn on the switch that lets other programs ask FileDO to work.",
+      "whatItChanges": "It only opens the page. It changes no setting.",
       "params": {}
     },
     "app.tray_start": {
-      "short": "Start the window program hidden, with its tray icon and no window.",
+      "short": "Starts FileDO hidden, with its tray icon and no window.",
       "summary": "Start the window program hidden, with its tray icon and no window; with a copy already running nothing changes.",
-      "whatItDoes": "Start the window program hidden, with its tray icon and no window.",
-      "whenToUse": "Run filedo tray start [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Starts the window program in the background: only its icon near the clock, no window. If a copy is already running, nothing changes.",
+      "whenToUse": "Use it at sign-in or from a script, so that FileDO is ready for commands, runs and disks without a window in the way.",
+      "whatItChanges": "It starts the program when it is not running. It opens no window and changes no file.",
       "params": {}
     },
     "app.job_list": {
-      "short": "List the runs in progress in the main window and Disk Manager.",
+      "short": "Lists the runs in progress and the operations that are waiting.",
       "summary": "List the runs in progress in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue.",
-      "whatItDoes": "List the runs in progress in the main window and Disk Manager.",
-      "whenToUse": "Run filedo job list [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Lists the runs going on in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue: where each one is, its command, whether it runs or waits, its current step and its percentage. No path and no file name of yours is shown.",
+      "whenToUse": "Use it to see whether FileDO is busy before you close it, or from a script that has to wait.",
+      "whatItChanges": "It only reads. It changes nothing.",
       "params": {}
     },
     "app.job_stop": {
-      "short": "Ask the runs in progress to stop gracefully and wait until none remain.",
+      "short": "Asks the runs in progress to stop, as the Stop button does.",
       "summary": "Ask the runs in progress to stop gracefully, as the Stop button does, empty the Disk Manager's queue and wait until no run of that window is left.",
-      "whatItDoes": "Ask the runs in progress to stop gracefully and wait until none remain.",
-      "whenToUse": "Run filedo job stop [--where <all|shell|manager>] [--json] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Asks every run in progress to stop gracefully, empties the Disk Manager's queue and waits until no run of that window is left. --where chooses all, shell for the main window, or manager for the Disk Manager.",
+      "whenToUse": "Use it before you close or update FileDO while something runs, or to cancel a run from a script.",
+      "whatItChanges": "It stops operations in progress, and what they have already done stays done: a copy keeps the files it has copied. Operations waiting in the Disk Manager's queue are removed.",
       "params": {
         "where": {
           "label": "Target window (--where)",
@@ -2326,11 +2326,11 @@
       }
     },
     "app.open": {
-      "short": "Open a .fdd or .fd-sec container in its own FileDO window.",
+      "short": "Opens a .fdd or .fd-sec container in its own FileDO window.",
       "summary": "Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.",
-      "whatItDoes": "Open a .fdd or .fd-sec container in its own FileDO window.",
-      "whenToUse": "Run filedo_win.exe open --path <file> [--mode <mount|mount-ro|unmount>] from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Opens the file in its own FileDO window, the way a double-click in Explorer does. A .fdd disk is mounted, or its drive is opened in Explorer when it is already mounted. --mode mount-ro mounts it read-only, and --mode unmount disconnects it. A .fd-sec secure container opens in its own window.",
+      "whenToUse": "Use it from a script or a shortcut when you want what a double-click does. The mode applies only to a .fdd disk.",
+      "whatItChanges": "Mounting and unmounting change the disk the way vd mount and vd unmount do, and need administrator consent. Opening a secure container for viewing changes nothing.",
       "params": {
         "path": {
           "label": "Target file path (--path)",
@@ -2345,19 +2345,19 @@
       }
     },
     "dev.selftest_run": {
-      "short": "Developer tooling: run the window program's own self-test gate.",
+      "short": "Developer tool: runs the window program's own self-test.",
       "summary": "Developer tooling: run the window program's own gate and exit with its verdict, showing no window of its own.",
-      "whatItDoes": "Developer tooling: run the window program's own self-test gate.",
-      "whenToUse": "Run filedo_win.exe selftest run from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Changes only FileDO window or process state and leaves user files untouched.",
+      "whatItDoes": "Runs the self-test built into filedo_win.exe, which goes through the windows, pages, texts and dialogs of the program and reports pass or fail in its exit code.",
+      "whenToUse": "Use it after a change and before a release. It can take several minutes.",
+      "whatItChanges": "It changes none of your files.",
       "params": {}
     },
     "dev.help-pages_build": {
-      "short": "Developer tooling: build offline in-app help pages and images into a folder.",
+      "short": "Developer tool: builds the offline help pages and their pictures into a folder.",
       "summary": "Developer tooling: write the in-app help pages and their pictures, in every language and both themes, into a folder.",
-      "whatItDoes": "Developer tooling: build offline in-app help pages and images into a folder.",
-      "whenToUse": "Run filedo_win.exe help-pages build --out <folder> from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Writes generated documentation, screenshots or icon assets into the named destination folder.",
+      "whatItDoes": "Builds the pages and pictures of the in-app help into the existing folder you give with --out.",
+      "whenToUse": "Use it when the help texts changed. The pages are generated, so never edit one by hand.",
+      "whatItChanges": "It writes pages and pictures into that folder only.",
       "params": {
         "out": {
           "label": "Output folder (--out)",
@@ -2367,11 +2367,11 @@
       }
     },
     "dev.screens_capture": {
-      "short": "Developer tooling: capture guide screenshots from the live windows.",
+      "short": "Developer tool: takes the guide screenshots from the live windows.",
       "summary": "Developer tooling: render the guide screenshots from the real windows into a folder.",
-      "whatItDoes": "Developer tooling: capture guide screenshots from the live windows.",
-      "whenToUse": "Run filedo_win.exe screens capture --out <folder> from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Writes generated documentation, screenshots or icon assets into the named destination folder.",
+      "whatItDoes": "Opens the program's windows and captures the pictures used in the guides into the existing folder you give with --out.",
+      "whenToUse": "Use it to refresh the guide pictures. Use test data only, because a picture shows whatever is on the screen.",
+      "whatItChanges": "It opens windows on the screen and writes pictures into that folder only.",
       "params": {
         "out": {
           "label": "Output folder (--out)",
@@ -2381,11 +2381,11 @@
       }
     },
     "dev.menu-icons_write": {
-      "short": "Developer tooling: write Explorer context menu .ico icons into a folder.",
+      "short": "Developer tool: writes the icons of the Explorer menu into a folder.",
       "summary": "Developer tooling: write the Explorer menu icons into a folder and print each file written.",
-      "whatItDoes": "Developer tooling: write Explorer context menu .ico icons into a folder.",
-      "whenToUse": "Run filedo_win.exe menu-icons write --out <folder> from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Writes generated documentation, screenshots or icon assets into the named destination folder.",
+      "whatItDoes": "Writes the .ico files used by the File DO.. menu of Explorer into the existing folder you give with --out.",
+      "whenToUse": "Use it when the drawings of the icons changed and the installer needs new files.",
+      "whatItChanges": "It writes icon files into that folder only.",
       "params": {
         "out": {
           "label": "Output folder (--out)",
@@ -2395,11 +2395,11 @@
       }
     },
     "dev.ui-drive_run": {
-      "short": "Developer tooling: run automated UI acceptance driving on screen.",
+      "short": "Developer tool: clicks through the windows by itself to test them.",
       "summary": "Developer tooling: drive the real windows on the screen for the visual acceptance run and write its evidence into a folder; the person's own settings are restored afterwards.",
-      "whatItDoes": "Developer tooling: run automated UI acceptance driving on screen.",
-      "whenToUse": "Run filedo_win.exe ui-drive run --out <folder> from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Writes generated documentation, screenshots or icon assets into the named destination folder.",
+      "whatItDoes": "Drives the program's windows on the screen like a person would, as an automatic acceptance check, and writes its report into the existing folder you give with --out.",
+      "whenToUse": "Use it before a release. Do not touch the mouse and the keyboard while it runs.",
+      "whatItChanges": "It writes its report into that folder only, and it moves the pointer and types while it runs.",
       "params": {
         "out": {
           "label": "Output folder (--out)",
@@ -2409,11 +2409,11 @@
       }
     },
     "dev.ui-showcase_capture": {
-      "short": "Developer tooling: render the UI control showcase and geometry report.",
+      "short": "Developer tool: draws every control of the interface and measures it.",
       "summary": "Developer tooling: render the showcase of the shared buttons, options, groups, navigation rows and a dialog at several sizes, palettes, languages and widths into a folder, with a geometry and contrast table.",
-      "whatItDoes": "Developer tooling: render the UI control showcase and geometry report.",
-      "whenToUse": "Run filedo_win.exe ui-showcase capture --out <folder> from scripts, shortcuts or developer tools.",
-      "whatItChanges": "Writes generated documentation, screenshots or icon assets into the named destination folder.",
+      "whatItDoes": "Renders a showcase of all the interface controls and a report of their geometry into the existing folder you give with --out.",
+      "whenToUse": "Use it when you change the look of the controls and want to compare before and after.",
+      "whatItChanges": "It writes pictures and the report into that folder only.",
       "params": {
         "out": {
           "label": "Output folder (--out)",

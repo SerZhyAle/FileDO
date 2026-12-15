@@ -1187,8 +1187,8 @@
                   <tbody>
                     <tr><td><code>--strict</code> (<code>-strict</code>)</td><td><code>bool</code></td><td>Strict exit 1 (--strict).</td></tr>
                     <tr><td><code>--by-hash</code> (<code>-by-hash</code>)</td><td><code>bool</code></td><td>Compare by SHA-256 (--by-hash).</td></tr>
-                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>same</code>, <code>diff</code>, <code>only</code></td><td>Delete mode (del) (values: <code>same, diff, only</code>).</td></tr>
-                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code> · default <code>target</code></td><td>Target side (source|target) (values: <code>source, target</code>).</td></tr>
+                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>source</code>, <code>target</code>, <code>old</code>, <code>new</code>, <code>small</code>, <code>big</code></td><td>Delete mode (del) (values: <code>source, target, old, new, small, big</code>).</td></tr>
+                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code></td><td>Target side (source|target) (values: <code>source, target</code>).</td></tr>
                     <tr><td><code>--allow-mismatch</code></td><td><code>bool</code></td><td>Allow mismatch (--allow-mismatch).</td></tr>
                   </tbody>
                 </table>
@@ -1215,8 +1215,8 @@
                   <tbody>
                     <tr><td><code>--strict</code> (<code>-strict</code>)</td><td><code>bool</code></td><td>Строгий режим (--strict).</td></tr>
                     <tr><td><code>--by-hash</code> (<code>-by-hash</code>)</td><td><code>bool</code></td><td>Сверка по SHA-256 (--by-hash).</td></tr>
-                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>same</code>, <code>diff</code>, <code>only</code></td><td>Удаление (del) (значения: <code>same, diff, only</code>).</td></tr>
-                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code> · по умолчанию <code>target</code></td><td>Сторона удаления (source|target) (значения: <code>source, target</code>).</td></tr>
+                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>source</code>, <code>target</code>, <code>old</code>, <code>new</code>, <code>small</code>, <code>big</code></td><td>Удаление (del) (значения: <code>source, target, old, new, small, big</code>).</td></tr>
+                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code></td><td>Сторона удаления (source|target) (значения: <code>source, target</code>).</td></tr>
                     <tr><td><code>--allow-mismatch</code></td><td><code>bool</code></td><td>Допустить различия (--allow-mismatch).</td></tr>
                   </tbody>
                 </table>
@@ -1243,8 +1243,8 @@
                   <tbody>
                     <tr><td><code>--strict</code> (<code>-strict</code>)</td><td><code>bool</code></td><td>Суворий режим (--strict).</td></tr>
                     <tr><td><code>--by-hash</code> (<code>-by-hash</code>)</td><td><code>bool</code></td><td>Звірка за SHA-256 (--by-hash).</td></tr>
-                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>same</code>, <code>diff</code>, <code>only</code></td><td>Видалення (del) (значення: <code>same, diff, only</code>).</td></tr>
-                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code> · за замовчуванням <code>target</code></td><td>Сторона видалення (source|target) (значення: <code>source, target</code>).</td></tr>
+                    <tr><td><code>del</code> (<code>delete</code>)</td><td><code>source</code>, <code>target</code>, <code>old</code>, <code>new</code>, <code>small</code>, <code>big</code></td><td>Видалення (del) (значення: <code>source, target, old, new, small, big</code>).</td></tr>
+                    <tr><td><code>side</code></td><td><code>source</code>, <code>target</code></td><td>Сторона видалення (source|target) (значення: <code>source, target</code>).</td></tr>
                     <tr><td><code>--allow-mismatch</code></td><td><code>bool</code></td><td>Допустити відмінності (--allow-mismatch).</td></tr>
                   </tbody>
                 </table>
@@ -3611,8 +3611,9 @@
         <h4><span data-l="en">Virtual disks</span><span data-l="ru">Виртуальные диски</span><span data-l="ua">Віртуальні диски</span></h4>
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-vd-new">
-            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="en">Create a new .fdd virtual disk container or partition disk.</span><span data-l="ru">Создать новый виртуальный диск .fdd или дисковый раздел.</span><span data-l="ua">Створити новий віртуальний диск .fdd або дисковий розділ.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd new</code><span class="cmd-short"><span data-l="en">Creates a new virtual disk: a .fdd file, or a partition in free space on a disk.</span><span data-l="ru">Создаёт новый виртуальный диск: файл .fdd или раздел в свободном месте диска.</span><span data-l="ua">Створює новий віртуальний диск: файл .fdd або розділ у вільному місці диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Creates a new, empty virtual disk. By default it is one .fdd file that holds a whole volume; with part it is a new partition made in the free space of a GPT disk. You give the size and a profile (plain|fast|ram|vault): plain grows as you fill it, fast reserves the whole size at once, ram keeps the volume in memory and saves it to the file every few seconds, and the last one is always encrypted and asks for the password twice.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3639,6 +3640,7 @@
               <div class="copybox"><code class="cb-text">filedo vd new</code><button class="copy" data-copy="filedo vd new">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Создаёт новый пустой виртуальный диск. Обычно это один файл .fdd, в котором лежит целый том; с part - новый раздел, созданный в свободном месте GPT-диска. Нужно указать размер и профиль (plain|fast|ram|vault): plain растёт по мере заполнения, fast сразу занимает весь размер, ram держит том в памяти и каждые несколько секунд сохраняет в файл, а последний всегда зашифрован и дважды спрашивает пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3665,6 +3667,7 @@
               <div class="copybox"><code class="cb-text">filedo vd new</code><button class="copy" data-copy="filedo vd new">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Створює новий порожній віртуальний диск. Зазвичай це один файл .fdd, у якому лежить цілий том; з part - новий розділ, створений у вільному місці GPT-диска. Потрібно вказати розмір і профіль (plain|fast|ram|vault): plain росте в міру заповнення, fast одразу займає весь розмір, ram тримає том у пам'яті й кожні кілька секунд зберігає його у файл, а останній завжди зашифрований і двічі питає пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3692,8 +3695,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-mount">
-            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="en">Mount a .fdd container or registered disk as a drive letter.</span><span data-l="ru">Смонтировать контейнер .fdd или диск под буквой в системе.</span><span data-l="ua">Змонтувати контейнер .fdd або диск під літерою в системі.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <summary><code class="cmd-name">vd mount</code><span class="cmd-short"><span data-l="en">Connects a virtual disk to Windows as a drive letter.</span><span data-l="ru">Подключает виртуальный диск к Windows как диск с буквой.</span><span data-l="ua">Підключає віртуальний диск до Windows як диск із літерою.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Connects a .fdd disk, given by file or by the name from your list, as a drive letter, so it looks like any other drive in Explorer. You can choose the letter, or add ro to connect it read-only. An encrypted disk asks for its password, and the password never goes on a command line.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3718,6 +3722,7 @@
               <div class="copybox"><code class="cb-text">filedo vd mount</code><button class="copy" data-copy="filedo vd mount">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Подключает диск .fdd - по файлу или по имени из вашего списка - как диск с буквой, и в Проводнике он выглядит как любой другой. Букву можно выбрать, а с ro диск подключается только для чтения. Зашифрованный диск спросит пароль, и пароль никогда не попадает в командную строку.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3742,6 +3747,7 @@
               <div class="copybox"><code class="cb-text">filedo vd mount</code><button class="copy" data-copy="filedo vd mount">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Підключає диск .fdd - за файлом або за іменем зі свого списку - як диск із літерою, тож у Провіднику він виглядає як будь-який інший. Літеру можна обрати, а з ro диск підключається лише для читання. Зашифрований диск запитає пароль, і пароль ніколи не потрапляє в командний рядок.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3854,8 +3860,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unmount">
-            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="en">Unmount a mounted virtual disk.</span><span data-l="ru">Размонтировать подключённый виртуальный диск.</span><span data-l="ua">Демонтувати підключений віртуальний диск.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
+            <summary><code class="cmd-name">vd unmount</code><span class="cmd-short"><span data-l="en">Disconnects a mounted virtual disk, saving its data first.</span><span data-l="ru">Отключает смонтированный виртуальный диск, сначала сохранив его данные.</span><span data-l="ua">Відключає підключений віртуальний диск, спершу зберігши його дані.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Disconnects a mounted virtual disk, given by name, file or drive letter. A ram disk is saved to its file first, and the disk is marked as closed cleanly. With nosave the unsaved changes of a ram disk are thrown away, and you are asked to type DISCARD to confirm that.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3880,6 +3887,7 @@
               <div class="copybox"><code class="cb-text">filedo vd unmount</code><button class="copy" data-copy="filedo vd unmount">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Отключает смонтированный виртуальный диск - по имени, файлу или букве. Диск ram сначала сохраняется в свой файл, и диск помечается как закрытый чисто. С nosave несохранённые изменения диска ram отбрасываются, и для этого нужно набрать DISCARD.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3904,6 +3912,7 @@
               <div class="copybox"><code class="cb-text">filedo vd unmount</code><button class="copy" data-copy="filedo vd unmount">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Відключає підключений віртуальний диск - за іменем, файлом або літерою. ram-диск спершу зберігається у свій файл, а диск позначається як коректно закритий. З nosave незбережені зміни ram-диска відкидаються, а для підтвердження потрібно ввести DISCARD.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3929,8 +3938,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-info">
-            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="en">Show header metadata for a .fdd container or partition disk.</span><span data-l="ru">Показать метаданные заголовка контейнера .fdd или раздела.</span><span data-l="ua">Показати метадані заголовка контейнера .fdd або розділу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">vd info</code><span class="cmd-short"><span data-l="en">Shows the facts about a virtual disk without mounting it.</span><span data-l="ru">Показывает сведения о виртуальном диске, не монтируя его.</span><span data-l="ua">Показує відомості про віртуальний диск, не підключаючи його.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Reads the header of a .fdd file or a partition disk and shows its size, profile and version, and whether the disk is only obfuscated or really encrypted. It does not mount the disk.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3946,6 +3956,7 @@
               <div class="copybox"><code class="cb-text">filedo vd info</code><button class="copy" data-copy="filedo vd info">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Читает заголовок файла .fdd или раздела-диска и показывает размер, профиль и версию, а также то, только ли диск замаскирован или действительно зашифрован. Диск не монтируется.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3961,6 +3972,7 @@
               <div class="copybox"><code class="cb-text">filedo vd info</code><button class="copy" data-copy="filedo vd info">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Читає заголовок файлу .fdd або диска-розділу й показує розмір, профіль і версію, а також те, чи диск лише замаскований, чи справді зашифрований. Диск не підключається.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3977,8 +3989,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-verify">
-            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="en">Verify container structure and data integrity.</span><span data-l="ru">Проверить структуру и целостность данных контейнера .fdd.</span><span data-l="ua">Перевірити структуру та цілісність даних контейнера .fdd.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">vd verify</code><span class="cmd-short"><span data-l="en">Reads a whole virtual disk and reports any damage.</span><span data-l="ru">Читает виртуальный диск целиком и сообщает о повреждениях.</span><span data-l="ua">Читає віртуальний диск повністю й повідомляє про пошкодження.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Reads the headers, the map and every used cluster of a .fdd disk without mounting it, and reports damage. It reads the data but cannot prove it, because the format keeps no checksums of the contents. An encrypted disk asks for its password.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -3994,6 +4007,7 @@
               <div class="copybox"><code class="cb-text">filedo vd verify</code><button class="copy" data-copy="filedo vd verify">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Читает заголовки, карту и каждый занятый кластер диска .fdd, не монтируя его, и сообщает о повреждениях. Данные читаются, но не доказываются: формат не хранит контрольных сумм содержимого. Зашифрованный диск спросит пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4009,6 +4023,7 @@
               <div class="copybox"><code class="cb-text">filedo vd verify</code><button class="copy" data-copy="filedo vd verify">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Читає заголовки, карту й кожен зайнятий кластер диска .fdd, не підключаючи його, і повідомляє про пошкодження. Дані читаються, але не доводяться: формат не зберігає контрольних сум вмісту. Зашифрований диск запитає пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4025,8 +4040,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-export">
-            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="en">Export a virtual disk's raw volume image.</span><span data-l="ru">Экспортировать необработанный образ тома виртуального диска.</span><span data-l="ua">Експортувати необроблений образ тому віртуального диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd export</code><span class="cmd-short"><span data-l="en">Writes the whole volume of a virtual disk out as a raw image file.</span><span data-l="ru">Выгружает весь том виртуального диска в файл образа.</span><span data-l="ua">Вивантажує весь том віртуального диска у файл образу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Copies the volume inside a virtual disk into an ordinary image file, raw or .vhd, which other programs can open. The disk is not mounted, and for a file disk no administrator rights are needed. An encrypted disk asks for its password.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4042,6 +4058,7 @@
               <div class="copybox"><code class="cb-text">filedo vd export</code><button class="copy" data-copy="filedo vd export">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Копирует том внутри виртуального диска в обычный файл образа, raw или .vhd, который могут открыть другие программы. Диск не монтируется, а для файла права администратора не нужны. Зашифрованный диск спросит пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4057,6 +4074,7 @@
               <div class="copybox"><code class="cb-text">filedo vd export</code><button class="copy" data-copy="filedo vd export">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Копіює том усередині віртуального диска в звичайний файл образу, raw або .vhd, який можуть відкрити інші програми. Диск не підключається, а для файлового диска права адміністратора не потрібні. Зашифрований диск запитає пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4073,8 +4091,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-save">
-            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="en">Flush and save dirty RAM-profile disk blocks to its container.</span><span data-l="ru">Сбросить и сохранить изменённые блоки RAM-диска в контейнер.</span><span data-l="ua">Скинути та зберегти змінені блоки RAM-диска в контейнер.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd save</code><span class="cmd-short"><span data-l="en">Saves the unsaved changes of a RAM disk to its file right now.</span><span data-l="ru">Прямо сейчас сохраняет в файл несохранённые изменения диска ram.</span><span data-l="ua">Просто зараз зберігає у файл незбережені зміни ram-диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks a mounted ram disk to write what is in memory to its .fdd file at once, instead of waiting for the next automatic save, and waits until it is done. It needs no administrator rights.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4089,6 +4108,7 @@
               <div class="copybox"><code class="cb-text">filedo vd save</code><button class="copy" data-copy="filedo vd save">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Просит смонтированный диск ram сразу записать то, что в памяти, в его файл .fdd, не дожидаясь следующего автоматического сохранения, и ждёт, пока запись закончится. Права администратора не нужны.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4103,6 +4123,7 @@
               <div class="copybox"><code class="cb-text">filedo vd save</code><button class="copy" data-copy="filedo vd save">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Просить підключений ram-диск одразу записати вміст пам'яті у свій файл .fdd, не чекаючи наступного автоматичного збереження, і чекає, поки запис закінчиться. Права адміністратора не потрібні.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4118,8 +4139,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-compact">
-            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="en">Reclaim unused space inside a .fdd container.</span><span data-l="ru">Сжать контейнер .fdd и вернуть неиспользуемое место.</span><span data-l="ua">Стиснути контейнер .fdd і повернути невикористаний простір.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd compact</code><span class="cmd-short"><span data-l="en">Makes the .fdd file smaller by giving back the space the disk does not use.</span><span data-l="ru">Уменьшает файл .fdd, возвращая место, которое диск не использует.</span><span data-l="ua">Зменшує файл .fdd, повертаючи місце, яке диск не використовує.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Rewrites a .fdd file without the space that the disk no longer uses, so the file on your drive gets smaller. The size of the disk, as you see it inside, does not change.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4135,6 +4157,7 @@
               <div class="copybox"><code class="cb-text">filedo vd compact</code><button class="copy" data-copy="filedo vd compact">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Переписывает файл .fdd без места, которое диску больше не нужно, и файл на вашем накопителе становится меньше. Размер диска, каким вы видите его изнутри, не меняется.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4150,6 +4173,7 @@
               <div class="copybox"><code class="cb-text">filedo vd compact</code><button class="copy" data-copy="filedo vd compact">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Перезаписує файл .fdd без місця, якого диску вже не потрібно, і файл на вашому накопичувачі стає меншим. Розмір диска, яким ви бачите його зсередини, не змінюється.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4166,8 +4190,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-grow">
-            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="en">Increase the logical size of a .fdd container.</span><span data-l="ru">Увеличить логический размер контейнера .fdd.</span><span data-l="ua">Збільшити логічний розмір контейнера .fdd.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd grow</code><span class="cmd-short"><span data-l="en">Makes a virtual disk bigger.</span><span data-l="ru">Увеличивает виртуальный диск.</span><span data-l="ua">Збільшує віртуальний диск.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Makes the volume of a .fdd disk larger, to the size you give, so more files fit. It only grows a disk: it never makes one smaller.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4191,6 +4216,7 @@
               <div class="copybox"><code class="cb-text">filedo vd grow</code><button class="copy" data-copy="filedo vd grow">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Увеличивает том диска .fdd до указанного размера, чтобы поместилось больше файлов. Диск можно только увеличить: уменьшить его нельзя.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4214,6 +4240,7 @@
               <div class="copybox"><code class="cb-text">filedo vd grow</code><button class="copy" data-copy="filedo vd grow">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Збільшує том диска .fdd до вказаного розміру, щоб поміщалося більше файлів. Диск можна лише збільшити: зменшити його не можна.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4238,8 +4265,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-format">
-            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="en">Format the volume inside a virtual disk container.</span><span data-l="ru">Отформатировать том внутри контейнера виртуального диска.</span><span data-l="ua">Відформатувати том усередині контейнера віртуального диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-danger">Permanent</b><b class="cmd-badge is-warn">Requires Administrator</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge is-danger">Необратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge is-danger">Незворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
+            <summary><code class="cmd-name">vd format</code><span class="cmd-short"><span data-l="en">Erases the volume inside an unmounted virtual disk and formats it again.</span><span data-l="ru">Стирает том внутри несмонтированного виртуального диска и форматирует его заново.</span><span data-l="ua">Стирає том усередині відключеного віртуального диска й форматує його заново.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-danger">Permanent</b><b class="cmd-badge is-warn">Requires Administrator</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge is-danger">Необратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge is-danger">Незворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Clears the volume inside a virtual disk and formats it afresh as NTFS or exFAT (fs ntfs or fs exfat). The disk must not be mounted: FileDO connects it for a moment by itself, formats it and disconnects it again.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4263,6 +4291,7 @@
               <div class="copybox"><code class="cb-text">filedo vd format</code><button class="copy" data-copy="filedo vd format">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Очищает том внутри виртуального диска и форматирует его заново как NTFS или exFAT (fs ntfs или fs exfat). Диск не должен быть смонтирован: FileDO сам ненадолго подключает его, форматирует и снова отключает.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4286,6 +4315,7 @@
               <div class="copybox"><code class="cb-text">filedo vd format</code><button class="copy" data-copy="filedo vd format">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Очищає том усередині віртуального диска й форматує його наново як NTFS або exFAT (fs ntfs або fs exfat). Диск не має бути підключений: FileDO сам ненадовго підключає його, форматує й знову відключає.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4310,8 +4340,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-chkdsk">
-            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="en">Check or repair the filesystem inside a virtual disk.</span><span data-l="ru">Проверить или исправить файловую систему виртуального диска.</span><span data-l="ua">Перевірити або виправити файлову систему віртуального диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-warn">Partly undoable</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge is-warn">Частично обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge is-warn">Частково зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <summary><code class="cmd-name">vd chkdsk</code><span class="cmd-short"><span data-l="en">Checks the file system inside an unmounted virtual disk, and repairs it on request.</span><span data-l="ru">Проверяет файловую систему внутри несмонтированного виртуального диска и по запросу исправляет её.</span><span data-l="ua">Перевіряє файлову систему всередині відключеного віртуального диска й за запитом виправляє її.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-warn">Partly undoable</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge is-warn">Частично обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge is-warn">Частково зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Runs the Windows disk check on the volume inside a virtual disk. By default it only scans and writes nothing. With fix it runs the repair (chkdsk /f) and asks first.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4335,6 +4366,7 @@
               <div class="copybox"><code class="cb-text">filedo vd chkdsk</code><button class="copy" data-copy="filedo vd chkdsk">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает проверку диска Windows для тома внутри виртуального диска. По умолчанию только сканирует и ничего не пишет. С fix запускает исправление (chkdsk /f) и сначала спрашивает.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4358,6 +4390,7 @@
               <div class="copybox"><code class="cb-text">filedo vd chkdsk</code><button class="copy" data-copy="filedo vd chkdsk">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає перевірку диска Windows для тому всередині віртуального диска. За замовчуванням лише сканує й нічого не записує. З fix запускає виправлення (chkdsk /f) і спершу питає.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4382,8 +4415,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-seal">
-            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="en">Seal a virtual disk into an encrypted copy.</span><span data-l="ru">Запечатать виртуальный диск в защищённую копию.</span><span data-l="ua">Запечатати віртуальний диск у захищену копію.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd seal</code><span class="cmd-short"><span data-l="en">Writes a read-only sealed copy of a virtual disk.</span><span data-l="ru">Записывает запечатанную копию виртуального диска, доступную только для чтения.</span><span data-l="ua">Записує запечатану копію віртуального диска, доступну лише для читання.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Writes a new .fdd file that holds the same disk but can never be written to again. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4398,6 +4432,7 @@
               <div class="copybox"><code class="cb-text">filedo vd seal</code><button class="copy" data-copy="filedo vd seal">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Записывает новый файл .fdd с тем же диском, в который уже никогда нельзя будет писать. Оригинал остаётся как был. С nopass копия будет замаскирована, а не зашифрована.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4412,6 +4447,7 @@
               <div class="copybox"><code class="cb-text">filedo vd seal</code><button class="copy" data-copy="filedo vd seal">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Записує новий файл .fdd з тим самим диском, у який уже ніколи не можна буде писати. Оригінал лишається як був. З nopass копія буде замаскована, а не зашифрована.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4427,8 +4463,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-clone">
-            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="en">Clone a virtual disk into a new container with a fresh id.</span><span data-l="ru">Клонировать виртуальный диск в новый контейнер с новым ID.</span><span data-l="ua">Клонувати віртуальний диск у новий контейнер із новим ID.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd clone</code><span class="cmd-short"><span data-l="en">Makes a writable copy of a virtual disk with an identity of its own.</span><span data-l="ru">Делает копию виртуального диска, в которую можно писать, со своим собственным идентификатором.</span><span data-l="ua">Робить копію віртуального диска, у яку можна писати, з власним ідентифікатором.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Writes a new .fdd file with the same contents and a fresh identity, so FileDO treats it as another disk. The original stays as it was. Add nopass to make the copy obfuscated instead of encrypted.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4443,6 +4480,7 @@
               <div class="copybox"><code class="cb-text">filedo vd clone</code><button class="copy" data-copy="filedo vd clone">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Записывает новый файл .fdd с тем же содержимым и новым идентификатором, поэтому FileDO считает его другим диском. Оригинал остаётся как был. С nopass копия будет замаскирована, а не зашифрована.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4457,6 +4495,7 @@
               <div class="copybox"><code class="cb-text">filedo vd clone</code><button class="copy" data-copy="filedo vd clone">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Записує новий файл .fdd з тим самим вмістом і новим ідентифікатором, тому FileDO вважає його іншим диском. Оригінал лишається як був. З nopass копія буде замаскована, а не зашифрована.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4472,8 +4511,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-pass">
-            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="en">Change the password or key of a virtual disk.</span><span data-l="ru">Изменить пароль или ключ виртуального диска.</span><span data-l="ua">Змінити пароль або ключ віртуального диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd pass</code><span class="cmd-short"><span data-l="en">Changes the password of an encrypted virtual disk.</span><span data-l="ru">Меняет пароль зашифрованного виртуального диска.</span><span data-l="ua">Змінює пароль зашифрованого віртуального диска.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks for the current password and the new one, twice, and changes the key that protects the disk without rewriting its data, so it is quick on a disk of any size. An empty new password is refused: a password is never removed in place.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4488,6 +4528,7 @@
               <div class="copybox"><code class="cb-text">filedo vd pass</code><button class="copy" data-copy="filedo vd pass">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Спрашивает текущий пароль и новый, дважды, и меняет ключ, которым защищён диск, не переписывая его данные, поэтому работает быстро на диске любого размера. Пустой новый пароль отклоняется: пароль никогда не убирается на месте.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4502,6 +4543,7 @@
               <div class="copybox"><code class="cb-text">filedo vd pass</code><button class="copy" data-copy="filedo vd pass">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Питає поточний пароль і новий, двічі, та змінює ключ, яким захищено диск, не переписуючи його дані, тому працює швидко на диску будь-якого розміру. Порожній новий пароль відхиляється: пароль ніколи не прибирається на місці.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4517,8 +4559,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-destroy">
-            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="en">Permanently destroy a virtual disk container or partition.</span><span data-l="ru">Навсегда уничтожить контейнер виртуального диска или раздел.</span><span data-l="ua">Назавжди знищити контейнер віртуального диска або розділ.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-danger">Permanent</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge is-danger">Необратимо</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge is-danger">Незворотно</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
+            <summary><code class="cmd-name">vd destroy</code><span class="cmd-short"><span data-l="en">Deletes a virtual disk for good: its file, or its partition.</span><span data-l="ru">Насовсем удаляет виртуальный диск: его файл или раздел.</span><span data-l="ua">Назавжди видаляє віртуальний диск: його файл або розділ.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-danger">Permanent</b><b class="cmd-badge is-danger">Destructive confirmation</b></span><span data-l="ru"><b class="cmd-badge is-danger">Необратимо</b><b class="cmd-badge is-danger">Требует подтверждения</b></span><span data-l="ua"><b class="cmd-badge is-danger">Незворотно</b><b class="cmd-badge is-danger">Потребує підтвердження</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Removes a virtual disk. A .fdd file is deleted, and with wipe it is overwritten first. A partition disk is deleted from its disk, and its space becomes free again. A mounted disk is always refused, and the run asks for a typed confirmation first.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4542,6 +4585,7 @@
               <div class="copybox"><code class="cb-text">filedo vd destroy</code><button class="copy" data-copy="filedo vd destroy">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Удаляет виртуальный диск. Файл .fdd удаляется, а с wipe сначала перезаписывается. Раздел-диск удаляется с диска, и его место снова становится свободным. Смонтированный диск отклоняется всегда, а перед удалением нужно набрать подтверждение.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4565,6 +4609,7 @@
               <div class="copybox"><code class="cb-text">filedo vd destroy</code><button class="copy" data-copy="filedo vd destroy">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Видаляє віртуальний диск. Файл .fdd видаляється, а з wipe спершу перезаписується. Диск-розділ видаляється з диска, і його місце знову стає вільним. Підключений диск відхиляється завжди, а перед видаленням запуск просить підтвердження, яке потрібно набрати.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4589,8 +4634,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-list">
-            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="en">List registered virtual disk containers.</span><span data-l="ru">Показать список зарегистрированных виртуальных дисков.</span><span data-l="ua">Показати список зареєстрованих віртуальних дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">vd list</code><span class="cmd-short"><span data-l="en">Lists the virtual disks FileDO knows by name.</span><span data-l="ru">Показывает виртуальные диски, которые FileDO знает по именам.</span><span data-l="ua">Показує віртуальні диски, які FileDO знає за іменами.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Shows the disks in FileDO's list: each name and where its file or partition is.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4606,6 +4652,7 @@
               <div class="copybox"><code class="cb-text">filedo vd list</code><button class="copy" data-copy="filedo vd list">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает диски из списка FileDO: имя каждого и то, где лежит его файл или раздел.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4621,6 +4668,7 @@
               <div class="copybox"><code class="cb-text">filedo vd list</code><button class="copy" data-copy="filedo vd list">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує диски зі списку FileDO: ім'я кожного та місце, де лежить його файл або розділ.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4637,8 +4685,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-status">
-            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="en">Show mounted virtual disks, transport state and shutdown guard status.</span><span data-l="ru">Показать подключённые диски, состояние транспорта и защиты выключения.</span><span data-l="ua">Показати підключені диски, стан транспорту й захисту вимкнення.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">vd status</code><span class="cmd-short"><span data-l="en">Shows which virtual disks are mounted and whether the shutdown guard is on.</span><span data-l="ru">Показывает, какие виртуальные диски смонтированы и включена ли защита при выключении.</span><span data-l="ua">Показує, які віртуальні диски підключені й чи ввімкнено сторожа вимкнення.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Shows what is mounted now, on which drive letter and whether read-only, which disk is held by Fast Media Sorter for sharing, the state of the helper that serves the disks to Windows, and the last run of the shutdown guard.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4653,6 +4702,7 @@
               <div class="copybox"><code class="cb-text">filedo vd status</code><button class="copy" data-copy="filedo vd status">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает, что смонтировано сейчас, под какой буквой и только ли для чтения, какой диск отдан через Fast Media Sorter, состояние помощника, который отдаёт диски Windows, и последний запуск защиты при выключении.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4667,6 +4717,7 @@
               <div class="copybox"><code class="cb-text">filedo vd status</code><button class="copy" data-copy="filedo vd status">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує, що підключено зараз, під якою літерою й чи лише для читання, який диск утримує Fast Media Sorter для спільного доступу, стан допоміжного сервера, що віддає диски Windows, і останній запуск сторожа вимкнення.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4682,8 +4733,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-add">
-            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="en">Register an existing .fdd container by name.</span><span data-l="ru">Зарегистрировать существующий контейнер .fdd по имени.</span><span data-l="ua">Зареєструвати наявний контейнер .fdd за назвою.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd add</code><span class="cmd-short"><span data-l="en">Adds a .fdd file to FileDO's list under a short name.</span><span data-l="ru">Добавляет файл .fdd в список FileDO под коротким именем.</span><span data-l="ua">Додає файл .fdd до списку FileDO під коротким іменем.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Registers an existing .fdd file under a name, for example vd add work.fdd as work. After that you can type the name instead of the long path, and the disk shows up in the Disk Manager. It does not mount the disk.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4706,6 +4758,7 @@
               <div class="copybox"><code class="cb-text">filedo vd add</code><button class="copy" data-copy="filedo vd add">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Регистрирует существующий файл .fdd под именем, например vd add work.fdd as work. После этого можно вводить имя вместо длинного пути, а диск появляется в Диспетчере дисков. Диск при этом не монтируется.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4728,6 +4781,7 @@
               <div class="copybox"><code class="cb-text">filedo vd add</code><button class="copy" data-copy="filedo vd add">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Реєструє наявний файл .fdd під іменем, наприклад vd add work.fdd as work. Після цього можна вводити ім'я замість довгого шляху, а диск з'являється в Диспетчері дисків. Диск при цьому не підключається.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4751,8 +4805,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-forget">
-            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="en">Remove a container from the registry without deleting its file.</span><span data-l="ru">Убрать контейнер из реестра дисков без удаления самого файла.</span><span data-l="ua">Прибрати контейнер із реєстру дисків без видалення файлу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd forget</code><span class="cmd-short"><span data-l="en">Takes a disk off FileDO's list without deleting anything.</span><span data-l="ru">Убирает диск из списка FileDO, ничего не удаляя.</span><span data-l="ua">Прибирає диск зі списку FileDO, нічого не видаляючи.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Drops the name of a disk from the list. The file, or the partition, stays where it is, with all its data.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4767,6 +4822,7 @@
               <div class="copybox"><code class="cb-text">filedo vd forget</code><button class="copy" data-copy="filedo vd forget">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Убирает имя диска из списка. Файл или раздел остаётся на своём месте со всеми данными.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4781,6 +4837,7 @@
               <div class="copybox"><code class="cb-text">filedo vd forget</code><button class="copy" data-copy="filedo vd forget">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Прибирає ім'я диска зі списку. Файл або розділ лишається на своєму місці з усіма даними.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4796,8 +4853,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-auto">
-            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="en">Enable or disable automatic mount at logon for a registered disk.</span><span data-l="ru">Включить или отключить автомонтирование диска при входе в систему.</span><span data-l="ua">Увімкнути або вимкнути автомонтування диска під час входу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd auto</code><span class="cmd-short"><span data-l="en">Mounts a disk by itself every time you sign in to Windows.</span><span data-l="ru">Монтирует диск сам при каждом входе в Windows.</span><span data-l="ua">Підключає диск сам під час кожного входу в Windows.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Turns the automatic mount of a registered disk on or off. When it is on, a scheduled task mounts the disk each time you sign in; off removes the task. It works only for an obfuscated disk: for an encrypted one FileDO would have to keep the password where the computer can read it without you, and it keeps none.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4820,6 +4878,7 @@
               <div class="copybox"><code class="cb-text">filedo vd auto</code><button class="copy" data-copy="filedo vd auto">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Включает или выключает автоматическое монтирование зарегистрированного диска. Когда оно включено, запланированная задача монтирует диск при каждом вашем входе; выключение убирает задачу. Работает только для замаскированного диска: для зашифрованного FileDO пришлось бы хранить пароль там, где компьютер прочтёт его без вас, а он ничего не хранит.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4842,6 +4901,7 @@
               <div class="copybox"><code class="cb-text">filedo vd auto</code><button class="copy" data-copy="filedo vd auto">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Вмикає або вимикає автоматичне підключення зареєстрованого диска. Коли воно ввімкнене, заплановане завдання підключає диск під час кожного вашого входу; вимкнення прибирає завдання. Працює лише для замаскованого диска: для зашифрованого FileDO довелося б зберігати пароль там, де комп'ютер прочитає його без вас, а він нічого не зберігає.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4865,8 +4925,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-share">
-            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="en">Configure sharing of a virtual disk through FMS for Windows.</span><span data-l="ru">Настроить общий доступ к виртуальному диску через FMS для Windows.</span><span data-l="ua">Налаштувати спільний доступ до віртуального диска через FMS для Windows.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd share</code><span class="cmd-short"><span data-l="en">Offers a virtual disk to your paired phones and tablets through Fast Media Sorter.</span><span data-l="ru">Отдаёт виртуальный диск вашим сопряжённым телефонам и планшетам через Fast Media Sorter.</span><span data-l="ua">Пропонує віртуальний диск вашим сполученим телефонам і планшетам через Fast Media Sorter.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Turns the sharing of a registered disk on or off. Phones and tablets that you paired with Fast Media Sorter for Windows then see the disk as one more folder. FileDO opens no network connection for this: it only tells that program, which serves the files. Access is read and write unless you add ro, and a sealed disk is always read-only.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4890,6 +4951,7 @@
               <div class="copybox"><code class="cb-text">filedo vd share</code><button class="copy" data-copy="filedo vd share">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Включает или выключает общий доступ к зарегистрированному диску. Телефоны и планшеты, сопряжённые с Fast Media Sorter для Windows, видят диск как ещё одну папку. FileDO для этого не открывает сетевых соединений: он только сообщает той программе, а файлы отдаёт она. Доступ - чтение и запись, если не указан ro, а запечатанный диск всегда только для чтения.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4913,6 +4975,7 @@
               <div class="copybox"><code class="cb-text">filedo vd share</code><button class="copy" data-copy="filedo vd share">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Вмикає або вимикає спільний доступ до зареєстрованого диска. Телефони й планшети, сполучені з Fast Media Sorter для Windows, бачать диск як ще одну теку. FileDO для цього не відкриває мережевих з'єднань: він лише повідомляє тій програмі, а файли віддає вона. Доступ - читання й запис, якщо не вказано ro, а запечатаний диск завжди лише для читання.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4937,8 +5000,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-open">
-            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="en">Open a shared virtual disk in FMS for Windows.</span><span data-l="ru">Открыть общий виртуальный диск в FMS для Windows.</span><span data-l="ua">Відкрити спільний віртуальний диск у FMS для Windows.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd open</code><span class="cmd-short"><span data-l="en">Makes a shared virtual disk available to your paired devices now.</span><span data-l="ru">Делает общий виртуальный диск доступным вашим сопряжённым устройствам прямо сейчас.</span><span data-l="ua">Робить спільний віртуальний диск доступним вашим сполученим пристроям просто зараз.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks Fast Media Sorter for Windows to open the shared disk, so that your paired phones and tablets can read its files. An encrypted disk is unlocked here, on this PC, with its password, never from the phone.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4953,6 +5017,7 @@
               <div class="copybox"><code class="cb-text">filedo vd open</code><button class="copy" data-copy="filedo vd open">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Просит Fast Media Sorter для Windows открыть общий диск, чтобы ваши сопряжённые телефоны и планшеты могли читать его файлы. Зашифрованный диск открывается здесь, на этом ПК, его паролем, а не с телефона.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4967,6 +5032,7 @@
               <div class="copybox"><code class="cb-text">filedo vd open</code><button class="copy" data-copy="filedo vd open">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Просить Fast Media Sorter для Windows відкрити спільний диск, щоб ваші сполучені телефони й планшети могли читати його файли. Зашифрований диск розблоковується тут, на цьому ПК, його паролем, а не з телефона.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -4982,8 +5048,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-close">
-            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="en">Close a shared virtual disk in FMS for Windows.</span><span data-l="ru">Закрыть общий виртуальный диск в FMS для Windows.</span><span data-l="ua">Закрити спільний віртуальний диск у FMS для Windows.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd close</code><span class="cmd-short"><span data-l="en">Stops serving a shared virtual disk to your paired devices.</span><span data-l="ru">Перестаёт отдавать общий виртуальный диск вашим сопряжённым устройствам.</span><span data-l="ua">Припиняє віддавати спільний віртуальний диск вашим сполученим пристроям.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks Fast Media Sorter for Windows to close the shared disk: the paired devices lose access, while the disk stays in the list and its sharing stays set up. If a device is still using it, you are asked first, and force skips that question.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5006,6 +5073,7 @@
               <div class="copybox"><code class="cb-text">filedo vd close</code><button class="copy" data-copy="filedo vd close">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Просит Fast Media Sorter для Windows закрыть общий диск: сопряжённые устройства теряют доступ, а диск остаётся в списке и общий доступ остаётся настроенным. Если устройство ещё пользуется диском, сначала задаётся вопрос, а force пропускает его.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5028,6 +5096,7 @@
               <div class="copybox"><code class="cb-text">filedo vd close</code><button class="copy" data-copy="filedo vd close">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Просить Fast Media Sorter для Windows закрити спільний диск: сполучені пристрої втрачають доступ, а диск лишається в списку, і спільний доступ лишається налаштованим. Якщо пристрій ще користується диском, спершу ставиться запитання, а force його пропускає.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5051,8 +5120,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-autostart">
-            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="en">Toggle shared-disk autostart in FMS for Windows.</span><span data-l="ru">Переключить автозапуск общего диска в FMS для Windows.</span><span data-l="ua">Перемкнути автозапуск спільного диска в FMS для Windows.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd autostart</code><span class="cmd-short"><span data-l="en">Opens a shared disk again by itself after a restart.</span><span data-l="ru">Открывает общий диск сам после перезагрузки.</span><span data-l="ua">Відкриває спільний диск сам після перезавантаження.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Turns on or off the automatic opening of a shared disk when Fast Media Sorter for Windows starts. With on, the password of an encrypted disk is kept on this PC, protected for that program, until you turn autostart off, stop sharing or change the password.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5075,6 +5145,7 @@
               <div class="copybox"><code class="cb-text">filedo vd autostart</code><button class="copy" data-copy="filedo vd autostart">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Включает или выключает автоматическое открытие общего диска при запуске Fast Media Sorter для Windows. С on пароль зашифрованного диска хранится на этом ПК, защищённый для той программы, пока вы не выключите автозапуск, не прекратите общий доступ и не смените пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5097,6 +5168,7 @@
               <div class="copybox"><code class="cb-text">filedo vd autostart</code><button class="copy" data-copy="filedo vd autostart">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Вмикає або вимикає автоматичне відкриття спільного диска під час запуску Fast Media Sorter для Windows. З on пароль зашифрованого диска зберігається на цьому ПК, захищений для тієї програми, доки ви не вимкнете автозапуск, не припините спільний доступ чи не зміните пароль.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5120,8 +5192,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-stop">
-            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="en">Stop idle virtual disk block servers when nothing is mounted.</span><span data-l="ru">Остановить неиспользуемые серверы блоков виртуальных дисков.</span><span data-l="ua">Зупинити незадіяні сервери блоків віртуальних дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd stop</code><span class="cmd-short"><span data-l="en">Stops an idle helper server of the virtual disks when nothing is mounted.</span><span data-l="ru">Останавливает простаивающего помощника виртуальных дисков, когда ничего не смонтировано.</span><span data-l="ua">Зупиняє допоміжний сервер віртуальних дисків, що простоює, коли нічого не підключено.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Makes sure that no helper server of the virtual disks is left running while no disk is mounted. If a disk is still mounted, it refuses and names it, because each helper ends with the unmount of its own disk.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5136,6 +5209,7 @@
               <div class="copybox"><code class="cb-text">filedo vd stop</code><button class="copy" data-copy="filedo vd stop">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Следит, чтобы, пока ни один диск не смонтирован, не оставалось работающего помощника виртуальных дисков. Если какой-то диск ещё смонтирован, отказывается и называет его, потому что каждый помощник завершается вместе с размонтированием своего диска.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5150,6 +5224,7 @@
               <div class="copybox"><code class="cb-text">filedo vd stop</code><button class="copy" data-copy="filedo vd stop">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Стежить, щоб, доки жоден диск не підключений, не лишалося запущеного допоміжного сервера віртуальних дисків. Якщо якийсь диск ще підключений, відмовляється й називає його, бо кожен допоміжний сервер завершується разом із відключенням свого диска.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5165,8 +5240,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-disks">
-            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="en">List physical disks and free GPT space for partition containers.</span><span data-l="ru">Показать физические диски и свободное место GPT для разделов.</span><span data-l="ua">Показати фізичні диски й вільний простір GPT для розділів.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">vd disks</code><span class="cmd-short"><span data-l="en">Lists the physical disks and the free space where a partition disk can go.</span><span data-l="ru">Показывает физические диски и свободное место, где можно создать раздел-диск.</span><span data-l="ua">Показує фізичні диски й вільне місце, де можна створити диск-розділ.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Shows every disk of this computer with its partitions and its free space. For each free stretch it says whether a partition disk can be made there, and if not, why: MBR, dynamic, USB, removable, Storage Spaces and iSCSI disks are refused. It also prints the exact line to use with vd new part.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5181,6 +5257,7 @@
               <div class="copybox"><code class="cb-text">filedo vd disks</code><button class="copy" data-copy="filedo vd disks">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает каждый диск этого компьютера с его разделами и свободным местом. Для каждого свободного участка сообщает, можно ли создать здесь раздел-диск, а если нельзя - почему: диски MBR, динамические, USB, съёмные, Storage Spaces и iSCSI отклоняются. Также печатает точную строку для vd new part.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5195,6 +5272,7 @@
               <div class="copybox"><code class="cb-text">filedo vd disks</code><button class="copy" data-copy="filedo vd disks">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує кожен диск цього комп'ютера з його розділами та вільним місцем. Для кожної вільної ділянки повідомляє, чи можна створити тут диск-розділ, а якщо ні - чому: диски MBR, динамічні, USB, знімні, Storage Spaces та iSCSI відхиляються. Також друкує точний рядок для vd new part.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5210,8 +5288,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-image">
-            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="en">Export a raw image of a partition virtual disk.</span><span data-l="ru">Экспортировать необработанный образ виртуального диска-раздела.</span><span data-l="ua">Експортувати необроблений образ віртуального диска-розділу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd image</code><span class="cmd-short"><span data-l="en">Copies a partition disk into an ordinary .fdd file.</span><span data-l="ru">Копирует раздел-диск в обычный файл .fdd.</span><span data-l="ua">Копіює диск-розділ у звичайний файл .fdd.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Reads a partition disk and writes its contents into a new .fdd file, which FileDO opens without administrator rights.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5226,6 +5305,7 @@
               <div class="copybox"><code class="cb-text">filedo vd image</code><button class="copy" data-copy="filedo vd image">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Читает раздел-диск и записывает его содержимое в новый файл .fdd, который FileDO открывает без прав администратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5240,6 +5320,7 @@
               <div class="copybox"><code class="cb-text">filedo vd image</code><button class="copy" data-copy="filedo vd image">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Читає диск-розділ і записує його вміст у новий файл .fdd, який FileDO відкриває без прав адміністратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5255,8 +5336,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-adopt">
-            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="en">Adopt an existing FileDO GPT partition into the registry.</span><span data-l="ru">Добавить существующий раздел FileDO GPT в реестр дисков.</span><span data-l="ua">Додати наявний розділ FileDO GPT до реєстру дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <summary><code class="cmd-name">vd adopt</code><span class="cmd-short"><span data-l="en">Adds a FileDO partition found on a disk to FileDO's list.</span><span data-l="ru">Добавляет в список FileDO раздел FileDO, найденный на диске.</span><span data-l="ua">Додає до списку FileDO розділ FileDO, знайдений на диску.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Registers a FileDO partition disk that this computer does not know yet, given by its fdpart:{GUID} locator, under a name, so that it can be mounted here. Windows asks for administrator consent to look at the disk.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5279,6 +5361,7 @@
               <div class="copybox"><code class="cb-text">filedo vd adopt</code><button class="copy" data-copy="filedo vd adopt">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Регистрирует раздел-диск FileDO, которого этот компьютер ещё не знает, по его адресу fdpart:{GUID}, под именем, чтобы его можно было смонтировать здесь. Чтобы заглянуть на диск, Windows просит согласие администратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5301,6 +5384,7 @@
               <div class="copybox"><code class="cb-text">filedo vd adopt</code><button class="copy" data-copy="filedo vd adopt">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Реєструє диск-розділ FileDO, якого цей комп'ютер ще не знає, за його адресою fdpart:{GUID}, під іменем, щоб його можна було підключити тут. Щоб зазирнути на диск, Windows запитує згоду адміністратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5324,8 +5408,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-guard">
-            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="en">Inspect, install or remove the shutdown save guard.</span><span data-l="ru">Проверить, установить или удалить защиту сохранения при выключении.</span><span data-l="ua">Перевірити, встановити або вилучити захист збереження при вимкненні.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
+            <summary><code class="cmd-name">vd guard</code><span class="cmd-short"><span data-l="en">Sets up the shutdown guard that saves and unmounts disks when your session ends.</span><span data-l="ru">Настраивает защиту при выключении: сохраняет и размонтирует диски, когда сеанс заканчивается.</span><span data-l="ua">Налаштовує сторожа вимкнення, який зберігає й відключає диски, коли сеанс закінчується.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b><b class="cmd-badge is-warn">Requires Administrator</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b><b class="cmd-badge is-warn">Нужны права администратора</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b><b class="cmd-badge is-warn">Потрібні права адміністратора</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">With install it adds a task that runs when your session ends, on a shutdown, a restart or a sign-out, never on sleep. It saves the ram disks first and then unmounts every mounted disk, so each one is closed cleanly. status shows the last run, and remove takes the task away.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5348,6 +5433,7 @@
               <div class="copybox"><code class="cb-text">filedo vd guard</code><button class="copy" data-copy="filedo vd guard">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">С install добавляет задачу, которая срабатывает, когда сеанс заканчивается: при выключении, перезагрузке или выходе из системы, но не при сне. Она сначала сохраняет диски ram, а потом размонтирует каждый смонтированный диск, и каждый закрывается чисто. status показывает последний запуск, а remove убирает задачу.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5370,6 +5456,7 @@
               <div class="copybox"><code class="cb-text">filedo vd guard</code><button class="copy" data-copy="filedo vd guard">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">З install додає завдання, яке спрацьовує, коли сеанс закінчується: під час вимкнення, перезавантаження чи виходу із системи, але не під час сну. Воно спершу зберігає ram-диски, а потім відключає кожен підключений диск, і кожен закривається коректно. status показує останній запуск, а remove прибирає завдання.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5393,8 +5480,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-register">
-            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="en">Register the .fdd file association and Explorer verbs.</span><span data-l="ru">Зарегистрировать тип файлов .fdd и пункты меню Проводника.</span><span data-l="ua">Зареєструвати тип файлів .fdd і пункти меню Провідника.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd register</code><span class="cmd-short"><span data-l="en">Teaches Windows Explorer to open .fdd files with FileDO.</span><span data-l="ru">Учит Проводник Windows открывать файлы .fdd через FileDO.</span><span data-l="ua">Навчає Провідник Windows відкривати файли .fdd через FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Gives .fdd files their icon and three entries that open FileDO: a double-click mounts the disk, and the right-click menu adds Mount read-only and Unmount. It is for your own Windows account; with -all-users it is for everyone, which needs a console with administrator rights.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5417,6 +5505,7 @@
               <div class="copybox"><code class="cb-text">filedo vd register</code><button class="copy" data-copy="filedo vd register">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Даёт файлам .fdd значок и три пункта, которые открывают FileDO: двойной щелчок монтирует диск, а в меню правой кнопки добавляются «Mount read-only» и «Unmount». Это для вашей учётной записи Windows; с -all-users - для всех, но тогда нужна консоль с правами администратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5439,6 +5528,7 @@
               <div class="copybox"><code class="cb-text">filedo vd register</code><button class="copy" data-copy="filedo vd register">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Дає файлам .fdd значок і три пункти, що відкривають FileDO: подвійне клацання підключає диск, а в меню правої кнопки додаються «Mount read-only» і «Unmount». Це для вашого облікового запису Windows; з -all-users - для всіх, але тоді потрібна консоль із правами адміністратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5462,8 +5552,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vd-unregister">
-            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="en">Remove the .fdd file association and Explorer verbs.</span><span data-l="ru">Удалить ассоциацию файлов .fdd и пункты меню Проводника.</span><span data-l="ua">Вилучити асоціацію файлів .fdd і пункти меню Провідника.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vd unregister</code><span class="cmd-short"><span data-l="en">Removes the .fdd icon and the Explorer entries that FileDO added.</span><span data-l="ru">Убирает значок .fdd и пункты Проводника, которые добавил FileDO.</span><span data-l="ua">Прибирає значок .fdd і пункти Провідника, які додав FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Takes away the icon and the double-click and right-click entries for .fdd files that register wrote, and only those. With -all-users it does so for everyone, which needs a console with administrator rights.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5486,6 +5577,7 @@
               <div class="copybox"><code class="cb-text">filedo vd unregister</code><button class="copy" data-copy="filedo vd unregister">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Убирает значок и пункты двойного щелчка и правой кнопки для файлов .fdd, которые записал register, и только их. С -all-users делает это для всех, но тогда нужна консоль с правами администратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -5508,6 +5600,7 @@
               <div class="copybox"><code class="cb-text">filedo vd unregister</code><button class="copy" data-copy="filedo vd unregister">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Прибирає значок і пункти подвійного клацання та правої кнопки для файлів .fdd, які записала register, і лише їх. З -all-users робить це для всіх, але тоді потрібна консоль із правами адміністратора.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6293,8 +6386,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-system">
-            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="en">Show the Windows build, native architecture, uptime, logical processor count and physical memory.</span><span data-l="ru">Показать сборку Windows, архитектуру, время работы, число ядер и память.</span><span data-l="ua">Показати збірку Windows, архітектуру, час роботи, кількість ядер і пам'ять.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query system</code><span class="cmd-short"><span data-l="en">Shows the Windows version, uptime, processors and memory.</span><span data-l="ru">Показывает версию Windows, время работы, процессоры и память.</span><span data-l="ua">Показує версію Windows, час роботи, процесори й пам'ять.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Prints the Windows build, whether the system is 64-bit, how long the computer has been running, how many logical processors it has and how much physical memory.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6309,6 +6403,7 @@
               <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Печатает сборку Windows, разрядность системы, сколько работает компьютер, сколько у него логических процессоров и сколько физической памяти.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6323,6 +6418,7 @@
               <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Друкує збірку Windows, чи система 64-бітна, скільки працює комп'ютер, скільки в нього логічних процесорів і скільки фізичної пам'яті.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6338,8 +6434,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-cpu">
-            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="en">Sample overall Windows CPU utilization over a short interval.</span><span data-l="ru">Измерить общую загрузку процессора Windows за короткий интервал.</span><span data-l="ua">Виміряти загальне завантаження процесора Windows за короткий інтервал.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query cpu</code><span class="cmd-short"><span data-l="en">Measures how busy the processor is right now.</span><span data-l="ru">Измеряет, насколько сейчас загружен процессор.</span><span data-l="ua">Вимірює, наскільки зараз завантажений процесор.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Samples the load of the whole processor for a short moment and prints it as a percentage.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6354,6 +6451,7 @@
               <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Ненадолго замеряет загрузку всего процессора и печатает её в процентах.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6368,6 +6466,7 @@
               <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Ненадовго заміряє завантаження всього процесора й друкує його у відсотках.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6383,8 +6482,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-processes">
-            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="en">List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.</span><span data-l="ru">Показать запущенные процессы с PID, путём, памятью и временем запуска.</span><span data-l="ua">Показати запущені процеси з PID, шляхом, пам'яттю та часом запуску.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query processes</code><span class="cmd-short"><span data-l="en">Lists the programs that are running now, or finds one by its file name.</span><span data-l="ru">Показывает запущенные сейчас программы или находит одну по имени файла.</span><span data-l="ua">Показує запущені зараз програми або знаходить одну за іменем файлу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Lists the running programs with their process number, the number of the program that started them, their path, the memory they use and their start time. With --name it shows only the program with that exact file name.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6407,6 +6507,7 @@
               <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает запущенные программы с их номером процесса, номером запустившей их программы, путём, используемой памятью и временем запуска. С --name показывает только программу с точно таким именем файла.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6429,6 +6530,7 @@
               <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує запущені програми з їхнім номером процесу, номером програми, що їх запустила, шляхом, використаною пам'яттю й часом запуску. З --name показує лише програму з точно таким іменем файлу.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6452,8 +6554,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-drives">
-            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="en">List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.</span><span data-l="ru">Показать локальные диски с меткой, ФС, объёмом и свободным местом.</span><span data-l="ua">Показати локальні диски з міткою, ФС, обсягом і вільним місцем.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query drives</code><span class="cmd-short"><span data-l="en">Lists the drive letters with label, file system, size and free space.</span><span data-l="ru">Показывает буквы дисков с меткой, файловой системой, размером и свободным местом.</span><span data-l="ua">Показує літери дисків із міткою, файловою системою, розміром і вільним місцем.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Lists the local drives: letter, volume label, file system, total, free and available bytes, and the percentage in use.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6468,6 +6571,7 @@
               <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает локальные диски: букву, метку тома, файловую систему, общий, свободный и доступный объём в байтах и процент занятого места.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6482,6 +6586,7 @@
               <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує локальні диски: літеру, мітку тому, файлову систему, загальний, вільний і доступний обсяг у байтах та відсоток зайнятого місця.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6497,8 +6602,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-devices">
-            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="en">List present Windows devices or filter by setup class.</span><span data-l="ru">Показать подключённые устройства Windows или отфильтровать по классу.</span><span data-l="ua">Показати підключені пристрої Windows або відфільтрувати за класом.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query devices</code><span class="cmd-short"><span data-l="en">Lists the devices Windows sees now, or only one class of them.</span><span data-l="ru">Показывает устройства, которые сейчас видит Windows, или только один их класс.</span><span data-l="ua">Показує пристрої, які Windows бачить зараз, або лише один їхній клас.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Lists the devices that are present now. With --class it shows only one device setup class, such as DiskDrive or USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6521,6 +6627,7 @@
               <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает устройства, которые сейчас подключены. С --class показывает только один класс установки устройств, например DiskDrive или USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6543,6 +6650,7 @@
               <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує пристрої, які зараз присутні. З --class показує лише один клас установки пристроїв, наприклад DiskDrive або USB.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6566,8 +6674,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-git">
-            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="en">Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.</span><span data-l="ru">Показать корень репозитория, ветку, статус и коммиты Git по файлу.</span><span data-l="ua">Показати корінь репозиторію, гілку, статус і коміти Git для файлу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query git</code><span class="cmd-short"><span data-l="en">Shows the Git state of one file: repository, branch, changes and recent commits.</span><span data-l="ru">Показывает состояние Git для одного файла: репозиторий, ветку, изменения и последние коммиты.</span><span data-l="ua">Показує стан Git для одного файлу: репозиторій, гілку, зміни й останні коміти.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">For a file inside a Git repository it shows the repository root, the current branch, whether there are uncommitted changes, and the latest commits that touched this file, following renames. --limit sets how many commits.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6590,6 +6699,7 @@
               <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Для файла внутри репозитория Git показывает корень репозитория, текущую ветку, есть ли несохранённые изменения и последние коммиты, которые касались этого файла, с учётом переименований. --limit задаёт, сколько коммитов показать.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6612,6 +6722,7 @@
               <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Для файлу всередині репозиторію Git показує корінь репозиторію, поточну гілку, чи є незафіксовані зміни, та останні коміти, що торкалися цього файлу, з урахуванням перейменувань. --limit задає, скільки комітів показати.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6635,8 +6746,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-vm">
-            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="en">List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.</span><span data-l="ru">Показать гостей Hyper-V этого компьютера: состояние, время работы, память, процессоры, сетевые адреса и файлы дисков, либо одного гостя по точному имени.</span><span data-l="ua">Показати гостей Hyper-V цього комп'ютера: стан, час роботи, пам'ять, процесори, мережеві адреси та файли дисків, або одного гостя за точним ім'ям.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">query vm</code><span class="cmd-short"><span data-l="en">Lists the Hyper-V virtual machines of this computer, or one by name.</span><span data-l="ru">Показывает виртуальные машины Hyper-V этого компьютера или одну по имени.</span><span data-l="ua">Показує віртуальні машини Hyper-V цього комп'ютера або одну за іменем.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Shows each Hyper-V guest with its state, uptime, memory, processors, network addresses and disk files. With --name it shows the one with that exact name.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6659,6 +6771,7 @@
               <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает каждую гостевую машину Hyper-V с её состоянием, временем работы, памятью, процессорами, сетевыми адресами и файлами дисков. С --name показывает машину с точно таким именем.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6681,6 +6794,7 @@
               <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує кожну гостьову машину Hyper-V з її станом, часом роботи, пам'яттю, процесорами, мережевими адресами та файлами дисків. З --name показує машину з точно таким іменем.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6704,8 +6818,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-start">
-            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="en">Start one Hyper-V guest by name and wait for it to run.</span><span data-l="ru">Запустить одного гостя Hyper-V по имени и дождаться, пока он заработает.</span><span data-l="ua">Запустити одного гостя Hyper-V за ім'ям і дочекатися, поки він запрацює.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vm start</code><span class="cmd-short"><span data-l="en">Starts a Hyper-V virtual machine and waits until it runs.</span><span data-l="ru">Запускает виртуальную машину Hyper-V и ждёт, пока она заработает.</span><span data-l="ua">Запускає віртуальну машину Hyper-V і чекає, поки вона запрацює.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Starts one Hyper-V guest by its name and waits until it runs, up to two minutes unless --wait says otherwise. A guest that is already running is left as it is.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6729,6 +6844,7 @@
               <div class="copybox"><code class="cb-text">filedo vm start STAGING</code><button class="copy" data-copy="filedo vm start STAGING">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает одну гостевую машину Hyper-V по имени и ждёт, пока она заработает, до двух минут, если --wait не задаёт иное. Уже работающую машину оставляет как есть.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6752,6 +6868,7 @@
               <div class="copybox"><code class="cb-text">filedo vm start STAGING</code><button class="copy" data-copy="filedo vm start STAGING">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає одну гостьову машину Hyper-V за іменем і чекає, поки вона запрацює, до двох хвилин, якщо --wait не задає іншого. Машину, що вже працює, лишає як є.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6776,8 +6893,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-vm-stop">
-            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="en">Shut one Hyper-V guest down through its own shutdown and wait for it to be off.</span><span data-l="ru">Выключить одного гостя Hyper-V его собственным завершением работы и дождаться, пока он выключится.</span><span data-l="ua">Вимкнути одного гостя Hyper-V його власним завершенням роботи і дочекатися, поки він вимкнеться.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <summary><code class="cmd-name">vm stop</code><span class="cmd-short"><span data-l="en">Shuts a Hyper-V virtual machine down and waits until it is off.</span><span data-l="ru">Выключает виртуальную машину Hyper-V и ждёт, пока она выключится.</span><span data-l="ua">Вимикає віртуальну машину Hyper-V і чекає, поки вона вимкнеться.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks one Hyper-V guest to shut down through its own shutdown, as if you chose Shut down inside it, and waits until it is off, up to two minutes unless --wait says otherwise. The power is never cut. A guest that is already off is left as it is.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6801,6 +6919,7 @@
               <div class="copybox"><code class="cb-text">filedo vm stop STAGING</code><button class="copy" data-copy="filedo vm stop STAGING">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Просит одну гостевую машину Hyper-V выключиться через её собственное выключение, как если бы вы выбрали «Завершение работы» внутри неё, и ждёт, пока она выключится, до двух минут, если --wait не задаёт иное. Питание никогда не обрывается. Уже выключенную машину оставляет как есть.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6824,6 +6943,7 @@
               <div class="copybox"><code class="cb-text">filedo vm stop STAGING</code><button class="copy" data-copy="filedo vm stop STAGING">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Просить одну гостьову машину Hyper-V вимкнутися через її власне вимкнення, так, наче ви вибрали «Завершення роботи» всередині неї, і чекає, поки вона вимкнеться, до двох хвилин, якщо --wait не задає іншого. Живлення ніколи не обривається. Машину, що вже вимкнена, лишає як є.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6848,8 +6968,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-commands">
-            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="en">Print the list of commands this product accepts.</span><span data-l="ru">Вывести список команд, которые принимает программа.</span><span data-l="ua">Вивести список команд, які приймає програма.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">commands</code><span class="cmd-short"><span data-l="en">Prints the list of commands FileDO accepts.</span><span data-l="ru">Печатает список команд, которые понимает FileDO.</span><span data-l="ua">Друкує список команд, які розуміє FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Prints every command the program accepts, each with a line about what it does. --developer adds the developer commands, and --json prints the full list in the form that programs and agents read.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6872,6 +6993,7 @@
               <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Печатает все команды, которые понимает программа, у каждой - строку о том, что она делает. --developer добавляет команды разработчика, а --json печатает полный список в виде, который читают программы и агенты.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6894,6 +7016,7 @@
               <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Друкує всі команди, які розуміє програма, до кожної - рядок про те, що вона робить. --developer додає команди розробника, а --json друкує повний список у вигляді, який читають програми й агенти.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6917,8 +7040,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-version">
-            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="en">Print the product name, its version and the version of its command set.</span><span data-l="ru">Показать название продукта, его версию и версию набора команд.</span><span data-l="ua">Показати назву продукту, його версію та версію набору команд.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">version</code><span class="cmd-short"><span data-l="en">Prints the FileDO version and the version of its command set.</span><span data-l="ru">Печатает версию FileDO и версию его набора команд.</span><span data-l="ua">Друкує версію FileDO і версію його набору команд.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Prints the product name, the version of this filedo.exe and the version of the command set.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6933,6 +7057,7 @@
               <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Печатает название продукта, версию этого filedo.exe и версию набора команд.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6947,6 +7072,7 @@
               <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Друкує назву продукту, версію цього filedo.exe та версію набору команд.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6962,8 +7088,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-status">
-            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="en">Say whether the FileDO window program is running and ready to take commands.</span><span data-l="ru">Проверить, запущено ли окно FileDO и готово ли принимать команды.</span><span data-l="ua">Перевірити, чи запущене вікно FileDO та чи готове приймати команди.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">status</code><span class="cmd-short"><span data-l="en">Says whether the FileDO window is running and ready for commands.</span><span data-l="ru">Сообщает, работает ли окно FileDO и готово ли оно принимать команды.</span><span data-l="ua">Повідомляє, чи працює вікно FileDO і чи готове воно приймати команди.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Asks the running FileDO window program and reports its version, whether the main window and the Disk Manager are open, how many runs are going, and whether the Settings switch that lets other programs ask FileDO to work is on. If the program is not running, it says so and starts nothing.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6978,6 +7105,7 @@
               <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Спрашивает работающую программу с окном FileDO и сообщает её версию, открыты ли главное окно и Диспетчер дисков, сколько запусков идёт и включён ли переключатель в настройках, который позволяет другим программам просить FileDO о работе. Если программа не работает, так и скажет и ничего не запустит.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -6992,6 +7120,7 @@
               <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Питає запущену програму з вікном FileDO й повідомляє її версію, чи відкриті головне вікно та Диспетчер дисків, скільки запусків іде і чи ввімкнено перемикач у Налаштуваннях, який дозволяє іншим програмам просити FileDO про роботу. Якщо програма не працює, так і скаже й нічого не запустить.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7007,8 +7136,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-show">
-            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="en">Bring the main window forward, opening it when the program runs without one.</span><span data-l="ru">Вывести главное окно на передний план или открыть его.</span><span data-l="ua">Вивести головне вікно на передній план або відкрити його.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">show</code><span class="cmd-short"><span data-l="en">Brings the FileDO main window forward, opening it if needed.</span><span data-l="ru">Выводит главное окно FileDO вперёд, при необходимости открывая его.</span><span data-l="ua">Виводить головне вікно FileDO вперед, за потреби відкриваючи його.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Shows the main window in front of the others. If the program runs with no window, for example only in the tray, it opens one. If the program is not running, it starts it.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7024,6 +7154,7 @@
               <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает главное окно поверх остальных. Если программа работает без окна, например только в трее, открывает окно. Если программа не работает, запускает её.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7039,6 +7170,7 @@
               <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує головне вікно поверх інших. Якщо програма працює без вікна, наприклад лише в треї, відкриває вікно. Якщо програма не працює, запускає її.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7055,9 +7187,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-quit">
-            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="en">Close the running window program cleanly; with none running there is nothing to do.</span><span data-l="ru">Корректно закрыть запущенную оконную программу FileDO.</span><span data-l="ua">Коректно закрити запущену віконну програму FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">quit</code><span class="cmd-short"><span data-l="en">Closes the running FileDO window program cleanly.</span><span data-l="ru">Аккуратно закрывает работающую программу с окном FileDO.</span><span data-l="ua">Охайно закриває запущену програму з вікном FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Close the running window program cleanly; with none running there is nothing to do. A run in progress makes it refuse, unless --stop-jobs stops the runs first.</p>
+              <p class="cmd-desc">Closes the program the way its own Exit does. With none running there is nothing to do. A run in progress makes it refuse, because Exit would ask you; with --stop-jobs it first stops the runs, as the Stop button does, waits for them to end and then closes.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7080,6 +7212,7 @@
               <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Закрывает программу так, как её собственный пункт «Выйти». Если ничего не работает, делать нечего. Идущий запуск заставляет отказаться, потому что «Выйти» задал бы вам вопрос; с --stop-jobs сначала останавливает запуски, как кнопка «Остановить», ждёт их конца и закрывает программу.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7102,6 +7235,7 @@
               <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Закриває програму так, як її власний пункт «Вийти». Якщо нічого не працює, робити нічого. Якщо триває запуск, команда відмовляється, бо «Вийти» запитав би вас; з --stop-jobs вона спершу зупиняє запуски, як кнопка «Зупинити», чекає, поки вони закінчаться, і закриває програму.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7125,9 +7259,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-disk-manager-show">
-            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="en">Bring the Disk Manager window forward, opening it alone when no window is open.</span><span data-l="ru">Открыть или вывести на передний план окно Менеджера дисков.</span><span data-l="ua">Відкрити або вивести на передній план вікно Менеджера дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">disk-manager show</code><span class="cmd-short"><span data-l="en">Brings the Disk Manager window forward, opening it alone if needed.</span><span data-l="ru">Выводит окно Диспетчера дисков вперёд, при необходимости открывая его одно.</span><span data-l="ua">Виводить вікно Диспетчера дисків уперед, за потреби відкриваючи лише його.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Bring the Disk Manager window forward, opening it (alone, without the main window) when the program has none.</p>
+              <p class="cmd-desc">Shows the Disk Manager, the window with one row for each virtual disk, in front of the others. If the program has no window, it opens the Disk Manager alone, without the main window.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7143,6 +7277,7 @@
               <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает Диспетчер дисков, окно с одной строкой на каждый виртуальный диск, поверх остальных. Если у программы нет окна, открывает один Диспетчер дисков, без главного окна.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7158,6 +7293,7 @@
               <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує Диспетчер дисків, вікно з одним рядком на кожен віртуальний диск, поверх інших. Якщо в програми немає вікна, відкриває лише Диспетчер дисків, без головного вікна.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7174,9 +7310,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-settings-show">
-            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="en">Open the Settings page of the main window.</span><span data-l="ru">Открыть страницу настроек в главном окне.</span><span data-l="ua">Відкрити сторінку налаштувань у головному вікні.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">settings show</code><span class="cmd-short"><span data-l="en">Opens the Settings page of the main window.</span><span data-l="ru">Открывает страницу «Настройки» главного окна.</span><span data-l="ua">Відкриває сторінку «Налаштування» головного вікна.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Open the Settings page of the main window, on the screen the person is using.</p>
+              <p class="cmd-desc">Brings the main window forward on its Settings page, on the screen you are using now.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7191,6 +7327,7 @@
               <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Выводит главное окно вперёд на странице «Настройки», на том экране, которым вы пользуетесь сейчас.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7205,6 +7342,7 @@
               <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Виводить головне вікно вперед на сторінці «Налаштування», на тому екрані, яким ви користуєтеся зараз.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7220,9 +7358,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-tray-start">
-            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="en">Start the window program hidden, with its tray icon and no window.</span><span data-l="ru">Запустить программу скрыто со значком в трее.</span><span data-l="ua">Запустити програму приховано зі значком у треї.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">tray start</code><span class="cmd-short"><span data-l="en">Starts FileDO hidden, with its tray icon and no window.</span><span data-l="ru">Запускает FileDO скрытно: со значком в трее и без окна.</span><span data-l="ua">Запускає FileDO приховано: зі значком у треї й без вікна.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Start the window program hidden, with its tray icon and no window; with a copy already running nothing changes.</p>
+              <p class="cmd-desc">Starts the window program in the background: only its icon near the clock, no window. If a copy is already running, nothing changes.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7238,6 +7376,7 @@
               <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Запускает программу с окном в фоне: только значок у часов, без окна. Если копия уже работает, ничего не меняется.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7253,6 +7392,7 @@
               <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Запускає програму з вікном у фоні: лише значок біля годинника, без вікна. Якщо копія вже працює, нічого не змінюється.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7269,9 +7409,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-list">
-            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="en">List the runs in progress in the main window and Disk Manager.</span><span data-l="ru">Показать выполняемые задачи в главном окне и Менеджере дисков.</span><span data-l="ua">Показати активні завдання в головному вікні та Менеджері дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">job list</code><span class="cmd-short"><span data-l="en">Lists the runs in progress and the operations that are waiting.</span><span data-l="ru">Показывает идущие запуски и ожидающие операции.</span><span data-l="ua">Показує запуски, що тривають, та операції, що чекають.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">List the runs in progress in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue.</p>
+              <p class="cmd-desc">Lists the runs going on in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue: where each one is, its command, whether it runs or waits, its current step and its percentage. No path and no file name of yours is shown.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7286,6 +7426,7 @@
               <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Показывает запуски, которые идут в главном окне и в Диспетчере дисков, и операции, ожидающие в очереди Диспетчера дисков: где каждая, какая у неё команда, идёт она или ждёт, её текущий шаг и процент. Ни путей, ни имён ваших файлов не показывает.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7300,6 +7441,7 @@
               <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Показує запуски, які йдуть у головному вікні й Диспетчері дисків, та операції, що чекають у черзі Диспетчера дисків: де кожна, її команда, іде вона чи чекає, її поточний крок і відсоток. Жодних ваших шляхів чи імен файлів не показує.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7315,9 +7457,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-job-stop">
-            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="en">Ask the runs in progress to stop gracefully and wait until none remain.</span><span data-l="ru">Мягко остановить выполняемые задачи и дождаться их завершения.</span><span data-l="ua">М'яко зупинити активні завдання та дочекатися завершення.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">job stop</code><span class="cmd-short"><span data-l="en">Asks the runs in progress to stop, as the Stop button does.</span><span data-l="ru">Просит идущие запуски остановиться, как это делает кнопка «Остановить».</span><span data-l="ua">Просить запуски, що тривають, зупинитися, як це робить кнопка «Зупинити».</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Ask the runs in progress to stop gracefully, as the Stop button does, empty the Disk Manager's queue and wait until no run of that window is left.</p>
+              <p class="cmd-desc">Asks every run in progress to stop gracefully, empties the Disk Manager's queue and waits until no run of that window is left. --where chooses all, shell for the main window, or manager for the Disk Manager.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7340,6 +7482,7 @@
               <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Просит каждый идущий запуск остановиться аккуратно, очищает очередь Диспетчера дисков и ждёт, пока в этом окне не останется ни одного запуска. --where выбирает all, shell - главное окно или manager - Диспетчер дисков.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7362,6 +7505,7 @@
               <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Просить кожен запуск, що триває, зупинитися охайно, очищає чергу Диспетчера дисків і чекає, поки в тому вікні не лишиться жодного запуску. --where обирає all, shell - головне вікно або manager - Диспетчер дисків.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7385,9 +7529,9 @@
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-app-open">
-            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="en">Open a .fdd or .fd-sec container in its own FileDO window.</span><span data-l="ru">Открыть контейнер .fdd или .fd-sec в отдельном окне FileDO.</span><span data-l="ua">Відкрити контейнер .fdd або .fd-sec в окремому вікні FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="en">Opens a .fdd or .fd-sec container in its own FileDO window.</span><span data-l="ru">Открывает контейнер .fdd или .fd-sec в отдельном окне FileDO.</span><span data-l="ua">Відкриває контейнер .fdd або .fd-sec в окремому вікні FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
             <div class="cmd-body" data-l="en" lang="en">
-              <p class="cmd-desc">Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.</p>
+              <p class="cmd-desc">Opens the file in its own FileDO window, the way a double-click in Explorer does. A .fdd disk is mounted, or its drive is opened in Explorer when it is already mounted. --mode mount-ro mounts it read-only, and --mode unmount disconnects it. A .fd-sec secure container opens in its own window.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7411,6 +7555,7 @@
               <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Copy</button></div>
             </div>
             <div class="cmd-body" data-l="ru" lang="ru">
+              <p class="cmd-desc">Открывает файл в отдельном окне FileDO, как двойной щелчок в Проводнике. Диск .fdd монтируется, а если он уже смонтирован, открывается его диск в Проводнике. --mode mount-ro монтирует только для чтения, а --mode unmount отключает. Защищённый контейнер .fd-sec открывается в своём окне.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7434,6 +7579,7 @@
               <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Копировать</button></div>
             </div>
             <div class="cmd-body" data-l="ua" lang="uk">
+              <p class="cmd-desc">Відкриває файл в окремому вікні FileDO, як подвійне клацання у Провіднику. Диск .fdd підключається, а якщо він уже підключений, його диск відкривається у Провіднику. --mode mount-ro підключає лише для читання, а --mode unmount відключає. Захищений контейнер .fd-sec відкривається у власному вікні.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
@@ -7672,6 +7818,7 @@ filedo check F:\Mov</code></pre>
               <ul>
                 <li><code>--max-files &lt;int&gt;</code> (FILEDO_CHECK_MAX_FILES)</li>
                 <li><code>--max-seconds &lt;float&gt;</code> (FILEDO_CHECK_MAX_DURATION_SEC)</li>
+                <li><code>--max-duration &lt;dur&gt;</code> (FILEDO_CHECK_MAX_DURATION) - stop at this time budget (500ms, 30s, 1h30m) and end honestly, not proven, with the partial counts</li>
                 <li><code>--precount</code> / <code>--no-precount</code> (FILEDO_CHECK_PRECOUNT)</li>
               </ul>
             </li>
@@ -7681,6 +7828,7 @@ filedo check F:\Mov</code></pre>
                 <li><code>--verbose</code> (FILEDO_CHECK_VERBOSE)</li>
                 <li><code>--quiet</code> (FILEDO_CHECK_QUIET)</li>
                 <li><code>--resume</code> (FILEDO_CHECK_RESUME) - carry on: skip the files an earlier run already read cleanly (the good list)</li>
+                <li><code>--reset</code> (FILEDO_CHECK_RESET) - forget the good list of earlier runs and read every file again</li>
               </ul>
             </li>
             <li>Reporting
@@ -7744,6 +7892,7 @@ filedo check D:\Data --good-list D:\check_files.list --quiet</code></pre>
               <ul>
                 <li><code>--max-files &lt;int&gt;</code> (FILEDO_CHECK_MAX_FILES)</li>
                 <li><code>--max-seconds &lt;float&gt;</code> (FILEDO_CHECK_MAX_DURATION_SEC)</li>
+                <li><code>--max-duration &lt;dur&gt;</code> (FILEDO_CHECK_MAX_DURATION) - остановиться по истечении этого времени (500ms, 30s, 1h30m) и честно закончить с результатом «не доказано» и частичными счётчиками</li>
                 <li><code>--precount</code> / <code>--no-precount</code> (FILEDO_CHECK_PRECOUNT)</li>
               </ul>
             </li>
@@ -7753,6 +7902,7 @@ filedo check D:\Data --good-list D:\check_files.list --quiet</code></pre>
                 <li><code>--verbose</code> (FILEDO_CHECK_VERBOSE)</li>
                 <li><code>--quiet</code> (FILEDO_CHECK_QUIET)</li>
                 <li><code>--resume</code> (FILEDO_CHECK_RESUME) - продолжить: пропустить файлы, которые прошлый запуск уже прочитал без ошибок («хороший» список)</li>
+                <li><code>--reset</code> (FILEDO_CHECK_RESET) - забыть «хороший» список прошлых запусков и прочитать все файлы заново</li>
               </ul>
             </li>
             <li>Отчёты
@@ -7811,6 +7961,7 @@ filedo check D:\Data --good-list D:\check_files.list --quiet</code></pre>
               <ul>
                 <li><code>--max-files &lt;int&gt;</code> (FILEDO_CHECK_MAX_FILES)</li>
                 <li><code>--max-seconds &lt;float&gt;</code> (FILEDO_CHECK_MAX_DURATION_SEC)</li>
+                <li><code>--max-duration &lt;dur&gt;</code> (FILEDO_CHECK_MAX_DURATION) - зупинитися, коли мине цей час (500ms, 30s, 1h30m), і чесно завершити з результатом «не доведено» та частковими лічильниками</li>
                 <li><code>--precount</code> / <code>--no-precount</code> (FILEDO_CHECK_PRECOUNT)</li>
               </ul>
             </li>
@@ -7820,6 +7971,7 @@ filedo check D:\Data --good-list D:\check_files.list --quiet</code></pre>
                 <li><code>--verbose</code> (FILEDO_CHECK_VERBOSE)</li>
                 <li><code>--quiet</code> (FILEDO_CHECK_QUIET)</li>
                 <li><code>--resume</code> (FILEDO_CHECK_RESUME) - продовжити: пропустити файли, які попередній запуск уже прочитав без помилок (список «добрих» файлів)</li>
+                <li><code>--reset</code> (FILEDO_CHECK_RESET) - забути список «добрих» файлів попередніх запусків і прочитати всі файли заново</li>
               </ul>
             </li>
             <li>Звіти
@@ -7955,7 +8107,8 @@ filedo network \\pc\share info</code></pre>
           <pre><code># Compare two folders and show summary + save report
 filedo compare D:\Data E:\Backup
 
-# Compare and delete (permanent, no confirmation)
+# Compare and delete (asks first; removed files go to the Recycle Bin: filedo undo &lt;number&gt;)
+# Where the bin cannot take them (USB stick, SD card, network share) add --permanent - no undo
 filedo cmp D:\Data E:\Backup del source  # delete in Source if also exists in Target
 filedo cmp D:\Data E:\Backup del target  # delete in Target if also exists in Source
 filedo cmp D:\Data E:\Backup del old     # delete older side (by mtime), equal time: skip
@@ -7976,7 +8129,8 @@ filedo cmp D:\Data E:\Backup del source --yes  # no question (scripts); the chec
           <pre><code># Сравнить две папки и сохранить отчёт
 filedo compare D:\Data E:\Backup
 
-# Сравнить и удалить (перманентно, без подтверждения)
+# Сравнить и удалить (сначала спрашивает; удалённое уходит в Корзину: filedo undo &lt;номер&gt;)
+# Где Корзина не подходит (USB-флешка, SD-карта, сетевая папка), добавьте --permanent - без отмены
 filedo cmp D:\Data E:\Backup del source  # удалить в Source, если есть в Target
 filedo cmp D:\Data E:\Backup del target  # удалить в Target, если есть в Source
 filedo cmp D:\Data E:\Backup del old     # удалить более старый (mtime), равные: пропуск
@@ -7997,7 +8151,8 @@ filedo cmp D:\Data E:\Backup del source --yes  # без вопроса (скри
           <pre><code># Порівняти дві теки і зберегти звіт
 filedo compare D:\Data E:\Backup
 
-# Порівняти і видалити (перманентно, без підтвердження)
+# Порівняти і видалити (спершу питає; видалене потрапляє в Кошик: filedo undo &lt;номер&gt;)
+# Де Кошик не підходить (USB-флешка, SD-карта, мережева тека), додайте --permanent - без скасування
 filedo cmp D:\Data E:\Backup del source  # видалити в Source, якщо є в Target
 filedo cmp D:\Data E:\Backup del target  # видалити в Target, якщо є в Source
 filedo cmp D:\Data E:\Backup del old     # видалити старіший (mtime), рівні: пропустити

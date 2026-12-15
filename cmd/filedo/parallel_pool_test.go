@@ -176,8 +176,27 @@ func TestByteSemaphoreBudgetAndCancel(t *testing.T) {
 	if !sem.acquire(60, nil) {
 		t.Fatal("first acquire(60) failed")
 	}
-	if !sem.acquire(150, nil) && sem.used == 0 {
-		t.Fatal("unexpected")
+	// An item larger than the budget waits while anything is in flight, and is
+	// admitted alone once the last holder releases.
+	big := make(chan bool, 1)
+	go func() { big <- sem.acquire(150, nil) }()
+	select {
+	case <-big:
+		t.Fatal("acquire(150) must wait while 60 of 100 are in flight")
+	case <-time.After(50 * time.Millisecond):
+	}
+	sem.release(60)
+	select {
+	case ok := <-big:
+		if !ok {
+			t.Fatal("the waiting oversized acquire should succeed once the pool is empty")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("release did not wake the waiting oversized acquire")
+	}
+	sem.release(150)
+	if !sem.acquire(60, nil) {
+		t.Fatal("acquire(60) on the emptied pool failed")
 	}
 	// Oversized single item is allowed when used == 0.
 	sem2 := newByteSemaphore(100)
@@ -283,6 +302,9 @@ func TestParallelEquivalence_ReadOnlyOps(t *testing.T) {
 }
 
 func TestParallelEquivalence_TextAndRehashAndCompare(t *testing.T) {
+	// rehash keeps the list it replaces in the Recycle Bin; a test never uses
+	// the person's own bin.
+	_ = newFakeRecycleBackend(t)
 	tmp := t.TempDir()
 	a := filepath.Join(tmp, "a")
 	b := filepath.Join(tmp, "b")
@@ -414,7 +436,7 @@ func TestParallelUndoDeleteMoveWipeAndInterruptedJournal(t *testing.T) {
 	// 3. Parallel wipe keeps folder itself and removes nested tree
 	wipeDir := filepath.Join(work, "wipe-tree")
 	createSampleTreeForParallelTests(t, wipeDir)
-	ansWipe, rawWipe, codeWipe := runJSONDispatch(t, "folder", wipeDir, "wipe", "--force", "--json")
+	_, rawWipe, codeWipe := runJSONDispatch(t, "folder", wipeDir, "wipe", "--force", "--json")
 	if codeWipe != 0 {
 		t.Fatalf("parallel wipe failed: code=%d raw=%s", codeWipe, rawWipe)
 	}

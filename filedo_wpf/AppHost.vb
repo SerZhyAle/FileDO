@@ -325,11 +325,6 @@ Public NotInheritable Class AppHost
         Catch ex As Exception
             ShellLog.Write("apply shell window icon", ex)
         End Try
-        Try
-            RailResizer.Attach(w, _kitHost)
-        Catch ex As Exception
-            ShellLog.Write("attach the rail handle", ex)
-        End Try
         _lastNormalState(w) = If(w.WindowState = WindowState.Minimized, WindowState.Normal, w.WindowState)
         AddHandler w.StateChanged,
             Sub(s, e)
@@ -356,6 +351,13 @@ Public NotInheritable Class AppHost
             If ico IsNot Nothing Then w.Icon = ico
         Catch ex As Exception
             ShellLog.Write("apply disk manager window icon", ex)
+        End Try
+        ' The session from the start: the poll, the state-folder watcher and the status line run on it, and until a
+        ' command was chosen the window had none of them ("Reading the state of the disks.." stayed for good).
+        Try
+            _dmController.AttachSession(w.Session)
+        Catch ex As Exception
+            ShellLog.Write("watch the disk list", ex)
         End Try
         _lastNormalState(w) = If(w.WindowState = WindowState.Minimized, WindowState.Normal, w.WindowState)
         AddHandler w.StateChanged,

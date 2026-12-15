@@ -345,8 +345,12 @@ func TestDuplicatesHelpAgreesWithReadmeAndCode(t *testing.T) {
 		if !strings.Contains(body, `%LOCALAPPDATA%\FileDO\state\`) {
 			t.Errorf("%s does not say where the hash cache lives", f)
 		}
-		if strings.Contains(body, "MD5") {
-			t.Errorf("%s still names MD5 as the duplicate proof", f)
+		// The `hash` command offers MD5 as one of its algorithms; anywhere else
+		// the word would be the old duplicate proof.
+		for _, line := range strings.Split(body, "\n") {
+			if strings.Contains(line, "MD5") && !strings.HasPrefix(line, "| `hash` ") {
+				t.Errorf("%s still names MD5 as the duplicate proof: %s", f, line)
+			}
 		}
 	}
 }

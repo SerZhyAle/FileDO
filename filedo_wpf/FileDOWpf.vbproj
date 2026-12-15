@@ -21,8 +21,8 @@
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
-    <UiKitPackageFile>packages\Sza.UiKit.0.5.0.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>d589d2025910930dcc8635a524c487ec47b80c5a0f0604fc1ed54d6c917e9d36</UiKitPackageSha256>
+    <UiKitPackageFile>packages\Sza.UiKit.0.13.0.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>fba9af80552efd79a50abd23b00e8c97d2182a6a3f8f429453d716ee9c21fcab</UiKitPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,7 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.5.0" />
+    <PackageReference Include="Sza.UiKit" Version="0.13.0" />
   </ItemGroup>
 
   <ItemGroup>

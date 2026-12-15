@@ -161,7 +161,7 @@ func TestVD_InfoAndVerifySayASaveWasInterrupted(t *testing.T) {
 	if !strings.Contains(out, "a save was interrupted") || !strings.Contains(out, vdTime(info.SaveStarted)) {
 		t.Errorf("info does not say a save was interrupted:\n%s", out)
 	}
-	out = captureStdout(t, func() { vdVerifyOne(path, info, nil, credArg{}, false) })
+	out = captureStdout(t, func() { vdVerifyOne(path, info, nil, credArg{}, false, nil) })
 	if !strings.Contains(out, "a save was interrupted") || !strings.Contains(out, vdTime(info.SaveStarted)) {
 		t.Errorf("verify does not say a save was interrupted:\n%s", out)
 	}

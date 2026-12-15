@@ -499,7 +499,8 @@ func TestOutcome_UnifiedVocabularyAndTextLine(t *testing.T) {
 		wantCmd string
 	}{
 		{[]string{filepath.Join(dir, "missing.dat"), "info"}, "info"},
-		{[]string{filepath.Join(dir, "missing-dir"), "cd"}, "cd"},
+		// The answer names the canonical verb, not the alias that was typed.
+		{[]string{filepath.Join(dir, "missing-dir"), "cd"}, "check-duplicates"},
 		{[]string{filepath.Join(dir, "missing-dir"), "speed"}, "speed"},
 		{[]string{"fdsec", "verify", filepath.Join(dir, "missing.fd-sec"), "p:pw"}, "fdsec verify"},
 		{[]string{"vd", "mount", filepath.Join(dir, "missing.fdd")}, "vd mount"},
@@ -553,7 +554,6 @@ func TestOutcome_StoppedContainerAndRevealClose(t *testing.T) {
 	resetRunOutcome()
 	machineOutputMode = true
 	beginRun(runActs, "fdsec verify", "a.fd-sec", []string{"fdsec", "verify", "a.fd-sec"})
-	setFdsecExit(16)
 	recordContainerStop()
 	finishRun()
 	if globalExitCode != 16 {
@@ -563,7 +563,6 @@ func TestOutcome_StoppedContainerAndRevealClose(t *testing.T) {
 	resetRunOutcome()
 	machineOutputMode = true
 	beginRun(runActs, "vd verify", "a.fdd", []string{"vd", "verify", "a.fdd"})
-	setFdsecExit(16)
 	recordContainerStop()
 	finishRun()
 	if globalExitCode != 16 {

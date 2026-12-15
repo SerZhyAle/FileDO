@@ -264,16 +264,20 @@ func TestDryRun_ReadOnlyVerbsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A second folder beside tmp, not inside it: compare refuses overlapping sides
+	// before it looks at anything else.
+	beside := t.TempDir()
+
 	cases := [][]string{
 		{"list", tmp, "--dry-run", "--json"},
 		{"sizes", tmp, "--dry-run", "--json"},
 		{f, "info", "--dry-run", "--json"},
 		{"hash", f, "--dry-run", "--json"},
 		{"query", "system", "--dry-run", "--json"},
-		{"wait", f, "--dry-run", "--json"},
+		{"wait", f, "--exists", "--timeout", "1s", "--dry-run", "--json"},
 		{"text-info", f, "--dry-run", "--json"},
 		{"read-text", f, "--dry-run", "--json"},
-		{"compare", tmp, other, "--dry-run", "--json"},
+		{"compare", other, beside, "--dry-run", "--json"},
 		{"hist", "--dry-run", "--json"},
 	}
 	for _, args := range cases {
@@ -305,7 +309,7 @@ func TestDryRun_StrictUnknownFlagRefusal(t *testing.T) {
 
 	badCmds := [][]string{
 		{"copy", src, dst, "--unknown-flag", "--json"},
-		{"copy", src, dst, "--on-conflict", "newer", "--json"},
+		{"copy", src, dst, "--on-conflict", "bogus", "--json"},
 		{"from", lst, "--unknown-flag", "--json"},
 		{"from", lst, "-bogus", "--json"},
 		{"folder", src, "wipe", "--bogus", "--json"},

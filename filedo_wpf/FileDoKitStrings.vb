@@ -8,6 +8,8 @@ Imports Sza.UiKit.Host
 ' Five-language IKitStrings over FileDO's active language.
 Public NotInheritable Class FileDoKitStrings
     Implements IKitStrings
+    Implements IKitRailStrings
+    Implements IKitDetailsStrings
 
     ' Kit chrome translations across all 5 FileDO languages: en | ru | uk | de | fr.
     Private Shared ReadOnly KitChrome As New Dictionary(Of String, String())(StringComparer.Ordinal) From {
@@ -231,6 +233,20 @@ Public NotInheritable Class FileDoKitStrings
     Public ReadOnly Property NavigationName As String Implements IKitStrings.NavigationName
         Get
             Return K("navigation_name")
+        End Get
+    End Property
+
+    ' The accessible name of the kit's rail handle (SETTINGS-NAVIGATION section 2 rule 8).
+    Public ReadOnly Property RailResizeName As String Implements IKitRailStrings.RailResizeName
+        Get
+            Return Localization.T("rail_resize")
+        End Get
+    End Property
+
+    ' The accessible name of the border between a kit list and its details pane.
+    Public ReadOnly Property DetailsResizeName As String Implements IKitDetailsStrings.DetailsResizeName
+        Get
+            Return Localization.T("details_resize")
         End Get
     End Property
 

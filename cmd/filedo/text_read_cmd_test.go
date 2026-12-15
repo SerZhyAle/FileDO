@@ -213,7 +213,10 @@ func TestReadText_RefusesBinaryOversizedAndUnreadableEncoding(t *testing.T) {
 		t.Fatal(err)
 	}
 	corrupt := filepath.Join(dir, "corrupt.txt")
-	if err := os.WriteFile(corrupt, []byte{'a', '\n', 0x81, 0x8D, 0x8F, 0x90, 0x98, 0x9D, '\n'}, 0o644); err != nil {
+	// No candidate code page reads these as text: 0x81 is undefined in
+	// windows-1252, 0x98 in windows-1251, and cp866 and koi8-r give mostly
+	// box drawing. (Bytes 0x80-0x9F alone are plain capitals in cp866.)
+	if err := os.WriteFile(corrupt, []byte{'a', '\n', 0x81, 0x98, 0xB3, 0xBA, 0xB4, '\n'}, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, ef := range []string{u32, badBom, corrupt} {

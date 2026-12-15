@@ -797,15 +797,20 @@ code, each held by a gate:
 - **No `String.Format` on a translation** - `Localization.Format`, which never throws.
 - **A running job is never lost.** A job row clicked mid-run keeps the running page; closing mid-run asks.
 
-**The user sets the rail's width** (`RailResizer.vb`; proposal `SETTINGS-NAVIGATION` 2.8, "the user may set the width of
-the rail"). `Sza.UiKit` derives the rail's width from its widest row up to a ceiling and has no handle, and its `ShellView`
-is internal, so the handle is an adorner on the kit's rail part (`PART_TreePane`) and the width goes through the kit's own
-`RailWidth` property: the kit's later automatic writes (language, scale, section change) are noticed and the user's width is
-put back over them. A drag or an arrow key (Ctrl = larger step) sets it; a double click or Home gives the kit's automatic
-width back. The choice is `ShellRailWidth` in design units (`ShellSettings.RailWidthUnits`), so the interface scale carries it,
-and a small window only shows a narrower rail, never rewrites the choice; under the narrow-layout breakpoint (720 units)
-the kit's drawer keeps its own width. Its gate is `--selftest` `rail-resize:*` (the pure limits and the kept value); a drag
-needs a screen. It is a shim outside the kit: delete the file when the kit carries the handle.
+**The user sets the rail's width** (`SETTINGS-NAVIGATION` section 2 rule 8). The handle, its keys, its limits and the
+narrow-layout behaviour are `Sza.UiKit`'s (0.12.0 and later), so every window of kind `Shell` has one. FileDO owes two
+things: the handle's accessible name (`FileDoKitStrings` implements `IKitRailStrings`, string `rail_resize`) and the kept
+width (`FileDoKitHost.LoadNavState` / `SaveNavState` carry `NavState.RailWidthUnits`). The width is kept per window in
+design units: `ShellRailWidth` for the shell, the name it had before the kit owned the handle, and
+`ShellRailWidth:<context key>` for any other window. Its gate is `--selftest` `rail-resize:*` (name, kept value per window,
+and the handle on the live shell window driven by keyboard); a drag needs a screen. Never add a second handle beside the
+kit's.
+
+**The user sets the split of a list and its details** (the Disk Manager). The border is `Sza.UiKit`'s (0.13.0 and
+later): height when the details stand below the list, width when a wide window puts them beside it; a double click or
+Home gives the automatic size back. FileDO owes the handle's accessible name (`IKitDetailsStrings`, string
+`details_resize`); the size is kept in the list's stored state (`ListState.DetailsHeightUnits` / `DetailsWidthUnits`).
+Its gate is `--selftest` `details-resize:*` on the live window, the drag included (the thumb's events are raised).
 
 **The child-process contract** (SP-0023 theme T7; `Runner.vb`): the child's stdin is redirected and closed
 right after `Start()`, so every CLI prompt reads end-of-input and takes its safe branch (the system-drive

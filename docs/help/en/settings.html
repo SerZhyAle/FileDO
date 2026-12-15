@@ -39,18 +39,18 @@
       <img class="on-dark" src="../img/settings.en.dark.png" width="1164" height="1461" alt="Settings: the window with its numbered parts">
       <img class="on-light" src="../img/settings.en.light.png" width="1164" height="1461" alt="">
       <a class="pin" style="--x:15.5%;--y:2.2%" href="#e-group-appearance" aria-label="1, Appearance">1</a>
-      <a class="pin" style="--x:16.6%;--y:4.5%" href="#e-setting-theme" aria-label="2, Appearance">2</a>
+      <a class="pin" style="--x:16.6%;--y:4.5%" href="#e-setting-theme" aria-label="2, Theme">2</a>
       <a class="pin" style="--x:16.6%;--y:6.8%" href="#e-setting-language" aria-label="3, Language">3</a>
       <a class="pin" style="--x:15.5%;--y:10.1%" href="#e-group-history" aria-label="4, Run history">4</a>
       <a class="pin" style="--x:15.5%;--y:12.5%" href="#e-setting-history" aria-label="5, Write a report for every run">5</a>
-      <a class="pin" style="--x:15.5%;--y:14.8%" href="#e-group-startup" aria-label="6, Run at Windows startup">6</a>
+      <a class="pin" style="--x:15.5%;--y:14.8%" href="#e-group-startup" aria-label="6, Startup and notifications">6</a>
       <a class="pin" style="--x:15.5%;--y:17.1%" href="#e-setting-startup" aria-label="7, Run at Windows startup">7</a>
       <a class="pin" style="--x:16.6%;--y:19.4%" href="#e-setting-minimize" aria-label="9, Minimize to the tray icon">9</a>
       <a class="pin" style="--x:16.6%;--y:22.2%" href="#e-setting-notification" aria-label="10, Notify when a job finishes">10</a>
       <a class="pin" style="--x:15.5%;--y:25.2%" href="#e-group-windows" aria-label="11, Windows and window positions">11</a>
-      <a class="pin" style="--x:16.6%;--y:27.5%" href="#e-setting-autoplay" aria-label="12, Disable Windows AutoPlay">12</a>
+      <a class="pin" style="--x:16.6%;--y:27.5%" href="#e-setting-autoplay" aria-label="12, Windows AutoPlay">12</a>
       <a class="pin" style="--x:16.6%;--y:30.9%" href="#e-setting-commands" aria-label="14, Let other programs ask FileDO to work with my files, screen, clipboard or the network">14</a>
-      <a class="pin" style="--x:16.6%;--y:33.7%" href="#e-setting-reset" aria-label="15, Reset window positions">15</a>
+      <a class="pin" style="--x:16.6%;--y:33.7%" href="#e-setting-reset" aria-label="15, Window positions">15</a>
       <a class="pin" style="--x:15.5%;--y:37.0%" href="#e-group-context-menu" aria-label="16, Windows Explorer context menu">16</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
@@ -68,7 +68,7 @@
       </div>
     </details>
     <details class="el" id="e-setting-theme">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Appearance</span><span class="one">Follows Windows or uses your chosen light or dark palette. Applies immediately.</span></span></summary>
+      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Theme</span><span class="one">Follows Windows or uses your chosen light or dark palette. Applies immediately.</span></span></summary>
       <div class="full">
         <p>Light and Dark pick a palette; the automatic choice follows the light or dark setting of Windows. Pick whatever is easiest on your eyes where you work.</p>
         <dl class="facts">
@@ -102,7 +102,7 @@
       </div>
     </details>
     <details class="el" id="e-group-startup">
-      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Run at Windows startup</span><span class="one">What FileDO does when Windows starts and when a job ends.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Startup and notifications</span><span class="one">What FileDO does when Windows starts and when a job ends.</span></span></summary>
       <div class="full">
         <p>Whether FileDO starts with Windows, whether minimizing leaves it in the tray, and whether you are told when a job finishes.</p>
       </div>
@@ -151,7 +151,7 @@
       </div>
     </details>
     <details class="el" id="e-setting-autoplay">
-      <summary><span class="mk">12</span><span><span class="name">Disable Windows AutoPlay</span><span class="one">Stops Windows from acting on drives you connect.</span></span></summary>
+      <summary><span class="mk">12</span><span><span class="name">Windows AutoPlay</span><span class="one">Stops Windows from acting on drives you connect.</span></span></summary>
       <div class="full">
         <p>Windows can open Explorer or start other actions whenever a drive or a memory card is connected. This button turns that off for your account - for all drives, not only FileDO's. FileDO's own automatic mounting is a separate thing and keeps working.</p>
         <dl class="facts">
@@ -180,7 +180,7 @@
       </div>
     </details>
     <details class="el" id="e-setting-reset">
-      <summary><span class="mk">15</span><span><span class="name">Reset window positions</span><span class="one">Default positions apply the next time each window opens.</span></span></summary>
+      <summary><span class="mk">15</span><span><span class="name">Window positions</span><span class="one">Default positions apply the next time each window opens.</span></span></summary>
       <div class="full">
         <p>Forgets where you moved and resized the FileDO windows. Use it when a window has ended up off the screen or somewhere inconvenient.</p>
         <dl class="facts">
@@ -221,9 +221,11 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612111332, 2026-12-11.</span>
+    <span>Captured against FileDO 2612160009, 2026-12-16.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
   </footer>
 
 </main>

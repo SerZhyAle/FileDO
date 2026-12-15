@@ -73,20 +73,27 @@ Public Module ShellSettings
         WriteValue("ShellGuideSplit", value)
     End Sub
 
-    ' The width the user gave the shell's section list (the rail), in design units - the kit's own scale, so a
-    ' change of interface size carries it along. 0 = no choice, the kit's automatic width.
-    Public Function RailWidthUnits() As Integer
-        Dim v = ReadValue("ShellRailWidth")
+    ' The width the user gave a window's section list (the rail), in design units - the kit's own scale, so a
+    ' change of interface size carries it along. 0 = no choice, the kit's automatic width. Remembered per window
+    ' (SETTINGS-NAVIGATION section 2 rule 8); the shell keeps the value name it had before the kit owned the handle.
+    Private Function RailWidthValueName(contextKey As String) As String
+        If String.Equals(contextKey, "filedo.shell", StringComparison.Ordinal) Then Return "ShellRailWidth"
+        Return "ShellRailWidth:" & contextKey
+    End Function
+
+    Public Function RailWidthUnits(contextKey As String) As Integer
+        Dim v = ReadValue(RailWidthValueName(contextKey))
         If TypeOf v Is Integer AndAlso CInt(v) >= 100 AndAlso CInt(v) <= 2000 Then Return CInt(v)
         Return 0
     End Function
 
-    Public Sub SetRailWidthUnits(units As Integer)
+    Public Sub SetRailWidthUnits(contextKey As String, units As Integer)
+        Dim name = RailWidthValueName(contextKey)
         Dim value = If(units >= 100 AndAlso units <= 2000, units, 0)
-        Dim old = ReadValue("ShellRailWidth")
+        Dim old = ReadValue(name)
         If TypeOf old Is Integer AndAlso CInt(old) = value Then Return
         If value = 0 AndAlso old Is Nothing Then Return
-        WriteValue("ShellRailWidth", value)
+        WriteValue(name, value)
     End Sub
 
     ' Column widths, order and sort of a kit list: the kit's ListState as JSON.

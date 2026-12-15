@@ -374,10 +374,12 @@ func TestAtomicDuplicates_MidRunRollback(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_ = os.Chtimes(g1Keep, newer, newer)
-	_ = os.Chtimes(g1Victim, older, older)
-	_ = os.Chtimes(g2Keep, newer, newer)
-	_ = os.Chtimes(g2Victim, older, older)
+	// The default keeper is the newest copy by creation time (DUP-09), so that is
+	// what has to be set: the modification time alone decides nothing here.
+	dupSetCreated(t, g1Keep, newer, newer)
+	dupSetCreated(t, g1Victim, older, older)
+	dupSetCreated(t, g2Keep, newer, newer)
+	dupSetCreated(t, g2Victim, older, older)
 
 	h := openLockedHandleForTest(t, g2Victim, windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, dupDir, "cd", "del", "-y", "--atomic", "--json")

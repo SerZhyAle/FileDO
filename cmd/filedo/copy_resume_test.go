@@ -518,6 +518,23 @@ func TestCopyResume_CLIEndToEndAndBatchIsolation(t *testing.T) {
 		t.Fatalf("existing destination was overwritten: %q, err=%v", got2, rerr)
 	}
 
+	// 2a. The target-first form `<src> copy <dst>` resumes like the others.
+	dstFile3 := filepath.Join(wd, "dst3", "big.bin")
+	seedResumeCheckpointForTest(t, srcFile, dstFile3, 128<<10)
+	out, code = runWithEnv(t, wd, env, srcFile, "copy", dstFile3, "--resume")
+	if code != 0 || !strings.Contains(out, "Resuming from 50.0%") {
+		t.Fatalf("target-first copy --resume exited %d, want 0 with a resume\n%s", code, out)
+	}
+	if got3, rerr := os.ReadFile(dstFile3); rerr != nil || !bytes.Equal(got3, body) {
+		t.Fatalf("target-first resumed file mismatch (err=%v)", rerr)
+	}
+
+	// 2b. An operation that cannot resume still refuses the flag in that form.
+	out, code = runWithEnv(t, wd, env, srcDir, "info", "--resume")
+	if code != 10 || !strings.Contains(out, "info does not support --resume") {
+		t.Fatalf("target-first info --resume exited %d, want 10 with the reason\n%s", code, out)
+	}
+
 	// 3. Batch isolation: --resume on line 1 must not leak onto line 2.
 	batchDst1 := filepath.Join(wd, "batch1")
 	batchDst2 := filepath.Join(wd, "batch2")

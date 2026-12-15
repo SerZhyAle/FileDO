@@ -252,7 +252,7 @@ func TestSharePathValidation(t *testing.T) {
 	})
 	t.Run("missing", func(t *testing.T) {
 		_, e := vdSharePath(path+"x.fdd", true)
-		wantClass(t, e, vdisk.ExitIO)
+		wantClass(t, e, vdisk.ExitTargetMissing)
 	})
 	t.Run("upper-case extension", func(t *testing.T) {
 		up := filepath.Join(dir, "UP.FDD")
@@ -298,7 +298,7 @@ func TestShareInvalidArgumentsAreUsageClass(t *testing.T) {
 	if s.shareCalls != 0 || s.unshareCalls != 0 {
 		t.Fatal("a rejected command reached the worker")
 	}
-	wantClass(t, vdShare([]string{path + "missing.fdd", "on"}, false), vdisk.ExitIO)
+	wantClass(t, vdShare([]string{path + "missing.fdd", "on"}, false), vdisk.ExitTargetMissing)
 }
 
 func TestShareWorkerErrorWritesNoSnapshot(t *testing.T) {

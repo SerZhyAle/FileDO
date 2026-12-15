@@ -1418,6 +1418,11 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 			}
 		}
 	}
+	// Windows deletes or moves no file that is still held open, and the reader
+	// holds a plain zip archive: everything was read from it by now.
+	if deleteArchiveConfirmed {
+		_ = zr.Close()
+	}
 
 	if !o.permanent {
 		storage := "in-place"

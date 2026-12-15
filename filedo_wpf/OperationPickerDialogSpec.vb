@@ -26,6 +26,8 @@ Public Module OperationPickerDialogSpec
     Public Function Build(dict As Dictionary(Of String, String), currentWord As String,
                           Optional lang As String = Nothing) As PickerDialog
         Dim entries = OperationGuide.Entries.Where(Function(e) OperationGuidePageSpec.OnCommandPage(e)).ToArray()
+        ' The minimum widths leave room in the 640 dialog for the two columns sized by their content, the
+        ' longest safety badge of any language included; the weighted columns share what is left.
         Dim candidates As New ListSpec(Of OperationEntry)(
             "operation-picker-list",
             Function(e) e.Word,
@@ -38,19 +40,19 @@ Public Module OperationPickerDialogSpec
             .GroupOrder = Function() OperationGuide.Groups,
             .Columns = {
                 New ListColumn(Of OperationEntry)("word", T(dict, "opguide_col_word"), Function(e) e.Word) With {
-                    .MinWidth = 140,
+                    .MinWidth = 110,
                     .Weight = 0,
                     .Required = True,
                     .LtrValue = True
                 },
                 New ListColumn(Of OperationEntry)("desc", T(dict, "opguide_col_brief"), Function(e) e.ShortText(lang)) With {
                     .Weight = 2.5,
-                    .MinWidth = 260
+                    .MinWidth = 180
                 },
                 New ListColumn(Of OperationEntry)("objects", T(dict, "opguide_col_objects"),
                                                   Function(e) CommandCatalog.ObjectsText(e.Command, lang)) With {
                     .Weight = 1,
-                    .MinWidth = 120
+                    .MinWidth = 90
                 },
                 New ListColumn(Of OperationEntry)("safety", T(dict, "opguide_col_safety"),
                                                   Function(e) CommandCatalog.SafetyBadge(e.Command.SafetyLevel(), lang)) With {
@@ -60,8 +62,7 @@ Public Module OperationPickerDialogSpec
             }
         }
 
-        Dim current = CommandCatalog.Resolve(currentWord)
-        Dim currentName = If(current IsNot Nothing, current.Name, currentWord)
+        Dim currentName = OperationGuidePageSpec.RowWordFor(currentWord)
         Dim chosenInitial = If(entries.Any(Function(e) String.Equals(e.Word, currentName, StringComparison.Ordinal)),
                                currentName,
                                If(entries.Length > 0, entries(0).Word, ""))

@@ -95,4 +95,4 @@ wipe free space
 password protect file
 
 @@ReleaseNotes
-New: filedo rehash gives photos, documents, music and video a new SHA-256 while they still open as before; backups can be kept for a number of days, with the first of each month kept for good; the window links to the matching guide. Changed: job pages keep what you typed, a slow network drive no longer freezes the window, and the Disk manager's autostart dialog is now called Start with Windows.
+New: the window is rewritten and includes its own .NET runtime, so the download is larger; new pages for files, sizes and checksums and for verifying a saved backup; duplicate cleanup shows a preview first. New commands include list, sizes, hash, delete, move, undo, replace-text, wait and query, plus dry run and run modes. Changed, check your scripts: one exit-code table and one --json answer for every command; duplicate cleanup, compare delete, rehash and delete-after steps now use the Recycle Bin, and on a USB stick, SD card or network share they stop unless the command line adds --permanent; copy refuses options it does not know.

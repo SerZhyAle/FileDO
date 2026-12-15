@@ -317,7 +317,18 @@ Public Module SelfTestHelp
         Return bad
     End Function
 
-    Private Function HelpPageProblems(p As HelpPageDef, lang As String, dict As Dictionary(Of String, String), whole As String,
+    ' The operations a help page has to list: the Command page's and the job page's share of the database.
+    Private Function WantedOperationIds(p As HelpPageDef) As List(Of String)
+        Dim cmds As IEnumerable(Of CatalogCommand)
+        Select Case p.Id
+            Case "command" : cmds = CommandCatalog.GuideCommands().Where(Function(c) c.ShowInCommandPage)
+            Case "job-page" : cmds = CommandCatalog.GuideCommands().Where(Function(c) c.RailJobId <> "")
+            Case Else : Return New List(Of String)()
+        End Select
+        Return cmds.Select(Function(c) "op-" & c.Name.Replace(" "c, "-"c)).ToList()
+    End Function
+
+    Private Function HelpPageProblems(p As HelpPageDef,lang As String, dict As Dictionary(Of String, String), whole As String,
                                       glyphCount As Integer) As List(Of String)
         Dim bad As New List(Of String)()
         bad.AddRange(ProductPictureProblems(whole))
@@ -345,6 +356,12 @@ Public Module SelfTestHelp
         If Regex.IsMatch(html, "<link[^>]*(fonts\.googleapis|googleapis)") Then bad.Add("web font")
         Dim ids = Regex.Matches(html, "<details class=""el"" id=""([^""]+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).ToList()
         If ids.Count <> p.Elements.Length OrElse ids.Distinct().Count() <> ids.Count Then bad.Add("entries " & ids.Count.ToString())
+        ' The operations list (FILEDO-0345) has its own entries: one for each command the page offers, in the
+        ' database's order, and no id of the page is used twice.
+        Dim ops = Regex.Matches(html, "<details class=""el op"" id=""([^""]+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).ToList()
+        If Not ops.SequenceEqual(WantedOperationIds(p)) Then bad.Add("operations " & ops.Count.ToString())
+        Dim allIds = Regex.Matches(html, "<[^>]*\sid=""([^""]+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).ToList()
+        If allIds.Distinct().Count() <> allIds.Count Then bad.Add("ids used twice")
         For Each m As Match In Regex.Matches(html, "href=""#([^""]+)""")
             If Not ids.Contains(m.Groups(1).Value) Then bad.Add("anchor " & m.Groups(1).Value)
         Next

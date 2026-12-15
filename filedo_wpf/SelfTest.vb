@@ -24,6 +24,9 @@ Public Module SelfTest
     Private Failures As Integer = 0
 
     Public Function Run(Optional unused As String = Nothing) As Integer
+        ' What Main left on this thread, read before anything here sets one: a kit list built under any other context
+        ' applies its rows off the window thread and shows "Could not load the list".
+        Dim mainContext = SynchronizationContext.Current
         If SynchronizationContext.Current Is Nothing Then
             SynchronizationContext.SetSynchronizationContext(New DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher))
         End If
@@ -49,6 +52,9 @@ Public Module SelfTest
         Dim savedPkg = PackagingInfo.OverrideForTest
         Dim sharedHost As FileDoKitHost = Nothing
         Dim sharedOwnsHost = False
+
+        check("window-thread:context", TypeOf mainContext Is DispatcherSynchronizationContext,
+              If(mainContext Is Nothing, "none", mainContext.GetType().Name))
 
         Try
             ShellSettings.ValuesForTest = New Dictionary(Of String, Object)()
@@ -80,6 +86,7 @@ Public Module SelfTest
             Guard(check, "wipe-safety", Sub() CheckWipeSafetyParity(check))
             Guard(check, "about-stamp", Sub() CheckAboutStamp(check))
             Guard(check, "rail-resize", Sub() CheckRailResize(check))
+            Guard(check, "details-resize", Sub() CheckDetailsResize(check))
         Finally
             KitApp.CloseAll()
             If sharedOwnsHost Then sharedHost?.Dispose()
@@ -357,28 +364,200 @@ Public Module SelfTest
         check("about:build-stamp", Not String.IsNullOrWhiteSpace(stamp), stamp)
     End Sub
 
-    ' The user's width of the section list: the limits, the way back, what a small or narrow window does, what is kept.
+    ' The user's width of the section list (SETTINGS-NAVIGATION section 2 rule 8). The handle and its limits belong to
+    ' the kit and are tested there; this holds what FileDO owes it: the handle's name, the width kept per window, and
+    ' that the shell window carries the handle, keeps a choice made with the keyboard and gives the kit's width back.
     Private Sub CheckRailResize(check As Action(Of String, Boolean, String))
-        Dim near = Function(a As Double, b As Double) Math.Abs(a - b) < 0.001
-        check("rail-resize:clamp-inside", near(RailResizer.Clamp(300, 176, 400), 300), "")
-        check("rail-resize:clamp-min", near(RailResizer.Clamp(100, 176, 400), 176), "")
-        check("rail-resize:clamp-max", near(RailResizer.Clamp(500, 176, 400), 400), "")
-        check("rail-resize:clamp-small-window", near(RailResizer.Clamp(300, 176, 120), 176), "a window too small gives the minimum")
-        check("rail-resize:max-half", near(RailResizer.MaxWidthFor(1200, 1.0), 600), "half of a wide window")
-        check("rail-resize:max-page", near(RailResizer.MaxWidthFor(800, 1.0), 320), "the page keeps 480")
-        check("rail-resize:no-choice-is-auto", near(RailResizer.EffectiveWidth(0, 216, 1200, 1.0, 176), 216), "")
-        check("rail-resize:choice-applied", near(RailResizer.EffectiveWidth(300, 216, 1200, 1.0, 176), 300), "")
-        check("rail-resize:choice-scales", near(RailResizer.EffectiveWidth(300, 324, 2400, 1.5, 264), 450), "design units times the interface scale")
-        check("rail-resize:narrow-is-auto", near(RailResizer.EffectiveWidth(300, 216, 600, 1.0, 176), 216), "the drawer keeps the kit's width")
-        check("rail-resize:unmeasured-window", near(RailResizer.EffectiveWidth(300, 216, 0, 1.0, 176), 300), "")
-        check("rail-resize:small-window-is-narrower", near(RailResizer.EffectiveWidth(500, 216, 900, 1.0, 176), 420), "")
-        check("rail-resize:choice-returns", near(RailResizer.EffectiveWidth(500, 216, 1600, 1.0, 176), 500), "a resize never overwrites the choice")
-        ShellSettings.SetRailWidthUnits(333)
-        check("rail-resize:kept", ShellSettings.RailWidthUnits() = 333, "")
-        ShellSettings.SetRailWidthUnits(50)
-        check("rail-resize:out-of-range-is-none", ShellSettings.RailWidthUnits() = 0, "")
-        ShellSettings.SetRailWidthUnits(0)
-        check("rail-resize:way-back", ShellSettings.RailWidthUnits() = 0, "")
+        Const ShellKey As String = "filedo.shell"
+        Const DiskSettingsKey As String = "filedo.disk-settings"
+        Dim host As FileDoKitHost = Nothing
+        Dim ownsHost = False
+        Try
+            Dim catalog = FileDoKitHost.EnsureKitSession(host, ownsHost)
+
+            Dim named = TryCast(host.Strings, Sza.UiKit.Host.IKitRailStrings)
+            check("rail-resize:handle-name", named IsNot Nothing AndAlso named.RailResizeName = Localization.T("rail_resize"), "")
+
+            Dim kept = Function(key As String) host.LoadNavState(key).RailWidthUnits
+            Dim keep = Sub(key As String, units As Integer) host.SaveNavState(key, New Sza.UiKit.Host.NavState With {.RailWidthUnits = units})
+            keep(ShellKey, 333)
+            check("rail-resize:kept", kept(ShellKey) = 333, "")
+            keep(DiskSettingsKey, 250)
+            check("rail-resize:per-window", kept(ShellKey) = 333 AndAlso kept(DiskSettingsKey) = 250, "")
+            keep(ShellKey, 50)
+            check("rail-resize:out-of-range-is-none", kept(ShellKey) = 0, "")
+            keep(DiskSettingsKey, 0)
+
+            ' The live window: the choice is written when the window closes, so each step closes and opens it again.
+            Dim factor = host.Metrics().Factor
+            Dim openShell = Function() As KitWindow
+                                Dim w = KitApp.OpenWindow(catalog.Windows(0), IntPtr.Zero, "rail_job_settings")
+                                w.WindowState = WindowState.Normal
+                                w.Width = 1200 * factor
+                                w.Height = 720 * factor
+                                w.Dispatcher.Invoke(Sub()
+                                                    End Sub, DispatcherPriority.ContextIdle)
+                                w.UpdateLayout()
+                                Return w
+                            End Function
+            Dim isHandle As Func(Of FrameworkElement, Boolean) =
+                Function(fe) System.Windows.Automation.AutomationProperties.GetAutomationId(fe) = "rail-handle"
+
+            Dim handle = FindElement(openShell(), isHandle)
+            check("rail-resize:handle", handle IsNot Nothing AndAlso handle.IsVisible, "")
+            If handle Is Nothing Then Return
+            PressKey(handle, System.Windows.Input.Key.Right)
+            KitApp.CloseAll()
+            Dim widened = kept(ShellKey)
+            check("rail-resize:keyboard-kept", widened > 0, widened.ToString(CultureInfo.InvariantCulture))
+
+            Dim win = openShell()
+            Dim pane = FindElement(win, Function(fe) fe.Name = "PART_TreePane")
+            check("rail-resize:choice-returns", pane IsNot Nothing AndAlso Math.Abs(pane.Width - widened * factor) <= 1.5, "")
+            handle = FindElement(win, isHandle)
+            If handle IsNot Nothing Then PressKey(handle, System.Windows.Input.Key.Home)
+            KitApp.CloseAll()
+            check("rail-resize:way-back", handle IsNot Nothing AndAlso kept(ShellKey) = 0, "")
+        Finally
+            KitApp.CloseAll()
+            If ownsHost Then host?.Dispose()
+        End Try
+    End Sub
+
+    ' The border between the disk list and its details. The handle and its limits belong to the kit; this holds that the
+    ' Disk Manager carries it under its own name, that a moved border is still there when the window is opened again,
+    ' and that Home gives the automatic size back - below the list and, in a wide window, beside it.
+    Private Sub CheckDetailsResize(check As Action(Of String, Boolean, String))
+        Const ContextKey As String = "disk-manager"
+        Const ListId As String = "disk-manager-list"
+        Dim savedReads = DiskManagerController.SuppressReadsForTest
+        Dim savedWelcome = DiskManagerController.SuppressWelcomeForTest
+        Dim savedSnap = DiskManagerController.SyntheticSnapshotForTest
+        Dim savedDisks = DiskManagerController.SyntheticDisksForTest
+        Dim host As FileDoKitHost = Nothing
+        Dim ownsHost = False
+        Try
+            Dim problem = ""
+            DiskManagerController.SuppressReadsForTest = True
+            DiskManagerController.SuppressWelcomeForTest = True
+            DiskManagerController.SyntheticSnapshotForTest = DiskSnapshot.Parse(Capture.SampleSnapshotLine(), problem)
+            DiskManagerController.SyntheticDisksForTest = New VdDisksDoc()
+            FileDoKitHost.EnsureKitSession(host, ownsHost)
+
+            Dim named = TryCast(host.Strings, Sza.UiKit.Host.IKitDetailsStrings)
+            check("details-resize:handle-name", named IsNot Nothing AndAlso named.DetailsResizeName = Localization.T("details_resize"), "")
+
+            Dim spec = DiskManagerWindowSpec.CreateWindowSpec(host, New DiskManagerController(host))
+            Dim factor = host.Metrics().Factor
+            Dim pump = Sub(w As Window)
+                           w.Dispatcher.Invoke(Sub()
+                                               End Sub, DispatcherPriority.ContextIdle)
+                           w.UpdateLayout()
+                       End Sub
+            Dim openDisks = Function(width As Double) As Window
+                                Dim w = KitApp.OpenWindow(spec, IntPtr.Zero, ContextKey)
+                                w.WindowState = WindowState.Normal
+                                w.Width = width * factor
+                                w.Height = 700 * factor
+                                pump(w)
+                                Return w
+                            End Function
+            Dim byId = Function(w As Window, id As String) FindElement(w,
+                           Function(fe) System.Windows.Automation.AutomationProperties.GetAutomationId(fe) = id)
+            Dim stored = Function() host.LoadListState(ContextKey, ListId)
+
+            ' Narrow: the details stand below the list and the border moves up and down.
+            Dim win = openDisks(800)
+            Dim handle = byId(win, "details-handle")
+            Dim pane = byId(win, "details-pane")
+            check("details-resize:handle", handle IsNot Nothing AndAlso handle.IsVisible AndAlso pane IsNot Nothing, "")
+            If handle Is Nothing OrElse pane Is Nothing Then Return
+            Dim before = pane.ActualHeight
+            PressKey(handle, System.Windows.Input.Key.Up)
+            PressKey(handle, System.Windows.Input.Key.Up)
+            pump(win)
+            Dim taller = pane.ActualHeight
+            check("details-resize:below-moves", taller > before, String.Format(CultureInfo.InvariantCulture, "{0:0} -> {1:0}", before, taller))
+            KitApp.CloseAll()
+
+            win = openDisks(800)
+            pane = byId(win, "details-pane")
+            check("details-resize:below-returns", pane IsNot Nothing AndAlso Math.Abs(pane.ActualHeight - taller) <= 1.5,
+                  If(pane Is Nothing, "no pane", pane.ActualHeight.ToString("0", CultureInfo.InvariantCulture)))
+            handle = byId(win, "details-handle")
+            If handle IsNot Nothing Then PressKey(handle, System.Windows.Input.Key.Home)
+            pump(win)
+            check("details-resize:below-way-back", stored() IsNot Nothing AndAlso stored().DetailsHeightUnits = 0 AndAlso
+                  pane IsNot Nothing AndAlso Math.Abs(pane.ActualHeight - before) <= 1.5, "")
+
+            ' The pointer: the thumb reports how far it was pulled; the size is kept when it is let go.
+            Dim thumb = TryCast(handle, System.Windows.Controls.Primitives.Thumb)
+            If thumb IsNot Nothing AndAlso pane IsNot Nothing Then
+                Dim start = pane.ActualHeight
+                thumb.RaiseEvent(New System.Windows.Controls.Primitives.DragStartedEventArgs(0, 0))
+                thumb.RaiseEvent(New System.Windows.Controls.Primitives.DragDeltaEventArgs(0, -120))
+                pump(win)
+                Dim keptEarly = stored().DetailsHeightUnits
+                thumb.RaiseEvent(New System.Windows.Controls.Primitives.DragCompletedEventArgs(0, 0, False))
+                check("details-resize:drag", Math.Abs(pane.ActualHeight - (start + 120)) <= 1.5 AndAlso keptEarly = 0 AndAlso
+                      Math.Abs(stored().DetailsHeightUnits * factor - pane.ActualHeight) <= 1.5,
+                      String.Format(CultureInfo.InvariantCulture, "{0:0} -> {1:0}", start, pane.ActualHeight))
+
+                ' Pulled far past both ends, the list keeps its rows and the pane its one line.
+                thumb.RaiseEvent(New System.Windows.Controls.Primitives.DragDeltaEventArgs(0, -5000))
+                pump(win)
+                Dim most = pane.ActualHeight
+                thumb.RaiseEvent(New System.Windows.Controls.Primitives.DragDeltaEventArgs(0, 5000))
+                pump(win)
+                check("details-resize:limits", most < win.ActualHeight - 100 * factor AndAlso pane.ActualHeight >= 20 * factor,
+                      String.Format(CultureInfo.InvariantCulture, "{0:0} .. {1:0}", pane.ActualHeight, most))
+                PressKey(handle, System.Windows.Input.Key.Home)
+            Else
+                check("details-resize:drag", False, "not a thumb")
+            End If
+            KitApp.CloseAll()
+
+            ' Wide: the details stand beside the list and the same border moves left and right.
+            win = openDisks(1200)
+            handle = byId(win, "details-handle")
+            pane = byId(win, "details-pane")
+            If handle Is Nothing OrElse pane Is Nothing Then
+                check("details-resize:beside-moves", False, "no handle")
+                Return
+            End If
+            Dim narrow = pane.ActualWidth
+            PressKey(handle, System.Windows.Input.Key.Left)
+            pump(win)
+            check("details-resize:beside-moves", pane.ActualWidth > narrow AndAlso stored().DetailsWidthUnits > 0,
+                  String.Format(CultureInfo.InvariantCulture, "{0:0} -> {1:0}", narrow, pane.ActualWidth))
+            PressKey(handle, System.Windows.Input.Key.Home)
+            pump(win)
+            check("details-resize:beside-way-back", stored().DetailsWidthUnits = 0 AndAlso Math.Abs(pane.ActualWidth - narrow) <= 1.5, "")
+        Finally
+            KitApp.CloseAll()
+            If ownsHost Then host?.Dispose()
+            DiskManagerController.SuppressReadsForTest = savedReads
+            DiskManagerController.SuppressWelcomeForTest = savedWelcome
+            DiskManagerController.SyntheticSnapshotForTest = savedSnap
+            DiskManagerController.SyntheticDisksForTest = savedDisks
+        End Try
+    End Sub
+
+    Private Function FindElement(root As DependencyObject, test As Func(Of FrameworkElement, Boolean)) As FrameworkElement
+        Dim fe = TryCast(root, FrameworkElement)
+        If fe IsNot Nothing AndAlso test(fe) Then Return fe
+        For i = 0 To System.Windows.Media.VisualTreeHelper.GetChildrenCount(root) - 1
+            Dim hit = FindElement(System.Windows.Media.VisualTreeHelper.GetChild(root, i), test)
+            If hit IsNot Nothing Then Return hit
+        Next
+        Return Nothing
+    End Function
+
+    Private Sub PressKey(element As UIElement, pressed As System.Windows.Input.Key)
+        Dim args As New System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,
+                                                          PresentationSource.FromVisual(element), 0, pressed)
+        args.RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent
+        element.RaiseEvent(args)
     End Sub
 
 End Module

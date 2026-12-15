@@ -2728,9 +2728,12 @@
           "max": null,
           "unit": null,
           "values": [
-            "same",
-            "diff",
-            "only"
+            "source",
+            "target",
+            "old",
+            "new",
+            "small",
+            "big"
           ],
           "default": null,
           "required": false,
@@ -2752,7 +2755,7 @@
             "source",
             "target"
           ],
-          "default": "target",
+          "default": null,
           "required": false,
           "repeatable": false,
           "conflictsWith": [],

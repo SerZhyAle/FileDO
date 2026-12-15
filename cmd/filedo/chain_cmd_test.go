@@ -27,7 +27,9 @@ func TestChain_InlineBackupThenVerifyPassesArchiveToken(t *testing.T) {
 	step1 := fmt.Sprintf("backup %q to %q", src, bakDir)
 	step2 := "backup verify {prev.archive}"
 	ans, raw, code := runJSONDispatch(t, "chain", "--step", step1, "--as", "pack", "--step", step2, "--require", "done", "--json")
-	if code != 0 || ans.Status != "done" || ans.Verdict != string(VerdictDone) {
+	// One judging step makes the whole run a judged one, as in a `from` batch, so the
+	// chain answers Passed; the backup step alone stays Done.
+	if code != 0 || ans.Status != "done" || ans.Verdict != string(VerdictPassed) {
 		t.Fatalf("chain --step backup+verify: code=%d status=%s verdict=%s raw=%s", code, ans.Status, ans.Verdict, raw)
 	}
 	if got := int(ans.Numbers["totalSteps"].(float64)); got != 2 {
@@ -44,10 +46,10 @@ func TestChain_InlineBackupThenVerifyPassesArchiveToken(t *testing.T) {
 		t.Errorf("created archive %q missing: %v", archivePath, err)
 	}
 	steps := decodeBatchSteps(t, ans.Data)
-	if len(steps) != 2 || steps[0].Name != "pack" || steps[0].Status != "done" {
+	if len(steps) != 2 || steps[0].Name != "pack" || steps[0].Status != "done" || steps[0].Verdict != string(VerdictDone) {
 		t.Fatalf("step 1 unexpected: %+v", steps)
 	}
-	if steps[1].Verb != "backup verify" || steps[1].Verdict != string(VerdictPassed) || steps[1].ExitCode != 0 {
+	if steps[1].Verb != "backup-verify" || steps[1].Verdict != string(VerdictPassed) || steps[1].ExitCode != 0 {
 		t.Fatalf("step 2 unexpected: %+v", steps[1])
 	}
 	if !strings.Contains(steps[1].Command, archivePath) {
@@ -59,8 +61,13 @@ func TestChain_InlineBackupThenVerifyPassesArchiveToken(t *testing.T) {
 	}
 
 	// Positional inline form referencing named step `{pack2.archive}` with spaced destination.
+	// A second folder: the archive name carries the minute and a backup never replaces a file.
+	bakDir2 := filepath.Join(work, "More Backups")
+	if err := os.MkdirAll(bakDir2, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	posAns, posRaw, posCode := runJSONDispatch(t, "chain",
-		fmt.Sprintf("as:pack2 backup %q to %q", src, bakDir),
+		fmt.Sprintf("as:pack2 backup %q to %q", src, bakDir2),
 		"require:pack2:done backup verify {pack2.archive}",
 		"--json")
 	if posCode != 0 || posAns.Status != "done" {

@@ -404,6 +404,8 @@ func TestOffloadResumeCheckpoint(t *testing.T) {
 	prevHook := offloadCopyHook
 	offloadCopyHook = func(ctx context.Context, s string, info os.FileInfo, d string, opt fileCopyOptions) error {
 		if strings.EqualFold(filepath.Base(s), "b.txt") {
+			// A real stop: the handler is interrupted and the copy ends on it.
+			globalInterruptHandler.Interrupt()
 			return errRunStopped
 		}
 		return copyOneFile(ctx, s, info, d, opt)

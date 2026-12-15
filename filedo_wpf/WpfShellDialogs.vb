@@ -181,6 +181,33 @@ Public Module DestructiveDialogs
                                                 choices.ToArray(), 0, 1, glyphs.ToArray())
     End Function
 
+    ' FILEDO-0371: deleting where Windows keeps no Recycle Bin. The safe answer is the default.
+    Public Function DeleteWithoutBin(d As Dictionary(Of String, String), why As String, what As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("delete-without-bin", T(d, "shell_nobin_title"),
+                                                why & Environment.NewLine & Environment.NewLine & what,
+                                                New String() {T(d, "shell_btn_delete_for_good"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.delete", "action.cancel"})
+    End Function
+
+    ' A compare over two folders of which one keeps a Recycle Bin: the run works on one of them.
+    Public Function DeleteOneSide(d As Dictionary(Of String, String), why As String, keptFolder As String,
+                                  keptSide As String, goneSide As String) As QuestionDialog
+        Dim text = why & Environment.NewLine & Environment.NewLine &
+                   Localization.Format(TM(d, "shell_nobin_sides_fmt"), keptFolder)
+        Return WpfShellDialogs.BuildDestructive("delete-one-side", T(d, "shell_nobin_title"), text,
+                                                New String() {T(d, "shell_btn_" & keptSide & "_to_bin"),
+                                                              T(d, "shell_btn_" & goneSide & "_for_good"),
+                                                              T(d, "shell_btn_cancel")},
+                                                2, 1, New String() {"action.confirm", "action.delete", "action.cancel"})
+    End Function
+
+    ' Files on drives of both kinds in one run: nothing is deleted.
+    Public Function DeleteOnMixedDrives(d As Dictionary(Of String, String), lostRoot As String, keptRoot As String) As QuestionDialog
+        Return WpfShellDialogs.BuildQuestion("delete-mixed-drives", T(d, "shell_nobin_title"),
+                                             Localization.Format(TM(d, "shell_nobin_mixed_fmt"), lostRoot, keptRoot),
+                                             New String() {T(d, "shell_btn_close")}, 0)
+    End Function
+
     Public Function ForgetDisks(d As Dictionary(Of String, String), names As String) As QuestionDialog
         Return WpfShellDialogs.BuildDestructive("forget-disks", T(d, "vd_mgr_confirm_forget_title"),
                                                 Localization.Format(TM(d, "vd_mgr_confirm_forget_fmt"), names),

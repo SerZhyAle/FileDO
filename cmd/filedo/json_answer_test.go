@@ -34,6 +34,11 @@ func runJSONDispatch(t *testing.T, rawArgs ...string) (machineAnswer, string, in
 	}()
 
 	resetRunOutcome()
+	// A dispatch stands for a process of its own: it starts with no remembered
+	// password, or one test's "secret" would mask another test's file names.
+	credentialValues.Lock()
+	credentialValues.v = nil
+	credentialValues.Unlock()
 	globalInterruptHandler = NewInterruptHandler()
 	noHistoryFlag = true
 	restoreCopyFlags(copyFlagsSnapshot{})
@@ -433,11 +438,14 @@ func TestJsonAnswer_ContainerCodesAndFallbackCommand(t *testing.T) {
 		wantStatus string
 		wantReason string
 	}{
-		{20, VerdictFailed, "failed", reasonCredentialOrTamper},
-		{21, VerdictFailed, "failed", reasonDamaged},
-		{22, VerdictNotProven, "refused", reasonUnsupported},
-		{23, VerdictNotProven, "refused", reasonTransportUnavailable},
-		{24, VerdictNotProven, "busy", reasonContainerBusy},
+		// The console answer's closed status words are done, defect, not-proven,
+		// refused and stopped (FILEDO-0297); "failed" and "busy" belong to the
+		// window program's answers.
+		{20, VerdictFailed, "defect", reasonCredentialOrTamper},
+		{21, VerdictFailed, "defect", reasonDamaged},
+		{22, VerdictNotProven, "not-proven", reasonUnsupported},
+		{23, VerdictNotProven, "not-proven", reasonTransportUnavailable},
+		{24, VerdictNotProven, "not-proven", reasonContainerBusy},
 	} {
 		status, reason := machineStatusAndReason(tc.verdict, tc.code, "", "", false)
 		if status != tc.wantStatus || reason != tc.wantReason {
@@ -451,12 +459,12 @@ func TestJsonAnswer_ContainerCodesAndFallbackCommand(t *testing.T) {
 	jsonOutputMode = true
 	jsonAnswerOut = &buf
 
-	emitMachineAnswer("", VerdictNotProven, 11, "", reasonTargetMissing, "missing", nil, nil, 0, nil, nil, nil)
+	emitMachineAnswer("", VerdictNotProven, 11, "", "target-missing", "missing", nil, nil, 0, nil, nil, nil)
 	var ans machineAnswer
 	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &ans); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if ans.Command != "unknown" || ans.Verdict != "Not proven" || ans.ExitCode != 11 || ans.Status != "not-proven" || ans.Reason != reasonTargetMissing {
+	if ans.Command != "unknown" || ans.Verdict != "Not proven" || ans.ExitCode != 11 || ans.Status != "not-proven" || ans.Reason != "target-missing" {
 		t.Fatalf("unexpected machineAnswer: %+v", ans)
 	}
 }
@@ -730,9 +738,19 @@ func TestJsonAnswer_DryRunHashManifestAndRefusalHints(t *testing.T) {
 	}
 
 	// Dry run replace-text includes timing and omits undo and artifacts.
-	ansDry, rawDry, codeDry := runJSONDispatch(t, "replace-text", txtFile, "--find", "old", "--replace", "new", "--dry-run", "--json")
+	oldText := filepath.Join(tmp, "old.frag")
+	newText := filepath.Join(tmp, "new.frag")
+	for p, body := range map[string]string{oldText: "old", newText: "new"} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ansDry, rawDry, codeDry := runJSONDispatch(t, "replace-text", txtFile, "--old-file", oldText, "--new-file", newText, "--dry-run", "--json")
 	if codeDry != 0 || ansDry.Status != "done" {
 		t.Fatalf("replace-text --dry-run: code=%d status=%s raw=%s", codeDry, ansDry.Status, rawDry)
+	}
+	if got, err := os.ReadFile(txtFile); err != nil || string(got) != "hello old world\n" {
+		t.Fatalf("replace-text --dry-run changed the file: %q (%v)", got, err)
 	}
 	if !strings.Contains(rawDry, `"elapsedMs":`) || ansDry.Undo != nil || len(ansDry.Artifacts) > 0 {
 		t.Errorf("dry-run must include elapsedMs and omit undo/artifacts: %s", rawDry)

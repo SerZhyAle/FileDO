@@ -461,7 +461,7 @@
       "summary": "Vergleicht zwei Ordner und zeigt, was fehlt oder abweicht. Eine Regel kann übereinstimmende Dateien löschen.",
       "whatItDoes": "Vergleicht zwei Ordner und meldet, worin sie sich unterscheiden: Dateien, die auf einer Seite fehlen, und Dateien, die abweichen. Dateien werden über ihren Pfad innerhalb des Ordners zugeordnet.",
       "whenToUse": "So prüfen Sie, ob eine Kopie oder Sicherung vollständig ist. Sie können auch eine Regel angeben, zum Beispiel die ältere Datei jedes Paares oder die Dateien der Quelle löschen, die auch im Ziel liegen.",
-      "whatItChanges": "Ohne Löschregel ändert sich nichts. Eine Löschregel zeigt, wie viele Dateien sie entfernt, und fragt zuerst. Gelöschte Dateien sind endgültig weg.",
+      "whatItChanges": "Ohne Löschregel ändert sich nichts. Eine Löschregel zeigt, wie viele Dateien sie entfernt, und fragt zuerst. Gelöschte Dateien wandern in den Papierkorb und lassen sich mit undo zurückholen; mit --permanent sind sie endgültig weg.",
       "params": {
         "strict": {
           "label": "Strenger Modus (--strict)",
@@ -475,8 +475,8 @@
         },
         "del": {
           "label": "Löschen (del)",
-          "tooltip": "Löschen (del) (Werte: `same, diff, only`).",
-          "help": "Parameter del (enum) (Werte: `same, diff, only`)."
+          "tooltip": "Löschen (del) (Werte: `source, target, old, new, small, big`).",
+          "help": "Parameter del (enum) (Werte: `source, target, old, new, small, big`)."
         },
         "side": {
           "label": "Seite (source|target)",
@@ -1687,11 +1687,11 @@
       }
     },
     "vd.new": {
-      "short": "Erstellt einen neuen .fdd-Container oder eine Partition.",
+      "short": "Erstellt einen neuen virtuellen Datenträger: eine .fdd-Datei oder eine Partition im freien Speicherplatz eines Datenträgers.",
       "summary": "Erstellt einen neuen .fdd-Container oder eine Partition.",
-      "whatItDoes": "Erstellt einen neuen .fdd-Container oder eine Partition.",
-      "whenToUse": "Nutzen Sie filedo vd new bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Erstellt einen neuen, leeren virtuellen Datenträger. Standardmäßig ist das eine einzige .fdd-Datei, die ein ganzes Volume enthält; mit part ist es eine neue Partition im freien Speicherplatz eines GPT-Datenträgers. Sie geben die Größe und ein Profil an (plain|fast|ram|vault): plain wächst, so wie Sie ihn füllen, fast reserviert sofort die ganze Größe, ram hält das Volume im Arbeitsspeicher und speichert es alle paar Sekunden in die Datei, und das letzte Profil ist immer verschlüsselt und fragt zweimal nach dem Passwort.",
+      "whenToUse": "Für einen eigenen Datenträger, der in einer einzigen Datei lebt, die Sie kopieren oder sichern können, oder für einen verschlüsselten Datenträger mit privaten Dateien. Der neue Datenträger ist noch nicht eingebunden: Binden Sie ihn als Nächstes ein.",
+      "whatItChanges": "Es legt nur die neue Datei oder Partition an. Eine vorhandene Datei wird nie überschrieben: Ist der Name vergeben, bricht es ab. Eine Partition entsteht nur im freien Speicherplatz, und nichts, was schon auf dem Datenträger liegt, wird in der Größe geändert oder beschrieben.",
       "params": {
         "size": {
           "label": "Größe (1MB..10GB)",
@@ -1716,11 +1716,11 @@
       }
     },
     "vd.mount": {
-      "short": "Hängt einen .fdd-Container als Laufwerksbuchstaben ein.",
+      "short": "Bindet einen virtuellen Datenträger in Windows als Laufwerk mit Buchstaben ein.",
       "summary": "Hängt einen .fdd-Container als Laufwerksbuchstaben ein.",
-      "whatItDoes": "Hängt einen .fdd-Container als Laufwerksbuchstaben ein.",
-      "whenToUse": "Nutzen Sie filedo vd mount bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Bindet einen .fdd-Datenträger, angegeben per Datei oder per Namen aus Ihrer Liste, als Laufwerksbuchstaben ein, sodass er im Explorer wie jedes andere Laufwerk aussieht. Sie können den Buchstaben wählen oder mit ro schreibgeschützt einbinden. Ein verschlüsselter Datenträger fragt nach seinem Passwort, und das Passwort steht nie in einer Befehlszeile.",
+      "whenToUse": "Für die Arbeit mit den Dateien im Datenträger. Windows fragt jedes Mal nach der Zustimmung eines Administrators, weil das Einbinden eines Laufwerks sie braucht. Ein Datenträger, der nicht sauber geschlossen wurde, wird zuerst gemeldet, und ein Datenträger, der über Fast Media Sorter freigegeben ist, wird abgelehnt, solange dieses Programm ihn hält.",
+      "whatItChanges": "Es fügt einen Laufwerksbuchstaben hinzu und erlaubt das Schreiben im Datenträger, außer Sie haben ro gewählt. Sonst ändert sich nichts auf dem Computer. Das Schließen des FileDO-Fensters lässt das Laufwerk eingebunden. Die Microsoft-Store-Version kann nicht einbinden.",
       "params": {
         "letter": {
           "label": "Laufwerksbuchstabe (D:..Z:)",
@@ -1774,11 +1774,11 @@
       }
     },
     "vd.unmount": {
-      "short": "Hängt einen eingehängten virtuellen Datenträger aus.",
+      "short": "Trennt einen eingebundenen virtuellen Datenträger und speichert vorher seine Daten.",
       "summary": "Hängt einen eingehängten virtuellen Datenträger aus.",
-      "whatItDoes": "Hängt einen eingehängten virtuellen Datenträger aus.",
-      "whenToUse": "Nutzen Sie filedo vd unmount bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Trennt einen eingebundenen virtuellen Datenträger, angegeben per Name, Datei oder Laufwerksbuchstaben. Ein ram-Datenträger wird vorher in seine Datei gespeichert, und der Datenträger wird als sauber geschlossen markiert. Mit nosave werden die nicht gespeicherten Änderungen eines ram-Datenträgers verworfen, und zur Bestätigung müssen Sie DISCARD eintippen.",
+      "whenToUse": "Sinnvoll, wenn Sie fertig sind, und bevor Sie das Laufwerk mit der Datei abziehen, die Datei kopieren oder verschieben oder den Computer herunterfahren. Windows fragt nach der Zustimmung eines Administrators.",
+      "whatItChanges": "Es entfernt den Laufwerksbuchstaben. Die Dateien darin bleiben in der Datenträgerdatei. Mit nosave verworfene Änderungen lassen sich nicht zurückholen.",
       "params": {
         "nosave": {
           "label": "RAM-Änderungen verwerfen (nosave)",
@@ -1793,51 +1793,51 @@
       }
     },
     "vd.info": {
-      "short": "Zeigt Kopfmetadaten eines .fdd-Containers oder einer Partition.",
+      "short": "Zeigt die Fakten zu einem virtuellen Datenträger, ohne ihn einzubinden.",
       "summary": "Zeigt Kopfmetadaten eines .fdd-Containers oder einer Partition.",
-      "whatItDoes": "Zeigt Kopfmetadaten eines .fdd-Containers oder einer Partition.",
-      "whenToUse": "Nutzen Sie filedo vd info bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Nur Lesen: prüft den Zustand ohne Änderungen.",
+      "whatItDoes": "Liest den Kopfbereich einer .fdd-Datei oder eines Partitionsdatenträgers und zeigt Größe, Profil und Version, außerdem ob der Datenträger nur verschleiert oder wirklich verschlüsselt ist. Er wird nicht eingebunden.",
+      "whenToUse": "Um herauszufinden, was für ein Datenträger vorliegt, vor allem ob ein Passwort ihn schützt. Für eine Datei braucht es keine Administratorrechte; bei einem Partitionsdatenträger fragt Windows nach der Zustimmung.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "vd.verify": {
-      "short": "Prüft Struktur und Datenintegrität des Containers.",
+      "short": "Liest einen virtuellen Datenträger vollständig und meldet jeden Schaden.",
       "summary": "Prüft Struktur und Datenintegrität des Containers.",
-      "whatItDoes": "Prüft Struktur und Datenintegrität des Containers.",
-      "whenToUse": "Nutzen Sie filedo vd verify bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Nur Lesen: prüft den Zustand ohne Änderungen.",
+      "whatItDoes": "Liest die Kopfbereiche, die Zuordnungskarte und jeden belegten Cluster eines .fdd-Datenträgers, ohne ihn einzubinden, und meldet Schäden. Es liest die Daten, kann ihre Richtigkeit aber nicht belegen, weil das Format keine Prüfsummen der Inhalte führt. Ein verschlüsselter Datenträger fragt nach seinem Passwort.",
+      "whenToUse": "Sinnvoll, bevor Sie sich auf einen Datenträger verlassen, nach dem Kopieren an einen anderen Ort, nach einem Absturz oder wenn der Datenträger nicht sauber geschlossen wurde. Bei einem großen Datenträger dauert es eine Weile, und mit --background läuft es im Hintergrund.",
+      "whatItChanges": "Es liest nur. Es ändert nichts im Datenträger. Findet es einen Schaden, endet der Lauf mit dem Ergebnis «beschädigt».",
       "params": {}
     },
     "vd.export": {
-      "short": "Exportiert das Rohabbild eines virtuellen Datenträgers.",
+      "short": "Schreibt das gesamte Volume eines virtuellen Datenträgers als Rohabbild in eine Datei.",
       "summary": "Exportiert das Rohabbild eines virtuellen Datenträgers.",
-      "whatItDoes": "Exportiert das Rohabbild eines virtuellen Datenträgers.",
-      "whenToUse": "Nutzen Sie filedo vd export bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Kopiert das Volume in einem virtuellen Datenträger in eine gewöhnliche Abbilddatei, roh oder als .vhd, die andere Programme öffnen können. Der Datenträger wird nicht eingebunden, und für einen Datenträger in einer Datei braucht es keine Administratorrechte. Ein verschlüsselter Datenträger fragt nach seinem Passwort.",
+      "whenToUse": "Um Ihre Daten aus dem FileDO-Format herauszuholen, einen Datenträger an ein anderes Programm zu übergeben oder eine schlichte Kopie seines Volumes aufzubewahren. Bewahren Sie das Abbild sicher auf: Es ist nicht verschlüsselt, auch wenn der Datenträger es war.",
+      "whatItChanges": "Es schreibt nur die neue Abbilddatei und ändert nie den Datenträger.",
       "params": {}
     },
     "vd.save": {
-      "short": "Schreibt geänderte RAM-Profil-Blöcke in den Container.",
+      "short": "Speichert die nicht gespeicherten Änderungen eines ram-Datenträgers sofort in seine Datei.",
       "summary": "Schreibt geänderte RAM-Profil-Blöcke in den Container.",
-      "whatItDoes": "Schreibt geänderte RAM-Profil-Blöcke in den Container.",
-      "whenToUse": "Nutzen Sie filedo vd save bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Bittet einen eingebundenen ram-Datenträger, den Inhalt des Arbeitsspeichers sofort in seine .fdd-Datei zu schreiben, statt auf die nächste automatische Sicherung zu warten, und wartet, bis das erledigt ist. Es braucht keine Administratorrechte.",
+      "whenToUse": "Sinnvoll vor etwas Riskantem, bevor Sie das Laufwerk abziehen oder den Computer in den Standbymodus versetzen, oder nach einer langen Arbeit: Was nach dem letzten Speichern kam, geht bei einem Absturz verloren. Ein Datenträger mit plain oder fast hat nichts zu speichern, weil er direkt in seine Datei schreibt.",
+      "whatItChanges": "Es schreibt den Inhalt des Arbeitsspeichers in die Datenträgerdatei. Sonst ändert sich nichts.",
       "params": {}
     },
     "vd.compact": {
-      "short": "Gibt ungenutzten Speicherplatz in einem .fdd-Container frei.",
+      "short": "Verkleinert die .fdd-Datei, indem der vom Datenträger nicht genutzte Platz zurückgegeben wird.",
       "summary": "Gibt ungenutzten Speicherplatz in einem .fdd-Container frei.",
-      "whatItDoes": "Gibt ungenutzten Speicherplatz in einem .fdd-Container frei.",
-      "whenToUse": "Nutzen Sie filedo vd compact bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schreibt eine .fdd-Datei ohne den Platz neu, den der Datenträger nicht mehr nutzt, sodass die Datei auf Ihrem Laufwerk kleiner wird. Die Größe des Datenträgers, wie Sie sie von innen sehen, ändert sich nicht.",
+      "whenToUse": "Sinnvoll, nachdem Sie viele Dateien von einem plain-Datenträger gelöscht haben, oder vor dem Kopieren oder Sichern der Datei. Der Datenträger darf nicht eingebunden sein. Ein Partitionsdatenträger hat eine feste Größe und lässt sich so nicht verkleinern.",
+      "whatItChanges": "Es ändert nur, wie viel Platz die Datei auf Ihrem Laufwerk belegt, nicht, was im Datenträger liegt.",
       "params": {}
     },
     "vd.grow": {
-      "short": "Vergrößert die logische Größe eines .fdd-Containers.",
+      "short": "Vergrößert einen virtuellen Datenträger.",
       "summary": "Vergrößert die logische Größe eines .fdd-Containers.",
-      "whatItDoes": "Vergrößert die logische Größe eines .fdd-Containers.",
-      "whenToUse": "Nutzen Sie filedo vd grow bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Vergrößert das Volume eines .fdd-Datenträgers auf die angegebene Größe, damit mehr Dateien hineinpassen. Es vergrößert nur: Ein Datenträger wird nie kleiner gemacht.",
+      "whenToUse": "Sinnvoll, wenn ein Datenträger voll wird. Der Datenträger darf nicht eingebunden sein. Ein Partitionsdatenträger hat eine feste Größe und lässt sich nicht vergrößern.",
+      "whatItChanges": "Es ändert die Größe des Datenträgers und seiner Datei. Die Dateien, die schon darin liegen, bleiben, wie sie sind.",
       "params": {
         "size": {
           "label": "Größe (1MB..10GB)",
@@ -1847,11 +1847,11 @@
       }
     },
     "vd.format": {
-      "short": "Formatiert das Volume in einem virtuellen Datenträger.",
+      "short": "Löscht das Volume in einem nicht eingebundenen virtuellen Datenträger und formatiert es neu.",
       "summary": "Formatiert das Volume in einem virtuellen Datenträger.",
-      "whatItDoes": "Formatiert das Volume in einem virtuellen Datenträger.",
-      "whenToUse": "Nutzen Sie filedo vd format bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Unwiderrufliche Aktion auf Container oder Volume.",
+      "whatItDoes": "Leert das Volume in einem virtuellen Datenträger und formatiert es neu als NTFS oder exFAT (fs ntfs oder fs exfat). Der Datenträger darf nicht eingebunden sein: FileDO bindet ihn kurz selbst ein, formatiert ihn und trennt ihn wieder.",
+      "whenToUse": "Um einen Datenträger neu zu beginnen oder sein Dateisystem zu wechseln. Es verlangt immer zuerst die Eingabe von FORMAT; force überspringt nur diese Frage. Windows fragt nach der Zustimmung eines Administrators, und ein eingebundener Datenträger wird immer abgelehnt.",
+      "whatItChanges": "Alles im Datenträger ist endgültig weg. Die Datenträgerdatei, ihre Größe und ihr Passwort bleiben.",
       "params": {
         "fs": {
           "label": "Dateisystem (ntfs|exfat)",
@@ -1866,11 +1866,11 @@
       }
     },
     "vd.chkdsk": {
-      "short": "Prüft oder repariert das Dateisystem im virtuellen Datenträger.",
+      "short": "Prüft das Dateisystem in einem nicht eingebundenen virtuellen Datenträger und repariert es auf Wunsch.",
       "summary": "Prüft oder repariert das Dateisystem im virtuellen Datenträger.",
-      "whatItDoes": "Prüft oder repariert das Dateisystem im virtuellen Datenträger.",
-      "whenToUse": "Nutzen Sie filedo vd chkdsk bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Startet die Windows-Datenträgerprüfung für das Volume in einem virtuellen Datenträger. Standardmäßig wird nur geprüft und nichts geschrieben. Mit fix läuft die Reparatur (chkdsk /f), und es wird vorher gefragt.",
+      "whenToUse": "Sinnvoll, wenn ein Datenträger nicht sauber geschlossen wurde, etwa nach einem Absturz oder einem Stromausfall, oder wenn die Dateien darin Probleme machen. Der Datenträger darf nicht eingebunden sein, und Windows fragt nach der Zustimmung eines Administrators.",
+      "whatItChanges": "Eine reine Prüfung ändert nichts. Eine Reparatur kann das Dateisystem im Datenträger ändern und Einträge verwerfen, die sich nicht retten lassen; kopieren Sie deshalb zuerst die Datenträgerdatei, wenn die Dateien wichtig sind.",
       "params": {
         "fix": {
           "label": "Reparatur versuchen (fix)",
@@ -1885,35 +1885,35 @@
       }
     },
     "vd.seal": {
-      "short": "Versiegelt einen virtuellen Datenträger in eine geschützte Kopie.",
+      "short": "Schreibt eine versiegelte, schreibgeschützte Kopie eines virtuellen Datenträgers.",
       "summary": "Versiegelt einen virtuellen Datenträger in eine geschützte Kopie.",
-      "whatItDoes": "Versiegelt einen virtuellen Datenträger in eine geschützte Kopie.",
-      "whenToUse": "Nutzen Sie filedo vd seal bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schreibt eine neue .fdd-Datei, die denselben Datenträger enthält, in die aber nie wieder geschrieben werden kann. Das Original bleibt, wie es war. Mit nopass wird die Kopie verschleiert statt verschlüsselt.",
+      "whenToUse": "Für eine Version, die genau so bleiben muss, wie sie ist: ein fertiges Projekt oder etwas, das Sie an andere Personen weitergeben.",
+      "whatItChanges": "Es schreibt nur die neue Datei und ändert nie das Original. Die versiegelte Kopie bleibt für immer schreibgeschützt.",
       "params": {}
     },
     "vd.clone": {
-      "short": "Klont einen virtuellen Datenträger mit neuer Kennung.",
+      "short": "Erstellt eine beschreibbare Kopie eines virtuellen Datenträgers mit eigener Identität.",
       "summary": "Klont einen virtuellen Datenträger mit neuer Kennung.",
-      "whatItDoes": "Klont einen virtuellen Datenträger mit neuer Kennung.",
-      "whenToUse": "Nutzen Sie filedo vd clone bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schreibt eine neue .fdd-Datei mit demselben Inhalt und einer neuen Identität, sodass FileDO sie als anderen Datenträger behandelt. Das Original bleibt, wie es war. Mit nopass wird die Kopie verschleiert statt verschlüsselt.",
+      "whenToUse": "Für eine sichere Arbeitskopie vor einer riskanten Änderung. Es ist auch der einzige Weg, ein Passwort zu entfernen: nopass schreibt eine verschleierte Kopie, die jeder lesen kann, der die Datei und FileDO hat.",
+      "whatItChanges": "Es schreibt nur die neue Datei und ändert nie das Original.",
       "params": {}
     },
     "vd.pass": {
-      "short": "Ändert Passwort oder Schlüssel eines virtuellen Datenträgers.",
+      "short": "Ändert das Passwort eines verschlüsselten virtuellen Datenträgers.",
       "summary": "Ändert Passwort oder Schlüssel eines virtuellen Datenträgers.",
-      "whatItDoes": "Ändert Passwort oder Schlüssel eines virtuellen Datenträgers.",
-      "whenToUse": "Nutzen Sie filedo vd pass bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Fragt nach dem aktuellen Passwort und nach dem neuen, zweimal, und ändert den Schlüssel, der den Datenträger schützt, ohne seine Daten neu zu schreiben; deshalb geht es bei jeder Datenträgergröße schnell. Ein leeres neues Passwort wird abgelehnt: Ein Passwort wird nie an Ort und Stelle entfernt.",
+      "whenToUse": "Sinnvoll, wenn Sie ein neues Passwort wollen. Früher angefertigte Kopien der Datei öffnen sich weiterhin mit dem alten, und ein vergessenes Passwort lässt sich nicht wiederherstellen. Um das Passwort loszuwerden, erstellen Sie mit clone und nopass eine verschleierte Kopie.",
+      "whatItChanges": "Es ändert nur den geschützten Schlüssel in der Datei. Die Dateien im Datenträger bleiben, wie sie sind.",
       "params": {}
     },
     "vd.destroy": {
-      "short": "Zerstört einen virtuellen Datenträger oder eine Partition endgültig.",
+      "short": "Löscht einen virtuellen Datenträger endgültig: seine Datei oder seine Partition.",
       "summary": "Zerstört einen virtuellen Datenträger oder eine Partition endgültig.",
-      "whatItDoes": "Zerstört einen virtuellen Datenträger oder eine Partition endgültig.",
-      "whenToUse": "Nutzen Sie filedo vd destroy bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Unwiderrufliche Aktion auf Container oder Volume.",
+      "whatItDoes": "Entfernt einen virtuellen Datenträger. Eine .fdd-Datei wird gelöscht, mit wipe wird sie vorher überschrieben. Ein Partitionsdatenträger wird von seinem Datenträger gelöscht, und sein Platz wird wieder frei. Ein eingebundener Datenträger wird immer abgelehnt, und der Lauf verlangt zuerst eine eingetippte Bestätigung.",
+      "whenToUse": "Für einen Datenträger, den Sie nicht mehr brauchen und loswerden wollen. Bei einem Partitionsdatenträger ist das der sichere Weg, anders als das Löschen der Partition in der Windows-Datenträgerverwaltung, die nichts zum Inhalt fragt.",
+      "whatItChanges": "Das lässt sich nicht rückgängig machen, und alles im Datenträger geht verloren. Ohne wipe können spezielle Wiederherstellungsprogramme die Daten womöglich noch finden, bis der Platz neu belegt wird.",
       "params": {
         "force": {
           "label": "Erzwingen (force)",
@@ -1923,27 +1923,27 @@
       }
     },
     "vd.list": {
-      "short": "Listet registrierte virtuelle Datenträger auf.",
+      "short": "Listet die virtuellen Datenträger auf, die FileDO mit Namen kennt.",
       "summary": "Listet registrierte virtuelle Datenträger auf.",
-      "whatItDoes": "Listet registrierte virtuelle Datenträger auf.",
-      "whenToUse": "Nutzen Sie filedo vd list bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Nur Lesen: prüft den Zustand ohne Änderungen.",
+      "whatItDoes": "Zeigt die Datenträger in der Liste von FileDO: jeden Namen und wo seine Datei oder Partition liegt.",
+      "whenToUse": "Um sich an den Namen zu erinnern, den Sie in anderen vd-Befehlen eintippen, oder um zu prüfen, ob ein Datenträger hinzugefügt wurde.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "vd.status": {
-      "short": "Zeigt eingehängte Datenträger, Transport und Herunterfahrschutz.",
+      "short": "Zeigt, welche virtuellen Datenträger eingebunden sind und ob die Abschaltwache eingeschaltet ist.",
       "summary": "Zeigt eingehängte Datenträger, Transport und Herunterfahrschutz.",
-      "whatItDoes": "Zeigt eingehängte Datenträger, Transport und Herunterfahrschutz.",
-      "whenToUse": "Nutzen Sie filedo vd status bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Nur Lesen: prüft den Zustand ohne Änderungen.",
+      "whatItDoes": "Zeigt, was jetzt eingebunden ist, unter welchem Laufwerksbuchstaben und ob schreibgeschützt, welcher Datenträger von Fast Media Sorter für die Freigabe gehalten wird, den Zustand des Hilfsprogramms, das die Datenträger für Windows bereitstellt, und den letzten Lauf der Abschaltwache.",
+      "whenToUse": "Um zu sehen, was eingebunden ist, bevor Sie ein Laufwerk abziehen oder herunterfahren, oder in Skripten mit --json.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "vd.add": {
-      "short": "Registriert einen vorhandenen .fdd-Container unter einem Namen.",
+      "short": "Fügt eine .fdd-Datei unter einem kurzen Namen zur Liste von FileDO hinzu.",
       "summary": "Registriert einen vorhandenen .fdd-Container unter einem Namen.",
-      "whatItDoes": "Registriert einen vorhandenen .fdd-Container unter einem Namen.",
-      "whenToUse": "Nutzen Sie filedo vd add bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Registriert eine vorhandene .fdd-Datei unter einem Namen, zum Beispiel vd add work.fdd as work. Danach können Sie den Namen statt des langen Pfads eintippen, und der Datenträger erscheint in der Datenträgerverwaltung. Er wird nicht eingebunden.",
+      "whenToUse": "Für einen Datenträger, den Sie schon haben, von einem anderen Ort kopiert oder früher erstellt.",
+      "whatItChanges": "Es fügt nur einen Eintrag zur Liste von FileDO hinzu. Die Datei selbst bleibt unberührt.",
       "params": {
         "name": {
           "label": "Namensmuster (--name)",
@@ -1953,19 +1953,19 @@
       }
     },
     "vd.forget": {
-      "short": "Entfernt einen Container aus der Liste ohne Dateilöschung.",
+      "short": "Nimmt einen Datenträger aus der Liste von FileDO, ohne etwas zu löschen.",
       "summary": "Entfernt einen Container aus der Liste ohne Dateilöschung.",
-      "whatItDoes": "Entfernt einen Container aus der Liste ohne Dateilöschung.",
-      "whenToUse": "Nutzen Sie filedo vd forget bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Entfernt den Namen eines Datenträgers aus der Liste. Die Datei oder die Partition bleibt mit allen Daten, wo sie ist.",
+      "whenToUse": "Wenn Sie einen Datenträger nicht mehr in der Liste haben wollen oder seine Datei an einen anderen Ort verschoben wurde.",
+      "whatItChanges": "Es entfernt nur den Listeneintrag. Der Datenträger und seine Daten bleiben unberührt.",
       "params": {}
     },
     "vd.auto": {
-      "short": "Aktiviert oder deaktiviert automatisches Einhängen beim Anmelden.",
+      "short": "Bindet einen Datenträger bei jeder Anmeldung an Windows automatisch ein.",
       "summary": "Aktiviert oder deaktiviert automatisches Einhängen beim Anmelden.",
-      "whatItDoes": "Aktiviert oder deaktiviert automatisches Einhängen beim Anmelden.",
-      "whenToUse": "Nutzen Sie filedo vd auto bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schaltet das automatische Einbinden eines registrierten Datenträgers ein oder aus. Ist es eingeschaltet, bindet eine geplante Aufgabe den Datenträger bei jeder Anmeldung ein; mit off wird die Aufgabe entfernt. Es funktioniert nur bei einem verschleierten Datenträger: Bei einem verschlüsselten müsste FileDO das Passwort dort speichern, wo der Computer es ohne Sie lesen kann, und es speichert keines.",
+      "whenToUse": "Für einen Datenträger, den Sie nach der Anmeldung immer bereit haben wollen, etwa einen Arbeitsdatenträger. Zum Einrichten der Aufgabe fragt Windows nach der Zustimmung eines Administrators.",
+      "whatItChanges": "Es fügt eine einzelne geplante Aufgabe Ihres Kontos hinzu oder entfernt sie. Der Datenträger selbst wird nicht geändert.",
       "params": {
         "state": {
           "label": "Zustand (on|off)",
@@ -1975,11 +1975,11 @@
       }
     },
     "vd.share": {
-      "short": "Konfiguriert die Freigabe über FMS für Windows.",
+      "short": "Bietet einen virtuellen Datenträger Ihren gekoppelten Telefonen und Tablets über Fast Media Sorter an.",
       "summary": "Konfiguriert die Freigabe über FMS für Windows.",
-      "whatItDoes": "Konfiguriert die Freigabe über FMS für Windows.",
-      "whenToUse": "Nutzen Sie filedo vd share bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schaltet die Freigabe eines registrierten Datenträgers ein oder aus. Telefone und Tablets, die Sie mit Fast Media Sorter for Windows gekoppelt haben, sehen den Datenträger dann als einen weiteren Ordner. FileDO öffnet dafür keine Netzwerkverbindung: Es teilt es nur diesem Programm mit, das die Dateien bereitstellt. Der Zugriff ist Lesen und Schreiben, außer Sie geben ro an, und ein versiegelter Datenträger ist immer schreibgeschützt.",
+      "whenToUse": "Um von Ihrem Telefon oder Tablet auf die Dateien eines Datenträgers zuzugreifen. Fast Media Sorter for Windows muss installiert und sein Share Manager zuerst gestartet sein. Danach machen Sie den Datenträger mit open verfügbar.",
+      "whatItChanges": "Es ändert die Freigabeeinstellung dieses einen Datenträgers. Die Dateien darin werden nicht geändert.",
       "params": {
         "state": {
           "label": "Zustand (on|off)",
@@ -1994,19 +1994,19 @@
       }
     },
     "vd.open": {
-      "short": "Öffnet einen freigegebenen Datenträger in FMS für Windows.",
+      "short": "Macht einen freigegebenen virtuellen Datenträger sofort für Ihre gekoppelten Geräte verfügbar.",
       "summary": "Öffnet einen freigegebenen Datenträger in FMS für Windows.",
-      "whatItDoes": "Öffnet einen freigegebenen Datenträger in FMS für Windows.",
-      "whenToUse": "Nutzen Sie filedo vd open bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Bittet Fast Media Sorter for Windows, den freigegebenen Datenträger zu öffnen, damit Ihre gekoppelten Telefone und Tablets seine Dateien lesen können. Ein verschlüsselter Datenträger wird hier, auf diesem PC, mit seinem Passwort entsperrt, nie vom Telefon aus.",
+      "whenToUse": "Nach share oder nach einem Neustart, wenn autostart aus ist. Solange der Datenträger geöffnet ist, kann jedes gekoppelte Gerät seine Dateien lesen, und FileDO kann ihn nicht einbinden.",
+      "whatItChanges": "Es beginnt, den Datenträger Ihren gekoppelten Geräten bereitzustellen, und dieses Programm hält den Datenträger, bis Sie ihn schließen. Im Datenträger wird nichts geändert.",
       "params": {}
     },
     "vd.close": {
-      "short": "Schließt einen freigegebenen Datenträger in FMS für Windows.",
+      "short": "Beendet die Bereitstellung eines freigegebenen virtuellen Datenträgers für Ihre gekoppelten Geräte.",
       "summary": "Schließt einen freigegebenen Datenträger in FMS für Windows.",
-      "whatItDoes": "Schließt einen freigegebenen Datenträger in FMS für Windows.",
-      "whenToUse": "Nutzen Sie filedo vd close bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Bittet Fast Media Sorter for Windows, den freigegebenen Datenträger zu schließen: Die gekoppelten Geräte verlieren den Zugriff, während der Datenträger in der Liste bleibt und seine Freigabe eingerichtet bleibt. Nutzt noch ein Gerät ihn, werden Sie zuerst gefragt, und force überspringt diese Frage.",
+      "whenToUse": "Wenn Sie das Teilen vorerst beenden wollen oder bevor Sie den Datenträger auf diesem Computer einbinden möchten.",
+      "whatItChanges": "Es beendet nur die Bereitstellung des Datenträgers. Die Dateien werden nicht geändert, und die Freigabe bleibt eingerichtet, sodass open sie wieder starten kann.",
       "params": {
         "force": {
           "label": "Erzwingen (force)",
@@ -2016,11 +2016,11 @@
       }
     },
     "vd.autostart": {
-      "short": "Schaltet den Autostart freigegebener Datenträger in FMS um.",
+      "short": "Öffnet einen freigegebenen Datenträger nach einem Neustart von selbst wieder.",
       "summary": "Schaltet den Autostart freigegebener Datenträger in FMS um.",
-      "whatItDoes": "Schaltet den Autostart freigegebener Datenträger in FMS um.",
-      "whenToUse": "Nutzen Sie filedo vd autostart bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Schaltet das automatische Öffnen eines freigegebenen Datenträgers beim Start von Fast Media Sorter for Windows ein oder aus. Mit on wird das Passwort eines verschlüsselten Datenträgers auf diesem PC aufbewahrt, für dieses Programm geschützt, bis Sie autostart ausschalten, die Freigabe beenden oder das Passwort ändern.",
+      "whenToUse": "Wenn Ihre Telefone den Datenträger nach jedem Neustart erreichen sollen, ohne dass jemand diesen PC anfasst. Nur die Server-Edition dieses Programms hält freigegebene Datenträger verfügbar, wenn niemand angemeldet ist.",
+      "whatItChanges": "Es ändert nur die Autostart-Einstellung des freigegebenen Datenträgers und bewahrt bei einem verschlüsselten Datenträger das Passwort wie beschrieben auf. Die Dateien werden nicht geändert.",
       "params": {
         "state": {
           "label": "Zustand (on|off)",
@@ -2030,35 +2030,35 @@
       }
     },
     "vd.stop": {
-      "short": "Stoppt ungenutzte Block-Server, wenn nichts eingehängt ist.",
+      "short": "Beendet ein ungenutztes Hilfsprogramm der virtuellen Datenträger, wenn nichts eingebunden ist.",
       "summary": "Stoppt ungenutzte Block-Server, wenn nichts eingehängt ist.",
-      "whatItDoes": "Stoppt ungenutzte Block-Server, wenn nichts eingehängt ist.",
-      "whenToUse": "Nutzen Sie filedo vd stop bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Sorgt dafür, dass kein Hilfsprogramm der virtuellen Datenträger weiterläuft, solange kein Datenträger eingebunden ist. Ist noch ein Datenträger eingebunden, lehnt es ab und nennt ihn, weil jedes Hilfsprogramm mit dem Trennen seines eigenen Datenträgers endet.",
+      "whenToUse": "Nur zum Aufräumen, nachdem etwas schiefgelaufen ist. Normalerweise erledigt das Trennen dies schon.",
+      "whatItChanges": "Es kann nur ungenutzte Hilfsprogramme beenden. Keine Datenträgerdatei wird berührt.",
       "params": {}
     },
     "vd.disks": {
-      "short": "Listet physische Datenträger und freien GPT-Speicher auf.",
+      "short": "Listet die physischen Datenträger und den freien Platz auf, wo ein Partitionsdatenträger entstehen kann.",
       "summary": "Listet physische Datenträger und freien GPT-Speicher auf.",
-      "whatItDoes": "Listet physische Datenträger und freien GPT-Speicher auf.",
-      "whenToUse": "Nutzen Sie filedo vd disks bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Nur Lesen: prüft den Zustand ohne Änderungen.",
+      "whatItDoes": "Zeigt jeden Datenträger dieses Computers mit seinen Partitionen und seinem freien Platz. Für jeden freien Bereich sagt es, ob dort ein Partitionsdatenträger entstehen kann, und wenn nicht, warum: MBR-, dynamische, USB-, Wechsel-, Storage-Spaces- und iSCSI-Datenträger werden abgelehnt. Es gibt außerdem die genaue Zeile aus, die Sie mit vd new part verwenden.",
+      "whenToUse": "Vor dem Erstellen eines Partitionsdatenträgers, um den Datenträger und die Stelle zu wählen. Es braucht keine Administratorrechte. In der Microsoft-Store-Version ist es nicht verfügbar.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "vd.image": {
-      "short": "Exportiert ein Rohabbild eines Partitionsdatenträgers.",
+      "short": "Kopiert einen Partitionsdatenträger in eine gewöhnliche .fdd-Datei.",
       "summary": "Exportiert ein Rohabbild eines Partitionsdatenträgers.",
-      "whatItDoes": "Exportiert ein Rohabbild eines Partitionsdatenträgers.",
-      "whenToUse": "Nutzen Sie filedo vd image bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Liest einen Partitionsdatenträger und schreibt seinen Inhalt in eine neue .fdd-Datei, die FileDO ohne Administratorrechte öffnet.",
+      "whenToUse": "Um einen Partitionsdatenträger zu sichern, in eine Datei zu verschieben oder seine Daten ohne die Zustimmungsabfrage zu lesen. Windows fragt einmal nach der Zustimmung, um die Partition zu lesen.",
+      "whatItChanges": "Es schreibt nur die neue Datei. Der Partitionsdatenträger wird nicht geändert.",
       "params": {}
     },
     "vd.adopt": {
-      "short": "Übernimmt eine vorhandene FileDO-GPT-Partition in die Liste.",
+      "short": "Fügt eine auf einem Datenträger gefundene FileDO-Partition zur Liste von FileDO hinzu.",
       "summary": "Übernimmt eine vorhandene FileDO-GPT-Partition in die Liste.",
-      "whatItDoes": "Übernimmt eine vorhandene FileDO-GPT-Partition in die Liste.",
-      "whenToUse": "Nutzen Sie filedo vd adopt bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Registriert einen FileDO-Partitionsdatenträger, den dieser Computer noch nicht kennt, angegeben durch seine Adresse fdpart:{GUID}, unter einem Namen, damit er hier eingebunden werden kann. Windows fragt nach der Zustimmung eines Administrators, um den Datenträger anzusehen.",
+      "whenToUse": "Für einen Datenträger, der von einem anderen Computer hierher gebracht wurde, oder für einen Partitionsdatenträger, dessen Name vergessen wurde.",
+      "whatItChanges": "Es fügt nur einen Eintrag zur Liste von FileDO hinzu. Die Partition wird nicht geändert.",
       "params": {
         "name": {
           "label": "Namensmuster (--name)",
@@ -2068,11 +2068,11 @@
       }
     },
     "vd.guard": {
-      "short": "Prüft, installiert oder entfernt den Schutz beim Herunterfahren.",
+      "short": "Richtet die Abschaltwache ein, die Datenträger speichert und trennt, wenn Ihre Sitzung endet.",
       "summary": "Prüft, installiert oder entfernt den Schutz beim Herunterfahren.",
-      "whatItDoes": "Prüft, installiert oder entfernt den Schutz beim Herunterfahren.",
-      "whenToUse": "Nutzen Sie filedo vd guard bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Mit install fügt es eine Aufgabe hinzu, die läuft, wenn Ihre Sitzung endet, bei einem Herunterfahren, einem Neustart oder einer Abmeldung, nie im Standbymodus. Sie speichert zuerst die ram-Datenträger und trennt dann jeden eingebundenen Datenträger, sodass jeder sauber geschlossen wird. status zeigt den letzten Lauf, und remove entfernt die Aufgabe.",
+      "whenToUse": "Wenn Sie Datenträger eingebunden lassen, vor allem ram-Datenträger, und nicht wollen, dass ein Herunterfahren je einen nicht sauber geschlossen zurücklässt. Zum Einrichten fragt Windows nach der Zustimmung eines Administrators. In der Microsoft-Store-Version ist es nicht verfügbar.",
+      "whatItChanges": "Es fügt eine einzelne Aufgabe Ihres Kontos hinzu oder entfernt sie. Datenträger werden erst berührt, wenn eine Sitzung endet.",
       "params": {
         "action": {
           "label": "Aktion",
@@ -2082,11 +2082,11 @@
       }
     },
     "vd.register": {
-      "short": "Registriert die .fdd-Dateizuordnung und Explorer-Befehle.",
+      "short": "Bringt dem Windows-Explorer bei, .fdd-Dateien mit FileDO zu öffnen.",
       "summary": "Registriert die .fdd-Dateizuordnung und Explorer-Befehle.",
-      "whatItDoes": "Registriert die .fdd-Dateizuordnung und Explorer-Befehle.",
-      "whenToUse": "Nutzen Sie filedo vd register bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Gibt .fdd-Dateien ihr Symbol und drei Einträge, die FileDO öffnen: Ein Doppelklick bindet den Datenträger ein, und das Rechtsklickmenü ergänzt «Mount read-only» und «Unmount». Das gilt für Ihr eigenes Windows-Konto; mit -all-users für alle, was eine Konsole mit Administratorrechten braucht.",
+      "whenToUse": "Das Installationsprogramm tut dies bereits, wenn Sie dieses Feature wählen. Nutzen Sie den Befehl für eine portable Kopie oder um die Einträge wieder anzulegen.",
+      "whatItChanges": "Es ändert nur die Einträge, die FileDO selbst schreibt, und unregister entfernt genau diese. Ihre .fdd-Dateien bleiben unberührt.",
       "params": {
         "all-users": {
           "label": "Systemweit HKLM (-all-users)",
@@ -2096,11 +2096,11 @@
       }
     },
     "vd.unregister": {
-      "short": "Entfernt die .fdd-Dateizuordnung und Explorer-Befehle.",
+      "short": "Entfernt das .fdd-Symbol und die Explorer-Einträge, die FileDO hinzugefügt hat.",
       "summary": "Entfernt die .fdd-Dateizuordnung und Explorer-Befehle.",
-      "whatItDoes": "Entfernt die .fdd-Dateizuordnung und Explorer-Befehle.",
-      "whenToUse": "Nutzen Sie filedo vd unregister bei der Verwaltung von .fdd-Datenträgern und GPT-Partitionen.",
-      "whatItChanges": "Aktualisiert Container, Einhängestatus oder Registrierung.",
+      "whatItDoes": "Entfernt das Symbol und die Doppelklick- und Rechtsklick-Einträge für .fdd-Dateien, die register geschrieben hat, und nur diese. Mit -all-users geschieht das für alle, was eine Konsole mit Administratorrechten braucht.",
+      "whenToUse": "Vor dem Löschen einer portablen Kopie von FileDO oder um den Explorer wieder so herzustellen, wie er war.",
+      "whatItChanges": "Es entfernt nur die Einträge, die FileDO geschrieben hat. Ihre .fdd-Dateien bleiben unberührt.",
       "params": {
         "all-users": {
           "label": "Systemweit HKLM (-all-users)",
@@ -2110,27 +2110,27 @@
       }
     },
     "query.system": {
-      "short": "Zeigt Windows-Build, Architektur, Laufzeit, Kerne und Arbeitsspeicher.",
+      "short": "Zeigt die Windows-Version, die Laufzeit, die Prozessoren und den Arbeitsspeicher.",
       "summary": "Zeigt Windows-Build, Architektur, Laufzeit, Kerne und Arbeitsspeicher.",
-      "whatItDoes": "Zeigt Windows-Build, Architektur, Laufzeit, Kerne und Arbeitsspeicher.",
-      "whenToUse": "Nutzen Sie filedo query system in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Gibt den Windows-Build aus, ob das System 64-Bit ist, wie lange der Computer schon läuft, wie viele logische Prozessoren er hat und wie viel physischen Arbeitsspeicher.",
+      "whenToUse": "In Skripten oder wenn Sie ein Problem melden und die Fakten zu diesem Computer an einem Ort haben wollen. Fügen Sie --json für Programme hinzu.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "query.cpu": {
-      "short": "Misst die gesamte Windows-CPU-Auslastung über ein kurzes Intervall.",
+      "short": "Misst, wie stark der Prozessor gerade ausgelastet ist.",
       "summary": "Misst die gesamte Windows-CPU-Auslastung über ein kurzes Intervall.",
-      "whatItDoes": "Misst die gesamte Windows-CPU-Auslastung über ein kurzes Intervall.",
-      "whenToUse": "Nutzen Sie filedo query cpu in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Misst kurz die Auslastung des gesamten Prozessors und gibt sie als Prozentwert aus.",
+      "whenToUse": "In einem Skript, um vor einer aufwendigen Aufgabe auf einen ruhigen Computer zu warten, oder um zu sehen, ob etwas anderes den Prozessor belastet.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "query.processes": {
-      "short": "Listet laufende Prozesse mit PID, Pfad, Speicher und Startzeit auf.",
+      "short": "Listet die jetzt laufenden Programme auf oder findet eines anhand seines Dateinamens.",
       "summary": "Listet laufende Prozesse mit PID, Pfad, Speicher und Startzeit auf.",
-      "whatItDoes": "Listet laufende Prozesse mit PID, Pfad, Speicher und Startzeit auf.",
-      "whenToUse": "Nutzen Sie filedo query processes in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Listet die laufenden Programme mit ihrer Prozessnummer, der Nummer des Programms, das sie gestartet hat, ihrem Pfad, dem belegten Arbeitsspeicher und ihrer Startzeit. Mit --name zeigt es nur das Programm mit genau diesem Dateinamen.",
+      "whenToUse": "Um zu prüfen, ob ein Programm läuft, oder um zu sehen, was Arbeitsspeicher belegt. Fügen Sie --json für Programme hinzu.",
+      "whatItChanges": "Es liest nur. Es beendet oder startet nichts.",
       "params": {
         "name": {
           "label": "Namensmuster (--name)",
@@ -2140,19 +2140,19 @@
       }
     },
     "query.drives": {
-      "short": "Listet lokale Laufwerke mit Bezeichnung, Dateisystem und freiem Speicher auf.",
+      "short": "Listet die Laufwerksbuchstaben mit Bezeichnung, Dateisystem, Größe und freiem Platz auf.",
       "summary": "Listet lokale Laufwerke mit Bezeichnung, Dateisystem und freiem Speicher auf.",
-      "whatItDoes": "Listet lokale Laufwerke mit Bezeichnung, Dateisystem und freiem Speicher auf.",
-      "whenToUse": "Nutzen Sie filedo query drives in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Listet die lokalen Laufwerke: Buchstabe, Volumebezeichnung, Dateisystem, gesamte, freie und verfügbare Bytes und den belegten Anteil in Prozent.",
+      "whenToUse": "Vor dem Kopieren oder Füllen, um zu sehen, welches Laufwerk Platz hat, oder in Skripten. Fügen Sie --json für Programme hinzu.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "query.devices": {
-      "short": "Listet vorhandene Windows-Geräte oder filtert nach Klasse.",
+      "short": "Listet die Geräte auf, die Windows jetzt sieht, oder nur eine Klasse davon.",
       "summary": "Listet vorhandene Windows-Geräte oder filtert nach Klasse.",
-      "whatItDoes": "Listet vorhandene Windows-Geräte oder filtert nach Klasse.",
-      "whenToUse": "Nutzen Sie filedo query devices in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Listet die Geräte auf, die jetzt vorhanden sind. Mit --class zeigt es nur eine Geräteinstallationsklasse, etwa DiskDrive oder USB.",
+      "whenToUse": "Um zu prüfen, ob ein USB-Stick, ein Kartenleser oder ein anderes Gerät überhaupt erkannt wird.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {
         "class": {
           "label": "Geräteklasse (--class)",
@@ -2162,11 +2162,11 @@
       }
     },
     "query.git": {
-      "short": "Liest Repository-Stamm, Branch, Status und Git-Commits zu einer Datei.",
+      "short": "Zeigt den Git-Zustand einer Datei: Repository, Branch, Änderungen und letzte Commits.",
       "summary": "Liest Repository-Stamm, Branch, Status und Git-Commits zu einer Datei.",
-      "whatItDoes": "Liest Repository-Stamm, Branch, Status und Git-Commits zu einer Datei.",
-      "whenToUse": "Nutzen Sie filedo query git in Skripten zur Diagnose aktueller Systemwerte.",
-      "whatItChanges": "Nur Lesen: fragt Windows oder lokales Git ab, ohne Dateien zu ändern.",
+      "whatItDoes": "Für eine Datei in einem Git-Repository zeigt es das Stammverzeichnis des Repositorys, den aktuellen Branch, ob es nicht committete Änderungen gibt, und die letzten Commits, die diese Datei berührt haben, auch über Umbenennungen hinweg. --limit legt fest, wie viele Commits gezeigt werden.",
+      "whenToUse": "In Skripten oder bei Reviews, um zu sehen, wer eine Datei zuletzt geändert hat und wann.",
+      "whatItChanges": "Es liest nur. Es ändert nichts im Repository.",
       "params": {
         "limit": {
           "label": "Max. Einträge (--limit)",
@@ -2176,11 +2176,11 @@
       }
     },
     "query.vm": {
-      "short": "Listet die Hyper-V-Gäste dieses Computers mit Zustand, Laufzeit, Speicher, Prozessoren, Netzwerkadressen und Datenträgerdateien auf, oder einen Gast mit genauem Namen.",
+      "short": "Listet die virtuellen Hyper-V-Maschinen dieses Computers auf oder eine nach Namen.",
       "summary": "Listet die Hyper-V-Gäste dieses Computers mit Zustand, Laufzeit, Speicher, Prozessoren, Netzwerkadressen und Datenträgerdateien auf, oder einen Gast mit genauem Namen.",
-      "whatItDoes": "Listet die Hyper-V-Gäste dieses Computers mit Zustand, Laufzeit, Speicher, Prozessoren, Netzwerkadressen und Datenträgerdateien auf, oder einen Gast mit genauem Namen.",
-      "whenToUse": "Nutzen Sie filedo query vm in Skripten zur Diagnose, um zu sehen, welche Gäste es gibt und unter welchen Adressen sie erreichbar sind.",
-      "whatItChanges": "Nur Lesen: fragt Hyper-V ab, ohne Gäste oder Dateien zu ändern. Erfordert das Recht, Hyper-V zu verwalten.",
+      "whatItDoes": "Zeigt jeden Hyper-V-Gast mit Zustand, Laufzeit, Arbeitsspeicher, Prozessoren, Netzwerkadressen und Datenträgerdateien. Mit --name zeigt es den mit genau diesem Namen.",
+      "whenToUse": "Aus Skripten oder der Diagnose, um zu sehen, welche Testmaschinen es gibt und wo sie erreichbar sind. Es braucht das Recht, Hyper-V zu verwalten.",
+      "whatItChanges": "Es liest nur. Es ändert keinen Gast und keine Datei.",
       "params": {
         "name": {
           "label": "Gastname (--name)",
@@ -2190,11 +2190,11 @@
       }
     },
     "vm.start": {
-      "short": "Startet einen Hyper-V-Gast nach Namen und wartet, bis er läuft.",
+      "short": "Startet eine virtuelle Hyper-V-Maschine und wartet, bis sie läuft.",
       "summary": "Startet einen Hyper-V-Gast nach Namen und wartet, bis er läuft.",
-      "whatItDoes": "Startet einen Hyper-V-Gast nach Namen und wartet, bis er läuft.",
-      "whenToUse": "Nutzen Sie filedo vm start in Skripten, um eine Testmaschine hochzufahren. Es funktioniert nur, solange der Schalter in den FileDO-Einstellungen aktiv ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten.",
-      "whatItChanges": "Startet einen Hyper-V-Gast; ein bereits laufender Gast bleibt unverändert.",
+      "whatItDoes": "Startet einen Hyper-V-Gast anhand seines Namens und wartet, bis er läuft, bis zu zwei Minuten, sofern --wait nichts anderes festlegt. Ein bereits laufender Gast bleibt, wie er ist.",
+      "whenToUse": "Aus Skripten, um eine Testmaschine hochzufahren. Es funktioniert nur, solange der Schalter in den Einstellungen eingeschaltet ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten.",
+      "whatItChanges": "Es startet den Gast und sonst nichts. Im Gast wird nichts geändert.",
       "params": {
         "guest": {
           "label": "Gastname",
@@ -2209,11 +2209,11 @@
       }
     },
     "vm.stop": {
-      "short": "Fährt einen Hyper-V-Gast über sein eigenes Herunterfahren aus und wartet, bis er aus ist.",
+      "short": "Fährt eine virtuelle Hyper-V-Maschine herunter und wartet, bis sie aus ist.",
       "summary": "Fährt einen Hyper-V-Gast über sein eigenes Herunterfahren aus und wartet, bis er aus ist.",
-      "whatItDoes": "Fährt einen Hyper-V-Gast über sein eigenes Herunterfahren aus und wartet, bis er aus ist.",
-      "whenToUse": "Nutzen Sie filedo vm stop in Skripten, um eine Testmaschine herunterzufahren. Es funktioniert nur, solange der Schalter in den FileDO-Einstellungen aktiv ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten.",
-      "whatItChanges": "Bittet einen laufenden Hyper-V-Gast, herunterzufahren; der Strom wird nie gekappt. Ein bereits ausgeschalteter Gast bleibt unverändert.",
+      "whatItDoes": "Bittet einen Hyper-V-Gast, sich über sein eigenes Herunterfahren auszuschalten, als hätten Sie darin Herunterfahren gewählt, und wartet, bis er aus ist, bis zu zwei Minuten, sofern --wait nichts anderes festlegt. Der Strom wird nie gekappt. Ein bereits ausgeschalteter Gast bleibt, wie er ist.",
+      "whenToUse": "Aus Skripten, um eine Testmaschine sauber herunterzufahren. Es funktioniert nur, solange der Schalter in den Einstellungen eingeschaltet ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten.",
+      "whatItChanges": "Es fährt den Gast so herunter, wie der Gast es selbst tut, sodass seine eigenen Programme die Chance haben, sich zu schließen. Sonst wird nichts geändert.",
       "params": {
         "guest": {
           "label": "Gastname",
@@ -2228,11 +2228,11 @@
       }
     },
     "app.commands": {
-      "short": "Gibt die Liste aller unterstützten Befehle aus.",
+      "short": "Gibt die Liste der Befehle aus, die FileDO annimmt.",
       "summary": "Gibt die Liste aller unterstützten Befehle aus.",
-      "whatItDoes": "Gibt die Liste aller unterstützten Befehle aus.",
-      "whenToUse": "Rufen Sie filedo commands [--developer] [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Gibt jeden Befehl aus, den das Programm annimmt, jeweils mit einer Zeile dazu, was er tut. --developer fügt die Entwicklerbefehle hinzu, und --json gibt die vollständige Liste in der Form aus, die Programme und Agenten lesen.",
+      "whenToUse": "Um zu sehen, was Sie eintippen können, oder aus einem Skript oder Agenten, um herauszufinden, welche Befehle es gibt.",
+      "whatItChanges": "Es gibt nur aus. Es öffnet kein Fenster und ändert nichts.",
       "params": {
         "developer": {
           "label": "Entwicklerbefehle zeigen (--developer)",
@@ -2242,35 +2242,35 @@
       }
     },
     "app.version": {
-      "short": "Gibt Produktname, Programmversion und Befehlssatzversion aus.",
+      "short": "Gibt die FileDO-Version und die Version seines Befehlssatzes aus.",
       "summary": "Gibt Produktname, Programmversion und Befehlssatzversion aus.",
-      "whatItDoes": "Gibt Produktname, Programmversion und Befehlssatzversion aus.",
-      "whenToUse": "Rufen Sie filedo version [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Gibt den Produktnamen, die Version dieser filedo.exe und die Version des Befehlssatzes aus.",
+      "whenToUse": "Für einen Fehlerbericht oder in einem Skript, das die Version prüfen muss.",
+      "whatItChanges": "Es gibt nur aus. Es ändert nichts.",
       "params": {}
     },
     "app.status": {
-      "short": "Prüft, ob das FileDO-Fensterprogramm läuft und bereit ist.",
+      "short": "Sagt, ob das FileDO-Fenster läuft und bereit für Befehle ist.",
       "summary": "Prüft, ob das FileDO-Fensterprogramm läuft und bereit ist.",
-      "whatItDoes": "Prüft, ob das FileDO-Fensterprogramm läuft und bereit ist.",
-      "whenToUse": "Rufen Sie filedo status [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Fragt das laufende FileDO-Fensterprogramm und meldet seine Version, ob das Hauptfenster und die Datenträgerverwaltung offen sind, wie viele Läufe gerade laufen und ob der Schalter in den Einstellungen eingeschaltet ist, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten. Läuft das Programm nicht, sagt es das und startet nichts.",
+      "whenToUse": "In einem Skript, bevor Sie andere Fensterbefehle senden, oder um zu sehen, ob noch etwas läuft.",
+      "whatItChanges": "Es fragt nur. Nichts ändert sich, und nichts wird gestartet.",
       "params": {}
     },
     "app.show": {
-      "short": "Holt das Hauptfenster in den Vordergrund oder öffnet es.",
+      "short": "Bringt das FileDO-Hauptfenster nach vorn und öffnet es bei Bedarf.",
       "summary": "Holt das Hauptfenster in den Vordergrund oder öffnet es.",
-      "whatItDoes": "Holt das Hauptfenster in den Vordergrund oder öffnet es.",
-      "whenToUse": "Rufen Sie filedo show [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Zeigt das Hauptfenster vor den anderen. Läuft das Programm ohne Fenster, zum Beispiel nur im Infobereich, öffnet es eines. Läuft das Programm nicht, wird es gestartet.",
+      "whenToUse": "Aus einer Verknüpfung oder einem Skript, um FileDO nach vorn zu holen.",
+      "whatItChanges": "Es zeigt nur ein Fenster und startet das Programm, wenn es nicht läuft. Ihre Dateien bleiben unberührt.",
       "params": {}
     },
     "app.quit": {
-      "short": "Beendet das laufende FileDO-Fensterprogramm sauber.",
+      "short": "Schließt das laufende FileDO-Fensterprogramm sauber.",
       "summary": "Beendet das laufende FileDO-Fensterprogramm sauber.",
-      "whatItDoes": "Beendet das laufende FileDO-Fensterprogramm sauber.",
-      "whenToUse": "Rufen Sie filedo quit [--stop-jobs] [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Schließt das Programm so, wie es sein eigenes «Beenden» tut. Läuft keines, gibt es nichts zu tun. Läuft gerade ein Lauf, lehnt es ab, weil «Beenden» Sie fragen würde; mit --stop-jobs hält es zuerst die Läufe an, wie es die Schaltfläche Anhalten tut, wartet, bis sie enden, und schließt dann.",
+      "whenToUse": "Vor der Installation eines Updates oder wenn ein Skript sicher sein muss, dass FileDO nicht läuft.",
+      "whatItChanges": "Es schließt das Fensterprogramm, und mit --stop-jobs hält es laufende Vorgänge an: Was sie schon getan haben, bleibt getan. Eingebundene virtuelle Datenträger bleiben eingebunden.",
       "params": {
         "stop-jobs": {
           "label": "Laufende Vorgänge stoppen (--stop-jobs)",
@@ -2280,43 +2280,43 @@
       }
     },
     "app.disk-manager_show": {
-      "short": "Holt den Datenträger-Manager in den Vordergrund oder öffnet ihn.",
+      "short": "Bringt das Fenster der Datenträgerverwaltung nach vorn und öffnet es bei Bedarf allein.",
       "summary": "Holt den Datenträger-Manager in den Vordergrund oder öffnet ihn.",
-      "whatItDoes": "Holt den Datenträger-Manager in den Vordergrund oder öffnet ihn.",
-      "whenToUse": "Rufen Sie filedo disk-manager show [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Zeigt die Datenträgerverwaltung, das Fenster mit einer Zeile für jeden virtuellen Datenträger, vor den anderen. Hat das Programm kein Fenster, öffnet es die Datenträgerverwaltung allein, ohne das Hauptfenster.",
+      "whenToUse": "Aus einer Verknüpfung oder einem Skript, das mit virtuellen Datenträgern arbeitet.",
+      "whatItChanges": "Es zeigt nur ein Fenster. Kein Datenträger wird berührt.",
       "params": {}
     },
     "app.settings_show": {
-      "short": "Öffnet die Einstellungsseite im Hauptfenster.",
+      "short": "Öffnet die Seite Einstellungen des Hauptfensters.",
       "summary": "Öffnet die Einstellungsseite im Hauptfenster.",
-      "whatItDoes": "Öffnet die Einstellungsseite im Hauptfenster.",
-      "whenToUse": "Rufen Sie filedo settings show [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Bringt das Hauptfenster auf seiner Seite Einstellungen nach vorn, auf dem Bildschirm, den Sie gerade benutzen.",
+      "whenToUse": "Aus einer Verknüpfung oder einem Skript, um jemanden direkt zu den Einstellungen zu führen, zum Beispiel um den Schalter einzuschalten, der anderen Programmen erlaubt, FileDO um Arbeit zu bitten.",
+      "whatItChanges": "Es öffnet nur die Seite. Es ändert keine Einstellung.",
       "params": {}
     },
     "app.tray_start": {
-      "short": "Startet das Fensterprogramm minimiert im Infobereich.",
+      "short": "Startet FileDO verborgen, mit Symbol im Infobereich und ohne Fenster.",
       "summary": "Startet das Fensterprogramm minimiert im Infobereich.",
-      "whatItDoes": "Startet das Fensterprogramm minimiert im Infobereich.",
-      "whenToUse": "Rufen Sie filedo tray start [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Startet das Fensterprogramm im Hintergrund: nur sein Symbol neben der Uhr, kein Fenster. Läuft schon eine Kopie, ändert sich nichts.",
+      "whenToUse": "Bei der Anmeldung oder aus einem Skript, damit FileDO für Befehle, Läufe und Datenträger bereit ist, ohne dass ein Fenster im Weg ist.",
+      "whatItChanges": "Es startet das Programm, wenn es nicht läuft. Es öffnet kein Fenster und ändert keine Datei.",
       "params": {}
     },
     "app.job_list": {
-      "short": "Listet laufende Vorgänge im Hauptfenster und Datenträger-Manager auf.",
+      "short": "Listet die laufenden Läufe und die wartenden Vorgänge auf.",
       "summary": "Listet laufende Vorgänge im Hauptfenster und Datenträger-Manager auf.",
-      "whatItDoes": "Listet laufende Vorgänge im Hauptfenster und Datenträger-Manager auf.",
-      "whenToUse": "Rufen Sie filedo job list [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Listet die Läufe auf, die im Hauptfenster und in der Datenträgerverwaltung laufen, und die Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten: in welchem Fenster jeder ist, seinen Befehl, ob er läuft oder wartet, seinen aktuellen Schritt und seinen Prozentwert. Kein Pfad und kein Dateiname von Ihnen wird gezeigt.",
+      "whenToUse": "Um zu sehen, ob FileDO beschäftigt ist, bevor Sie es schließen, oder aus einem Skript, das warten muss.",
+      "whatItChanges": "Es liest nur. Es ändert nichts.",
       "params": {}
     },
     "app.job_stop": {
-      "short": "Stoppt laufende Vorgänge sauber und wartet auf den Abschluss.",
+      "short": "Bittet die laufenden Läufe anzuhalten, so wie es die Schaltfläche Anhalten tut.",
       "summary": "Stoppt laufende Vorgänge sauber und wartet auf den Abschluss.",
-      "whatItDoes": "Stoppt laufende Vorgänge sauber und wartet auf den Abschluss.",
-      "whenToUse": "Rufen Sie filedo job stop [--where <all|shell|manager>] [--json] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Bittet jeden laufenden Lauf, sauber anzuhalten, leert die Warteschlange der Datenträgerverwaltung und wartet, bis kein Lauf dieses Fensters mehr übrig ist. --where wählt all, shell für das Hauptfenster oder manager für die Datenträgerverwaltung.",
+      "whenToUse": "Bevor Sie FileDO schließen oder aktualisieren, während etwas läuft, oder um einen Lauf aus einem Skript abzubrechen.",
+      "whatItChanges": "Es hält laufende Vorgänge an, und was sie schon getan haben, bleibt getan: Ein Kopiervorgang behält die Dateien, die er schon kopiert hat. Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten, werden entfernt.",
       "params": {
         "where": {
           "label": "Zielfenster (--where)",
@@ -2326,11 +2326,11 @@
       }
     },
     "app.open": {
-      "short": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.",
+      "short": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen FileDO-Fenster.",
       "summary": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.",
-      "whatItDoes": "Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen Fenster.",
-      "whenToUse": "Rufen Sie filedo_win.exe open --path <file> [--mode <mount|mount-ro|unmount>] aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Öffnet die Datei in einem eigenen FileDO-Fenster, so wie es ein Doppelklick im Explorer tut. Ein .fdd-Datenträger wird eingebunden, oder sein Laufwerk wird im Explorer geöffnet, wenn er schon eingebunden ist. --mode mount-ro bindet ihn schreibgeschützt ein, und --mode unmount trennt ihn. Ein geschützter .fd-sec-Container öffnet sich in einem eigenen Fenster.",
+      "whenToUse": "Aus einem Skript oder einer Verknüpfung, wenn Sie wollen, was ein Doppelklick tut. Der Modus gilt nur für einen .fdd-Datenträger.",
+      "whatItChanges": "Einbinden und Trennen verändern den Datenträger so wie vd mount und vd unmount und brauchen die Zustimmung eines Administrators. Das Öffnen eines geschützten Containers zum Ansehen ändert nichts.",
       "params": {
         "path": {
           "label": "Dateipfad (--path)",
@@ -2345,19 +2345,19 @@
       }
     },
     "dev.selftest_run": {
-      "short": "Entwicklerwerkzeug: Führt den Selbsttest des Fensterprogramms aus.",
+      "short": "Entwicklerwerkzeug: führt den eigenen Selbsttest des Fensterprogramms aus.",
       "summary": "Entwicklerwerkzeug: Führt den Selbsttest des Fensterprogramms aus.",
-      "whatItDoes": "Entwicklerwerkzeug: Führt den Selbsttest des Fensterprogramms aus.",
-      "whenToUse": "Rufen Sie filedo_win.exe selftest run aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Steuert nur FileDO-Fenster oder -Prozesse ohne Eingriff in Benutzerdateien.",
+      "whatItDoes": "Führt den in filedo_win.exe eingebauten Selbsttest aus, der die Fenster, Seiten, Texte und Dialoge des Programms durchgeht und Bestehen oder Durchfallen in seinem Exitcode meldet.",
+      "whenToUse": "Nach einer Änderung und vor einem Release. Er kann mehrere Minuten dauern.",
+      "whatItChanges": "Er ändert keine Ihrer Dateien.",
       "params": {}
     },
     "dev.help-pages_build": {
-      "short": "Entwicklerwerkzeug: Erstellt die Offline-Hilfeseiten und Bilder.",
+      "short": "Entwicklerwerkzeug: baut die Offline-Hilfeseiten und ihre Bilder in einen Ordner.",
       "summary": "Entwicklerwerkzeug: Erstellt die Offline-Hilfeseiten und Bilder.",
-      "whatItDoes": "Entwicklerwerkzeug: Erstellt die Offline-Hilfeseiten und Bilder.",
-      "whenToUse": "Rufen Sie filedo_win.exe help-pages build --out <folder> aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Schreibt erzeugte Hilfe, Screenshots oder Symbole in den Zielordner.",
+      "whatItDoes": "Baut die Seiten und Bilder der Hilfe in der App in den vorhandenen Ordner, den Sie mit --out angeben.",
+      "whenToUse": "Wenn sich die Hilfetexte geändert haben. Die Seiten werden erzeugt, bearbeiten Sie also nie eine von Hand.",
+      "whatItChanges": "Es schreibt Seiten und Bilder nur in diesen Ordner.",
       "params": {
         "out": {
           "label": "Ausgabeordner (--out)",
@@ -2367,11 +2367,11 @@
       }
     },
     "dev.screens_capture": {
-      "short": "Entwicklerwerkzeug: Erstellt Handbuch-Screenshots der echten Fenster.",
+      "short": "Entwicklerwerkzeug: erstellt die Screenshots für die Anleitungen aus den echten Fenstern.",
       "summary": "Entwicklerwerkzeug: Erstellt Handbuch-Screenshots der echten Fenster.",
-      "whatItDoes": "Entwicklerwerkzeug: Erstellt Handbuch-Screenshots der echten Fenster.",
-      "whenToUse": "Rufen Sie filedo_win.exe screens capture --out <folder> aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Schreibt erzeugte Hilfe, Screenshots oder Symbole in den Zielordner.",
+      "whatItDoes": "Öffnet die Fenster des Programms und nimmt die in den Anleitungen verwendeten Bilder in den vorhandenen Ordner auf, den Sie mit --out angeben.",
+      "whenToUse": "Um die Bilder der Anleitungen zu erneuern. Verwenden Sie nur Testdaten, denn ein Bild zeigt, was auch immer auf dem Bildschirm steht.",
+      "whatItChanges": "Es öffnet Fenster auf dem Bildschirm und schreibt Bilder nur in diesen Ordner.",
       "params": {
         "out": {
           "label": "Ausgabeordner (--out)",
@@ -2381,11 +2381,11 @@
       }
     },
     "dev.menu-icons_write": {
-      "short": "Entwicklerwerkzeug: Schreibt Explorer-Kontextmenü-Symbole (.ico).",
+      "short": "Entwicklerwerkzeug: schreibt die Symbole des Explorer-Menüs in einen Ordner.",
       "summary": "Entwicklerwerkzeug: Schreibt Explorer-Kontextmenü-Symbole (.ico).",
-      "whatItDoes": "Entwicklerwerkzeug: Schreibt Explorer-Kontextmenü-Symbole (.ico).",
-      "whenToUse": "Rufen Sie filedo_win.exe menu-icons write --out <folder> aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Schreibt erzeugte Hilfe, Screenshots oder Symbole in den Zielordner.",
+      "whatItDoes": "Schreibt die .ico-Dateien, die das Menü File DO.. des Explorers verwendet, in den vorhandenen Ordner, den Sie mit --out angeben.",
+      "whenToUse": "Wenn sich die Zeichnungen der Symbole geändert haben und das Installationsprogramm neue Dateien braucht.",
+      "whatItChanges": "Es schreibt Symboldateien nur in diesen Ordner.",
       "params": {
         "out": {
           "label": "Ausgabeordner (--out)",
@@ -2395,11 +2395,11 @@
       }
     },
     "dev.ui-drive_run": {
-      "short": "Entwicklerwerkzeug: Führt die automatisierte UI-Abnahme auf dem Bildschirm aus.",
+      "short": "Entwicklerwerkzeug: klickt sich selbstständig durch die Fenster, um sie zu testen.",
       "summary": "Entwicklerwerkzeug: Führt die automatisierte UI-Abnahme auf dem Bildschirm aus.",
-      "whatItDoes": "Entwicklerwerkzeug: Führt die automatisierte UI-Abnahme auf dem Bildschirm aus.",
-      "whenToUse": "Rufen Sie filedo_win.exe ui-drive run --out <folder> aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Schreibt erzeugte Hilfe, Screenshots oder Symbole in den Zielordner.",
+      "whatItDoes": "Steuert die Fenster des Programms auf dem Bildschirm so, wie es ein Mensch täte, als automatische Abnahmeprüfung, und schreibt seinen Bericht in den vorhandenen Ordner, den Sie mit --out angeben.",
+      "whenToUse": "Vor einem Release. Fassen Sie Maus und Tastatur nicht an, solange es läuft.",
+      "whatItChanges": "Es schreibt seinen Bericht nur in diesen Ordner, und während es läuft, bewegt es den Zeiger und tippt.",
       "params": {
         "out": {
           "label": "Ausgabeordner (--out)",
@@ -2409,11 +2409,11 @@
       }
     },
     "dev.ui-showcase_capture": {
-      "short": "Entwicklerwerkzeug: Rendert die UI-Komponentenübersicht samt Geometriebericht.",
+      "short": "Entwicklerwerkzeug: zeichnet jedes Bedienelement der Oberfläche und vermisst es.",
       "summary": "Entwicklerwerkzeug: Rendert die UI-Komponentenübersicht samt Geometriebericht.",
-      "whatItDoes": "Entwicklerwerkzeug: Rendert die UI-Komponentenübersicht samt Geometriebericht.",
-      "whenToUse": "Rufen Sie filedo_win.exe ui-showcase capture --out <folder> aus Skripten oder Werkzeugen auf.",
-      "whatItChanges": "Schreibt erzeugte Hilfe, Screenshots oder Symbole in den Zielordner.",
+      "whatItDoes": "Rendert eine Übersicht aller Bedienelemente der Oberfläche und einen Bericht über ihre Geometrie in den vorhandenen Ordner, den Sie mit --out angeben.",
+      "whenToUse": "Wenn Sie das Aussehen der Bedienelemente ändern und vorher und nachher vergleichen wollen.",
+      "whatItChanges": "Es schreibt Bilder und den Bericht nur in diesen Ordner.",
       "params": {
         "out": {
           "label": "Ausgabeordner (--out)",

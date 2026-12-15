@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"filedo/fdsec"
 	"filedo/vdisk"
 )
 
@@ -158,6 +160,15 @@ func TestVD_StatusJSON_IncludesRecoveryAndResetsPartCache(t *testing.T) {
 	dir := vdTestEnv(t)
 	p := filepath.Join(dir, "unclean.fdd")
 	vdTestContainer(t, p, 1<<20, vdisk.ProfilePlain, "")
+	// The record below is about a container that was not closed cleanly; the
+	// snapshot drops it for a clean one, so this one is left unclean.
+	c, err := vdisk.Open(context.Background(), p, fdsec.Credential{}, vdisk.OpenWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Abandon(); err != nil {
+		t.Fatal(err)
+	}
 	info, err := vdisk.Inspect(p)
 	if err != nil {
 		t.Fatal(err)

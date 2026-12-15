@@ -608,6 +608,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		}
 		if !o.force {
 			if _, serr := inspectLstat(absWrite); serr == nil {
+				runNext(outcomeNext{AllowOption: "--force", Hint: "Pass --force to overwrite the existing checksum list."})
 				return exitClassf(10, "checksum list %q already exists; pass --force to replace it", absWrite)
 			}
 		}

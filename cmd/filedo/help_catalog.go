@@ -758,6 +758,22 @@ func fullUsageText() string {
 		b.WriteString("\n")
 	}
 
+	// The rules of the sealed containers that a command card's one-line summary
+	// does not carry: they are what a person has to know before the first
+	// password, not after.
+	b.WriteString(strings.Repeat("═", 79) + "\n")
+	b.WriteString("SECRET FILES (.fd-sec containers):\n")
+	b.WriteString("  The true name, the real size and the dates are sealed inside the container.\n")
+	b.WriteString("  A forgotten password cannot be recovered.\n")
+	b.WriteString("  Password sources: p:<password> (visible in the process list), pf:<file>,\n")
+	b.WriteString("  pe:<VAR>, k:<keyfile>; with none of them FileDO asks without echo.\n")
+	b.WriteString("  An EMPTY password is accepted and means obfuscation only - NO SECRECY.\n")
+	b.WriteString("  wipe overwrites the original, then removes it. On SSDs and on copy-on-write\n")
+	b.WriteString("  or journaled volumes that does not guarantee erasure.\n")
+	b.WriteString("  reveal keeps its read-only copy in %LOCALAPPDATA%\\FileDO\\reveal\\<random>\\\n")
+	b.WriteString("  and removes it when the program lets go of it, or at the next FileDO start.\n")
+	b.WriteString("  Executables and scripts are never started: they are only extracted.\n\n")
+
 	b.WriteString(strings.Repeat("═", 79) + "\n")
 	b.WriteString("CROSS-CUTTING OPTIONS & RUN MODES:\n")
 	for _, so := range cat.SharedOptions {

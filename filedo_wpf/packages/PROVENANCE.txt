@@ -1,9 +1,9 @@
 SZA.UIKIT VENDORED PACKAGE PROVENANCE
 PackageId: Sza.UiKit
-Version: 0.5.0
+Version: 0.13.0
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.5.0.nupkg
-RepositoryCommit: 514bb1ada0781a21511f8f82889f3f1603fa9a7a
-Taken: 2026-12-11
-SHA-256: d589d2025910930dcc8635a524c487ec47b80c5a0f0604fc1ed54d6c917e9d36
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.13.0.nupkg
+RepositoryCommit: 088dcb7d6104f0140326127f90e14c034f41ce90 plus the uncommitted kit changes of FMSWIN-0873 , the draggable details-pane border and the rail-first Tab order (packed from the files on disk)
+Taken: 2026-12-15
+SHA-256: fba9af80552efd79a50abd23b00e8c97d2182a6a3f8f429453d716ee9c21fcab

@@ -180,7 +180,8 @@ Public NotInheritable Class FileDoKitHost
         Dim result As New NavState With {
             .LastPageId = ShellSettings.LastPage(),
             .Pages = New Dictionary(Of String, PageState)(StringComparer.Ordinal),
-            .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+            .Sections = New Dictionary(Of String, Boolean)(StringComparer.Ordinal),
+            .RailWidthUnits = ShellSettings.RailWidthUnits(contextKey)
         }
         Dim collapsed = ShellSettings.CollapsedGroups()
         For Each key In collapsed
@@ -202,6 +203,7 @@ Public NotInheritable Class FileDoKitHost
 
     Public Sub SaveNavState(contextKey As String, state As NavState) Implements IKitHost.SaveNavState
         If state Is Nothing Then Return
+        ShellSettings.SetRailWidthUnits(contextKey, state.RailWidthUnits)
         If Not String.IsNullOrWhiteSpace(state.LastPageId) Then
             ShellSettings.SetLastPage(state.LastPageId)
         End If

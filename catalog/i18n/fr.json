@@ -461,7 +461,7 @@
       "summary": "Compare deux dossiers et montre ce qui manque ou diffère. Une règle facultative supprime les fichiers identiques.",
       "whatItDoes": "Compare deux dossiers et signale ce qui diffère : les fichiers manquants d'un côté et les fichiers différents. Les fichiers sont associés par leur chemin à l'intérieur de chaque dossier.",
       "whenToUse": "Utile pour vérifier qu'une copie ou une sauvegarde est complète. Vous pouvez aussi donner une règle, par exemple supprimer le plus ancien fichier de chaque paire, ou les fichiers de la source qui existent aussi dans la cible.",
-      "whatItChanges": "Sans règle de suppression, rien ne change. Une règle de suppression indique combien de fichiers elle va retirer et demande d'abord. Les fichiers supprimés sont perdus pour de bon.",
+      "whatItChanges": "Sans règle de suppression, rien ne change. Une règle de suppression indique combien de fichiers elle va retirer et demande d'abord. Les fichiers supprimés vont dans la Corbeille et reviennent avec undo ; avec --permanent ils sont perdus pour de bon.",
       "params": {
         "strict": {
           "label": "Mode strict (--strict)",
@@ -475,8 +475,8 @@
         },
         "del": {
           "label": "Suppression (del)",
-          "tooltip": "Suppression (del) (valeurs: `same, diff, only`).",
-          "help": "Paramètre del (enum) (valeurs: `same, diff, only`)."
+          "tooltip": "Suppression (del) (valeurs: `source, target, old, new, small, big`).",
+          "help": "Paramètre del (enum) (valeurs: `source, target, old, new, small, big`)."
         },
         "side": {
           "label": "Côté (source|target)",
@@ -1687,11 +1687,11 @@
       }
     },
     "vd.new": {
-      "short": "Crée un nouveau conteneur .fdd ou une partition.",
+      "short": "Crée un nouveau disque virtuel : un fichier .fdd, ou une partition dans l'espace libre d'un disque.",
       "summary": "Crée un nouveau conteneur .fdd ou une partition.",
-      "whatItDoes": "Crée un nouveau conteneur .fdd ou une partition.",
-      "whenToUse": "Utilisez filedo vd new pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Crée un nouveau disque virtuel vide. Par défaut, c'est un seul fichier .fdd qui contient un volume entier ; avec part, c'est une nouvelle partition créée dans l'espace libre d'un disque GPT. Vous indiquez la taille et un profil (plain|fast|ram|vault) : plain grandit au fil des écritures, fast réserve toute la taille tout de suite, ram garde le volume en mémoire et l'enregistre dans le fichier toutes les quelques secondes, et le dernier est toujours chiffré et demande deux fois le mot de passe.",
+      "whenToUse": "Utilisez-la pour obtenir un lecteur à part qui vit dans un seul fichier que vous pouvez copier ou sauvegarder, ou un disque chiffré pour des fichiers privés. Le nouveau disque n'est pas encore monté : montez-le ensuite.",
+      "whatItChanges": "Elle ne fait que créer le nouveau fichier ou la nouvelle partition. Elle n'écrase jamais un fichier existant : si le nom est déjà pris, elle s'arrête. Une partition n'est créée que dans l'espace libre, et rien de ce qui est déjà sur le disque n'est redimensionné ni écrit.",
       "params": {
         "size": {
           "label": "Taille (1MB..10GB)",
@@ -1716,11 +1716,11 @@
       }
     },
     "vd.mount": {
-      "short": "Monte un conteneur .fdd comme lettre de lecteur.",
+      "short": "Connecte un disque virtuel à Windows sous une lettre de lecteur.",
       "summary": "Monte un conteneur .fdd comme lettre de lecteur.",
-      "whatItDoes": "Monte un conteneur .fdd comme lettre de lecteur.",
-      "whenToUse": "Utilisez filedo vd mount pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Connecte un disque .fdd, donné par son fichier ou par le nom de votre liste, sous une lettre de lecteur, si bien qu'il ressemble à n'importe quel autre lecteur dans l'Explorateur. Vous pouvez choisir la lettre, ou ajouter ro pour le connecter en lecture seule. Un disque chiffré demande son mot de passe, et le mot de passe n'est jamais mis dans une ligne de commande.",
+      "whenToUse": "Utilisez-la quand vous voulez travailler avec les fichiers à l'intérieur du disque. Windows demande l'accord de l'administrateur à chaque fois, car connecter un lecteur l'exige. Un disque qui n'a pas été fermé proprement est signalé d'abord, et un disque partagé via Fast Media Sorter est refusé tant que ce programme le tient.",
+      "whatItChanges": "Elle ajoute une lettre de lecteur et permet d'écrire dans le disque, sauf si vous avez choisi ro. Rien d'autre ne change sur l'ordinateur. Fermer la fenêtre de FileDO laisse le lecteur connecté. La version du Microsoft Store ne peut pas monter.",
       "params": {
         "letter": {
           "label": "Lettre de lecteur (D:..Z:)",
@@ -1774,11 +1774,11 @@
       }
     },
     "vd.unmount": {
-      "short": "Démonte un disque virtuel monté.",
+      "short": "Déconnecte un disque virtuel monté, en enregistrant d'abord ses données.",
       "summary": "Démonte un disque virtuel monté.",
-      "whatItDoes": "Démonte un disque virtuel monté.",
-      "whenToUse": "Utilisez filedo vd unmount pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Déconnecte un disque virtuel monté, donné par son nom, son fichier ou sa lettre de lecteur. Un disque ram est d'abord enregistré dans son fichier, et le disque est marqué comme fermé proprement. Avec nosave, les modifications non enregistrées d'un disque ram sont abandonnées, et on vous demande de taper DISCARD pour le confirmer.",
+      "whenToUse": "Utilisez-la quand vous avez fini de travailler, et avant de débrancher le lecteur qui contient le fichier, de copier ou de déplacer le fichier, ou d'éteindre l'ordinateur. Windows demande l'accord de l'administrateur.",
+      "whatItChanges": "Elle retire la lettre de lecteur. Les fichiers à l'intérieur restent dans le fichier du disque. Les modifications abandonnées avec nosave ne peuvent pas être récupérées.",
       "params": {
         "nosave": {
           "label": "Abandonner les écritures RAM (nosave)",
@@ -1793,51 +1793,51 @@
       }
     },
     "vd.info": {
-      "short": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
+      "short": "Affiche les caractéristiques d'un disque virtuel sans le monter.",
       "summary": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
-      "whatItDoes": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
-      "whenToUse": "Utilisez filedo vd info pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "whatItDoes": "Lit l'en-tête d'un fichier .fdd ou d'un disque sur partition et affiche sa taille, son profil et sa version, et dit si le disque est seulement camouflé ou vraiment chiffré. Elle ne monte pas le disque.",
+      "whenToUse": "Utilisez-la pour savoir de quel genre de disque il s'agit, surtout si un mot de passe le protège. Pour un fichier, elle n'exige pas de droits d'administrateur ; pour un disque sur partition, Windows demande l'accord.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "vd.verify": {
-      "short": "Vérifie la structure et l'intégrité du conteneur.",
+      "short": "Lit un disque virtuel en entier et signale les dommages.",
       "summary": "Vérifie la structure et l'intégrité du conteneur.",
-      "whatItDoes": "Vérifie la structure et l'intégrité du conteneur.",
-      "whenToUse": "Utilisez filedo vd verify pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "whatItDoes": "Lit les en-têtes, la carte et chaque cluster utilisé d'un disque .fdd sans le monter, et signale les dommages. Elle lit les données mais ne peut pas les prouver, car le format ne garde aucune somme de contrôle du contenu. Un disque chiffré demande son mot de passe.",
+      "whenToUse": "Utilisez-la avant de compter sur un disque, après l'avoir copié ailleurs, après un plantage, ou quand le disque n'a pas été fermé proprement. Sur un gros disque, cela prend un moment, et --background permet de la laisser tourner en arrière-plan.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien dans le disque. Si elle trouve des dommages, l'exécution se termine sur le résultat «endommagé».",
       "params": {}
     },
     "vd.export": {
-      "short": "Exporte l'image brute du volume d'un disque virtuel.",
+      "short": "Écrit tout le volume d'un disque virtuel dans un fichier image brut.",
       "summary": "Exporte l'image brute du volume d'un disque virtuel.",
-      "whatItDoes": "Exporte l'image brute du volume d'un disque virtuel.",
-      "whenToUse": "Utilisez filedo vd export pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Copie le volume qui est dans un disque virtuel vers un fichier image ordinaire, raw ou .vhd, que d'autres programmes peuvent ouvrir. Le disque n'est pas monté, et pour un disque dans un fichier, aucun droit d'administrateur n'est nécessaire. Un disque chiffré demande son mot de passe.",
+      "whenToUse": "Utilisez-la pour sortir vos données du format FileDO, pour confier un disque à un autre programme, ou pour garder une copie simple de son volume. Gardez l'image en lieu sûr : elle n'est pas chiffrée, même si le disque l'était.",
+      "whatItChanges": "Elle ne fait qu'écrire le nouveau fichier image et ne modifie jamais le disque.",
       "params": {}
     },
     "vd.save": {
-      "short": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
+      "short": "Enregistre tout de suite dans son fichier les modifications non enregistrées d'un disque ram.",
       "summary": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
-      "whatItDoes": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
-      "whenToUse": "Utilisez filedo vd save pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Demande à un disque ram monté d'écrire tout de suite ce qui est en mémoire dans son fichier .fdd, au lieu d'attendre l'enregistrement automatique suivant, et attend que ce soit terminé. Elle n'exige pas de droits d'administrateur.",
+      "whenToUse": "Utilisez-la avant quelque chose de risqué, avant de débrancher ou de mettre l'ordinateur en veille, ou après un long travail : ce qui vient après le dernier enregistrement est perdu en cas de plantage. Un disque plain ou fast n'a rien à enregistrer, car il écrit directement dans son fichier.",
+      "whatItChanges": "Elle écrit le contenu de la mémoire dans le fichier du disque. Rien d'autre ne change.",
       "params": {}
     },
     "vd.compact": {
-      "short": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
+      "short": "Réduit le fichier .fdd en rendant l'espace que le disque n'utilise pas.",
       "summary": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
-      "whatItDoes": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
-      "whenToUse": "Utilisez filedo vd compact pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Réécrit un fichier .fdd sans l'espace dont le disque n'a plus besoin, si bien que le fichier sur votre lecteur devient plus petit. La taille du disque, telle que vous la voyez de l'intérieur, ne change pas.",
+      "whenToUse": "Utilisez-la après avoir supprimé beaucoup de fichiers d'un disque plain, ou avant de copier ou de sauvegarder le fichier. Le disque ne doit pas être monté. Un disque sur partition a une taille fixe et ne peut pas être compacté.",
+      "whatItChanges": "Elle ne change que la place que le fichier prend sur votre lecteur, pas ce qu'il y a dans le disque.",
       "params": {}
     },
     "vd.grow": {
-      "short": "Augmente la taille logique d'un conteneur .fdd.",
+      "short": "Agrandit un disque virtuel.",
       "summary": "Augmente la taille logique d'un conteneur .fdd.",
-      "whatItDoes": "Augmente la taille logique d'un conteneur .fdd.",
-      "whenToUse": "Utilisez filedo vd grow pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Agrandit le volume d'un disque .fdd jusqu'à la taille que vous donnez, pour que plus de fichiers y tiennent. Elle ne fait qu'agrandir : elle ne rend jamais un disque plus petit.",
+      "whenToUse": "Utilisez-la quand un disque se remplit. Le disque ne doit pas être monté. Un disque sur partition a une taille fixe et ne peut pas être agrandi.",
+      "whatItChanges": "Elle change la taille du disque et de son fichier. Les fichiers qui sont déjà dedans restent tels quels.",
       "params": {
         "size": {
           "label": "Taille (1MB..10GB)",
@@ -1847,11 +1847,11 @@
       }
     },
     "vd.format": {
-      "short": "Formate le volume à l'intérieur d'un conteneur virtuel.",
+      "short": "Efface le volume d'un disque virtuel non monté et le formate de nouveau.",
       "summary": "Formate le volume à l'intérieur d'un conteneur virtuel.",
-      "whatItDoes": "Formate le volume à l'intérieur d'un conteneur virtuel.",
-      "whenToUse": "Utilisez filedo vd format pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Action définitive sur le conteneur ou le volume.",
+      "whatItDoes": "Vide le volume d'un disque virtuel et le formate à neuf en NTFS ou exFAT (fs ntfs ou fs exfat). Le disque ne doit pas être monté : FileDO le connecte lui-même un instant, le formate et le déconnecte de nouveau.",
+      "whenToUse": "Utilisez-la pour repartir de zéro avec un disque ou pour changer son système de fichiers. Elle demande toujours d'abord de taper FORMAT ; force ne saute que cette question. Windows demande l'accord de l'administrateur, et un disque monté est toujours refusé.",
+      "whatItChanges": "Tout ce qui est dans le disque est perdu pour de bon. Le fichier du disque, sa taille et son mot de passe restent.",
       "params": {
         "fs": {
           "label": "Système de fichiers (ntfs|exfat)",
@@ -1866,11 +1866,11 @@
       }
     },
     "vd.chkdsk": {
-      "short": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
+      "short": "Vérifie le système de fichiers d'un disque virtuel non monté et le répare sur demande.",
       "summary": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
-      "whatItDoes": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
-      "whenToUse": "Utilisez filedo vd chkdsk pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Lance la vérification de disque de Windows sur le volume d'un disque virtuel. Par défaut, elle ne fait qu'analyser et n'écrit rien. Avec fix, elle lance la réparation (chkdsk /f) et demande d'abord.",
+      "whenToUse": "Utilisez-la quand un disque n'a pas été fermé proprement, par exemple après un plantage ou une coupure de courant, ou quand les fichiers à l'intérieur se comportent mal. Le disque ne doit pas être monté, et Windows demande l'accord de l'administrateur.",
+      "whatItChanges": "Une simple analyse ne change rien. Une réparation peut modifier le système de fichiers à l'intérieur du disque et abandonner des entrées qu'elle ne peut pas sauver : copiez donc d'abord le fichier du disque si les fichiers comptent.",
       "params": {
         "fix": {
           "label": "Tenter la réparation (fix)",
@@ -1885,35 +1885,35 @@
       }
     },
     "vd.seal": {
-      "short": "Scelle un disque virtuel dans une copie protégée.",
+      "short": "Écrit une copie scellée d'un disque virtuel, en lecture seule.",
       "summary": "Scelle un disque virtuel dans une copie protégée.",
-      "whatItDoes": "Scelle un disque virtuel dans une copie protégée.",
-      "whenToUse": "Utilisez filedo vd seal pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Écrit un nouveau fichier .fdd qui contient le même disque, mais dans lequel on ne pourra plus jamais écrire. L'original reste tel qu'il était. Ajoutez nopass pour que la copie soit camouflée au lieu d'être chiffrée.",
+      "whenToUse": "Utilisez-la pour une version qui doit rester exactement comme elle est : un projet terminé, ou quelque chose que vous remettez à d'autres personnes.",
+      "whatItChanges": "Elle ne fait qu'écrire le nouveau fichier et ne modifie jamais l'original. La copie scellée reste en lecture seule pour toujours.",
       "params": {}
     },
     "vd.clone": {
-      "short": "Clone un disque virtuel avec un nouvel identifiant.",
+      "short": "Fait une copie d'un disque virtuel dans laquelle on peut écrire, avec sa propre identité.",
       "summary": "Clone un disque virtuel avec un nouvel identifiant.",
-      "whatItDoes": "Clone un disque virtuel avec un nouvel identifiant.",
-      "whenToUse": "Utilisez filedo vd clone pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Écrit un nouveau fichier .fdd avec le même contenu et une nouvelle identité, si bien que FileDO le traite comme un autre disque. L'original reste tel qu'il était. Ajoutez nopass pour que la copie soit camouflée au lieu d'être chiffrée.",
+      "whenToUse": "Utilisez-la pour une copie de travail sûre avant un changement risqué. C'est aussi le seul moyen de retirer un mot de passe : nopass écrit une copie camouflée, que peut lire toute personne qui a le fichier et FileDO.",
+      "whatItChanges": "Elle ne fait qu'écrire le nouveau fichier et ne modifie jamais l'original.",
       "params": {}
     },
     "vd.pass": {
-      "short": "Modifie le mot de passe ou la clé d'un disque virtuel.",
+      "short": "Change le mot de passe d'un disque virtuel chiffré.",
       "summary": "Modifie le mot de passe ou la clé d'un disque virtuel.",
-      "whatItDoes": "Modifie le mot de passe ou la clé d'un disque virtuel.",
-      "whenToUse": "Utilisez filedo vd pass pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Demande le mot de passe actuel et le nouveau, deux fois, et change la clé qui protège le disque sans réécrire ses données, donc c'est rapide sur un disque de n'importe quelle taille. Un nouveau mot de passe vide est refusé : un mot de passe n'est jamais retiré sur place.",
+      "whenToUse": "Utilisez-la quand vous voulez un nouveau mot de passe. Les copies du fichier faites auparavant s'ouvrent toujours avec l'ancien, et un mot de passe oublié ne peut pas être récupéré. Pour retirer le mot de passe, faites une copie camouflée avec clone et nopass.",
+      "whatItChanges": "Elle ne change que la clé protégée dans le fichier. Les fichiers à l'intérieur du disque restent tels quels.",
       "params": {}
     },
     "vd.destroy": {
-      "short": "Détruit définitivement un conteneur ou une partition.",
+      "short": "Supprime un disque virtuel pour de bon : son fichier ou sa partition.",
       "summary": "Détruit définitivement un conteneur ou une partition.",
-      "whatItDoes": "Détruit définitivement un conteneur ou une partition.",
-      "whenToUse": "Utilisez filedo vd destroy pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Action définitive sur le conteneur ou le volume.",
+      "whatItDoes": "Supprime un disque virtuel. Un fichier .fdd est supprimé, et avec wipe il est d'abord écrasé. Un disque sur partition est supprimé de son disque, et sa place redevient libre. Un disque monté est toujours refusé, et l'exécution demande d'abord une confirmation tapée.",
+      "whenToUse": "Utilisez-la quand vous n'avez plus besoin d'un disque et voulez qu'il disparaisse. Pour un disque sur partition, c'est la voie sûre, contrairement à la suppression de la partition dans la Gestion des disques de Windows, qui ne pose aucune question sur le contenu.",
+      "whatItChanges": "Elle ne peut pas être annulée, et tout ce qui est dans le disque est perdu. Sans wipe, des outils de récupération spécialisés peuvent encore retrouver les données tant que la place n'est pas réutilisée.",
       "params": {
         "force": {
           "label": "Forcer (force)",
@@ -1923,27 +1923,27 @@
       }
     },
     "vd.list": {
-      "short": "Liste les conteneurs de disques virtuels enregistrés.",
+      "short": "Liste les disques virtuels que FileDO connaît par leur nom.",
       "summary": "Liste les conteneurs de disques virtuels enregistrés.",
-      "whatItDoes": "Liste les conteneurs de disques virtuels enregistrés.",
-      "whenToUse": "Utilisez filedo vd list pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "whatItDoes": "Affiche les disques de la liste de FileDO : chaque nom et l'endroit où se trouve son fichier ou sa partition.",
+      "whenToUse": "Utilisez-la pour retrouver le nom à taper dans les autres commandes vd, ou pour vérifier qu'un disque a bien été ajouté.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "vd.status": {
-      "short": "Affiche les disques montés, l'état du transport et de la garde.",
+      "short": "Montre quels disques virtuels sont montés et si le gardien d'arrêt est activé.",
       "summary": "Affiche les disques montés, l'état du transport et de la garde.",
-      "whatItDoes": "Affiche les disques montés, l'état du transport et de la garde.",
-      "whenToUse": "Utilisez filedo vd status pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "whatItDoes": "Montre ce qui est monté maintenant, sous quelle lettre de lecteur et en lecture seule ou non, quel disque est tenu par Fast Media Sorter pour le partage, l'état du serveur de blocs qui présente les disques à Windows, et la dernière exécution du gardien d'arrêt.",
+      "whenToUse": "Utilisez-la pour voir ce qui est connecté avant de débrancher un lecteur ou d'éteindre l'ordinateur, ou dans des scripts avec --json.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "vd.add": {
-      "short": "Enregistre un conteneur .fdd existant sous un nom.",
+      "short": "Ajoute un fichier .fdd à la liste de FileDO sous un nom court.",
       "summary": "Enregistre un conteneur .fdd existant sous un nom.",
-      "whatItDoes": "Enregistre un conteneur .fdd existant sous un nom.",
-      "whenToUse": "Utilisez filedo vd add pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Enregistre un fichier .fdd existant sous un nom, par exemple vd add work.fdd as work. Ensuite, vous pouvez taper le nom à la place du long chemin, et le disque apparaît dans le Gestionnaire de disques. Elle ne monte pas le disque.",
+      "whenToUse": "Utilisez-la pour un disque que vous avez déjà, copié d'ailleurs ou créé plus tôt.",
+      "whatItChanges": "Elle ne fait qu'ajouter une entrée à la liste de FileDO. Le fichier lui-même n'est pas touché.",
       "params": {
         "name": {
           "label": "Motif de nom (--name)",
@@ -1953,19 +1953,19 @@
       }
     },
     "vd.forget": {
-      "short": "Retire un conteneur du registre sans supprimer le fichier.",
+      "short": "Retire un disque de la liste de FileDO sans rien supprimer.",
       "summary": "Retire un conteneur du registre sans supprimer le fichier.",
-      "whatItDoes": "Retire un conteneur du registre sans supprimer le fichier.",
-      "whenToUse": "Utilisez filedo vd forget pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Retire le nom d'un disque de la liste. Le fichier, ou la partition, reste où il est, avec toutes ses données.",
+      "whenToUse": "Utilisez-la quand vous ne voulez plus d'un disque dans la liste, ou quand son fichier a été déplacé ailleurs.",
+      "whatItChanges": "Elle ne fait que retirer l'entrée de la liste. Le disque et ses données ne sont pas touchés.",
       "params": {}
     },
     "vd.auto": {
-      "short": "Active ou désactive le montage automatique à l'ouverture de session.",
+      "short": "Monte un disque tout seul à chaque ouverture de session Windows.",
       "summary": "Active ou désactive le montage automatique à l'ouverture de session.",
-      "whatItDoes": "Active ou désactive le montage automatique à l'ouverture de session.",
-      "whenToUse": "Utilisez filedo vd auto pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Active ou désactive le montage automatique d'un disque enregistré. Quand il est activé, une tâche planifiée monte le disque à chaque ouverture de session ; off retire la tâche. Cela ne marche que pour un disque camouflé : pour un disque chiffré, FileDO devrait garder le mot de passe là où l'ordinateur peut le lire sans vous, et il n'en garde aucun.",
+      "whenToUse": "Utilisez-la pour un disque que vous voulez toujours prêt après l'ouverture de session, comme un disque de travail. Windows demande l'accord de l'administrateur pour mettre la tâche en place.",
+      "whatItChanges": "Elle ajoute ou retire une tâche planifiée de votre compte. Le disque lui-même n'est pas modifié.",
       "params": {
         "state": {
           "label": "État (on|off)",
@@ -1975,11 +1975,11 @@
       }
     },
     "vd.share": {
-      "short": "Configure le partage d'un disque virtuel via FMS pour Windows.",
+      "short": "Propose un disque virtuel à vos téléphones et tablettes associés via Fast Media Sorter.",
       "summary": "Configure le partage d'un disque virtuel via FMS pour Windows.",
-      "whatItDoes": "Configure le partage d'un disque virtuel via FMS pour Windows.",
-      "whenToUse": "Utilisez filedo vd share pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Active ou désactive le partage d'un disque enregistré. Les téléphones et tablettes que vous avez associés à Fast Media Sorter pour Windows voient alors le disque comme un dossier de plus. FileDO n'ouvre aucune connexion réseau pour cela : il ne fait que prévenir ce programme, qui fournit les fichiers. L'accès est en lecture et écriture, sauf si vous ajoutez ro, et un disque scellé est toujours en lecture seule.",
+      "whenToUse": "Utilisez-la pour accéder aux fichiers d'un disque depuis votre téléphone ou votre tablette. Fast Media Sorter pour Windows doit être installé, et son Share Manager démarré d'abord. Utilisez ensuite open pour rendre le disque disponible.",
+      "whatItChanges": "Elle change le réglage de partage de ce seul disque. Les fichiers à l'intérieur ne sont pas modifiés.",
       "params": {
         "state": {
           "label": "État (on|off)",
@@ -1994,19 +1994,19 @@
       }
     },
     "vd.open": {
-      "short": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
+      "short": "Rend un disque virtuel partagé disponible tout de suite à vos appareils associés.",
       "summary": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
-      "whatItDoes": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
-      "whenToUse": "Utilisez filedo vd open pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Demande à Fast Media Sorter pour Windows d'ouvrir le disque partagé, afin que vos téléphones et tablettes associés puissent lire ses fichiers. Un disque chiffré est déverrouillé ici, sur ce PC, avec son mot de passe, jamais depuis le téléphone.",
+      "whenToUse": "Utilisez-la après share, ou après un redémarrage quand le démarrage automatique est désactivé. Tant que le disque est ouvert, chaque appareil associé peut lire ses fichiers, et FileDO ne peut pas le monter.",
+      "whatItChanges": "Elle commence à fournir le disque à vos appareils associés, et ce programme tient le disque jusqu'à ce que vous le fermiez. Rien à l'intérieur du disque n'est modifié.",
       "params": {}
     },
     "vd.close": {
-      "short": "Ferme un disque virtuel partagé dans FMS pour Windows.",
+      "short": "Arrête de fournir un disque virtuel partagé à vos appareils associés.",
       "summary": "Ferme un disque virtuel partagé dans FMS pour Windows.",
-      "whatItDoes": "Ferme un disque virtuel partagé dans FMS pour Windows.",
-      "whenToUse": "Utilisez filedo vd close pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Demande à Fast Media Sorter pour Windows de fermer le disque partagé : les appareils associés perdent l'accès, mais le disque reste dans la liste et son partage reste configuré. Si un appareil l'utilise encore, on vous le demande d'abord, et force saute cette question.",
+      "whenToUse": "Utilisez-la quand vous avez fini de partager pour le moment, ou avant de vouloir monter le disque sur cet ordinateur.",
+      "whatItChanges": "Elle ne fait qu'arrêter de fournir le disque. Les fichiers ne sont pas modifiés, et le partage reste configuré, donc open peut le relancer.",
       "params": {
         "force": {
           "label": "Forcer (force)",
@@ -2016,11 +2016,11 @@
       }
     },
     "vd.autostart": {
-      "short": "Bascule le démarrage automatique du disque partagé dans FMS.",
+      "short": "Rouvre un disque partagé tout seul après un redémarrage.",
       "summary": "Bascule le démarrage automatique du disque partagé dans FMS.",
-      "whatItDoes": "Bascule le démarrage automatique du disque partagé dans FMS.",
-      "whenToUse": "Utilisez filedo vd autostart pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Active ou désactive l'ouverture automatique d'un disque partagé au démarrage de Fast Media Sorter pour Windows. Avec on, le mot de passe d'un disque chiffré est gardé sur ce PC, protégé pour ce programme, jusqu'à ce que vous désactiviez le démarrage automatique, arrêtiez le partage ou changiez le mot de passe.",
+      "whenToUse": "Utilisez-la quand vos téléphones doivent accéder au disque après chaque redémarrage sans que personne touche ce PC. Seule l'édition Server de ce programme garde les disques partagés disponibles quand personne n'a ouvert de session.",
+      "whatItChanges": "Elle ne change que le réglage de démarrage automatique du disque partagé, et pour un disque chiffré, elle garde le mot de passe comme décrit. Les fichiers ne sont pas modifiés.",
       "params": {
         "state": {
           "label": "État (on|off)",
@@ -2030,35 +2030,35 @@
       }
     },
     "vd.stop": {
-      "short": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
+      "short": "Arrête un serveur de blocs inactif des disques virtuels quand rien n'est monté.",
       "summary": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
-      "whatItDoes": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
-      "whenToUse": "Utilisez filedo vd stop pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Fait en sorte qu'aucun serveur de blocs des disques virtuels ne reste actif tant qu'aucun disque n'est monté. Si un disque est encore monté, elle refuse et le nomme, car chaque serveur se termine avec le démontage de son propre disque.",
+      "whenToUse": "Utilisez-la seulement pour faire le ménage après un problème. Normalement, le démontage le fait déjà.",
+      "whatItChanges": "Elle ne peut arrêter que des serveurs de blocs inactifs. Aucun fichier de disque n'est touché.",
       "params": {}
     },
     "vd.disks": {
-      "short": "Liste les disques physiques et l'espace GPT libre.",
+      "short": "Liste les disques physiques et l'espace libre où un disque sur partition peut aller.",
       "summary": "Liste les disques physiques et l'espace GPT libre.",
-      "whatItDoes": "Liste les disques physiques et l'espace GPT libre.",
-      "whenToUse": "Utilisez filedo vd disks pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "whatItDoes": "Montre chaque disque de cet ordinateur avec ses partitions et son espace libre. Pour chaque zone libre, elle dit si un disque sur partition peut y être créé, et sinon pourquoi : les disques MBR, dynamiques, USB, amovibles, Storage Spaces et iSCSI sont refusés. Elle affiche aussi la ligne exacte à utiliser avec vd new part.",
+      "whenToUse": "Utilisez-la avant de créer un disque sur partition, pour choisir le disque et l'endroit. Elle n'exige pas de droits d'administrateur. Elle n'est pas disponible dans la version du Microsoft Store.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "vd.image": {
-      "short": "Exporte une image brute d'un disque virtuel sur partition.",
+      "short": "Copie un disque sur partition dans un fichier .fdd ordinaire.",
       "summary": "Exporte une image brute d'un disque virtuel sur partition.",
-      "whatItDoes": "Exporte une image brute d'un disque virtuel sur partition.",
-      "whenToUse": "Utilisez filedo vd image pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Lit un disque sur partition et écrit son contenu dans un nouveau fichier .fdd, que FileDO ouvre sans droits d'administrateur.",
+      "whenToUse": "Utilisez-la pour sauvegarder un disque sur partition, pour le déplacer dans un fichier, ou pour lire ses données sans l'invite d'accord. Windows demande l'accord une seule fois, pour lire la partition.",
+      "whatItChanges": "Elle ne fait qu'écrire le nouveau fichier. Le disque sur partition n'est pas modifié.",
       "params": {}
     },
     "vd.adopt": {
-      "short": "Ajoute une partition GPT FileDO existante au registre.",
+      "short": "Ajoute à la liste de FileDO une partition FileDO trouvée sur un disque.",
       "summary": "Ajoute une partition GPT FileDO existante au registre.",
-      "whatItDoes": "Ajoute une partition GPT FileDO existante au registre.",
-      "whenToUse": "Utilisez filedo vd adopt pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Enregistre sous un nom un disque sur partition FileDO que cet ordinateur ne connaît pas encore, donné par son adresse fdpart:{GUID}, afin qu'il puisse être monté ici. Windows demande l'accord de l'administrateur pour examiner le disque.",
+      "whenToUse": "Utilisez-la pour un disque déplacé ici depuis un autre ordinateur, ou pour un disque sur partition dont le nom a été oublié.",
+      "whatItChanges": "Elle ne fait qu'ajouter une entrée à la liste de FileDO. La partition n'est pas modifiée.",
       "params": {
         "name": {
           "label": "Motif de nom (--name)",
@@ -2068,11 +2068,11 @@
       }
     },
     "vd.guard": {
-      "short": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
+      "short": "Met en place le gardien d'arrêt qui enregistre et démonte les disques quand votre session se termine.",
       "summary": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
-      "whatItDoes": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
-      "whenToUse": "Utilisez filedo vd guard pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Avec install, elle ajoute une tâche qui s'exécute à la fin de votre session, lors d'un arrêt, d'un redémarrage ou d'une déconnexion, jamais à la mise en veille. Elle enregistre d'abord les disques ram, puis démonte chaque disque monté, si bien que chacun est fermé proprement. status montre la dernière exécution, et remove retire la tâche.",
+      "whenToUse": "Utilisez-la si vous gardez des disques montés, surtout des disques ram, et que vous voulez qu'un arrêt n'en laisse jamais un sans être fermé proprement. Windows demande l'accord de l'administrateur pour la mettre en place. Elle n'est pas disponible dans la version du Microsoft Store.",
+      "whatItChanges": "Elle ajoute ou retire une tâche de votre compte. Les disques ne sont pas touchés tant qu'une session ne se termine pas.",
       "params": {
         "action": {
           "label": "Action",
@@ -2082,11 +2082,11 @@
       }
     },
     "vd.register": {
-      "short": "Enregistre l'association .fdd et les menus de l'Explorateur.",
+      "short": "Apprend à l'Explorateur Windows à ouvrir les fichiers .fdd avec FileDO.",
       "summary": "Enregistre l'association .fdd et les menus de l'Explorateur.",
-      "whatItDoes": "Enregistre l'association .fdd et les menus de l'Explorateur.",
-      "whenToUse": "Utilisez filedo vd register pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Donne aux fichiers .fdd leur icône et trois entrées qui ouvrent FileDO : un double-clic monte le disque, et le menu du clic droit ajoute Mount read-only et Unmount. C'est pour votre propre compte Windows ; avec -all-users, c'est pour tout le monde, ce qui demande une console avec les droits d'administrateur.",
+      "whenToUse": "Le programme d'installation le fait déjà si vous choisissez cette fonctionnalité. Utilisez cette commande pour une copie portable, ou pour remettre les entrées en place.",
+      "whatItChanges": "Elle ne modifie que les entrées écrites par FileDO, et unregister retire exactement celles-ci. Vos fichiers .fdd ne sont pas touchés.",
       "params": {
         "all-users": {
           "label": "Tous les utilisateurs (-all-users)",
@@ -2096,11 +2096,11 @@
       }
     },
     "vd.unregister": {
-      "short": "Supprime l'association .fdd et les menus de l'Explorateur.",
+      "short": "Retire l'icône .fdd et les entrées de l'Explorateur que FileDO a ajoutées.",
       "summary": "Supprime l'association .fdd et les menus de l'Explorateur.",
-      "whatItDoes": "Supprime l'association .fdd et les menus de l'Explorateur.",
-      "whenToUse": "Utilisez filedo vd unregister pour gérer les disques virtuels .fdd et partitions GPT.",
-      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "whatItDoes": "Retire l'icône et les entrées du double-clic et du clic droit pour les fichiers .fdd qu'a écrites register, et seulement celles-là. Avec -all-users, elle le fait pour tout le monde, ce qui demande une console avec les droits d'administrateur.",
+      "whenToUse": "Utilisez-la avant de supprimer une copie portable de FileDO, ou pour remettre l'Explorateur comme il était.",
+      "whatItChanges": "Elle ne retire que les entrées que FileDO a écrites. Vos fichiers .fdd ne sont pas touchés.",
       "params": {
         "all-users": {
           "label": "Tous les utilisateurs (-all-users)",
@@ -2110,27 +2110,27 @@
       }
     },
     "query.system": {
-      "short": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
+      "short": "Montre la version de Windows, la durée de fonctionnement, les processeurs et la mémoire.",
       "summary": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
-      "whatItDoes": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
-      "whenToUse": "Utilisez filedo query system dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Affiche la build de Windows, si le système est en 64 bits, depuis combien de temps l'ordinateur fonctionne, combien de processeurs logiques il a et combien de mémoire physique.",
+      "whenToUse": "Utilisez-la dans des scripts, ou quand vous signalez un problème et voulez réunir en un seul endroit les faits sur cet ordinateur. Ajoutez --json pour les programmes.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "query.cpu": {
-      "short": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
+      "short": "Mesure à quel point le processeur est occupé en ce moment.",
       "summary": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
-      "whatItDoes": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
-      "whenToUse": "Utilisez filedo query cpu dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Mesure un court instant la charge de tout le processeur et l'affiche en pourcentage.",
+      "whenToUse": "Utilisez-la dans un script pour attendre un ordinateur calme avant un gros travail, ou pour voir si autre chose utilise le processeur.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "query.processes": {
-      "short": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
+      "short": "Liste les programmes en cours d'exécution, ou en trouve un par son nom de fichier.",
       "summary": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
-      "whatItDoes": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
-      "whenToUse": "Utilisez filedo query processes dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Liste les programmes en cours d'exécution avec leur numéro de processus, le numéro du programme qui les a lancés, leur chemin, la mémoire qu'ils utilisent et leur heure de démarrage. Avec --name, elle ne montre que le programme qui porte exactement ce nom de fichier.",
+      "whenToUse": "Utilisez-la pour vérifier qu'un programme tourne, ou pour voir ce qui utilise de la mémoire. Ajoutez --json pour les programmes.",
+      "whatItChanges": "Elle ne fait que lire. Elle n'arrête rien et ne démarre rien.",
       "params": {
         "name": {
           "label": "Motif de nom (--name)",
@@ -2140,19 +2140,19 @@
       }
     },
     "query.drives": {
-      "short": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
+      "short": "Liste les lettres de lecteur avec leur nom, leur système de fichiers, leur taille et leur espace libre.",
       "summary": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
-      "whatItDoes": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
-      "whenToUse": "Utilisez filedo query drives dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Liste les lecteurs locaux : lettre, nom du volume, système de fichiers, octets au total, libres et disponibles, et pourcentage utilisé.",
+      "whenToUse": "Utilisez-la avant de copier ou de remplir, pour voir quel lecteur a de la place, ou dans des scripts. Ajoutez --json pour les programmes.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "query.devices": {
-      "short": "Liste les périphériques Windows présents ou filtre par classe.",
+      "short": "Liste les périphériques que Windows voit maintenant, ou seulement une de leurs classes.",
       "summary": "Liste les périphériques Windows présents ou filtre par classe.",
-      "whatItDoes": "Liste les périphériques Windows présents ou filtre par classe.",
-      "whenToUse": "Utilisez filedo query devices dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Liste les périphériques présents maintenant. Avec --class, elle ne montre qu'une classe d'installation de périphériques, comme DiskDrive ou USB.",
+      "whenToUse": "Utilisez-la pour vérifier qu'une clé USB, un lecteur de cartes ou un autre périphérique est bien détecté.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {
         "class": {
           "label": "Classe de périphérique (--class)",
@@ -2162,11 +2162,11 @@
       }
     },
     "query.git": {
-      "short": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
+      "short": "Montre l'état Git d'un fichier : dépôt, branche, modifications et derniers commits.",
       "summary": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
-      "whatItDoes": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
-      "whenToUse": "Utilisez filedo query git dans les scripts pour lire les informations système.",
-      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "whatItDoes": "Pour un fichier situé dans un dépôt Git, elle montre la racine du dépôt, la branche actuelle, s'il y a des modifications non validées, et les derniers commits qui ont touché ce fichier, en suivant les renommages. --limit fixe le nombre de commits.",
+      "whenToUse": "Utilisez-la dans des scripts ou des revues pour voir qui a modifié un fichier récemment et quand.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien dans le dépôt.",
       "params": {
         "limit": {
           "label": "Limite d'éléments (--limit)",
@@ -2176,11 +2176,11 @@
       }
     },
     "query.vm": {
-      "short": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
+      "short": "Liste les machines virtuelles Hyper-V de cet ordinateur, ou une seule par son nom.",
       "summary": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
-      "whatItDoes": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
-      "whenToUse": "Utilisez filedo query vm dans les scripts pour voir quels invités existent et à quelles adresses les joindre.",
-      "whatItChanges": "Lecture seule: interroge Hyper-V sans modifier aucun invité ni fichier. Exige le droit de gérer Hyper-V.",
+      "whatItDoes": "Montre chaque invité Hyper-V avec son état, sa durée de fonctionnement, sa mémoire, ses processeurs, ses adresses réseau et ses fichiers de disque. Avec --name, elle montre celui qui porte exactement ce nom.",
+      "whenToUse": "Utilisez-la depuis des scripts ou des diagnostics pour voir quelles machines de test existent et où les joindre. Elle exige le droit de gérer Hyper-V.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change aucun invité et aucun fichier.",
       "params": {
         "name": {
           "label": "Nom de l'invité (--name)",
@@ -2190,11 +2190,11 @@
       }
     },
     "vm.start": {
-      "short": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
+      "short": "Démarre une machine virtuelle Hyper-V et attend qu'elle fonctionne.",
       "summary": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
-      "whatItDoes": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
-      "whenToUse": "Utilisez filedo vm start dans les scripts pour monter une machine de test. Fonctionne seulement tant que l'interrupteur des paramètres FileDO qui permet à d'autres programmes de lui demander du travail est activé.",
-      "whatItChanges": "Démarre un invité Hyper-V; un invité déjà en marche reste tel quel.",
+      "whatItDoes": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne, jusqu'à deux minutes sauf si --wait dit autre chose. Un invité déjà en marche est laissé tel quel.",
+      "whenToUse": "Utilisez-la depuis des scripts pour mettre en route une machine de test. Elle ne marche que si l'interrupteur des Réglages qui permet à d'autres programmes de demander à FileDO de travailler est activé.",
+      "whatItChanges": "Elle démarre l'invité et rien d'autre. Rien à l'intérieur de l'invité n'est modifié.",
       "params": {
         "guest": {
           "label": "Nom de l'invité",
@@ -2209,11 +2209,11 @@
       }
     },
     "vm.stop": {
-      "short": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
+      "short": "Arrête une machine virtuelle Hyper-V et attend qu'elle soit éteinte.",
       "summary": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
-      "whatItDoes": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
-      "whenToUse": "Utilisez filedo vm stop dans les scripts pour arrêter une machine de test. Fonctionne seulement tant que l'interrupteur des paramètres FileDO qui permet à d'autres programmes de lui demander du travail est activé.",
-      "whatItChanges": "Demande à un invité Hyper-V en marche de s'arrêter; l'alimentation n'est jamais coupée. Un invité déjà éteint reste tel quel.",
+      "whatItDoes": "Demande à un invité Hyper-V de s'arrêter par son propre arrêt, comme si vous choisissiez Arrêter à l'intérieur, et attend qu'il soit éteint, jusqu'à deux minutes sauf si --wait dit autre chose. L'alimentation n'est jamais coupée. Un invité déjà éteint est laissé tel quel.",
+      "whenToUse": "Utilisez-la depuis des scripts pour éteindre proprement une machine de test. Elle ne marche que si l'interrupteur des Réglages qui permet à d'autres programmes de demander à FileDO de travailler est activé.",
+      "whatItChanges": "Elle arrête l'invité comme il le fait lui-même, si bien que ses propres programmes ont la possibilité de se fermer. Rien d'autre n'est modifié.",
       "params": {
         "guest": {
           "label": "Nom de l'invité",
@@ -2228,11 +2228,11 @@
       }
     },
     "app.commands": {
-      "short": "Affiche la liste des commandes acceptées par le programme.",
+      "short": "Affiche la liste des commandes que FileDO accepte.",
       "summary": "Affiche la liste des commandes acceptées par le programme.",
-      "whatItDoes": "Affiche la liste des commandes acceptées par le programme.",
-      "whenToUse": "Exécutez filedo commands [--developer] [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Affiche chaque commande que le programme accepte, avec une ligne sur ce qu'elle fait. --developer ajoute les commandes de développeur, et --json affiche la liste complète sous la forme que lisent les programmes et les agents.",
+      "whenToUse": "Utilisez-la pour voir ce que vous pouvez taper, ou depuis un script ou un agent pour savoir quelles commandes existent.",
+      "whatItChanges": "Elle ne fait qu'afficher. Elle n'ouvre aucune fenêtre et ne change rien.",
       "params": {
         "developer": {
           "label": "Inclure outils développeur (--developer)",
@@ -2242,35 +2242,35 @@
       }
     },
     "app.version": {
-      "short": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
+      "short": "Affiche la version de FileDO et la version de son jeu de commandes.",
       "summary": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
-      "whatItDoes": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
-      "whenToUse": "Exécutez filedo version [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Affiche le nom du produit, la version de ce filedo.exe et la version du jeu de commandes.",
+      "whenToUse": "Utilisez-la dans un rapport de bogue, ou dans un script qui doit vérifier la version.",
+      "whatItChanges": "Elle ne fait qu'afficher. Elle ne change rien.",
       "params": {}
     },
     "app.status": {
-      "short": "Indique si l'application fenêtrée FileDO est active et prête.",
+      "short": "Dit si la fenêtre de FileDO tourne et est prête à recevoir des commandes.",
       "summary": "Indique si l'application fenêtrée FileDO est active et prête.",
-      "whatItDoes": "Indique si l'application fenêtrée FileDO est active et prête.",
-      "whenToUse": "Exécutez filedo status [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Interroge le programme à fenêtre FileDO en cours d'exécution et indique sa version, si la fenêtre principale et le Gestionnaire de disques sont ouverts, combien de tâches sont en cours, et si l'interrupteur des Réglages qui permet à d'autres programmes de demander à FileDO de travailler est activé. Si le programme ne tourne pas, elle le dit et ne démarre rien.",
+      "whenToUse": "Utilisez-la dans un script avant d'envoyer d'autres commandes de fenêtre, ou pour voir si quelque chose tourne encore.",
+      "whatItChanges": "Elle ne fait que demander. Rien ne change et rien n'est démarré.",
       "params": {}
     },
     "app.show": {
-      "short": "Met la fenêtre principale au premier plan ou l'ouvre.",
+      "short": "Met la fenêtre principale de FileDO au premier plan, en l'ouvrant si besoin.",
       "summary": "Met la fenêtre principale au premier plan ou l'ouvre.",
-      "whatItDoes": "Met la fenêtre principale au premier plan ou l'ouvre.",
-      "whenToUse": "Exécutez filedo show [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Montre la fenêtre principale devant les autres. Si le programme tourne sans fenêtre, par exemple seulement dans la zone de notification, elle en ouvre une. Si le programme ne tourne pas, elle le démarre.",
+      "whenToUse": "Utilisez-la depuis un raccourci ou un script pour faire apparaître FileDO.",
+      "whatItChanges": "Elle ne fait qu'afficher une fenêtre, et démarre le programme quand il ne tourne pas. Vos fichiers ne sont pas touchés.",
       "params": {}
     },
     "app.quit": {
-      "short": "Ferme proprement l'application fenêtrée FileDO en cours.",
+      "short": "Ferme proprement le programme à fenêtre FileDO en cours d'exécution.",
       "summary": "Ferme proprement l'application fenêtrée FileDO en cours.",
-      "whatItDoes": "Ferme proprement l'application fenêtrée FileDO en cours.",
-      "whenToUse": "Exécutez filedo quit [--stop-jobs] [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Ferme le programme comme le fait son propre Quitter. S'il n'en tourne aucun, il n'y a rien à faire. Une tâche en cours la fait refuser, car Quitter vous poserait la question ; avec --stop-jobs, elle arrête d'abord les tâches, comme le bouton Arrêter, attend qu'elles se terminent, puis ferme.",
+      "whenToUse": "Utilisez-la avant d'installer une mise à jour, ou quand un script doit être sûr que FileDO ne tourne pas.",
+      "whatItChanges": "Elle ferme le programme à fenêtre, et avec --stop-jobs elle arrête les opérations en cours : ce qu'elles ont déjà fait reste fait. Les disques virtuels montés restent montés.",
       "params": {
         "stop-jobs": {
           "label": "Arrêter les tâches actives (--stop-jobs)",
@@ -2280,43 +2280,43 @@
       }
     },
     "app.disk-manager_show": {
-      "short": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
+      "short": "Met la fenêtre du Gestionnaire de disques au premier plan, en l'ouvrant seule si besoin.",
       "summary": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
-      "whatItDoes": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
-      "whenToUse": "Exécutez filedo disk-manager show [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Montre le Gestionnaire de disques, la fenêtre avec une ligne pour chaque disque virtuel, devant les autres. Si le programme n'a pas de fenêtre, elle ouvre le Gestionnaire de disques seul, sans la fenêtre principale.",
+      "whenToUse": "Utilisez-la depuis un raccourci ou un script qui travaille avec des disques virtuels.",
+      "whatItChanges": "Elle ne fait qu'afficher une fenêtre. Aucun disque n'est touché.",
       "params": {}
     },
     "app.settings_show": {
-      "short": "Ouvre la page Paramètres de la fenêtre principale.",
+      "short": "Ouvre la page Réglages de la fenêtre principale.",
       "summary": "Ouvre la page Paramètres de la fenêtre principale.",
-      "whatItDoes": "Ouvre la page Paramètres de la fenêtre principale.",
-      "whenToUse": "Exécutez filedo settings show [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Amène la fenêtre principale au premier plan sur sa page Réglages, sur l'écran que vous utilisez maintenant.",
+      "whenToUse": "Utilisez-la depuis un raccourci ou un script pour conduire quelqu'un directement aux réglages, par exemple pour activer l'interrupteur qui permet à d'autres programmes de demander à FileDO de travailler.",
+      "whatItChanges": "Elle ne fait qu'ouvrir la page. Elle ne change aucun réglage.",
       "params": {}
     },
     "app.tray_start": {
-      "short": "Démarre l'application masquée dans la zone de notification.",
+      "short": "Démarre FileDO caché, avec son icône dans la zone de notification et sans fenêtre.",
       "summary": "Démarre l'application masquée dans la zone de notification.",
-      "whatItDoes": "Démarre l'application masquée dans la zone de notification.",
-      "whenToUse": "Exécutez filedo tray start [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Démarre le programme à fenêtre en arrière-plan : seulement son icône près de l'horloge, sans fenêtre. Si une copie tourne déjà, rien ne change.",
+      "whenToUse": "Utilisez-la à l'ouverture de session ou depuis un script, pour que FileDO soit prêt pour les commandes, les tâches et les disques sans fenêtre gênante.",
+      "whatItChanges": "Elle démarre le programme quand il ne tourne pas. Elle n'ouvre aucune fenêtre et ne change aucun fichier.",
       "params": {}
     },
     "app.job_list": {
-      "short": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
+      "short": "Liste les tâches en cours et les opérations en attente.",
       "summary": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
-      "whatItDoes": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
-      "whenToUse": "Exécutez filedo job list [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Liste les tâches en cours dans la fenêtre principale et dans le Gestionnaire de disques, et les opérations qui attendent dans la file du Gestionnaire de disques : où se trouve chacune, sa commande, si elle tourne ou attend, son étape actuelle et son pourcentage. Aucun chemin ni nom de fichier à vous n'est affiché.",
+      "whenToUse": "Utilisez-la pour voir si FileDO est occupé avant de le fermer, ou depuis un script qui doit attendre.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
       "params": {}
     },
     "app.job_stop": {
-      "short": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
+      "short": "Demande aux tâches en cours de s'arrêter, comme le fait le bouton Arrêter.",
       "summary": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
-      "whatItDoes": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
-      "whenToUse": "Exécutez filedo job stop [--where <all|shell|manager>] [--json] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Demande à chaque tâche en cours de s'arrêter proprement, vide la file du Gestionnaire de disques et attend qu'il ne reste plus aucune tâche de cette fenêtre. --where choisit all, shell pour la fenêtre principale, ou manager pour le Gestionnaire de disques.",
+      "whenToUse": "Utilisez-la avant de fermer ou de mettre à jour FileDO pendant que quelque chose tourne, ou pour annuler une tâche depuis un script.",
+      "whatItChanges": "Elle arrête les opérations en cours, et ce qu'elles ont déjà fait reste fait : une copie garde les fichiers qu'elle a déjà copiés. Les opérations qui attendent dans la file du Gestionnaire de disques sont retirées.",
       "params": {
         "where": {
           "label": "Fenêtre cible (--where)",
@@ -2326,11 +2326,11 @@
       }
     },
     "app.open": {
-      "short": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
+      "short": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre FileDO.",
       "summary": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
-      "whatItDoes": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
-      "whenToUse": "Exécutez filedo_win.exe open --path <file> [--mode <mount|mount-ro|unmount>] depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Ouvre le fichier dans sa propre fenêtre FileDO, comme le fait un double-clic dans l'Explorateur. Un disque .fdd est monté, ou son lecteur est ouvert dans l'Explorateur s'il est déjà monté. --mode mount-ro le monte en lecture seule, et --mode unmount le déconnecte. Un conteneur protégé .fd-sec s'ouvre dans sa propre fenêtre.",
+      "whenToUse": "Utilisez-la depuis un script ou un raccourci quand vous voulez ce que fait un double-clic. Le mode ne s'applique qu'à un disque .fdd.",
+      "whatItChanges": "Monter et démonter changent le disque comme le font vd mount et vd unmount, et demandent l'accord de l'administrateur. Ouvrir un conteneur protégé pour le consulter ne change rien.",
       "params": {
         "path": {
           "label": "Chemin du fichier (--path)",
@@ -2345,19 +2345,19 @@
       }
     },
     "dev.selftest_run": {
-      "short": "Outil développeur: exécute l'autotest du programme fenêtré.",
+      "short": "Outil de développeur : lance l'autotest du programme à fenêtre.",
       "summary": "Outil développeur: exécute l'autotest du programme fenêtré.",
-      "whatItDoes": "Outil développeur: exécute l'autotest du programme fenêtré.",
-      "whenToUse": "Exécutez filedo_win.exe selftest run depuis des scripts ou outils.",
-      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "whatItDoes": "Lance l'autotest intégré à filedo_win.exe, qui parcourt les fenêtres, les pages, les textes et les boîtes de dialogue du programme et signale la réussite ou l'échec dans son code de sortie.",
+      "whenToUse": "Utilisez-la après une modification et avant une publication. Elle peut durer plusieurs minutes.",
+      "whatItChanges": "Elle ne change aucun de vos fichiers.",
       "params": {}
     },
     "dev.help-pages_build": {
-      "short": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
+      "short": "Outil de développeur : construit les pages d'aide hors ligne et leurs images dans un dossier.",
       "summary": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
-      "whatItDoes": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
-      "whenToUse": "Exécutez filedo_win.exe help-pages build --out <folder> depuis des scripts ou outils.",
-      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "whatItDoes": "Construit les pages et les images de l'aide intégrée dans le dossier existant que vous donnez avec --out.",
+      "whenToUse": "Utilisez-la quand les textes d'aide ont changé. Les pages sont générées : ne modifiez donc jamais l'une d'elles à la main.",
+      "whatItChanges": "Elle n'écrit des pages et des images que dans ce dossier.",
       "params": {
         "out": {
           "label": "Dossier de sortie (--out)",
@@ -2367,11 +2367,11 @@
       }
     },
     "dev.screens_capture": {
-      "short": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
+      "short": "Outil de développeur : prend les captures d'écran des guides depuis les fenêtres réelles.",
       "summary": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
-      "whatItDoes": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
-      "whenToUse": "Exécutez filedo_win.exe screens capture --out <folder> depuis des scripts ou outils.",
-      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "whatItDoes": "Ouvre les fenêtres du programme et capture les images utilisées dans les guides dans le dossier existant que vous donnez avec --out.",
+      "whenToUse": "Utilisez-la pour rafraîchir les images des guides. N'utilisez que des données de test, car une image montre tout ce qui est à l'écran.",
+      "whatItChanges": "Elle ouvre des fenêtres à l'écran et n'écrit des images que dans ce dossier.",
       "params": {
         "out": {
           "label": "Dossier de sortie (--out)",
@@ -2381,11 +2381,11 @@
       }
     },
     "dev.menu-icons_write": {
-      "short": "Outil développeur: écrit les icônes .ico du menu contextuel.",
+      "short": "Outil de développeur : écrit dans un dossier les icônes du menu de l'Explorateur.",
       "summary": "Outil développeur: écrit les icônes .ico du menu contextuel.",
-      "whatItDoes": "Outil développeur: écrit les icônes .ico du menu contextuel.",
-      "whenToUse": "Exécutez filedo_win.exe menu-icons write --out <folder> depuis des scripts ou outils.",
-      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "whatItDoes": "Écrit les fichiers .ico utilisés par le menu File DO.. de l'Explorateur dans le dossier existant que vous donnez avec --out.",
+      "whenToUse": "Utilisez-la quand les dessins des icônes ont changé et que le programme d'installation a besoin de nouveaux fichiers.",
+      "whatItChanges": "Elle n'écrit des fichiers d'icônes que dans ce dossier.",
       "params": {
         "out": {
           "label": "Dossier de sortie (--out)",
@@ -2395,11 +2395,11 @@
       }
     },
     "dev.ui-drive_run": {
-      "short": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
+      "short": "Outil de développeur : clique tout seul dans les fenêtres pour les tester.",
       "summary": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
-      "whatItDoes": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
-      "whenToUse": "Exécutez filedo_win.exe ui-drive run --out <folder> depuis des scripts ou outils.",
-      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "whatItDoes": "Pilote les fenêtres du programme à l'écran comme le ferait une personne, en tant que contrôle d'acceptation automatique, et écrit son rapport dans le dossier existant que vous donnez avec --out.",
+      "whenToUse": "Utilisez-la avant une publication. Ne touchez ni à la souris ni au clavier pendant qu'elle tourne.",
+      "whatItChanges": "Elle n'écrit son rapport que dans ce dossier, et elle déplace le pointeur et tape au clavier pendant qu'elle tourne.",
       "params": {
         "out": {
           "label": "Dossier de sortie (--out)",
@@ -2409,11 +2409,11 @@
       }
     },
     "dev.ui-showcase_capture": {
-      "short": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
+      "short": "Outil de développeur : dessine tous les contrôles de l'interface et les mesure.",
       "summary": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
-      "whatItDoes": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
-      "whenToUse": "Exécutez filedo_win.exe ui-showcase capture --out <folder> depuis des scripts ou outils.",
-      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "whatItDoes": "Génère une vitrine de tous les contrôles de l'interface et un rapport sur leur géométrie dans le dossier existant que vous donnez avec --out.",
+      "whenToUse": "Utilisez-la quand vous changez l'aspect des contrôles et voulez comparer avant et après.",
+      "whatItChanges": "Elle n'écrit des images et le rapport que dans ce dossier.",
       "params": {
         "out": {
           "label": "Dossier de sortie (--out)",

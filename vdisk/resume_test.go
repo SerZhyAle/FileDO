@@ -16,7 +16,7 @@ func TestResume_VerifyExportAndCopyResumable(t *testing.T) {
 	src := filepath.Join(dir, "src.fdd")
 	c, err := Create(context.Background(), CreateOptions{
 		Path:        src,
-		LogicalSize: 2 << 20,
+		LogicalSize: 8 << 20,
 		Profile:     ProfilePlain,
 	})
 	if err != nil {

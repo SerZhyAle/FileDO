@@ -390,7 +390,8 @@ Public Module HelpPages
         sb.Append("  <div class=""elements catalog"">").Append(vbLf)
         For Each cmd In cmds
             Dim oneLine = CommandCatalog.CommandText(cmd.Name, "short", lang)
-            sb.Append("    <details class=""el"" id=""").Append(CatalogAnchor(cmd)).Append("""><summary><span><span class=""name"">").Append(HtmlText(cmd.Name))
+            ' "el op": the look of a window-part entry, but not one - the anatomy check counts the two apart.
+            sb.Append("    <details class=""el op"" id=""").Append(CatalogAnchor(cmd)).Append("""><summary><span><span class=""name"">").Append(HtmlText(cmd.Name))
             sb.Append("</span><span class=""one"">").Append(HtmlText(oneLine)).Append("</span></span></summary>").Append(vbLf)
             sb.Append("      <div class=""full"">").Append(vbLf)
             sb.Append("        <p>").Append(HtmlText(CommandCatalog.FullText(cmd.Name, lang).Replace(vbCrLf & vbCrLf, " "))).Append("</p>").Append(vbLf)

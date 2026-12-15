@@ -214,6 +214,8 @@ func TestDispositionPromptsOnTheSeam(t *testing.T) {
 		globalInterruptHandler = savedHandler
 	}()
 	globalInterruptHandler = newInterruptHandlerNoSignals()
+	// `del` moves to the Recycle Bin; a test never uses the person's own bin.
+	_ = newFakeRecycleBackend(t)
 
 	// A read that fails without reaching end of input - the case no console
 	// can stage - must land in the same class as a closed stdin.

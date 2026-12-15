@@ -225,9 +225,15 @@ func TestVDRun_PreflightRefusals(t *testing.T) {
 		{"vd", "run", fdd, "--atomic", "--step", "list {root}", "--json"},
 		{"vd", "run", fdd, "hunter2", "list {root}", "--json"},
 	} {
+		// A drive root is a guardrail refusal, class 12 (CLI-EVENT-STREAM 0.19
+		// rule 11); everything else here is a usage error, class 10.
+		want, reason := 10, ""
+		if args[4] == "delete {root} --yes" {
+			want, reason = 12, reasonProtectedTarget
+		}
 		ans, raw, code := runJSONDispatch(t, args...)
-		if code != 10 {
-			t.Errorf("%v: exit=%d status=%s raw=%s, want exit 10", args, code, ans.Status, raw)
+		if code != want || ans.Status != "refused" || (reason != "" && ans.Reason != reason) {
+			t.Errorf("%v: exit=%d status=%s raw=%s, want refused exit %d %s", args, code, ans.Status, raw, want, reason)
 		}
 	}
 
@@ -442,7 +448,7 @@ func TestVDRun_UnmountRetryAndHolderDiagnostics(t *testing.T) {
 		return true, "", vdResult{Holder: "Code.exe (process 4242)"}, errBusy("a file on the volume is open")
 	}
 	vdRunHooks.findHolders = func(string) []waitHolder {
-		return []waitHolder{{PID: 4242, Name: "Code.exe", AppName: "Visual Studio Code"}}
+		return []waitHolder{{PID: 4242, Name: "Code.exe"}}
 	}
 
 	ans2, raw2, code2 := runJSONDispatch(t, "vd", "run", fdd, "--unmount-retry", "500ms", "--step", `list "{root}"`, "--json")

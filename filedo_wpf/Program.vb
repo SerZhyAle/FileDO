@@ -298,6 +298,12 @@ Public Module Program
             argv = New String() {"filedo_wpf.exe"}.Concat(argList).ToArray()
         End If
 
+        ' The window thread's context, set before anything can install a plain one: the SystemEvents subscription of
+        ' FileDoKitHost would otherwise leave a context that posts to the thread pool, and a kit list built before the
+        ' dispatcher loop would then apply its rows off the window thread ("Could not load the list").
+        System.Threading.SynchronizationContext.SetSynchronizationContext(
+            New DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher))
+
         Dim toolingCall = ToolingCallOf(argv)
         If toolingCall IsNot Nothing Then
             Return toolingCall.Run()

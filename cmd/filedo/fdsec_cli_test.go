@@ -44,6 +44,8 @@ func TestMain(m *testing.M) {
 	// directory, where the history assertions look.
 	stateNet := filepath.Join(dir, "state")
 	os.Setenv(statedir.EnvOverride, stateNet)
+	// main() creates the interrupt handler before any verb runs; a test that calls a verb directly needs it too.
+	globalInterruptHandler = newInterruptHandlerNoSignals()
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
@@ -946,7 +948,7 @@ func TestFdsecAppearsInTheHelp(t *testing.T) {
 	for _, want := range []string{
 		"SECRET FILES", "secure", "unsecure", "fdsec info", "fdsec verify",
 		"p:<password>", "pf:<file>", "pe:<VAR>", "k:<keyfile>",
-		"NO SECRECY", "does not guarantee erasure", "Exit codes",
+		"NO SECRECY", "does not guarantee erasure", "EXIT CODES",
 	} {
 		if !strings.Contains(full, want) {
 			t.Errorf("the detailed help does not mention %q", want)
