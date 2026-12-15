@@ -44,9 +44,36 @@ const (
 type DuplicateAction int
 
 const (
-	NoAction     DuplicateAction = iota // Just report duplicates
-	MoveAction                          // Move duplicates to target directory
-	DeleteAction                        // Delete duplicates
+	NoAction            DuplicateAction = iota // Just report duplicates
+	MoveAction                                 // Move duplicates to target directory
+	DeleteAction                               // Delete duplicates
+	ArchiveDeleteAction                        // Pack duplicates into a verified archive, then delete
+)
+
+// ArchiveSummary records the backup archive created and verified before
+// deleting duplicate files under ArchiveDeleteAction (FILEDO-0332).
+type ArchiveSummary struct {
+	Path         string
+	KeptZipPath  string
+	Sealed       bool
+	Verified     bool
+	Level        int
+	FileCount    int64
+	SourceBytes  int64
+	ArchiveBytes int64
+}
+
+// ConflictPolicy names how MoveAction handles an existing file at TargetDir
+// (FILEDO-0323). ConflictDefault preserves the legacy name_(n).ext behavior.
+type ConflictPolicy string
+
+const (
+	ConflictDefault ConflictPolicy = ""
+	ConflictKeep    ConflictPolicy = "keep"
+	ConflictReplace ConflictPolicy = "replace"
+	ConflictNewer   ConflictPolicy = "newer"
+	ConflictRename  ConflictPolicy = "rename"
+	ConflictFail    ConflictPolicy = "fail"
 )
 
 // DuplicateFileInfo stores information about a file for duplicate detection
@@ -67,6 +94,7 @@ type DuplicateFileInfo struct {
 	VolSerial  uint32
 	FileIndex  uint64
 	ChangeTime time.Time
+	HardLinks  uint32
 	identified bool
 }
 
@@ -121,13 +149,35 @@ type hashResult struct {
 type DuplicateOptions struct {
 	OutputPath          string                 // Path to output file
 	OutputFileSpecified bool                   // Whether output file was specified
+	PlanOutPath         string                 // Path to machine-readable preview plan JSON (read-only scan)
 	Verbose             bool                   // Whether to print verbose output
 	SelectionMode       DuplicateSelectionMode // How to select original files
 	SelectionModeSet    bool                   // Whether a rule word (old/new/abc/xyz) was given
 	Action              DuplicateAction        // What to do with duplicates
 	TargetDir           string                 // Where to move duplicates
+	ConflictPolicy      ConflictPolicy         // How MoveAction resolves collisions at TargetDir
+	DryRun              bool                   // Simulate without deleting, moving, or creating target dirs
 	IsDevice            bool                   // Whether root path is a device
 	BatchMode           bool                   // -y / --yes: no per-file prompt
+	Permanent           bool                   // --permanent / --no-undo: bypass Recycle Bin and undo journal
+	StopOnError         bool                   // stop immediately after the first failed/refused item
+	WorkerCount         int                    // >0 overrides optimal hash worker count
+	ExtraRoots          []string               // Additional scan roots (--root / --dir)
+	PreferDirs          []string               // Preferred keep folders (--prefer-dir), in priority order
+	ArchivePath         string                 // Destination folder or file path for ArchiveDeleteAction
+	ArchiveSealed       bool                   // Seal the backup archive as .fd-sec (sec / --sec)
+	ArchiveKeepZip      bool                   // Keep the intermediate zip when ArchiveSealed is true (keep-zip / --keep-zip)
+	ArchiveLevel        int                    // Zip compression level (-1 = auto probe, 0..9 explicit)
+	ArchiveCred         string                 // Credential token (p:..., pf:..., pe:..., k:...) for ArchiveSealed
+	PruneEmptyDirs      bool                   // Remove directories that became empty after removing/moving duplicates
+
+	// Optional undo/Recycle-Bin and archive hooks wired by cmd/filedo. When nil,
+	// package callers fall back to os.Remove and moveNoReplace.
+	PreflightFunc   func(victims []DuplicateFileInfo) error
+	ArchiveFunc     func(victims []DuplicateFileInfo, roots []string) (ArchiveSummary, error)
+	DeleteFunc      func(path string, size int64) error
+	MoveFunc        func(ctx context.Context, src, dst string, size int64) error
+	ReplaceMoveFunc func(ctx context.Context, src, dst string, size int64) error
 
 	// Interactive says a person can answer a prompt on Input. The caller
 	// decides it (a console, and no machine stop channel); the default is
@@ -155,12 +205,16 @@ func DefaultOptions() DuplicateOptions {
 		TargetDir:           "",
 		IsDevice:            false,
 		BatchMode:           false,
+		ArchiveLevel:        -1,
 	}
 }
 
 // ErrStopped reports a run that was asked to stop before it finished. What it
 // already deleted or moved is in the message and in the result.
 var ErrStopped = errors.New("stopped before the work was finished")
+
+// ErrConflict reports a destination collision under --on-conflict fail.
+var ErrConflict = errors.New("destination conflict")
 
 // UsageError is a run refused before it touched anything: the words were
 // wrong, or the run would delete with nobody to ask and no -y.

@@ -216,12 +216,14 @@ html[data-lang="fr"] [data-l]:not([data-l="fr"]) {
   color: var(--text);
 }
 /* The command reference shows the READMEs' sections as packaging/write-cli-reference.ps1 renders them (SP-0166 F12). */
-.readme-render h3 {
+.readme-render h3,
+.section > h3 {
   font-family: var(--font-heading);
   font-size: 1.2rem;
   margin: 1.4rem 0 0.5rem;
 }
-.readme-render h4 {
+.readme-render h4,
+.section > h4 {
   font-family: var(--font-heading);
   font-size: 1.02rem;
   margin: 1.1rem 0 0.4rem;
@@ -431,6 +433,106 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
 }
 .matrix-table td a {
   color: var(--acc);
+  font-weight: 600;
+}
+/* FILEDO-0352: compact collapsible command cards generated from catalog/commands.json + catalog/i18n. */
+.cmd-group {
+  margin: 0.4rem 0 1.2rem;
+}
+.cmd-card > summary {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.75rem;
+}
+.cmd-card .cmd-name {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--code-ink);
+  background: var(--code-bg);
+  padding: 0.14rem 0.48rem;
+  border-radius: 5px;
+  white-space: nowrap;
+  flex: none;
+}
+.cmd-card .cmd-short {
+  flex: 1 1 18rem;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.cmd-card .cmd-badges {
+  margin-inline-start: auto;
+  flex: none;
+}
+.cmd-badge {
+  display: inline-block;
+  font-family: var(--font-heading);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  padding: 0.16rem 0.55rem;
+  margin-block: 0.1rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--border) 60%, transparent);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.cmd-badge + .cmd-badge {
+  margin-inline-start: 0.35rem;
+}
+.cmd-badge.is-safe {
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+  color: var(--acc-strong);
+  border-color: color-mix(in srgb, var(--acc) 26%, transparent);
+}
+.cmd-badge.is-warn {
+  background: color-mix(in srgb, var(--gold) 14%, transparent);
+  color: var(--gold);
+  border-color: color-mix(in srgb, var(--gold) 30%, transparent);
+}
+.cmd-badge.is-danger {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 32%, transparent);
+}
+.cmd-body {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: var(--ui-inset);
+  padding-bottom: 0.25rem;
+}
+.cmd-body .cmd-desc {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+.cmd-body .tablewrap {
+  margin: 0;
+}
+.cmd-body .keytable {
+  margin-bottom: 0;
+}
+.cmd-meta th {
+  width: 1%;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+.cmd-meta td {
+  white-space: normal;
+}
+.cmd-body .copybox {
+  margin: 0;
+}
+.cmd-req {
+  font-size: 0.78rem;
+  color: var(--gold);
   font-weight: 600;
 }
 /* PAGE-STYLE 3.12 + 3.15: keep bare .gi in CanvasText under forced colors after glyphs.css. */

@@ -168,6 +168,10 @@ Public NotInheritable Class KeptJobInput
     Public Property DupRule As Integer = 0
     Public Property CmpRule As Integer = 0
     Public Property CopyStrategy As Integer = 0
+    Public Property CopyResume As Boolean = False
+    Public Property RunModeTurbo As Boolean = False
+    Public Property RunModeBackground As Boolean = False
+    Public Property RunModeVerified As Boolean = False
     Public Property DupMove As Boolean = False
     Public Property DupMovePath As String = ""
     Public Property DupListChecked As Boolean = False
@@ -203,6 +207,25 @@ Public NotInheritable Class KeptJobInput
     Public Property DiskRemember As Boolean = True
     Public Property DiskName As String = ""
     Public Property DiskShowMounted As Boolean = False
+
+    ' Inspect (list / sizes / hash) non-sensitive options (FILEDO-0305)
+    Public Property InspectMode As String = "list"
+    Public Property InspectNamePattern As String = ""
+    Public Property InspectNewer As String = ""
+    Public Property InspectOlder As String = ""
+    Public Property InspectMinSize As String = ""
+    Public Property InspectMaxSize As String = ""
+    Public Property InspectSortIndex As Integer = 0
+    Public Property InspectOrderIndex As Integer = 0
+    Public Property InspectListLimit As String = ""
+    Public Property InspectListDepth As String = ""
+    Public Property InspectSizesDepth As String = ""
+    Public Property InspectSizesLimit As String = ""
+    Public Property InspectHashAlgoIndex As Integer = 0
+    Public Property InspectHashAction As String = "compute"
+    Public Property InspectHashExpect As String = ""
+    Public Property InspectHashFile As String = ""
+    Public Property InspectHashForce As Boolean = False
 End Class
 
 Public NotInheritable Class JobRunState
@@ -628,6 +651,7 @@ Public NotInheritable Class JobSessionController
 
     Public Event StateChanged()
     Public Event RunFinished()
+    Public Event DupPreviewChanged()
 
     Public Property PendingCommandLine As String = Nothing
     Public Property PendingCommandCredential As String = Nothing
@@ -638,6 +662,8 @@ Public NotInheritable Class JobSessionController
     Public Property PendingJobPreset As String = Nothing
     Public Property PendingDiskDecision As DiskRoute.Decision = Nothing
     Public Property PendingAutoRun As Boolean = False
+    Public Property ActiveDupPreviewScan As PendingDuplicateCleanup = Nothing
+    Public Property PendingDupPreview As PendingDuplicateCleanup = Nothing
 
     Public Property ActiveShellWindow As KitWindow = Nothing
 
@@ -646,9 +672,18 @@ Public NotInheritable Class JobSessionController
         _jobRun = New JobRunState(_dispatcher)
         _commandRun = New CommandRunState(_dispatcher)
         AddHandler _jobRun.StateChanged, AddressOf OnAnyRunStateChanged
-        AddHandler _jobRun.RunCompleted, AddressOf OnAnyRunFinished
+        AddHandler _jobRun.RunCompleted, AddressOf OnJobRunFinished
         AddHandler _commandRun.StateChanged, AddressOf OnAnyRunStateChanged
         AddHandler _commandRun.RunCompleted, AddressOf OnAnyRunFinished
+    End Sub
+
+    Public Sub ClearPendingDupPreview(Optional deleteTempFiles As Boolean = True)
+        Dim old = PendingDupPreview
+        PendingDupPreview = Nothing
+        If deleteTempFiles AndAlso old IsNot Nothing Then
+            old.CleanupTempFiles()
+        End If
+        RaiseEvent DupPreviewChanged()
     End Sub
 
     Public ReadOnly Property JobRun As JobRunState
@@ -900,6 +935,29 @@ Public NotInheritable Class JobSessionController
         RaiseEvent StateChanged()
     End Sub
 
+    Private Sub OnJobRunFinished(res As CliRunResult)
+        If ActiveDupPreviewScan IsNot Nothing Then
+            Dim scan = ActiveDupPreviewScan
+            ActiveDupPreviewScan = Nothing
+            If res IsNot Nothing AndAlso res.ExitCode = 0 AndAlso
+               String.Equals(res.Verdict, "Done", StringComparison.OrdinalIgnoreCase) AndAlso
+               System.IO.File.Exists(scan.PlanPath) Then
+                Dim plan = DuplicatePreviewPlan.LoadFromFile(scan.PlanPath)
+                If plan IsNot Nothing Then
+                    scan.Plan = plan
+                    PendingDupPreview = scan
+                    _jobRun.ClearVerdict()
+                    RaiseEvent DupPreviewChanged()
+                Else
+                    scan.CleanupTempFiles()
+                End If
+            Else
+                scan.CleanupTempFiles()
+            End If
+        End If
+        OnAnyRunFinished(res)
+    End Sub
+
     Private Sub OnAnyRunFinished(res As CliRunResult)
         If Not _jobRun.IsRunning Then _busyNotice = ""
         ActiveShellWindow?.RefreshStatus()
@@ -913,6 +971,14 @@ Public NotInheritable Class JobSessionController
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        If PendingDupPreview IsNot Nothing Then
+            PendingDupPreview.CleanupTempFiles()
+            PendingDupPreview = Nothing
+        End If
+        If ActiveDupPreviewScan IsNot Nothing Then
+            ActiveDupPreviewScan.CleanupTempFiles()
+            ActiveDupPreviewScan = Nothing
+        End If
         _jobRun.Dispose()
         _commandRun.Dispose()
     End Sub

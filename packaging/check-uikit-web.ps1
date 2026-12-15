@@ -26,6 +26,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $sw = [Diagnostics.Stopwatch]::StartNew()
 
 function Exit-Check([int]$Code, [string]$Msg) {
@@ -56,16 +57,21 @@ $pinnedAll = [ordered]@{
 }
 $runtimeNames = @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js', 'VERSION.json', 'LICENSE.txt')
 
+$kitHashes = Get-FileDoDirSha256Map -Path $kitDir
+$helpHashes = Get-FileDoDirSha256Map -Path $helpDir
+
 foreach ($name in $pinnedAll.Keys) {
     $p = Join-Path $kitDir $name
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing docs/kit/uikit/$name"; continue }
-    $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
+    $h = $kitHashes[$name]
+    if (-not $h) { $h = Get-FileDoSha256 -Path $p }
     if ($h -ne $pinnedAll[$name]) { Fail "docs/kit/uikit/$name SHA-256 is $h, expected $($pinnedAll[$name])" }
 }
 foreach ($name in $runtimeNames) {
     $p = Join-Path $helpDir $name
     if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing docs/help/uikit/$name"; continue }
-    $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()
+    $h = $helpHashes[$name]
+    if (-not $h) { $h = Get-FileDoSha256 -Path $p }
     if ($h -ne $pinnedAll[$name]) { Fail "docs/help/uikit/$name SHA-256 is $h, expected $($pinnedAll[$name])" }
 }
 
@@ -156,11 +162,11 @@ try {
     # Stage a synthesized offline help tree using real docs/help/ assets and HelpPages.vb-emitted links.
     $helpStage = Join-Path $smokeBase 'help'
     New-Item -ItemType Directory -Force -Path $helpStage | Out-Null
-    Copy-Item -LiteralPath (Join-Path $root 'docs\help\sza-kit.css') -Destination (Join-Path $helpStage 'sza-kit.css')
-    Copy-Item -LiteralPath (Join-Path $root 'docs\help\help.css') -Destination (Join-Path $helpStage 'help.css')
-    Copy-Item -LiteralPath (Join-Path $root 'docs\help\favicon.png') -Destination (Join-Path $helpStage 'favicon.png')
-    Copy-Item -LiteralPath (Join-Path $root 'docs\help\filedo-mark.svg') -Destination (Join-Path $helpStage 'filedo-mark.svg')
-    Copy-Item -LiteralPath $helpDir -Destination (Join-Path $helpStage 'uikit') -Recurse -Force
+    Copy-FileDoItem -Source (Join-Path $root 'docs\help\sza-kit.css') -Destination (Join-Path $helpStage 'sza-kit.css') -Replace -Permanent
+    Copy-FileDoItem -Source (Join-Path $root 'docs\help\help.css') -Destination (Join-Path $helpStage 'help.css') -Replace -Permanent
+    Copy-FileDoItem -Source (Join-Path $root 'docs\help\favicon.png') -Destination (Join-Path $helpStage 'favicon.png') -Replace -Permanent
+    Copy-FileDoItem -Source (Join-Path $root 'docs\help\filedo-mark.svg') -Destination (Join-Path $helpStage 'filedo-mark.svg') -Replace -Permanent
+    Copy-FileDoItem -Source $helpDir -Destination (Join-Path $helpStage 'uikit') -Replace -Permanent
     New-Item -ItemType Directory -Force -Path (Join-Path $helpStage 'img') | Out-Null
 
     $targets = [System.Collections.Generic.List[hashtable]]::new()
@@ -305,5 +311,5 @@ try {
     $sw.Stop()
     Exit-Check 0 "10/10 kit + 6/6 help SHA-256 verified, $($sitePages.Count) site pages + HelpPages.vb clean, $($targets.Count) offline file:// Edge checks PASS in $([int]$sw.Elapsed.TotalMilliseconds) ms"
 } finally {
-    Remove-Item -LiteralPath $smokeBase -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $smokeBase -Permanent -IgnoreErrors
 }

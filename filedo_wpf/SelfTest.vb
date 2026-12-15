@@ -45,6 +45,7 @@ Public Module SelfTest
         Dim savedLang = ShellSettings.LanguageOverride
         Dim savedDriveReads = WpfJobPageView.DriveReadsEnabled
         Dim savedDiskProbe = DiskProbe.Enabled
+        Dim savedDriveHealth = DriveHealthProbe.Enabled
         Dim savedPkg = PackagingInfo.OverrideForTest
         Dim sharedHost As FileDoKitHost = Nothing
         Dim sharedOwnsHost = False
@@ -55,6 +56,7 @@ Public Module SelfTest
             Localization.ResetShellDict()
             WpfJobPageView.DriveReadsEnabled = False
             DiskProbe.Enabled = False
+            DriveHealthProbe.Enabled = False
             PackagingInfo.OverrideForTest = False
             FileDoKitHost.EnsureKitSession(sharedHost, sharedOwnsHost)
 
@@ -77,6 +79,7 @@ Public Module SelfTest
             Guard(check, "control-ink", Sub() CheckControlInk(check))
             Guard(check, "wipe-safety", Sub() CheckWipeSafetyParity(check))
             Guard(check, "about-stamp", Sub() CheckAboutStamp(check))
+            Guard(check, "rail-resize", Sub() CheckRailResize(check))
         Finally
             KitApp.CloseAll()
             If sharedOwnsHost Then sharedHost?.Dispose()
@@ -85,6 +88,7 @@ Public Module SelfTest
             Localization.ResetShellDict()
             WpfJobPageView.DriveReadsEnabled = savedDriveReads
             DiskProbe.Enabled = savedDiskProbe
+            DriveHealthProbe.Enabled = savedDriveHealth
             PackagingInfo.OverrideForTest = savedPkg
         End Try
 
@@ -351,6 +355,30 @@ Public Module SelfTest
     Private Sub CheckAboutStamp(check As Action(Of String, Boolean, String))
         Dim stamp = LogReport.BuildStamp()
         check("about:build-stamp", Not String.IsNullOrWhiteSpace(stamp), stamp)
+    End Sub
+
+    ' The user's width of the section list: the limits, the way back, what a small or narrow window does, what is kept.
+    Private Sub CheckRailResize(check As Action(Of String, Boolean, String))
+        Dim near = Function(a As Double, b As Double) Math.Abs(a - b) < 0.001
+        check("rail-resize:clamp-inside", near(RailResizer.Clamp(300, 176, 400), 300), "")
+        check("rail-resize:clamp-min", near(RailResizer.Clamp(100, 176, 400), 176), "")
+        check("rail-resize:clamp-max", near(RailResizer.Clamp(500, 176, 400), 400), "")
+        check("rail-resize:clamp-small-window", near(RailResizer.Clamp(300, 176, 120), 176), "a window too small gives the minimum")
+        check("rail-resize:max-half", near(RailResizer.MaxWidthFor(1200, 1.0), 600), "half of a wide window")
+        check("rail-resize:max-page", near(RailResizer.MaxWidthFor(800, 1.0), 320), "the page keeps 480")
+        check("rail-resize:no-choice-is-auto", near(RailResizer.EffectiveWidth(0, 216, 1200, 1.0, 176), 216), "")
+        check("rail-resize:choice-applied", near(RailResizer.EffectiveWidth(300, 216, 1200, 1.0, 176), 300), "")
+        check("rail-resize:choice-scales", near(RailResizer.EffectiveWidth(300, 324, 2400, 1.5, 264), 450), "design units times the interface scale")
+        check("rail-resize:narrow-is-auto", near(RailResizer.EffectiveWidth(300, 216, 600, 1.0, 176), 216), "the drawer keeps the kit's width")
+        check("rail-resize:unmeasured-window", near(RailResizer.EffectiveWidth(300, 216, 0, 1.0, 176), 300), "")
+        check("rail-resize:small-window-is-narrower", near(RailResizer.EffectiveWidth(500, 216, 900, 1.0, 176), 420), "")
+        check("rail-resize:choice-returns", near(RailResizer.EffectiveWidth(500, 216, 1600, 1.0, 176), 500), "a resize never overwrites the choice")
+        ShellSettings.SetRailWidthUnits(333)
+        check("rail-resize:kept", ShellSettings.RailWidthUnits() = 333, "")
+        ShellSettings.SetRailWidthUnits(50)
+        check("rail-resize:out-of-range-is-none", ShellSettings.RailWidthUnits() = 0, "")
+        ShellSettings.SetRailWidthUnits(0)
+        check("rail-resize:way-back", ShellSettings.RailWidthUnits() = 0, "")
     End Sub
 
 End Module

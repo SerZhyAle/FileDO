@@ -160,7 +160,7 @@ Public Module SelfTestHelp
         Next
         For Each k In New String() {"help_ui_index", "help_ui_kind_window", "help_ui_kind_index", "help_ui_order", "help_ui_elements", "help_ui_related",
                                     "help_ui_next", "help_ui_undo", "help_ui_shortcut", "help_ui_demo", "help_ui_unpinned", "help_ui_pill_window",
-                                    "help_ui_pill_site", "help_ui_pill_sibling", "help_ui_pill_portal", "help_ui_captured", "help_ui_support", "help_ui_alt",
+                                    "help_ui_pill_site", "help_ui_pill_sibling", "help_ui_pill_portal", "help_ui_captured", "help_ui_support", "help_ui_issues", "help_ui_alt",
                                     "help_ix_title", "help_ix_lead", "help_ix_main", "help_ix_disks", "help_ix_site", "help_ix_dm_note",
                                     "help_ix_guides_title", "help_ix_guides_note", "tray_help"}
             keys.Add(k)

@@ -40,7 +40,7 @@
 [CmdletBinding()]
 param(
     [string]$List = (Join-Path $PSScriptRoot 'test_list.lst'),
-    [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'exe_to_download\filedo.exe'),
+    [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\bin\filedo.exe'),
     # Create the fixture folders and files, and run nothing.
     [switch]$PrepareOnly
 )

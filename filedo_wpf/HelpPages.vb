@@ -37,6 +37,7 @@ Public Module HelpPages
 
     Friend Const HeadPicture As String = "filedo-mark.svg"
     Friend Const PageIcon As String = "favicon.png"
+    Private Const ContactEmail As String = "sza@ukr.net"
     Friend ReadOnly UiKitHelpFiles As String() = {"tokens.css", "glyphs.css", "sza-uikit.css", "sza-uikit.js", "VERSION.json", "LICENSE.txt"}
 
     Public Function Build(folder As String) As Integer
@@ -206,6 +207,8 @@ Public Module HelpPages
         sb.Append("    <span>").Append(HtmlText(Localization.Format(T(dict, "help_ui_captured"), VersionOf(stamp), DateOf(stamp)))).Append("</span>").Append(vbLf)
         sb.Append("    <a href=""index.html"">").Append(HtmlText(T(dict, "help_ui_index"))).Append("</a>").Append(vbLf)
         sb.Append("    <a href=""").Append(HtmlText(Links.Site & "guides/support.html")).Append(""">").Append(HtmlText(T(dict, "help_ui_support"))).Append("</a>").Append(vbLf)
+        sb.Append("    <a href=""").Append(HtmlText(Links.Issues)).Append(""">").Append(HtmlText(T(dict, "help_ui_issues"))).Append("</a>").Append(vbLf)
+        sb.Append("    <a href=""").Append(HtmlText("mailto:" & ContactEmail)).Append(""">").Append(HtmlText(ContactEmail)).Append("</a>").Append(vbLf)
         sb.Append("  </footer>").Append(vbLf)
         Return sb.ToString()
     End Function
@@ -318,6 +321,8 @@ Public Module HelpPages
         Next
         sb.Append("  </div>").Append(vbLf).Append(vbLf)
 
+        sb.Append(CatalogSectionHtml(page, lang, dict))
+
         sb.Append("  <h2>").Append(HtmlText(T(dict, "help_ui_related"))).Append("</h2>").Append(vbLf)
         sb.Append("  <ul class=""related"">").Append(vbLf)
         For Each r In page.Related
@@ -356,6 +361,59 @@ Public Module HelpPages
         End If
         sb.Append("      </div>").Append(vbLf)
         sb.Append("    </details>").Append(vbLf)
+        Return sb.ToString()
+    End Function
+
+    ' FILEDO-0345: the operations a page lets the user build or run, explained from the central command
+    ' database (catalog/commands.json + catalog/i18n) - the same sentences the Command page, the About
+    ' operations guide and the console help read. Only the job page and the Command page carry the section;
+    ' their numbered walkthroughs and the window pictures stay as they were.
+    Private Function CatalogCommandsOf(page As HelpPageDef) As CatalogCommand()
+        Select Case page.Id
+            Case "command"
+                Return CommandCatalog.GuideCommands().Where(Function(c) c.ShowInCommandPage).ToArray()
+            Case "job-page"
+                Return CommandCatalog.GuideCommands().Where(Function(c) c.RailJobId <> "").ToArray()
+        End Select
+        Return Array.Empty(Of CatalogCommand)()
+    End Function
+
+    Private Function CatalogAnchor(cmd As CatalogCommand) As String
+        Return "op-" & cmd.Name.Replace(" "c, "-"c)
+    End Function
+
+    Private Function CatalogSectionHtml(page As HelpPageDef, lang As String, dict As Dictionary(Of String, String)) As String
+        Dim cmds = CatalogCommandsOf(page)
+        If cmds.Length = 0 Then Return ""
+        Dim sb As New StringBuilder()
+        sb.Append("  <h2>").Append(HtmlText(T(dict, "help_ui_catalog"))).Append("</h2>").Append(vbLf)
+        sb.Append("  <div class=""elements catalog"">").Append(vbLf)
+        For Each cmd In cmds
+            Dim oneLine = CommandCatalog.CommandText(cmd.Name, "short", lang)
+            sb.Append("    <details class=""el"" id=""").Append(CatalogAnchor(cmd)).Append("""><summary><span><span class=""name"">").Append(HtmlText(cmd.Name))
+            sb.Append("</span><span class=""one"">").Append(HtmlText(oneLine)).Append("</span></span></summary>").Append(vbLf)
+            sb.Append("      <div class=""full"">").Append(vbLf)
+            sb.Append("        <p>").Append(HtmlText(CommandCatalog.FullText(cmd.Name, lang).Replace(vbCrLf & vbCrLf, " "))).Append("</p>").Append(vbLf)
+            sb.Append("        <dl class=""facts"">").Append(vbLf)
+            sb.Append("          <dt>").Append(HtmlText(T(dict, "opguide_col_objects")))
+            sb.Append("</dt><dd>").Append(HtmlText(CommandCatalog.ObjectsText(cmd, lang))).Append("</dd>").Append(vbLf)
+            sb.Append("          <dt>").Append(HtmlText(T(dict, "opguide_col_safety"))).Append("</dt><dd>").Append(HtmlText(CommandCatalog.SafetyText(cmd, lang))).Append("</dd>").Append(vbLf)
+            Dim opts = cmd.Parameters.Concat(cmd.SharedOptionRefs.Select(Function(id) CommandCatalog.SharedOption(id)).Where(Function(p) p IsNot Nothing))
+            For Each p In opts
+                Dim meaning = CommandCatalog.ParamText(cmd, p, "tooltip", lang)
+                If meaning = "" Then meaning = CommandCatalog.ParamText(cmd, p, "label", lang)
+                Dim range = p.RangeHint()
+                If range = "" AndAlso p.Kind <> "bool" Then range = p.Kind
+                If p.DefaultValue <> "" AndAlso p.DefaultValue <> "false" Then range = (range & " (" & p.DefaultValue & ")").Trim()
+                sb.Append("          <dt><code>").Append(HtmlText(p.Spelling)).Append("</code>")
+                If range <> "" Then sb.Append(" <code>").Append(HtmlText(range)).Append("</code>")
+                sb.Append("</dt><dd>").Append(HtmlText(meaning)).Append("</dd>").Append(vbLf)
+            Next
+            sb.Append("        </dl>").Append(vbLf)
+            sb.Append("      </div>").Append(vbLf)
+            sb.Append("    </details>").Append(vbLf)
+        Next
+        sb.Append("  </div>").Append(vbLf).Append(vbLf)
         Return sb.ToString()
     End Function
 
@@ -435,6 +493,8 @@ Public Module HelpPages
         sb.Append("  <footer class=""help-foot"">").Append(vbLf)
         sb.Append("    <span>").Append(HtmlText(Localization.Format(T(dict, "help_ui_captured"), VersionOf(stamp), DateOf(stamp)))).Append("</span>").Append(vbLf)
         sb.Append("    <a href=""").Append(HtmlText(Links.Site & "guides/support.html")).Append(""">").Append(HtmlText(T(dict, "help_ui_support"))).Append("</a>").Append(vbLf)
+        sb.Append("    <a href=""").Append(HtmlText(Links.Issues)).Append(""">").Append(HtmlText(T(dict, "help_ui_issues"))).Append("</a>").Append(vbLf)
+        sb.Append("    <a href=""").Append(HtmlText("mailto:" & ContactEmail)).Append(""">").Append(HtmlText(ContactEmail)).Append("</a>").Append(vbLf)
         sb.Append("  </footer>").Append(vbLf)
         sb.Append("</main>").Append(vbLf)
         sb.Append("<script src=""../uikit/sza-uikit.js""></script>").Append(vbLf)

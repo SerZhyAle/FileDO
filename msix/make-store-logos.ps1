@@ -57,6 +57,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'store-logos' }
 if (-not $Svg) { $Svg = Join-Path $root 'assets\identity\master\filedo-mark.svg' }
 $svgPath = $Svg
@@ -124,7 +125,7 @@ html,body{margin:0;width:${px}px;height:${px}px;overflow:hidden;background:trans
 function Save-Page([string]$html, [string]$name, [int]$w, [int]$h, [int]$scale, [string]$dst) {
     $page = Join-Path $work ([guid]::NewGuid().ToString('N') + '.html')
     [IO.File]::WriteAllText($page, $html, (New-Object Text.UTF8Encoding($false)))
-    Remove-Item $dst -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $dst -Permanent -IgnoreErrors
     $edgeArgs = @(
         '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
         "--user-data-dir=`"$(Join-Path $work 'profile')`"",
@@ -176,15 +177,15 @@ try {
             $count++
         }
         foreach ($t in Get-ChildItem $tileDir -Filter 'tile-*.png') {
-            Copy-Item $t.FullName (Join-Path $dir $t.Name) -Force
+            Copy-FileDoItem -Source $t.FullName -Destination (Join-Path $dir $t.Name) -Replace -Permanent
             Write-Host ("  {0,-22} (shared)" -f $t.Name)
             $count++
         }
     }
 } finally {
-    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 # The drawing this set was rendered from, for the identity manifest (renderedFrom).
-$svgSha = (Get-FileHash -LiteralPath $svgPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$svgSha = Get-FileDoSha256 -Path $svgPath
 [System.IO.File]::WriteAllText((Join-Path $OutDir 'master-sha256.txt'), "$svgSha  assets/identity/master/filedo-mark.svg`n", (New-Object Text.UTF8Encoding($false)))
 Write-Host "OK - $count files in $OutDir (rendered from $($svgSha.Substring(0, 12)))"

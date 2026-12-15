@@ -55,7 +55,7 @@ read is exit 2. The reader is `Get-MsiProductVersion`, shared by `build.ps1` and
 ## BUILD - `build.ps1`
 
 Local only. A plain run builds **everything that is distributable**: the five
-executables into `exe_to_download\` (local-only via `.gitignore`), and both installer artifacts into `dist\`.
+executables into `dist\bin\` (local-only via `.gitignore`), and both installer artifacts into `dist\`.
 No switch is needed for that - the switches below only subtract work, demand
 the installer, or add the test gate.
 
@@ -82,7 +82,7 @@ unchanged for a `cmd.exe` prompt.
   workflow rebuilds every executable on its runner, re-runs the gate's go
   tests on the tagged source first and smoke-checks its own build, and the
   GUI selftest and the PE-shape checks run only here (AUD-68-F1).
-  `exe_to_download\` holds amd64 executables. Any installed Go will do: the
+  `dist\bin\` holds amd64 executables. Any installed Go will do: the
   script runs every go command under `GOTOOLCHAIN=go1.26.8`, so go starts the
   pinned toolchain from the module cache (fetching it once) even when a newer
   Go is on PATH - `GOTOOLCHAIN=auto` alone would only ever switch up to the pin.
@@ -210,7 +210,7 @@ What it does, in order:
    authenticated, an interactive desktop session (required for the pre-release
    in-app help freshness check unless `-Resume`), on `main`, and **the tree clean**:
    `git status --porcelain --untracked-files=all` may list nothing outside
-   `exe_to_download/release-binaries.sha256`, or the release stops (exit 1) - an uncommitted edit or
+   `packaging/release-binaries.sha256`, or the release stops (exit 1) - an uncommitted edit or
    an unignored file (a key at the root, a runtime list) never rides into the
    public commit. The stamp must be a real `yyMMddHHmm` date and newer than
    every `v\d{10}` tag, and its MSI version must be greater than the
@@ -223,20 +223,20 @@ What it does, in order:
    workflow repeats after the tag, so it has to pass before it
    (`go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`), then the
    **operations run**, `tests\prove-operations.ps1`: every kind of filedo
-   operation on small data with the freshly built `exe_to_download\filedo.exe`,
+   operation on small data with the freshly built `dist\bin\filedo.exe`,
    each step timed and each result checked, the whole run compared with the last
    passing runs for a loss of function or of speed (see "The operations run" below),
    and then **in-app help freshness (rung 2)**, `packaging\check-help.ps1 -Exe`
-   against `exe_to_download\filedo_win.exe` (guarded by an interactive desktop
+   against `dist\bin\filedo_win.exe` (guarded by an interactive desktop
    session check, failing closed with exit 2 when non-interactive).
    The gate's build records itself in the release ledger as a release build.
    Fails *before* anything is tagged, and so does a gate that changed any file
-   outside `exe_to_download/release-binaries.sha256`.
-3. **Commit** - writes `exe_to_download\release-binaries.sha256` (via
+   outside `packaging/release-binaries.sha256`.
+3. **Commit** - writes `packaging\release-binaries.sha256` (via
    `packaging\release-binary-manifest.ps1 -Mode Write`, recording the stamp, PE
    version and SHA-256 of the six freshly built outputs while keeping the
-   binaries themselves gitignored; `docs\releases\` stays local-only per
-   `RELEASE-LEDGER` 0.3) and commits it as `Build v<version>` if it changed. A
+   binaries themselves gitignored in `dist\bin\`; `dev\releases\` stays local-only per
+   `RELEASE-LEDGER` 0.5) and commits it as `Build v<version>` if it changed. A
    dry run validates and prints the manifest without touching disk or the index.
 4. **Push** - `git push origin main`, then create + push `v<version>`.
    **This is the point of no return** - it triggers the GitHub release.
@@ -282,8 +282,8 @@ What it does, in order:
    release's stamp** (`filedo.exe` prints it; `filedo_win.exe` carries it as
    its PE version and `BuildStamp`), and **only from sources equal to the
    tag** (T3-F2): it refuses, and records the Store channel as failed, unless
-   `git diff --quiet v<stamp> HEAD -- . ':!winget' ':!docs/releases'` succeeds and
-   nothing is changed or untracked outside `winget\` and `docs\releases\`. In the normal flow HEAD is the tag
+   `git diff --quiet v<stamp> HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases'` succeeds and
+   nothing is changed or untracked outside `winget\`, `docs\releases\`, and `dev\releases\`. In the normal flow HEAD is the tag
    plus the winget commit; under `-Resume` `main` may have moved on, and a
    package built from that would carry, under the tag's version, code no gate
    judged. `-Resume` fetches the tag from origin for this check, and
@@ -306,8 +306,8 @@ What it does, in order:
    `packaging\render-site-release.ps1`, verifies `packaging\check-external-docs.ps1`,
    commits `Sync site to v<stamp>` and pushes `main`. Runs after Store MSIX so
    `Get-TagSourceDrift` continues checking exact tag equality outside `winget\`
-   (plus `:!docs/releases` for historical tags and scratch tests); the
-   release ledger under `docs\releases\` stays local-only and gitignored.
+   (plus `:!docs/releases` and `:!dev/releases` for historical tags and scratch tests); the
+   release ledger under `dev\releases\` stays local-only and gitignored.
 10. **Checklist** - prints what is done, what failed and why, and the one
     manual step left. A channel that failed after the tag (winget sync, push,
     submit, the MSIX, or site sync) does not stop the ones after it, is shown
@@ -318,7 +318,7 @@ What it does, in order:
 
 `tests\prove-operations.ps1` is the part of the gate that uses the product the way a person does: every kind
 of operation, on small data, each timed, each result checked. `release.ps1` runs it after `govulncheck`,
-against `exe_to_download\filedo.exe` (the binary the release ships); it is also run by hand, from the repo
+against `dist\bin\filedo.exe` (the binary the release ships); it is also run by hand, from the repo
 root, with no arguments. Its last line is `operations-run <stamp>: PASS`, `FAIL` or `COULD NOT VERIFY`, with the
 same exit codes as the build gate (0, 1, 2).
 
@@ -407,8 +407,8 @@ same exit codes as the build gate (0, 1, 2).
 
 ### The release ledger
 
-`docs\releases\` is the local, gitignored repository ledger of what was built, what each channel carries and what was published
-before (`RELEASE-LEDGER` 0.3, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
+`dev\releases\` is the local, gitignored repository ledger of what was built, what each channel carries and what was published
+before (`RELEASE-LEDGER` 0.5, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
 packages and the channels), `builds.json` (the last build of each package, flavor and kind), `history.jsonl`
 (every publication event, append-only) and `RELEASES.md` (rendered after every write, never edited). There are
 two packages - `filedo` (the zip, the MSI and the setup installer, one `yyMMddHHmm` stamp) and `filedo-msix` (the
@@ -426,8 +426,8 @@ which finds the installed sza plugin's copy:
 Who writes what: `build.ps1` and `msix\build-msix.ps1` record the build as their last step (a `test` build, except
 the gate build of `release.ps1` and a Store package built with `-Stamp`, which are `release` builds); `release.ps1`
 records each channel step as it happens (step 5 GitHub and the installer `live`, step 7 winget `submitted` - or
-`pending` when the submit failed - and step 8 the MSIX `pending`) locally in `docs\releases\` without
-committing or pushing the ledger (`RELEASE-LEDGER` 0.3). A ledger failure is one yellow line and never fails a build or a release. What no script
+`pending` when the submit failed - and step 8 the MSIX `pending`) locally in `dev\releases\` without
+committing or pushing the ledger (`RELEASE-LEDGER` 0.5). A ledger failure is one yellow line and never fails a build or a release. What no script
 sees - the Store submission, a merged winget pull request - is the owner's moment: run `probe` after it, or
 `confirm` it with the page that shows it. Two edges of the writer: its winget probe cannot see an open pull
 request whose version has no dot (a FileDO stamp), so `release.ps1` records the pull request itself (or `publish`
@@ -498,7 +498,7 @@ the tag:
   `refs/tags/<input>`, never a branch of the same name.
 - **The tag is bound to a gate verdict** (AUD-68-F1, REL-01). "Bind the tag to
   the release gate" runs `packaging\release-binary-manifest.ps1 -Mode Verify`
-  against the tagged tree's `exe_to_download\release-binaries.sha256` and fails
+  against the tagged tree's `packaging\release-binaries.sha256` and fails
   unless the manifest records the tag's stamp, its PE version, and valid SHA-256
   hashes for all five release-gate outputs (`filedo.exe`, `filedo_check.exe`,
   `filedo_fill.exe`, `filedo_test.exe`, `filedo_win.exe`). Only `release.ps1` puts that there: its gate builds
@@ -655,7 +655,7 @@ overwrite it anyway.
 - **Store step failed** - fix the cause, then `.\msix\build-msix.ps1 -Stamp
   <stamp>` (or `.\release.ps1 -Resume -Version <stamp> -SkipWinget`). Both
   build only from sources equal to `v<stamp>`: HEAD's tree must equal the
-  tag's outside `winget\` and `docs\releases\` and nothing may be changed or
+  tag's outside `winget\`, `docs\releases\`, and `dev\releases\` and nothing may be changed or
   untracked outside them. When `main` has moved on since the tag, build from a worktree of
   the tag instead: `git worktree add ..\FileDO-v<stamp> v<stamp>`, run
   `.\msix\build-msix.ps1 -Stamp <stamp>` there, copy `msix\out\` out, then

@@ -161,6 +161,27 @@ func vdChkdsk(args []string, batch bool) error {
 		return rerr
 	}
 	where := vdQuoteArg(path)
+	mode := "scan"
+	if o.fix {
+		mode = "fix"
+	}
+	cleanAfter := info.Clean
+	if o.fix {
+		cleanAfter = ok
+	}
+	// The window words its outcome line from this number, not from the sentences below.
+	runNumber("chkdskExit", res.ChkdskExit)
+	runSetData(map[string]interface{}{
+		"path":        path,
+		"containerId": info.ContainerID,
+		"mode":        mode,
+		"fix":         o.fix,
+		"chkdskExit":  res.ChkdskExit,
+		"ok":          ok,
+		"clean":       cleanAfter,
+		"dirty":       !cleanAfter,
+		"summary":     what,
+	})
 	if !ok {
 		if o.fix {
 			vdLogf("chkdsk fix %s: %s (exit %d)", path, what, res.ChkdskExit)
@@ -173,8 +194,6 @@ func vdChkdsk(args []string, batch bool) error {
 	if o.fix {
 		vdClearRecovery(info.ContainerID)
 	}
-	// The window words its outcome line from this number, not from the sentences below.
-	runNumber("chkdsk_exit", res.ChkdskExit)
 	if o.fix {
 		fmt.Printf("chkdsk %s in the volume of %s, and the container is closed cleanly.\n", what, path)
 		vdLogf("chkdsk fix %s: %s (exit %d)", path, what, res.ChkdskExit)

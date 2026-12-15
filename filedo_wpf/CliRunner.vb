@@ -40,6 +40,12 @@ Public NotInheritable Class CliProgressInfo
     End Function
 End Class
 
+Public NotInheritable Class CliFindingInfo
+    Public Property FindingType As String = ""
+    Public Property Message As String = ""
+    Public Property Details As Dictionary(Of String, Object)
+End Class
+
 Public NotInheritable Class CliRunResult
     Public Property ExitCode As Integer
     Public Property Verdict As String = ""
@@ -50,6 +56,7 @@ Public NotInheritable Class CliRunResult
     Public Property TimedOut As Boolean
     Public Property ErrorReason As String = ""
     Public Property ErrorDetails As Dictionary(Of String, Object)
+    Public Property Findings As List(Of CliFindingInfo) = New List(Of CliFindingInfo)()
 End Class
 
 Public NotInheritable Class CliRunner
@@ -60,6 +67,7 @@ Public NotInheritable Class CliRunner
     Private Const OutputHeadChars As Integer = 64 * 1024
     Private Const OutputTailChars As Integer = 1024 * 1024
     Private Const KnownSchemaVersion As Integer = 1
+    Private Const MaxCollectedFindings As Integer = 500
 
     Public Event OutputLineReceived(line As String, isError As Boolean)
     Public Event StepChanged(stepName As String, description As String)
@@ -81,6 +89,7 @@ Public NotInheritable Class CliRunner
     Private latestResultInfo As CliResultInfo
     Private firstErrorReason As String = ""
     Private firstErrorDetails As Dictionary(Of String, Object)
+    Private collectedFindings As New List(Of CliFindingInfo)()
     Private channelRefusedVersion As Integer = 0
     Private runStepName As String = ""
     Private runPercent As Integer = -1
@@ -161,7 +170,7 @@ Public NotInheritable Class CliRunner
 
         If File.Exists("filedo.exe") Then Return Path.GetFullPath("filedo.exe")
 
-        Dim devSibling = Path.GetFullPath(Path.Combine(appDir, "..", "..", "..", "exe_to_download", "filedo.exe"))
+        Dim devSibling = Path.GetFullPath(Path.Combine(appDir, "..", "..", "..", "dist", "bin", "filedo.exe"))
         If File.Exists(devSibling) Then Return devSibling
 
         Dim pathVar = Environment.GetEnvironmentVariable("PATH")
@@ -213,6 +222,7 @@ Public NotInheritable Class CliRunner
         latestResultInfo = Nothing
         firstErrorReason = ""
         firstErrorDetails = Nothing
+        collectedFindings = New List(Of CliFindingInfo)()
         channelRefusedVersion = 0
         runStepName = ""
         runPercent = -1
@@ -295,7 +305,8 @@ Public NotInheritable Class CliRunner
                         .Duration = duration,
                         .ResultInfo = latestResultInfo,
                         .ErrorReason = firstErrorReason,
-                        .ErrorDetails = firstErrorDetails
+                        .ErrorDetails = firstErrorDetails,
+                        .Findings = New List(Of CliFindingInfo)(collectedFindings)
                     }
                 Catch ex As System.ComponentModel.Win32Exception When ex.NativeErrorCode = ErrorCancelled
                     Return New CliRunResult With {
@@ -365,12 +376,11 @@ Public NotInheritable Class CliRunner
             reason = "shell_verdict_unknown"
             Return "Not proven"
         End If
-        If exitCode < 0 OrElse (exitCode >= 3 AndAlso exitCode <= 9) OrElse exitCode > 16 Then Return verdict
         Dim agrees As Boolean
         Select Case verdict
             Case "Passed", "Done" : agrees = (exitCode = 0)
-            Case "Failed" : agrees = (exitCode = 1)
-            Case "Not proven" : agrees = (exitCode = 2 OrElse (exitCode >= 10 AndAlso exitCode <= 15))
+            Case "Failed" : agrees = (exitCode = 1 OrElse exitCode = 20 OrElse exitCode = 21)
+            Case "Not proven" : agrees = (exitCode = 2 OrElse (exitCode >= 10 AndAlso exitCode <= 15) OrElse (exitCode >= 22 AndAlso exitCode <= 24))
             Case "Stopped" : agrees = (exitCode = 0 OrElse exitCode = 16)
             Case Else
                 reason = "shell_verdict_unknown"
@@ -469,6 +479,13 @@ Public NotInheritable Class CliRunner
                                     firstErrorDetails = details
                                 End If
                             End If
+                        End If
+                        If collectedFindings.Count < MaxCollectedFindings Then
+                            collectedFindings.Add(New CliFindingInfo With {
+                                .FindingType = fType,
+                                .Message = msg,
+                                .Details = details
+                            })
                         End If
                         RaiseEvent FindingReported(fType, msg, details)
                     Case "note"
@@ -670,13 +687,13 @@ Public NotInheritable Class CliRunner
         "new", "create", "mount", "mnt", "attach", "unmount", "umount", "detach", "save", "seal",
         "info", "i", "pass", "export", "extract", "ext", "verify", "vfy", "compact", "shrink", "grow", "resize",
         "format", "chkdsk", "destroy", "erase", "clone", "add", "forget", "list", "ls", "auto", "guard", "status", "stop",
-        "register", "unregister", "share", "autostart", "open", "close", "disks", "image", "adopt"}
+        "register", "unregister", "share", "autostart", "open", "close", "disks", "image", "adopt", "run"}
     Public Shared ReadOnly VdRedactKeeps As String() = {
         "plain", "fast", "ram", "vault", "sealed", "ro", "readonly", "noscan", "force", "-y", "y",
         "nosave", "off", "on", "logon", "short", "-all-users", "nopass", "new", "raw", "vhd", "wipe",
-        "fs", "ntfs", "exfat", "run", "noletter", "worker", "keep", "stdin", "consent", "part", "max", "fix"}
+        "fs", "ntfs", "exfat", "run", "noletter", "worker", "keep", "stdin", "consent", "part", "max", "fix", "nohist", "no_history"}
     Public Shared ReadOnly VdRedactValueWords As String() = {"as", "label", "to", "wait", "size", "at"}
-    Public Shared ReadOnly VdMountWords As String() = {"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin"}
+    Public Shared ReadOnly VdMountWords As String() = {"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history"}
     Public Shared ReadOnly VdSubjectless As String() = {"list", "ls", "status", "stop", "register", "unregister", "disks"}
 
     Private Shared Function IsOneOf(token As String, words As String()) As Boolean
@@ -1186,6 +1203,31 @@ Public Module WpfUiHelpers
                                        offerLogs:=True,
                                        actionGlyph:="action.copy") Then
                 CopyText(ownerHandle, folder)
+            End If
+        End Try
+    End Sub
+
+    Public Sub OpenTextFile(ownerHandle As IntPtr, filePath As String)
+        If String.IsNullOrWhiteSpace(filePath) Then Return
+        Try
+            Dim ext = Path.GetExtension(filePath)
+            If String.Equals(ext, ".lst", StringComparison.OrdinalIgnoreCase) Then
+                Process.Start(New ProcessStartInfo("notepad.exe", """" & filePath & """") With {.UseShellExecute = False})
+                Return
+            End If
+            Try
+                Process.Start(New ProcessStartInfo(filePath) With {.UseShellExecute = True})
+            Catch w32 As System.ComponentModel.Win32Exception When w32.NativeErrorCode = 1155
+                Process.Start(New ProcessStartInfo("notepad.exe", """" & filePath & """") With {.UseShellExecute = False})
+            End Try
+        Catch ex As Exception
+            ShellLog.Write("open text file " & filePath, ex)
+            If WpfShellDialogs.Problem(ownerHandle,
+                                       Localization.Format(Localization.T("shell_file_open_failed"), filePath, Problems.Cause(ex)),
+                                       Localization.T("shell_btn_copy_path"),
+                                       offerLogs:=True,
+                                       actionGlyph:="action.copy") Then
+                CopyText(ownerHandle, filePath)
             End If
         End Try
     End Sub

@@ -12,7 +12,7 @@ import (
 // The machine channel: one JSON object per line, appended to the file the
 // caller named with --events, read by a supervisor that tails it. The shape is
 // the CLI-EVENT-STREAM contract, which lives outside this repository - see
-// AGENTS.md "External contracts" and docs/contracts/CLI-EVENT-STREAM.md.
+// AGENTS.md "External contracts" and dev/contracts/CLI-EVENT-STREAM.md.
 //
 // SchemaVersion is the wire carrier of that contract (rule 6). It is bumped
 // only in the catalog first: a reader dispatches on it, and a higher MAJOR must

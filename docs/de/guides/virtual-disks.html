@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="Virtuelle Datenträger mit FileDO" />
     <meta property="og:description" content="FileDO-Anleitung zu virtuellen .fdd-Datenträgern: ein ganzes Volume in einer Datei, eingebunden als Laufwerk oder ohne Einbinden gelesen." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -200,7 +200,7 @@
               <span data-l="de">Prüfen</span>
             </h3>
             <p>
-              <span data-l="de">Header, die Karte und jeden belegten Cluster; Schäden sind Exit-Code 4. Format 1.0 speichert keine Prüfsummen der Daten, daher werden die Daten gelesen, nicht verifiziert.</span>
+              <span data-l="de">Header, die Karte und jeden belegten Cluster; Schäden sind Exit-Code 21. Format 1.0 speichert keine Prüfsummen der Daten, daher werden die Daten gelesen, nicht verifiziert.</span>
             </p>
             <div class="copybox">
               filedo work.fdd verify<button
@@ -283,10 +283,10 @@
             <span data-l="de"><b>Nur Windows.</b> Den Laufwerksbuchstaben liefert der in Windows eingebaute iSCSI-Initiator, der mit einem Blockserver in <code>filedo.exe</code> spricht. Der Server lauscht nur auf 127.0.0.1: Nichts verlässt diesen Computer, und der Container gelangt nie in ein Netzwerk - es sei denn, Sie geben ihn selbst frei (<a href="#share">siehe unten</a>).</span>
           </li>
           <li>
-            <span data-l="de"><b>Einbinden braucht Administratorrechte.</b> <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> und <code>vd auto</code> bitten Windows um die Zustimmung eines Administrators - für den Schritt mit dem Initiator und für nichts sonst: Das Passwort gelangt nie dorthin, und der Blockserver selbst läuft nie mit erhöhten Rechten. Ein Batch zeigt diese Abfrage nie - starten Sie ihn aus einer erhöhten Konsole. Lässt sich der Dienst Microsoft iSCSI-Initiator nicht nutzen oder wird die Zustimmung nicht erteilt, endet der Lauf mit Exit-Code 7, und nichts wird eingebunden.</span>
+            <span data-l="de"><b>Einbinden braucht Administratorrechte.</b> <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> und <code>vd auto</code> bitten Windows um die Zustimmung eines Administrators - für den Schritt mit dem Initiator und für nichts sonst: Das Passwort gelangt nie dorthin, und der Blockserver selbst läuft nie mit erhöhten Rechten. Ein Batch zeigt diese Abfrage nie - starten Sie ihn aus einer erhöhten Konsole. Lässt sich der Dienst Microsoft iSCSI-Initiator nicht nutzen oder wird die Zustimmung nicht erteilt, endet der Lauf mit Exit-Code 23, und nichts wird eingebunden.</span>
           </li>
           <li>
-            <span data-l="de"><b>Die Microsoft-Store-Version kann nicht einbinden.</b> Eine paketierte App kann den iSCSI-Initiator weder konfigurieren noch Administratorrechte anfordern, deshalb enden dort <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>, <code>vd auto</code>, <code>vd guard</code> und <code>vd register</code> mit Exit-Code 6 (nicht unterstützt). <code>info</code>, <code>verify</code>, <code>export</code>, <code>compact</code>, <code>grow</code>, <code>seal</code>, <code>clone</code>, <code>pass</code>, <code>destroy</code>, <code>vd new</code>, <code>vd list</code>, <code>vd status</code>, <code>vd add</code> und <code>vd forget</code> funktionieren auch dort. Zum Einbinden nehmen Sie das Setup oder die portable Version von GitHub.</span>
+            <span data-l="de"><b>Die Microsoft-Store-Version kann nicht einbinden.</b> Eine paketierte App kann den iSCSI-Initiator weder konfigurieren noch Administratorrechte anfordern, deshalb enden dort <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>, <code>vd auto</code>, <code>vd guard</code> und <code>vd register</code> mit Exit-Code 22 (nicht unterstützt). <code>info</code>, <code>verify</code>, <code>export</code>, <code>compact</code>, <code>grow</code>, <code>seal</code>, <code>clone</code>, <code>pass</code>, <code>destroy</code>, <code>vd new</code>, <code>vd list</code>, <code>vd status</code>, <code>vd add</code> und <code>vd forget</code> funktionieren auch dort. Zum Einbinden nehmen Sie das Setup oder die portable Version von GitHub.</span>
           </li>
           <li>
             <span data-l="de"><b>Eine Einbindung überdauert das Fenster.</b> Schließen Sie das FileDO-Fenster bei eingebundenem Datenträger, bleiben Laufwerk und Server bestehen; ein neues Fenster listet sie wieder auf. Trennen Sie in der Datenträgerverwaltung, auf den Seiten der Gruppe <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-system.storage"/></svg>Datenträger oder mit <code>filedo X: unmount</code>.</span>
@@ -309,10 +309,10 @@
           <span data-l="de">Einen Container ändern</span>
         </h2>
         <p class="intro">
-          <span data-l="de">Nur im getrennten Zustand: Ein eingebundener Container wird mit Exit-Code 8 abgelehnt, und kein Schalter überspringt diese Prüfung. <code>grow 40G</code> vergrößert den Datenträger - das Volume darin wird beim nächsten Einbinden erweitert (Datenträgerverwaltung, Volume erweitern). <code>compact</code> gibt den ungenutzten Platz der Datei an das Laufwerk zurück. <code>seal</code> schreibt eine Kopie, die für immer schreibgeschützt ist, <code>clone</code> eine beschreibbare Kopie mit eigener Identität. <code>format</code> löscht das Volume (<code>fs ntfs</code> oder <code>fs exfat</code>), <code>destroy</code> entfernt die Containerdatei, und mit <code>wipe</code> überschreibt es sie vorher. Beide fragen zuerst; <code>force</code> überspringt die Frage, nie die Prüfung, und ein Batch ohne <code>force</code> führt sie nicht aus. <code>chkdsk</code> prüft das Volume in einem nicht eingebundenen Container und schreibt nichts; <code>chkdsk fix</code> führt dafür <code>chkdsk /f</code> aus - die Reparatur für einen Container, der nicht sauber geschlossen wurde - und fragt zuerst.</span>
+          <span data-l="de">Nur im getrennten Zustand: Ein eingebundener Container wird mit Exit-Code 24 abgelehnt, und kein Schalter überspringt diese Prüfung. <code>grow 40G</code> vergrößert den Datenträger - das Volume darin wird beim nächsten Einbinden erweitert (Datenträgerverwaltung, Volume erweitern). <code>compact</code> gibt den ungenutzten Platz der Datei an das Laufwerk zurück. <code>seal</code> schreibt eine Kopie, die für immer schreibgeschützt ist, <code>clone</code> eine beschreibbare Kopie mit eigener Identität. <code>format</code> löscht das Volume (<code>fs ntfs</code> oder <code>fs exfat</code>), <code>destroy</code> entfernt die Containerdatei, und mit <code>wipe</code> überschreibt es sie vorher. Beide fragen zuerst; <code>force</code> überspringt die Frage, nie die Prüfung, und ein Batch ohne <code>force</code> führt sie nicht aus. <code>chkdsk</code> prüft das Volume in einem nicht eingebundenen Container und schreibt nichts; <code>chkdsk fix</code> führt dafür <code>chkdsk /f</code> aus - die Reparatur für einen Container, der nicht sauber geschlossen wurde - und fragt zuerst.</span>
         </p>
         <p class="intro">
-          <span data-l="de">Exit-Codes eines einzelnen Container-Befehls: 0 erledigt, 2 wie angegeben abgelehnt, 3 falsches Passwort, 4 beschädigt, 5 ein Lese- oder Schreibvorgang ist fehlgeschlagen, 6 nicht unterstützt, 7 Transport nicht verfügbar, 8 belegt. Ein Batch behält seine 0/1/2.</span>
+          <span data-l="de">Exit-Codes eines einzelnen Container-Befehls folgen der einheitlichen Tabelle: 0 erledigt, 10 Aufruf falsch oder fehlende Bestätigung, 11 Ziel fehlt, 12 Zugriff verweigert, 13 zu wenig Platz, 14 Lese-/Schreib- oder Zielnamen-Fehler, 15 Netzwerkfehler, 16 gestoppt, 20 falsches Passwort oder Manipulation, 21 beschädigt, 22 nicht unterstützt, 23 Transport nicht verfügbar, 24 belegt. Ein Batch faltet 20/21 auf 1 und andere 20-24 auf 2.</span>
         </p>
       </section>
       <section class="section" id="partition">
@@ -381,7 +381,7 @@
           </article>
         </div>
         <p class="intro">
-          <span data-l="de">Ein Partitionsdatenträger wird über seinen Namen oder seinen Locator <code>fdpart:{GUID}</code> angesprochen, nie über einen Pfad: <code>filedo vd mount data</code>. <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>info</code>, <code>verify</code>, <code>export</code>, <code>pass</code>, <code>seal</code>, <code>clone</code>, <code>vd auto</code> und die Abschaltwache arbeiten wie bei einer Datei; <code>compact</code> und <code>grow</code> nicht (seine Größe ist fest), und die Freigabe über Fast Media Sorter wird abgelehnt. <code>vd adopt fdpart:{GUID} as data</code> registriert eine FileDO-Partition, die dieser PC nicht kennt (ein Datenträger von einem anderen PC); <code>vd forget</code> entfernt den Namen und lässt die Partition auf ihrem Datenträger. Ein abgelehnter Datenträger endet mit Exit-Code 6, eine verweigerte Zustimmung mit Exit-Code 7 und ein seit der Auflistung geändertes Layout mit Exit-Code 5 - und nichts wurde verändert.</span>
+          <span data-l="de">Ein Partitionsdatenträger wird über seinen Namen oder seinen Locator <code>fdpart:{GUID}</code> angesprochen, nie über einen Pfad: <code>filedo vd mount data</code>. <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>info</code>, <code>verify</code>, <code>export</code>, <code>pass</code>, <code>seal</code>, <code>clone</code>, <code>vd auto</code> und die Abschaltwache arbeiten wie bei einer Datei; <code>compact</code> und <code>grow</code> nicht (seine Größe ist fest), und die Freigabe über Fast Media Sorter wird abgelehnt. <code>vd adopt fdpart:{GUID} as data</code> registriert eine FileDO-Partition, die dieser PC nicht kennt (ein Datenträger von einem anderen PC); <code>vd forget</code> entfernt den Namen und lässt die Partition auf ihrem Datenträger. Ein abgelehnter Datenträger endet mit Exit-Code 22, eine verweigerte Zustimmung mit Exit-Code 23 und ein seit der Auflistung geändertes Layout mit Exit-Code 14 - und nichts wurde verändert.</span>
         </p>
         <ol class="steps">
           <li>
@@ -397,7 +397,7 @@
             <span data-l="de"><b>Die Datenträgerverwaltung von Windows (<code>diskmgmt.msc</code>) zeigt die Partition weiterhin an und kann sie löschen.</b> Dort zu löschen löscht den Datenträger darin, ohne nach seinem Inhalt zu fragen. Der sichere Weg ist FileDOs eigenes <code>vd destroy</code>: Es lehnt einen eingebundenen Datenträger ab, verlangt den eingetippten Namen des Datenträgers und löscht nur eine Partition, die es als die von FileDO nachgewiesen hat.</span>
           </li>
           <li>
-            <span data-l="de"><b>Partitionsdatenträger sind in der Microsoft-Store-Version nicht verfügbar.</b> Dort sagt <code>vd disks</code> das, und jeder Partitionsbefehl endet mit Exit-Code 6; nutzen Sie das Setup oder die portable Version von GitHub.</span>
+            <span data-l="de"><b>Partitionsdatenträger sind in der Microsoft-Store-Version nicht verfügbar.</b> Dort sagt <code>vd disks</code> das, und jeder Partitionsbefehl endet mit Exit-Code 22; nutzen Sie das Setup oder die portable Version von GitHub.</span>
           </li>
         </ol>
       </section>
@@ -593,7 +593,7 @@
                 </td>
               </tr>
               <tr>
-                <td><kbd>Del</kbd></td>
+                <td><kbd>Delete</kbd></td>
                 <td>
                   <span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.remove"/></svg>Aus der Liste entfernen (nie <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.delete"/></svg>Vernichten)</span>
                 </td>

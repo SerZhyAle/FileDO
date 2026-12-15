@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -62,3 +63,115 @@ func systemFolderClassifier() func(p string) (bool, string) {
 }
 
 func scanExclusions(root string) []string { return nil }
+
+type preferDirMatcher struct {
+	tiers []string
+}
+
+func pathWithinClean(childPath, parentDir string) bool {
+	c := filepath.Clean(childPath)
+	p := filepath.Clean(parentDir)
+	if abs, err := filepath.Abs(c); err == nil {
+		c = abs
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	if c == p {
+		return true
+	}
+	if !strings.HasSuffix(p, string(filepath.Separator)) {
+		p += string(filepath.Separator)
+	}
+	return strings.HasPrefix(c, p)
+}
+
+func newPreferDirMatcher(dirs []string) *preferDirMatcher {
+	if len(dirs) == 0 {
+		return nil
+	}
+	m := &preferDirMatcher{tiers: make([]string, 0, len(dirs))}
+	for _, raw := range dirs {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		abs := filepath.Clean(trimmed)
+		if a, err := filepath.Abs(abs); err == nil {
+			abs = a
+		}
+		m.tiers = append(m.tiers, abs)
+	}
+	if len(m.tiers) == 0 {
+		return nil
+	}
+	return m
+}
+
+func (m *preferDirMatcher) tierOf(filePath string) int {
+	if m == nil || len(m.tiers) == 0 {
+		return 0
+	}
+	for i, t := range m.tiers {
+		if pathWithinClean(filePath, t) {
+			return i
+		}
+	}
+	return len(m.tiers)
+}
+
+func collapseScanRoots(roots []string) []string {
+	var out []string
+	for i, cur := range roots {
+		covered := false
+		for j, other := range roots {
+			if i == j {
+				continue
+			}
+			if cur == other {
+				if j < i {
+					covered = true
+					break
+				}
+				continue
+			}
+			if pathWithinClean(cur, other) {
+				covered = true
+				break
+			}
+		}
+		if !covered {
+			out = append(out, cur)
+		}
+	}
+	return out
+}
+
+func sameDirPath(a, b string) bool {
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if aa, err := filepath.Abs(ca); err == nil {
+		ca = aa
+	}
+	if ab, err := filepath.Abs(cb); err == nil {
+		cb = ab
+	}
+	return ca == cb
+}
+
+func isDirWithinAny(dir string, roots []string) bool {
+	for _, r := range roots {
+		if pathWithinClean(dir, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func isVolumeRootDir(dir string) bool {
+	clean := filepath.Clean(dir)
+	return filepath.Dir(clean) == clean
+}
+
+func isReparseDir(path string, info fs.FileInfo) bool {
+	return info != nil && info.Mode()&fs.ModeSymlink != 0
+}

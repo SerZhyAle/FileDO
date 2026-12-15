@@ -229,7 +229,7 @@ func TestExitCodeVocabulary(t *testing.T) {
 			// a Done.
 			name:     "a delete nobody could answer",
 			args:     []string{filepath.Join(unanswered, "plain.txt"), "secure", "p:pw", "del"},
-			wantCode: 2,
+			wantCode: 10,
 			wantVerd: "Not proven",
 		},
 	}
@@ -488,4 +488,97 @@ func lastResult(t *testing.T, path string) map[string]interface{} {
 	}
 	t.Fatalf("no result event in %s - the run said nothing", path)
 	return nil
+}
+
+func TestOutcome_UnifiedVocabularyAndTextLine(t *testing.T) {
+	dir := t.TempDir()
+
+	// Missing target gives unified exit 11 across target-first, fdsec and vd.
+	for _, tc := range []struct {
+		args    []string
+		wantCmd string
+	}{
+		{[]string{filepath.Join(dir, "missing.dat"), "info"}, "info"},
+		{[]string{filepath.Join(dir, "missing-dir"), "cd"}, "cd"},
+		{[]string{filepath.Join(dir, "missing-dir"), "speed"}, "speed"},
+		{[]string{"fdsec", "verify", filepath.Join(dir, "missing.fd-sec"), "p:pw"}, "fdsec verify"},
+		{[]string{"vd", "mount", filepath.Join(dir, "missing.fdd")}, "vd mount"},
+	} {
+		out, code := run(t, dir, tc.args...)
+		if code != 11 {
+			t.Errorf("filedo %v: exit %d, want 11\n%s", tc.args, code, out)
+		}
+		wantResult := "Result: " + tc.wantCmd + " | Not proven (exit 11"
+		if !strings.Contains(out, wantResult) {
+			t.Errorf("filedo %v: output missing %q\n%s", tc.args, wantResult, out)
+		}
+	}
+
+	// Unknown command gives exit 10 and concise 1-line hint, not full usage.
+	outUnknown, codeUnknown := run(t, dir, "frobnicate")
+	if codeUnknown != 10 {
+		t.Errorf("unknown command exited %d, want 10\n%s", codeUnknown, outUnknown)
+	}
+	if !strings.Contains(outUnknown, "Run 'filedo -?' or 'filedo commands' for help.") {
+		t.Errorf("unknown command missing concise help hint\n%s", outUnknown)
+	}
+	if strings.Count(outUnknown, "\n") > 25 {
+		t.Errorf("unknown command dumped too much output (%d lines)\n%s", strings.Count(outUnknown, "\n"), outUnknown)
+	}
+	if !strings.Contains(outUnknown, "Result: frobnicate | Not proven (exit 10, reason: bad-argument)") {
+		t.Errorf("unknown command missing Result line\n%s", outUnknown)
+	}
+
+	// Text-mode wipe with no confirmation exits 10 and keeps the file.
+	victim := filepath.Join(dir, "victim.txt")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outWipe, codeWipe := run(t, dir, victim, "wipe")
+	if codeWipe != 10 || !exists(victim) {
+		t.Errorf("unconfirmed wipe: exit=%d kept=%v\n%s", codeWipe, exists(victim), outWipe)
+	}
+	if !strings.Contains(outWipe, "Result: wipe | Not proven (exit 10, reason: needs-confirmation)") {
+		t.Errorf("unconfirmed wipe missing Result line\n%s", outWipe)
+	}
+}
+
+func TestOutcome_StoppedContainerAndRevealClose(t *testing.T) {
+	savedOut, savedMode, savedJSON := jsonAnswerOut, machineOutputMode, jsonOutputMode
+	defer func() {
+		jsonAnswerOut, machineOutputMode, jsonOutputMode = savedOut, savedMode, savedJSON
+		resetRunOutcome()
+	}()
+
+	resetRunOutcome()
+	machineOutputMode = true
+	beginRun(runActs, "fdsec verify", "a.fd-sec", []string{"fdsec", "verify", "a.fd-sec"})
+	setFdsecExit(16)
+	recordContainerStop()
+	finishRun()
+	if globalExitCode != 16 {
+		t.Fatalf("stopped fdsec verify: exit=%d, want 16", globalExitCode)
+	}
+
+	resetRunOutcome()
+	machineOutputMode = true
+	beginRun(runActs, "vd verify", "a.fdd", []string{"vd", "verify", "a.fdd"})
+	setFdsecExit(16)
+	recordContainerStop()
+	finishRun()
+	if globalExitCode != 16 {
+		t.Fatalf("stopped vd verify: exit=%d, want 16", globalExitCode)
+	}
+
+	resetRunOutcome()
+	machineOutputMode = true
+	beginRun(runActs, "reveal", "a.fd-sec", []string{"a.fd-sec", "reveal"})
+	currentRun.mu.Lock()
+	currentRun.revealClosed = true
+	currentRun.mu.Unlock()
+	recordContainerStop()
+	finishRun()
+	if globalExitCode != 0 {
+		t.Fatalf("reveal clean sandbox close: exit=%d, want 0", globalExitCode)
+	}
 }

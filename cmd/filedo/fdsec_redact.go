@@ -103,6 +103,22 @@ func redactCredentialArgs(args []string) []string {
 		redactBackupArgs(out, at)
 		return out
 	}
+	if at := archiveVerbAt(out); at >= 0 {
+		redactArchiveArgs(out, at)
+		return out
+	}
+	if at := chainVerbAt(out); at >= 0 {
+		redactChainArgs(out, at)
+		return out
+	}
+	if at := selectVerbAt(out); at >= 0 {
+		redactSelectArgs(out, at)
+		return out
+	}
+	if at := duplicatesVerbAt(out); at >= 0 {
+		redactDuplicatesArgs(out, at)
+		return out
+	}
 	// The scan starts at 0, not at 1: a batch line is echoed as its own
 	// fields, so the family token can BE the first one (`fdsec verify c p:..`)
 	// where an os.Args slice would carry the executable's path there instead.
@@ -135,7 +151,8 @@ func redactCredentialArgs(args []string) []string {
 			start++
 		}
 	}
-	keepNext := false // set after "to": a path follows
+	keepNext := false           // set after "to": a path follows
+	keepConflictPolicy := false // set after "--on-conflict": keep only a valid policy name
 	for i := start; i < len(out); i++ {
 		t := out[i]
 		lt := strings.ToLower(t)
@@ -143,9 +160,26 @@ func redactCredentialArgs(args []string) []string {
 			keepNext = false
 			continue
 		}
+		if keepConflictPolicy {
+			keepConflictPolicy = false
+			if !isValidConflictPolicyWord(t) {
+				out[i] = "***"
+			}
+			continue
+		}
+		if isFlag, _, hasEq := isConflictFlagToken(t); isFlag {
+			if hasEq {
+				out[i] = redactConflictEqToken(t)
+			} else {
+				keepConflictPolicy = true
+			}
+			continue
+		}
 		switch {
-		case lt == "to":
+		case lt == "to" || isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt):
 			keepNext = true
+		case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
+			// dry-run, lock-retry, atomic, resume and receipt flags are non-secret
 		case strings.HasPrefix(t, "p:"):
 			out[i] = "p:***"
 		case strings.HasPrefix(t, "pf:"), strings.HasPrefix(t, "pe:"), strings.HasPrefix(t, "k:"):
@@ -173,30 +207,52 @@ func backupVerbAt(out []string) int {
 	return -1
 }
 
-// redactBackupArgs screens a backup or restore line by the parser's own
-// grammar (parseBackupArgs): the source or archive after the verb, the path
-// after `to` and the number after `level` are kept, and so are the option
-// words and the pf:, pe: and k: names; a p: password becomes p:*** and any
-// other word *** - it may be a password typed without its p:.
+// redactBackupArgs screens a backup, backup verify, or restore line by the
+// parser's own grammar (parseBackupArgs / parseBackupVerifyArgs): the source or
+// archive after the verb, the path after `to` and the number after `level` are
+// kept, and so are the option words and the pf:, pe: and k: names; a p:
+// password becomes p:*** and any other word *** - it may be a password typed
+// without its p:.
 func redactBackupArgs(out []string, at int) {
+	isBackup := contains(list_of_flags_for_backup, strings.ToLower(out[at]))
+	start := at + 1
+	verify := isBackup && start < len(out) && strings.EqualFold(out[start], "verify")
+	if verify {
+		start++
+	}
 	haveSource := false
-	for i := at + 1; i < len(out); i++ {
+	for i := start; i < len(out); i++ {
 		t := out[i]
 		lt := strings.ToLower(t)
 		switch {
-		case lt == "to", lt == "stem" && contains(list_of_flags_for_backup, strings.ToLower(out[at])):
+		case !verify && (lt == "to" || (lt == "stem" && isBackup)):
 			// A path, or the stem of a set (backup only: restore has no such
 			// word, so a word after it may be a password): a file-name part the
 			// artifact carries in its own name, kept like the path after `to`.
 			i++
-		case lt == "level", lt == "gen", lt == "keep-days" && contains(list_of_flags_for_backup, strings.ToLower(out[at])):
+		case !verify && (lt == "level" || lt == "gen" || (lt == "keep-days" && isBackup)):
 			if i+1 < len(out) {
 				if _, err := strconv.Atoi(out[i+1]); err != nil {
 					out[i+1] = "***"
 				}
 			}
 			i++
-		case backupOptionWords[lt]:
+		case !verify && isConflictFlag(t):
+			_, _, hasEq := isConflictFlagToken(t)
+			if hasEq {
+				out[i] = redactConflictEqToken(t)
+			} else if i+1 < len(out) {
+				if !isValidConflictPolicyWord(out[i+1]) {
+					out[i+1] = "***"
+				}
+				i++
+			}
+		case verify && (lt == "nohist" || lt == "no_history"):
+		case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
+			if isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt) {
+				i++
+			}
+		case !verify && backupOptionWords[lt]:
 		case backupCredentialWord(t, !haveSource):
 			if strings.HasPrefix(t, "p:") {
 				out[i] = "p:***"
@@ -205,6 +261,230 @@ func redactBackupArgs(out []string, at int) {
 			haveSource = true
 		default:
 			out[i] = "***"
+		}
+	}
+}
+
+func redactChainStepString(raw string) string {
+	toks := splitBatchLine(raw)
+	if len(toks) == 0 {
+		return raw
+	}
+	idx := 0
+	for idx < len(toks) {
+		lt := strings.ToLower(toks[idx])
+		if strings.HasPrefix(lt, "as:") || strings.HasPrefix(lt, "name:") ||
+			strings.HasPrefix(lt, "require:") || strings.HasPrefix(lt, "gate:") {
+			idx++
+			continue
+		}
+		break
+	}
+	if idx >= len(toks) {
+		return raw
+	}
+	redacted := redactCredentialArgs(toks[idx:])
+	out := make([]string, 0, len(toks))
+	out = append(out, toks[:idx]...)
+	out = append(out, redacted...)
+	return strings.Join(out, " ")
+}
+
+func chainVerbAt(out []string) int {
+	for i := 0; i < len(out) && i < 2; i++ {
+		if contains(list_of_flags_for_chain, strings.ToLower(out[i])) {
+			return i
+		}
+	}
+	return -1
+}
+
+// redactChainArgs redacts inline step strings passed to `filedo chain` while
+// keeping chain flags, step names, gate expressions, and non-secret paths intact.
+func redactChainArgs(out []string, at int) {
+	endOpts := false
+	for i := at + 1; i < len(out); i++ {
+		t := out[i]
+		if !endOpts && t == "--" {
+			endOpts = true
+			continue
+		}
+		if !endOpts {
+			key, val, hasEq := splitFlagToken(t)
+			lt := strings.ToLower(t)
+			switch {
+			case key == "--step" || key == "-step":
+				if hasEq {
+					out[i] = t[:len(key)+1] + redactChainStepString(val)
+				} else if i+1 < len(out) {
+					out[i+1] = redactChainStepString(out[i+1])
+					i++
+				}
+				continue
+			case key == "--as" || key == "-as" || key == "--name" || key == "-name" ||
+				key == "--require" || key == "-require" || key == "--gate" || key == "-gate" ||
+				key == "--file" || key == "-file" || key == "--detail-file" || key == "-detail-file":
+				if !hasEq && i+1 < len(out) {
+					i++
+				}
+				continue
+			case key == "--overwrite" || key == "--force" || key == "--no-undo" || key == "--permanent" ||
+				key == "--continue-on-error" || key == "-continue-on-error" ||
+				key == "--stop-on-error" || key == "-stop-on-error" ||
+				key == "--fail-fast" || key == "-fail-fast" ||
+				key == "--stdin" || key == "-stdin" || t == "-" || lt == "nohist" || lt == "no_history":
+				continue
+			case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
+				if isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt) {
+					i++
+				}
+				continue
+			case strings.HasPrefix(t, "-"):
+				continue
+			}
+		}
+		out[i] = redactChainStepString(t)
+	}
+}
+
+func selectVerbAt(out []string) int {
+	for i := 0; i < len(out) && i < 2; i++ {
+		if contains(list_of_flags_for_select, strings.ToLower(out[i])) {
+			return i
+		}
+	}
+	return -1
+}
+
+// duplicatesVerbAt locates `check-duplicates`/`cd`/`duplicate` in verb-first
+// (`cd <dirs>...`) or target-first (`<target> cd ...` / `folder <target> cd ...`)
+// command lines so `archive-del sec` never triggers fdsec redaction over normal
+// duplicate flags and paths (FILEDO-0332). Files literally named `cd` or
+// `duplicate` passed to `fdsec` (`cd secure <pw>`, `fdsec verify duplicate <pw>`)
+// are excluded so fdsec redaction still owns those lines.
+func duplicatesVerbAt(out []string) int {
+	maxIdx := 4
+	if len(out) < maxIdx {
+		maxIdx = len(out)
+	}
+	for i := 0; i < maxIdx; i++ {
+		w := strings.ToLower(out[i])
+		if w == "fdsec" || w == "fds" {
+			return -1
+		}
+		if !contains(list_of_flags_for_duplicates, w) {
+			continue
+		}
+		if i+1 < len(out) {
+			next := strings.ToLower(out[i+1])
+			if next == "secure" || next == "unsecure" || next == "uns" || next == "unsec" || next == "reveal" || next == "rev" {
+				return -1
+			}
+		}
+		return i
+	}
+	return -1
+}
+
+func redactDuplicatesArgs(out []string, at int) {
+	for i := at + 1; i < len(out); i++ {
+		if fdsecCredentialToken(out[i]) {
+			out[i] = "p:***"
+		}
+	}
+}
+
+// redactSelectArgs preserves select filter arguments and delegates any
+// `archive`/`pack` tail after `--then` to redactArchiveArgs while redacting any
+// credential-shaped `p:` tokens.
+func redactSelectArgs(out []string, at int) {
+	skipNext := false
+	for i := at + 1; i < len(out); i++ {
+		t := out[i]
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		key, _, hasEq := splitFlagToken(t)
+		if key == "--then" || key == "-then" {
+			if i+1 < len(out) && contains(list_of_flags_for_archive, strings.ToLower(out[i+1])) {
+				redactArchiveArgs(out, i+1)
+			}
+			return
+		}
+		if !hasEq && selectLeftFlagTakesValue(key) {
+			skipNext = true
+		}
+	}
+}
+
+func archiveVerbAt(out []string) int {
+	for i := 0; i < len(out) && i < 2; i++ {
+		if contains(list_of_flags_for_archive, strings.ToLower(out[i])) {
+			return i
+		}
+	}
+	return -1
+}
+
+// redactArchiveArgs screens an archive/pack line by parseArchiveArgs's grammar:
+// sources, destinations, option words, and non-secret pf:/pe:/k: tokens are
+// kept while p:<password> becomes p:*** and sec never triggers fdsec redaction.
+func redactArchiveArgs(out []string, at int) {
+	sealed := false
+	for i := at + 1; i < len(out); i++ {
+		if out[i] == "--" {
+			break
+		}
+		if strings.EqualFold(out[i], "sec") || strings.EqualFold(out[i], "--sec") {
+			sealed = true
+			break
+		}
+	}
+	haveSource := false
+	endOpts := false
+	for i := at + 1; i < len(out); i++ {
+		t := out[i]
+		if !endOpts && t == "--" {
+			endOpts = true
+			continue
+		}
+		if endOpts {
+			if fdsecCredentialToken(t) {
+				out[i] = "p:***"
+			}
+			haveSource = true
+			continue
+		}
+		lt := strings.ToLower(t)
+		switch {
+		case lt == "to" || lt == "--to" || lt == "stem" || lt == "--stem":
+			i++
+		case lt == "level" || lt == "--level" || lt == "gen" || lt == "--gen" || lt == "keep-days" || lt == "--keep-days":
+			if i+1 < len(out) {
+				if _, err := strconv.Atoi(out[i+1]); err != nil {
+					out[i+1] = "***"
+				}
+			}
+			i++
+		case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
+			if isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt) {
+				i++
+			}
+		case lt == "--max-files" || lt == "-max-files" || lt == "--max-bytes" || lt == "-max-bytes" || lt == "--max-duration" || lt == "-max-duration":
+			i++
+		case strings.HasPrefix(lt, "--max-files=") || strings.HasPrefix(lt, "-max-files=") ||
+			strings.HasPrefix(lt, "--max-bytes=") || strings.HasPrefix(lt, "-max-bytes=") ||
+			strings.HasPrefix(lt, "--max-duration=") || strings.HasPrefix(lt, "-max-duration="):
+		case lt == "--turbo" || lt == "--fastest" || lt == "--background" || lt == "--bg" || lt == "--verified" || lt == "--verify-write" ||
+			lt == "--json" || strings.HasPrefix(lt, "--json="):
+		case archiveOptionWords[lt]:
+		case archiveCredentialWord(t, !haveSource, sealed):
+			if strings.HasPrefix(t, "p:") {
+				out[i] = "p:***"
+			}
+		default:
+			haveSource = true
 		}
 	}
 }
@@ -230,6 +510,7 @@ var vdRedactVerbs = map[string]bool{
 	"list": true, "ls": true, "auto": true, "guard": true, "status": true, "stop": true,
 	"register": true, "unregister": true, "share": true, "autostart": true,
 	"open": true, "close": true, "disks": true, "image": true, "adopt": true,
+	"run": true,
 }
 
 // vdRedactKeeps are the option words of the vd verbs. None of them is ever
@@ -243,7 +524,7 @@ var vdRedactKeeps = map[string]bool{
 	"nopass": true, "new": true, "raw": true, "vhd": true, "wipe": true,
 	"fs": true, "ntfs": true, "exfat": true, "run": true,
 	"noletter": true, "worker": true, "keep": true, "stdin": true, "consent": true,
-	"part": true, "max": true, "fix": true,
+	"part": true, "max": true, "fix": true, "nohist": true, "no_history": true,
 }
 
 // vdRedactValueWords take a value that is not a secret: a drive letter, a
@@ -277,7 +558,7 @@ func vdDriveSpelling(t string) bool {
 
 // vdMountWordList is the option words of mount's bare trailing token: a word here is never a password.
 // The window's Runner.VdMountWords is held equal to it by TestShell_VdRedactionWordSetsMatchTheCLI.
-var vdMountWordList = []string{"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin"}
+var vdMountWordList = []string{"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history"}
 
 // vdMountWordSet mirrors vdMountOptionWord for the bare-token rule.
 func vdMountWordSet(t string) bool {
@@ -309,6 +590,10 @@ func vdLocate(out []string) (verbAt, target int) {
 // redactVdArgs screens a vd line in place, from its verb on.
 func redactVdArgs(out []string, verbAt, target int) {
 	verb := strings.ToLower(out[verbAt])
+	if verb == "run" {
+		redactVdRunArgs(out, verbAt, target)
+		return
+	}
 	start := verbAt + 1
 	if !vdRedactVerbs[verb] {
 		// An unknown verb keeps nothing after it but option words.
@@ -374,6 +659,10 @@ func redactVdArgs(out []string, verbAt, target int) {
 			keepNext = true
 			if lt == "to" {
 				destFree = false
+			}
+		case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
+			if isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt) {
+				keepNext = true
 			}
 		case vdRedactKeeps[lt], vdContainerLike(t), vdDriveSpelling(t):
 			// an option word, a container path, a drive
@@ -468,9 +757,22 @@ var credentialValues struct {
 }
 
 func rememberCredentialValues(args []string) {
+	var flat []string
+	flat = append(flat, args...)
+	if at := chainVerbAt(args); at >= 0 {
+		for _, a := range args[at+1:] {
+			key, val, hasEq := splitFlagToken(a)
+			if (key == "--step" || key == "-step") && hasEq {
+				flat = append(flat, splitBatchLine(val)...)
+			} else if !strings.HasPrefix(a, "-") && a != "" {
+				flat = append(flat, splitBatchLine(a)...)
+			}
+		}
+	}
+	flat = append(flat, vdRunRememberCredentials(args)...)
 	credentialValues.Lock()
 	defer credentialValues.Unlock()
-	for _, a := range args {
+	for _, a := range flat {
 		if !fdsecCredentialToken(a) || len(a) < 5 {
 			continue
 		}

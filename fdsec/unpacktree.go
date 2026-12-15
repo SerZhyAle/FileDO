@@ -2,7 +2,9 @@ package fdsec
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -102,6 +104,7 @@ func (c *Container) openStream(dst io.Writer, id streamID, off, n int64, so stre
 		if fail != nil {
 			return sum, fmt.Errorf("%w: chunk %d does not authenticate", ErrCredentialOrTamper, i)
 		}
+		c.verifiedChunks++
 		if _, err := dst.Write(pt); err != nil {
 			return sum, fmt.Errorf("fdsec: write output: %w", err)
 		}
@@ -121,6 +124,7 @@ func (c *Container) openStream(dst io.Writer, id streamID, off, n int64, so stre
 // digest as they stream, and a mismatch is damage. When UnpackTree fails
 // after the sink was called, what the sink wrote is the caller's to discard.
 func (c *Container) UnpackTree(sink TreeSink, opts ...StreamOption) (TreeMetadata, []TreeEntry, error) {
+	c.verifiedChunks = 0
 	so := newStreamOpts(opts)
 	tm, mlen, mdigest, err := c.readDirBlock()
 	if err != nil {
@@ -244,10 +248,147 @@ func (c *Container) UnpackTreeInto(root string, opts ...StreamOption) (TreeMetad
 	if len(des) != 0 {
 		return TreeMetadata{}, nil, fmt.Errorf("fdsec: restore root %s is not empty", root)
 	}
-	return c.UnpackTree(dirSink{root: root}, opts...)
+	so := newStreamOpts(opts)
+	return c.UnpackTree(dirSink{root: root, verify: so.readBackVerify, stop: so.stop}, opts...)
 }
 
-type dirSink struct{ root string }
+func treeFileMatchesDigest(path string, expectedSize int64, expectedDigest [digestSize]byte) bool {
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() != expectedSize {
+		return false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	dh, err := blake2b.New256(nil)
+	if err != nil {
+		return false
+	}
+	n, err := io.Copy(dh, f)
+	if err != nil || n != expectedSize {
+		return false
+	}
+	var got [digestSize]byte
+	copy(got[:], dh.Sum(nil))
+	return got == expectedDigest
+}
+
+// UnpackTreeIntoResumable restores a suite-3 container into root (an existing
+// staging directory from a prior interrupted restore of the same container),
+// skipping regular files already on disk whose size and BLAKE2b-256 digest
+// match the authenticated manifest.
+func (c *Container) UnpackTreeIntoResumable(root string, opts ...StreamOption) (TreeMetadata, []TreeEntry, int64, error) {
+	if !c.IsTree() {
+		return TreeMetadata{}, nil, 0, ErrFileContainer
+	}
+	c.verifiedChunks = 0
+	so := newStreamOpts(opts)
+	tm, mlen, mdigest, err := c.readDirBlock()
+	if err != nil {
+		return tm, nil, 0, err
+	}
+	h := c.h
+	total, err := c.src.Seek(0, io.SeekEnd)
+	if err != nil {
+		return tm, nil, 0, fmt.Errorf("fdsec: size container: %w", err)
+	}
+	end, ok := h.streamEnd(h.preLen(), mlen)
+	if !ok || end > total {
+		return tm, nil, 0, fmt.Errorf("%w: file length %d cannot hold a %d-byte manifest", ErrDamaged, total, mlen)
+	}
+	var mbuf bytes.Buffer
+	got, err := c.openStream(&mbuf, streamID{manifest: true}, h.preLen(), mlen, so, 0, 0)
+	if err != nil {
+		return tm, nil, 0, err
+	}
+	if got != mdigest {
+		return tm, nil, 0, fmt.Errorf("%w: the manifest does not hash to its sealed digest", ErrDamaged)
+	}
+	entries, err := parseManifest(mbuf.Bytes(), tm.Entries, tm.TotalSize)
+	if err != nil {
+		return tm, nil, 0, err
+	}
+	offs := make([]int64, len(entries))
+	for i, e := range entries {
+		if e.Kind != KindFile {
+			continue
+		}
+		offs[i] = end
+		if end, ok = h.streamEnd(end, e.Size); !ok {
+			return tm, nil, 0, fmt.Errorf("%w: sealed sizes cause length overflow", ErrDamaged)
+		}
+	}
+	if total != end {
+		return tm, nil, 0, fmt.Errorf("%w: file length %d is impossible for this tree (want %d)", ErrDamaged, total, end)
+	}
+	if so.nameCheck != nil {
+		for _, e := range entries {
+			for _, comp := range strings.Split(e.Path, "/") {
+				if err := so.nameCheck(comp); err != nil {
+					return tm, nil, 0, err
+				}
+			}
+		}
+	}
+
+	sink := dirSink{root: root, verify: so.readBackVerify, stop: so.stop}
+	var done int64
+	var resumedFiles int64
+	for i, e := range entries {
+		if so.stopped() {
+			return tm, entries, resumedFiles, ErrStopped
+		}
+		if e.Kind == KindDir {
+			p, jerr := SafeJoin(root, e.Path)
+			if jerr != nil {
+				return tm, entries, resumedFiles, jerr
+			}
+			if merr := os.MkdirAll(p, 0o755); merr != nil {
+				return tm, entries, resumedFiles, merr
+			}
+			continue
+		}
+		p, jerr := SafeJoin(root, e.Path)
+		if jerr != nil {
+			return tm, entries, resumedFiles, jerr
+		}
+		if treeFileMatchesDigest(p, e.Size, e.digest) {
+			resumedFiles++
+			done += e.Size
+			if so.progress != nil {
+				so.progress(done, tm.TotalSize)
+			}
+			continue
+		}
+		_ = os.Remove(p)
+		w, ferr := sink.File(e)
+		if ferr != nil {
+			return tm, entries, resumedFiles, ferr
+		}
+		sum, serr := c.openStream(w, streamID{entry: int64(i)}, offs[i], e.Size, so, done, tm.TotalSize)
+		if cerr := w.Close(); serr == nil && cerr != nil {
+			serr = cerr
+		}
+		if serr != nil {
+			_ = os.Remove(p)
+			return tm, entries, resumedFiles, serr
+		}
+		if sum != e.digest {
+			_ = os.Remove(p)
+			return tm, entries, resumedFiles, fmt.Errorf("%w: entry %d does not hash to its sealed digest", ErrDamaged, i)
+		}
+		done += e.Size
+	}
+	return tm, entries, resumedFiles, nil
+}
+
+type dirSink struct {
+	root   string
+	verify func(tmpPath string, expectedSHA256 [32]byte, size int64) error
+	stop   func() bool
+}
 
 func (s dirSink) Dir(e TreeEntry) error {
 	p, err := SafeJoin(s.root, e.Path)
@@ -262,7 +403,48 @@ func (s dirSink) File(e TreeEntry) (io.WriteCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if s.verify == nil {
+		return f, nil
+	}
+	return &verifiedTreeFile{f: f, path: p, h: sha256.New(), verify: s.verify, stop: s.stop}, nil
+}
+
+type verifiedTreeFile struct {
+	f      *os.File
+	path   string
+	h      hash.Hash
+	n      int64
+	verify func(tmpPath string, expectedSHA256 [32]byte, size int64) error
+	stop   func() bool
+}
+
+func (v *verifiedTreeFile) Write(p []byte) (int, error) {
+	nw, err := v.f.Write(p)
+	if nw > 0 {
+		_, _ = v.h.Write(p[:nw])
+		v.n += int64(nw)
+	}
+	return nw, err
+}
+
+func (v *verifiedTreeFile) Close() error {
+	if v.stop != nil && v.stop() {
+		return v.f.Close()
+	}
+	if err := v.f.Sync(); err != nil {
+		v.f.Close()
+		return err
+	}
+	if err := v.f.Close(); err != nil {
+		return err
+	}
+	var sum [sha256.Size]byte
+	copy(sum[:], v.h.Sum(nil))
+	return v.verify(v.path, sum, v.n)
 }
 
 // SafeJoin resolves a manifest path under root and refuses, as damage, any

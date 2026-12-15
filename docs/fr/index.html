@@ -22,17 +22,17 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé"
+      content="Logo et nom FileDO sur fond sombre"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>FileDO - connaissez votre stockage avant de vous y fier</title>
+    <title>FileDO - testeur de clés USB et cartes SD pour Windows</title>
     <meta
       name="description"
       content="Connaissez la capacité réelle, la vitesse, la lisibilité, les doublons et les écarts entre dossiers avant de confier vos données à un disque."
     />
     <meta
       property="og:title"
-      content="FileDO - connaissez votre stockage avant de vous y fier"
+      content="FileDO - testeur de clés USB et cartes SD pour Windows"
     />
     <meta
       property="og:description"
@@ -1094,11 +1094,6 @@
       .install-panel {
         gap: 0.65rem;
       }
-      .install-panel > .quickstart,
-      .install-panel > .install-example,
-      .install-panel > .note {
-        display: none;
-      }
       .section {
         padding: 1.45rem 20px;
       }
@@ -1117,6 +1112,14 @@
       @media (max-width: 820px) {
         .get {
           grid-template-columns: 1fr;
+        }
+      }
+      section[id] {
+        scroll-margin-top: 84px;
+      }
+      @media (max-width: 640px) {
+        section[id] {
+          scroll-margin-top: 132px;
         }
       }
       @media (max-width: 560px) {
@@ -1240,7 +1243,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="fr">Détecter la fausse capacité des clés USB et des cartes SD</span>
             </h1>
             <p class="lead">
-              <span data-l="fr">Connaissez votre stockage avant de lui faire confiance. Vérifications de stockage et opérations sur les fichiers sous Windows, pour savoir si l’on peut confier ses données à une clé USB, une carte SD, un disque dur ou un dossier.</span>
+              <span data-l="fr">Connaissez votre stockage avant de lui faire confiance. Une boîte à outils tout-en-un pour le stockage sous Windows : vérifier clés USB, cartes SD, disques durs ou dossiers, gérer les fichiers, sceller des conteneurs et automatiser vos tâches en fenêtre ou en ligne de commande.</span>
             </p>
             <div class="hero-actions">
               <a
@@ -1473,7 +1476,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <span data-l="fr">Lancez le programme d’installation, installez avec la commande winget ci-dessus, ou extrayez le ZIP depuis Releases.</span>
               </li>
               <li>
-                <span data-l="fr">Ouvrez PowerShell ou cmd et inspectez d’abord le disque.</span>
+                <span data-l="fr">Ouvrez le menu Démarrer &gt; FileDO &gt; Vérifier &gt; Test de capacité (faux disques), choisissez le lecteur et cliquez sur Lancer ; ou ouvrez PowerShell ou cmd et inspectez d’abord le disque.</span>
               </li>
               <li>
                 <span data-l="fr">Choisissez ensuite seulement un test, une mesure de vitesse, une copie ou une recherche de doublons.</span>
@@ -1488,14 +1491,6 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               >
               <p>
                 <span data-l="fr">Remplacez <code>E:</code> par votre cible. Cette commande affiche des informations et ne supprime aucun fichier.</span>
-              </p>
-            </div>
-            <div class="note">
-              <span class="tag"
-                ><span data-l="fr">Programme d’installation</span></span
-              >
-              <p>
-                <span data-l="fr">Le fichier <code>-setup.exe</code> des Releases installe FileDO comme un programme Windows ordinaire : <code>filedo</code> dans le <code>PATH</code>, deux entrées du menu Démarrer (FileDO et FileDO Disk Manager) et une icône sur le bureau, ainsi que - en fonctionnalité désélectionnable - le groupe <code>File DO..</code> dans le menu contextuel de chaque fichier et le type de document <code>.fd-sec</code>. winget, Scoop et le ZIP n’enregistrent rien ; <code>filedo fdsec register</code> ajoute les mêmes entrées. <a href="guides/install-and-explorer.html">Guide complet</a>.</span>
               </p>
             </div>
           </div>
@@ -1563,6 +1558,14 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             </h3>
             <p>
               <span data-l="fr">Un volume entier dans un seul fichier <code>.fdd</code> : il se monte comme une lettre de lecteur, et peut être lu, vérifié et exporté sans montage. Il peut aussi résider dans une partition GPT que FileDO crée dans l’espace disque libre : disques GPT uniquement, taille fixe, pas plus rapide qu’un fichier, et chaque montage et chaque lecture demandent le consentement de l’administrateur - ce que ne fait plus une image vers un fichier. La fenêtre Gestionnaire de disques liste tous les disques au même endroit. Sans mot de passe, il est camouflé, pas chiffré. Windows uniquement ; le montage exige des droits d’administrateur, et la version Microsoft Store ne peut pas monter.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="fr">Scripts &amp; agents</span>
+            </h3>
+            <p>
+              <span data-l="fr">Opérations CLI déterministes pour scripts et agents IA : réponses <code>--json</code> sur une ligne, flux <code>--events</code>, codes de sortie fixes, <code>list</code>, <code>sizes</code> et <code>hash</code>, <code>replace-text</code> exact et <code>text-info</code>, <code>delete</code> et <code>move</code> annulables, <code>wait</code>, <code>archive</code> et <code>query</code>. <a href="guides/commands.html">Commandes pour scripts et agents</a>.</span>
             </p>
           </article>
           <article class="card cap-coda">
@@ -1892,9 +1895,10 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             ><b>OneClickRunner</b><span>Windows tray launcher</span></a
           ><a href="https://serzhyale.github.io/DeviceInfo_Android/"
             ><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
-          ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a
-          ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="fr">Outil de remplissage de stockage pour Android et Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Tourist_Android/fr/"><b>Tourist</b><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Filler_Android/index-fr.html"><b>Filler</b><span data-l="fr">Outil de remplissage de stockage pour Android et Wear OS</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="fr">Puzzle de survie au tour par tour</span></a
+          ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="fr">Catalogue et installateur d'applications Windows</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -216,10 +215,10 @@ func capacityFileName(seq int64, width int, stamp, runID string) string {
 // The exact shapes of FileDO's own files (CAP-14). `clean` and `fill verify`
 // look at nothing else.
 var (
-	fillNameCurrent = regexp.MustCompile(`^FILL_(\d{3,})_(\d{8})_([0-9a-f]{8})\.tmp$`)
-	fillNameLegacy  = regexp.MustCompile(`^FILL_(\d{3,})_(\d{6,8})\.tmp$`)
-	speedtestName   = regexp.MustCompile(`^speedtest_((download|local)_)?\d+_\d+\.txt$`)
-	probeFileName   = regexp.MustCompile(`^__filedo_(access_)?test_\d+\.tmp$`)
+	fillNameCurrent = newLazyRegexp(`^FILL_(\d{3,})_(\d{8})_([0-9a-f]{8})\.tmp$`)
+	fillNameLegacy  = newLazyRegexp(`^FILL_(\d{3,})_(\d{6,8})\.tmp$`)
+	speedtestName   = newLazyRegexp(`^speedtest_((download|local)_)?\d+_\d+\.txt$`)
+	probeFileName   = newLazyRegexp(`^__filedo_(access_)?test_\d+\.tmp$`)
 )
 
 // fillNameInfo parses a FILL file name.

@@ -642,7 +642,7 @@ func TestSurfaces_TheRuntimePagesDefaultToEnglishAndMapUkToUa(t *testing.T) {
 // the catalog's reference file byte for byte, and no line-ending conversion may change
 // what the site serves. The catalog is not reachable from a clone, so the expected
 // SHA-256 is recorded here; a re-vendor changes it in the same edit, as it changes the
-// pointer docs/contracts/PAGE-STYLE.md. The in-app help set carries a second copy
+// pointer dev/contracts/PAGE-STYLE.md. The in-app help set carries a second copy
 // (HelpPages.CopyKit), which packaging/check-help.ps1 compares with the first.
 func TestSurfaces_TheVendoredKitIsHeldByteForByte(t *testing.T) {
 	const catalogKitSHA256 = "40061d690214ab92a8350901739caaa8d101dfcd51b0105272ec73df45e7bd03" // reference/sza-kit.css, PAGE-STYLE 3.16 revision, 2026-12-13
@@ -938,9 +938,9 @@ func TestSurfaces_TheEraseGuideIsListedAndKeepsItsCaveats(t *testing.T) {
 		}
 	}
 	sitemap := readSurface(t, root, filepath.Join("docs", "sitemap.xml"))
-	regBytes, regErr := os.ReadFile(filepath.Join(root, "docs", "DOCUMENT_REGISTRY.jsonl"))
+	regBytes, regErr := os.ReadFile(filepath.Join(root, "dev", "DOCUMENT_REGISTRY.jsonl"))
 	if regErr != nil && !os.IsNotExist(regErr) {
-		t.Fatalf("read docs/DOCUMENT_REGISTRY.jsonl: %v", regErr)
+		t.Fatalf("read dev/DOCUMENT_REGISTRY.jsonl: %v", regErr)
 	}
 	hasRegistry := regErr == nil
 	registry := string(regBytes)
@@ -949,7 +949,7 @@ func TestSurfaces_TheEraseGuideIsListedAndKeepsItsCaveats(t *testing.T) {
 			t.Errorf("%s is published but absent from docs/sitemap.xml", page)
 		}
 		if hasRegistry && !strings.Contains(registry, `"path":"docs/`+page+`"`) {
-			t.Errorf("%s is not in docs/DOCUMENT_REGISTRY.jsonl", page)
+			t.Errorf("%s is not in dev/DOCUMENT_REGISTRY.jsonl", page)
 		}
 	}
 	positioning := readSurface(t, root, filepath.Join("packaging", "positioning-source.json"))

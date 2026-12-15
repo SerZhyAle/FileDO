@@ -283,7 +283,7 @@ func backupKeepFinishPlain(res backupzip.PackResult, abs string, level int, k *b
 	defer removeCleanup()
 
 	runStep("verify", "Reading the new backup back before older ones are retired")
-	if err := backupzip.Verify(partial, res.Files, res.Bytes, runStopRequested); err != nil {
+	if err := backupzip.VerifyParallel(partial, res.Files, res.Bytes, workersForPaths(WorkloadBackupCPU, partial), runStopRequested); err != nil {
 		os.Remove(partial)
 		switch {
 		case errors.Is(err, backupzip.ErrStopped):
@@ -297,6 +297,8 @@ func backupKeepFinishPlain(res backupzip.PackResult, abs string, level int, k *b
 		return err
 	}
 	runNumber("archiveBytes", res.Size)
+	runArtifact("archive", k.finalPath)
+	recordReceiptFileFromDisk("archived", abs, k.finalPath, true)
 	retired, kept, monthlyKept, rerr := backupKeepRetire(k)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, k.finalPath, backupKeepNote(k, retired, kept, monthlyKept), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", k.finalPath)

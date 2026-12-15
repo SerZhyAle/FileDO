@@ -334,16 +334,16 @@ func TestReveal_OptionsBelongToRevealAlone(t *testing.T) {
 			target = "plain.txt"
 		}
 		out, code := run(t, dir, target, tc.verb, "p:"+secret, tc.opt)
-		if code != 2 {
-			t.Errorf("%s %s exited %d, want 2 (usage)\n%s", tc.verb, tc.opt, code, out)
+		if code != 10 {
+			t.Errorf("%s %s exited %d, want 10 (usage)\n%s", tc.verb, tc.opt, code, out)
 		}
 		if !strings.Contains(out, "is a reveal option") {
 			t.Errorf("%s %s was not refused as a reveal option\n%s", tc.verb, tc.opt, out)
 		}
 	}
 
-	if out, code := run(t, dir, "plain.fd-sec", "reveal", "p:"+secret, "-rw", "-keep"); code != 2 {
-		t.Errorf("-rw -keep exited %d, want 2\n%s", code, out)
+	if out, code := run(t, dir, "plain.fd-sec", "reveal", "p:"+secret, "-rw", "-keep"); code != 10 {
+		t.Errorf("-rw -keep exited %d, want 10\n%s", code, out)
 	} else if !strings.Contains(out, "do not combine") {
 		t.Errorf("-rw -keep was refused without saying why\n%s", out)
 	}
@@ -363,8 +363,8 @@ func TestReveal_AMaskIsRefusedAsUsage(t *testing.T) {
 		{[]string{"fdsec", "info", "*.fd-sec"}},
 	} {
 		out, code := run(t, dir, tc.args...)
-		if code != 2 {
-			t.Errorf("%v exited %d, want 2 (usage, not I/O)\n%s", tc.args, code, out)
+		if code != 10 {
+			t.Errorf("%v exited %d, want 10 (usage, not I/O)\n%s", tc.args, code, out)
 		}
 		if !strings.Contains(out, "is a mask") {
 			t.Errorf("%v was refused without saying a mask is the problem\n%s", tc.args, out)

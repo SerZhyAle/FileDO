@@ -81,6 +81,16 @@ func refuseLinkedSourceRoot(verb, source string) error {
 // yet, AUD-01-F2), receives the file under its own name; the joined path is
 // checked again, as refuseCopyPaths only saw the folder.
 func singleFileTarget(verb, sourcePath, targetPath string) (string, error) {
+	return resolveSingleFileTarget(verb, sourcePath, targetPath, true)
+}
+
+// resolveSingleFileTargetNoCreate performs the same path resolution and safety
+// check as singleFileTarget without creating target directories on disk.
+func resolveSingleFileTargetNoCreate(verb, sourcePath, targetPath string) (string, error) {
+	return resolveSingleFileTarget(verb, sourcePath, targetPath, false)
+}
+
+func resolveSingleFileTarget(verb, sourcePath, targetPath string, createDir bool) (string, error) {
 	intoFolder := strings.HasSuffix(targetPath, `\`) || strings.HasSuffix(targetPath, "/")
 	if ti, err := os.Stat(targetPath); err == nil && ti.IsDir() {
 		intoFolder = true
@@ -88,8 +98,10 @@ func singleFileTarget(verb, sourcePath, targetPath string) (string, error) {
 	if !intoFolder {
 		return targetPath, nil
 	}
-	if err := os.MkdirAll(targetPath, 0o755); err != nil {
-		return "", fmt.Errorf("cannot create the target folder: %w", err)
+	if createDir {
+		if err := os.MkdirAll(targetPath, 0o755); err != nil {
+			return "", fmt.Errorf("cannot create the target folder: %w", err)
+		}
 	}
 	targetPath = filepath.Join(targetPath, filepath.Base(sourcePath))
 	if err := refuseCopyPaths(verb, sourcePath, targetPath); err != nil {
@@ -108,6 +120,9 @@ type copyRunStats struct {
 
 	copied          atomic.Int64
 	copiedBytes     atomic.Int64
+	resumed         atomic.Int64
+	verified        atomic.Int64
+	verifyFailed    atomic.Int64
 	alreadyThere    atomic.Int64
 	kept            atomic.Int64
 	unverified      atomic.Int64
@@ -138,13 +153,20 @@ type copyRunStats struct {
 	// (SP-0195), so a summary that counts files still exits with the class of
 	// what went wrong: a device error is 14, a refused write 12.
 	causes causeKeeper
+
+	// excludes counts directories and files omitted by --exclude-dir /
+	// --exclude-file rules for this run (FILEDO-0359).
+	excludes *copyExcludeTracker
 }
 
 // maxCopyNotes is how many problems the summary repeats.
 const maxCopyNotes = 20
 
 func newCopyRunStats(verb string) *copyRunStats {
-	return &copyRunStats{verb: verb}
+	return &copyRunStats{
+		verb:     verb,
+		excludes: newCopyExcludeTracker(copyExcludes),
+	}
 }
 
 // note prints a problem at once and keeps the first few for the summary.
@@ -163,12 +185,15 @@ func (s *copyRunStats) recordFailure(path string, err error) {
 		return
 	}
 	s.failed.Add(1)
-	if isCopyStall(err) || isDeviceIOError(err) {
+	if isVerifyMismatch(err) {
+		s.verifyFailed.Add(1)
+	} else if isCopyStall(err) || isDeviceIOError(err) {
 		s.retryable.Add(1)
 	}
 	s.keepDiskFull(err)
 	s.keepInUse(err)
 	s.causes.keep(err)
+	runItem("failed", path, err.Error())
 	s.note(fmt.Sprintf("FAILED: %s: %v", path, err))
 }
 
@@ -208,6 +233,16 @@ func (s *copyRunStats) recordCopied(size int64) {
 	s.copiedBytes.Add(size)
 }
 
+// recordResumed counts a file that continued from an interrupted checkpoint.
+func (s *copyRunStats) recordResumed() {
+	s.resumed.Add(1)
+}
+
+// recordVerified counts a file that passed unbuffered read-back verification.
+func (s *copyRunStats) recordVerified() {
+	s.verified.Add(1)
+}
+
 // admit applies a skip decision: it counts what is skipped and reports
 // whether the file is to be copied.
 func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
@@ -218,9 +253,15 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 		s.alreadyThere.Add(1)
 	case skipTargetDiffers:
 		s.kept.Add(1)
+		runConflictItem("kept", dst, "", string(ConflictKeep), "already exists with a different size or time")
 		s.note(fmt.Sprintf("KEPT: %s already exists with a different size or time and was not overwritten", dst))
 	default:
 		s.unverified.Add(1)
+		reason := "could not check destination"
+		if err != nil {
+			reason = err.Error()
+		}
+		runItem("skipped", dst, reason)
 		s.note(fmt.Sprintf("NOT CHECKED: %s could not be looked at (%v) - skipped, not overwritten", dst, err))
 	}
 	return false
@@ -229,18 +270,21 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 // recordDamagedSkip counts a source the skip list names.
 func (s *copyRunStats) recordDamagedSkip(path, listPath string) {
 	s.damagedSkipped.Add(1)
+	runItem("skipped", path, "on damaged-file list")
 	s.note(fmt.Sprintf("SKIPPED: %s is on the damaged-file list %s", path, listPath))
 }
 
 // recordCollision counts a source whose name folds onto another's.
 func (s *copyRunStats) recordCollision(path, winner string) {
 	s.collisions.Add(1)
+	runItem("skipped", path, "case-insensitive name collision")
 	s.note(fmt.Sprintf("NAME COLLISION: %s and %s differ only in case and would land on one target name - only %s is copied", path, winner, winner))
 }
 
 // recordPartialSource counts a source that is an unfinished copy itself.
 func (s *copyRunStats) recordPartialSource(path string) {
 	s.partialsSkipped.Add(1)
+	runItem("skipped", path, "unfinished partial copy")
 	s.note(fmt.Sprintf("SKIPPED: %s is an unfinished copy (%s) and is not copied", path, partialSuffix))
 }
 
@@ -249,6 +293,7 @@ func (s *copyRunStats) recordPartialSource(path string) {
 // It is something left behind, so it counts toward incomplete() (AUD-07-F1).
 func (s *copyRunStats) recordSpecial(path string) {
 	s.specialSkipped.Add(1)
+	runItem("skipped", path, "not a regular file (link/junction)")
 	s.note(fmt.Sprintf("SKIPPED: %s is not a regular file (a junction or link is not followed) - not copied", path))
 }
 
@@ -277,9 +322,27 @@ func (s *copyRunStats) finish() error {
 	runNumber("damagedSkippedFiles", s.damagedSkipped.Load())
 	runNumber("nameCollisions", s.collisions.Load())
 	runNumber("notRegularFiles", s.specialSkipped.Load())
+	if copyConflictPolicy != ConflictDefault {
+		runData("conflictPolicy", string(copyConflictPolicy))
+	}
+	s.excludes.recordOutcome()
 
 	fmt.Printf("\n%s summary: %d copied (%s), %d already at the target",
 		s.verb, s.copied.Load(), formatFileSize(s.copiedBytes.Load()), s.alreadyThere.Load())
+	if exText := s.excludes.summaryText(); exText != "" {
+		fmt.Printf(", %s", exText)
+	}
+	if r := s.resumed.Load(); r > 0 {
+		runNumber("resumedFiles", r)
+		fmt.Printf(", %d resumed", r)
+	}
+	if isVerifiedMode() || s.verified.Load() > 0 || s.verifyFailed.Load() > 0 {
+		v := s.verified.Load()
+		vf := s.verifyFailed.Load()
+		runNumber("verifiedFiles", v)
+		runNumber("verifyFailedFiles", vf)
+		fmt.Printf(", %d verified", v)
+	}
 	parts := s.problemParts()
 	if len(parts) > 0 {
 		fmt.Printf(", %s", strings.Join(parts, ", "))
@@ -290,8 +353,13 @@ func (s *copyRunStats) finish() error {
 	}
 
 	if runStopRequested() {
+		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run with --resume to continue from the last checkpoint."})
 		fmt.Printf("Stopped before the end - the files copied so far are complete; nothing half-written is left under a final name.\n")
 		return nil
+	}
+	if guardTimeBudgetExpired() {
+		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run with --resume to continue from the last checkpoint."})
+		return guardBudgetErr(fmt.Sprintf("copied %d file(s) (%s)", s.copied.Load(), formatBytesInt64(s.copiedBytes.Load())))
 	}
 	if s.incomplete() == 0 {
 		return nil
@@ -301,6 +369,15 @@ func (s *copyRunStats) finish() error {
 	diskFull := s.diskFull
 	inUse := s.inUse
 	s.mu.Unlock()
+	if s.kept.Load() > 0 {
+		runNext(outcomeNext{AllowOption: "replace", Hint: "Pass replace to overwrite differing target files (previous versions go to the Recycle Bin)."})
+	}
+	if s.wantsSafeRetry() {
+		runNext(outcomeNext{Retryable: true, Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), SuggestedMode: "safecopy", Hint: "Retry with safecopy or --resume to recover remaining files."})
+	}
+	if inUse != 0 {
+		runNext(outcomeNext{Retryable: true, Hint: "Close the program holding the target file and retry."})
+	}
 	if len(notes) > 0 {
 		fmt.Printf("Files that are not at the target:\n")
 		for _, n := range notes {
@@ -311,6 +388,12 @@ func (s *copyRunStats) finish() error {
 		}
 	}
 	summary := fmt.Sprintf("%s incomplete: %s", s.verb, strings.Join(parts, ", "))
+	if vf := s.verifyFailed.Load(); vf > 0 && s.incomplete() == vf {
+		if cause := s.causes.get(); isVerifyMismatch(cause) {
+			return fmt.Errorf("%s: %w", summary, cause)
+		}
+		return defectf("%s", summary)
+	}
 	err := errors.New(summary)
 	switch {
 	case diskFull != 0:
@@ -336,6 +419,7 @@ func (s *copyRunStats) problemParts() []string {
 		}
 	}
 	add(s.failed.Load(), "failed")
+	add(s.verifyFailed.Load(), "failed read-back verification")
 	add(s.kept.Load(), "kept because the target differs")
 	add(s.unverified.Load(), "could not be checked at the target")
 	add(s.damagedSkipped.Load(), "skipped as damaged")

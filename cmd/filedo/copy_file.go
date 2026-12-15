@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -88,6 +90,19 @@ type fileCopyOptions struct {
 	// after a stall may still read into it, and a pooled buffer handed to
 	// another worker meanwhile would mix two files.
 	Release func()
+	// Resume enables durable checkpointed partial transfers for large files.
+	Resume bool
+	// Reset clears any existing checkpoint/partial state for this target first.
+	Reset bool
+	// OnResumed, when set, is called with the verified resume byte offset
+	// when a transfer continues from an existing checkpointed partial.
+	OnResumed func(offset int64)
+	// Verify flushes the written partial and reads it back past OS cache to
+	// compare its SHA-256 digest before committing to dst.
+	Verify bool
+	// OnVerified, when set together with Verify, is called with the verified
+	// SHA-256 digest after read-back verification and commit succeed.
+	OnVerified func(sum [sha256.Size]byte)
 }
 
 // copyDiscardWait is how long a failed or stopped copy waits for its handles to
@@ -148,6 +163,15 @@ func (h *copyHandles) discard(wait time.Duration) {
 	}
 }
 
+// closeKeep closes the open handles while keeping the partial file on disk.
+func (h *copyHandles) closeKeep(wait time.Duration) {
+	h.release()
+	select {
+	case <-h.closed:
+	case <-time.After(wait):
+	}
+}
+
 // copyOneFile copies src to dst through a partial file. The caller has
 // already decided that dst may be written (skipDecision) and that its folder
 // exists.
@@ -173,7 +197,19 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		return errTooManyStalledReads
 	}
 
-	in, err := os.Open(src)
+	buf := opt.Buffer
+	if len(buf) < minCopyBuffer {
+		buf = make([]byte, minCopyBuffer)
+	}
+
+	if opt.Reset {
+		cleanupCompletedCopyResume(src, dst)
+	}
+	if opt.Resume && info.Size() >= resumeMinBytesThreshold() {
+		return copyOneFileResumable(ctx, src, info, dst, opt, buf, release, &loopStarted)
+	}
+
+	in, err := openFileWithLockRetry(ctx, src)
 	if err != nil {
 		return fmt.Errorf("cannot open the source: %w", err)
 	}
@@ -193,12 +229,19 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		defer remove()
 	}
 
-	buf := opt.Buffer
-	if len(buf) < minCopyBuffer {
-		buf = make([]byte, minCopyBuffer)
-	}
 	loopStarted = true
-	if _, err := copyStreamWatched(ctx, out, in, buf, opt.NoProgress, opt.OnBytes, unblock, release); err != nil {
+	var dstWriter io.Writer = out
+	var srcHasher interface {
+		io.Writer
+		Sum([]byte) []byte
+	}
+	wantReceipt := isReceiptEnabled()
+	if opt.Verify || wantReceipt {
+		h := sha256.New()
+		srcHasher = h
+		dstWriter = io.MultiWriter(out, h)
+	}
+	if _, err := copyStreamWatched(ctx, dstWriter, in, buf, opt.NoProgress, opt.OnBytes, unblock, release); err != nil {
 		// Not out.Abort(): it closes the partial on this goroutine, which waits
 		// for a write that is still in flight. discard removes the partial after
 		// the handles really close, and waits for that only briefly.
@@ -206,9 +249,22 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		return err
 	}
 	in.Close()
-	if err := out.Commit(info.ModTime(), opt.Replace); err != nil {
+	var verifyFn func(string) error
+	var expected [sha256.Size]byte
+	if srcHasher != nil {
+		copy(expected[:], srcHasher.Sum(nil))
+	}
+	if opt.Verify {
+		verifyFn = func(p string) error {
+			return verifyWrittenFile(ctx, p, expected, info.Size())
+		}
+	}
+	if err := commitPartialWithLockRetry(ctx, out, dst, info.ModTime(), opt.Replace, verifyFn); err != nil {
 		if ctx.Err() != nil {
 			return errRunStopped
+		}
+		if isVerifyMismatch(err) {
+			return err
 		}
 		return fmt.Errorf("cannot finish the target: %w", err)
 	}
@@ -216,6 +272,154 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 	// after the rename, because a read-only partial could not be removed.
 	if info.Mode().Perm()&0o200 == 0 {
 		_ = os.Chmod(dst, info.Mode().Perm())
+	}
+	if opt.Verify && opt.OnVerified != nil {
+		opt.OnVerified(expected)
+	}
+	if wantReceipt {
+		recordReceiptFile("copied", src, dst, info.Size(), hex.EncodeToString(expected[:]), opt.Verify)
+	}
+	return nil
+}
+
+func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst string, opt fileCopyOptions, buf []byte, release func(), loopStarted *bool) error {
+	plan := prepareCopyResume(src, info, dst)
+	in, err := openFileWithLockRetry(ctx, src)
+	if err != nil {
+		return fmt.Errorf("cannot open the source: %w", err)
+	}
+
+	var out *partialFile
+	if plan.resumed {
+		var serr, oerr error
+		if _, serr = in.Seek(plan.state.ConfirmedBytes, io.SeekStart); serr == nil {
+			out, oerr = openPartialForResume(dst, plan.state.ConfirmedBytes)
+		}
+		if serr != nil || oerr != nil {
+			removePartialIfOurs(dst + partialSuffix)
+			removeCopyResumeState(plan.statePath)
+			_, _ = in.Seek(0, io.SeekStart)
+			plan.resumed = false
+			plan.state.ConfirmedBytes = 0
+			plan.state.HeadSampleLen = 0
+			plan.state.HeadSHA256 = ""
+			plan.state.TailOffset = 0
+			plan.state.TailLen = 0
+			plan.state.TailSHA256 = ""
+		} else {
+			pct := float64(plan.state.ConfirmedBytes) / float64(info.Size()) * 100
+			msg := fmt.Sprintf("Resuming from %.1f%% (%s / %s)", pct, formatFileSize(plan.state.ConfirmedBytes), formatFileSize(info.Size()))
+			fmt.Printf("%s: %s\n", msg, dst)
+			EmitNoteEvent(msg)
+			if opt.OnResumed != nil {
+				opt.OnResumed(plan.state.ConfirmedBytes)
+			}
+			if opt.OnBytes != nil {
+				opt.OnBytes(plan.state.ConfirmedBytes)
+			}
+		}
+	}
+	if !plan.resumed {
+		out, err = createPartial(dst)
+		if err != nil {
+			in.Close()
+			return fmt.Errorf("cannot create the target: %w", err)
+		}
+	}
+
+	partialName := dst + partialSuffix
+	handles := newCopyHandles(partialName, in, out.File)
+	unblock := handles.release
+	if opt.Handler != nil {
+		remove := opt.Handler.AddCleanup(func() {
+			if opt.Handler.IsForceExit() {
+				handles.release()
+			}
+		})
+		defer remove()
+	}
+
+	rw := newResumableWriter(out.File, plan.state, plan.statePath, resumeCheckpointBytesThreshold())
+	workBuf := buf
+	if int64(len(workBuf)) > rw.checkpointBytes {
+		workBuf = workBuf[:int(rw.checkpointBytes)]
+	}
+	if len(workBuf) < minCopyBuffer {
+		workBuf = buf[:minCopyBuffer]
+	}
+
+	*loopStarted = true
+	_, clean, err := copyStreamWatchedEx(ctx, rw, in, workBuf, opt.NoProgress, opt.OnBytes, unblock, release)
+	if err != nil {
+		if clean && isStopError(err) {
+			_ = rw.FlushFinal()
+		}
+		confirmed := rw.ConfirmedBytes()
+		if confirmed > 0 {
+			if clean && rw.WrittenTotal() > confirmed {
+				_ = out.File.Truncate(confirmed)
+			}
+			handles.closeKeep(copyDiscardWait)
+			reportResumeInterruption(err, dst, confirmed, info.Size(), true)
+		} else {
+			handles.discard(copyDiscardWait)
+			removeCopyResumeState(plan.statePath)
+			reportResumeInterruption(err, dst, 0, info.Size(), false)
+		}
+		return err
+	}
+
+	if st, serr := in.Stat(); serr == nil && (st.Size() != info.Size() || !st.ModTime().Equal(info.ModTime())) {
+		handles.discard(copyDiscardWait)
+		removeCopyResumeState(plan.statePath)
+		return fmt.Errorf("source file changed during copy; discarded partial data so destination stays intact: %s", src)
+	}
+	in.Close()
+
+	replace := opt.Replace
+	if replace {
+		if ti, serr := os.Lstat(dst); serr == nil && ti.Size() > 0 {
+			replace = false
+		}
+	}
+	var verifyFn func(string) error
+	var expected [sha256.Size]byte
+	hasExpected := false
+	if opt.Verify {
+		var herr error
+		expected, _, herr = hashFileBufferedSHA256(ctx, src)
+		if herr != nil {
+			handles.closeKeep(copyDiscardWait)
+			return herr
+		}
+		hasExpected = true
+		verifyFn = func(p string) error {
+			return verifyWrittenFile(ctx, p, expected, info.Size())
+		}
+	}
+	if err := commitPartialWithLockRetry(ctx, out, dst, info.ModTime(), replace, verifyFn); err != nil {
+		removeCopyResumeState(plan.statePath)
+		if ctx.Err() != nil {
+			return errRunStopped
+		}
+		if isVerifyMismatch(err) {
+			return err
+		}
+		return fmt.Errorf("cannot finish the target: %w", err)
+	}
+	removeCopyResumeState(plan.statePath)
+	if info.Mode().Perm()&0o200 == 0 {
+		_ = os.Chmod(dst, info.Mode().Perm())
+	}
+	if opt.Verify && hasExpected && opt.OnVerified != nil {
+		opt.OnVerified(expected)
+	}
+	if isReceiptEnabled() {
+		if hasExpected {
+			recordReceiptFile("copied", src, dst, info.Size(), hex.EncodeToString(expected[:]), opt.Verify)
+		} else {
+			recordReceiptFileFromDisk("copied", src, dst, opt.Verify)
+		}
 	}
 	return nil
 }
@@ -235,6 +439,11 @@ const (
 // A loop given up on after a stall is counted in abandonedCopies until it
 // finally returns, which is the bound COPY-15 asks for.
 func copyStreamWatched(ctx context.Context, w io.Writer, r io.Reader, buf []byte, noProgress time.Duration, onBytes func(int64), unblock func(), release func()) (int64, error) {
+	moved, _, err := copyStreamWatchedEx(ctx, w, r, buf, noProgress, onBytes, unblock, release)
+	return moved, err
+}
+
+func copyStreamWatchedEx(ctx context.Context, w io.Writer, r io.Reader, buf []byte, noProgress time.Duration, onBytes func(int64), unblock func(), release func()) (int64, bool, error) {
 	var moved atomic.Int64
 	var state atomic.Int32
 	done := make(chan error, 1)
@@ -287,20 +496,21 @@ func copyStreamWatched(ctx context.Context, w io.Writer, r io.Reader, buf []byte
 	for {
 		select {
 		case err := <-done:
-			return moved.Load(), err
+			return moved.Load(), true, err
 		case <-ctx.Done():
 			select {
 			case <-done:
-				return moved.Load(), errRunStopped
+				return moved.Load(), true, errRunStopped
 			case <-time.After(copyStopGrace):
 			}
 			doUnblock()
 			select {
 			case <-done:
+				return moved.Load(), true, errRunStopped
 			case <-time.After(3 * copyStopGrace):
 				abandon()
 			}
-			return moved.Load(), errRunStopped
+			return moved.Load(), false, errRunStopped
 		case <-tick:
 			if m := moved.Load(); m != last {
 				last = m
@@ -311,10 +521,10 @@ func copyStreamWatched(ctx context.Context, w io.Writer, r io.Reader, buf []byte
 				continue
 			}
 			if !abandon() {
-				return moved.Load(), <-done
+				return moved.Load(), true, <-done
 			}
 			doUnblock()
-			return moved.Load(), &copyStallError{after: noProgress}
+			return moved.Load(), false, &copyStallError{after: noProgress}
 		}
 	}
 }
@@ -376,6 +586,7 @@ var copyBufferPools = []struct {
 	{16 << 20, newBufferPool(16 << 20)},
 	{64 << 20, newBufferPool(64 << 20)},
 	{128 << 20, newBufferPool(128 << 20)},
+	{256 << 20, newBufferPool(256 << 20)},
 }
 
 func newBufferPool(size int) *sync.Pool {
@@ -385,10 +596,19 @@ func newBufferPool(size int) *sync.Pool {
 	}}
 }
 
-// copyBufferCap is the largest buffer one worker may hold, for this build.
+// copyBufferCap is the largest buffer one worker may hold, for this build and run mode.
 func copyBufferCap() int {
 	if strconv.IntSize == 32 {
+		if isBackgroundMode() {
+			return 4 << 20
+		}
 		return 16 << 20
+	}
+	if isBackgroundMode() {
+		return 4 << 20
+	}
+	if isTurboMode() {
+		return 256 << 20
 	}
 	return 128 << 20
 }
@@ -396,7 +616,16 @@ func copyBufferCap() int {
 // copyBufferBudget is what all workers of one run may hold together.
 func copyBufferBudget() int64 {
 	if strconv.IntSize == 32 {
+		if isBackgroundMode() {
+			return 16 << 20
+		}
 		return 256 << 20
+	}
+	if isBackgroundMode() {
+		return 16 << 20
+	}
+	if isTurboMode() {
+		return 4 << 30
 	}
 	return 2 << 30
 }

@@ -1,10 +1,10 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Writes or verifies exe_to_download/release-binaries.sha256 for the release gate (REL-01 / AUD-68-F1).
+  Writes or verifies packaging/release-binaries.sha256 for the release gate (REL-01 / AUD-68-F1).
 
 .DESCRIPTION
-  FileDO keeps compiled executables in exe_to_download\ local-only (.gitignore) instead of
+  FileDO keeps compiled executables in dist\bin\ local-only (.gitignore) instead of
   committing ~24 MB of binaries to the public git tree on every release (FILEDO-0271). To keep
   AUD-68-F1 intact - binding a pushed v<stamp> tag to a passing local release.ps1 gate - step 3
   of release.ps1 writes a small SHA-256 manifest of the five freshly built and gated outputs:
@@ -42,14 +42,15 @@ param(
 
     [string]$PeVersion,
 
-    [string]$BinDir = 'exe_to_download',
+    [string]$BinDir = 'dist\bin',
 
-    [string]$ManifestPath = 'exe_to_download\release-binaries.sha256'
+    [string]$ManifestPath = 'packaging\release-binaries.sha256'
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 
 $requiredFiles = @(
     'filedo.exe'
@@ -103,13 +104,15 @@ if ($Mode -eq 'Write' -or $Mode -eq 'Format') {
         exit 1
     }
 
+    $binHashes = Get-FileDoDirSha256Map -Path $BinDir -Upper
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add('# FileDO release-gate binary manifest (REL-01 / AUD-68-F1)')
     $lines.Add("# Version: $Version")
     $lines.Add("# PE-Version: $expectedPe")
     foreach ($name in $requiredFiles) {
         $fullPath = Join-Path $BinDir $name
-        $hash = (Get-FileHash -LiteralPath $fullPath -Algorithm SHA256).Hash.ToUpperInvariant()
+        $hash = $binHashes[$name]
+        if (-not $hash) { $hash = Get-FileDoSha256 -Path $fullPath -Upper }
         $lines.Add("$hash  $name")
     }
 

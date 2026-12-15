@@ -22,7 +22,7 @@
     <meta property="og:image:height" content="630" />
         <meta
       property="og:image:alt"
-      content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background"
+      content="FileDO logo and name on a dark background"
     />
     <meta name="twitter:card" content="summary_large_image" />
         <title>FileDO - USB flash drive and SD card tester for Windows</title>
@@ -1108,11 +1108,6 @@
       .install-panel {
         gap: 0.65rem;
       }
-      .install-panel > .quickstart,
-      .install-panel > .install-example,
-      .install-panel > .note {
-        display: none;
-      }
       .section {
         padding: 1.45rem 20px;
       }
@@ -1131,6 +1126,14 @@
       @media (max-width: 820px) {
         .get {
           grid-template-columns: 1fr;
+        }
+      }
+      section[id] {
+        scroll-margin-top: 84px;
+      }
+      @media (max-width: 640px) {
+        section[id] {
+          scroll-margin-top: 132px;
         }
       }
       @media (max-width: 560px) {
@@ -1254,9 +1257,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="en">Test USB sticks and SD cards for fake capacity</span>
             </h1>
             <p class="lead">
-              <span data-l="en">Know your storage before you trust it. Windows storage checks and file operations when you need to
-                know whether a USB drive, SD card, HDD, or folder can be trusted
-                with your data.</span>
+              <span data-l="en">Know your storage before you trust it. An all-in-one storage toolkit for Windows: check USB drives, SD cards, HDDs or folders, manage files, seal containers, and automate tasks from a window or the command line.</span>
             </p>
             <div class="hero-actions">
               <a
@@ -1501,7 +1502,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   extract the ZIP from Releases.</span>
               </li>
               <li>
-                <span data-l="en">Open PowerShell or cmd and inspect the drive first.</span>
+                <span data-l="en">Open Start menu &gt; FileDO &gt; Check &gt; Capacity test (fake drives), pick your drive and press Run; or open PowerShell or cmd and inspect the drive first.</span>
               </li>
               <li>
                 <span data-l="en">Only then choose a test, speed check, copy, or duplicate
@@ -1518,22 +1519,6 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <p>
                 <span data-l="en">Replace <code>E:</code> with your target. This command shows
                   information and does not delete files.</span>
-              </p>
-            </div>
-            <div class="note">
-              <span class="tag"
-                ><span data-l="en">Installer</span></span
-              >
-              <p>
-                <span data-l="en">The <code>-setup.exe</code> in Releases
-                  installs FileDO as an ordinary Windows program: <code>filedo</code> on <code>PATH</code>, two Start
-                  menu entries (FileDO and FileDO Disk Manager) and a desktop
-                  icon, plus - as a feature you can
-                  deselect - the <code>File DO..</code> group in the context menu
-                  of every file and the <code>.fd-sec</code> document type.
-                  winget, Scoop and the ZIP register nothing;
-                  <code>filedo fdsec register</code> adds the same entries.
-                  <a href="guides/install-and-explorer.html">Full guide</a>.</span>
               </p>
             </div>
           </div>
@@ -1628,6 +1613,14 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 Without a password it is obfuscated, not encrypted.
                 Windows only; mounting needs administrator rights, and the
                 Microsoft Store build cannot mount.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">Scripts &amp; agents</span>
+            </h3>
+            <p>
+              <span data-l="en">Deterministic CLI operations for scripts and AI agents: one-line <code>--json</code> answers, structured <code>--events</code>, predictable exit codes, <code>list</code>, <code>sizes</code> and <code>hash</code>, literal <code>replace-text</code> and <code>text-info</code>, undoable <code>delete</code> and <code>move</code>, <code>wait</code>, <code>archive</code> and <code>query</code>. <a href="guides/commands.html">Commands for scripts and agents</a>.</span>
             </p>
           </article>
           <article class="card cap-coda">
@@ -1998,6 +1991,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="en">Android and Wear OS hiking kit</span></a
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="en">Android and Wear OS storage filler</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="en">Turn-based survival puzzle</span></a
+          ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="en">Windows application catalog and installer</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">

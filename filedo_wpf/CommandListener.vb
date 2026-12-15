@@ -145,7 +145,10 @@ Public NotInheritable Class CommandListener
         End If
         If response Is Nothing Then response = AppCommands.Gate(request.Spec, request.Legacy)
         If response Is Nothing Then response = RunOnWindowThread(request)
-        If request IsNot Nothing Then response.RequestId = request.RequestId
+        If request IsNot Nothing Then
+            response.RequestId = request.RequestId
+            If String.IsNullOrEmpty(response.Command) Then response.Command = request.Command
+        End If
 
         Try
             ShellLog.Info(AppCommands.LogLine(request, callerPid, response))
@@ -204,6 +207,7 @@ Public NotInheritable Class CommandListener
         If Encoding.UTF8.GetByteCount(line) > AppCommands.MaxRequestBytes Then
             Dim oversized = CommandResponse.Failed(1, "response-too-large", Localization.T("appcmd_response_too_large"))
             oversized.RequestId = response.RequestId
+            oversized.Command = response.Command
             line = oversized.ToLine()
         End If
         Dim bytes = Encoding.UTF8.GetBytes(line & vbLf)

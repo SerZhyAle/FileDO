@@ -11,7 +11,6 @@ import (
 	"unicode/utf16"
 
 	"filedo/backupzip"
-	"filedo/fsx"
 )
 
 // The generation set of `backup` (SP-0208, CLI-EVENT-STREAM 0.17 item D):
@@ -155,11 +154,11 @@ func backupGenNext(present map[int]time.Time, keep int) int {
 	return newest + 1
 }
 
-// backupArchiveName reports whether a path ends in one of the two extensions a
-// backup artifact carries.
+// backupArchiveName reports whether a path ends in one of the extensions a
+// backup artifact carries: .fd-sec, .zip, or the zip names of backupzip.ZipExtensions.
 func backupArchiveName(p string) bool {
 	ext := filepath.Ext(p)
-	return strings.EqualFold(ext, ".zip") || strings.EqualFold(ext, fdsecExtension)
+	return backupzip.IsZipExtension(ext) || strings.EqualFold(ext, fdsecExtension)
 }
 
 // backupResolveSetFolder resolves the destination folder for a backup set
@@ -250,7 +249,7 @@ func backupGenCommit(partial string, g *backupGen, unregister func()) (retired b
 	}
 	unregister()
 	if g.occupied {
-		switch rerr := os.Remove(g.path()); {
+		switch rerr := removeWithLockRetry(nil, g.path()); {
 		case rerr == nil:
 			retired = true
 		case !errors.Is(rerr, os.ErrNotExist):
@@ -258,7 +257,7 @@ func backupGenCommit(partial string, g *backupGen, unregister func()) (retired b
 			return false, rerr
 		}
 	}
-	if err := fsx.RenameNoReplace(partial, g.path()); err != nil {
+	if err := renameNoReplaceWithLockRetry(nil, partial, g.path()); err != nil {
 		if retired {
 			return true, fmt.Errorf("generation %03d was retired, but the new one could not be moved into its place; the verified new generation is kept as %s: %w", g.number, partial, err)
 		}
@@ -302,7 +301,7 @@ func backupGenFinishPlain(res backupzip.PackResult, abs string, level int, g *ba
 	defer removeCleanup()
 
 	runStep("verify", "Reading the new generation back before an older one is retired")
-	if err := backupzip.Verify(partial, res.Files, res.Bytes, runStopRequested); err != nil {
+	if err := backupzip.VerifyParallel(partial, res.Files, res.Bytes, workersForPaths(WorkloadBackupCPU, partial), runStopRequested); err != nil {
 		os.Remove(partial)
 		switch {
 		case errors.Is(err, backupzip.ErrStopped):
@@ -317,6 +316,8 @@ func backupGenFinishPlain(res backupzip.PackResult, abs string, level int, g *ba
 		return err
 	}
 	runNumber("archiveBytes", res.Size)
+	runArtifact("archive", g.path())
+	recordReceiptFileFromDisk("archived", abs, g.path(), true)
 	backupGenReport(g, retired)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, g.path(), backupGenNote(g, retired), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", g.path())

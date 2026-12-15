@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="FileDO-Fenster (GUI) verwenden" />
     <meta property="og:description" content="Anleitung zum FileDO-Fenster: eine Leiste mit Aufgaben, je eine Seite, die Seite „Befehl“ für jede Operation und „Schützen“ für geheime Dateien." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -156,7 +156,7 @@
               <span data-l="de">Etwas verhält sich falsch</span>
             </h3>
             <p>
-              <span data-l="de">Die Seite <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>„Über“ zeigt den Build, die Links und eine Schaltfläche <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>„Logs an den Autor senden“ (im älteren Fenster die Schaltfläche „Über“ oben rechts): Die Logs werden in ein ZIP gepackt, der Ordner öffnet sich mit markierter Datei, der Pfad landet in der Zwischenablage, und Ihr Mailprogramm öffnet sich mit der Adresse des Autors und einem Betreff. Das Archiv anzuhängen und die Mail abzuschicken ist Ihr Schritt - FileDO selbst überträgt nichts.</span>
+              <span data-l="de">Die Seite <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>„Über“ zeigt den Build, die Links und eine Schaltfläche <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>„Logs an den Autor senden“. Sie packt die Logs in ein ZIP und zeigt es in einem Prüffenster, bevor sich ein Mailprogramm öffnet. Unterstützt Ihr Mailprogramm Simple MAPI, wird das ZIP an eine neue Nachricht angehängt; sonst kommt das ZIP in die Zwischenablage und der Explorer öffnet sich mit ausgewählter Datei. Auf „Senden“ drücken Sie selbst - FileDO selbst überträgt nichts. <a href="support.html#logs">Was im ZIP enthalten ist</a>.</span>
             </p>
           </article>
         </div>
@@ -267,7 +267,7 @@
               <span data-l="de">Auf einer Datei</span>
             </h3>
             <p>
-              <span data-l="de">Ein Doppelklick auf eine <code>.fd-sec</code>-Datei öffnet das Fenster auf diesem Container. Von der Befehlszeile aus ist dasselbe <code>filedo_win.exe C:\a\secret.fd-sec</code>. Jeder Container bekommt sein eigenes Fenster.</span>
+              <span data-l="de"><code>filedo_win.exe C:\a\secret.fd-sec</code> öffnet das Fenster auf diesem Container, und jeder Container bekommt sein eigenes Fenster. Im Microsoft-Store-Build bewirkt ein Doppelklick dasselbe. In den anderen Builds startet ein Doppelklick <b>Entschützen und starten</b> in einer Konsole: siehe <a href="fd-sec-containers.html">Geheimdateien</a>.</span>
             </p>
           </article>
           <article class="card">

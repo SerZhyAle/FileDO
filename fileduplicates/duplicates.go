@@ -18,13 +18,17 @@ import (
 // Result of duplicate file search
 type DuplicateResult struct {
 	TotalFiles      int                            // Total files processed
+	Unreadable      int                            // Files or folders that could not be read during the scan
 	DuplicateFiles  int                            // Number of duplicate files
 	DuplicateGroups int                            // Number of duplicate groups
 	DuplicateSize   int64                          // Total size of duplicate files
+	MinFileSize     int64                          // Minimum file size threshold applied when scanning
 	Groups          map[string][]DuplicateFileInfo // Map of groups by hash
+	OrderedGroups   [][]DuplicateFileInfo          // Planned groups sorted by keeper path (index 0 = keeper)
 	ProcessingTime  time.Duration                  // Total processing time
-	RootPath        string                         // The folder that was scanned, absolute
-	Actions         ActionSummary                  // What the delete/move phase did
+	RootPath        string                         // The primary folder that was scanned, absolute
+	RootPaths       []string                       // All scanned folders, absolute (multi-root support, FILEDO-0332)
+	Actions         ActionSummary                  // What the delete/move/archive-del phase did
 }
 
 // Progress information for ongoing search
@@ -60,8 +64,25 @@ func checkRoot(root string) error {
 	return nil
 }
 
-// FindDuplicates finds duplicate files in a directory tree, and deletes or
-// moves them when the options say so.
+// checkPreferDir ensures every --prefer-dir argument names an existing folder
+// before scanning or acting so a typo cannot silently defeat folder preference.
+func checkPreferDir(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", fmt.Errorf("invalid --prefer-dir %s: %w", dir, err)
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", fmt.Errorf("invalid --prefer-dir %s: %w", dir, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("invalid --prefer-dir %s: not a folder", dir)
+	}
+	return abs, nil
+}
+
+// FindDuplicates finds duplicate files in a directory tree, and deletes,
+// moves, or archives-and-deletes them when the options say so.
 //
 // Nothing is touched until every check that can refuse the run has passed:
 // the words (Validate), consent (-y or somebody to ask), the root itself, and
@@ -69,11 +90,20 @@ func checkRoot(root string) error {
 // every scan that gets that far, even one that finds nothing, so an old list
 // never survives a clean rescan (DUP-08).
 func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult, error) {
+	return FindDuplicatesRoots([]string{rootPath}, options)
+}
+
+// FindDuplicatesRoots finds duplicate files across one or more directory trees
+// (FILEDO-0332). Overlapping or repeated roots are collapsed before walking so
+// files are never scanned or counted twice, and --prefer-dir folders win over
+// non-preferred folders before falling back to age/name selection rules.
+func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*DuplicateResult, error) {
 	startTime := time.Now()
 
 	// Create a result structure
 	result := &DuplicateResult{
-		Groups: make(map[string][]DuplicateFileInfo),
+		MinFileSize: MIN_DUPLICATE_FILE_SIZE,
+		Groups:      make(map[string][]DuplicateFileInfo),
 	}
 	rs := newRunState(&options)
 
@@ -83,18 +113,56 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	if err := options.CheckConsent(); err != nil {
 		return result, err
 	}
-	root, err := filepath.Abs(rootPath)
-	if err != nil {
-		return result, fmt.Errorf("cannot scan %s: %w", rootPath, err)
+
+	rawRoots := make([]string, 0, len(rootPaths)+len(options.ExtraRoots))
+	for _, r := range rootPaths {
+		if strings.TrimSpace(r) != "" {
+			rawRoots = append(rawRoots, r)
+		}
 	}
-	result.RootPath = root
-	if err := checkRoot(root); err != nil {
-		return result, err
+	for _, r := range options.ExtraRoots {
+		if strings.TrimSpace(r) != "" {
+			rawRoots = append(rawRoots, r)
+		}
 	}
-	if options.Action != NoAction {
-		if protected, reason := classifyProtected(root); protected {
-			if err := rs.confirmProtected(root, reason); err != nil {
+	if len(rawRoots) == 0 {
+		return result, &UsageError{Msg: "check-duplicates: at least one folder path is required"}
+	}
+
+	absRoots := make([]string, 0, len(rawRoots))
+	for _, rp := range rawRoots {
+		abs, err := filepath.Abs(rp)
+		if err != nil {
+			return result, fmt.Errorf("cannot scan %s: %w", rp, err)
+		}
+		if err := checkRoot(abs); err != nil {
+			return result, err
+		}
+		absRoots = append(absRoots, abs)
+	}
+	result.RootPath = absRoots[0]
+	result.RootPaths = absRoots
+
+	if len(options.PreferDirs) > 0 {
+		resolvedPrefer := make([]string, 0, len(options.PreferDirs))
+		for _, pd := range options.PreferDirs {
+			absPD, err := checkPreferDir(pd)
+			if err != nil {
 				return result, err
+			}
+			resolvedPrefer = append(resolvedPrefer, absPD)
+		}
+		options.PreferDirs = resolvedPrefer
+	}
+	rs.roots = absRoots
+	rs.prefer = newPreferDirMatcher(options.PreferDirs)
+
+	if options.Action != NoAction && !options.DryRun {
+		for _, root := range absRoots {
+			if protected, reason := classifyProtected(root); protected {
+				if err := rs.confirmProtected(root, reason); err != nil {
+					return result, err
+				}
 			}
 		}
 		if err := options.prepareTarget(); err != nil {
@@ -109,13 +177,16 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	}
 
 	// Create worker pool for hash calculation
-	workerCount := GetOptimalWorkerCount()
+	workerCount := options.WorkerCount
+	if workerCount <= 0 {
+		workerCount = GetOptimalWorkerCount()
+	}
 
 	if options.Verbose {
 		fmt.Printf("Using %d workers for hash calculation\n", workerCount)
 	}
 
-	excluded := scanExclusions(root)
+	walkRoots := collapseScanRoots(absRoots)
 
 	// Maps to track duplicates
 	filesBySize := make(map[int64][]DuplicateFileInfo)
@@ -129,61 +200,70 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	lastProgressUpdate := time.Now()
 	progressUpdateInterval := 500 * time.Millisecond
 
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if rs.stopped() {
-			return filepath.SkipAll
-		}
-		if err != nil {
-			if path == root {
-				return err
+	for _, root := range walkRoots {
+		excluded := scanExclusions(root)
+		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if rs.stopped() {
+				return filepath.SkipAll
 			}
-			unreadable++
-			if d != nil && d.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil // Skip files with errors
-		}
-
-		if d.IsDir() {
-			for _, ex := range excluded {
-				if strings.EqualFold(path, ex) {
-					fmt.Printf("Skipping %s (a system folder; start the scan inside it to include it)\n", path)
+			if err != nil {
+				if path == root {
+					return err
+				}
+				unreadable++
+				if d != nil && d.IsDir() {
 					return filepath.SkipDir
 				}
+				return nil // Skip files with errors
 			}
-			return nil
-		}
-		// Regular files only: links and reparse points are not followed.
-		if !d.Type().IsRegular() {
-			return nil
-		}
-		info, ierr := d.Info()
-		if ierr != nil {
-			unreadable++
-			return nil
-		}
-		if info.Size() < MIN_DUPLICATE_FILE_SIZE {
-			return nil
-		}
-		filesScanned++
 
-		// Update progress
-		now := time.Now()
-		if options.Verbose && now.Sub(lastProgressUpdate) > progressUpdateInterval {
-			lastProgressUpdate = now
-			fmt.Printf("\rScanning: %s [%d files]", path, filesScanned)
-		}
+			if d.IsDir() {
+				for _, ex := range excluded {
+					if strings.EqualFold(path, ex) {
+						fmt.Printf("Skipping %s (a system folder; start the scan inside it to include it)\n", path)
+						return filepath.SkipDir
+					}
+				}
+				return nil
+			}
+			// Regular files only: links and reparse points are not followed.
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			info, ierr := d.Info()
+			if ierr != nil {
+				unreadable++
+				return nil
+			}
+			if info.Size() < MIN_DUPLICATE_FILE_SIZE {
+				return nil
+			}
+			filesScanned++
 
-		fileInfo := fileInfoFrom(path, info)
-		filesBySize[fileInfo.Size] = append(filesBySize[fileInfo.Size], fileInfo)
-		return nil
-	})
+			// Update progress
+			now := time.Now()
+			if options.Verbose && now.Sub(lastProgressUpdate) > progressUpdateInterval {
+				lastProgressUpdate = now
+				fmt.Printf("\rScanning: %s [%d files]", path, filesScanned)
+			}
+
+			fileInfo := fileInfoFrom(path, info)
+			filesBySize[fileInfo.Size] = append(filesBySize[fileInfo.Size], fileInfo)
+			return nil
+		})
+		if err != nil {
+			if options.Verbose {
+				fmt.Println()
+			}
+			return result, fmt.Errorf("error walking %s: %w", root, err)
+		}
+		if rs.stopped() {
+			break
+		}
+	}
 
 	if options.Verbose {
 		fmt.Println() // End the progress line
-	}
-	if err != nil {
-		return result, fmt.Errorf("error walking %s: %w", root, err)
 	}
 	if rs.stopped() {
 		return result, fmt.Errorf("%w: during the scan; nothing was deleted or moved", ErrStopped)
@@ -192,8 +272,9 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 
 	// Candidates: files that share their size with another. Each gets its
 	// object identity, and one file under two names (a hard link, or the
-	// same file reached twice) is kept once - it is not a duplicate of
-	// itself (DUP-06).
+	// same file reached twice) is kept once - preferring a copy inside
+	// --prefer-dir when present - because a file is never a duplicate of
+	// itself (DUP-06, FILEDO-0332).
 	var potentialDuplicates []DuplicateFileInfo
 	for _, files := range filesBySize {
 		if rs.stopped() {
@@ -202,7 +283,7 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 		if len(files) < 2 {
 			continue
 		}
-		distinct := collapseSameObjects(identifyAll(files, &unreadable))
+		distinct := collapseSameObjectsWithPrefer(identifyAll(files, &unreadable), rs.prefer)
 		if len(distinct) > 1 {
 			potentialDuplicates = append(potentialDuplicates, distinct...)
 		}
@@ -217,6 +298,7 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	}
 
 	if len(potentialDuplicates) == 0 {
+		result.Unreadable = unreadable
 		warnUnreadable()
 		fmt.Println("No duplicate files found.")
 		result.ProcessingTime = time.Since(startTime)
@@ -238,6 +320,7 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	if err != nil {
 		return result, err
 	}
+	result.Unreadable = unreadable
 	warnUnreadable()
 
 	// Save cache
@@ -263,7 +346,8 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 
 	// Decide the keeper of every group before anything else, so the report
 	// says what the action phase is about to do.
-	planGroups(duplicateGroups, options.SelectionMode)
+	planGroupsWithPrefer(duplicateGroups, options.SelectionMode, rs.prefer)
+	result.OrderedGroups = duplicateGroups
 
 	// Calculate statistics
 	result.DuplicateGroups = len(duplicateGroups)
@@ -278,6 +362,11 @@ func FindDuplicates(rootPath string, options DuplicateOptions) (*DuplicateResult
 	if reportErr != nil && options.Action != NoAction {
 		// The list was asked for as the record of what this run touches;
 		// without it nothing is deleted or moved (AUD-12-F2).
+		return result, reportErr
+	}
+
+	if options.DryRun {
+		result.ProcessingTime = time.Since(startTime)
 		return result, reportErr
 	}
 
@@ -310,7 +399,19 @@ func identifyAll(files []DuplicateFileInfo, unreadable *int) []DuplicateFileInfo
 // volume serial and file index are one file. The alphabetically first name
 // represents it, so the choice does not depend on walk order.
 func collapseSameObjects(files []DuplicateFileInfo) []DuplicateFileInfo {
-	sort.SliceStable(files, func(i, j int) bool { return pathLess(files[i].Path, files[j].Path) })
+	return collapseSameObjectsWithPrefer(files, nil)
+}
+
+func collapseSameObjectsWithPrefer(files []DuplicateFileInfo, prefer *preferDirMatcher) []DuplicateFileInfo {
+	sort.SliceStable(files, func(i, j int) bool {
+		if prefer != nil {
+			ti, tj := prefer.tierOf(files[i].Path), prefer.tierOf(files[j].Path)
+			if ti != tj {
+				return ti < tj
+			}
+		}
+		return pathLess(files[i].Path, files[j].Path)
+	})
 	type objectKey struct {
 		vol uint32
 		idx uint64
@@ -436,20 +537,30 @@ func hashStage(rs *runState, cache *HashCache, workerCount int, candidates []Dup
 }
 
 // finishReport prints the console summary (unless quiet) and writes the
-// report file whenever one was asked for - quiet or not, duplicates or not.
+// report file and/or preview plan whenever one was asked for - quiet or not,
+// duplicates or not.
 func finishReport(result *DuplicateResult, options DuplicateOptions, groups [][]DuplicateFileInfo) error {
 	if options.Verbose {
 		printSummary(result)
 	}
-	if !options.OutputFileSpecified {
-		return nil
+	var reportErr error
+	if options.OutputFileSpecified {
+		if err := writeReport(result, options, groups); err != nil {
+			fmt.Fprintf(os.Stderr, "Error writing the duplicate list %s: %v\n", options.OutputPath, err)
+			reportErr = fmt.Errorf("cannot write the duplicate list %s: %w", options.OutputPath, err)
+		} else {
+			fmt.Printf("Duplicate list saved to: %s\n", options.OutputPath)
+		}
 	}
-	if err := writeReport(result, options, groups); err != nil {
-		fmt.Fprintf(os.Stderr, "Error writing the duplicate list %s: %v\n", options.OutputPath, err)
-		return fmt.Errorf("cannot write the duplicate list %s: %w", options.OutputPath, err)
+	if options.PlanOutPath != "" {
+		if err := writePreviewPlan(options.PlanOutPath, result, options, groups); err != nil {
+			fmt.Fprintf(os.Stderr, "Error writing the duplicate preview plan %s: %v\n", options.PlanOutPath, err)
+			if reportErr == nil {
+				reportErr = fmt.Errorf("cannot write the duplicate preview plan %s: %w", options.PlanOutPath, err)
+			}
+		}
 	}
-	fmt.Printf("Duplicate list saved to: %s\n", options.OutputPath)
-	return nil
+	return reportErr
 }
 
 func printSummary(result *DuplicateResult) {
@@ -475,6 +586,13 @@ func writeReport(result *DuplicateResult, options DuplicateOptions, groups [][]D
 	fmt.Fprintf(writer, "# Duplicate files report\n")
 	fmt.Fprintf(writer, "# Date: %s\n", time.Now().Format(time.RFC1123))
 	fmt.Fprintf(writer, "# Root path: %s\n", result.RootPath)
+	if len(result.RootPaths) > 1 {
+		fmt.Fprintf(writer, "# Root paths: %s\n", strings.Join(result.RootPaths, "; "))
+	}
+	if len(options.PreferDirs) > 0 {
+		fmt.Fprintf(writer, "# Preferred folders: %s\n", strings.Join(options.PreferDirs, "; "))
+	}
+	fmt.Fprintf(writer, "# Rule: %s\n", options.RuleDescription())
 	fmt.Fprintf(writer, "# Total files: %d\n", result.TotalFiles)
 	fmt.Fprintf(writer, "# Duplicate groups: %d\n", len(groups))
 	fmt.Fprintf(writer, "# Duplicate files: %d\n", result.DuplicateFiles)
@@ -547,12 +665,36 @@ func LoadFileList(filePath string) ([]string, error) {
 // groups that share a file are merged, and each removal is preceded by the
 // byte comparison with the kept copy that ProcessDuplicateGroups makes.
 func ProcessDuplicateGroupsFromList(duplicateGroups map[string][]DuplicateFileInfo, options DuplicateOptions) error {
+	_, err := ProcessDuplicateGroupsFromListResult(duplicateGroups, options)
+	return err
+}
+
+// ProcessDuplicateGroupsFromListResult processes duplicate groups loaded from
+// a file and returns the structured DuplicateResult alongside any error.
+func ProcessDuplicateGroupsFromListResult(duplicateGroups map[string][]DuplicateFileInfo, options DuplicateOptions) (*DuplicateResult, error) {
+	startTime := time.Now()
+	result := &DuplicateResult{
+		MinFileSize: MIN_DUPLICATE_FILE_SIZE,
+		Groups:      make(map[string][]DuplicateFileInfo),
+	}
 	rs := newRunState(&options)
 	if err := options.Validate(); err != nil {
-		return err
+		return result, err
 	}
 	if err := options.CheckConsent(); err != nil {
-		return err
+		return result, err
+	}
+	if len(options.PreferDirs) > 0 {
+		resolvedPrefer := make([]string, 0, len(options.PreferDirs))
+		for _, pd := range options.PreferDirs {
+			absPD, err := checkPreferDir(pd)
+			if err != nil {
+				return result, err
+			}
+			resolvedPrefer = append(resolvedPrefer, absPD)
+		}
+		options.PreferDirs = resolvedPrefer
+		rs.prefer = newPreferDirMatcher(resolvedPrefer)
 	}
 
 	keys := make([]string, 0, len(duplicateGroups))
@@ -592,26 +734,48 @@ func ProcessDuplicateGroupsFromList(duplicateGroups map[string][]DuplicateFileIn
 	groupsSlice = mergeGroupsSharingFiles(groupsSlice)
 	var usable [][]DuplicateFileInfo
 	for _, g := range groupsSlice {
-		g = collapseSameObjects(g)
+		g = collapseSameObjectsWithPrefer(g, rs.prefer)
 		if len(g) >= 2 {
 			usable = append(usable, g)
 		}
 	}
 
+	result.TotalFiles = totalFiles - skippedFiles
 	if len(usable) == 0 {
+		result.ProcessingTime = time.Since(startTime)
 		if skippedFiles > 0 {
-			return fmt.Errorf("no valid duplicate groups found (%d files were skipped due to errors)", skippedFiles)
+			return result, fmt.Errorf("no valid duplicate groups found (%d files were skipped due to errors)", skippedFiles)
 		}
-		return fmt.Errorf("no valid duplicate groups found")
+		return result, fmt.Errorf("no valid duplicate groups found")
+	}
+
+	planGroupsWithPrefer(usable, options.SelectionMode, rs.prefer)
+	result.OrderedGroups = usable
+	result.DuplicateGroups = len(usable)
+	for i, g := range usable {
+		result.DuplicateFiles += len(g) - 1
+		result.DuplicateSize += g[0].Size * int64(len(g)-1)
+		key := g[0].FullHash
+		if key == "" {
+			key = fmt.Sprintf("group_%06d", i+1)
+		}
+		result.Groups[key] = g
 	}
 
 	fmt.Printf("Found %d duplicate groups from list (%d of %d files are valid)\n",
 		len(usable), totalFiles-skippedFiles, totalFiles)
 
+	if options.DryRun {
+		result.ProcessingTime = time.Since(startTime)
+		return result, nil
+	}
+
 	// Process the groups: a listed file inside the Windows folder or Program
 	// Files needs a person to confirm first (DUP-06).
-	_, err := rs.guardAndProcess(usable)
-	return err
+	sum, err := rs.guardAndProcess(usable)
+	result.Actions = sum
+	result.ProcessingTime = time.Since(startTime)
+	return result, err
 }
 
 // mergeGroupsSharingFiles joins groups that name the same file (by object

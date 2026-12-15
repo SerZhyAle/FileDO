@@ -42,6 +42,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 # An error nobody expected still ends in a verdict line and exit 2, never in a bare exception.
 trap {
     Write-Host "update-scoop-bucket: COULD NOT VERIFY (unexpected error at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message))" -ForegroundColor Yellow
@@ -158,7 +159,7 @@ $bodyFile = Join-Path $tmp 'put-body.json'
 [IO.File]::WriteAllText($bodyFile, $body, [Text.UTF8Encoding]::new($false))
 $put = & gh api -X PUT "repos/$bucketRepo/contents/$manifestPath" --input $bodyFile 2>&1
 $putCode = $LASTEXITCODE
-Remove-Item -LiteralPath $bodyFile -ErrorAction SilentlyContinue
+Remove-FileDoItem -Path $bodyFile -Permanent -IgnoreErrors
 if ($putCode -ne 0) { Stop-Run 1 "the write to $bucketRepo/$manifestPath failed (exit $putCode): $($put | Select-Object -Last 1)" }
 $commitUrl = [string]((($put -join "`n") | ConvertFrom-Json).commit.html_url)
 

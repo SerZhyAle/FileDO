@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="Geheime Dateien mit FileDO" />
     <meta property="og:description" content="FileDO-Anleitung zu .fd-sec-Containern: eine Datei hinter ein Passwort packen, zurückholen, ohne Auspacken öffnen - und was jede Wahl verspricht." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -260,6 +260,15 @@
             data-copy="filedo restore Photos-2611101530.fd-sec to D:\"
           ><span data-l="de">Kopieren</span></button>
         </div>
+        <div class="copybox">
+          filedo backup verify Photos-2611101530.zip<button
+            class="copy"
+            data-copy="filedo backup verify Photos-2611101530.zip"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <p>
+          <span data-l="de"><code>backup verify</code> prüft eine gespeicherte Sicherung auf Abruf - eine normale <code>.zip</code>-Datei oder eine versiegelte <code>.fd-sec</code>-Sicherung (mit Passwortabfrage) -, ohne Dateien zu entpacken oder etwas neben das Archiv zu schreiben. Es liest jeden Eintrag vollständig, prüft jede Dateiprüfsumme sowie alle Wiederherstellungspfade auf sichere Namen und meldet <strong>Bestanden</strong>, <strong>Fehlgeschlagen</strong> bei beschädigtem Archiv oder <strong>Nicht nachgewiesen</strong>, wenn ein getrenntes Laufwerk, ein Netzwerkabbruch, fehlende Rechte oder eine Dateisperre das Lesen verhinderten. Im Fenster steht <strong>Sicherung prüfen</strong> neben der Wiederherstellung in der Gruppe „Schützen“.</span>
+        </p>
         <p>
           <span data-l="de"><code>gen</code> legt statt einer neuen Datei mit Datum einen nummerierten Satz an: <code>gen 7</code> nennt die Anzahl der Sicherungen (1 bis 999), und <code>to</code> nennt dann den Ordner, in dem der Satz liegt. Die Dateien heißen <code>Photos_001.zip</code> bis <code>Photos_007.zip</code> - mit <code>sec</code> <code>.fd-sec</code> -, und <code>stem</code> nennt den Satz, wenn zwei Ordner denselben Namen tragen. Jeder Lauf schreibt die Nummer nach der neuesten Datei des Satzes, <code>001</code> nach der letzten Nummer, allein aus dem Ordner gelesen. Ist der Satz voll, wird die neue Datei zuerst unter einem vorläufigen Namen geschrieben und zurückgelesen; erst dann wird die älteste ersetzt - höchstens eine Datei pro Lauf, und ein fehlgeschlagener oder angehaltener Lauf entfernt nichts. Der Ordner braucht, solange der Lauf arbeitet, Platz für eine Datei mehr, als der Satz enthält. <code>keep-zip</code> passt nicht zu <code>gen</code>.</span>
         </p>

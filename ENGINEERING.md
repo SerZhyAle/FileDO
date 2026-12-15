@@ -164,6 +164,11 @@ cleans that folder. A folder below the root is the user's explicit choice and is
   `FILEDO_STATE_LEGACY=1` is set); the black-box harness points it at each test's
   working directory. history.json is written under a lock, atomically, only by a run that did something,
   and a file that does not parse is kept as `history.json.corrupt-<time>`.
+- **Hyper-V guests** (FILEDO-0362) - `vm_hyperv_windows.go`: `query vm` and `vm start|stop` go through the Hyper-V
+  PowerShell module over `vdPowerShellCtx`; a guest name travels only as `psDataExpr`, matched with `-ieq`, never
+  `-Name` (it takes wildcards). `vm start|stop` are refused (exit 12, reason `switch-off`) before any script runs unless
+  the owner's Settings switch (`HKCU\Software\FileDO`, `ShellCommandsRestricted` = 1) is on: the CLI only reads it, an
+  agent never turns it on. A stop is the guest's own shutdown (`Stop-VM` with no `-Force` or `-TurnOff`), never a power cut.
 
 **The verdict and the exit code have one site, and it is `outcome.go`.** A verb never writes an exit code
 and never emits a `result`: it *records* - `beginRun` when it starts, `runStep` per phase, `runDefect`
@@ -381,13 +386,13 @@ every module and held together by `TestSharedFilesMatchTheOtherCompanions`.
 `build.ps1` and `release.ps1` are the two halves, and the wall between them is **structural**:
 
 For manual testing, double-click `run.bat` or run `.\run.ps1`: it calls the existing build with
-`-SkipInstaller`, disables deployment, and opens the freshly built GUI from `exe_to_download/`
+`-SkipInstaller`, disables deployment, and opens the freshly built GUI from `dist/bin/`
 only after a successful build. It requests a normal close of the previous test window before
 rebuilding and stops if that window stays open; it never forces a process to stop. An instance
 outside this output directory must be closed manually. `-Test` adds the existing build gate
 before launch; `run.bat` keeps the console open on failure.
 
-- **`.\build.ps1`** = BUILD ("сборка"): compile all five exes into `exe_to_download/` **and build both
+- **`.\build.ps1`** = BUILD ("сборка"): compile all five exes into `dist/bin/` **and build both
   installer artifacts into `dist/`** (git-ignored) - a plain run needs no switch to produce what is
   distributable. It optionally tests (`-Test`) and commits (`-Commit`), and contains **no `git tag` call
   at all** - that is the enforcement, not a convention. **`-Fast`** builds nothing and runs only the gate
@@ -404,7 +409,7 @@ before launch; `run.bat` keeps the console open on failure.
   near-identical 20 MB pairs is a folder nobody reads.
   **What it builds is what ships** (SP-0030 REL-04): the Go exes exactly as `release.yml` builds them -
   `windows/amd64`, CGO off, the pinned toolchain, `goversioninfo -64` (PE version + `app.manifest`),
-  `-trimpath` - and the gate's `go test` runs as amd64 too. So `exe_to_download/` holds **amd64** exes
+  `-trimpath` - and the gate's `go test` runs as amd64 too. So `dist/bin/` holds **amd64** exes
   (they were 386 before), and a host that cannot run amd64, a different local Go, or a goversioninfo other
   than `v1.4.1` is exit 2 before anything is built. It works from any directory. **Deploying goes to the owner's tools folder**:
   `-DeployTo <folder>`, else `FILEDO_DEPLOY_DIR`, else `C:\GD\tc\SZA\_APP` when that folder exists
@@ -414,14 +419,14 @@ before launch; `run.bat` keeps the console open on failure.
 - **`.\release.ps1`** = RELEASE ("релиз"): the **only** thing that tags `v*` and triggers GitHub CI, then
   fans out to winget (`wingetcreate submit`) and an MSIX build; the Microsoft Store step is a manual
   Partner Center upload. Its preflight refuses a tree with anything uncommitted or untracked outside
-  `exe_to_download/release-binaries.sha256`, a stamp that is not a real date or not newer than every `v*` tag, and an MSI
+  `packaging/release-binaries.sha256`, a stamp that is not a real date or not newer than every `v*` tag, and an MSI
   version not greater than the one the latest release's MSI carries. Its gate re-runs
   `build.ps1 -Test -Msi` when WiX is present (a wxs that does not compile must fail before the tag, not
   inside the tagged run) and plain `-Test` when it is not, then the full fdsec run and `govulncheck
   -mode=binary` over the four Go exes (the workflow repeats that scan after the tag, so it must pass
   before), and it aborts on any non-zero exit. It writes and commits
-  `exe_to_download/release-binaries.sha256` (via `packaging/release-binary-manifest.ps1`) and nothing else -
-  compiled binaries in `exe_to_download/` stay local-only via `.gitignore` (FILEDO-0271, REL-01). After the tag a failed channel (winget sync, push, submit, the
+  `packaging/release-binaries.sha256` (via `packaging/release-binary-manifest.ps1`) and nothing else -
+  compiled binaries in `dist/bin/` stay local-only via `.gitignore` (FILEDO-0271, REL-01). After the tag a failed channel (winget sync, push, submit, the
   MSIX) is reported `[ ]` with its reason and makes the exit code 1; **`-Resume -Version <stamp>`**
   continues a release whose tag is already on origin, from the wait for the GitHub Release on - never cut
   a new version to repair one.
@@ -462,7 +467,7 @@ before launch; `run.bat` keeps the console open on failure.
   a session that ran and found failures.
 - Single-target builds: `go build -o filedo.exe .\cmd\filedo` (main CLI); each companion tool builds from
   its own `cmd\filedo-*` directory. The GUI is .NET 10 WPF (`filedo_wpf\FileDOWpf.vbproj`), published as
-  self-contained single-file for the portable zip (`exe_to_download\`) and loose self-contained runtime for
+  self-contained single-file for the portable zip (`dist/bin\`) and loose self-contained runtime for
   the MSI/Store installers; `.\build.ps1 -SkipGui` drops it when the .NET 10 SDK is absent.
 
 Both are PowerShell and both must be invoked through the PowerShell tool, or from Bash as
@@ -472,7 +477,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
 ### The build, release and ledger rules in short (moved from `AGENTS.md`)
 - **Build is not release** ("Build / release"): `build.ps1` contains no `git tag`; `release.ps1` is the only
   thing that tags `v*`. Build output is amd64 exactly as CI builds it; `-Resume` never cuts a new version.
-- **Release ledger** ("The release ledger" in `RELEASE.md`): `docs/releases/` (contract `RELEASE-LEDGER` 0.3, SP-0229) is local-only and
+- **Release ledger** ("The release ledger" in `RELEASE.md`): `dev/releases/` (contract `RELEASE-LEDGER` 0.5, SP-0229) is local-only and
   gitignored, written only through `packaging/release-ledger.ps1` (`channels.json` by hand, `builds.json` and
   `history.jsonl` by machine, `RELEASES.md` rendered). Every successful build and every release channel step
   records itself on disk without committing or pushing the folder, and a ledger failure never fails the caller.
@@ -541,7 +546,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   `go test ./vdisk/ -count=1` and `go test ./fmsworker/ -count=1` (the FMS worker client linked into `filedo.exe`), `go test ./backupzip/ -count=1` (the archive half of `backup` and `restore`) and `go test ./rehash/ -count=1` (in-place native-format hash change, FILEDO-0242); `go test ./cmd/filedo/ -count=1 -vet=off` plus the shrink-only `cmd/filedo/vet-baseline.txt` (FileDO holds two set baselines, both shrink-only: this one and `docs/help/help-baseline.txt`, which `help-pages` reads);
   `filedo_win.exe --selftest` (skipped only with `-SkipGui`; its old log is deleted first, and a missing log
   is exit 2); `packaging/check-third-party-notices.ps1`; `release.yml`'s Go pin against `go.mod`'s; and
-  `packaging/check-internal-docs.ps1` - every document declared in `docs/DOCUMENT_REGISTRY.jsonl` (a new
+  `packaging/check-internal-docs.ps1` - every document declared in `dev/DOCUMENT_REGISTRY.jsonl` (a new
   `.md`/`.html` needs a record there, or the gate fails), every relative link and anchor resolving, and
   the internal corpus in house style with no remote embeds, and `docs/CLI.md` against the command manifest
   (`packaging/write-cli-docs.ps1 -Check`, SP-0220: a stale render, a manifest that differs from the copy
@@ -595,7 +600,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
     `result` event must carry - and `fdsec_surfaces_test.go` is the cross-surface gate, which now also
     holds the install-trust page to its contract.
 - **The operations run is the other half of the pre-release gate**: `tests\prove-operations.ps1` runs every
-  kind of `filedo` operation on small data with the shipped `exe_to_download\filedo.exe`, times each step and
+  kind of `filedo` operation on small data with the shipped `dist\bin\filedo.exe`, times each step and
   judges each result - by the `--events` verdict and numbers, and by a SHA-256 manifest wherever data moved
   or was sealed. `release.ps1` runs it before the tag; run it by hand with no arguments. A folder tier needs
   no elevation; a mounted-disk tier (a 160 MB `.fdd`, an encrypted vault, a ram disk) carries `test`, `fill`,
@@ -690,7 +695,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   `Start-Process .\filedo_win.exe --selftest -Wait -PassThru` because it is a GUI-subsystem process.
 - **An EN edit on the site or in `README.md` fails `packaging/check-external-docs.ps1`** until the translations
   are updated and `-Record` re-records the fingerprints; a new `.md`/`.html` needs a record in
-  `docs/DOCUMENT_REGISTRY.jsonl` or the internal-docs step fails.
+  `dev/DOCUMENT_REGISTRY.jsonl` or the internal-docs step fails.
 - A verb's acceptance test is still a batch run (`.lst`): the batch adds its own tokenizer and stop rule.
   List-driven scenarios (`tests\*.lst`) name placeholders and run only through `tests\run-test-list.ps1`;
   never point them at a real data volume.
@@ -792,6 +797,16 @@ code, each held by a gate:
 - **No `String.Format` on a translation** - `Localization.Format`, which never throws.
 - **A running job is never lost.** A job row clicked mid-run keeps the running page; closing mid-run asks.
 
+**The user sets the rail's width** (`RailResizer.vb`; proposal `SETTINGS-NAVIGATION` 2.8, "the user may set the width of
+the rail"). `Sza.UiKit` derives the rail's width from its widest row up to a ceiling and has no handle, and its `ShellView`
+is internal, so the handle is an adorner on the kit's rail part (`PART_TreePane`) and the width goes through the kit's own
+`RailWidth` property: the kit's later automatic writes (language, scale, section change) are noticed and the user's width is
+put back over them. A drag or an arrow key (Ctrl = larger step) sets it; a double click or Home gives the kit's automatic
+width back. The choice is `ShellRailWidth` in design units (`ShellSettings.RailWidthUnits`), so the interface scale carries it,
+and a small window only shows a narrower rail, never rewrites the choice; under the narrow-layout breakpoint (720 units)
+the kit's drawer keeps its own width. Its gate is `--selftest` `rail-resize:*` (the pure limits and the kept value); a drag
+needs a screen. It is a shim outside the kit: delete the file when the kit carries the handle.
+
 **The child-process contract** (SP-0023 theme T7; `Runner.vb`): the child's stdin is redirected and closed
 right after `Start()`, so every CLI prompt reads end-of-input and takes its safe branch (the system-drive
 redirect's default is "redirect"; a delete, a wipe or an overwrite is "no"); a page that needs a "yes"
@@ -823,7 +838,7 @@ Five rules a change here must not break:
   names its meaning - `GlyphRef.Vocabulary("<id>")`, or `GlyphRef.Waiting("<proposed id>", ..)` with a
   Segoe stand-in while the catalog has no record - never a codepoint of its own. Mapping a new meaning is
   three edits: the id in the sync script's list, the import, and the control (the `icons:used` rows read the
-  sources, so they prove a use only for an exe run from `bin\Release` or `exe_to_download`; elsewhere they say
+  sources, so they prove a use only for an exe run from `bin\Release` or `dist\bin`; elsewhere they say
   "not proven" for every meaning only a button draws); never hand-edit the folder,
   and never drop `.gitattributes`' `-text` on it, or a checkout's line endings change every hash. The
   Explorer entries' and the `.fd-sec` type's icons are the same drawings as `.ico` files in
@@ -869,23 +884,32 @@ and on Command), so a picture takes the visible one; VB is case-insensitive, so 
 `pageFile` hides `File`, `Theme` or `PageFile`; and a Friend function in a Module is visible in every file, so
 helper names in the help modules stay Private unless they are an API.
 
-**The command guide (SP-0204).** The Command page's operation list stays a plain `ComboBox`; beside it *Browse
-commands..* opens `OperationPickerDialog` (a `DiskPageDialog`: one radio button per operation under its group
-heading, each with its one-line `op_*` text; *Use this command* sets the list through `CommandView.ChooseOperation`,
-*Full descriptions* hands the word to the shell), and the rail's *About operations* row (`OperationGuideView`, built on
-its first visit; the key stays `rail_job_commands`) lists the same operations: each shows its name - the header of a
-collapsible group (`GroupHeader`) - and its one-line text, a click opens the full `opfull_*` text with a typed example,
-and a search box (Ctrl+F; Escape empties it) narrows the list by the name or any word of the texts. **`OperationGuide.Entries`
-is the one table**: each word of `CommandView.Operations` once, with its group and its example. The `opguide` group of
-`--selftest` fails a word that is in the list and not in the table, a text missing from any of the five languages, a
-full text that is not three paragraphs (what it does, when to use it, what it changes) and a picker without a leave
-path. The full texts live in `OperationStrings.vb`, a second merged string module beside `HelpStrings`; the one-line
-`op_*` texts stay in `Localization.vb` and also feed the hint under the list and the copy-strategy note. A new
-operation needs its word in `CommandView.Operations`, a row in `OperationGuide.Entries`, `op_<word>` in the five
-tables and `opfull_<word>` in `OperationStrings.vb`; the help map has a row for the page (`inherit` from Command) and
-for the dialog (`none`). A backup's result is named `<source>-<yyMMddHHmm>.zip` (`.fd-sec` when sealed; `backup_cmd.go`
-`zipName`), and `opfull_backup`, `opfull_backup_sec`, `op_backup`, `shell_bk_note`, the five READMEs and the site's
-fd-sec guide all say so: a change to the name changes all of them.
+**The command guide (SP-0204, FILEDO-0343).** Since FILEDO-0343 the window reads the command database
+(`catalog/commands.json` plus `catalog/i18n/<lang>.json`, embedded by `FileDOWpf.vbproj` and parsed once by
+`CommandCatalog.vb`). The Command page's operation list stays a plain `ComboBox`: `WpfCommandPageView.Operations` is the
+database's Command page commands in its group order (the Disks group stays the Disk Manager's), then the page's own words
+it has no row for (`help`). The original words (`BespokeOps`) keep their hand-built lines; every other command - `archive`,
+`offload`, `mirror`, `select`, `chain`, `apply`, `receipt verify` and any new row - is built from its record: target,
+source and destination captions from its object roles, one generated field per option (check box, value list or text
+box with its range hint and tooltip), conflicting options greyed out, a value out of range, a clash or a missing required
+option stopping Run with the reason under the fields. For every operation the target browse buttons follow the record's
+object kinds, the hint under the list is the record's one line and the fixed check boxes take their tooltips from it;
+a verb-first line whose words match one of the record's `destructiveWhen` sets asks for its `confirmationWord`, and a
+`chain` line asks for the strongest word of its steps. Beside the list *Browse commands..* opens
+`OperationPickerDialogSpec` (the database's commands the page builds, with their objects and safety level as columns and
+as searched text); the rail's *About operations* row (`OperationGuidePageSpec`; the key stays `rail_job_commands`) lists
+every user command of the database with an object filter (Drive, Folder, File, Network share, Container) and a safety
+filter (Read-only, Undoable, Permanent), and shows the safety badges, the object kinds, the three paragraphs (what it
+does, when to use it, what it changes), the option table with ranges and defaults and the example. *Use this command*
+appears only for a command the page builds. The page's own captions live in `OperationStrings.vb`; no command text does.
+The `--selftest` rows `catalog:loaded`, `i18n:phase2-<lang>` (every row's one line and three paragraphs in each
+language), `opguide:matches-command-ops` and `catalog:jobs-agree` (every rail job of the database is registered, names
+the same command and asks for Administrator when the database does) hold it together; `JobCatalogue.Register` takes
+the database's elevation, while the pages keep their own per-answer destructiveness and reversibility. A new operation
+is a catalog row and its five i18n entries (`packaging/check-command-catalog.ps1`); the help map has a row for the page
+(`inherit` from Command) and for the dialog (`none`). A backup's result is named `<source>-<yyMMddHHmm>.zip`
+(`.fd-sec` when sealed; `backup_cmd.go` `zipName`), and the catalog's `backup` texts, `op_backup`, `shell_bk_note`, the
+five READMEs and the site's fd-sec guide all say so: a change to the name changes all of them.
 
 **Remembered input (the Command and job pages).** `ShellSettings.vb` keeps, under the same `HKCU\Software\FileDO` key,
 two path lists by role (`Recent_target`, `Recent_dest`), `RecentCommands` (REG_MULTI_SZ, newest first, 12 entries, a
@@ -1065,10 +1089,14 @@ only, to keep this system preference outside package registry virtualization.
 ### The command-line rule in short (moved from `AGENTS.md`)
 - **The product's own command line** (`docs/CLI.md`): development agents read `docs/CLI.md` and run
   `filedo commands --json` to see what FileDO can be asked to do, and prefer `filedo status`, `filedo job list`
-  and `filedo vd status json` to a screenshot when they need the product's state. `docs/CLI.md` is **generated**
-  from `docs/cli-commands.json` by `packaging/write-cli-docs.ps1` and never edited by hand; the `internal-docs`
-  step fails when it is stale, when the manifest and the copy `filedo.exe` embeds differ, or when a commands
-  guide page (en, de, fr) leaves a command out. A new command is a manifest row first (APP-COMMANDS).
+  and `filedo vd status json` to a screenshot when they need the product's state. `catalog/commands.json` and
+  `catalog/i18n/{en,ru,uk,de,fr}.json` are the central command metadata database (`FILEDO-0341`): `packaging/build-command-artifacts.ps1`
+  projects `docs/cli-commands.json` and `cmd/filedo/cli-commands.json` from them and chains `packaging/write-cli-docs.ps1`
+  to regenerate `docs/CLI.md`, which is never edited by hand. `packaging/check-command-catalog.ps1` runs in
+  `build.ps1 -Fast` and `-Test` to enforce schema integrity, 5-language key parity, house style, Go dispatcher/capability
+  parity, and manifest projection freshness; `internal-docs` fails when `docs/CLI.md` is stale, when the manifest and the
+  copy `filedo.exe` embeds differ, or when a commands guide page (en, de, fr) leaves a command out. A new command is a
+  database entry in `catalog/commands.json` + `catalog/i18n/*.json` first (`APP-COMMANDS`), then re-projected.
 
 ## The product's pictures (`assets/identity/`, contract `PRODUCT-IDENTITY`)
 FileDO's mark - the dark rounded plate, the "F", the speed bar and the squared "D" - is drawn once, as data, in
@@ -1111,7 +1139,7 @@ output: every file below is a render target.
 ## Site (`docs/`)
 Hand-authored pages, **generated files** - the pages are edited in place and are not render targets;
 `docs/sitemap.xml` is a render target of `packaging/write-sitemap.ps1` (each lastmod is the page file's last
-commit date) and is never edited by hand; the two share images (`docs/assets/social-card.png`, 1200x630, and `social-preview.png`, 1280x640) are render targets of `assets/make-product-icons.ps1` ("The product's pictures" above). The component and channel table under "Choose how to install" in `docs/guides/install-and-explorer.html` and its de and fr pages (between the `install-matrix` markers) is a render target of `packaging/write-install-matrix.ps1`: each cell is read from `packaging/wix/FileDO.wxs` (setup EXE and MSI - the bundle shows the MSI's own feature tree), the winget installer manifest (winget and the ZIP) and `msix/AppxManifest.xml` as `New-FileDOManifest` stages the default Store build, and its row and cell words are in the script in five languages; `check-internal-docs.ps1` runs its `-Check`, so a packaging change fails the fast gate until the table is re-rendered. The command reference `docs/guides/cli-reference.html` and its de and fr pages show, between the `cli-reference` markers, three parts of each language's README rendered from Markdown by `packaging/write-cli-reference.ps1` - the Command Reference, the read check subsections of the Quick Start and the Advanced Features, found in `README.md` by heading and paired with each translation by index (the English page carries the en, ru and ua blocks); their head, hero and footer are hand-written, and `check-internal-docs.ps1` runs its `-Check`, so a README edit in one of those parts fails the fast gate until the pages are re-rendered. `packaging/write-promo-checkpoint.ps1 -OutDir <folder>` writes the free-promotion metrics checkpoint by hand (at most fourteen days apart while outreach is active); no gate runs it. The tree index, the canonical page list and the redirect-stub rule
+commit date) and is never edited by hand; the two share images (`docs/assets/social-card.png`, 1200x630, and `social-preview.png`, 1280x640) are render targets of `assets/make-product-icons.ps1` ("The product's pictures" above). The component and channel table under "Choose how to install" in `docs/guides/install-and-explorer.html` and its de and fr pages (between the `install-matrix` markers) is a render target of `packaging/write-install-matrix.ps1`: each cell is read from `packaging/wix/FileDO.wxs` (setup EXE and MSI - the bundle shows the MSI's own feature tree), the winget installer manifest (winget and the ZIP) and `msix/AppxManifest.xml` as `New-FileDOManifest` stages the default Store build, and its row and cell words are in the script in five languages; `check-internal-docs.ps1` runs its `-Check`, so a packaging change fails the fast gate until the table is re-rendered. The command reference `docs/guides/cli-reference.html` and its de and fr pages show, between the `cli-reference` markers, Operations rendered directly from `catalog/commands.json` + `catalog/i18n` as collapsible full-width command blocks (shared with `packaging/write-site-commands.ps1`), plus the README grammar tables, read check subsections and Advanced Features rendered from Markdown by `packaging/write-cli-reference.ps1` (the English page carries the en, ru and ua blocks); their head, hero and footer are hand-written. The commands guide `docs/guides/commands.html` and its de and fr pages render their app, query, container-open and developer command blocks between `BEGIN/END GENERATED` markers directly from `catalog/commands.json` + `catalog/i18n` via `packaging/write-site-commands.ps1` (chained by `packaging/build-command-artifacts.ps1` alongside `packaging/write-readme-commands.ps1` and `packaging/write-cli-reference.ps1`). `check-internal-docs.ps1` runs `-Check` on all three generators, so a catalog or README edit fails the fast gate until the pages are re-rendered. `packaging/write-promo-checkpoint.ps1 -OutDir <folder>` writes the free-promotion metrics checkpoint by hand (at most fourteen days apart while outreach is active); no gate runs it. The tree index, the canonical page list and the redirect-stub rule
 are in [`docs/README.md`](docs/README.md); adding a public page means running `packaging/write-sitemap.ps1`
 in the same commit (the external-docs gate fails until the sitemap lists the page).
 
@@ -1177,9 +1205,8 @@ release, one tag, a companion binary, *not* a separate edition. Distributed on t
   mechanically for the PE `VS_VERSIONINFO` (`yy.M.d.HHmm`), the MSI and setup EXE
   (`yy.M.<minute of the month>` - Windows Installer compares three fields) and MSIX only; the table is
   in [`RELEASE.md`](RELEASE.md) "Version scheme".
-- **Release-mechanics** are top-level channel siblings (no `publishing/` umbrella): `winget/`, `msix/`,
-  `packaging/wix/`, and `exe_to_download/` (which tracks the five `.bat` helpers plus the release-gate manifest
-  `release-binaries.sha256`, while compiled binaries stay local-only via `.gitignore`). `winget/` holds the three manifests and **nothing else**:
+- **Release-mechanics and automation** (`winget/`, `msix/`, `packaging/wix/`, `packaging/release-binaries.sha256`,
+  and `scripts/bat/` for the five `.bat` helpers, while compiled binaries stay local-only in `dist/bin/` via `.gitignore`). `winget/` holds the three manifests and **nothing else**:
   `winget validate` is pointed at the directory and parses every file in it as YAML, which is why the
   manifest checker lives in `packaging/` (below) and not beside what it checks.
 - **Frozen anchors** (reserve once; changing orphans installs): winget `PackageIdentifier
@@ -1224,7 +1251,7 @@ for example, `msix/make-screenshots.ps1 -Live -OutDir temp/evidence/<run-id>` fo
 Raw evidence stays private: never stage it, force-add an ignored artifact, attach it to a PR/issue,
 or upload it as a release asset. A tracked verification summary may record the build, commands,
 exit codes, findings and a run id, after removing personal data; do not link to local evidence
-from tracked documents or register it in `docs/DOCUMENT_REGISTRY.jsonl`. Before publishing any
+from tracked documents or register it in `dev/DOCUMENT_REGISTRY.jsonl`. Before publishing any
 image, inspect it for personal paths, filenames, account/device names, other windows and credentials.
 Only deliberate product assets for the site or Store, captured with synthetic data and checked
 for privacy, belong in their established asset directories. Do not use those directories for
@@ -1241,8 +1268,8 @@ product, written for an experienced user - the site, the READMEs, the listing so
 **The id scheme** - this repo's answer to "ticket system and id scheme". A top-level specification is
 `PLAN/FILEDO-XXXX_name.md`; everything downstream of it - work plan, tactical documents, questionnaires,
 research and measurement output - lives in `PLAN/FILEDO-XXXX_name/`; an implemented and proven specification
-moves, with its folder and its id, to `PLAN/done/`. Ids are `FILEDO-` plus four digits, assigned once, never
-reused and never renumbered - the next one is one past the highest number anywhere under `PLAN/`, `done/`
+moves, with its folder and its id, to `PLAN/DONE/`. Ids are `FILEDO-` plus four digits, assigned once, never
+reused and never renumbered - the next one is one past the highest number anywhere under `PLAN/`, `DONE/`
 included. The prefix was `SP-` until 2026-11-19 (names then had a space after the id): a ticket closed before
 that day keeps its `SP-####` id, an open one kept its number under the new prefix, and the old id stays a name
 of it (ledger field `formerIds`).
@@ -1252,14 +1279,14 @@ specification behind it goes to `PLAN/notes/` and gets no id.
 
 ## External contracts: pointers and vectors (full text)
 What this repository produces or consumes - each contract's id, version, role and what we owe it - is the
-table in `docs/contracts/README.md` (local-only on maintainer checkouts), one pointer file per contract beside it;
+table in `dev/contracts/README.md` (local-only on maintainer checkouts), one pointer file per contract beside it;
 the versions live in the pointers and nowhere else. The universal law (the contract changes before the code,
 comply or amend, never deviate in silence) is the canon's `CONTRACTS.md`. Two rules are this repository's:
 
 - **Cite by id, point in one place.** The comments in `fdsec/*.go` say "(FDSEC-FORMAT.md section 8)" and
   nothing more; elsewhere it is "(CLI-EVENT-STREAM rule 10)". Tracked files may cite a contract; they must not
   link to it or name its path - whoever clones this repository does not have that drive. A contract read against
-  this repository and found not to bind it is listed, dated, at the end of the `docs/contracts/README.md`.
+  this repository and found not to bind it is listed, dated, at the end of the `dev/contracts/README.md`.
 - **The vectors are the arbiter, and they are generated.** `fdsec/testdata/vectors/` is this repository's
   test fixture, produced by `FDSEC_WRITE_VECTORS=1 go test ./fdsec -run "TestVectors_Suite1|TestVectors_Suite2|TestVectors_Suite3"`
   (suite 2 in its `suite2/` subfolder, suite 3 in `suite3/`); the sealed-name boundary set of FDSEC-FORMAT 1.6

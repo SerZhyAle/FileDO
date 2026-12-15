@@ -109,7 +109,7 @@ func diskBusAndVendor(n int) (uint32, string, error) {
 // vdSerialSpelling is the only serial a container's disk has: FDD and 20
 // upper-case hex digits (vdisk.DiskSerial). Anything else names no container
 // disk (AUD-32-F8).
-var vdSerialSpelling = regexp.MustCompile(`^FDD[0-9A-F]{20}$`)
+var vdSerialSpelling = newLazyRegexp(`^FDD[0-9A-F]{20}$`)
 
 // findDiskBySerial waits up to timeout for the disk whose serial is serial.
 // The S0 measurement saw the disk arrive in 59-94 ms, and after refused
@@ -389,7 +389,7 @@ func setNotIndexed(guidPath string) error {
 	return windows.SetFileAttributes(p, a|windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED)
 }
 
-var labelUnsafe = regexp.MustCompile(`[^A-Za-z0-9 _-]`)
+var labelUnsafe = newLazyRegexp(`[^A-Za-z0-9 _-]`)
 
 // vdFileSystem is the file system a format writes: NTFS unless exFAT was
 // asked for (spec 5.2, Q9). Anything else never reaches here - the console
@@ -543,4 +543,4 @@ func pnpVetoHolder() string {
 
 // vdIQNSpelling is the only target name FileDO makes (vdIQN): one target per container, named from its id.
 // A detach logs out sessions of this target and no other (AUD-84-F6).
-var vdIQNSpelling = regexp.MustCompile(`^iqn\.2026-09\.ua\.od\.sza:filedo\.vd\.[0-9a-f]{32}$`)
+var vdIQNSpelling = newLazyRegexp(`^iqn\.2026-09\.ua\.od\.sza:filedo\.vd\.[0-9a-f]{32}$`)

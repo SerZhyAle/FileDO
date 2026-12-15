@@ -1,11 +1,11 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
   Pre-release run of every kind of filedo operation on small data: each one timed, each result checked,
   the whole run compared with the last passing runs so a loss of function or of speed cannot slip by.
 
 .DESCRIPTION
-  Runs the shipped exe_to_download\filedo.exe (the binary the release builds) against scratch data and
+  Runs the shipped dist\bin\filedo.exe (the binary the release builds) against scratch data and
   judges every operation by its own result event (`--events`: verdict and numbers), its exit code and,
   where it moved or sealed data, by the bytes themselves - a SHA-256 manifest of the source compared with
   the result, never filedo's own word for it.
@@ -19,7 +19,8 @@
     backup / restore (plain, sealed, a wrong password, a taken name, the numbered set of gen 3 with its refusals and a sealed set beside it), a batch run, the network target (the
     machine's own admin share, when it is reachable, a backup from it included) and the
     virtual-disk verbs that need no elevation (new, info, verify, export, add / list / forget, a vault's
-    wrong password, tests\vd_batch.lst).
+    wrong password, tests\vd_batch.lst). Windows and file history queries run without elevation,
+    using live Windows facts and a scratch Git worktree with a renamed file.
     Then the load section: the same operations on data sized so each runs for seconds (2400 and 9000 small
     files, 768 MiB in big files, a 384 MiB suite 2 file, a 1.5 GB speed test, 1 GiB virtual-disk containers),
     because on a few kilobytes every step is process start-up and no loss of throughput could show.
@@ -62,7 +63,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'exe_to_download\filedo.exe'),
+    [string]$Exe = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist\bin\filedo.exe'),
     [string]$Version,
     # Leave tier 2 out - reported as skipped, never as passed.
     [switch]$SkipMount,
@@ -207,7 +208,7 @@ function Invoke-Filedo {
         }
     }
     [pscustomobject]@{
-        Code = if ($finished) { $p.ExitCode } else { -1 }; Ms = [int]$sw.ElapsedMilliseconds; TimedOut = (-not $finished)
+        Code = if ($finished) { $p.ExitCode } else { -1 }; Ms = [int]$sw.ElapsedMilliseconds; TimedOut = (-not $finished); ProcessId = $p.Id
         Verdict = $verdict; Numbers = $numbers; HasResult = $hasResult; Events = $ev
         Text = ((Read-Shared "$stem.out.txt") + (Read-Shared "$stem.err.txt"))
     }
@@ -265,6 +266,24 @@ function Write-RowLine($row) {
     $line = '{0} {1,-44} {2,7} ms {3}  {4}' -f $(if ($row.Pass) { '[ OK ]' } else { '[FAIL]' }), $row.Name, $row.Ms, $speed, $row.Note
     Write-Host $line -ForegroundColor $(if ($row.Pass) { 'Gray' } else { 'Red' })
     foreach ($p in $row.Problems) { Write-Host "         - $p" -ForegroundColor Red }
+}
+function Read-QueryAnswer($run) {
+    $line = $run.Text.TrimEnd([char[]]"`r`n")
+    if ($line.Contains("`n") -or $line.Contains("`r")) { return $null }
+    try { ConvertFrom-Json -InputObject $line -AsHashtable -ErrorAction Stop } catch { $null }
+}
+function Query-Op {
+    param([string]$Label, [string]$Topic, [string[]]$Option = @(), [int]$Budget = 5, [int[]]$Code = @(0),
+        [string[]]$Verdict = @('Done'), [scriptblock]$VerifyQueryData)
+    Op "query ${Topic}: $Label" (@('--json', 'query', $Topic) + $Option) -Budget $Budget -Code $Code -Verdict $Verdict -NoSig -Verify {
+        param($r)
+        $answer = Read-QueryAnswer $r
+        if ($answer -isnot [System.Collections.IDictionary]) { 'query did not return one JSON object'; return }
+        if ($answer['command'] -cne "query $Topic" -or $answer['exitCode'] -ne $r.Code -or $answer['verdict'] -cne $r.Verdict) {
+            'query JSON command, verdict or exit code disagrees with the run'
+        }
+        if ($VerifyQueryData) { & $VerifyQueryData $answer['data'] $r }
+    }
 }
 # A check that is not a filedo run (a file tree, a size) - recorded as a row with no timing.
 function Check([string]$name, [string[]]$problems) { Add-Row -Name $name -Ms 0 -MBps $null -Note '' -Problems @($problems | Where-Object { $_ }) }
@@ -435,6 +454,12 @@ function Invoke-Tier1 {
     })
     [void](Op 'help: -? lists the main operations' @('-?') -NoEvents -Verify {
         param($r) if ($r.Text -notmatch 'MAIN OPERATIONS') { 'the short help does not list the main operations' }
+    })
+    [void](Op 'help: per-command help for backup' @('help', 'backup') -NoEvents -Verify {
+        param($r) if ($r.Text -notmatch 'APPLICABLE OBJECT KINDS' -or $r.Text -notmatch '0\.\.9' -or $r.Text -notmatch 'keep-days') { 'per-command help for backup lacks object kinds or parameter ranges' }
+    })
+    [void](Op 'help: command --help for vd mount' @('vd', 'mount', '--help') -NoEvents -Verify {
+        param($r) if ($r.Text -notmatch 'APPLICABLE OBJECT KINDS' -or $r.Text -notmatch 'Administrator') { 'vd mount --help lacks object kinds or elevation info' }
     })
     [void](Op 'usage: an unknown command' @('bogusverb') -Code @(10) -Verdict @('Not proven') -Verify {
         param($r) if ($r.Text -notmatch 'Unknown command') { 'no "Unknown command" message' }
@@ -744,6 +769,12 @@ function Invoke-Tier1 {
     $bakZip = @(Get-ChildItem -LiteralPath $bakDir -Filter '*.zip' -File)
     $bakBack = Join-Path $Work 'bak-back'
     if ($bakZip.Count -eq 1) {
+        [void](Op 'backup: verify plain zip' @('backup', 'verify', $bakZip[0].FullName) -Bytes $nBytes -Verdict @('Passed'))
+        $badZip = Join-Path $Work 'bak-damaged.zip'
+        $zipBytes = [IO.File]::ReadAllBytes($bakZip[0].FullName)
+        [IO.File]::WriteAllBytes($badZip, $zipBytes[0..([int]($zipBytes.Length / 2))])
+        [void](Op 'backup: verify truncated zip' @('backup', 'verify', $badZip) -Code @(1) -Verdict @('Failed'))
+        Remove-Scratch $badZip
         [void](Op 'restore: plain zip' @('restore', $bakZip[0].FullName, 'to', $bakBack) -Bytes $nBytes -Verify {
             param($r) Compare-Manifest $want (Get-Manifest $bakBack)
         })
@@ -765,6 +796,8 @@ function Invoke-Tier1 {
     })
     $bakSec = @(Get-ChildItem -LiteralPath $bakDir -Filter '*.fd-sec' -File)
     if ($bakSec.Count -eq 1) {
+        [void](Op 'backup: verify sealed' @('backup', 'verify', $bakSec[0].FullName, $pw) -Bytes $nBytes -Verdict @('Passed'))
+        [void](Op 'backup: verify sealed, wrong password refused' @('backup', 'verify', $bakSec[0].FullName, 'p:not-the-password') -Code @(3) -Verdict @('Failed'))
         $badBack = Join-Path $Work 'bak-bad'
         [void](Op 'restore: sealed, wrong password refused' @('restore', $bakSec[0].FullName, 'to', $badBack, 'p:not-the-password') -Code @(3) -Verdict @('Failed') -Verify {
             param($r) if (Test-Path -LiteralPath $badBack) { 'a folder was written for a wrong password' }
@@ -891,6 +924,508 @@ function Invoke-Tier1 {
         if (@(Get-ChildItem -LiteralPath $rhSrc -Recurse -File -Force).Count -ne 3) { 'the run left extra files' }
     })
     Remove-Scratch $rhSrc
+
+    # -- list, sizes, hash (FILEDO-0298): read-only file listing, folder sizes and checksums
+    $insSrc = Join-Path $Work 'inspect-src'
+    New-Item -ItemType Directory -Path (Join-Path $insSrc 'big'), (Join-Path $insSrc 'small') -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $insSrc 'big\payload.bin'), (New-Object byte[] 4096))
+    [IO.File]::WriteAllText((Join-Path $insSrc 'small\note.txt'), 'hello checksum', [Text.UTF8Encoding]::new($false))
+    $noteSha = (Get-FileSha256 (Join-Path $insSrc 'small\note.txt')).ToLowerInvariant()
+    $sumFile = Join-Path $Work 'inspect-sums.sha256'
+    [void](Op 'list: filtered by name and size' @('list', $insSrc, '--name', '*.bin', '--min-size', '1KB') -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'matchedFiles') -ne 1) { "matchedFiles = $(N $r 'matchedFiles'), want 1" }
+        if ((N $r 'matchedBytes') -ne 4096) { "matchedBytes = $(N $r 'matchedBytes'), want 4096" }
+    })
+    [void](Op 'sizes: subfolders largest first' @('sizes', $insSrc) -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'totalFiles') -ne 2) { "totalFiles = $(N $r 'totalFiles'), want 2" }
+        if ((N $r 'subfolderCount') -ne 2) { "subfolderCount = $(N $r 'subfolderCount'), want 2" }
+    })
+    [void](Op 'hash: expect match' @('hash', (Join-Path $insSrc 'small\note.txt'), '--expect', $noteSha) -Verdict @('Passed') -Verify {
+        param($r)
+        if ((N $r 'matchedFiles') -ne 1) { "matchedFiles = $(N $r 'matchedFiles'), want 1" }
+    })
+    [void](Op 'hash: write list' @('hash', $insSrc, '--write', $sumFile) -Verdict @('Done') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath $sumFile -PathType Leaf)) { 'checksum list not written' }
+        if ((N $r 'hashedFiles') -ne 2) { "hashedFiles = $(N $r 'hashedFiles'), want 2" }
+    })
+    [void](Op 'hash: check list passes' @('hash', $insSrc, '--check', $sumFile) -Verdict @('Passed') -Verify {
+        param($r)
+        if ((N $r 'matchedFiles') -ne 2) { "matchedFiles = $(N $r 'matchedFiles'), want 2" }
+    })
+    Remove-Scratch $insSrc
+    Remove-Item -LiteralPath $sumFile -Force -ErrorAction SilentlyContinue
+
+    # -- local Windows queries and Git history
+    [void](Op 'query: discover six topics' @('commands', '--json') -Bare -Verify {
+        param($r)
+        $manifest = Read-QueryAnswer $r
+        if ($manifest -isnot [System.Collections.IDictionary] -or -not $manifest['families']) { 'shipped manifest is missing command families'; return }
+        $family = @($manifest.families | Where-Object name -eq 'query')
+        $topics = @('system', 'cpu', 'processes', 'drives', 'devices', 'git' | ForEach-Object { "query $_" })
+        if ($family.Count -ne 1 -or $family[0].operations.Count -ne 6 -or
+            @($topics | Where-Object { $_ -notin $family[0].operations.name }).Count) { 'shipped manifest is missing query topics' }
+    })
+    foreach ($sample in 1..3) {
+        [void](Query-Op 'Windows and physical memory' 'system' -Budget 1 -VerifyQueryData {
+            param($data)
+            if ($data.osVersion -ne [Environment]::OSVersion.Version.ToString(3) -or $data.uptimeSeconds -lt 1 -or $data.logicalProcessors -lt 1) {
+                'Windows version, uptime or processor count does not describe the host'
+            }
+            if ($data.architecture -notin @('x86', 'x64', 'arm', 'arm64') -or
+                $data.totalPhysicalBytes -le 0 -or $data.availablePhysicalBytes -gt $data.totalPhysicalBytes) { 'invalid host architecture or memory byte counts' }
+            if ([string]::IsNullOrWhiteSpace($data.processorName) -or $data.physicalCores -lt 1 -or $data.physicalCores -gt $data.logicalProcessors) {
+                'processor identity is missing or out of range'
+            }
+            if ($null -ne $data.baseClockMHz -and $data.baseClockMHz -lt 1) { 'baseClockMHz is invalid' }
+        })
+        [void](Query-Op 'sampled processor use' 'cpu' -Budget 2 -VerifyQueryData {
+            param($data)
+            if ($data.percent -lt 0 -or $data.percent -gt 100 -or $data.sampleMs -lt 1000) { 'CPU sample or utilization is out of range' }
+            if ([string]::IsNullOrWhiteSpace($data.processorName) -or $data.physicalCores -lt 1) {
+                'CPU processor identity is missing or out of range'
+            }
+            if ($null -ne $data.baseClockMHz -and $data.baseClockMHz -lt 1) { 'CPU baseClockMHz is invalid' }
+        })
+        [void](Query-Op 'current process appears' 'processes' -Budget 1 -VerifyQueryData {
+            param($data, $run)
+            if ($data.processes.pid -notcontains $run.ProcessId) { 'the running FileDO process was absent' }
+        })
+        [void](Query-Op 'system drive capacity' 'drives' -Code @(0, 2, 11, 12, 13, 14, 15) -Verdict @('Done', 'Not proven') -VerifyQueryData {
+            param($data, $run)
+            $drive = @($data.drives | Where-Object root -eq ($env:SystemDrive + '\'))
+            if ($drive.Count -ne 1 -or $drive[0].status -ne 'ready') { 'system drive missing or unreadable'; return }
+            $reference = [IO.DriveInfo]::new($drive[0].root)
+            if ($drive[0].totalBytes -ne $reference.TotalSize -or $drive[0].availableBytes -gt $drive[0].totalBytes) {
+                'system drive total differs from Windows or free bytes are invalid'
+            }
+            if ([bool]$data.incomplete -ne ($run.Code -ne 0) -or
+                ($data.incomplete -and -not @($data.drives | Where-Object status -eq 'unavailable').Count)) {
+                'partial drive inventory did not identify an unavailable drive'
+            }
+        })
+        $deviceQuery = Query-Op 'present Windows devices' 'devices' -VerifyQueryData {
+            param($data)
+            if (-not @($data.devices | Where-Object { $_.name -and $_.class }).Count) { 'no device names or classes returned' }
+        }
+    }
+    $filedoProcessName = [IO.Path]::GetFileName($script:Exe).ToUpperInvariant()
+    [void](Query-Op 'name filter' 'processes' -Option @('--name', $filedoProcessName) -VerifyQueryData {
+        param($data, $run)
+        if ($data.processes.pid -notcontains $run.ProcessId -or @($data.processes | Where-Object name -ne $filedoProcessName).Count) {
+            'case-insensitive process name filter included an incorrect process or omitted FileDO'
+        }
+    })
+    [void](Query-Op 'missing name yields an empty list' 'processes' -Option @('--name', 'filedo-fixture-absent-process.exe') -VerifyQueryData {
+        param($data)
+        if (@($data.processes).Count -ne 0) { 'missing process name did not return an empty list' }
+    })
+    $deviceAnswer = Read-QueryAnswer $deviceQuery
+    if ($deviceAnswer -and $deviceAnswer['data'] -and $deviceAnswer['data'].devices.Count) {
+        $class = $deviceAnswer['data'].devices[0].class.ToUpperInvariant()
+        [void](Query-Op 'class filter' 'devices' -Option @('--class', $class) -VerifyQueryData {
+            param($data)
+            if (-not $data.devices.Count -or @($data.devices | Where-Object class -ne $class).Count) { 'device class filter returned the wrong set' }
+        })
+    }
+    [void](Query-Op 'invalid arguments' 'cpu' -Option @('invalid') -Code @(10) -Verdict @('Not proven'))
+
+    $git = (Get-Command git.exe -CommandType Application -ErrorAction Stop).Source
+    $historyDir = Join-Path $Work 'query-history'
+    [void][IO.Directory]::CreateDirectory($historyDir)
+    $gitFixture = @('-C', $historyDir, '--git-dir', (Join-Path $historyDir '.git'), '--work-tree', $historyDir,
+                    '-c', 'core.hooksPath=NUL', '-c', 'core.attributesFile=NUL', '-c', 'commit.gpgsign=false',
+                    '-c', 'user.name=FileDO Fixture', '-c', 'user.email=fixture@example.invalid')
+    & $git @gitFixture -c init.templateDir= init -q
+    if ($LASTEXITCODE -ne 0) { throw 'could not initialize the scratch Git worktree' }
+    $before = Join-Path $historyDir 'before.txt'
+    $after = Join-Path $historyDir '-after [literal].txt'
+    [IO.File]::WriteAllText($before, 'synthetic query history')
+    [void](Query-Op 'empty checkout' 'git' -Option @('--', $before) -VerifyQueryData {
+        param($data)
+        if ($data.gitStatus -ne 'no-history' -or @($data.commits).Count) { 'empty Git checkout reported commits or failed' }
+    })
+    & $git @gitFixture add -- 'before.txt'
+    if ($LASTEXITCODE -ne 0) { throw 'could not stage the Git fixture' }
+    & $git @gitFixture commit -qm 'Original fixture'
+    if ($LASTEXITCODE -ne 0) { throw 'could not commit the first Git fixture' }
+    & $git @gitFixture mv -- 'before.txt' '-after [literal].txt'
+    if ($LASTEXITCODE -ne 0) { throw 'could not rename the Git fixture' }
+    & $git @gitFixture commit -qm 'Renamed fixture'
+    if ($LASTEXITCODE -ne 0) { throw 'could not commit the renamed Git fixture' }
+    $historyHashes = @(& $git @gitFixture log HEAD --format=%H -2)
+    if ($LASTEXITCODE -ne 0 -or $historyHashes.Count -ne 2) { throw 'could not read the two Git fixture hashes' }
+    $gitTimings = foreach ($sample in 1..3) {
+        (Query-Op 'history follows a literal renamed path' 'git' -Option @('--limit', '2', '--', $after) -VerifyQueryData {
+            param($data)
+            if ($data.gitStatus -ne 'history' -or ($data.commits.hash -join ' ') -ne ($historyHashes -join ' ')) {
+                'Git answers did not follow the rename or changed commit order'
+            }
+        }).Ms
+    }
+    [void](Query-Op 'limit to one commit' 'git' -Option @('--limit', '1', '--', $after) -VerifyQueryData {
+        param($data)
+        if ($data.commits.Count -ne 1 -or $data.commits[0].hash -ne $historyHashes[0]) { 'Git did not limit history to the newest commit' }
+    })
+    [void](Query-Op 'outside a worktree' 'git' -Option @('--', (Join-Path $Work 'outside.txt')) -Code @(11) -Verdict @('Not proven') -VerifyQueryData {
+        param($data)
+        if ($data.gitStatus -ne 'not-worktree') { 'Git refused the file without identifying a missing worktree' }
+    })
+    $savedQueryPath = $env:Path
+    try {
+        $env:Path = $historyDir
+        [void](Query-Op 'Git unavailable' 'git' -Option @('--', $after) -Code @(11) -Verdict @('Not proven') -VerifyQueryData {
+            param($data)
+            if ($data.gitStatus -ne 'missing-git') { 'FileDO did not report that Git was unavailable' }
+        })
+    } finally { $env:Path = $savedQueryPath }
+    # Hyper-V guests (FILEDO-0362). A host may have no Hyper-V and a caller may lack the right to manage it: both
+    # are answers (11, 12), not failures. vm start|stop never reach a real guest here - the name cannot exist, and
+    # the owner's switch refuses first (12, switch-off) while it is off.
+    [void](Query-Op 'Hyper-V guests' 'vm' -Budget 15 -Code @(0, 11, 12) -Verdict @('Done', 'Not proven') -VerifyQueryData {
+        param($data, $r)
+        if ($r.Code -eq 0 -and $data.guests -isnot [System.Collections.IList]) { 'query vm did not return a guests list' }
+    })
+    [void](Query-Op 'absent guest name' 'vm' -Budget 15 -Option @('--name', 'filedo-fixture-absent-guest') -Code @(11, 12) -Verdict @('Not proven'))
+    [void](Op 'vm stop: absent guest or switch off' @('--json', 'vm', 'stop', 'filedo-fixture-absent-guest') -Budget 15 -Code @(11, 12) -Verdict @('Not proven') -NoSig -Verify {
+        param($r)
+        $answer = Read-QueryAnswer $r
+        if ($answer -isnot [System.Collections.IDictionary]) { 'vm stop did not return one JSON object'; return }
+        if ($answer['command'] -cne 'vm stop' -or $answer['exitCode'] -ne $r.Code) { 'vm stop JSON command or exit code disagrees with the run' }
+        if ($r.Code -eq 12 -and $answer['reason'] -cnotin @('switch-off', 'permission')) { 'vm stop exit 12 carries an unexpected reason' }
+    })
+    foreach ($topic in 'system', 'cpu', 'processes', 'drives', 'devices') {
+        $samples = @($script:Rows | Where-Object Name -like "query ${topic}: *" | Select-Object -First 3 -ExpandProperty Ms | Sort-Object)
+        Write-Host ('  query {0}: median {1} ms, maximum {2} ms' -f $topic, $samples[1], $samples[-1])
+    }
+    $gitSorted = @($gitTimings | Sort-Object)
+    Write-Host ('  query git: median {0} ms, maximum {1} ms' -f $gitSorted[1], $gitSorted[-1])
+    Remove-Scratch $historyDir
+
+    # -- mkdir: create nested folders, idempotent repeat, refuse file, undo empty (FILEDO-0363)
+    $mkRoot = Join-Path $Work 'mkdir-ops'
+    $mkNested = Join-Path $mkRoot 'a\b\c'
+    $mkFirst = Op 'mkdir: creates nested folders' @('mkdir', $mkNested, '--json') -Verdict @('Done') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath $mkNested -PathType Container)) { 'nested folder was not created' }
+        if ((N $r 'createdFolders') -ne 4) { "createdFolders = $(N $r 'createdFolders'), want 4" }
+    }
+    [void](Op 'mkdir: existing folder says already there' @('mkdir', $mkNested, '--json') -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'createdFolders') -ne 0 -or (N $r 'existingFolders') -ne 1) { "expected 0 created / 1 existing" }
+    })
+    $mkFile = Join-Path $mkNested 'file.txt'
+    [IO.File]::WriteAllText($mkFile, 'block', [Text.UTF8Encoding]::new($false))
+    [void](Op 'mkdir: refuses existing file' @('mkdir', $mkFile, '--json') -Code @(10) -Verdict @('Not proven'))
+    Remove-Item -LiteralPath $mkFile -Force
+    $mkRunId = N $mkFirst 'runId'
+    if ($mkRunId) {
+        [void](Op 'mkdir: undo removes empty created folders' @('undo', [string]$mkRunId) -Verdict @('Done') -Verify {
+            param($r)
+            if (Test-Path -LiteralPath $mkRoot) { 'empty created folders were not removed by undo' }
+        })
+    }
+    Remove-Scratch $mkRoot
+
+    # -- undoable replace, move, delete and undo (FILEDO-0299)
+    $undoDir = Join-Path $Work 'undo-ops'
+    New-Item -ItemType Directory -Path $undoDir -Force | Out-Null
+    $uSrc = Join-Path $undoDir 'new.txt'
+    $uDst = Join-Path $undoDir 'target.txt'
+    $uMov = Join-Path $undoDir 'moved.txt'
+    [IO.File]::WriteAllText($uSrc, 'version-two', [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($uDst, 'version-one', [Text.UTF8Encoding]::new($false))
+    [void](Op 'copy replace: sets old aside and puts new in place' @('copy', $uSrc, $uDst, 'replace') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($uDst) -ne 'version-two') { 'target was not replaced' }
+        if ((N $r 'replacedFiles') -ne 1) { "replacedFiles = $(N $r 'replacedFiles'), want 1" }
+    })
+    $replaceRunId = $null
+    $lastRuns = Op 'undo list: shows recent run' @('undo', 'list') -Verdict @('Done')
+    if ($lastRuns.Text -match 'run\s+(\d+)\s+') { $replaceRunId = $Matches[1] }
+    if ($replaceRunId) {
+        [void](Op 'undo: restores replaced file' @('undo', $replaceRunId) -Verdict @('Done') -Verify {
+            param($r)
+            if ([IO.File]::ReadAllText($uDst) -ne 'version-one') { 'replaced file was not restored' }
+        })
+    }
+    [void](Op 'move: moves file to new name' @('move', $uDst, $uMov, '--yes') -Verdict @('Done') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath $uMov -PathType Leaf)) { 'moved destination missing' }
+        if (Test-Path -LiteralPath $uDst -PathType Leaf) { 'moved source still exists' }
+    })
+    $moveRunId = $null
+    $moveList = Op 'undo list: shows move run' @('undo', 'list') -Verdict @('Done')
+    if ($moveList.Text -match 'run\s+(\d+)\s+') { $moveRunId = $Matches[1] }
+    if ($moveRunId) {
+        [void](Op 'undo: restores moved file' @('undo', $moveRunId) -Verdict @('Done') -Verify {
+            param($r)
+            if (-not (Test-Path -LiteralPath $uDst -PathType Leaf)) { 'moved source not restored' }
+        })
+    }
+    [void](Op 'delete: moves file to Recycle Bin' @('delete', $uDst, '--yes') -Verdict @('Done') -Verify {
+        param($r)
+        if (Test-Path -LiteralPath $uDst -PathType Leaf) { 'deleted file still exists' }
+    })
+    $delRunId = $null
+    $delList = Op 'undo list: shows delete run' @('undo', 'list') -Verdict @('Done')
+    if ($delList.Text -match 'run\s+(\d+)\s+') { $delRunId = $Matches[1] }
+    if ($delRunId) {
+        [void](Op 'undo: restores deleted file from Recycle Bin' @('undo', $delRunId) -Verdict @('Done') -Verify {
+            param($r)
+            if (-not (Test-Path -LiteralPath $uDst -PathType Leaf)) { 'deleted file was not restored' }
+        })
+    }
+    Remove-Scratch $undoDir
+
+    # -- copy empty folders and exclude patterns (FILEDO-0359)
+    $cfSrc = Join-Path $Work 'copy-filter-src'
+    $cfDstRep = Join-Path $Work 'copy-filter-dst-replace'
+    $cfDstEx = Join-Path $Work 'copy-filter-dst-exclude'
+    New-Item -ItemType Directory -Path (Join-Path $cfSrc 'empty-sub\nested') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $cfSrc 'build') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $cfSrc 'keep.txt'), 'kept', [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $cfSrc 'release.jks'), 'key', [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $cfSrc 'build\out.bin'), 'bin', [Text.UTF8Encoding]::new($false))
+    [void](Op 'copy replace: keeps empty subfolders by default' @('copy', $cfSrc, $cfDstRep, 'replace') -Verdict @('Done') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath (Join-Path $cfDstRep 'empty-sub\nested') -PathType Container)) { 'empty subfolder was dropped by copy replace' }
+    })
+    [void](Op 'copy: excludes directories and file globs with rule counts' @('copy', $cfSrc, $cfDstEx, '--exclude-dir', 'build', '--exclude-file', '*.jks') -Verdict @('Done') -Verify {
+        param($r)
+        if (Test-Path -LiteralPath (Join-Path $cfDstEx 'build')) { 'excluded build directory was copied' }
+        if (Test-Path -LiteralPath (Join-Path $cfDstEx 'release.jks')) { 'excluded *.jks file was copied' }
+        if (-not (Test-Path -LiteralPath (Join-Path $cfDstEx 'empty-sub\nested') -PathType Container)) { 'empty subfolder was dropped' }
+        if ((N $r 'excludedDirs') -ne 1) { "excludedDirs = $(N $r 'excludedDirs'), want 1" }
+        if ((N $r 'excludedFiles') -ne 1) { "excludedFiles = $(N $r 'excludedFiles'), want 1" }
+        if ((N $r 'excludedEntries') -ne 2) { "excludedEntries = $(N $r 'excludedEntries'), want 2" }
+    })
+    Remove-Scratch $cfSrc; Remove-Scratch $cfDstRep; Remove-Scratch $cfDstEx
+
+    # -- replace-text and text-info (FILEDO-0300): exact file-based replacement and encoding/EOL inspection
+    $txtDir = Join-Path $Work 'text-ops'
+    New-Item -ItemType Directory -Path $txtDir -Force | Out-Null
+    $txtTarget = Join-Path $txtDir 'cyrillic.txt'
+    $txtMixed = Join-Path $txtDir 'mixed.txt'
+    $txtOld = Join-Path $txtDir 'old.txt'
+    $txtNew = Join-Path $txtDir 'new.txt'
+    $txtDup = Join-Path $txtDir 'dup.txt'
+    $utf8NoBom = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText($txtTarget, "Привет мир`r`nСтарая строка`r`nКонец файла`r`n", $utf8NoBom)
+    [IO.File]::WriteAllText($txtMixed, "first`r`nsecond`nthird`r`n", $utf8NoBom)
+    [IO.File]::WriteAllText($txtOld, "Старая строка", $utf8NoBom)
+    [IO.File]::WriteAllText($txtNew, "Новая строка", $utf8NoBom)
+    [IO.File]::WriteAllText($txtDup, "Старая строка`r`nСтарая строка`r`n", $utf8NoBom)
+    [void](Op 'replace-text: single-line Cyrillic CRLF' @('replace-text', $txtTarget, '--old-file', $txtOld, '--new-file', $txtNew, '--no-undo') -Verdict @('Done') -Verify {
+        param($r)
+        $got = [IO.File]::ReadAllText($txtTarget, $utf8NoBom)
+        if ($got -ne "Привет мир`r`nНовая строка`r`nКонец файла`r`n") { 'unexpected replacement content or line endings' }
+        if ((N $r 'filesChanged') -ne 1) { "filesChanged = $(N $r 'filesChanged'), want 1" }
+    })
+    [void](Op 'replace-text: duplicate match refused' @('replace-text', $txtDup, '--old-file', $txtOld, '--new-file', $txtNew, '--no-undo') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtDup, $utf8NoBom) -ne "Старая строка`r`nСтарая строка`r`n") { 'refused replacement modified target' }
+    })
+    [void](Op 'replace-text: dry-run writes nothing' @('replace-text', $txtTarget, '--old-file', $txtNew, '--new-file', $txtOld, '--dry-run') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtTarget, $utf8NoBom) -ne "Привет мир`r`nНовая строка`r`nКонец файла`r`n") { 'dry-run modified target' }
+    })
+    $txtRxTarget = Join-Path $txtDir 'regex_cyr.txt'
+    $txtRxPat = Join-Path $txtDir 'rx_pat.txt'
+    $txtRxRep = Join-Path $txtDir 'rx_rep.txt'
+    $txtRxLine = Join-Path $txtDir 'rx_line.txt'
+    [IO.File]::WriteAllText($txtRxTarget, "Запись_1=10`r`nЗапись_2=20`r`nХвост`r`n", $utf8NoBom)
+    [IO.File]::WriteAllText($txtRxPat, '^(Запись_\d+)=(\d+)$', $utf8NoBom)
+    [IO.File]::WriteAllText($txtRxRep, '[$2] $1', $utf8NoBom)
+    [IO.File]::WriteAllText($txtRxLine, 'Добавлено', $utf8NoBom)
+    [void](Op 'replace-text: regex group Cyrillic CRLF' @('replace-text', $txtRxTarget, '--old-file', $txtRxPat, '--new-file', $txtRxRep, '--regex', '--expect', '2', '--no-undo') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtRxTarget, $utf8NoBom) -ne "[10] Запись_1`r`n[20] Запись_2`r`nХвост`r`n") { 'unexpected regex group result' }
+    })
+    [void](Op 'replace-text: regex second run reports no match' @('replace-text', $txtRxTarget, '--old-file', $txtRxPat, '--new-file', $txtRxRep, '--regex', '--no-undo') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'no match') { 'second run did not say no match' }
+    })
+    [void](Op 'replace-text: insert-after line and delete-lines' @('replace-text', $txtRxTarget, '--insert-after', '1', '--new-file', $txtRxLine, '--no-undo') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtRxTarget, $utf8NoBom) -ne "[10] Запись_1`r`nДобавлено`r`n[20] Запись_2`r`nХвост`r`n") { 'insert-after 1 failed' }
+    })
+    [void](Op 'replace-text: delete-lines removes range' @('replace-text', $txtRxTarget, '--delete-lines', '2-2', '--no-undo') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtRxTarget, $utf8NoBom) -ne "[10] Запись_1`r`n[20] Запись_2`r`nХвост`r`n") { 'delete-lines 2-2 failed' }
+    })
+    [void](Op 'replace-text: append preserves CRLF' @('replace-text', $txtRxTarget, '--append', '--new-file', $txtRxLine, '--no-undo') -Verdict @('Done') -Verify {
+        param($r)
+        if ([IO.File]::ReadAllText($txtRxTarget, $utf8NoBom) -ne "[10] Запись_1`r`n[20] Запись_2`r`nХвост`r`nДобавлено`r`n") { 'append CRLF failed' }
+    })
+    [void](Op 'text-info: folder lists mixed line endings' @('text-info', $txtDir, '--only-mixed') -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'mixedFiles') -ne 1) { "mixedFiles = $(N $r 'mixedFiles'), want 1" }
+        if ($r.Text -notmatch 'mixed\.txt') { 'mixed.txt not listed' }
+    })
+
+    # -- read-text (FILEDO-0364): encoding-safe text reading, line slicing, binary and size-limit refusals
+    $txt1251 = Join-Path $txtDir 'cyr_1251.txt'
+    $txtUtf8Bom = Join-Path $txtDir 'cyr_utf8bom.txt'
+    $txtLines = Join-Path $txtDir 'lines25.txt'
+    $txtBin = Join-Path $txtDir 'payload.bin'
+    [Text.Encoding]::RegisterProvider([Text.CodePagesEncodingProvider]::Instance)
+    $cp1251 = [Text.Encoding]::GetEncoding(1251)
+    $utf8Bom = [Text.UTF8Encoding]::new($true)
+    [IO.File]::WriteAllText($txt1251, "Привет, мир!`r`nВторая строка`r`n", $cp1251)
+    [IO.File]::WriteAllText($txtUtf8Bom, "Привет, мир!`nВторая строка`n", $utf8Bom)
+    [IO.File]::WriteAllText($txtLines, ((1..25 | ForEach-Object { "line-$_" }) -join "`r`n") + "`r`n", $utf8NoBom)
+    [IO.File]::WriteAllBytes($txtBin, [byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01))
+    [void](Op 'read-text: windows-1251 decodes Cyrillic' @('read-text', $txt1251) -Verdict @('Done') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'Encoding: windows-1251 \(BOM: false\) -> UTF-8') { 'missing windows-1251 encoding header' }
+        if ((N $r 'selectedLines') -ne 2) { "selectedLines = $(N $r 'selectedLines'), want 2" }
+    })
+    [void](Op 'read-text: utf-8 BOM decodes Cyrillic' @('read-text', $txtUtf8Bom) -Verdict @('Done') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'Encoding: utf-8 \(BOM: true\) -> UTF-8') { 'missing utf-8 BOM encoding header' }
+        if ((N $r 'selectedLines') -ne 2) { "selectedLines = $(N $r 'selectedLines'), want 2" }
+    })
+    [void](Op 'read-text: lines 10-20 prints eleven lines' @('read-text', $txtLines, '--lines', '10-20') -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'selectedLines') -ne 11) { "selectedLines = $(N $r 'selectedLines'), want 11" }
+        if ($r.Text -notmatch 'line-10' -or $r.Text -notmatch 'line-20') { 'expected lines 10..20 in output' }
+    })
+    [void](Op 'read-text: binary file refused' @('read-text', $txtBin) -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'binary') { 'expected binary refusal reason' }
+    })
+    [void](Op 'read-text: max-bytes cap refused' @('read-text', $txtLines, '--max-bytes', '32') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'exceeds limit') { 'expected size limit refusal reason' }
+    })
+    Remove-Scratch $txtDir
+
+    # -- wait (FILEDO-0301): read-only file, log-line and process readiness waiting
+    $waitDir = Join-Path $Work 'wait-ops'
+    New-Item -ItemType Directory -Path $waitDir -Force | Out-Null
+    $waitLog = Join-Path $waitDir 'run.log'
+    [IO.File]::WriteAllText($waitLog, "started`r`ndone`r`n", $utf8NoBom)
+    [void](Op 'wait: contains from-start matches line' @('wait', $waitLog, '--contains', 'done', '--contains', 'failed', '--from-start', '--timeout', '5s') -Verdict @('Done') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'matched "done"') { 'expected matched "done" in output' }
+    })
+    [void](Op 'wait: timeout exits 2 with last state' @('wait', (Join-Path $waitDir 'never.tmp'), '--exists', '--timeout', '300ms') -Code @(2) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ($r.Text -notmatch 'Timed out') { 'expected timeout message' }
+    })
+
+    # -- mirror (FILEDO-0331): safe one-way folder mirror with empty-source guard and undoable prune
+    $mirBase = Join-Path $Work 'mirror-ops'
+    $mirSrc = Join-Path $mirBase 'src'
+    $mirDst = Join-Path $mirBase 'dst'
+    $mirEmpty = Join-Path $mirBase 'empty'
+    New-Item -ItemType Directory -Path $mirSrc, $mirDst, $mirEmpty, (Join-Path $mirDst 'stale') -Force | Out-Null
+    $mirOld = [datetime]'2026-12-01T10:00:00Z'
+    $mirNew = [datetime]'2026-12-14T10:00:00Z'
+    [IO.File]::WriteAllText((Join-Path $mirSrc 'added.txt'), 'brand-new', $utf8NoBom)
+    [IO.File]::WriteAllText((Join-Path $mirSrc 'shared.txt'), 'new-v2', $utf8NoBom)
+    [IO.File]::WriteAllText((Join-Path $mirSrc 'same.txt'), 'same-v1', $utf8NoBom)
+    [IO.File]::WriteAllText((Join-Path $mirDst 'shared.txt'), 'old-v1', $utf8NoBom)
+    [IO.File]::WriteAllText((Join-Path $mirDst 'same.txt'), 'same-v1', $utf8NoBom)
+    [IO.File]::WriteAllText((Join-Path $mirDst 'stale\extra.txt'), 'stale-item', $utf8NoBom)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirSrc 'added.txt'), $mirNew)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirSrc 'shared.txt'), $mirNew)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirSrc 'same.txt'), $mirOld)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirDst 'shared.txt'), $mirOld)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirDst 'same.txt'), $mirOld)
+    [IO.File]::SetLastWriteTimeUtc((Join-Path $mirDst 'stale\extra.txt'), $mirOld)
+    $mirRes = Op 'mirror: copy, update, verify and prune with undo' @('mirror', $mirSrc, $mirDst, '--verify', '--yes') -Verdict @('Done') -Verify {
+        param($r)
+        if ((N $r 'copiedFiles') -ne 1) { "copiedFiles = $(N $r 'copiedFiles'), want 1" }
+        if ((N $r 'updatedFiles') -ne 1) { "updatedFiles = $(N $r 'updatedFiles'), want 1" }
+        if ((N $r 'unchangedFiles') -ne 1) { "unchangedFiles = $(N $r 'unchangedFiles'), want 1" }
+        if ((N $r 'prunedFiles') -ne 1) { "prunedFiles = $(N $r 'prunedFiles'), want 1" }
+        if ((N $r 'verifiedFiles') -ne 2) { "verifiedFiles = $(N $r 'verifiedFiles'), want 2" }
+        if (Test-Path -LiteralPath (Join-Path $mirDst 'stale\extra.txt')) { 'stale file was not pruned' }
+    }
+    if ($mirRes.Text -match 'undo run (\d+)') {
+        $mirRunId = $Matches[1]
+        [void](Op 'mirror: undo restores overwritten and pruned files' @('undo', $mirRunId) -Verdict @('Done') -Verify {
+            param($r)
+            if ([IO.File]::ReadAllText((Join-Path $mirDst 'shared.txt'), $utf8NoBom) -ne 'old-v1') { 'overwritten file was not restored' }
+            if (-not (Test-Path -LiteralPath (Join-Path $mirDst 'stale\extra.txt') -PathType Leaf)) { 'pruned stale file was not restored' }
+            if (Test-Path -LiteralPath (Join-Path $mirDst 'added.txt')) { 'newly copied file was not removed on undo' }
+        })
+    }
+    [void](Op 'mirror: empty source refused without override' @('mirror', $mirEmpty, $mirDst, '--yes') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath (Join-Path $mirDst 'stale\extra.txt') -PathType Leaf)) { 'empty-source refusal deleted destination file' }
+    })
+    [void](Op 'mirror: dry-run writes nothing' @('mirror', $mirSrc, $mirDst, '--dry-run') -Verdict @('Done') -Verify {
+        param($r)
+        if (Test-Path -LiteralPath (Join-Path $mirDst 'added.txt')) { 'dry-run created added.txt' }
+    })
+    Remove-Scratch $mirBase
+
+    # -- run modes: --turbo (--fastest), --background (--bg), --verified (--verify-write)
+    $dstTurbo = Join-Path $Work 'dst-mode-turbo'
+    [void](Op 'copy: --turbo' @('copy', $src, $dstTurbo, '--turbo') -Bytes $nBytes -Verify {
+        param($r)
+        Test-CopyNumbers $r $nFiles $nBytes
+        Compare-Manifest $want (Get-Manifest $dstTurbo)
+    })
+    Remove-Scratch $dstTurbo
+
+    $dstBg = Join-Path $Work 'dst-mode-bg'
+    [void](Op 'copy: --background' @('copy', $src, $dstBg, '--background') -Bytes $nBytes -Verify {
+        param($r)
+        Test-CopyNumbers $r $nFiles $nBytes
+        Compare-Manifest $want (Get-Manifest $dstBg)
+    })
+    Remove-Scratch $dstBg
+
+    $dstVer = Join-Path $Work 'dst-mode-verified'
+    [void](Op 'copy: --verified' @('copy', $src, $dstVer, '--verified') -Bytes $nBytes -Verify {
+        param($r)
+        Test-CopyNumbers $r $nFiles $nBytes
+        if ((N $r 'verifiedFiles') -ne $nFiles) { "verifiedFiles = $(N $r 'verifiedFiles'), want $nFiles" }
+        if ((N $r 'verifyFailedFiles') -ne 0) { "verifyFailedFiles = $(N $r 'verifyFailedFiles'), want 0" }
+        Compare-Manifest $want (Get-Manifest $dstVer)
+    })
+    Remove-Scratch $dstVer
+
+    $dstTV = Join-Path $Work 'dst-mode-turbo-verified'
+    [void](Op 'copy: --turbo --verified' @('copy', $src, $dstTV, '--turbo', '--verified') -Bytes $nBytes -Verify {
+        param($r)
+        Test-CopyNumbers $r $nFiles $nBytes
+        if ((N $r 'verifiedFiles') -ne $nFiles) { "verifiedFiles = $(N $r 'verifiedFiles'), want $nFiles" }
+        Compare-Manifest $want (Get-Manifest $dstTV)
+    })
+    Remove-Scratch $dstTV
+
+    $hashList = Join-Path $Work 'src-hashes.sha256'
+    [void](Op 'hash: --write --verified and --verify' @('hash', $src, '--write', $hashList, '--verified') -Verdict @('Done') -Verify {
+        param($r)
+        if (-not (Test-Path -LiteralPath $hashList -PathType Leaf)) { 'checksum list file not created' }
+    })
+    [void](Op 'hash: --verify does not collide with --verified' @('hash', $src, '--verify', $hashList) -Verdict @('Passed') -Verify {
+        param($r)
+        if ((N $r 'differedFiles') -ne 0) { "differedFiles = $(N $r 'differedFiles'), want 0" }
+    })
+    Remove-Scratch $hashList
+
+    $dstConflict = Join-Path $Work 'dst-mode-conflict'
+    [void](Op 'run-mode: --turbo --background refused' @('copy', $src, $dstConflict, '--turbo', '--background') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+    })
+    [void](Op 'run-mode: list --verified refused' @('list', $src, '--verified') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+    })
+    [void](Op 'run-mode: wait --turbo refused' @('wait', $waitLog, '--exists', '--turbo') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r)
+        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+    })
+    Remove-Scratch $waitDir
 
     # -- a batch run: the same dispatch with its own tokenizer and stop rule
     $dstBatch = Join-Path $Work 'dst-batch'
@@ -1029,6 +1564,17 @@ function Invoke-Load {
         })
         if ($mode -ne 'copy') { Remove-Scratch $dst }
     }
+    $dstTurboLoad = Join-Path $root 'dst-copy-turbo'
+    [void](Op 'load: copy --turbo' @('copy', $filesDir, $dstTurboLoad, '--turbo') -Files $nFiles -Verify {
+        param($r) Test-CopyNumbers $r $nFiles $filesBytes; Compare-Manifest $wantFiles (Get-Manifest $dstTurboLoad)
+    })
+    Remove-Scratch $dstTurboLoad
+    [void](Op 'load: hash' @('hash', $filesDir) -Files $nFiles -Verify {
+        param($r) if ((N $r 'hashedFiles') -ne $nFiles) { "hashedFiles = $(N $r 'hashedFiles'), want $nFiles" }
+    })
+    [void](Op 'load: hash --turbo' @('hash', $filesDir, '--turbo') -Files $nFiles -Verify {
+        param($r) if ((N $r 'hashedFiles') -ne $nFiles) { "hashedFiles = $(N $r 'hashedFiles'), want $nFiles" }
+    })
     $dstCopy = Join-Path $root 'dst-copy'
     [void](Op 'load: copy again, all there' @('copy', $filesDir, $dstCopy) -Files $nFiles -Verify {
         param($r)
@@ -1329,7 +1875,7 @@ function Invoke-Tier2 {
         [void](Op 'vd: verify after use' @($fdd, 'verify') -Verdict @('Passed') -Budget 120 -RealState -Verify {
             param($r)
             if ((N $r 'problems') -ne 0) { "problems = $(N $r 'problems'), want 0" }
-            if (-not ((N $r 'clusters_allocated') -gt 0)) { 'no cluster was allocated by the data that was written' }
+            if (-not ((N $r 'clustersAllocated') -gt 0)) { 'no cluster was allocated by the data that was written' }
         })
         [void](Op 'vd: info says closed clean' @($fdd, 'info') -Verdict @('Passed') -RealState -Verify {
             param($r) if ($r.Text -notmatch 'Closed clean:\s+yes') { 'the container is not marked closed clean after the unmount' }
@@ -1439,10 +1985,23 @@ $Inventory = @(
     E 'info' '^info: '; E 'speed' '^speed: '; E 'clean' '^clean: '
     E 'test' '^device: capacity test' -tier 2; E 'fill' '^device: fill, ' -tier 2
     E 'cd' '^cd: '; E 'check' '^check: tree$'; E 'compare' '^compare: '; E 'cmp' '^cmp: '
-    E 'copy' '^copy: copy$'; E 'fastcopy' '^copy: fastcopy$'; E 'balanced' '^copy: balanced$'; E 'maxcopy' '^copy: maxcopy$'
+    E 'copy' '^copy: copy$'; E 'mirror' '^mirror: '; E 'fastcopy' '^copy: fastcopy$'; E 'balanced' '^copy: balanced$'; E 'maxcopy' '^copy: maxcopy$'
     E 'smartcopy' '^copy: smartcopy$'; E 'safecopy' '^copy: safecopy$'; E 'synccopy' '^copy: synccopy$'
+    E 'mkdir' '^mkdir: '; E 'delete' '^delete: '; E 'move' '^move: '; E 'undo' '^undo( list)?: '
+    E 'archive' -exempt 'pack-verify-delete/wipe lifecycle is proven by cmd\filedo\archive_cmd_test.go'
+    E 'offload' -exempt 'copy-verify-recycle lifecycle is proven by cmd\filedo\offload_cmd_test.go'
+    E 'select' -exempt 'filter-and-act pipeline is proven by cmd\filedo\select_cmd_test.go'
+    E 'chain' -exempt 'step pipeline with gates and bindings is proven by cmd\filedo\chain_cmd_test.go'
+    E 'apply' -exempt 'dry-run plan verification and execution is proven by cmd\filedo\dryrun_plan_test.go'
+    E 'receipt' -exempt 'proof receipt seal verification is proven by cmd\filedo\receipt_test.go'
     E 'wipe' '^wipe: '; E 'secure' '^secure: '; E 'unsecure' '^unsecure: '; E 'reveal' '^reveal: '
     E 'backup' '^backup: '; E 'restore' '^restore: '; E 'rehash' '^rehash: '
+    E 'list' '^list: '; E 'sizes' '^sizes: '; E 'hash' '^hash: '
+    E 'replace-text' '^replace-text: '; E 'text-info' '^text-info: '; E 'read-text' '^read-text: '; E 'wait' '^wait: '
+    E 'query' '^query: discover six topics$'
+    E 'query:system' '^query system: '; E 'query:cpu' '^query cpu: '; E 'query:processes' '^query processes: '
+    E 'query:drives' '^query drives: '; E 'query:devices' '^query devices: '; E 'query:git' '^query git: '
+    E 'query:vm' '^query vm: '; E 'vm' '^vm stop: '
     E 'from' '^batch: '; E 'hist' '^history: hist'; E 'help' '^help: '
     E 'probe' '^probe: yes' -tier 2; E 'recover' '^recover: ' -tier 2
     E 'network' '^network: ' -optional
@@ -1472,6 +2031,10 @@ $Inventory = @(
     # partition: they run only on a disposable VHDX in the elevated tier (tests\prove-partition-disks.ps1)
     # and never on a disk of this machine.
     E 'vd:disks' '^vd: disks$'
+    E 'vd:run' -exempt 'scoped mount-and-run lifecycle is proven by cmd\filedo\vdisk_run_test.go'
+    E 'vd:guard' -exempt 'shutdown guard registration is proven by cmd\filedo\vdisk_guard_test.go'
+    E 'vd:register' -exempt 'writes the .fdd Explorer association; proven by cmd\filedo\vdisk_register_windows_test.go'
+    E 'vd:unregister' -exempt 'removes the .fdd Explorer association; proven by cmd\filedo\vdisk_register_windows_test.go'
     E 'vd:image' -exempt 'copies a partition disk to a file: needs a partition, made only on a disposable VHDX by tests\prove-partition-disks.ps1 (elevated)'
     E 'vd:adopt' -exempt 'registers a FileDO partition found on a disk: proven on a disposable VHDX by tests\prove-partition-disks.ps1 (elevated)'
 )

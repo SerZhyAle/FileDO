@@ -44,8 +44,12 @@ type SealOptions struct {
 	// with the file reads it. It is the one way an encrypted volume loses its
 	// credential - never in place, always as a new container beside the
 	// source, which keeps its credential (FDD-BEHAVIOUR 7 rule 6).
-	Obfuscate bool
-	Progress  ProgressSink
+	Obfuscate         bool
+	Progress          ProgressSink
+	StartCluster      int64
+	PriorCopied       bool
+	KeepPartialOnStop bool
+	OnCheckpoint      func(nextCluster int64, copied bool)
 }
 
 // CopyOptions are the options of CopyWith, the same as a seal's.
@@ -139,21 +143,42 @@ func copyFrom(ctx context.Context, s *Container, o SealOptions, seal bool) (err 
 	}
 	// The repo's partial name, which every copy verb recognises (AUD-36-F3).
 	tmp := dst + fsx.PartialSuffix
-	d, err := Create(ctx, CreateOptions{
-		Path:         tmp,
-		LogicalSize:  info.LogicalSize,
-		Profile:      profile,
-		ClusterShift: shift(info.ClusterSize),
-		SectorShift:  shift(info.SectorSize),
-		FriendlyName: info.FriendlyName,
-		Credential:   cred,
-		Keyfile:      o.Keyfile && len(cred) != 0,
-	})
-	if err != nil {
-		return err
+	var d *Container
+	startCl := int64(0)
+	copied := false
+	if o.StartCluster > 0 && o.StartCluster < info.ClusterCount {
+		if prevD, oerr := Open(ctx, tmp, cred, OpenWrite); oerr == nil {
+			di := prevD.Info()
+			if di.LogicalSize == info.LogicalSize && di.ClusterSize == info.ClusterSize && di.SectorSize == info.SectorSize {
+				d = prevD
+				startCl = o.StartCluster
+				copied = o.PriorCopied
+			} else {
+				_ = prevD.Close()
+			}
+		}
+		if d == nil {
+			_ = os.Remove(tmp)
+		}
 	}
-	defer func() {
+	if d == nil {
+		d, err = Create(ctx, CreateOptions{
+			Path:         tmp,
+			LogicalSize:  info.LogicalSize,
+			Profile:      profile,
+			ClusterShift: shift(info.ClusterSize),
+			SectorShift:  shift(info.SectorSize),
+			FriendlyName: info.FriendlyName,
+			Credential:   cred,
+			Keyfile:      o.Keyfile && len(cred) != 0,
+		})
 		if err != nil {
+			return err
+		}
+	}
+	keepPartial := false
+	defer func() {
+		if err != nil && !keepPartial {
 			d.Discard()
 			// A partial left behind is reported by name (AUD-36-F3).
 			if rerr := os.Remove(tmp); rerr != nil && !os.IsNotExist(rerr) {
@@ -164,25 +189,44 @@ func copyFrom(ctx context.Context, s *Container, o SealOptions, seal bool) (err 
 	cs := info.ClusterSize
 	buf := make([]byte, cs)
 	total := info.ClusterCount
-	copied := false
-	for cl := int64(0); cl < total; cl++ {
+	preserveOnInterrupt := func(nextCl int64) {
+		if !o.KeepPartialOnStop || nextCl <= 0 {
+			return
+		}
+		if cerr := d.Close(); cerr == nil {
+			keepPartial = true
+			if o.OnCheckpoint != nil {
+				o.OnCheckpoint(nextCl, copied)
+			}
+		}
+	}
+	for cl := startCl; cl < total; cl++ {
 		if stopped(ctx) {
+			preserveOnInterrupt(cl)
 			return ErrStopped
 		}
 		if !s.clusterAllocated(cl) {
+			if o.OnCheckpoint != nil && (cl+1)%64 == 0 {
+				o.OnCheckpoint(cl+1, copied)
+			}
 			continue
 		}
 		n := min(cs, info.LogicalSize-cl*cs)
 		if _, err := s.ReadAt(buf[:n], cl*cs); err != nil {
+			preserveOnInterrupt(cl)
 			return err
 		}
 		if !allZero(buf[:n]) {
 			if _, err := d.WriteAt(buf[:n], cl*cs); err != nil {
+				preserveOnInterrupt(cl)
 				return err
 			}
 			copied = true
 		}
 		report(p, cl+1, total)
+		if o.OnCheckpoint != nil && (cl+1)%64 == 0 {
+			o.OnCheckpoint(cl+1, copied)
+		}
 	}
 	// The copy holds the source's volume, so it carries the source's mount
 	// count, and at least 1 once any cluster was copied: mount reads count 0

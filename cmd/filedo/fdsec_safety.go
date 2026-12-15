@@ -30,6 +30,7 @@ var fdsecOptionWords = map[string]bool{
 	"-rw":    true, "rw": true,
 	"-keep": true, "keep": true,
 	"-y": true, "y": true, "--force": true, "force": true,
+	"--permanent": true, "--no-undo": true,
 }
 
 // errFdsecStopped is what a container verb returns when a stop request ended

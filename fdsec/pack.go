@@ -57,10 +57,11 @@ type Info struct {
 type StreamOption func(*streamOpts)
 
 type streamOpts struct {
-	progress  func(done, total int64)
-	stop      func() bool
-	replace   bool
-	nameCheck func(name string) error
+	progress       func(done, total int64)
+	stop           func() bool
+	replace        bool
+	nameCheck      func(name string) error
+	readBackVerify func(tmpPath string, expectedSHA256 [32]byte, size int64) error
 }
 
 // WithNameCheck registers the caller's check of the sealed names an unpack is
@@ -107,6 +108,12 @@ func WithStop(fn func() bool) StreamOption {
 // is untouched, so a failed pack never costs the old file (FDSEC-03).
 func AllowReplace() StreamOption {
 	return func(o *streamOpts) { o.replace = true }
+}
+
+// WithReadBackVerify registers a post-flush read-back verifier run against the
+// closed temporary output file before committing or cryptographically reading back.
+func WithReadBackVerify(fn func(tmpPath string, expectedSHA256 [32]byte, size int64) error) StreamOption {
+	return func(o *streamOpts) { o.readBackVerify = fn }
 }
 
 // stopped reports whether the caller asked the stream to end.

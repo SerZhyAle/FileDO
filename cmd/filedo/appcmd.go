@@ -80,13 +80,23 @@ func (a appCmdAlias) AnswersCaller() bool {
 	return a.Answers == nil || *a.Answers
 }
 
+type appCmdFamilyOp struct {
+	Name         string   `json:"name"`
+	Aliases      []string `json:"aliases,omitempty"`
+	Summary      string   `json:"summary"`
+	Synopsis     string   `json:"synopsis"`
+	Options      []string `json:"options,omitempty"`
+	SupportsJSON bool     `json:"supportsJson,omitempty"`
+}
+
 type appCmdFamily struct {
-	Name          string `json:"name"`
-	Summary       string `json:"summary"`
-	Exe           string `json:"exe"`
-	Help          string `json:"help"`
-	ExitContract  string `json:"exitContract"`
-	EventContract string `json:"eventContract"`
+	Name          string           `json:"name"`
+	Summary       string           `json:"summary"`
+	Exe           string           `json:"exe"`
+	Help          string           `json:"help"`
+	ExitContract  string           `json:"exitContract"`
+	EventContract string           `json:"eventContract"`
+	Operations    []appCmdFamilyOp `json:"operations,omitempty"`
 }
 
 type appCmdArg struct {
@@ -148,11 +158,26 @@ type appCmdRequest struct {
 type appCmdResponse struct {
 	SchemaVersion int                    `json:"schemaVersion"`
 	RequestID     string                 `json:"requestId"`
+	Command       string                 `json:"command,omitempty"`
 	Status        string                 `json:"status"`
+	Verdict       string                 `json:"verdict,omitempty"`
 	ExitCode      int                    `json:"exitCode"`
 	Reason        string                 `json:"reason,omitempty"`
 	Message       string                 `json:"message,omitempty"`
 	Data          map[string]interface{} `json:"data,omitempty"`
+}
+
+func appCmdVerdict(status string, exitCode int) string {
+	switch {
+	case status == "done" || status == "accepted":
+		return string(VerdictDone)
+	case exitCode == 16:
+		return string(VerdictStopped)
+	case status == "failed" && (exitCode == 1 || exitCode == fdsecExitCredentialOrTamper || exitCode == fdsecExitDamaged):
+		return string(VerdictFailed)
+	default:
+		return string(VerdictNotProven)
+	}
 }
 
 // The seams the tests swap: where the pipe is, how the window program is
@@ -164,7 +189,25 @@ var (
 	appCmdErr      io.Writer = os.Stderr
 )
 
-var appCmdManifestCache *appCmdManifest
+var (
+	appCmdManifestCache *appCmdManifest
+	appCmdHeaderCache   *appCmdManifest
+)
+
+// appCmdFirstWords lists the lowercase first words of verbs served by
+// filedo.exe in cli-commands.json so unrelated CLI invocations skip manifest
+// unmarshaling. TestAppCmdFirstWordsMatchesManifest enforces parity.
+var appCmdFirstWords = map[string]bool{
+	"commands":     true,
+	"version":      true,
+	"status":       true,
+	"show":         true,
+	"quit":         true,
+	"disk-manager": true,
+	"settings":     true,
+	"tray":         true,
+	"job":          true,
+}
 
 func loadAppCmdManifest() (*appCmdManifest, error) {
 	if appCmdManifestCache != nil {
@@ -178,6 +221,30 @@ func loadAppCmdManifest() (*appCmdManifest, error) {
 	return appCmdManifestCache, nil
 }
 
+func loadAppCmdHeader() (*appCmdManifest, error) {
+	if appCmdHeaderCache != nil {
+		return appCmdHeaderCache, nil
+	}
+	var h struct {
+		SchemaVersion int           `json:"schemaVersion"`
+		Product       string        `json:"product"`
+		Exe           string        `json:"exe"`
+		CliVersion    string        `json:"cliVersion"`
+		Commands      []appCmdEntry `json:"commands"`
+	}
+	if err := json.Unmarshal(appCmdManifestBytes, &h); err != nil {
+		return nil, err
+	}
+	appCmdHeaderCache = &appCmdManifest{
+		SchemaVersion: h.SchemaVersion,
+		Product:       h.Product,
+		Exe:           h.Exe,
+		CliVersion:    h.CliVersion,
+		Commands:      h.Commands,
+	}
+	return appCmdHeaderCache, nil
+}
+
 // appCommandOf reports which manifest verb the command line starts with and
 // the arguments after its words. A verb is one or two words (rule 1), compared
 // without regard to case; the longest match wins. Aliases are not matched here:
@@ -186,7 +253,10 @@ func appCommandOf(args []string) (*appCmdEntry, []string) {
 	if len(args) == 0 {
 		return nil, nil
 	}
-	m, err := loadAppCmdManifest()
+	if !appCmdFirstWords[strings.ToLower(args[0])] {
+		return nil, nil
+	}
+	m, err := loadAppCmdHeader()
 	if err != nil {
 		return nil, nil
 	}
@@ -335,7 +405,16 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 	jsonOut := wantsJSON(args)
 	reqID := newRequestID()
 	refuse := func(status string, code int, reason, message string) int {
-		return printAppCmdResponse(appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Status: status, ExitCode: code, Reason: reason, Message: message}, jsonOut)
+		return printAppCmdResponse(appCmdResponse{
+			SchemaVersion: appCmdSchemaVersion,
+			RequestID:     reqID,
+			Command:       e.Name,
+			Status:        status,
+			Verdict:       appCmdVerdict(status, code),
+			ExitCode:      code,
+			Reason:        reason,
+			Message:       message,
+		}, jsonOut)
 	}
 
 	// Rule 3: bounded input, refused and never truncated.
@@ -361,9 +440,9 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 		if _, problem := parseAppCmdArgs(e, args); problem != "" {
 			return refuse("refused", 10, "bad-argument", problem)
 		}
-		m, _ := loadAppCmdManifest()
+		m, _ := loadAppCmdHeader()
 		data := map[string]interface{}{"product": m.Product, "version": version, "cliVersion": m.CliVersion}
-		return printAppCmdResponse(appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Status: "done", ExitCode: 0,
+		return printAppCmdResponse(appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Command: e.Name, Status: "done", Verdict: string(VerdictDone), ExitCode: 0,
 			Message: fmt.Sprintf("%s %s, commands %s", m.Product, version, m.CliVersion), Data: data}, jsonOut)
 	}
 	if e.isForwardNever() {
@@ -386,6 +465,9 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 	resp, state := appCmdExchange(line, reqID, timeout)
 	switch state {
 	case appCmdAnswered:
+		if resp.Command == "" {
+			resp.Command = e.Name
+		}
 		return printAppCmdResponse(resp, jsonOut)
 	case appCmdBusy:
 		return refuse("busy", 11, "busy", "FileDO is busy with another command; try again in a moment.")
@@ -422,6 +504,9 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 			resp, state = appCmdExchange(line, reqID, int(time.Until(deadline)/time.Millisecond))
 			switch state {
 			case appCmdAnswered:
+				if resp.Command == "" {
+					resp.Command = e.Name
+				}
 				return printAppCmdResponse(resp, jsonOut)
 			case appCmdElevated:
 				return refuse("refused", 12, "elevation", "FileDO runs as administrator and this command does not; run it from an elevated console, or restart FileDO normally.")
@@ -442,7 +527,7 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 // words and carries the counts of its manifest (`stopped`, `cleared`), both 0,
 // so a script that reads them needs no special case.
 func coldOneshotAnswer(verb, reqID string) appCmdResponse {
-	resp := appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Status: "done", ExitCode: 0,
+	resp := appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Command: verb, Status: "done", Verdict: string(VerdictDone), ExitCode: 0,
 		Message: "FileDO is not running; there is nothing to close."}
 	if verb == "job stop" {
 		resp.Message = "FileDO is not running; there is nothing to stop."
@@ -563,6 +648,9 @@ func printAppCmdResponse(resp appCmdResponse, jsonOut bool) int {
 	if resp.SchemaVersion == 0 {
 		resp.SchemaVersion = appCmdSchemaVersion
 	}
+	if resp.Verdict == "" {
+		resp.Verdict = appCmdVerdict(resp.Status, resp.ExitCode)
+	}
 	if jsonOut {
 		line, _ := json.Marshal(resp)
 		fmt.Fprintln(appCmdOut, string(line))
@@ -649,9 +737,12 @@ func printAppCmdList(jsonOut, showDeveloper bool) int {
 		}
 	}
 	if len(m.Families) > 0 {
-		fmt.Fprintln(appCmdOut, "\nCommand families (not forwarded; target-first and container grammars):")
+		fmt.Fprintln(appCmdOut, "\nCommand families (not forwarded; target-first and container grammars; add --json for one machine-readable line):")
 		for _, f := range m.Families {
 			fmt.Fprintf(appCmdOut, "  %-14s %s (help: %s; exit: %s)\n", f.Name, f.Summary, f.Help, f.ExitContract)
+			for _, op := range f.Operations {
+				fmt.Fprintf(appCmdOut, "    %-18s %s  [%s]\n", op.Name, op.Summary, op.Synopsis)
+			}
 		}
 	}
 	return 0

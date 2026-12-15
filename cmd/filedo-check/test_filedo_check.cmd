@@ -1,7 +1,7 @@
 @echo off
 rem Manual walk-through of filedo_check.exe against a real filedo.exe.
 rem filedo_check.exe runs the filedo.exe in its own folder, so run this from a
-rem folder that holds both (exe_to_download\, or an installed FileDO). Every
+rem folder that holds both (dist\bin\, or an installed FileDO). Every
 rem step only reads files, and only in the current folder; nothing here touches
 rem a whole drive. The automated tests are "go test ./..." in cmd\filedo-check.
 echo FileDO CHECK walk-through

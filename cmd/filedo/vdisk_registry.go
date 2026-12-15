@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -49,7 +48,7 @@ type vdRegistry struct {
 	Containers []vdRegEntry `json:"containers"`
 }
 
-var vdNameSpelling = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
+var vdNameSpelling = newLazyRegexp(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
 
 func vdRegistryPath() (string, error) { return statedir.Path(vdRegistryFile) }
 
@@ -220,6 +219,17 @@ func vdAdd(args []string) error {
 	if _, err := os.Stat(name); err == nil {
 		fmt.Printf("Note: a file named %s exists in this folder; there, a command with %s means that file, not this container.\n", name, name)
 	}
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", info.FileSize)
+	runSetData(map[string]interface{}{
+		"name":         name,
+		"path":         abs,
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    info.FileSize,
+	})
 	return nil
 }
 
@@ -240,12 +250,45 @@ func vdForget(args []string) error {
 	}); err != nil {
 		return err
 	}
+	carrier := "file"
+	if gone.isPart() {
+		carrier = "partition"
+	}
+	runSetData(map[string]interface{}{
+		"name":        gone.Name,
+		"path":        gone.Path,
+		"containerId": gone.ContainerID,
+		"carrier":     carrier,
+	})
 	if gone.isPart() {
 		fmt.Printf("Forgot %s. The partition %s stays on its disk, unchanged; filedo vd adopt %s registers it again, and filedo vd destroy deletes it.\n", gone.Name, gone.Path, gone.Path)
 		return nil
 	}
 	fmt.Printf("Forgot %s. The container %s is unchanged.\n", gone.Name, gone.Path)
 	return nil
+}
+
+// vdListDiskJSON is one registered virtual disk row emitted by `vd list --json`.
+type vdListDiskJSON struct {
+	Name         string `json:"name"`
+	Path         string `json:"path"`
+	Locator      string `json:"locator,omitempty"`
+	Carrier      string `json:"carrier"`
+	ContainerID  string `json:"containerId,omitempty"`
+	Profile      string `json:"profile"`
+	Protection   string `json:"protection,omitempty"`
+	LogicalBytes int64  `json:"logicalBytes"`
+	FileBytes    int64  `json:"fileBytes"`
+	State        string `json:"state"`
+	Mounted      bool   `json:"mounted"`
+	DriveLetter  string `json:"driveLetter,omitempty"`
+	MountPath    string `json:"mountPath,omitempty"`
+	ReadOnly     bool   `json:"readOnly,omitempty"`
+	AutoMount    bool   `json:"autoMount"`
+	Shared       bool   `json:"shared"`
+	RootName     string `json:"rootName,omitempty"`
+	Holder       string `json:"holder,omitempty"`
+	SharedState  string `json:"sharedState,omitempty"`
 }
 
 // vdList prints the registry with the resolved path beside every name, a
@@ -257,11 +300,55 @@ func vdList() error {
 	}
 	if len(r.Containers) == 0 {
 		fmt.Println("No containers are registered. Register one with: filedo vd add <file.fdd> [as <name>]")
+		runNumber("count", 0)
+		runNumber("mounted", 0)
+		runSetData(map[string]interface{}{
+			"count":   0,
+			"mounted": 0,
+			"disks":   []vdListDiskJSON{},
+		})
 		return nil
 	}
 	tasks := vdAutoTasks()
+	sharedView := vdSharedViewNow()
+	sharedByID := make(map[string]vdisk.SharedDiskState, len(sharedView.Disks))
+	sharedByPath := make(map[string]vdisk.SharedDiskState, len(sharedView.Disks))
+	for _, sd := range sharedView.Disks {
+		if sd.ContainerID != "" {
+			sharedByID[strings.ToLower(sd.ContainerID)] = sd
+		}
+		if sd.ContainerPath != "" {
+			sharedByPath[strings.ToLower(filepath.Clean(sd.ContainerPath))] = sd
+		}
+	}
+	applyShared := func(entry *vdListDiskJSON) {
+		sd, ok := sharedByID[strings.ToLower(entry.ContainerID)]
+		if !ok && entry.Path != "" {
+			sd, ok = sharedByPath[strings.ToLower(filepath.Clean(entry.Path))]
+		}
+		if !ok || !sd.Shared {
+			return
+		}
+		entry.Shared = true
+		entry.RootName = sd.RootName
+		if sharedView.Live {
+			holder := sd.Holder
+			if holder == vdisk.HolderNone && entry.Mounted {
+				holder = vdisk.HolderFileDO
+			}
+			entry.Holder = holder.Token()
+			entry.SharedState = sd.State.String()
+		} else {
+			entry.Holder = vdisk.HolderUnknown.Token()
+			entry.SharedState = vdisk.StateUnknown.String()
+		}
+	}
+
 	var disks []vdDisk
+	rows := make([]vdListDiskJSON, 0, len(r.Containers))
+	mountedCount := 0
 	for _, e := range r.Containers {
+		autoMount := tasks[strings.ToLower(e.Name)]
 		state := ""
 		if e.isPart() {
 			// A partition disk's header needs elevation to read; list says
@@ -269,27 +356,79 @@ func vdList() error {
 			if disks == nil {
 				disks, _ = vdDiscoverDisks()
 			}
-			state = vdPartListState(e, disks)
-			if tasks[strings.ToLower(e.Name)] {
+			partState := vdPartListState(e, disks)
+			state = partState
+			if autoMount {
 				state += "; mounts automatically"
 			}
 			fmt.Printf("%-16s %-6s %8s  %s  [partition disk, %s]\n", e.Name, e.Profile, vdSize(e.LogicalSize), e.Path, state)
+			row := vdListDiskJSON{
+				Name:         e.Name,
+				Path:         "",
+				Locator:      e.Path,
+				Carrier:      "partition",
+				ContainerID:  e.ContainerID,
+				Profile:      e.Profile,
+				Protection:   e.Protection,
+				LogicalBytes: e.LogicalSize,
+				FileBytes:    e.Part.Length,
+				State:        partState,
+				AutoMount:    autoMount,
+			}
+			if m, ok := vdFindMount(e.ContainerID); ok {
+				row.Mounted = true
+				row.DriveLetter = m.Letter
+				row.MountPath = m.MountPath
+				row.ReadOnly = m.ReadOnly
+				mountedCount++
+			}
+			applyShared(&row)
+			rows = append(rows, row)
 			continue
 		}
-		_, serr := os.Stat(e.Path)
+		fi, serr := os.Stat(e.Path)
+		row := vdListDiskJSON{
+			Name:         e.Name,
+			Path:         e.Path,
+			Carrier:      "file",
+			ContainerID:  e.ContainerID,
+			Profile:      e.Profile,
+			Protection:   e.Protection,
+			LogicalBytes: e.LogicalSize,
+			State:        "ok",
+			AutoMount:    autoMount,
+		}
+		if serr == nil {
+			row.FileBytes = fi.Size()
+		}
 		switch info, err := vdisk.Inspect(e.Path); {
 		case os.IsNotExist(serr):
 			state = "MISSING - the file is gone; filedo vd forget " + e.Name + " removes the name"
+			row.State = "missing"
 		case err != nil:
 			state = "unreadable: " + err.Error()
+			row.State = "unreadable"
 		case !strings.EqualFold(info.ContainerID, e.ContainerID):
 			state = "A DIFFERENT CONTAINER is at this path now (its id changed)"
+			row.State = "different"
+			row.FileBytes = info.FileSize
 		default:
+			row.Profile = info.Profile.String()
+			row.Protection = info.Protection()
+			row.LogicalBytes = info.LogicalSize
+			row.FileBytes = info.FileSize
 			if m, ok := vdFindMount(e.ContainerID); ok {
 				state = "mounted at " + m.Letter
+				row.Mounted = true
+				row.DriveLetter = m.Letter
+				row.MountPath = m.MountPath
+				row.ReadOnly = m.ReadOnly
+				mountedCount++
 			}
 		}
-		if tasks[strings.ToLower(e.Name)] {
+		applyShared(&row)
+		rows = append(rows, row)
+		if autoMount {
 			if state != "" {
 				state += "; "
 			}
@@ -300,5 +439,12 @@ func vdList() error {
 		}
 		fmt.Printf("%-16s %-6s %8s  %s%s\n", e.Name, e.Profile, vdSize(e.LogicalSize), e.Path, state)
 	}
+	runNumber("count", len(rows))
+	runNumber("mounted", mountedCount)
+	runSetData(map[string]interface{}{
+		"count":   len(rows),
+		"mounted": mountedCount,
+		"disks":   rows,
+	})
 	return nil
 }

@@ -13,12 +13,12 @@
 #
 #  Full pipeline (all automatic, per chosen policy):
 #    1. preflight  - tools present, gh authed, on main, tree clean (nothing outside
-#                    exe_to_download\release-binaries.sha256 and docs\releases\), the stamp a real date newer than every v* tag,
+#                    packaging\release-binaries.sha256, docs\releases\, and dev\releases\), the stamp a real date newer than every v* tag,
 #                    the MSI version newer than the last published one, winget anchors intact
 #    2. gate       - build.ps1 -Test, the full fdsec run, govulncheck, the operations run
 #                    (every verb on small data, timed and checked), and the in-app help
 #                    freshness check (check-help.ps1 -Exe) - fail fast BEFORE tagging
-#    3. commit     - write and commit exe_to_download\release-binaries.sha256 - and nothing else - binding the tag to the gate (compiled binaries stay local-only in exe_to_download\)
+#    3. commit     - write and commit packaging\release-binaries.sha256 - and nothing else - binding the tag to the gate (compiled binaries stay local-only in dist\bin\)
 #    4. push       - push main, then create + push tag v<version>  <-- triggers CI
 #    5. wait       - poll until the GitHub Release + all six assets exist
 #    6. winget     - sync winget/*.yaml (version, URL, SHA256, date), CHECK them, commit, push
@@ -32,7 +32,7 @@
 #                    render the five landing pages, check external-docs, commit, push
 #   10. checklist  - print what is done, what failed and why, and the manual step left
 #
-#  The release ledger (RELEASE-LEDGER 0.1, docs\releases\): the gate's build records itself as a release
+#  The release ledger (RELEASE-LEDGER 0.5, dev\releases\): the gate's build records itself as a release
 #  build, and each channel step records its state through packaging\release-ledger.ps1 (GitHub and the
 #  installer live at step 5, winget submitted at step 7, the MSIX pending at step 8); what is written after
 #  the tag is committed apart as "Ledger: v<stamp>" before the site sync. The ledger never fails a release.
@@ -306,19 +306,19 @@ function Get-DirtyOutside([string[]]$allowed) {
 }
 
 # T3-F2: $null when the sources here equal the tag's - HEAD's tree equals the tag's outside
-# winget\ and docs\releases\ (the two folders a release commits after the tag: the manifests and the
-# release ledger) and nothing is changed or untracked outside them - otherwise the reason. Never exits: the Store step records it and carries on
+# winget\, docs\releases\, and dev\releases\ (the manifests and the release
+# ledger) and nothing is changed or untracked outside them - otherwise the reason. Never exits: the Store step records it and carries on
 # (REL-03). msix\build-msix.ps1 holds the same rule for a hand run with -Stamp.
 function Get-TagSourceDrift([string]$tagName) {
     $null = git rev-parse -q --verify "refs/tags/$tagName^{commit}" 2>$null
     if ($LASTEXITCODE -ne 0) { return "$tagName is not a local tag (git fetch origin refs/tags/${tagName}:refs/tags/${tagName})" }
-    git diff --quiet $tagName HEAD -- . ':!winget' ':!docs/releases'
+    git diff --quiet $tagName HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases'
     $diffCode = $LASTEXITCODE
-    if ($diffCode -eq 1) { return "HEAD's sources differ from $tagName outside winget\ and docs\releases\ (git diff --stat $tagName HEAD -- . ':!winget' ':!docs/releases') - the Store package must be built from the tagged sources" }
+    if ($diffCode -eq 1) { return "HEAD's sources differ from $tagName outside winget\, docs\releases\, and dev\releases\ (git diff --stat $tagName HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases') - the Store package must be built from the tagged sources" }
     if ($diffCode -ne 0) { return "could not compare HEAD with $tagName (git diff exit $diffCode)" }
-    $status = @(git status --porcelain --untracked-files=all -- . ':!winget' ':!docs/releases')
+    $status = @(git status --porcelain --untracked-files=all -- . ':!winget' ':!docs/releases' ':!dev/releases')
     if ($LASTEXITCODE -ne 0) { return "git status failed (exit $LASTEXITCODE)" }
-    if ($status.Count) { return "the working tree has $($status.Count) change(s) outside winget\ and docs\releases\ - the Store package must be built from the tagged sources" }
+    if ($status.Count) { return "the working tree has $($status.Count) change(s) outside winget\, docs\releases\, and dev\releases\ - the Store package must be built from the tagged sources" }
     return $null
 }
 
@@ -366,14 +366,14 @@ try {
     $tag = "v$Version"
 
     # REL-01: the tree is clean. The only thing a release commits before the tag is
-    # exe_to_download/release-binaries.sha256 (the SHA-256 manifest of the binaries the gate
+    # packaging/release-binaries.sha256 (the SHA-256 manifest of the binaries the gate
     # rebuilds; the binaries themselves stay local-only via .gitignore), so an uncommitted source
     # edit or an unignored file - a signing key at the root, a runtime list, an edited .bat -
     # stops the release here instead of riding into the public "Build v<version>" commit. -Resume
-    # commits only winget\, which a failed step 6 may have left rewritten. docs\releases\ (the
-    # release ledger) is local-only and gitignored per RELEASE-LEDGER 0.3, so local writes there
+    # commits only winget\, which a failed step 6 may have left rewritten. dev\releases\ (the
+    # release ledger) is local-only and gitignored per RELEASE-LEDGER 0.5, so local writes there
     # do not pollute git status or commits.
-    $manifestRel = 'exe_to_download/release-binaries.sha256'
+    $manifestRel = 'packaging/release-binaries.sha256'
     $allowedDirty = if ($Resume) { @('winget') } else { @($manifestRel) }
     $dirty = @(Get-DirtyOutside $allowedDirty)
     if ($dirty.Count) {
@@ -551,7 +551,7 @@ try {
     }
     foreach ($exe in 'filedo.exe', 'filedo_fill.exe', 'filedo_check.exe', 'filedo_test.exe') {
         Write-Host "govulncheck -mode=binary $exe ..." -NoNewline
-        $vulnOut = & $gvc.Source -mode=binary (Join-Path $root "exe_to_download\$exe") 2>&1 | Out-String
+        $vulnOut = & $gvc.Source -mode=binary (Join-Path $root "dist\bin\$exe") 2>&1 | Out-String
         $vulnCode = $LASTEXITCODE
         if ($vulnCode -eq 3) {
             Write-Host " VULNERABLE" -ForegroundColor Red
@@ -583,7 +583,7 @@ try {
     if (-not (Test-InteractiveDesktop)) {
         Fail "in-app help freshness check (packaging\check-help.ps1 -Exe) requires an interactive desktop session. Nothing tagged." 2
     }
-    $guiExe = Join-Path $root 'exe_to_download\filedo_win.exe'
+    $guiExe = Join-Path $root 'dist\bin\filedo_win.exe'
     Write-Host "in-app help freshness (packaging\check-help.ps1 -Exe) ..."
     & pwsh -NoProfile -File "$root\packaging\check-help.ps1" -Exe $guiExe
     $helpFreshCode = $LASTEXITCODE
@@ -592,7 +592,7 @@ try {
     }
 
     # The gate built from the tree the preflight saw. Anything it changed outside
-    # exe_to_download/release-binaries.sha256 would make the tagged commit differ from what was tested.
+    # packaging/release-binaries.sha256 would make the tagged commit differ from what was tested.
     $dirtyAfter = @(Get-DirtyOutside @($manifestRel))
     if ($dirtyAfter.Count) {
         $dirtyAfter | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
@@ -605,12 +605,12 @@ try {
     # 3. Commit release-gate binary manifest (compiled binaries stay local-only)
     # -----------------------------------------------------------------------
     Step "3/10 Commit"
-    # REL-01 / AUD-68-F1 (FILEDO-0271): commit only exe_to_download/release-binaries.sha256
-    # (compiled executables stay gitignored; docs\releases\ stays local-only per RELEASE-LEDGER 0.3).
+    # REL-01 / AUD-68-F1 (FILEDO-0271): commit only packaging/release-binaries.sha256
+    # (compiled executables stay gitignored in dist\bin\; dev\releases\ stays local-only per RELEASE-LEDGER 0.5).
     # A dry run validates and prints the manifest without touching disk or the index.
     $manifestScript = Join-Path $root 'packaging\release-binary-manifest.ps1'
-    $manifestFile = Join-Path $root 'exe_to_download\release-binaries.sha256'
-    $binDir = Join-Path $root 'exe_to_download'
+    $manifestFile = Join-Path $root 'packaging\release-binaries.sha256'
+    $binDir = Join-Path $root 'dist\bin'
     if ($DryRun) {
         $manifestPreview = @(Invoke-Checked 'release-binary-manifest (Format)' { pwsh -NoProfile -File $manifestScript -Mode Format -Version $Version -BinDir $binDir } 1)
         Write-Host "  [dry-run] would write and commit $manifestRel :" -ForegroundColor Yellow
@@ -868,9 +868,9 @@ try {
         Step "8/10 Store MSIX"; Write-Host "  skipped (-SkipStore)."
     }
 
-    # RELEASE-LEDGER 0.3: docs/releases/ is local-only and gitignored, so channel steps and the
+    # RELEASE-LEDGER 0.5: dev/releases/ is local-only and gitignored, so channel steps and the
     # Store build stay recorded on disk without a Ledger commit or push.
-    Write-Host "  ledger  : docs\releases\ updated locally (gitignored)."
+    Write-Host "  ledger  : dev\releases\ updated locally (gitignored)."
 
     # -----------------------------------------------------------------------
     # 9. Sync site release manifest + landing pages (PAGE-STYLE 3.10)
@@ -957,7 +957,7 @@ try {
     }
     if ($storeFailure) {
         Write-Host "  RECOVER Store: fix the cause, then .\msix\build-msix.ps1 -Stamp $Version from sources equal to $tag" -ForegroundColor Yellow
-        Write-Host "    (it refuses unless: git diff --quiet $tag HEAD -- . ':!winget' ':!docs/releases' and no change outside winget\ and docs\releases\;" -ForegroundColor Yellow
+        Write-Host "    (it refuses unless: git diff --quiet $tag HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases' and no change outside winget\, docs\releases\, and dev\releases\;" -ForegroundColor Yellow
         Write-Host "     if main has moved on: git worktree add ..\FileDO-$tag $tag, and run it there)" -ForegroundColor Yellow
     }
     if ($siteFailure) {

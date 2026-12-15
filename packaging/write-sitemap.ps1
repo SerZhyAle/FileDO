@@ -7,7 +7,7 @@
   docs/sitemap.xml is a render target: it is produced by this script and never edited by hand.
 
   The public page set is exactly what packaging/check-external-docs.ps1 calls "listed": the .html pages
-  under docs/ that docs/DOCUMENT_REGISTRY.jsonl marks corpus "external" and role "source", minus the
+  under docs/ that dev/DOCUMENT_REGISTRY.jsonl marks corpus "external" and role "source", minus the
   redirect stubs (http-equiv="refresh") and the pages that carry robots noindex. A page's URL comes from
   its path the way the gate maps it (docs/index.html is the site root, docs/<dir>/index.html is the
   folder, any other path is appended to the site base). The two scripts mirror each other's page-set
@@ -43,7 +43,7 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
 $siteBase = 'https://serzhyale.github.io/FileDO/'
-$registryPath = Join-Path $root 'docs\DOCUMENT_REGISTRY.jsonl'
+$registryPath = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl'
 if (-not $SitemapPath) { $SitemapPath = Join-Path $root 'docs\sitemap.xml' }
 $env:GIT_OPTIONAL_LOCKS = '0'   # read-only means read-only: no opportunistic index refresh
 

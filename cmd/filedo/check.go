@@ -38,27 +38,29 @@ const (
 )
 
 type checkConfig struct {
-	threshold     time.Duration
-	warmupGrace   time.Duration
-	warmupIdle    time.Duration
-	workers       int
-	bufSize       int
-	mode          checkMode
-	balancedMinMB int64
-	minSizeBytes  int64
-	maxSizeBytes  int64
-	includeExt    map[string]bool
-	excludeExt    map[string]bool
-	maxFiles      int64
-	maxDuration   time.Duration
-	precount      bool
-	dryRun        bool
-	verbose       bool
-	quiet         bool
-	resume        bool   // skip files already on the good list
-	report        string // "", "csv", "json"
-	reportFile    string
-	hddSleepMs    int
+	threshold         time.Duration
+	warmupGrace       time.Duration
+	warmupIdle        time.Duration
+	workers           int
+	bufSize           int
+	mode              checkMode
+	balancedMinMB     int64
+	minSizeBytes      int64
+	maxSizeBytes      int64
+	includeExt        map[string]bool
+	excludeExt        map[string]bool
+	maxFiles          int64
+	maxDuration       time.Duration
+	maxDurationBudget time.Duration
+	precount          bool
+	dryRun            bool
+	verbose           bool
+	quiet             bool
+	resume            bool   // skip files already on the good list
+	reset             bool   // discard prior check good-list state before scanning
+	report            string // "", "csv", "json"
+	reportFile        string
+	hddSleepMs        int
 	// single-reader and adaptive throttle
 	singleReaderOverride int // -1 auto, 0 force off, 1 force on
 	ewmaAlpha            float64
@@ -132,6 +134,21 @@ func parseExtSet(s string) map[string]bool {
 
 func toBytesMBEnv(val float64) int64 { return int64(val * 1024.0 * 1024.0) }
 
+// parseCheckDurationEnv reads FILEDO_CHECK_MAX_DURATION - the honest
+// --max-duration budget of FILEDO-0324. An unparsable value falls back to no
+// budget (the flag path already refused a bad word up front).
+func parseCheckDurationEnv(name string) time.Duration {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return 0
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0
+	}
+	return d
+}
+
 func detectMode() checkMode {
 	m := strings.ToLower(os.Getenv("FILEDO_CHECK_MODE"))
 	switch m {
@@ -165,16 +182,28 @@ func decideWorkers(root string, cfg *checkConfig) int {
 			case DriveTypeHDD:
 				return 3
 			case DriveTypeSSD:
+				if isTurboMode() {
+					return clampWorkers(runtime.NumCPU()*2, 8, 32)
+				}
 				return 8
 			case DriveTypeUSB:
 				return 3
 			case DriveTypeNetwork:
+				if isTurboMode() {
+					return 8
+				}
 				return 5
 			default:
 			}
 		}
 	} else {
+		if isTurboMode() {
+			return 8
+		}
 		return 5
+	}
+	if isTurboMode() {
+		return clampWorkers(runtime.NumCPU()*2, 8, 32)
 	}
 	wc := runtime.NumCPU()
 	if wc < 4 {
@@ -187,27 +216,29 @@ func decideWorkers(root string, cfg *checkConfig) int {
 
 func loadCheckConfig(root string) *checkConfig {
 	cfg := &checkConfig{
-		threshold:     time.Duration(getEnvFloat("FILEDO_CHECK_THRESHOLD_SECONDS", 2.0) * float64(time.Second)),
-		warmupGrace:   time.Duration(getEnvFloat("FILEDO_CHECK_WARMUP_SECONDS", 10.0) * float64(time.Second)),
-		warmupIdle:    time.Duration(getEnvFloat("FILEDO_CHECK_WARMUP_IDLE_RESET_SECONDS", 30.0) * float64(time.Second)),
-		workers:       getEnvInt("FILEDO_CHECK_WORKERS", 0),
-		bufSize:       getEnvInt("FILEDO_CHECK_BUF_KB", 64) * 1024,
-		mode:          detectMode(),
-		balancedMinMB: int64(getEnvFloat("FILEDO_CHECK_BALANCED_MIN_MB", 128.0)),
-		minSizeBytes:  toBytesMBEnv(getEnvFloat("FILEDO_CHECK_MIN_MB", 0)),
-		maxSizeBytes:  toBytesMBEnv(getEnvFloat("FILEDO_CHECK_MAX_MB", 0)),
-		includeExt:    parseExtSet(os.Getenv("FILEDO_CHECK_INCLUDE_EXT")),
-		excludeExt:    parseExtSet(os.Getenv("FILEDO_CHECK_EXCLUDE_EXT")),
-		maxFiles:      int64(getEnvInt("FILEDO_CHECK_MAX_FILES", 0)),
-		maxDuration:   time.Duration(getEnvFloat("FILEDO_CHECK_MAX_DURATION_SEC", 0) * float64(time.Second)),
-		precount:      getEnvInt("FILEDO_CHECK_PRECOUNT", 1) == 1,
-		dryRun:        getEnvInt("FILEDO_CHECK_DRYRUN", 0) == 1,
-		verbose:       getEnvInt("FILEDO_CHECK_VERBOSE", 0) == 1,
-		quiet:         getEnvInt("FILEDO_CHECK_QUIET", 0) == 1,
-		resume:        getEnvInt("FILEDO_CHECK_RESUME", 0) == 1,
-		report:        strings.ToLower(os.Getenv("FILEDO_CHECK_REPORT")),
-		reportFile:    os.Getenv("FILEDO_CHECK_REPORT_FILE"),
-		hddSleepMs:    getEnvInt("FILEDO_CHECK_HDD_SLEEP_MS", 0),
+		threshold:         time.Duration(getEnvFloat("FILEDO_CHECK_THRESHOLD_SECONDS", 2.0) * float64(time.Second)),
+		warmupGrace:       time.Duration(getEnvFloat("FILEDO_CHECK_WARMUP_SECONDS", 10.0) * float64(time.Second)),
+		warmupIdle:        time.Duration(getEnvFloat("FILEDO_CHECK_WARMUP_IDLE_RESET_SECONDS", 30.0) * float64(time.Second)),
+		workers:           getEnvInt("FILEDO_CHECK_WORKERS", 0),
+		bufSize:           getEnvInt("FILEDO_CHECK_BUF_KB", 64) * 1024,
+		mode:              detectMode(),
+		balancedMinMB:     int64(getEnvFloat("FILEDO_CHECK_BALANCED_MIN_MB", 128.0)),
+		minSizeBytes:      toBytesMBEnv(getEnvFloat("FILEDO_CHECK_MIN_MB", 0)),
+		maxSizeBytes:      toBytesMBEnv(getEnvFloat("FILEDO_CHECK_MAX_MB", 0)),
+		includeExt:        parseExtSet(os.Getenv("FILEDO_CHECK_INCLUDE_EXT")),
+		excludeExt:        parseExtSet(os.Getenv("FILEDO_CHECK_EXCLUDE_EXT")),
+		maxFiles:          int64(getEnvInt("FILEDO_CHECK_MAX_FILES", 0)),
+		maxDuration:       time.Duration(getEnvFloat("FILEDO_CHECK_MAX_DURATION_SEC", 0) * float64(time.Second)),
+		maxDurationBudget: parseCheckDurationEnv("FILEDO_CHECK_MAX_DURATION"),
+		precount:          getEnvInt("FILEDO_CHECK_PRECOUNT", 1) == 1,
+		dryRun:            getEnvInt("FILEDO_CHECK_DRYRUN", 0) == 1,
+		verbose:           getEnvInt("FILEDO_CHECK_VERBOSE", 0) == 1,
+		quiet:             getEnvInt("FILEDO_CHECK_QUIET", 0) == 1,
+		resume:            getEnvInt("FILEDO_CHECK_RESUME", 0) == 1 || activeResume().Resume,
+		reset:             getEnvInt("FILEDO_CHECK_RESET", 0) == 1 || activeResume().Reset,
+		report:            strings.ToLower(os.Getenv("FILEDO_CHECK_REPORT")),
+		reportFile:        os.Getenv("FILEDO_CHECK_REPORT_FILE"),
+		hddSleepMs:        getEnvInt("FILEDO_CHECK_HDD_SLEEP_MS", 0),
 	}
 	// single-reader override: -1 auto (default), 0 force off, 1 force on
 	if v := os.Getenv("FILEDO_CHECK_SINGLE_READER"); strings.TrimSpace(v) != "" {
@@ -230,6 +261,18 @@ func loadCheckConfig(root string) *checkConfig {
 	}
 	if cfg.report != "" && cfg.reportFile == "" {
 		cfg.reportFile = fmt.Sprintf("check_report_%s.%s", time.Now().Format("20060102_150405"), cfg.report)
+	}
+	if _, pinned := os.LookupEnv("FILEDO_CHECK_WORKERS"); !pinned {
+		if isBackgroundMode() {
+			cfg.workers = 1
+			if cfg.hddSleepMs < 5 {
+				cfg.hddSleepMs = 5
+			}
+		} else if isTurboMode() {
+			if cfg.bufSize < 256*1024 {
+				cfg.bufSize = 256 * 1024
+			}
+		}
 	}
 	if cfg.workers <= 0 {
 		cfg.workers = decideWorkers(root, cfg)
@@ -255,12 +298,14 @@ func HandleCheckArgs(root string, args []string) error {
 	excludeExt := fs.String("exclude-ext", "", "Exclude extensions, comma-separated (FILEDO_CHECK_EXCLUDE_EXT)")
 	maxFiles := fs.Int64("max-files", -1, "Limit number of files to process (FILEDO_CHECK_MAX_FILES)")
 	maxSeconds := fs.Float64("max-seconds", math.NaN(), "Limit total duration in seconds (FILEDO_CHECK_MAX_DURATION_SEC)")
+	maxDurationFlag := fs.String("max-duration", "", "Stop at this time budget and end honestly, not proven, with the partial counts (FILEDO-0324; FILEDO_CHECK_MAX_DURATION)")
 	precount := fs.Bool("precount", false, "Enable pre-count to improve ETA (FILEDO_CHECK_PRECOUNT=1)")
 	_ = fs.Bool("no-precount", false, "Disable pre-count (overrides --precount)")
 	dryRun := fs.Bool("dry-run", false, "Do not modify state, just simulate (FILEDO_CHECK_DRYRUN=1)")
 	verbose := fs.Bool("verbose", false, "Verbose output (FILEDO_CHECK_VERBOSE=1)")
 	quiet := fs.Bool("quiet", false, "Quiet output (FILEDO_CHECK_QUIET=1)")
 	resume := fs.Bool("resume", false, "Carry on: skip files an earlier run already read cleanly - the good list (FILEDO_CHECK_RESUME=1)")
+	reset := fs.Bool("reset", false, "Discard prior check good-list state before scanning (FILEDO_CHECK_RESET=1)")
 	report := fs.String("report", "", "Report format: csv|json (FILEDO_CHECK_REPORT)")
 	reportFile := fs.String("report-file", "", "Report file path (FILEDO_CHECK_REPORT_FILE)")
 	hddSleepMs := fs.Int("hdd-sleep-ms", -1, "Fixed inter-file sleep for HDD in ms (FILEDO_CHECK_HDD_SLEEP_MS)")
@@ -330,6 +375,14 @@ func HandleCheckArgs(root string, args []string) error {
 			setenv("FILEDO_CHECK_MAX_FILES", fmt.Sprintf("%d", *maxFiles))
 		case "max-seconds":
 			setenv("FILEDO_CHECK_MAX_DURATION_SEC", fmt.Sprintf("%g", *maxSeconds))
+		case "max-duration":
+			word := strings.TrimSpace(*maxDurationFlag)
+			if word != "" {
+				if d, derr := time.ParseDuration(word); derr != nil || d <= 0 {
+					return exitClassf(10, "check: --max-duration is a duration like 500ms, 30s or 1h30m, not %q", word)
+				}
+			}
+			setenv("FILEDO_CHECK_MAX_DURATION", word)
 		case "dry-run":
 			if *dryRun {
 				setenv("FILEDO_CHECK_DRYRUN", "1")
@@ -353,6 +406,12 @@ func HandleCheckArgs(root string, args []string) error {
 				setenv("FILEDO_CHECK_RESUME", "1")
 			} else {
 				setenv("FILEDO_CHECK_RESUME", "0")
+			}
+		case "reset":
+			if *reset {
+				setenv("FILEDO_CHECK_RESET", "1")
+			} else {
+				setenv("FILEDO_CHECK_RESET", "0")
 			}
 		case "report":
 			setenv("FILEDO_CHECK_REPORT", *report)
@@ -702,9 +761,17 @@ func CheckFolder(root string) error {
 	if cfg.dryRun {
 		damagedList.readOnly = true
 		goodList.readOnly = true
+		runData("dryRun", true)
 	}
 	if singleFile {
 		goodList.readOnly = true
+	}
+	if cfg.reset && !cfg.dryRun && !singleFile {
+		if cerr := goodList.Clear(); cerr != nil {
+			fmt.Printf("Warning: cannot clear prior good list: %v\n", cerr)
+		} else if !cfg.quiet {
+			fmt.Println("Cleared prior check good list (--reset); scanning from scratch.")
+		}
 	}
 	if !cfg.quiet {
 		if !singleFile && cfg.resume {
@@ -743,6 +810,7 @@ func CheckFolder(root string) error {
 	var lastDamaged atomic.Value // string
 	var warmupUsed int32 = 0
 	var notes checkNotes
+	var budgetHit atomic.Bool // the --max-duration budget ended the run (FILEDO-0324)
 
 	// The first worker to reach a limit closes stop; the walker's send
 	// selects on it and on the run's context, so a walker can never block on
@@ -799,6 +867,7 @@ func CheckFolder(root string) error {
 			// touched beyond what the listing already said.
 			if isOnlineOnly(fi) {
 				atomic.AddInt64(&onlineOnlyFiles, 1)
+				runItem("skipped", p, "online-only file not downloaded")
 				notes.add(cfg.quiet, "Not read (online-only): %s - its data is not on this disk, and reading it would download it", p)
 				if rep != nil {
 					rep.Write(p, sz, 0, "online-only")
@@ -812,6 +881,7 @@ func CheckFolder(root string) error {
 				}
 				if damagedList.HasInfo(p, fi) {
 					atomic.AddInt64(&knownDamaged, 1)
+					runItem("damaged", p, "known damaged")
 					lastDamaged.Store(p)
 					if rep != nil {
 						rep.Write(p, sz, 0, "known-damaged")
@@ -937,6 +1007,7 @@ func CheckFolder(root string) error {
 		case checkDamaged:
 			atomic.AddInt64(&damagedFiles, 1)
 			atomic.AddInt64(&checkedFiles, 1)
+			runItem("damaged", job.path, r.status)
 			lastDamaged.Store(job.path)
 			var err error
 			if r.vol != 0 || r.fid != 0 {
@@ -952,6 +1023,7 @@ func CheckFolder(root string) error {
 			}
 		case checkUnverified:
 			atomic.AddInt64(&unverifiedFiles, 1)
+			runItem("failed", job.path, r.detail)
 			notes.causes.keep(r.cause)
 			notes.add(cfg.quiet, "Could not read %s (%s) - not judged", job.path, r.detail)
 			if rep != nil {
@@ -974,6 +1046,13 @@ func CheckFolder(root string) error {
 			return true
 		}
 		if cfg.maxDuration > 0 && time.Since(start) >= cfg.maxDuration {
+			stopWorkers()
+			return true
+		}
+		// The honest budget (FILEDO-0324 3.4): unlike --max-seconds, a stop at
+		// this limit ends the run "not proven", exit 2, with what is left named.
+		if cfg.maxDurationBudget > 0 && time.Since(start) >= cfg.maxDurationBudget {
+			budgetHit.Store(true)
 			stopWorkers()
 			return true
 		}
@@ -1176,6 +1255,7 @@ func CheckFolder(root string) error {
 		runDefect("damaged-files",
 			fmt.Sprintf("%d file(s) read slowly or not at all (%d found in this run, %d already on the damaged list)", n, newDamaged, oldDamaged),
 			map[string]interface{}{"damagedFiles": n, "newlyDamagedFiles": newDamaged, "knownDamagedFiles": oldDamaged, "totalFiles": found})
+		runNext(outcomeNext{SuggestedMode: "safecopy", Hint: "Copy readable files off this drive with safecopy (it skips files on the damaged list)."})
 	}
 
 	var problems []string
@@ -1189,20 +1269,36 @@ func CheckFolder(root string) error {
 		problems = append(problems, fmt.Sprintf("%d folder(s) or entries could not be listed", walkErrs))
 	}
 	isStopped := ih.IsInterrupted()
+	if isStopped {
+		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run check with --resume to continue from where it stopped."})
+	}
+	if newDamaged > 0 && !cfg.dryRun {
+		runArtifact("damagedList", damagedList.Path())
+	}
 	// SP-0130 D2: a --resume that finds every file on the good list read
 	// nothing this run, but the list is check's own proof - an entry is
 	// trusted only while the file's size, time and id are unchanged, so a
 	// changed file would have been read - and this is the carry-on loop's
 	// last, successful iteration: Passed, exit 0. A sweep with no file to
 	// read here at all still proves nothing.
-	resumeDone := !isStopped && checked == 0 && newDamaged+oldDamaged == 0 && len(problems) == 0 && good > 0
-	if !isStopped && checked == 0 && newDamaged+oldDamaged == 0 && len(problems) == 0 && good == 0 {
+	budgetHitRun := budgetHit.Load()
+	if budgetHitRun {
+		problems = append(problems, fmt.Sprintf("stopped at the --max-duration limit (%s) after %d of the %d file(s) found; %d file(s) the walk had not reached were not read", cfg.maxDurationBudget, checked, found, found-checked-unverified-onlineOnly))
+		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run check with --resume to continue from where the time budget stopped it."})
+	}
+	resumeDone := !isStopped && !budgetHitRun && checked == 0 && newDamaged+oldDamaged == 0 && len(problems) == 0 && good > 0
+	if !isStopped && !budgetHitRun && checked == 0 && newDamaged+oldDamaged == 0 && len(problems) == 0 && good == 0 {
 		problems = append(problems, "nothing was read: there is no non-empty file to check here")
 	}
 
 	if !cfg.quiet {
-		fmt.Printf("\nCHECK completed: found=%d, checked=%d, damaged(new)=%d, damaged(known, not re-read)=%d, not-read=%d, not-read(online-only)=%d, skipped(good, --resume)=%d\n",
-			found, checked, newDamaged, oldDamaged, unverified, onlineOnly, good)
+		if budgetHitRun {
+			fmt.Printf("\nCHECK stopped at the --max-duration limit (%s): found=%d, checked=%d, damaged(new)=%d, damaged(known, not re-read)=%d, not-read=%d, not-read(online-only)=%d, skipped(good, --resume)=%d\n",
+				cfg.maxDurationBudget, found, checked, newDamaged, oldDamaged, unverified, onlineOnly, good)
+		} else {
+			fmt.Printf("\nCHECK completed: found=%d, checked=%d, damaged(new)=%d, damaged(known, not re-read)=%d, not-read=%d, not-read(online-only)=%d, skipped(good, --resume)=%d\n",
+				found, checked, newDamaged, oldDamaged, unverified, onlineOnly, good)
+		}
 		if resumeDone {
 			fmt.Printf("Nothing was read: all %d file(s) are already on the good list (--resume) - run without --resume to read them again.\n", good)
 		}

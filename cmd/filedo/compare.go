@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"filedo/fsx"
@@ -81,6 +82,8 @@ type compareOptions struct {
 	// assumeYes: --yes skips the question before the delete phase, never a
 	// safety check (AUD-16-F1).
 	assumeYes bool
+	// permanent: --permanent / --no-undo deletes permanently without Recycle Bin or undo run.
+	permanent bool
 }
 
 // splitCompareArgs takes the flags out of a compare's extra words.
@@ -97,6 +100,9 @@ func splitCompareArgs(extra []string) (compareOptions, []string) {
 			opts.allowMismatch = true
 		case "--yes", "-y", "--force", "/y":
 			opts.assumeYes = true
+		case "--permanent", "--no-undo":
+			opts.permanent = true
+		case "nohist", "no_history":
 		default:
 			rest = append(rest, a)
 		}
@@ -151,6 +157,11 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 				}
 				sideOnly = s
 			}
+			if len(extra) > 3 {
+				return exitClassf(10, "unexpected option %q for compare", extra[3])
+			}
+		} else {
+			return exitClassf(10, "unknown option %q for compare", extra[0])
 		}
 	}
 
@@ -160,12 +171,35 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	if opts.strict && deleteMode != "" {
 		return exitClassf(10, "compare: --strict judges the comparison and cannot be combined with a delete phase")
 	}
+	if deleteMode == "" {
+		if aerr := refuseAtomicOnReadOnly("compare", "comparing two folders without delete/del is read-only"); aerr != nil {
+			return aerr
+		}
+		if isDryRun() {
+			return refuseDryRunOnReadOnly("compare", "comparing two folders without delete/del is read-only")
+		}
+		if err := refusePlanOutUnsupported("compare"); err != nil {
+			return err
+		}
+		if scope := activeGuardrails().scope(); scope.MaxFiles > 0 || scope.MaxBytes > 0 {
+			return exitClassf(10, "compare without delete/del is read-only and does not support --max-files or --max-bytes")
+		}
+	} else {
+		if err := validatePlanOutForNonCD("compare"); err != nil {
+			return err
+		}
+	}
 
 	start := time.Now()
 	fmt.Printf("🔍 Comparing folders...\n  Source: %s\n  Target: %s\n\n", src, dst)
 
-	srcScan, dstScan := scanFiles(src), scanFiles(dst)
+	srcScan, dstScan := scanComparePair(src, dst)
 	res := compareScans(src, dst, srcScan, dstScan)
+	if guardTimeBudgetExpired() && !runStopRequested() {
+		runNumber("totalSource", res.SourceTotalFiles)
+		runNumber("totalTarget", res.TargetTotalFiles)
+		return guardBudgetErr(fmt.Sprintf("scanned %d source and %d target file(s)", res.SourceTotalFiles, res.TargetTotalFiles))
+	}
 	// The counts ride the result event in every mode (SP-0130 R2, published
 	// as CLI-EVENT-STREAM rule 16): a program reads the comparison from the
 	// channel that exists for it, not from this text.
@@ -198,6 +232,7 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 		scan *folderScan
 	}{{"source", srcScan}, {"target", dstScan}} {
 		for i, e := range side.scan.errors {
+			runItem("failed", side.name, e)
 			if i < 10 {
 				fmt.Printf("  Could not read (%s): %s\n", side.name, e)
 			}
@@ -206,6 +241,9 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 			problems = append(problems, fmt.Sprintf("%d entries on the %s side could not be read", n, side.name))
 		}
 		if n := len(side.scan.collisions); n > 0 {
+			for key := range side.scan.collisions {
+				runItem("skipped", key, fmt.Sprintf("name collision on %s side", side.name))
+			}
 			fmt.Printf("  %d name(s) on the %s side differ only in case - those pairs are not compared or deleted\n", n, side.name)
 			problems = append(problems, fmt.Sprintf("%d name(s) on the %s side differ only in case", n, side.name))
 		}
@@ -219,12 +257,14 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 
 	fmt.Printf("\nCompleted in %s\n", formatDuration(time.Since(start)))
 
-	// Write detailed log
-	logName := makeCompareLogName()
-	if err := writeCompareLog(logName, res, time.Since(start)); err != nil {
-		fmt.Printf("Warning: cannot write log file: %v\n", err)
-	} else {
-		fmt.Printf("Log saved to %s\n", logName)
+	// Write detailed log unless --json or --dry-run was requested (FILEDO-0297: no litter in cwd).
+	if !jsonOutputMode && !isDryRun() {
+		logName := makeCompareLogName()
+		if err := writeCompareLog(logName, res, time.Since(start)); err != nil {
+			fmt.Printf("Warning: cannot write log file: %v\n", err)
+		} else {
+			fmt.Printf("Log saved to %s\n", logName)
+		}
 	}
 
 	if len(problems) > 0 && !runStopRequested() {
@@ -233,6 +273,13 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 		var causes causeKeeper
 		causes.keep(srcScan.causes.get())
 		causes.keep(dstScan.causes.get())
+		if jrReason := jsonRefusalReason(causes.get()); jrReason != "" {
+			return &jsonRefusalError{
+				code:   failureExitCode(causes.get()),
+				reason: jrReason,
+				err:    fmt.Errorf("compare: %s", strings.Join(problems, "; ")),
+			}
+		}
 		return causes.classify(fmt.Errorf("compare could not verify everything: %s", strings.Join(problems, "; ")))
 	}
 	// SP-0130: with --strict the comparison itself is the verdict. The
@@ -271,28 +318,61 @@ func compareStrictRequested(extra []string) bool {
 func judgeCompareStrict(srcRoot, dstRoot string, opts compareOptions, res *CompareResult, srcScan, dstScan *folderScan) error {
 	var samePairs, diffPairs int64
 	var diffNames, hashProblems []string
+
+	type strictHashJob struct {
+		rel    string
+		srcAbs string
+		dstAbs string
+		eq     bool
+		err    error
+	}
+	var hashJobs []strictHashJob
 	for key, s := range srcScan.files {
 		d, ok := dstScan.files[key]
 		if !ok {
 			continue // only on the source side: counted already
 		}
-		eq := s.size == d.size && sameModTime(s.mod, d.mod)
 		if opts.byHash && s.size == d.size {
-			eqBytes, err := sameContent(filepath.Join(srcRoot, s.rel), filepath.Join(dstRoot, d.rel))
-			if runStopRequested() {
-				return nil
-			}
-			if err != nil {
-				hashProblems = append(hashProblems, fmt.Sprintf("%s could not be hashed: %v", s.rel, err))
-				continue
-			}
-			eq = eqBytes
+			hashJobs = append(hashJobs, strictHashJob{
+				rel:    s.rel,
+				srcAbs: filepath.Join(srcRoot, s.rel),
+				dstAbs: filepath.Join(dstRoot, d.rel),
+			})
+			continue
 		}
-		if eq {
+		if s.size == d.size && sameModTime(s.mod, d.mod) {
 			samePairs++
 		} else {
 			diffPairs++
 			diffNames = append(diffNames, s.rel)
+		}
+	}
+
+	if len(hashJobs) > 0 {
+		sort.Slice(hashJobs, func(i, j int) bool { return hashJobs[i].rel < hashJobs[j].rel })
+		workers := workersForPaths(WorkloadCPURead, srcRoot, dstRoot)
+		parallelForEach(workers, hashJobs, guardBudgetStop(), func(idx int, job strictHashJob) {
+			eqBytes, err := sameContent(job.srcAbs, job.dstAbs)
+			hashJobs[idx].eq = eqBytes
+			hashJobs[idx].err = err
+		})
+		if guardTimeBudgetExpired() && !runStopRequested() {
+			return guardBudgetErr(fmt.Sprintf("hashed part of %d pair(s)", len(hashJobs)))
+		}
+		if runStopRequested() {
+			return nil
+		}
+		for _, job := range hashJobs {
+			if job.err != nil {
+				hashProblems = append(hashProblems, fmt.Sprintf("%s could not be hashed: %v", job.rel, job.err))
+				continue
+			}
+			if job.eq {
+				samePairs++
+			} else {
+				diffPairs++
+				diffNames = append(diffNames, job.rel)
+			}
 		}
 	}
 	if len(hashProblems) > 0 {
@@ -306,12 +386,32 @@ func judgeCompareStrict(srcRoot, dstRoot string, opts compareOptions, res *Compa
 		sort.Strings(diffNames)
 		fmt.Printf("Pairs that differ (--strict):\n")
 		for i, rel := range diffNames {
-			if i >= 10 {
+			runItem("differ", rel, "differs between source and target")
+			if i == 10 {
 				fmt.Printf("  .. and %d more\n", n-10)
-				break
+			} else if i < 10 {
+				fmt.Printf("  %s\n", rel)
 			}
-			fmt.Printf("  %s\n", rel)
 		}
+	}
+	var onlySrc, onlyDst []string
+	for key, s := range srcScan.files {
+		if _, ok := dstScan.files[key]; !ok {
+			onlySrc = append(onlySrc, s.rel)
+		}
+	}
+	sort.Strings(onlySrc)
+	for _, rel := range onlySrc {
+		runItem("differ", rel, "only in source")
+	}
+	for key, d := range dstScan.files {
+		if _, ok := srcScan.files[key]; !ok {
+			onlyDst = append(onlyDst, d.rel)
+		}
+	}
+	sort.Strings(onlyDst)
+	for _, rel := range onlyDst {
+		runItem("differ", rel, "only in target")
 	}
 	n := res.OnlySourceFiles + res.OnlyTargetFiles + diffPairs
 	if n > 0 {
@@ -372,49 +472,101 @@ func compareScans(srcRoot, dstRoot string, srcScan, dstScan *folderScan) *Compar
 
 // compareFolders scans both roots and compares them.
 func compareFolders(srcRoot, dstRoot string) (*CompareResult, error) {
-	return compareScans(srcRoot, dstRoot, scanFiles(srcRoot), scanFiles(dstRoot)), nil
+	srcScan, dstScan := scanComparePair(srcRoot, dstRoot)
+	return compareScans(srcRoot, dstRoot, srcScan, dstScan), nil
+}
+
+func scanComparePair(srcRoot, dstRoot string) (*folderScan, *folderScan) {
+	if !sameVolumePath(srcRoot, dstRoot) {
+		var srcScan, dstScan *folderScan
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			dstScan = scanFiles(dstRoot)
+		}()
+		srcScan = scanFiles(srcRoot)
+		wg.Wait()
+		return srcScan, dstScan
+	}
+	return scanFiles(srcRoot), scanFiles(dstRoot)
 }
 
 // scanFiles lists every file under root. Nothing it cannot read is dropped
 // silently: it is named in errors.
 func scanFiles(root string) *folderScan {
 	s := &folderScan{files: make(map[string]fileMeta, 1024), collisions: make(map[string]bool)}
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if runStopRequested() {
-			return filepath.SkipAll
-		}
-		if err != nil {
-			s.errors = append(s.errors, fmt.Sprintf("%s: %v", path, err))
-			s.causes.keep(err)
-			return nil
-		}
-		if d.IsDir() {
-			return nil
-		}
-		info, ierr := d.Info()
-		if ierr != nil {
-			s.errors = append(s.errors, fmt.Sprintf("%s: %v", path, ierr))
-			s.causes.keep(ierr)
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
+	var mu sync.Mutex
+	workers := workersForPaths(WorkloadMetadataWalk, root)
+	werr := walkDirParallel(workers, walkDirTask{dir: root, rel: ""}, guardBudgetStop(), os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 		if rerr != nil {
-			s.errors = append(s.errors, fmt.Sprintf("%s: %v", path, rerr))
-			return nil
+			mu.Lock()
+			s.errors = append(s.errors, fmt.Sprintf("%s: %v", task.dir, rerr))
+			s.causes.keep(rerr)
+			mu.Unlock()
+			return nil, nil
 		}
-		key := strings.ToLower(filepath.ToSlash(rel))
-		if _, dup := s.files[key]; dup {
-			s.collisions[key] = true
+
+		type scannedEntry struct {
+			key  string
+			meta fileMeta
 		}
-		s.files[key] = fileMeta{rel: rel, size: info.Size(), mod: info.ModTime()}
-		s.count++
-		s.total += info.Size()
-		return nil
+		var (
+			subs    []walkDirTask
+			entries []scannedEntry
+			errs    []string
+			causes  []error
+		)
+		for _, d := range des {
+			if runStopRequested() || guardTimeBudgetExpired() {
+				return nil, errRunStopped
+			}
+			name := d.Name()
+			full := filepath.Join(task.dir, name)
+			itemRel := name
+			if task.rel != "" {
+				itemRel = filepath.Join(task.rel, name)
+			}
+			if d.IsDir() {
+				subs = append(subs, walkDirTask{dir: full, rel: itemRel})
+				continue
+			}
+			info, ierr := d.Info()
+			if ierr != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", full, ierr))
+				causes = append(causes, ierr)
+				continue
+			}
+			key := strings.ToLower(filepath.ToSlash(itemRel))
+			entries = append(entries, scannedEntry{
+				key:  key,
+				meta: fileMeta{rel: itemRel, size: info.Size(), mod: info.ModTime()},
+			})
+		}
+
+		if len(entries) > 0 || len(errs) > 0 {
+			mu.Lock()
+			for _, e := range entries {
+				if _, dup := s.files[e.key]; dup {
+					s.collisions[e.key] = true
+				}
+				s.files[e.key] = e.meta
+				s.count++
+				s.total += e.meta.size
+			}
+			s.errors = append(s.errors, errs...)
+			for _, ce := range causes {
+				s.causes.keep(ce)
+			}
+			mu.Unlock()
+		}
+		return subs, nil
 	})
-	if err != nil {
-		s.errors = append(s.errors, fmt.Sprintf("%s: %v", root, err))
-		s.causes.keep(err)
+	if werr != nil && werr != errRunStopped {
+		s.errors = append(s.errors, fmt.Sprintf("%s: %v", root, werr))
+		s.causes.keep(werr)
 	}
+	sort.Strings(s.errors)
 	return s
 }
 
@@ -528,17 +680,27 @@ func sameContent(a, b string) (bool, error) {
 	return bytes.Equal(ha, hb), nil
 }
 
-// hashFileSHA256 reads the file in 1 MiB blocks and ends at the next block
+var compareHashBufPool = sync.Pool{
+	New: func() any { return make([]byte, 256*1024) },
+}
+
+// hashFileSHA256 reads the file in 256 KiB blocks and ends at the next block
 // once a stop is requested, so a stop never waits for a large file to be read
 // to its end (AUD-16-F3).
 func hashFileSHA256(p string) ([]byte, error) {
-	f, err := os.Open(p)
+	f, err := openFileWithLockRetry(nil, p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	h := sha256.New()
-	buf := make([]byte, 1<<20)
+	var buf []byte
+	if isTurboMode() || isBackgroundMode() {
+		buf = make([]byte, scaledBufferSize(256<<10, 1<<20, 64<<10))
+	} else {
+		buf = compareHashBufPool.Get().([]byte)
+		defer compareHashBufPool.Put(buf)
+	}
 	for {
 		if runStopRequested() {
 			return nil, errCompareStopped
@@ -657,7 +819,7 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	idCh := make(chan int, 256)
 	resCh := make(chan pairIDResult, 256)
 	var idWg sync.WaitGroup
-	idWorkers := 8
+	idWorkers := workersForPaths(WorkloadMetadataWalk, srcRoot, dstRoot)
 	if len(tasks) < idWorkers {
 		idWorkers = len(tasks)
 	}
@@ -736,7 +898,132 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 
 	if len(tasks) == 0 {
 		fmt.Printf("No files to delete for mode '%s'.\n", mode)
+		if isDryRun() {
+			runNumber("plannedFiles", int64(0))
+			runNumber("plannedDeleteFiles", int64(0))
+			runNumber("plannedBytes", int64(0))
+			runNumber("plannedFreeBytes", int64(0))
+			runData("dryRun", true)
+			runData("deleteMode", mode)
+			runData("undoFeasible", false)
+			runData("undoStorage", "none")
+		}
 		return problems
+	}
+
+	var totalBytes int64
+	byVol := make(map[string]int64)
+	for _, t := range tasks {
+		totalBytes += t.size
+		volRoot, _ := volumeRootForUndoPath(t.abs)
+		byVol[volRoot] += t.size
+	}
+	if gerr := refuseGuardrailPreflight("compare delete", int64(len(tasks)), totalBytes, activeGuardrails()); gerr != nil {
+		srcScan.causes.keep(gerr)
+		return append(problems, gerr.Error())
+	}
+	canUndo := !opts.permanent
+	preflightReason := ""
+	if canUndo {
+		ok, reason, perr := checkRecyclePreflight(byVol)
+		if perr != nil {
+			srcScan.causes.keep(perr)
+			return append(problems, perr.Error())
+		}
+		if !ok {
+			canUndo = false
+			preflightReason = reason
+		}
+	}
+
+	if isDryRun() {
+		storage := "recycle-bin"
+		if !canUndo {
+			storage = "none"
+		}
+		runNumber("plannedFiles", int64(len(tasks)))
+		runNumber("plannedDeleteFiles", int64(len(tasks)))
+		runNumber("plannedBytes", totalBytes)
+		runNumber("plannedFreeBytes", totalBytes)
+		runNumber("deletedFiles", int64(0))
+		runNumber("freedBytes", int64(0))
+		runData("dryRun", true)
+		runData("deleteMode", mode)
+		if sideOnly != "" {
+			runData("sideOnly", sideOnly)
+		}
+		runData("undoFeasible", canUndo)
+		runData("undoStorage", storage)
+		if preflightReason != "" {
+			runData("undoReason", preflightReason)
+		}
+		if !canUndo && !opts.permanent {
+			runNext(outcomeNext{
+				AllowOption: "--permanent",
+				Hint:        preflightReason + "; pass --permanent to delete permanently without undo.",
+			})
+		}
+		runData("requiresConfirmation", !opts.assumeYes)
+
+		if planOut := activeDryRun().PlanOut; planOut != "" {
+			planItems := make([]OperationPlanItem, 0, len(tasks))
+			for _, t := range tasks {
+				srcSnap, sErr := snapshotPathOnDisk(t.abs)
+				if sErr != nil {
+					problems = append(problems, fmt.Sprintf("%s: %v", t.abs, sErr))
+					continue
+				}
+				otherSnap, oErr := snapshotPathOnDisk(t.other)
+				if oErr != nil {
+					problems = append(problems, fmt.Sprintf("%s: %v", t.other, oErr))
+					continue
+				}
+				planItems = append(planItems, OperationPlanItem{
+					Action:      "delete",
+					Source:      srcSnap,
+					Counterpart: &otherSnap,
+					DeleteMode:  mode,
+					Side:        t.side,
+				})
+			}
+			plan := &OperationPlan{
+				SchemaVersion: OperationPlanSchemaVersion,
+				Operation:     "compare-delete",
+				Verb:          "compare",
+				Source:        srcRoot,
+				Destination:   dstRoot,
+				Options: map[string]interface{}{
+					"deleteMode": mode,
+					"sideOnly":   sideOnly,
+					"byHash":     opts.byHash,
+					"permanent":  opts.permanent,
+				},
+				Summary: OperationPlanSummary{
+					PlannedFiles:     int64(len(planItems)),
+					PlannedBytes:     totalBytes,
+					PlannedFreeBytes: totalBytes,
+				},
+				Items: planItems,
+			}
+			if _, werr := writeOperationPlan(planOut, plan); werr != nil {
+				problems = append(problems, werr.Error())
+			}
+		}
+		fmt.Printf("Dry run (compare %s): would delete %d file(s) (%s, storage=%s); nothing deleted.\n",
+			mode, len(tasks), formatBytesInt64(totalBytes), storage)
+		return problems
+	}
+
+	if !canUndo && !opts.permanent {
+		refusal := undoPreflightRefusal(preflightReason, "pass --permanent to delete permanently without undo")
+		srcScan.causes.keep(refusal)
+		return append(problems, refusal.Error())
+	}
+	if opts.permanent {
+		if aerr := refuseAtomicWithPermanent("compare"); aerr != nil {
+			srcScan.causes.keep(aerr)
+			return append(problems, aerr.Error())
+		}
 	}
 
 	// The delete phase asks, the way clean does: the count and the rule, a
@@ -748,7 +1035,11 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	if sideOnly != "" {
 		modeText += ", " + strings.ToUpper(sideOnly) + " only"
 	}
-	fmt.Printf("\nCompare will permanently delete %d files (%s):\n", len(tasks), modeText)
+	if canUndo {
+		fmt.Printf("\nCompare will move %d files to the Windows Recycle Bin (%s, undoable):\n", len(tasks), modeText)
+	} else {
+		fmt.Printf("\nCompare will permanently delete %d files (%s, cannot be undone):\n", len(tasks), modeText)
+	}
 	for i, t := range tasks {
 		if i == 10 {
 			fmt.Printf("  .. and %d more\n", len(tasks)-10)
@@ -758,12 +1049,15 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	}
 	if opts.assumeYes {
 		fmt.Printf("Confirmation skipped (--yes).\n")
+	} else if jsonOutputMode {
+		srcScan.causes.keep(refuseInteractivePrompt(fmt.Sprintf("deleting %d files (%s) in compare requires confirmation", len(tasks), modeText), "--yes"))
+		return append(problems, fmt.Sprintf("deleting %d files (%s) in compare requires confirmation; pass --yes to proceed without a prompt", len(tasks), modeText))
 	} else {
 		answered, yes := compareConfirm(fmt.Sprintf("\nDelete these %d files (%s)? (y/N): ", len(tasks), modeText))
 		if !answered {
 			// Nobody could answer: the words of the command line are what
 			// is missing (--yes), so the run ends as a usage refusal (10).
-			srcScan.causes.keep(exitClassf(10, "the delete needs a confirmation"))
+			srcScan.causes.keep(confirmDeclinedError("the delete needs a confirmation"))
 			return append(problems, fmt.Sprintf("the delete needs a confirmation: %d files listed (%s), nothing deleted - pass --yes to delete them without a prompt", len(tasks), modeText))
 		}
 		if !yes {
@@ -772,20 +1066,60 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 		}
 	}
 
+	if isAtomicMode() {
+		if len(unidentified) > 0 {
+			err := fmt.Errorf("atomic compare delete refused: %d pair(s) could not be identified", len(unidentified))
+			recordAtomicPreflightFailure(srcRoot, err)
+			return append(problems, err.Error())
+		}
+		for _, t := range tasks {
+			if lerr := probeAtomicFileLock(t.abs, true); lerr != nil {
+				recordAtomicPreflightFailure(t.abs, lerr)
+				srcScan.causes.keep(lerr)
+				return append(problems, lerr.Error())
+			}
+		}
+	}
+
+	var undoJournal *undoJournalWriter
+	if canUndo {
+		var jerr error
+		undoJournal, jerr = openUndoJournal(undoRunHeader{
+			Operation:    "compare-delete",
+			Summary:      fmt.Sprintf("%s vs %s (%s)", srcRoot, dstRoot, mode),
+			Undoable:     true,
+			Storage:      "recycle-bin",
+			PlannedFiles: int64(len(tasks)),
+			PlannedBytes: totalBytes,
+		})
+		if jerr != nil {
+			srcScan.causes.keep(jerr)
+			return append(problems, fmt.Sprintf("cannot open undo journal: %v", jerr))
+		}
+	}
+
 	fmt.Printf("Deleting %d files (%s mode)...\n", len(tasks), strings.ToUpper(mode))
 	start := time.Now()
 
 	// Run workers
-	workerCount := 4
+	workerCount := workersForPaths(WorkloadWriteModify, srcRoot, dstRoot)
+	if opts.byHash {
+		workerCount = workersForPaths(WorkloadCPURead, srcRoot, dstRoot)
+	}
 	tasksCh := make(chan delTask, 256)
 	var deleted []delTask
 	var errs []string
 	var stats delStats
+	var nextSeq int
 	var mu sync.Mutex
+	var atomicFailed atomic.Bool
 	fail := func(t delTask, format string, args ...interface{}) {
 		mu.Lock()
 		errs = append(errs, fmt.Sprintf("%s: %s (%s)", t.side, t.rel, fmt.Sprintf(format, args...)))
 		mu.Unlock()
+		if isAtomicMode() {
+			atomicFailed.Store(true)
+		}
 	}
 
 	var wg sync.WaitGroup
@@ -796,7 +1130,7 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 			for t := range tasksCh {
 				// After a stop the rest of the queue is drained unread so the
 				// sender below is never left on a full channel (AUD-54-F2).
-				if runStopRequested() {
+				if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
 					continue
 				}
 				// The two names of a pair must be two files.
@@ -835,12 +1169,52 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 				if runStopRequested() {
 					continue
 				}
-				if err := os.Remove(t.abs); err != nil {
-					fail(t, "%v", err)
-					continue
+				if undoJournal != nil {
+					absTarget := filepath.Clean(t.abs)
+					if a, aerr := filepath.Abs(absTarget); aerr == nil {
+						absTarget = a
+					}
+					volRoot, _ := volumeRootForUndoPath(absTarget)
+					mu.Lock()
+					nextSeq++
+					seq := nextSeq
+					mu.Unlock()
+					if werr := undoJournal.recordEntry(undoJournalLine{
+						Seq:        seq,
+						Op:         undoOpDelete,
+						Phase:      undoPhaseIntent,
+						Src:        absTarget,
+						Size:       t.size,
+						Mtime:      formatUndoTime(t.selfMeta.mod),
+						FileCount:  1,
+						VolumeRoot: volRoot,
+					}); werr != nil {
+						fail(t, "undo journal: %v", werr)
+						continue
+					}
+					rec, rerr := recycleWithLockRetry(nil, absTarget)
+					if rerr != nil {
+						_ = undoJournal.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+						fail(t, "%v", rerr)
+						continue
+					}
+					_ = undoJournal.recordEntry(undoJournalLine{
+						Seq:         seq,
+						Op:          undoOpDelete,
+						Phase:       undoPhaseDone,
+						VolumeRoot:  rec.VolumeRoot,
+						RecycleInfo: rec.InfoPath,
+						RecycleData: rec.DataPath,
+					})
+				} else {
+					if err := removeWithLockRetry(nil, t.abs); err != nil {
+						fail(t, "%v", err)
+						continue
+					}
 				}
 				mu.Lock()
 				deleted = append(deleted, t)
+				recordReceiptDeleted("deleted", t.abs, t.size)
 				if t.side == "source" {
 					stats.srcCount++
 					stats.srcBytes += t.size
@@ -854,7 +1228,7 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	}
 
 	for _, t := range tasks {
-		if runStopRequested() {
+		if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
 			break
 		}
 		tasksCh <- t
@@ -862,11 +1236,91 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	close(tasksCh)
 	wg.Wait()
 
+	deletedTotal := stats.srcCount + stats.dstCount
+	deletedBytesTotal := stats.srcBytes + stats.dstBytes
+	if isAtomicMode() && (len(errs) > 0 || runStopRequested()) {
+		if undoJournal != nil {
+			jStatus := "partial"
+			if runStopRequested() {
+				jStatus = "stopped"
+			} else if deletedTotal == 0 {
+				jStatus = "failed"
+			}
+			_ = undoJournal.closeFinish(jStatus, deletedTotal, deletedBytesTotal, deletedBytesTotal)
+			if deletedTotal > 0 {
+				report := performAtomicRollback(undoJournal.runID)
+				recordAtomicRollbackOutcome(report, undoJournal.runID, "recycle-bin")
+				runNumber("runId", undoJournal.runID)
+				runData("runId", undoJournal.runID)
+				if report.RollbackClean {
+					clearRunReceiptItems()
+					deletedTotal = 0
+					deletedBytesTotal = 0
+					stats = delStats{}
+					deleted = nil
+					runData("undoable", false)
+					runData("storage", "none")
+				} else {
+					runData("undoable", true)
+					runData("storage", "recycle-bin")
+				}
+			} else {
+				runNumber("runId", undoJournal.runID)
+				runData("runId", undoJournal.runID)
+				runData("undoable", false)
+				runData("storage", "none")
+				recordAtomicRollbackOutcome(atomicRollbackReport{Enabled: true, RolledBack: false, RollbackClean: true}, 0, "none")
+			}
+		} else {
+			recordAtomicRollbackOutcome(atomicRollbackReport{Enabled: true, RolledBack: false, RollbackClean: true}, 0, "none")
+		}
+		runNumber("deletedFiles", deletedTotal)
+		runNumber("freedBytes", deletedBytesTotal)
+		if len(errs) > 0 {
+			problems = append(problems, fmt.Sprintf("%d file(s) could not be deleted", len(errs)))
+		}
+		return problems
+	}
+	if undoJournal != nil {
+		jStatus := "completed"
+		if runStopRequested() {
+			jStatus = "stopped"
+		} else if len(errs) > 0 {
+			if deletedTotal > 0 {
+				jStatus = "partial"
+			} else {
+				jStatus = "failed"
+			}
+		}
+		_ = undoJournal.closeFinish(jStatus, deletedTotal, deletedBytesTotal, deletedBytesTotal)
+		if deletedTotal > 0 {
+			runNumber("runId", undoJournal.runID)
+			runData("runId", undoJournal.runID)
+			runData("undoable", true)
+			runData("storage", "recycle-bin")
+			runUndo(true, "recycle-bin", undoJournal.runID)
+			fmt.Printf("run %d: %d file(s) moved to Recycle Bin (%s), can be undone with: filedo undo %d\n",
+				undoJournal.runID, deletedTotal, formatBytesInt64(deletedBytesTotal), undoJournal.runID)
+		}
+		if jStatus == "completed" {
+			recordAtomicSuccess()
+		}
+	} else if len(deleted) > 0 {
+		runData("undoable", false)
+		runData("storage", "none")
+		runUndo(false, "none", 0)
+		fmt.Printf("Deleted permanently (cannot be undone): %d file(s) (%s)\n", deletedTotal, formatBytesInt64(deletedBytesTotal))
+	}
+
 	// Summary output
+	runNumber("deletedFiles", deletedTotal)
+	runNumber("freedBytes", deletedBytesTotal)
+	runData("artifactsRemaining", len(errs) > 0)
 	fmt.Printf("Deleted from source: %d files, %s\n", stats.srcCount, formatBytesShort(uint64(stats.srcBytes)))
 	fmt.Printf("Deleted from target: %d files, %s\n", stats.dstCount, formatBytesShort(uint64(stats.dstBytes)))
 	fmt.Printf("Completed in %s\n", formatDuration(time.Since(start)))
 	if len(errs) > 0 {
+		runNext(outcomeNext{Retryable: true, Hint: "Close programs holding the remaining files and retry."})
 		sort.Strings(errs)
 		fmt.Printf("Not deleted: %d (see log)\n", len(errs))
 		for i, e := range errs {

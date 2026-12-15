@@ -394,9 +394,10 @@ func (w *treeWriter) stream(id streamID, src io.Reader, n int64) error {
 // every tag, the manifest digest and every entry's digest, and only then the
 // rename into place - and never over an existing dstPath.
 func PackTreeFile(dstPath string, t *Tree, cred Credential, p Params, opts ...StreamOption) (Info, error) {
-	return packToFile(dstPath, newStreamOpts(opts).replace, func(f io.Writer) (Info, error) {
+	so := newStreamOpts(opts)
+	return packToFile(dstPath, so.replace, so.readBackVerify, func(f io.Writer) (Info, error) {
 		return PackTree(f, t, cred, p, opts...)
 	}, func(rb io.ReadSeeker) error {
-		return verifyContainer(rb, cred, newStreamOpts(opts).stop)
+		return verifyContainer(rb, cred, so.stop)
 	})
 }

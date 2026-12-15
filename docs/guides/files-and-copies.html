@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="Duplicates, copy, and compare with FileDO" />
     <meta property="og:description" content="A practical FileDO guide to finding duplicates, copying files with progress, and comparing folders before deleting anything." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -196,17 +196,25 @@
                 >Copy the source folder to a backup location or another drive
                 with visible progress. Copying starts with the first file found;
                 add <code>--precount</code> to count the whole tree first and see
-                an exact time left.</span
+                an exact time left. Add <code>--resume</code> to keep local
+                checkpoints for 7 days on large files (16 MB+) and continue after
+                an interruption without exposing a partial file.</span
               ><span data-l="ru"
                 >Скопируйте исходную папку в резервную или на другой носитель с
                 видимым ходом операции. Копирование начинается с первого
                 найденного файла; добавьте <code>--precount</code>, чтобы сначала
-                сосчитать всё дерево и видеть точное оставшееся время.</span
+                сосчитать всё дерево и видеть точное оставшееся время. Добавьте
+                <code>--resume</code>, чтобы 7 дней хранить локальные контрольные
+                точки для крупных файлов (от 16 МБ) и продолжать передачу после
+                обрыва, не оставляя недописанный файл под конечным именем.</span
               ><span data-l="ua"
                 >Скопіюйте вихідну папку до резервного місця або на інший носій
                 із видимим ходом операції. Копіювання починається з першого
                 знайденого файлу; додайте <code>--precount</code>, щоб спершу
-                порахувати все дерево й бачити точний час, що лишився.</span
+                порахувати все дерево й бачити точний час, що лишився. Додайте
+                <code>--resume</code>, щоб 7 днів зберігати локальні контрольні
+                точки для великих файлів (від 16 МБ) і продовжувати передачу
+                після обриву без неповного файлу під кінцевою назвою.</span
               >
             </p>
             <div class="copybox">
@@ -343,6 +351,93 @@
           ><span data-l="ua">Для автоматичної перевірки використовуйте <code>filedo compare D:\Data E:\Backup --strict</code>: збіг відносних шляхів, розмірів і часу зміни дає код 0 (<code>Passed</code>), відмінність - код 1 (<code>Failed</code>), неповне порівняння - код 2 (<code>Not proven</code>). З <code>--by-hash</code> пари однакового розміру порівнюються за вмістом замість часу. Звичайний <code>compare</code> лишається звітом із кодом 0 (<code>Done</code>); <code>--strict</code> не можна поєднувати з видаленням.</span>
         </p>
       </section>
+      <section class="section" id="inspect">
+        <h2>
+          <span data-l="en">Listing files, folder sizes and checksums</span
+          ><span data-l="ru">Список файлов, размеры папок и контрольные суммы</span
+          ><span data-l="ua">Список файлів, розміри тек і контрольні суми</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"><code>list</code> filters files by name pattern, age (<code>--newer</code>/<code>--older</code>), size (<code>--min-size</code>/<code>--max-size</code>), sort order and <code>--limit</code> while still reporting full matching totals. <code>sizes</code> lists subfolders largest first with file counts and grand totals. <code>hash</code> computes SHA-256 (default), SHA-1 or MD5 checksums, checks <code>--expect &lt;hex&gt;</code>, or writes (<code>--write</code>) and verifies (<code>--check</code>) saved checksum lists without modifying target files (to rewrite files in place with a new SHA-256, use <code>rehash</code> below).</span
+          ><span data-l="ru"><code>list</code> отбирает файлы по маске имени, возрасту (<code>--newer</code>/<code>--older</code>), размеру (<code>--min-size</code>/<code>--max-size</code>), сортировке и <code>--limit</code>, при этом показывая полные итоги по всем совпадениям. <code>sizes</code> выводит подпапки от большей к меньшей с числом файлов и общими суммами. <code>hash</code> считает SHA-256 (по умолчанию), SHA-1 или MD5, сверяет с <code>--expect &lt;hex&gt;</code> либо записывает (<code>--write</code>) и проверяет (<code>--check</code>) сохранённые списки сумм, не меняя целевые файлы (для смены хэша на месте служит <code>rehash</code> ниже).</span
+          ><span data-l="ua"><code>list</code> добирає файли за маскою назви, віком (<code>--newer</code>/<code>--older</code>), розміром (<code>--min-size</code>/<code>--max-size</code>), сортуванням і <code>--limit</code>, показуючи повні підсумки за всіма збігами. <code>sizes</code> виводить підтеки від найбільшої до найменшої з кількістю файлів і загальними сумами. <code>hash</code> обчислює SHA-256 (типово), SHA-1 або MD5, звіряє з <code>--expect &lt;hex&gt;</code> або записує (<code>--write</code>) і перевіряє (<code>--check</code>) збережені списки сум, не змінюючи цільові файли (для заміни хешу на місці є <code>rehash</code> нижче).</span>
+        </p>
+        <div class="copybox">
+          filedo list D:\Work --newer 2h --sort size --limit 20<button
+            class="copy"
+            data-copy="filedo list D:\Work --newer 2h --sort size --limit 20"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <div class="copybox">
+          filedo hash D:\Release\app.zip --expect &lt;sha256&gt;<button
+            class="copy"
+            data-copy="filedo hash D:\Release\app.zip --expect &lt;sha256&gt;"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <p>
+          <span data-l="en">Any unreadable subfolder is named in the answer (<code>incomplete: true</code>) and exits non-zero rather than presenting a partial sum as complete. For <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> and <code>wait</code>, a bare one-letter argument (<code>D</code>) means a drive (<code>D:\</code>), whereas <code>copy</code> and <code>compare</code> treat it as a folder name.</span
+          ><span data-l="ru">Любая недоступная подпапка называется в ответе (<code>incomplete: true</code>) с ненулевым кодом выхода вместо неполного итога под видом целого. Для <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> и <code>wait</code> одиночная буква (<code>D</code>) означает диск (<code>D:\</code>), тогда как <code>copy</code> и <code>compare</code> считают её именем папки.</span
+          ><span data-l="ua">Будь-яка недоступна підтека називається у відповіді (<code>incomplete: true</code>) з ненульовим кодом виходу замість неповного підсумку під виглядом повного. Для <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> і <code>wait</code> поодинока літера (<code>D</code>) позначає диск (<code>D:\</code>), тоді як <code>copy</code> і <code>compare</code> вважають її назвою теки.</span>
+        </p>
+      </section>
+      <section class="section" id="undoable">
+        <h2>
+          <span data-l="en">Undoable delete, move and replace</span
+          ><span data-l="ru">Удаление, перенос и замена с откатом</span
+          ><span data-l="ua">Видалення, переміщення та заміна з відкотом</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"><code>copy .. replace</code> (or <code>--replace</code>), <code>move</code> (with optional <code>--replace</code>) and <code>delete</code> move displaced files to the Windows Recycle Bin and return a numbered undo run backed by a crash-safe journal. Run <code>filedo undo list</code> to inspect recent runs or <code>filedo undo &lt;run-id&gt;</code> to restore files without overwriting newer conflicting files, reporting any items emptied from the Recycle Bin.</span
+          ><span data-l="ru"><code>copy .. replace</code> (или <code>--replace</code>), <code>move</code> (с необязательным <code>--replace</code>) и <code>delete</code> отправляют заменённые или удаляемые файлы в корзину Windows и возвращают номер запуска с журналом отката, устойчивым к сбоям. Команда <code>filedo undo list</code> показывает недавние запуски, а <code>filedo undo &lt;run-id&gt;</code> восстанавливает файлы без перезаписи более новых конфликтных файлов и называет элементы, удалённые из корзины.</span
+          ><span data-l="ua"><code>copy .. replace</code> (або <code>--replace</code>), <code>move</code> (із необов’язковим <code>--replace</code>) і <code>delete</code> відправляють замінені або видалені файли до Кошика Windows і повертають номер запуску з журналом відкоту, стійким до збоїв. Команда <code>filedo undo list</code> показує недавні запуски, а <code>filedo undo &lt;run-id&gt;</code> відновлює файли без перезапису новіших конфліктних файлів і називає елементи, вилучені з Кошика.</span>
+        </p>
+        <div class="copybox">
+          filedo copy D:\Src E:\Dst replace<button
+            class="copy"
+            data-copy="filedo copy D:\Src E:\Dst replace"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <div class="copybox">
+          filedo undo list<button
+            class="copy"
+            data-copy="filedo undo list"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <p>
+          <span data-l="en">Retention and size follow your Windows Recycle Bin settings. When the Recycle Bin cannot take a run (network share, disabled Recycle Bin, or size over the Windows limit), FileDO stops before changing anything unless <code>--permanent</code> is passed. Drive roots, share roots, Windows, Program Files and the user profile stay protected; <code>wipe</code> stays final (see <a href="erase.html">Erase and wipe</a>).</span
+          ><span data-l="ru">Срок и объём хранения задаются настройками корзины Windows. Если корзина не может принять запуск (сетевая папка, корзина отключена или объём выше лимита Windows), FileDO останавливается до изменений, пока не передан <code>--permanent</code>. Корни дисков и шар, Windows, Program Files и профиль пользователя защищены; <code>wipe</code> остаётся окончательным (см. <a href="erase.html">Стирание и затирание</a>).</span
+          ><span data-l="ua">Строк і обсяг зберігання визначаються налаштуваннями Кошика Windows. Якщо Кошик не може прийняти запуск (мережева тека, Кошик вимкнений або розмір понад ліміт Windows), FileDO зупиняється до змін, доки не передано <code>--permanent</code>. Корені дисків і шар, Windows, Program Files і профіль користувача захищені; <code>wipe</code> лишається остаточним (див. <a href="erase.html">Стирання і затирання</a>).</span>
+        </p>
+      </section>
+      <section class="section" id="text-tools">
+        <h2>
+          <span data-l="en">Exact text replacement and text inspection</span
+          ><span data-l="ru">Точная замена текста и проверка кодировки</span
+          ><span data-l="ua">Точна заміна тексту та перевірка кодування</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en"><code>text-info</code> inspects files or folders read-only for encoding, BOM, line endings, mixed line endings (<code>--only-mixed</code>) and broken characters (<code>--only-issues</code>). <code>replace-text</code> reads exact plain text from <code>--old-file</code>/<code>--new-file</code> or <code>--pairs &lt;json&gt;</code>, keeps the file’s encoding, BOM, line endings and trailing newline intact, requires an exact match count (<code>--expect 1</code> by default, or <code>--expect &lt;N|all&gt;</code>) and supports <code>--dry-run</code>.</span
+          ><span data-l="ru"><code>text-info</code> без записи проверяет файлы или папки на кодировку, BOM, концы строк, смешанные концы строк (<code>--only-mixed</code>) и битые символы (<code>--only-issues</code>). <code>replace-text</code> читает точный текст из <code>--old-file</code>/<code>--new-file</code> или <code>--pairs &lt;json&gt;</code>, сохраняет кодировку, BOM, концы строк и завершающий перевод строки, требует точного числа совпадений (<code>--expect 1</code> по умолчанию, или <code>--expect &lt;N|all&gt;</code>) и поддерживает <code>--dry-run</code>.</span
+          ><span data-l="ua"><code>text-info</code> без запису перевіряє файли або теки на кодування, BOM, кінці рядків, змішані кінці рядків (<code>--only-mixed</code>) і пошкоджені символи (<code>--only-issues</code>). <code>replace-text</code> читає точний текст із <code>--old-file</code>/<code>--new-file</code> або <code>--pairs &lt;json&gt;</code>, зберігає кодування, BOM, кінці рядків і завершальний перевід рядка, вимагає точної кількості збігів (<code>--expect 1</code> типово, або <code>--expect &lt;N|all&gt;</code>) і підтримує <code>--dry-run</code>.</span>
+        </p>
+        <div class="copybox">
+          filedo text-info D:\Repo --only-mixed<button
+            class="copy"
+            data-copy="filedo text-info D:\Repo --only-mixed"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <div class="copybox">
+          filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run<button
+            class="copy"
+            data-copy="filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <p>
+          <span data-l="en">Binary files, wrong match counts, emptying a non-empty file (unless <code>--allow-empty</code>) and >50% shrink on files >= 32 B (unless <code>--allow-shrink</code>/<code>--max-shrink</code>) are refused cleanly. Multi-file edits commit atomically all-or-nothing with Recycle Bin undo unless <code>--no-undo</code> is passed.</span
+          ><span data-l="ru">Двоичные файлы, несовпавшее число вхождений, обнуление непустого файла (без <code>--allow-empty</code>) и сжатие >50% для файлов >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) отклоняются. Правка нескольких файлов фиксируется атомарно целиком с откатом через корзину, если не задан <code>--no-undo</code>.</span
+          ><span data-l="ua">Двійкові файли, невідповідна кількість збігів, спорожнення непорожнього файла (без <code>--allow-empty</code>) і скорочення >50% для файлів >= 32 Б (без <code>--allow-shrink</code>/<code>--max-shrink</code>) відхиляються. Правка кількох файлів фіксується атомарно цілком із відкотом через Кошик, якщо не вказано <code>--no-undo</code>.</span>
+        </p>
+      </section>
       <section class="section" id="rehash">
         <h2>
           <span data-l="en">Files with a new file hash</span
@@ -365,6 +460,24 @@
           ><span data-l="ru">Новое содержимое пишется во временный файл <code>.filedo-partial</code>, проходит строгую проверку формата и только после этого занимает место оригинала с сохранением дат, атрибутов, прав и потоков. Поддерживаемые форматы и точный прирост размера: PNG (<code>+42</code> Б), JPEG (<code>+34</code> Б), GIF89a (<code>+34</code> Б), HEIC/HEIF/AVIF (<code>+38</code> Б), WebP (<code>+38..57</code> Б), BMP (<code>+30</code> Б), TIFF/DNG/RAW (<code>+30</code> Б), PDF (<code>+100..1024</code> Б), ZIP/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB (<code>+30..31</code> Б), RTF (<code>+48</code> Б), TXT/LOG (<code>+1..4</code> Б), Markdown/HTML (<code>+40..86</code> Б), CSS/JS (<code>+37..80</code> Б), INI (<code>+33..72</code> Б), WAV (<code>+38</code> Б), FLAC (<code>+20</code> Б), MP3 (<code>+42..52</code> Б), AIFF (<code>+42..43</code> Б), MP4/M4A/M4V/MOV/3GP/CR3 (<code>+38</code> Б), MKV/WebM (<code>+32</code> Б), AVI (<code>+38..39</code> Б), MPEG-TS/M2TS (<code>+188..192</code> Б), MPG/VOB (<code>+36..2048</code> Б), JSON (<code>+1</code> Б) и XML/SVG (<code>+37</code> Б). У JPEG с телефона сохраняются карта HDR, видео живого фото и служебные данные после картинки. Неподдерживаемые, повреждённые, подписанные, доступные только для чтения файлы и ссылки пропускаются с указанием причины; Windows, Program Files и системный диск не обрабатываются.</span
           ><span data-l="ua">Новий вміст пишеться у тимчасовий файл <code>.filedo-partial</code>, проходить сувору перевірку формату й лише тоді займає місце оригіналу зі збереженням дат, атрибутів, прав і потоків. Підтримувані формати й точний приріст розміру: PNG (<code>+42</code> Б), JPEG (<code>+34</code> Б), GIF89a (<code>+34</code> Б), HEIC/HEIF/AVIF (<code>+38</code> Б), WebP (<code>+38..57</code> Б), BMP (<code>+30</code> Б), TIFF/DNG/RAW (<code>+30</code> Б), PDF (<code>+100..1024</code> Б), ZIP/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB (<code>+30..31</code> Б), RTF (<code>+48</code> Б), TXT/LOG (<code>+1..4</code> Б), Markdown/HTML (<code>+40..86</code> Б), CSS/JS (<code>+37..80</code> Б), INI (<code>+33..72</code> Б), WAV (<code>+38</code> Б), FLAC (<code>+20</code> Б), MP3 (<code>+42..52</code> Б), AIFF (<code>+42..43</code> Б), MP4/M4A/M4V/MOV/3GP/CR3 (<code>+38</code> Б), MKV/WebM (<code>+32</code> Б), AVI (<code>+38..39</code> Б), MPEG-TS/M2TS (<code>+188..192</code> Б), MPG/VOB (<code>+36..2048</code> Б), JSON (<code>+1</code> Б) і XML/SVG (<code>+37</code> Б). У JPEG з телефона зберігаються карта HDR, відео живого фото та службові дані після картинки. Непідтримувані, пошкоджені, підписані, доступні лише для читання файли та посилання пропускаються із зазначенням причини; Windows, Program Files і системний диск не обробляються.</span>
         </p>
+      </section>
+      <section class="section" id="run-modes">
+        <h2>
+          <span data-l="en">Execution modes: fastest, background and verified</span
+          ><span data-l="ru">Режимы запуска: максимально быстро, в фоне и с проверкой записи</span
+          ><span data-l="ua">Режими запуску: максимально швидко, у фоні та з перевіркою запису</span>
+        </h2>
+        <p class="intro">
+          <span data-l="en">Add <code>--turbo</code> (or <code>--fastest</code>) to raise workers and memory buffers for maximum throughput, <code>--background</code> (or <code>--bg</code>) to lower CPU, I/O and memory priority so other work stays responsive, or <code>--verified</code> (or <code>--verify-write</code>) to flush written bytes and read them back past the Windows cache (<code>FILE_FLAG_NO_BUFFERING</code>) for a SHA-256 check before committing. <code>--verified</code> is separate from <code>hash --verify &lt;list&gt;</code>, and combining <code>--turbo</code> with <code>--background</code> or passing a mode where a command writes nothing is refused cleanly with exit code 10.</span
+          ><span data-l="ru">Добавьте <code>--turbo</code> (или <code>--fastest</code>), чтобы задействовать максимум потоков и буферов памяти для наибольшей скорости, <code>--background</code> (или <code>--bg</code>) для снижения приоритета ЦП, ввода-вывода и памяти, либо <code>--verified</code> (или <code>--verify-write</code>), чтобы сбросить записанные данные на диск и перечитать их мимо кэша Windows (<code>FILE_FLAG_NO_BUFFERING</code>) с проверкой SHA-256 до фиксации. Флаг <code>--verified</code> не пересекается с <code>hash --verify &lt;list&gt;</code>; одновременный запуск <code>--turbo</code> и <code>--background</code> или передача режима неподходящей команде отклоняются с кодом 10.</span
+          ><span data-l="ua">Додайте <code>--turbo</code> (або <code>--fastest</code>), щоб використати максимум потоків і буферів пам'яті для найбільшої швидкості, <code>--background</code> (або <code>--bg</code>) для зниження пріоритету ЦП, введення-виведення та пам'яті, або <code>--verified</code> (або <code>--verify-write</code>), щоб скинути записані дані на диск і перечитати їх повз кеш Windows (<code>FILE_FLAG_NO_BUFFERING</code>) зі звіркою SHA-256 до фіксації. Прапорець <code>--verified</code> не перетинається з <code>hash --verify &lt;list&gt;</code>; поєднання <code>--turbo</code> з <code>--background</code> або передавання режиму невідповідній команді відхиляється з кодом 10.</span>
+        </p>
+        <div class="copybox">
+          filedo copy D:\Source E:\Target --turbo --verified<button
+            class="copy"
+            data-copy="filedo copy D:\Source E:\Target --turbo --verified"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
       </section>
     </main>
     <footer class="site-footer">

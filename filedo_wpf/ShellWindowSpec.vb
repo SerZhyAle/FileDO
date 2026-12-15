@@ -112,6 +112,7 @@ Public Module ShellWindowSpec
                 JobPageNode(host, ctrl, "rail_job_capacity", "feature.capacity-test", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_speed", "feature.speed-test", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_info", "app.info", "program.check"),
+                JobPageNode(host, ctrl, "rail_job_inspect", "action.search", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_damaged", "action.verify", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_probe", "feature.raw-probe", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_recover", "action.recover-drive", "program.check")
@@ -142,7 +143,8 @@ Public Module ShellWindowSpec
                 JobPageNode(host, ctrl, "rail_job_unsecure", "action.unsecure", "program.protect"),
                 JobPageNode(host, ctrl, "rail_job_reveal", "nav.open-external", "program.protect"),
                 JobPageNode(host, ctrl, "rail_job_backup", "action.archive", "program.protect"),
-                JobPageNode(host, ctrl, "rail_job_restore", "action.unarchive", "program.protect")
+                JobPageNode(host, ctrl, "rail_job_restore", "action.unarchive", "program.protect"),
+                JobPageNode(host, ctrl, "rail_job_backup_verify", "action.verify", "program.protect")
             }
         }
 

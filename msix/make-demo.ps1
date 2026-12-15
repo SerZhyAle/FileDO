@@ -83,6 +83,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 }
 
 $repo = Split-Path $PSScriptRoot -Parent
+. (Join-Path $repo 'scripts\filedo-cli.ps1')
 if (-not $OutDir) { $OutDir = Join-Path $repo 'docs\assets' }
 if (-not $WorkDir) { $WorkDir = Join-Path $repo 'temp\make-demo' }
 function Stop-Demo([int]$code, [string]$msg) {
@@ -93,7 +94,7 @@ if (-not (Test-Path -LiteralPath $Exe)) { Stop-Demo 2 "$Exe not found (pass -Exe
 foreach ($need in @('filedo.exe')) {
     if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { Stop-Demo 2 "$need is not beside $Exe" }
 }
-if (Get-Process filedo_win -ErrorAction SilentlyContinue) { Stop-Demo 2 'a filedo_win window is already open; a second launch hands over to it (single instance)' }
+if (Test-FileDoProcessRunning -Name 'filedo_win.exe') { Stop-Demo 2 'a filedo_win window is already open; a second launch hands over to it (single instance)' }
 $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
 if (-not $ffmpeg) { Stop-Demo 2 'ffmpeg is not on PATH' }
 if ($Drive -notmatch '^[A-Za-z]:$') { Stop-Demo 2 "-Drive '$Drive' is not a drive letter like T:" }
@@ -295,7 +296,7 @@ $grabber = {
 }
 
 # ---- demo data ----------------------------------------------------------------------------------------------
-if (Test-Path -LiteralPath $WorkDir) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
+if (Test-Path -LiteralPath $WorkDir) { Remove-FileDoItem -Path $WorkDir -Permanent }
 $driveDir = Join-Path $WorkDir 'drive'; $frames = Join-Path $WorkDir 'frames'; $stateDir = Join-Path $WorkDir 'state'
 foreach ($d in (Join-Path $driveDir 'Photos\2025'), (Join-Path $driveDir 'Photos\Phone backup'), (Join-Path $driveDir 'Photos\Holiday'), $frames, $stateDir) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 $rnd = New-Object System.Random 2611
@@ -304,9 +305,9 @@ $photos = @(foreach ($i in 0..23) {
     $bytes = New-Object byte[] ($rnd.Next(1800000, 4600000)); $rnd.NextBytes($bytes); [IO.File]::WriteAllBytes($p, $bytes); $p
 })
 foreach ($i in 0..5) { $bytes = New-Object byte[] ($rnd.Next(1800000, 4600000)); $rnd.NextBytes($bytes); [IO.File]::WriteAllBytes((Join-Path $driveDir ('Photos\Phone backup\IMG_{0}.jpg' -f (3105 + $i))), $bytes) }
-foreach ($i in 2, 5, 9, 13, 17) { Copy-Item $photos[$i] (Join-Path $driveDir 'Photos\Phone backup') }
+foreach ($i in 2, 5, 9, 13, 17) { Copy-FileDoItem -Source $photos[$i] -Destination (Join-Path $driveDir 'Photos\Phone backup') -Replace -Permanent }
 $names = @{ 4 = 'beach.jpg'; 9 = 'harbour.jpg'; 20 = 'sunset.jpg' }
-foreach ($i in $names.Keys) { Copy-Item $photos[$i] (Join-Path $driveDir ('Photos\Holiday\' + $names[$i])) }
+foreach ($i in $names.Keys) { Copy-FileDoItem -Source $photos[$i] -Destination (Join-Path $driveDir ('Photos\Holiday\' + $names[$i])) -Replace -Permanent }
 foreach ($n in 'family.jpg', 'old town.jpg') { $bytes = New-Object byte[] ($rnd.Next(1800000, 4600000)); $rnd.NextBytes($bytes); [IO.File]::WriteAllBytes((Join-Path $driveDir "Photos\Holiday\$n"), $bytes) }
 Write-Host "  demo files: $((Get-ChildItem $driveDir -Recurse -File).Count) under $Drive\Photos (7 groups of copies, 8 duplicates)"
 
@@ -441,7 +442,7 @@ for ($i = 0; $i -lt $times.Count; $i++) {
     $g.FillPolygon([System.Drawing.Brushes]::White, $pts); $g.DrawPolygon($penOut, $pts)
     $g.Dispose()
     $bmp.Save($f, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-    Remove-Item -LiteralPath $jpg
+    Remove-FileDoItem -Path $jpg -Permanent
 }
 
 # ---- encode -------------------------------------------------------------------------------------------------
@@ -469,8 +470,8 @@ $jq.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawin
 $src.Save($poster, ($sync.Jpeg), $jq); $src.Dispose()
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-foreach ($f in $mp4, $gif, $poster) { Copy-Item -LiteralPath $f -Destination $OutDir -Force }
+foreach ($f in $mp4, $gif, $poster) { Copy-FileDoItem -Source $f -Destination $OutDir -Replace -Permanent }
 foreach ($f in 'demo.mp4', 'demo.gif', 'demo-poster.jpg') { $fi = Get-Item (Join-Path $OutDir $f); Write-Host ("  {0,-16} {1,10:N0} bytes" -f $fi.Name, $fi.Length) }
-if (-not $KeepWork) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
+if (-not $KeepWork) { Remove-FileDoItem -Path $WorkDir -Permanent -IgnoreErrors }
 Write-Host ("make-demo: PASS ({0:N1} s recorded with {1}; written to {2})" -f ($times[-1] / 1000.0), $version, $OutDir) -ForegroundColor Green
 exit 0

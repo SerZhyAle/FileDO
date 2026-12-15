@@ -2,7 +2,10 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
+	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +13,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/term"
@@ -23,7 +28,7 @@ import (
 //
 //	filedo backup <folder|drive|\\server\share\folder> [to <dir-or-file>] [level <0-9>]
 //	             [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]]
-//	             [sec] [keep-zip] [root] [skip-links] [p:<pw>|pf:<file>|pe:<VAR>|k:<keyfile>] [y]
+//	             [sec] [keep-zip] [root] [--include-root] [skip-links] [p:<pw>|pf:<file>|pe:<VAR>|k:<keyfile>] [y]
 //	filedo restore <archive.zip|archive.fd-sec> [to <dir>] [suffix] [del]
 //	              [p:<pw>|pf:<file>|pe:<VAR>|k:<keyfile>] [y]
 //
@@ -40,31 +45,37 @@ import (
 // backupOptionWords are the words the two verbs take as options. The redactor
 // reads the same table, so a word kept in history is one the parser knows.
 var backupOptionWords = map[string]bool{
-	"sec": true, "keep-zip": true, "keep-monthly": true, "root": true, "skip-links": true,
-	"suffix": true, "del": true, "delete": true,
+	"sec": true, "keep-zip": true, "keep-monthly": true, "root": true, "--include-root": true, "skip-links": true,
+	"suffix": true, "del": true, "delete": true, "into-existing": true, "--into-existing": true,
 	"y": true, "-y": true, "--force": true, "force": true,
+	"--permanent": true, "--no-undo": true,
 	// Read by the history logger, not by the verb (NewHistoryLogger).
 	"nohist": true, "no_history": true,
 }
 
 // backupOpts is the parsed command line of either verb.
 type backupOpts struct {
-	src         string
-	to          string
-	haveTo      bool
-	level       int    // -1: the probe chooses
-	gen         int    // the keep-count of a numbered set, 1..999; 0: no set (SP-0208)
-	keepDays    int    // dated retention window in days, 1..999; 0: no dated retention (SP-0230)
-	keepMonthly bool   // keep earliest backup of each calendar month forever (SP-0230)
-	stem        string // the set's stem, "" for the source folder's name
-	sec         bool
-	keepZip     bool
-	root        bool
-	skipLinks   bool
-	suffix      bool
-	del         bool
-	yes         bool
-	cred        credArg
+	src          string
+	to           string
+	haveTo       bool
+	level        int    // -1: the probe chooses
+	gen          int    // the keep-count of a numbered set, 1..999; 0: no set (SP-0208)
+	keepDays     int    // dated retention window in days, 1..999; 0: no dated retention (SP-0230)
+	keepMonthly  bool   // keep earliest backup of each calendar month forever (SP-0230)
+	stem         string // the set's stem, "" for the source folder's name
+	sec          bool
+	keepZip      bool
+	root         bool
+	includeRoot  bool
+	skipLinks    bool
+	suffix       bool
+	intoExisting bool // restore straight into the existing `to` folder (FILEDO-0349)
+	conflict     ConflictPolicy
+	haveConflict bool
+	del          bool
+	yes          bool
+	permanent    bool
+	cred         credArg
 }
 
 // parseBackupArgs reads the words after the verb. The first word that is not
@@ -75,6 +86,25 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 	for i := 0; i < len(args); i++ {
 		t := args[i]
 		lt := strings.ToLower(t)
+		if isFlag, _, _ := isConflictFlagToken(t); isFlag {
+			if verb == "backup" {
+				return nil, exitClassf(10, "--on-conflict is a restore option; backup never replaces an existing archive")
+			}
+			p, perr := consumeConflictFlag(args, &i)
+			if perr != nil {
+				return nil, perr
+			}
+			if o.suffix && p != ConflictRename {
+				return nil, exitClassf(10, "conflicting conflict options: suffix cannot be combined with --on-conflict %s", string(p))
+			}
+			merged, merr := mergeConflictPolicy(o.conflict, p, t)
+			if merr != nil {
+				return nil, merr
+			}
+			o.conflict = merged
+			o.haveConflict = true
+			continue
+		}
 		switch {
 		case lt == "to":
 			if i+1 >= len(args) {
@@ -131,12 +161,24 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 				o.keepMonthly = true
 			case "root":
 				o.root = true
+			case "--include-root":
+				o.includeRoot = true
 			case "skip-links":
 				o.skipLinks = true
 			case "suffix":
+				if o.haveConflict && o.conflict != ConflictRename {
+					return nil, exitClassf(10, "conflicting conflict options: suffix cannot be combined with --on-conflict %s", string(o.conflict))
+				}
 				o.suffix = true
+			case "into-existing", "--into-existing":
+				if verb == "backup" {
+					return nil, exitClassf(10, "into-existing is a restore option")
+				}
+				o.intoExisting = true
 			case "del", "delete":
 				o.del = true
+			case "--permanent", "--no-undo":
+				o.permanent = true
 			case "nohist", "no_history":
 			default:
 				o.yes = true
@@ -163,6 +205,8 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 		switch {
 		case o.suffix || o.del:
 			return nil, exitClassf(10, "suffix and del are restore words; backup never changes the source")
+		case o.permanent:
+			return nil, exitClassf(10, "--permanent and --no-undo are restore options; backup never changes the source")
 		case o.keepZip && !o.sec:
 			return nil, exitClassf(10, "keep-zip keeps the zip a sealed backup was made from; it needs sec")
 		case o.gen > 0 && o.keepDays > 0:
@@ -173,11 +217,13 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 			return nil, exitClassf(10, "stem names the set of a numbered or dated-retention backup; it needs gen or keep-days: filedo backup <source> gen 7 stem <name>")
 		case (o.gen > 0 || o.keepDays > 0) && o.keepZip:
 			return nil, exitClassf(10, "keep-zip is not combined with gen or keep-days: a kept zip would stand outside the set and never be retired")
+		case o.includeRoot && o.root:
+			return nil, exitClassf(10, "--include-root cannot be combined with root: a drive or share root has no single folder name to carry as a prefix")
 		case o.cred.given() && !o.sec:
 			return nil, exitClassf(10, "a password seals the backup, which needs sec: filedo backup <source> sec pe:<VAR>")
 		}
-	} else if o.sec || o.keepZip || o.keepMonthly || o.root || o.skipLinks {
-		return nil, exitClassf(10, "sec, keep-zip, keep-monthly, root and skip-links are backup words; restore finds out by itself whether the archive is sealed")
+	} else if o.sec || o.keepZip || o.keepMonthly || o.root || o.includeRoot || o.skipLinks {
+		return nil, exitClassf(10, "sec, keep-zip, keep-monthly, root, --include-root and skip-links are backup words; restore finds out by itself whether the archive is sealed")
 	}
 	return o, nil
 }
@@ -197,8 +243,15 @@ func backupCredentialWord(t string, sourceMissing bool) bool {
 	return !(sourceMissing && driveShaped)
 }
 
-// handleBackupCommand is `filedo backup ..`.
+// handleBackupCommand is `filedo backup ..` and `filedo backup verify ..`.
 func handleBackupCommand(args []string, hl *HistoryLogger) error {
+	if len(args) > 0 && strings.EqualFold(args[0], "verify") {
+		if rerr := refuseUnsupportedResume("backup verify", activeResume()); rerr != nil {
+			beginRun(runActs, "backup verify", "", append([]string{"backup"}, args...))
+			return rerr
+		}
+		return handleBackupVerifyCommand(args[1:], hl)
+	}
 	o, err := parseBackupArgs("backup", args)
 	target := ""
 	if o != nil {
@@ -206,6 +259,17 @@ func handleBackupCommand(args []string, hl *HistoryLogger) error {
 	}
 	hl.SetCommand("backup", target, "backup")
 	beginRun(runActs, "backup", target, append([]string{"backup"}, args...))
+	if perr := refusePlanOutUnsupported("backup"); perr != nil {
+		return perr
+	}
+	if isAtomicMode() {
+		return refuseAtomicIrreversible("backup", "backup archive creation already stages writes via partial files, and retention pruning cannot be rolled back")
+	}
+	restoreModes, rmErr := applyPendingRunModes("backup")
+	if rmErr != nil {
+		return rmErr
+	}
+	defer restoreModes()
 	if err != nil {
 		return err
 	}
@@ -221,6 +285,14 @@ func handleRestoreCommand(args []string, hl *HistoryLogger) error {
 	}
 	hl.SetCommand("restore", target, "restore")
 	beginRun(runActs, "restore", target, append([]string{"restore"}, args...))
+	if perr := validatePlanOutForNonCD("restore"); perr != nil {
+		return perr
+	}
+	restoreModes, rmErr := applyPendingRunModes("restore")
+	if rmErr != nil {
+		return rmErr
+	}
+	defer restoreModes()
 	if err != nil {
 		return err
 	}
@@ -280,6 +352,8 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 	switch {
 	case root && isSystemVolumeRoot(abs):
 		return backupSourceRefused("%s is the drive Windows runs from: a whole system drive is not backed up (files Windows holds open cannot be copied consistently) - back up the folders you need, such as your user folder", abs)
+	case root && o.includeRoot:
+		return backupSourceRefused("--include-root cannot be used on %s: a drive or share root has no single folder name to carry as a prefix", abs)
 	case root && !o.root:
 		return backupSourceRefused("%s is the root of a drive or a share: add the word root to back it up whole - the size is shown and confirmed before anything is written", abs)
 	case !root && o.root:
@@ -362,9 +436,13 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 
 	runStep("walk", "Listing the files the backup carries")
 	w, err := backupzip.Walk(abs, backupzip.WalkOptions{
-		IsLink: fdsecRefusedReparse, SkipLinks: o.skipLinks, SkipSystem: root, Stop: runStopRequested,
+		IsLink: fdsecRefusedReparse, SkipLinks: o.skipLinks, SkipSystem: root, Stop: guardBudgetStop(),
+		Workers: workersForPaths(WorkloadMetadataWalk, abs),
 	})
 	if errors.Is(err, backupzip.ErrStopped) {
+		if guardTimeBudgetExpired() && !runStopRequested() {
+			return guardBudgetErr("stopped while listing backup files; nothing was written")
+		}
 		return backupStopped("nothing was written; the source is untouched")
 	}
 	var linkErr *backupzip.LinkError
@@ -384,8 +462,46 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 	if n := len(w.SkippedLinks); n > 0 {
 		fmt.Printf("%d link(s) left out: this backup is not the whole tree on disk.\n", n)
 	}
+	if gerr := refuseGuardrailPreflight("backup", w.Files, w.Bytes, activeGuardrails()); gerr != nil {
+		return gerr
+	}
 
 	level, saving := o.level, 0.0
+	if isDryRun() {
+		if level < 0 {
+			level = 0
+		}
+		projected := w.Bytes + int64(len(w.Entries))*256 + 4096
+		need := projected
+		if o.sec {
+			need = 2*projected + 64<<10
+		}
+		if free, ferr := fdsecFreeSpaceFor(filepath.Dir(zipPath)); ferr == nil && free < need {
+			return exitClassf(13, "%s has %s free and this backup needs about %s; free some space or name another destination with to", filepath.Dir(zipPath), formatBytes(uint64(free)), formatBytes(uint64(need)))
+		}
+		runNumber("plannedFiles", w.Files)
+		runNumber("plannedBytes", w.Bytes)
+		runNumber("plannedTransferBytes", projected)
+		runNumber("skippedLinks", len(w.SkippedLinks))
+		runNumber("skippedSystem", len(w.SkippedSystem))
+		runNumber("files", int64(0))
+		runNumber("bytes", int64(0))
+		runSetData(map[string]interface{}{
+			"dryRun":               true,
+			"source":               abs,
+			"destination":          final,
+			"sealed":               o.sec,
+			"keepZip":              o.keepZip,
+			"includeRoot":          o.includeRoot,
+			"level":                level,
+			"undoFeasible":         false,
+			"undoStorage":          "none",
+			"requiresConfirmation": root && !o.yes,
+		})
+		fmt.Printf("Dry run (backup): would pack %s file(s) (%s) -> %s; nothing written.\n",
+			formatCount(w.Files), formatBytes(uint64(w.Bytes)), final)
+		return nil
+	}
 	if level < 0 {
 		runStep("probe", "Choosing the zip density")
 		p, err := backupzip.Probe(w, nil, runStopRequested)
@@ -424,6 +540,9 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 	// Consent for a whole drive or share, after the estimate (D6); y skips
 	// the question, never a check above.
 	if root && !o.yes {
+		if jsonOutputMode {
+			return refuseInteractivePrompt("backing up a whole drive or share requires confirmation", "y")
+		}
 		fmt.Printf("Back up the whole of %s into %s? (y/N): ", abs, final)
 		line, rerr := readConsoleLine()
 		if rerr != nil {
@@ -452,8 +571,95 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 	// A numbered or dated-retention backup is built under a partial name and
 	// published only after it is verified, so a partial an earlier run left
 	// when it died is cleared first - this run's own names only (SP-0208, SP-0230).
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
+	}
+	backupCPKey := canonicalResumePath(abs) + "\x00" + canonicalResumePath(o.to) + "\x00" + fmt.Sprintf("lvl=%d;sec=%v;gen=%d;kd=%d;stem=%s;incroot=%v", o.level, o.sec, o.gen, o.keepDays, o.stem, o.includeRoot)
+	backupCPPath, _ := checkpointPath("backup", backupCPKey)
+
+	type backupCheckpointState struct {
+		Schema        string                     `json:"schema"`
+		Version       int                        `json:"version"`
+		SourcePath    string                     `json:"sourcePath"`
+		TargetZipPath string                     `json:"targetZipPath"`
+		PartialPath   string                     `json:"partialPath"`
+		Level         int                        `json:"level"`
+		Sealed        bool                       `json:"sealed"`
+		Entries       map[string]fileFingerprint `json:"entries"`
+		UpdatedAt     time.Time                  `json:"updatedAt"`
+	}
+	const (
+		backupCheckpointSchema  = "filedo.backup-checkpoint"
+		backupCheckpointVersion = 1
+	)
+
+	if resetMode && backupCPPath != "" {
+		var oldCP backupCheckpointState
+		if lerr := loadCheckpointJSON(backupCPPath, &oldCP); lerr == nil && oldCP.PartialPath != "" && fsx.IsPartialName(oldCP.PartialPath) {
+			_ = os.Remove(oldCP.PartialPath)
+		}
+		removeCheckpoint(backupCPPath)
+	}
+
+	var priorZipPath string
+	validReuse := make(map[string]bool)
+	packedFPs := make(map[string]fileFingerprint)
+	var packedFPMu sync.Mutex
+	if resumeMode && !resetMode && backupCPPath != "" {
+		var st backupCheckpointState
+		if lerr := loadCheckpointJSON(backupCPPath, &st); lerr == nil &&
+			st.Schema == backupCheckpointSchema &&
+			st.Version == backupCheckpointVersion &&
+			!st.UpdatedAt.IsZero() &&
+			checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention &&
+			st.PartialPath != "" {
+			if st.TargetZipPath != "" && gen == nil && keep == nil && !o.haveTo {
+				zipPath = st.TargetZipPath
+				containerPath = strings.TrimSuffix(zipPath, filepath.Ext(zipPath)) + fdsecExtension
+				final = zipPath
+				if o.sec {
+					final = containerPath
+				}
+			}
+			if _, serr := os.Stat(st.PartialPath); serr == nil {
+				for _, e := range w.Entries {
+					if e.Dir {
+						continue
+					}
+					fp, ok := st.Entries[e.Rel]
+					if !ok {
+						continue
+					}
+					if reason := verifyFileFingerprint(e.Path, nil, fp); reason == "" {
+						validReuse[e.Rel] = true
+						packedFPs[e.Rel] = fp
+					}
+				}
+				if len(validReuse) > 0 {
+					stagedPrior := zipPath + ".prior" + fsx.PartialSuffix
+					_ = os.Remove(stagedPrior)
+					if rerr := os.Rename(st.PartialPath, stagedPrior); rerr == nil {
+						priorZipPath = stagedPrior
+					} else {
+						priorZipPath = st.PartialPath
+					}
+				}
+			}
+		} else if !errors.Is(lerr, os.ErrNotExist) {
+			removeCheckpoint(backupCPPath)
+		}
+	}
+	if priorZipPath != "" {
+		defer os.Remove(priorZipPath)
+	}
+
 	if gen != nil || keep != nil {
-		partials := []string{zipPath + fsx.PartialSuffix}
+		var partials []string
+		if priorZipPath == "" || !strings.EqualFold(priorZipPath, zipPath+fsx.PartialSuffix) {
+			partials = append(partials, zipPath+fsx.PartialSuffix)
+		}
 		if o.sec {
 			partials = append(partials, containerPath+fsx.PartialSuffix)
 		}
@@ -471,8 +677,26 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 
 	runStep("pack", "Packing the zip")
 	tracker := NewProgressTracker(w.Files, w.Bytes)
-	res, err := backupzip.Pack(zipPath, w, backupzip.PackOptions{
-		Level: level, Name: name, Stop: runStopRequested, Keep: o.sec || gen != nil || keep != nil,
+	packOpts := backupzip.PackOptions{
+		Level: level, Name: name, IncludeRoot: o.includeRoot, RootModTime: fi.ModTime(), Stop: guardBudgetStop(), Keep: o.sec || gen != nil || keep != nil,
+		Workers:      workersForPaths(WorkloadBackupCPU, abs, filepath.Dir(zipPath)),
+		ReadWorkers:  workersForPaths(WorkloadCPURead, abs),
+		BufferSize:   scaledBufferSize(1<<20, 4<<20, 64<<10),
+		PriorZipPath: priorZipPath,
+		ReuseEntry: func(rel string) bool {
+			return validReuse[rel]
+		},
+		KeepPartialOnStop: !o.sec,
+		OnEntryPacked: func(e backupzip.Entry) {
+			if e.Dir {
+				return
+			}
+			if fp, ferr := computeFileFingerprint(e.Path, nil); ferr == nil {
+				packedFPMu.Lock()
+				packedFPs[e.Rel] = fp
+				packedFPMu.Unlock()
+			}
+		},
 		RegisterCleanup: func(cleanup func()) func() {
 			return globalInterruptHandler.AddCleanup(func() {
 				if globalInterruptHandler.IsForceExit() {
@@ -484,17 +708,71 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 			tracker.Update(files, bytes)
 			tracker.PrintProgress("pack")
 		},
-	})
-	if errors.Is(err, backupzip.ErrStopped) {
-		return backupStopped("nothing was written; the source is untouched")
 	}
+	if isTurboMode() {
+		packOpts.MaxParallelFileSize = 64 << 20
+		packOpts.MaxInFlightBytes = 512 << 20
+	} else if isBackgroundMode() {
+		packOpts.Workers = 1
+		packOpts.ReadWorkers = 1
+	}
+	if isVerifiedMode() {
+		packOpts.OnFlushed = func(partialPath string, sum [sha256.Size]byte, size int64) error {
+			if err := verifyWrittenFile(context.Background(), partialPath, sum, size); err != nil {
+				return err
+			}
+			vWorkers := workersForPaths(WorkloadCPURead, partialPath)
+			if verr := backupzip.VerifyParallel(partialPath, w.Files, w.Bytes, vWorkers, runStopRequested); verr != nil {
+				if errors.Is(verr, backupzip.ErrVerify) {
+					return recordedDefect(reasonVerifyMismatch, verr.Error(), map[string]interface{}{"path": partialPath})
+				}
+				return verr
+			}
+			return nil
+		}
+	}
+	res, err := backupzip.Pack(zipPath, w, packOpts)
 	if err != nil {
+		if !o.sec && res.PartialPath != "" && res.Files > 0 && backupCPPath != "" {
+			packedFPMu.Lock()
+			savedEntries := make(map[string]fileFingerprint, len(packedFPs))
+			for k, v := range packedFPs {
+				savedEntries[k] = v
+			}
+			packedFPMu.Unlock()
+			_ = saveCheckpointJSON(backupCPPath, backupCheckpointState{
+				Schema:        backupCheckpointSchema,
+				Version:       backupCheckpointVersion,
+				SourcePath:    abs,
+				TargetZipPath: zipPath,
+				PartialPath:   res.PartialPath,
+				Level:         level,
+				Sealed:        o.sec,
+				Entries:       savedEntries,
+				UpdatedAt:     checkpointNow().UTC(),
+			})
+			recordResumeNext("Re-run backup with --resume to skip unchanged already-packed files and finish the archive.")
+		}
+		if errors.Is(err, backupzip.ErrStopped) {
+			if guardTimeBudgetExpired() && !runStopRequested() {
+				return guardBudgetErr(fmt.Sprintf("packed %d of %d file(s)", res.Files, w.Files))
+			}
+			if res.PartialPath != "" {
+				return backupStopped("partial backup progress saved; re-run with --resume to continue")
+			}
+			return backupStopped("nothing was written; the source is untouched")
+		}
 		return err
 	}
+	removeCheckpoint(backupCPPath)
 	fmt.Println()
 	runNumber("files", res.Files)
 	runNumber("bytes", res.Bytes)
 	runNumber("level", level)
+	if res.ResumedFiles > 0 {
+		runNumber("resumedFiles", res.ResumedFiles)
+		runData("resumed", true)
+	}
 	if !o.sec && gen != nil {
 		return backupGenFinishPlain(res, abs, level, gen, hl)
 	}
@@ -503,7 +781,10 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 	}
 	if !o.sec {
 		runNumber("archiveBytes", res.Size)
-		fmt.Printf("OK %s -> %s (level %d, %s files, %s -> %s)\n", abs, res.Path, level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
+		runArtifact("archive", res.Path)
+		runData("format", "zip")
+		recordReceiptFileFromDisk("archived", abs, res.Path, isVerifiedMode())
+		fmt.Printf("OK %s -> %s (level %d, %s files, %s -> %s%s)\n", abs, res.Path, level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)), zipFormatNote(res.Path))
 		hl.SetResult("archive", res.Path)
 		return nil
 	}
@@ -511,7 +792,10 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 }
 
 // backupZipPath keeps the zip's sealed name usable by restore, including when
-// the requested output is the final .fd-sec name rather than the zip name.
+// the requested output is the final .fd-sec name rather than the zip name. A
+// plain zip may also end in one of backupzip.ZipExtensions (.apks, .jar, ..): it
+// is a zip under another name and is kept as written (FILEDO-0360). A sealed
+// backup keeps .zip for the zip inside, which is the name restore expects there.
 func backupZipPath(path string, sealed bool) (string, error) {
 	ext := filepath.Ext(path)
 	switch {
@@ -519,11 +803,27 @@ func backupZipPath(path string, sealed bool) (string, error) {
 		return path + ".zip", nil
 	case strings.EqualFold(ext, ".zip"):
 		return path, nil
+	case !sealed && backupzip.IsZipExtension(ext):
+		return path, nil
 	case sealed && strings.EqualFold(ext, fdsecExtension):
 		return strings.TrimSuffix(path, ext) + ".zip", nil
+	case sealed && backupzip.IsZipExtension(ext):
+		return "", backupDestinationRefused("a sealed backup filename must end in .zip or .fd-sec; %s is for a plain zip, without sec", ext)
 	default:
-		return "", backupDestinationRefused("a backup filename must end in .zip%s", map[bool]string{true: " or .fd-sec when sealing", false: ""}[sealed])
+		return "", backupDestinationRefused("a backup filename must end in .zip%s (a plain zip may also end in %s)",
+			map[bool]string{true: " or .fd-sec when sealing", false: ""}[sealed], strings.Join(backupzip.ZipExtensions[1:], " "))
 	}
+}
+
+// zipFormatNote names the format of a finished archive in its answer line when
+// the file does not say so itself: a zip under another extension is still a zip
+// (FILEDO-0360). It is empty for a plain .zip and for a sealed container.
+func zipFormatNote(path string) string {
+	ext := filepath.Ext(path)
+	if strings.EqualFold(ext, ".zip") || !backupzip.IsZipExtension(ext) {
+		return ""
+	}
+	return ", ZIP format"
 }
 
 // backupSeal seals the finished zip into one container (spec 3.5): the
@@ -559,7 +859,7 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 		}
 	})
 	defer removeCleanup()
-	info, err := fdsec.PackFile(sealPath, res.Path, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop())
+	info, err := fdsec.PackFile(sealPath, res.Path, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt())
 	if fdsecStopped(err) {
 		dropZip()
 		return backupStopped(fdsecEndProgress() + "no container was written, and the unsealed zip was removed")
@@ -569,7 +869,7 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 		return err
 	}
 	if o.keepZip {
-		if err := fsx.RenameNoReplace(res.Path, zipPath); err != nil {
+		if err := renameNoReplaceWithLockRetry(nil, res.Path, zipPath); err != nil {
 			dropZip()
 			return fmt.Errorf("the sealed backup was written to %s, but the requested zip could not be kept: %w", containerPath, err)
 		}
@@ -595,6 +895,8 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 		secrecy = "obfuscation only - NO SECRECY (empty password)"
 	}
 	runNumber("archiveBytes", info.TotalLen)
+	runArtifact("archive", containerPath)
+	recordReceiptFileFromDisk("archived", o.src, containerPath, true)
 	if gen != nil {
 		backupGenReport(gen, retired)
 		fmt.Printf("%s%s\n", fdsecEndProgress(), backupGenNote(gen, retired))
@@ -607,6 +909,8 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 	}
 	fmt.Printf("%sOK -> %s (sealed, suite 1, %s; %s files, %s -> container %s)\n", fdsecEndProgress(), containerPath, secrecy, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(info.TotalLen)))
 	if o.keepZip {
+		runArtifact("zip", res.Path)
+		recordReceiptFileFromDisk("archived", o.src, res.Path, isVerifiedMode())
 		fmt.Printf("The zip was kept, as asked: %s - it is NOT protected; anyone who has it can open it.\n", res.Path)
 		hl.SetResult("zip", res.Path)
 	}
@@ -620,8 +924,8 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 // name (FDSEC-BEHAVIOUR 1.9 section 21 item 3).
 var errNotBackupZip = errors.New("the file sealed in the container is not a backup zip")
 
-// backupContainerClass gives a container that did not open its own class, 3,
-// 4 or 6; every other error keeps rule 11's (section 21 item 4).
+// backupContainerClass gives a container that did not open its unified class:
+// 20, 21 or 22; every other error keeps rule 11's (FDSEC-BEHAVIOUR 2.0 section 21/24).
 func backupContainerClass(err error) {
 	if errors.Is(err, fdsec.ErrCredentialOrTamper) || errors.Is(err, fdsec.ErrDamaged) || errors.Is(err, fdsec.ErrUnsupported) {
 		fdsecSetExit(err)
@@ -651,8 +955,39 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
+	if o.del && !o.yes && jsonOutputMode {
+		return refuseInteractivePrompt("deleting the backup archive after restore requires confirmation", "y")
+	}
+	if o.permanent {
+		if aerr := refuseAtomicWithPermanent("restore"); aerr != nil {
+			return aerr
+		}
+	}
+	if o.del && !o.permanent && !isDryRun() {
+		volRoot, _ := volumeRootForUndoPath(path)
+		ok, reason, perr := checkRecyclePreflight(map[string]int64{volRoot: fi.Size()})
+		if perr != nil {
+			return perr
+		}
+		if !ok {
+			return undoPreflightRefusal(reason, "pass --permanent to restore and delete the archive permanently without undo")
+		}
+		if isAtomicMode() {
+			if lerr := probeAtomicFileLock(path, true); lerr != nil {
+				recordAtomicPreflightFailure(path, lerr)
+				return lerr
+			}
+		}
+	}
+	if o.intoExisting {
+		return runRestoreIntoExisting(o, path, fi, sealed, hl)
+	}
 	if parent == "" {
 		parent = filepath.Dir(path)
+	}
+
+	if isDryRun() {
+		return runRestoreDryRun(path, fi, parent, exact, sealed, o)
 	}
 
 	zipPath := path
@@ -678,7 +1013,10 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 	if err != nil {
 		return defectf("%s: %v", path, err)
 	}
-	name := backupzip.SourceName(zr.Comment)
+	name, includeRoot := backupzip.ParseComment(zr.Comment)
+	if includeRoot {
+		entries = backupzip.StripRootPrefix(entries, name)
+	}
 	if name == "" {
 		// A zip FileDO did not write: the folder is named after the archive,
 		// through the same name screening as a recorded name.
@@ -691,17 +1029,147 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 	if dest == "" {
 		dest = filepath.Join(parent, name)
 	}
-	dest, reuseEmpty, err := restorePickFree(dest, o)
-	if err != nil {
-		return err
+	origDest := dest
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
 	}
-	if dest == "" {
-		fmt.Println("Cancelled: nothing was written.")
-		hl.SetResult("restore", "cancelled")
-		return nil
+	type restoreCheckpointState struct {
+		Schema             string          `json:"schema"`
+		Version            int             `json:"version"`
+		ArchivePath        string          `json:"archivePath"`
+		DestPath           string          `json:"destPath"`
+		PartialPath        string          `json:"partialPath"`
+		ArchiveFingerprint fileFingerprint `json:"archiveFingerprint"`
+		ExtractedFiles     int64           `json:"extractedFiles"`
+		UpdatedAt          time.Time       `json:"updatedAt"`
+	}
+	const (
+		restoreCheckpointSchema  = "filedo.restore-checkpoint"
+		restoreCheckpointVersion = 1
+	)
+	restoreCPPath, _ := checkpointPath("restore", strings.ToLower(canonicalResumePath(path))+"\x00"+strings.ToLower(canonicalResumePath(dest)))
+	if resetMode {
+		removeCheckpoint(restoreCPPath)
+		_ = os.RemoveAll(dest + fsx.PartialSuffix)
+	}
+
+	var reuseEmpty, replaceExisting, renamedDest, reusePartial, resumeInPlace bool
+	var replaceVolRoot, appliedConflictPolicy string
+	var replaceSize int64
+	var replaceIsDir bool
+	var replaceMtime time.Time
+	var replaceMode uint32
+	if resumeMode && !resetMode && !o.haveConflict && !o.suffix {
+		if restoreCPPath != "" {
+			var st restoreCheckpointState
+			if lerr := loadCheckpointJSON(restoreCPPath, &st); lerr == nil &&
+				st.Schema == restoreCheckpointSchema &&
+				st.Version == restoreCheckpointVersion &&
+				!st.UpdatedAt.IsZero() &&
+				checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention {
+				if reason := verifyFileFingerprint(path, fi, st.ArchiveFingerprint); reason != "" {
+					fmt.Printf("Archive changed since the interrupted restore (%s); discarding partial restore and starting fresh: %s\n", reason, path)
+					_ = os.RemoveAll(dest + fsx.PartialSuffix)
+					removeCheckpoint(restoreCPPath)
+				} else if pinfo, perr := os.Lstat(dest + fsx.PartialSuffix); perr == nil && pinfo.IsDir() {
+					reusePartial = true
+				}
+			} else if !errors.Is(lerr, os.ErrNotExist) {
+				removeCheckpoint(restoreCPPath)
+			}
+		}
+		if !reusePartial {
+			if dstSt, derr := os.Lstat(dest); derr == nil && dstSt.IsDir() && !isInspectReparseLink(dest, dstSt) && !dirIsEmpty(dest) {
+				resumeInPlace = true
+			}
+		}
+	}
+	if resumeInPlace {
+		// Resuming directly into a half-extracted destination folder.
+	} else if o.haveConflict {
+		res, rerr := resolveRestoreConflict(dest, entries, fi.ModTime(), o, false)
+		if rerr != nil {
+			return rerr
+		}
+		if res.skipped {
+			runNumber("files", int64(0))
+			runNumber("bytes", int64(0))
+			switch res.skipReason {
+			case "skipped-older":
+				runNumber("skippedOlderFiles", int64(1))
+			case "skipped-tie":
+				runNumber("skippedTieFiles", int64(1))
+			default:
+				runNumber("keptFiles", int64(1))
+			}
+			runConflictItem(res.skipKind, dest, "", res.appliedPolicy, res.skipReason)
+			runData("conflictPolicy", string(o.conflict))
+			runData("destination", dest)
+			runData("sourceArchive", path)
+			runData("sourceArchiveDisposition", "kept")
+			runData("sourceArchiveRemoved", false)
+			runData("artifactsRemaining", true)
+			recordAtomicSuccess()
+			fmt.Printf("Skipped restore (--on-conflict %s, %s): %s; archive untouched.\n",
+				string(o.conflict), res.skipReason, dest)
+			hl.SetResult("restore", res.skipReason)
+			return nil
+		}
+		dest = res.final
+		reuseEmpty = res.reuseEmpty
+		replaceExisting = res.replaceExisting
+		renamedDest = res.renamed
+		replaceVolRoot = res.existingVolRoot
+		replaceSize = res.existingSize
+		replaceIsDir = res.existingIsDir
+		replaceMtime = res.existingMtime
+		replaceMode = res.existingMode
+		appliedConflictPolicy = res.appliedPolicy
+	} else {
+		dest, reuseEmpty, err = restorePickFree(dest, o)
+		if err != nil {
+			return err
+		}
+		if dest == "" {
+			fmt.Println("Cancelled: nothing was written.")
+			hl.SetResult("restore", "cancelled")
+			return nil
+		}
+	}
+
+	if replaceExisting && !o.permanent {
+		rbByVol := map[string]int64{replaceVolRoot: replaceSize}
+		if o.del {
+			archVol, _ := volumeRootForUndoPath(path)
+			rbByVol[archVol] += fi.Size()
+		}
+		ok, reason, perr := checkRecyclePreflight(rbByVol)
+		if perr != nil {
+			return perr
+		}
+		if !ok {
+			return undoPreflightRefusal(reason, "pass --permanent to replace the existing destination permanently without undo")
+		}
+		if isAtomicMode() {
+			var lerr error
+			if replaceIsDir {
+				lerr = probeAtomicDirLocks(dest, true)
+			} else {
+				lerr = probeAtomicFileLock(dest, true)
+			}
+			if lerr != nil {
+				recordAtomicPreflightFailure(dest, lerr)
+				return lerr
+			}
+		}
 	}
 
 	files, bytes := backupzip.TotalSize(entries)
+	if gerr := refuseGuardrailPreflight("restore", int64(files), int64(bytes), activeGuardrails()); gerr != nil {
+		return gerr
+	}
 	if free, ferr := fdsecFreeSpaceFor(filepath.Dir(dest)); ferr == nil && uint64(free) < bytes+1<<20 {
 		return exitClassf(13, "%s has %s free and the archive holds %s; free some space or name another place with to", filepath.Dir(dest), formatBytes(uint64(free)), formatBytes(bytes))
 	}
@@ -710,28 +1178,82 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 	// The tree is written under a partial name and renamed into place when it
 	// is complete, so a stop or a failure leaves nothing under the final name.
 	partial := dest + fsx.PartialSuffix
-	if err := os.Mkdir(partial, 0o755); err != nil {
-		return fmt.Errorf("cannot create the temporary restore folder %s; an existing folder is never removed: %w", partial, err)
+	unpackTarget := partial
+	if resumeInPlace {
+		unpackTarget = dest
+	} else if reusePartial {
+		if _, serr := os.Stat(partial); serr != nil {
+			reusePartial = false
+		}
+	}
+	if !resumeInPlace && !reusePartial {
+		if err := os.Mkdir(partial, 0o755); err != nil {
+			return fmt.Errorf("cannot create the temporary restore folder %s; an existing folder is never removed: %w", partial, err)
+		}
 	}
 	removeCleanup := globalInterruptHandler.AddCleanup(func() {
-		if globalInterruptHandler.IsForceExit() {
+		if globalInterruptHandler.IsForceExit() && !resumeInPlace && !reusePartial {
 			os.RemoveAll(partial)
 		}
 	})
 	defer removeCleanup()
 	runStep("unpack", "Restoring the files")
 	tracker := NewProgressTracker(files, int64(bytes))
-	n, b, err := backupzip.Unpack(partial, entries, backupzip.UnpackOptions{
-		Stop: runStopRequested,
+	restoreWorkers := 1
+	if isTurboMode() {
+		restoreWorkers = workersForPaths(WorkloadWriteModify, dest)
+	}
+	var resumedRestoreFiles atomic.Int64
+	unpackOpts := backupzip.UnpackOptions{
+		Stop:       guardBudgetStop(),
+		Workers:    restoreWorkers,
+		BufferSize: scaledBufferSize(1<<20, 4<<20, 128<<10),
+		Resume:     resumeMode && !resetMode && (reusePartial || resumeInPlace),
+		OnEntryResumed: func(_ string, _ int64) {
+			resumedRestoreFiles.Add(1)
+		},
 		Progress: func(f, bb int64) {
 			tracker.Update(f, bb)
 			tracker.PrintProgress("restore")
 		},
-	})
+	}
+	if isVerifiedMode() {
+		unpackOpts.VerifyFile = func(p string, sum [sha256.Size]byte, sz int64) error {
+			return verifyWrittenFile(context.Background(), p, sum, sz)
+		}
+	}
+	n, b, err := backupzip.Unpack(unpackTarget, entries, unpackOpts)
 	if err != nil {
-		os.RemoveAll(partial)
+		keepPartial := !resumeInPlace && !isAtomicMode() && n > 0 &&
+			!errors.Is(err, backupzip.ErrChecksum) && !errors.Is(err, backupzip.ErrHostileEntry)
+		if keepPartial {
+			if arcFP, ferr := computeFileFingerprint(path, fi); ferr == nil && restoreCPPath != "" {
+				_ = saveCheckpointJSON(restoreCPPath, restoreCheckpointState{
+					Schema:             restoreCheckpointSchema,
+					Version:            restoreCheckpointVersion,
+					ArchivePath:        path,
+					DestPath:           dest,
+					PartialPath:        partial,
+					ArchiveFingerprint: arcFP,
+					ExtractedFiles:     n,
+					UpdatedAt:          checkpointNow().UTC(),
+				})
+			}
+			recordResumeNext("Re-run restore with --resume to continue extracting the remaining files.")
+		} else if !resumeInPlace {
+			os.RemoveAll(partial)
+			removeCheckpoint(restoreCPPath)
+		} else if errors.Is(err, backupzip.ErrStopped) {
+			recordResumeNext("Re-run restore with --resume to continue extracting the remaining files.")
+		}
+		if guardTimeBudgetExpired() && !runStopRequested() {
+			return guardBudgetErr(fmt.Sprintf("restored %d of %d file(s)", n, files))
+		}
 		switch {
 		case errors.Is(err, backupzip.ErrStopped):
+			if keepPartial || resumeInPlace {
+				return backupStopped(fmt.Sprintf("kept %d restored file(s); re-run with --resume to finish", n))
+			}
 			return backupStopped("nothing was restored; the archive is untouched")
 		case errors.Is(err, backupzip.ErrChecksum), errors.Is(err, backupzip.ErrHostileEntry):
 			return defectf("%s: %v; nothing was restored", path, err)
@@ -739,47 +1261,333 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 		return err
 	}
 	if runStopRequested() {
-		os.RemoveAll(partial)
-		return backupStopped("nothing was restored; the archive is untouched")
+		if !resumeInPlace && !isAtomicMode() && n > 0 {
+			if arcFP, ferr := computeFileFingerprint(path, fi); ferr == nil && restoreCPPath != "" {
+				_ = saveCheckpointJSON(restoreCPPath, restoreCheckpointState{
+					Schema:             restoreCheckpointSchema,
+					Version:            restoreCheckpointVersion,
+					ArchivePath:        path,
+					DestPath:           dest,
+					PartialPath:        partial,
+					ArchiveFingerprint: arcFP,
+					ExtractedFiles:     n,
+					UpdatedAt:          checkpointNow().UTC(),
+				})
+			}
+			recordResumeNext("Re-run restore with --resume to continue extracting the remaining files.")
+			return backupStopped(fmt.Sprintf("kept %d restored file(s); re-run with --resume to finish", n))
+		}
+		if !resumeInPlace {
+			os.RemoveAll(partial)
+			removeCheckpoint(restoreCPPath)
+			return backupStopped("nothing was restored; the archive is untouched")
+		}
+		recordResumeNext("Re-run restore with --resume to continue extracting the remaining files.")
+		return backupStopped(fmt.Sprintf("kept %d restored file(s); re-run with --resume to finish", n))
 	}
-	if reuseEmpty {
+	removeCheckpoint(restoreCPPath)
+
+	var preJournal *undoJournalWriter
+	var preSeq int
+	var preDisplacedBytes int64
+	if replaceExisting {
+		if !o.permanent {
+			absDest := filepath.Clean(dest)
+			if a, aerr := filepath.Abs(absDest); aerr == nil {
+				absDest = a
+			}
+			pj, jerr := openUndoJournal(undoRunHeader{
+				Operation:    "restore",
+				Summary:      fmt.Sprintf("%s -> %s", filepath.Base(path), absDest),
+				Undoable:     true,
+				Storage:      "recycle-bin",
+				PlannedFiles: n,
+				PlannedBytes: int64(b),
+			})
+			if jerr != nil {
+				os.RemoveAll(partial)
+				return fmt.Errorf("cannot open undo journal: %w", jerr)
+			}
+			preJournal = pj
+			preSeq++
+			_ = pj.recordEntry(undoJournalLine{
+				Seq:        preSeq,
+				Op:         undoOpDelete,
+				Phase:      undoPhaseIntent,
+				Src:        absDest,
+				IsDir:      replaceIsDir,
+				Size:       replaceSize,
+				Mtime:      formatUndoTime(replaceMtime),
+				Mode:       replaceMode,
+				FileCount:  1,
+				VolumeRoot: replaceVolRoot,
+			})
+			rec, rerr := recycleWithLockRetry(nil, absDest)
+			if rerr != nil {
+				_ = pj.recordEntry(undoJournalLine{Seq: preSeq, Op: undoOpDelete, Phase: undoPhaseAborted})
+				_ = pj.closeFinish("failed", 0, 0, 0)
+				os.RemoveAll(partial)
+				return rerr
+			}
+			_ = pj.recordEntry(undoJournalLine{
+				Seq:         preSeq,
+				Op:          undoOpDelete,
+				Phase:       undoPhaseDone,
+				VolumeRoot:  rec.VolumeRoot,
+				RecycleInfo: rec.InfoPath,
+				RecycleData: rec.DataPath,
+			})
+			preDisplacedBytes = replaceSize
+		} else {
+			if rerr := parallelRemoveAll(dest, 1, runStopRequested); rerr != nil {
+				os.RemoveAll(partial)
+				return rerr
+			}
+		}
+	} else if reuseEmpty {
 		// An empty folder of that name is taken over; os.Remove refuses a
 		// folder that gained a file meanwhile, and then nothing is replaced.
-		if err := os.Remove(dest); err != nil {
+		if err := removeWithLockRetry(nil, dest); err != nil {
 			os.RemoveAll(partial)
 			return fmt.Errorf("%s is no longer empty; nothing was replaced and nothing restored: %w", dest, err)
 		}
 	}
-	if err := fsx.RenameNoReplace(partial, dest); err != nil {
-		os.RemoveAll(partial)
-		return err
+	if !resumeInPlace {
+		if err := renameNoReplaceWithLockRetry(nil, partial, dest); err != nil {
+			os.RemoveAll(partial)
+			if preJournal != nil {
+				_ = preJournal.closeFinish("partial", 0, 0, preDisplacedBytes)
+				if isAtomicMode() {
+					report := performAtomicRollback(preJournal.runID)
+					recordAtomicRollbackOutcome(report, preJournal.runID, "recycle-bin")
+				}
+			}
+			return err
+		}
 	}
 	fmt.Println()
 	runNumber("files", n)
 	runNumber("bytes", b)
+	if rf := resumedRestoreFiles.Load(); rf > 0 {
+		runNumber("resumedFiles", rf)
+		runData("resumed", true)
+	}
+	if o.haveConflict {
+		runData("conflictPolicy", string(o.conflict))
+	}
+	if renamedDest {
+		runNumber("renamedFiles", int64(1))
+		runConflictItem("renamed", origDest, dest, string(ConflictRename), "destination existed; restored to numbered path")
+	} else if replaceExisting {
+		runNumber("replacedFiles", int64(1))
+		reason := "replaced existing destination"
+		if appliedConflictPolicy == string(ConflictNewer) {
+			reason = "replaced older destination"
+		}
+		runConflictItem("replaced", dest, "", appliedConflictPolicy, reason)
+	}
+	runArtifact("restored", dest)
+	recordReceiptTreeFromDisk("restored", dest, isVerifiedMode())
+	runData("restored", dest)
+	runData("destination", dest)
+	runData("sourceArchive", path)
+	runData("sourceArchiveDisposition", "kept")
+	runData("sourceArchiveRemoved", false)
+	runData("artifactsRemaining", true)
 	fmt.Printf("OK %s -> %s (%s files, %s)\n", path, dest, formatCount(n), formatBytes(uint64(b)))
 	hl.SetResult("restored", dest)
 
+	deleteArchiveConfirmed := false
+	var deletePromptErr error
 	if o.del {
-		if !o.yes {
+		if o.yes {
+			deleteArchiveConfirmed = true
+		} else {
+			if jsonOutputMode {
+				return refuseInteractivePrompt("deleting the backup archive after restore requires confirmation", "y")
+			}
 			fmt.Printf("The folder was restored in full. Delete the archive %s? This is a normal delete - the bytes stay recoverable until reused (y/N): ", path)
 			line, rerr := readConsoleLine()
 			if rerr != nil {
 				fmt.Printf("Archive kept (nobody could answer the question): %s\n", path)
-				return exitClassf(10, "the delete needs a confirmation: nobody could answer the question, the archive was kept - pass y to delete it without one")
-			}
-			if ans := strings.ToLower(strings.TrimSpace(line)); ans != "y" && ans != "yes" {
+				deletePromptErr = confirmDeclinedError("the delete needs a confirmation: nobody could answer the question, the archive was kept - pass y to delete it without one")
+			} else if ans := strings.ToLower(strings.TrimSpace(line)); ans == "y" || ans == "yes" {
+				deleteArchiveConfirmed = true
+			} else {
 				fmt.Printf("Archive kept: %s\n", path)
+			}
+		}
+	}
+
+	if !o.permanent {
+		storage := "in-place"
+		if deleteArchiveConfirmed || replaceExisting {
+			storage = "recycle-bin"
+		}
+		absDest := filepath.Clean(dest)
+		if a, aerr := filepath.Abs(absDest); aerr == nil {
+			absDest = a
+		}
+		var j *undoJournalWriter
+		if preJournal != nil {
+			j = preJournal
+		} else {
+			var jerr error
+			j, jerr = openUndoJournal(undoRunHeader{
+				Operation:    "restore",
+				Summary:      fmt.Sprintf("%s -> %s", filepath.Base(path), absDest),
+				Undoable:     true,
+				Storage:      storage,
+				PlannedFiles: n,
+				PlannedBytes: int64(b),
+			})
+			if jerr != nil {
+				return fmt.Errorf("cannot open undo journal: %w", jerr)
+			}
+		}
+		var lines []undoJournalLine
+		seq := preSeq
+		var affectedFiles, affectedBytes int64
+		displacedBytes := preDisplacedBytes
+		_ = filepath.Walk(absDest, func(p string, info os.FileInfo, werr error) error {
+			if werr != nil || info == nil {
 				return nil
 			}
+			cleanP := filepath.Clean(p)
+			if info.IsDir() {
+				if reuseEmpty && strings.EqualFold(cleanP, absDest) {
+					return nil
+				}
+				seq++
+				lines = append(lines, undoJournalLine{
+					Kind:  undoJournalEntry,
+					Seq:   seq,
+					Op:    undoOpCreateDir,
+					Phase: undoPhaseDone,
+					Dst:   cleanP,
+					IsDir: true,
+				})
+				return nil
+			}
+			if info.Mode().IsRegular() {
+				seq++
+				sz := info.Size()
+				lines = append(lines, undoJournalLine{
+					Kind:      undoJournalEntry,
+					Seq:       seq,
+					Op:        undoOpCreate,
+					Phase:     undoPhaseDone,
+					Src:       path,
+					Dst:       cleanP,
+					Size:      sz,
+					FileCount: 1,
+					NewSize:   sz,
+					NewMtime:  formatUndoTime(info.ModTime()),
+					NewSha256: hashFileHexIfSmall(cleanP, sz),
+				})
+				affectedFiles++
+				affectedBytes += sz
+			}
+			return nil
+		})
+		if len(lines) > 0 {
+			_ = j.recordEntries(lines)
 		}
-		if err := os.Remove(path); err != nil {
+		actualStorage := "in-place"
+		if replaceExisting {
+			actualStorage = "recycle-bin"
+		}
+		if deleteArchiveConfirmed {
+			volRoot, _ := volumeRootForUndoPath(path)
+			seq++
+			_ = j.recordEntry(undoJournalLine{
+				Seq:        seq,
+				Op:         undoOpDelete,
+				Phase:      undoPhaseIntent,
+				Src:        path,
+				Size:       fi.Size(),
+				Mtime:      formatUndoTime(fi.ModTime()),
+				Mode:       uint32(fi.Mode().Perm()),
+				FileCount:  1,
+				VolumeRoot: volRoot,
+			})
+			rec, rerr := recycleWithLockRetry(nil, path)
+			if rerr != nil {
+				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+				_ = j.closeFinish("partial", affectedFiles, affectedBytes, displacedBytes)
+				if isAtomicMode() {
+					report := performAtomicRollback(j.runID)
+					recordAtomicRollbackOutcome(report, j.runID, actualStorage)
+					runNumber("runId", j.runID)
+					runData("runId", j.runID)
+					if report.RollbackClean {
+						clearRunReceiptItems()
+						runNumber("files", int64(0))
+						runNumber("bytes", int64(0))
+						runData("undoable", false)
+						runData("storage", "none")
+					} else {
+						runData("undoable", true)
+						runData("storage", actualStorage)
+					}
+					return rerr
+				}
+				runNumber("runId", j.runID)
+				runData("runId", j.runID)
+				runData("undoable", true)
+				runData("storage", actualStorage)
+				runUndo(true, actualStorage, j.runID)
+				return rerr
+			}
+			_ = j.recordEntry(undoJournalLine{
+				Seq:         seq,
+				Op:          undoOpDelete,
+				Phase:       undoPhaseDone,
+				VolumeRoot:  rec.VolumeRoot,
+				RecycleInfo: rec.InfoPath,
+				RecycleData: rec.DataPath,
+			})
+			displacedBytes += fi.Size()
+			actualStorage = "recycle-bin"
+			runNumber("freedBytes", fi.Size())
+			runData("sourceArchiveDisposition", "removed")
+			runData("sourceArchiveRemoved", true)
+			runData("artifactsRemaining", false)
+			recordReceiptDeleted("deleted", path, fi.Size())
+			fmt.Printf("Archive moved to Recycle Bin (undoable): %s\n", path)
+			hl.SetResult("archive", "deleted")
+		}
+		_ = j.closeFinish("completed", affectedFiles, affectedBytes, displacedBytes)
+		runNumber("runId", j.runID)
+		runData("runId", j.runID)
+		runData("undoable", true)
+		runData("storage", actualStorage)
+		runUndo(true, actualStorage, j.runID)
+		if deletePromptErr == nil {
+			recordAtomicSuccess()
+		}
+		fmt.Printf("run %d: restore can be undone with: filedo undo %d\n", j.runID, j.runID)
+		return deletePromptErr
+	}
+
+	if deleteArchiveConfirmed {
+		if err := removeWithLockRetry(nil, path); err != nil {
 			return err
 		}
-		fmt.Printf("Archive removed (a normal, recoverable delete): %s\n", path)
+		runNumber("freedBytes", fi.Size())
+		runData("sourceArchiveDisposition", "removed")
+		runData("sourceArchiveRemoved", true)
+		runData("artifactsRemaining", false)
+		recordReceiptDeleted("deleted", path, fi.Size())
+		fmt.Printf("Archive removed (permanent, cannot be undone): %s\n", path)
 		hl.SetResult("archive", "deleted")
+	} else {
+		fmt.Println("Restored without undo (--permanent/--no-undo).")
 	}
-	return nil
+	runData("undoable", false)
+	runData("storage", "none")
+	runUndo(false, "none", 0)
+	return deletePromptErr
 }
 
 // restoreDestination reads `to`: an existing folder is the place the restored
@@ -840,6 +1648,9 @@ func restorePickFree(dest string, o *backupOpts) (final string, reuseEmpty bool,
 	if o.suffix || o.yes {
 		return next, false, nil
 	}
+	if jsonOutputMode {
+		return "", false, refuseInteractivePrompt(fmt.Sprintf("%s already exists; a restore never merges or replaces", dest), "suffix")
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return "", false, exitClassf(10, "%s already exists; a restore never merges or replaces - add suffix to restore beside it as %s, or name another place with to", dest, filepath.Base(next))
 	}
@@ -864,6 +1675,455 @@ func dirIsEmpty(p string) bool {
 	return err == io.EOF
 }
 
+type restoreConflictResolution struct {
+	final           string
+	reuseEmpty      bool
+	replaceExisting bool
+	renamed         bool
+	skipped         bool
+	skipKind        string
+	skipReason      string
+	appliedPolicy   string
+	existingIsDir   bool
+	existingSize    int64
+	existingMtime   time.Time
+	existingMode    uint32
+	existingVolRoot string
+}
+
+func restoreArchiveModTime(entries []backupzip.Screened, fallback time.Time) time.Time {
+	var newest time.Time
+	for _, e := range entries {
+		if e.Dir || e.File == nil {
+			continue
+		}
+		mt := e.File.Modified
+		if !mt.IsZero() && (newest.IsZero() || mt.After(newest)) {
+			newest = mt
+		}
+	}
+	if !newest.IsZero() {
+		return newest
+	}
+	return fallback
+}
+
+func resolveRestoreConflict(dest string, entries []backupzip.Screened, archiveFallbackTime time.Time, o *backupOpts, dryRun bool) (restoreConflictResolution, error) {
+	st, err := os.Lstat(dest)
+	if errors.Is(err, os.ErrNotExist) {
+		return restoreConflictResolution{final: dest}, nil
+	}
+	if err != nil {
+		return restoreConflictResolution{}, err
+	}
+	if st.IsDir() && dirIsEmpty(dest) {
+		return restoreConflictResolution{final: dest, reuseEmpty: true}, nil
+	}
+	switch o.conflict {
+	case ConflictFail:
+		if !dryRun {
+			runConflictItem("conflict", dest, "", string(ConflictFail), "destination already exists")
+			runData("conflictPolicy", string(ConflictFail))
+			return restoreConflictResolution{}, conflictError(dest, "")
+		}
+		return restoreConflictResolution{
+			final:         dest,
+			skipped:       true,
+			skipKind:      "conflict",
+			skipReason:    "destination already exists",
+			appliedPolicy: string(ConflictFail),
+		}, nil
+
+	case ConflictKeep:
+		return restoreConflictResolution{
+			final:         dest,
+			skipped:       true,
+			skipKind:      "kept",
+			skipReason:    "destination already exists; preserved existing destination",
+			appliedPolicy: string(ConflictKeep),
+		}, nil
+
+	case ConflictRename:
+		chosen, rerr := conflictRenamePath(dest, true, nil)
+		if rerr != nil {
+			return restoreConflictResolution{}, rerr
+		}
+		return restoreConflictResolution{
+			final:         chosen,
+			renamed:       true,
+			appliedPolicy: string(ConflictRename),
+		}, nil
+
+	case ConflictNewer:
+		arcMtime := restoreArchiveModTime(entries, archiveFallbackTime)
+		dstMtime := pathLatestModTime(dest, st)
+		switch newerCompare(arcMtime, dstMtime) {
+		case newerSrcOlder:
+			return restoreConflictResolution{
+				final:         dest,
+				skipped:       true,
+				skipKind:      "skipped",
+				skipReason:    "skipped-older",
+				appliedPolicy: string(ConflictNewer),
+			}, nil
+		case newerTie:
+			return restoreConflictResolution{
+				final:         dest,
+				skipped:       true,
+				skipKind:      "skipped",
+				skipReason:    "skipped-tie",
+				appliedPolicy: string(ConflictNewer),
+			}, nil
+		}
+		fallthrough
+
+	default: // ConflictReplace or ConflictNewer (strictly newer)
+		if err := checkUndoProtectedPath(dest); err != nil {
+			return restoreConflictResolution{}, err
+		}
+		if isInspectReparseLink(dest, st) {
+			return restoreConflictResolution{}, &jsonRefusalError{
+				code:   12,
+				reason: reasonProtectedTarget,
+				err:    fmt.Errorf("refusing to replace reparse point %q", dest),
+			}
+		}
+		sz := st.Size()
+		if st.IsDir() {
+			if _, tb, cerr := countFolderForUndo(dest); cerr == nil {
+				sz = tb
+			}
+		}
+		volRoot, _ := volumeRootForUndoPath(dest)
+		return restoreConflictResolution{
+			final:           dest,
+			replaceExisting: true,
+			appliedPolicy:   string(o.conflict),
+			existingIsDir:   st.IsDir(),
+			existingSize:    sz,
+			existingMtime:   st.ModTime(),
+			existingMode:    uint32(st.Mode().Perm()),
+			existingVolRoot: volRoot,
+		}, nil
+	}
+}
+
+func runRestoreDryRun(path string, fi os.FileInfo, parent, exact string, sealed bool, o *backupOpts) error {
+	if parent == "" {
+		parent = filepath.Dir(path)
+	}
+	planOut := activeDryRun().PlanOut
+	if sealed && !o.cred.given() {
+		runNumber("plannedFiles", int64(1))
+		runNumber("plannedBytes", fi.Size())
+		runNumber("files", int64(0))
+		runNumber("bytes", int64(0))
+		data := map[string]interface{}{
+			"dryRun":               true,
+			"sourceArchive":        path,
+			"destinationParent":    parent,
+			"sealed":               true,
+			"credentialRequired":   true,
+			"deleteArchiveAfter":   o.del,
+			"undoFeasible":         false,
+			"undoStorage":          "none",
+			"requiresConfirmation": o.del && !o.yes,
+		}
+		if exact != "" {
+			data["destination"] = exact
+		}
+		runSetData(data)
+		if planOut != "" {
+			srcSnap, sErr := snapshotPathOnDisk(path)
+			if sErr != nil {
+				return sErr
+			}
+			plan := &OperationPlan{
+				SchemaVersion: OperationPlanSchemaVersion,
+				Operation:     "restore",
+				Verb:          "restore",
+				Source:        path,
+				Destination:   exact,
+				Options: map[string]interface{}{
+					"sealed": true,
+					"to":     o.to,
+					"suffix": o.suffix,
+					"del":    o.del,
+				},
+				Summary: OperationPlanSummary{
+					PlannedFiles: 1,
+					PlannedBytes: fi.Size(),
+				},
+				Items: []OperationPlanItem{{Action: "restore", Source: srcSnap}},
+			}
+			if _, werr := writeOperationPlan(planOut, plan); werr != nil {
+				return werr
+			}
+		}
+		fmt.Printf("Dry run (restore): sealed archive %s (%s); credential not supplied, nothing written.\n",
+			path, formatBytes(uint64(fi.Size())))
+		return nil
+	}
+
+	var entries []backupzip.Screened
+	var comment string
+	if sealed {
+		if err := fdsecScreenContainer(path, "restore"); err != nil {
+			backupContainerClass(err)
+			return err
+		}
+		cred, err := resolveCredential(o.cred, false, "Password (no echo): ")
+		if err != nil {
+			return err
+		}
+		defer clear(cred)
+		f, err := openFileWithLockRetry(nil, path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		c, err := fdsec.Open(f, cred)
+		if err != nil {
+			backupContainerClass(err)
+			return err
+		}
+		if c.IsTree() {
+			return defectf("%s holds a folder rather than a backup archive", path)
+		}
+		if fi.Size() <= 64<<20 {
+			var buf bytes.Buffer
+			if _, err := c.Unpack(&buf, fdsecStreamStop()); err != nil {
+				backupContainerClass(err)
+				return err
+			}
+			zr, zerr := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			if zerr != nil {
+				return defectf("%s is not a zip archive that can be read (%v); nothing was written", path, zerr)
+			}
+			comment = zr.Comment
+			entries, err = backupzip.ScreenEntries(zr.File)
+			if err != nil {
+				return defectf("%s: %v", path, err)
+			}
+		} else {
+			canUndo := !o.permanent
+			storage := "in-place"
+			undoReason := ""
+			if !canUndo {
+				storage = "none"
+			} else if o.del {
+				volRoot, _ := volumeRootForUndoPath(path)
+				ok, reason, perr := checkRecyclePreflight(map[string]int64{volRoot: fi.Size()})
+				if perr != nil {
+					return perr
+				}
+				if ok {
+					storage = "recycle-bin"
+				} else {
+					canUndo = false
+					storage = "none"
+					undoReason = reason
+				}
+			}
+			runNumber("plannedFiles", int64(1))
+			runNumber("plannedBytes", fi.Size())
+			runData("dryRun", true)
+			runData("sourceArchive", path)
+			runData("sealed", true)
+			runData("undoFeasible", canUndo)
+			runData("undoStorage", storage)
+			if undoReason != "" {
+				runData("undoReason", undoReason)
+			}
+			fmt.Printf("Dry run (restore): verified sealed container %s (%s, storage=%s); nothing written.\n", path, formatBytes(uint64(fi.Size())), storage)
+			return nil
+		}
+	} else {
+		zr, err := zip.OpenReader(path)
+		if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
+			return defectf("%s is not a zip archive that can be read (%v); nothing was written", path, err)
+		}
+		defer zr.Close()
+		comment = zr.Comment
+		entries, err = backupzip.ScreenEntries(zr.File)
+		if err != nil {
+			return defectf("%s: %v", path, err)
+		}
+	}
+
+	name := backupzip.SourceName(comment)
+	if name == "" {
+		name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+		if backupzip.SourceName(backupzip.CommentPrefix+name) != name {
+			name = "restored"
+		}
+	}
+	dest := exact
+	if dest == "" {
+		dest = filepath.Join(parent, name)
+	}
+	var conflicts int64
+	conflictReason := ""
+	origDryDest := dest
+	var dryReplaceSize int64
+	var dryReplaceVol string
+	var dryReplaceExisting bool
+	if o.haveConflict {
+		res, rerr := resolveRestoreConflict(dest, entries, fi.ModTime(), o, true)
+		if rerr != nil {
+			return rerr
+		}
+		if res.skipped {
+			if res.skipKind == "conflict" {
+				conflicts = 1
+				conflictReason = fmt.Sprintf("%s already exists (--on-conflict fail)", dest)
+			} else {
+				conflictReason = res.skipReason
+			}
+			runConflictItem(res.skipKind, dest, "", res.appliedPolicy, res.skipReason)
+		} else if res.renamed {
+			dest = res.final
+			runConflictItem("renamed", origDryDest, dest, string(ConflictRename), "would restore to numbered path")
+		} else if res.replaceExisting {
+			dryReplaceExisting = true
+			dryReplaceSize = res.existingSize
+			dryReplaceVol = res.existingVolRoot
+			runConflictItem("replaced", dest, "", res.appliedPolicy, "would replace existing destination")
+		}
+	} else if st, lerr := os.Lstat(dest); lerr == nil && (!st.IsDir() || !dirIsEmpty(dest)) {
+		next := ""
+		for i := 1; i < 1000; i++ {
+			cand := fmt.Sprintf("%s-%d", dest, i)
+			_, e1 := os.Lstat(cand)
+			_, e2 := os.Lstat(cand + fsx.PartialSuffix)
+			if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) {
+				next = cand
+				break
+			}
+		}
+		if next == "" {
+			return exitClassf(10, "%s and its first 999 numbered neighbours exist; name another place with to", dest)
+		}
+		if o.suffix || o.yes {
+			dest = next
+		} else {
+			conflicts = 1
+			conflictReason = fmt.Sprintf("%s already exists; add suffix to restore as %s", dest, filepath.Base(next))
+		}
+	} else if lerr != nil && !errors.Is(lerr, os.ErrNotExist) {
+		return lerr
+	}
+
+	files, totalBytes := backupzip.TotalSize(entries)
+	if free, ferr := fdsecFreeSpaceFor(filepath.Dir(dest)); ferr == nil && uint64(free) < totalBytes+1<<20 {
+		return exitClassf(13, "%s has %s free and the archive holds %s; free some space or name another place with to", filepath.Dir(dest), formatBytes(uint64(free)), formatBytes(totalBytes))
+	}
+
+	canUndo := !o.permanent
+	storage := "in-place"
+	undoReason := ""
+	if !canUndo {
+		storage = "none"
+	} else if o.del || dryReplaceExisting {
+		rbByVol := make(map[string]int64)
+		if o.del {
+			volRoot, _ := volumeRootForUndoPath(path)
+			rbByVol[volRoot] += fi.Size()
+		}
+		if dryReplaceExisting {
+			rbByVol[dryReplaceVol] += dryReplaceSize
+		}
+		ok, reason, perr := checkRecyclePreflight(rbByVol)
+		if perr != nil {
+			return perr
+		}
+		if ok {
+			storage = "recycle-bin"
+		} else {
+			canUndo = false
+			storage = "none"
+			undoReason = reason
+		}
+	}
+
+	runNumber("plannedFiles", files)
+	runNumber("plannedBytes", totalBytes)
+	runNumber("plannedTransferBytes", totalBytes)
+	runNumber("conflicts", conflicts)
+	runNumber("files", int64(0))
+	runNumber("bytes", int64(0))
+	data := map[string]interface{}{
+		"dryRun":               true,
+		"sourceArchive":        path,
+		"destination":          dest,
+		"sealed":               sealed,
+		"deleteArchiveAfter":   o.del,
+		"conflicts":            conflicts,
+		"undoFeasible":         canUndo,
+		"undoStorage":          storage,
+		"requiresConfirmation": o.del && !o.yes,
+	}
+	if o.haveConflict {
+		data["conflictPolicy"] = string(o.conflict)
+	}
+	if undoReason != "" {
+		data["undoReason"] = undoReason
+	}
+	if conflictReason != "" {
+		data["conflictReason"] = conflictReason
+	}
+	runSetData(data)
+	if !canUndo && !o.permanent && undoReason != "" {
+		runNext(outcomeNext{
+			AllowOption: "--permanent",
+			Hint:        undoReason + "; pass --permanent to restore and delete the archive permanently without undo.",
+		})
+	}
+
+	if planOut != "" {
+		srcSnap, sErr := snapshotPathOnDisk(path)
+		if sErr != nil {
+			return sErr
+		}
+		dstSnap, dErr := snapshotPathOnDisk(dest)
+		if dErr != nil {
+			return dErr
+		}
+		plan := &OperationPlan{
+			SchemaVersion: OperationPlanSchemaVersion,
+			Operation:     "restore",
+			Verb:          "restore",
+			Source:        path,
+			Destination:   dest,
+			Options: map[string]interface{}{
+				"sealed":    sealed,
+				"to":        o.to,
+				"suffix":    o.suffix,
+				"del":       o.del,
+				"permanent": o.permanent,
+			},
+			Summary: OperationPlanSummary{
+				PlannedFiles:         files,
+				PlannedBytes:         int64(totalBytes),
+				PlannedTransferBytes: int64(totalBytes),
+				Conflicts:            conflicts,
+			},
+			Items: []OperationPlanItem{{
+				Action:      "restore",
+				Source:      srcSnap,
+				Destination: &dstSnap,
+			}},
+		}
+		if _, werr := writeOperationPlan(planOut, plan); werr != nil {
+			return werr
+		}
+	}
+
+	fmt.Printf("Dry run (restore): would restore %s file(s) (%s) -> %s; nothing written.\n",
+		formatCount(files), formatBytes(totalBytes), dest)
+	return nil
+}
+
 // restoreUnseal opens a sealed backup and writes the zip inside it under a
 // partial name on the destination volume (FDSEC-BEHAVIOUR 1.9 section 21 item
 // 3). The zip is complete when this returns: the container's final digest was
@@ -878,7 +2138,7 @@ func restoreUnseal(container, destDir string, o *backupOpts) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := os.Open(container)
+	f, err := openFileWithLockRetry(nil, container)
 	if err != nil {
 		return "", err
 	}
@@ -912,15 +2172,36 @@ func restoreUnseal(container, destDir string, o *backupOpts) (string, error) {
 	if st != nil {
 		size = st.Size()
 	}
-	_, err = c.Unpack(out, fdsec.WithNameCheck(func(n string) error {
+	var outSink io.Writer = out
+	var outHasher interface {
+		io.Writer
+		Sum([]byte) []byte
+	}
+	var outBytes int64
+	if isVerifiedMode() {
+		h := sha256.New()
+		outHasher = h
+		outSink = &countingHashWriter{w: out, h: h, n: &outBytes}
+	}
+	_, err = c.Unpack(outSink, fdsec.WithNameCheck(func(n string) error {
 		if !strings.EqualFold(filepath.Ext(n), ".zip") {
 			return errNotBackupZip
 		}
 		return nil
 	}), newFdsecTracker("unseal", size), fdsecStreamStop())
+	if err == nil && isVerifiedMode() {
+		if serr := out.Sync(); serr != nil {
+			err = serr
+		}
+	}
 	cerr := out.Close()
 	if err == nil {
 		err = cerr
+	}
+	if err == nil && isVerifiedMode() {
+		var sum [sha256.Size]byte
+		copy(sum[:], outHasher.Sum(nil))
+		err = verifyWrittenFile(context.Background(), tmp, sum, outBytes)
 	}
 	if err != nil {
 		os.Remove(tmp)

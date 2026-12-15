@@ -79,6 +79,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
 }
 
 $msix = $PSScriptRoot
+. (Join-Path (Split-Path $msix -Parent) 'scripts\filedo-cli.ps1')
 if (-not $Exe)    { $Exe = Join-Path $msix "stage\filedo_win.exe" }
 if (-not $OutDir) { $OutDir = Join-Path $msix "screenshots" }
 $Languages = @($Language -split '[,; ]+' | Where-Object { $_ })
@@ -88,7 +89,7 @@ if (-not (Test-Path $Exe)) { throw "make-screenshots: $Exe not found. Run msix\b
 foreach ($need in @('filedo.exe')) {
     if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { throw "make-screenshots: $need is not beside $Exe." }
 }
-if (Get-Process filedo_win -ErrorAction SilentlyContinue) {
+if (Test-FileDoProcessRunning -Name 'filedo_win.exe') {
     throw "make-screenshots: a filedo_win window is already open. A second launch would hand over to it (single-instance) and the capture would show the wrong window. Close it first."
 }
 

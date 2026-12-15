@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -490,7 +489,7 @@ func vdPartWordIsPath(word string, exists func(string) bool) bool {
 	return word != "" && !isPartLocator(word) && exists(word)
 }
 
-var vdGUIDSpelling = regexp.MustCompile(`^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$`)
+var vdGUIDSpelling = newLazyRegexp(`^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$`)
 
 // vdNormGUID is a GUID upper case, without braces; "" when it is not one.
 func vdNormGUID(s string) string {
@@ -574,7 +573,7 @@ func vdPartClass(err error, mount bool) error {
 		return errTransport(err.Error())
 	}
 	if errors.Is(err, errVdPartNotConnected) || errors.Is(err, errVdPartAmbiguous) || errors.Is(err, errVdPartChanged) {
-		return fmt.Errorf("%w: %s", vdisk.ErrIO, err.Error())
+		return fmt.Errorf("%w: %w", vdisk.ErrIO, err)
 	}
 	return err
 }

@@ -3,11 +3,13 @@ package vdisk
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"filedo/fsx"
 	"golang.org/x/crypto/blake2b"
 )
 
@@ -81,6 +83,148 @@ func (c *Container) ExportRaw(ctx context.Context, dest string, form RawForm, p 
 		return ioErr(err)
 	}
 	return nil
+}
+
+// ExportRawOptions configures resumable raw/VHD export.
+type ExportRawOptions struct {
+	Progress          ProgressSink
+	ResumeOffset      int64
+	KeepPartialOnStop bool
+	OnCheckpoint      func(confirmedBytes int64)
+}
+
+const exportCheckpointStepBytes int64 = 4 << 20
+
+// ExportRawResumable writes the logical volume to dest via dest + fsx.PartialSuffix,
+// optionally continuing from ResumeOffset and preserving the synced partial on
+// stop/error when KeepPartialOnStop is true.
+func (c *Container) ExportRawResumable(ctx context.Context, dest string, form RawForm, opt ExportRawOptions) (confirmed int64, err error) {
+	if form != RawFormImage && form != RawFormVHD {
+		return 0, usagef("unknown raw form %d", form)
+	}
+	info := c.Info()
+	if fi, statErr := os.Stat(filepath.Dir(dest)); statErr != nil || !fi.IsDir() {
+		return 0, usagef("the destination folder %s does not exist", filepath.Dir(dest))
+	}
+	if _, serr := os.Stat(dest); serr == nil {
+		return 0, usagef("%s already exists; an export never writes over a file", dest)
+	} else if !os.IsNotExist(serr) {
+		return 0, ioErr(serr)
+	}
+
+	partial := dest + fsx.PartialSuffix
+	size := info.LogicalSize
+	var f *os.File
+	startOff := int64(0)
+	if opt.ResumeOffset > 0 && opt.ResumeOffset <= size {
+		rf, oerr := os.OpenFile(partial, os.O_RDWR, 0o644)
+		if oerr == nil {
+			if st, serr := rf.Stat(); serr == nil && st.Size() >= opt.ResumeOffset {
+				if terr := rf.Truncate(opt.ResumeOffset); terr == nil {
+					if _, skerr := rf.Seek(opt.ResumeOffset, io.SeekStart); skerr == nil {
+						f = rf
+						startOff = opt.ResumeOffset
+						confirmed = opt.ResumeOffset
+					}
+				}
+			}
+			if f == nil {
+				rf.Close()
+			}
+		}
+	}
+	if f == nil {
+		f, err = os.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+		if err != nil {
+			return 0, ioErr(err)
+		}
+	}
+
+	keepPartial := false
+	defer func() {
+		if f != nil {
+			if cerr := f.Close(); err == nil && cerr != nil {
+				err = ioErr(cerr)
+			}
+		}
+		if err != nil && !keepPartial {
+			_ = os.Remove(partial)
+		}
+	}()
+
+	chunk := info.ClusterSize
+	buf := make([]byte, chunk)
+	lastCP := startOff
+	for off := startOff; off < size; off += chunk {
+		if stopped(ctx) {
+			if opt.KeepPartialOnStop && off > 0 {
+				if serr := f.Sync(); serr == nil {
+					confirmed = off
+					keepPartial = true
+					if opt.OnCheckpoint != nil {
+						opt.OnCheckpoint(confirmed)
+					}
+				}
+			}
+			return confirmed, ErrStopped
+		}
+		n := min(chunk, size-off)
+		if _, rerr := c.ReadAt(buf[:n], off); rerr != nil && rerr != io.EOF {
+			if opt.KeepPartialOnStop && off > 0 {
+				if serr := f.Sync(); serr == nil {
+					confirmed = off
+					keepPartial = true
+					if opt.OnCheckpoint != nil {
+						opt.OnCheckpoint(confirmed)
+					}
+				}
+			}
+			return confirmed, rerr
+		}
+		if _, werr := f.Write(buf[:n]); werr != nil {
+			if opt.KeepPartialOnStop && off > 0 {
+				if serr := f.Sync(); serr == nil {
+					confirmed = off
+					keepPartial = true
+					if opt.OnCheckpoint != nil {
+						opt.OnCheckpoint(confirmed)
+					}
+				}
+			}
+			return confirmed, ioErr(werr)
+		}
+		writtenEnd := off + n
+		report(opt.Progress, writtenEnd, size)
+		if writtenEnd-lastCP >= exportCheckpointStepBytes {
+			if serr := f.Sync(); serr == nil {
+				confirmed = writtenEnd
+				lastCP = writtenEnd
+				if opt.OnCheckpoint != nil {
+					opt.OnCheckpoint(confirmed)
+				}
+			}
+		}
+	}
+	if form == RawFormVHD {
+		if _, werr := f.Write(vhdFooter(uint64(size), nowFunc())); werr != nil {
+			return confirmed, ioErr(werr)
+		}
+	}
+	if serr := f.Sync(); serr != nil {
+		return confirmed, ioErr(serr)
+	}
+	if cerr := f.Close(); cerr != nil {
+		f = nil
+		return confirmed, ioErr(cerr)
+	}
+	f = nil
+	if rerr := fsx.RenameNoReplace(partial, dest); rerr != nil {
+		if errors.Is(rerr, fsx.ErrDestinationExists) {
+			return confirmed, usagef("%s appeared while export ran; the new image was removed", dest)
+		}
+		return confirmed, ioErr(rerr)
+	}
+	return size, nil
 }
 
 // vhdFooter builds the 512-byte footer of a fixed VHD (Microsoft Virtual Hard

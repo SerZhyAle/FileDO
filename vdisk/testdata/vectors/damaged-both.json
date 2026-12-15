@@ -8,7 +8,7 @@
   "sha256": "a6cbe991dd8cef335a14ecd3c18735e7915ea780d6d7d9d82584cefb82c0b37e",
   "expected": {
     "outcome": "damaged",
-    "exit_class": 4,
+    "exit_class": 21,
     "note": "damaged with or without a credential; never a wrong credential"
   }
 }

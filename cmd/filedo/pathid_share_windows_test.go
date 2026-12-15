@@ -77,13 +77,13 @@ func TestWipeInsideAProtectedFolderThroughAShareIsDangerous(t *testing.T) {
 	shareTarget := filepath.Join(asAdminShare(t, protected))
 	env := []string{"LOCALAPPDATA=" + lad}
 
-	// The drive-letter spelling is the reference: dangerous, refused, exit 2.
-	if out, code := runWithEnv(t, wd, env, "folder", protected, "wipe", "--force"); code != 2 || !exists(filepath.Join(protected, "keep.txt")) {
-		t.Fatalf("the local spelling exited %d (want 2), file kept=%v\n%s", code, exists(filepath.Join(protected, "keep.txt")), out)
+	// The drive-letter spelling is the reference: dangerous, refused, exit 10 (confirmation required).
+	if out, code := runWithEnv(t, wd, env, "folder", protected, "wipe", "--force"); code != 10 || !exists(filepath.Join(protected, "keep.txt")) {
+		t.Fatalf("the local spelling exited %d (want 10), file kept=%v\n%s", code, exists(filepath.Join(protected, "keep.txt")), out)
 	}
 	out, code := runWithEnv(t, wd, env, "folder", shareTarget, "wipe", "--force")
-	if code != 2 {
-		t.Errorf("wiping a folder inside FileDO's data folder through the share exited %d, want 2\n%s", code, out)
+	if code != 10 {
+		t.Errorf("wiping a folder inside FileDO's data folder through the share exited %d, want 10\n%s", code, out)
 	}
 	if !exists(filepath.Join(protected, "keep.txt")) {
 		t.Errorf("the file inside the protected folder was wiped through the share\n%s", out)

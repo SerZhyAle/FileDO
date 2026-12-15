@@ -26,23 +26,74 @@ End Module
 Public NotInheritable Class WpfCommandPageView
     Inherits Grid
 
-    Public Shared ReadOnly Operations As String() = {
-        "info", "speed", "test", "fill", "clean", "probe", "recover",
-        "cd", "compare", "check",
-        "copy", "fastcopy", "synccopy", "balanced", "maxcopy", "smartcopy", "safecopy", "rehash",
+    ' The words whose lines this page writes by hand (secrets, backups, duplicates, compare, check and
+    ' the rest of the original builder). Every other command the command database marks for the
+    ' Command page is built from its catalog record (FILEDO-0343): targets, options, ranges, tooltips.
+    Private Shared ReadOnly BespokeOps As String() = {
+        "info", "list", "sizes", "hash", "text-info", "speed", "test", "fill", "clean", "probe", "recover",
+        "cd", "compare", "check", "delete", "undo",
+        "copy", "fastcopy", "synccopy", "balanced", "maxcopy", "smartcopy", "safecopy", "move", "rehash",
         "wipe", "secure", "unsecure", "reveal", "fdsec info", "fdsec verify",
-        "backup", "backup sec", "restore",
-        "from", "hist", "fdsec register", "fdsec unregister", "help"
+        "backup", "backup sec", "restore", "backup verify",
+        "replace-text", "wait", "query", "from", "hist", "fdsec register", "fdsec unregister", "help"
     }
+
+    ' The operation list: the database's Command page commands in its group order (the Disks group is
+    ' the Disk Manager's), then the page's own words the database has no row for ("help").
+    Public Shared ReadOnly Operations As String() = BuildOperations()
 
     Private Shared ReadOnly TargetFirstOps As String() = {
         "info", "speed", "test", "fill", "clean", "probe", "recover", "cd", "wipe",
         "secure", "unsecure", "reveal"
     }
 
-    Private Shared ReadOnly NoTargetOps As String() = {
-        "hist", "help", "fdsec register", "fdsec unregister"
+    ' Shared modifiers the fixed check boxes already carry; the rest of a command's shared options
+    ' become generated fields.
+    Private Shared ReadOnly FixedSharedOptions As String() = {
+        "json", "nohist", "turbo", "background", "verified", "resume", "yes", "credential"
     }
+
+    Private Shared Function BuildOperations() As String()
+        Dim words As New List(Of String)()
+        For Each group In CommandCatalog.GroupOrder
+            If group = "disks" Then Continue For
+            For Each c In CommandCatalog.Commands
+                If c.Group <> group OrElse c.Audience <> "user" OrElse Not c.ShowInCommandPage Then Continue For
+                Dim w = BespokeWordFor(c)
+                If Not words.Contains(w) Then words.Add(w)
+                If c.Name = "backup" AndAlso Not words.Contains("backup sec") Then words.Add("backup sec")
+            Next
+        Next
+        For Each w In BespokeOps
+            If Not words.Contains(w) Then words.Add(w)
+        Next
+        Return words.ToArray()
+    End Function
+
+    ' The page's own word for a catalog command: "cd" for check-duplicates, "query" for the query family.
+    Private Shared Function BespokeWordFor(c As CatalogCommand) As String
+        If Array.IndexOf(BespokeOps, c.Name) >= 0 Then Return c.Name
+        If c.Family = "query" Then Return "query"
+        For Each a In c.Aliases
+            If Array.IndexOf(BespokeOps, a) >= 0 Then Return a
+        Next
+        Return c.Name
+    End Function
+
+    ' The operation word this page lists for a catalog name or alias, "" when the page does not build it.
+    Public Shared Function GuiWordFor(name As String) As String
+        If String.IsNullOrEmpty(name) Then Return ""
+        If Array.IndexOf(Operations, name) >= 0 Then Return name
+        Dim c = CommandCatalog.Resolve(name)
+        If c Is Nothing Then Return ""
+        Dim w = BespokeWordFor(c)
+        Return If(Array.IndexOf(Operations, w) >= 0, w, "")
+    End Function
+
+    ' True for an operation this page builds from its catalog record rather than by hand.
+    Private Shared Function IsCatalogBuilt(op As String) As Boolean
+        Return op <> "" AndAlso Array.IndexOf(BespokeOps, op) < 0 AndAlso CommandCatalog.Resolve(op) IsNot Nothing
+    End Function
 
     Private Shared ReadOnly WordRank As String() = {
         "", "CLEAN", "MOVE", "DELETE", "DISCARD", "PROBE", "FIX", "RECOVER",
@@ -93,6 +144,33 @@ Public NotInheritable Class WpfCommandPageView
     Private _flagCheckHere As CheckBox
     Private _flagCheckRw As CheckBox
     Private _flagCheckKeep As CheckBox
+    Private _flagCheckResume As CheckBox
+    Private _flagCheckTurbo As CheckBox
+    Private _flagCheckBackground As CheckBox
+    Private _flagCheckVerified As CheckBox
+
+    ' The generated fields of a catalog-built operation: one per option of its catalog record.
+    Private NotInheritable Class OptionField
+        Public Param As CatalogParam
+        Public Box As FrameworkElement
+        Public Hint As TextBlock
+
+        Public Function Value() As String
+            Dim cb = TryCast(Box, CheckBox)
+            If cb IsNot Nothing Then Return If(cb.IsChecked.GetValueOrDefault(), "true", "")
+            Dim combo = TryCast(Box, ComboBox)
+            If combo IsNot Nothing Then Return If(combo.SelectedIndex > 0, CStr(combo.SelectedItem), "")
+            Dim tb = TryCast(Box, TextBox)
+            If tb IsNot Nothing Then Return tb.Text.Trim()
+            Return ""
+        End Function
+    End Class
+
+    Private _catalogFlow As WrapPanel
+    Private ReadOnly _optionFields As New List(Of OptionField)()
+    Private _builtLine As String = ""
+    Private _optionProblem As String = ""
+    Private _optionNotice As TextBlock
 
     Private _rulesRow As StackPanel
     Private _dupRuleLabel As TextBlock
@@ -300,6 +378,30 @@ Public NotInheritable Class WpfCommandPageView
         _flagCheckHere = NewFlag("here", "fl_here")
         _flagCheckRw = NewFlag("-rw", "fl_rw")
         _flagCheckKeep = NewFlag("-keep", "fl_keep")
+        _flagCheckResume = NewFlag("--resume", "fl_resume")
+        _flagCheckTurbo = NewFlag("--turbo", "fl_turbo")
+        _flagCheckBackground = NewFlag("--background", "fl_background")
+        _flagCheckVerified = NewFlag("--verified", "fl_verified")
+        AddHandler _flagCheckTurbo.Checked,
+            Sub()
+                If Not _suspendEvents AndAlso _flagCheckBackground.IsChecked.GetValueOrDefault() Then
+                    _suspendEvents = True
+                    _flagCheckBackground.IsChecked = False
+                    _suspendEvents = False
+                    BuildCommandLine()
+                End If
+            End Sub
+        AddHandler _flagCheckBackground.Checked,
+            Sub()
+                If Not _suspendEvents AndAlso _flagCheckTurbo.IsChecked.GetValueOrDefault() Then
+                    _suspendEvents = True
+                    _flagCheckTurbo.IsChecked = False
+                    _suspendEvents = False
+                    BuildCommandLine()
+                End If
+            End Sub
+        AddHandler _flagCheckVerify.Checked, Sub() If Not _suspendEvents Then UpdateRunModeFlagsForFill()
+        AddHandler _flagCheckVerify.Unchecked, Sub() If Not _suspendEvents Then UpdateRunModeFlagsForFill()
         _flagCheckForce = NewFlag("-y / --force", "fl_force")
         _flagCheckForce.SetResourceReference(Control.ForegroundProperty, ThemeResources.Key("Danger"))
 
@@ -307,11 +409,19 @@ Public NotInheritable Class WpfCommandPageView
             _flagCheckShort, _flagCheckDel, _flagCheckNoDel, _flagCheckMax, _flagCheckVerify,
             _flagCheckYes, _flagCheckFix, _flagCheckFormat, _flagCheckAllUsers,
             _flagCheckWipe, _flagCheckRename, _flagCheckHere, _flagCheckRw, _flagCheckKeep,
+            _flagCheckResume, _flagCheckTurbo, _flagCheckBackground, _flagCheckVerified,
             _flagCheckNoHist, _flagCheckForce
         }
             _flagsFlow.Children.Add(c)
         Next
         stack.Children.Add(_flagsFlow)
+
+        _catalogFlow = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4), .Visibility = Visibility.Collapsed}
+        AutomationProperties.SetAutomationId(_catalogFlow, "help:flags")
+        stack.Children.Add(_catalogFlow)
+        _optionNotice = WpfControlKit.MakeLabel("", "Warning")
+        _optionNotice.Visibility = Visibility.Collapsed
+        stack.Children.Add(_optionNotice)
 
         BuildRulesRow()
         BuildCredentialRow()
@@ -330,6 +440,7 @@ Public NotInheritable Class WpfCommandPageView
         Dim c = WpfControlKit.MakeCheckBox(text)
         c.Visibility = Visibility.Collapsed
         c.ToolTip = L(helpKey)
+        c.Tag = helpKey
         AddHandler c.Checked, Sub() If Not _suspendEvents Then BuildCommandLine()
         AddHandler c.Unchecked, Sub() If Not _suspendEvents Then BuildCommandLine()
         Return c
@@ -663,7 +774,7 @@ Public NotInheritable Class WpfCommandPageView
     End Function
 
     Public Function ChooseOperation(word As String) As Boolean
-        Dim index = Array.IndexOf(Operations, word)
+        Dim index = Array.IndexOf(Operations, GuiWordFor(word))
         If index < 0 Then Return False
         _opCombo.SelectedIndex = index
         Return True
@@ -681,7 +792,7 @@ Public NotInheritable Class WpfCommandPageView
         If res.Result = OperationPickerDialogSpec.OperationPickerResult.Use Then
             ChooseOperation(res.Choice)
         ElseIf res.Result = OperationPickerDialogSpec.OperationPickerResult.Guide Then
-            _session?.Navigate("rail_job_commands", res.Choice)
+            OperationGuidePageSpec.ShowWord(_session, res.Choice)
         End If
     End Sub
 
@@ -690,23 +801,24 @@ Public NotInheritable Class WpfCommandPageView
     End Function
 
     Private Shared Function IsBackupOp(op As String) As Boolean
-        Return op = "backup" OrElse op = "backup sec" OrElse op = "restore"
+        Return op = "backup" OrElse op = "backup sec" OrElse op = "restore" OrElse op = "backup verify"
     End Function
 
     Private Shared Function TakesCredential(op As String) As Boolean
-        Return IsFdsecOp(op) OrElse op = "backup sec" OrElse op = "restore"
+        Return IsFdsecOp(op) OrElse op = "backup sec" OrElse op = "restore" OrElse op = "backup verify"
     End Function
 
+    ' What an operation's target may be comes from the command database's object kinds (FILEDO-0343);
+    ' a word the database has no row for ("help") takes no target.
     Private Shared Function TakesDrive(op As String) As Boolean
-        Return Array.IndexOf(New String() {"info", "speed", "test", "fill", "clean", "cd",
-                                           "probe", "recover", "wipe", "rehash"}, op) >= 0
+        Dim c = CommandCatalog.Resolve(op)
+        Return c IsNot Nothing AndAlso c.TakesKind("device")
     End Function
 
     Private Shared Function TakesFile(op As String) As Boolean
-        Return Array.IndexOf(New String() {"info", "check", "from", "restore", "rehash",
-                                           "copy", "fastcopy", "synccopy", "balanced",
-                                           "maxcopy", "smartcopy", "safecopy"}, op) >= 0 OrElse
-               IsFdsecOp(op)
+        Dim c = CommandCatalog.Resolve(op)
+        Return c IsNot Nothing AndAlso c.ObjectKinds().Any(
+            Function(k) k = "file" OrElse k = "mask" OrElse k = "list-file" OrElse k = "fdsec-container" OrElse k = "fdd-container")
     End Function
 
     Private Shared Function IsCopyOp(op As String) As Boolean
@@ -714,18 +826,28 @@ Public NotInheritable Class WpfCommandPageView
     End Function
 
     Private Shared Function TakesNoTarget(op As String) As Boolean
-        Return Array.IndexOf(NoTargetOps, op) >= 0
+        Dim c = CommandCatalog.Resolve(op)
+        Return c Is Nothing OrElse c.TakesNoTarget()
     End Function
 
     Private Shared Function TakesDestination(op As String) As Boolean
-        Return IsCopyOp(op) OrElse op = "compare" OrElse op = "secure" OrElse op = "unsecure" OrElse IsBackupOp(op)
+        Dim c = CommandCatalog.Resolve(op)
+        Return c IsNot Nothing AndAlso c.HasDestination()
+    End Function
+
+    ' The line under the operation list: the database's one-line description in the window's language.
+    Private Function OpHint(op As String) As String
+        Dim c = CommandCatalog.Resolve(op)
+        Dim text = If(c Is Nothing, "", CommandCatalog.CommandText(c.Name, "short"))
+        If text = "" Then text = L("op_" & op.Replace(" ", "_").Replace("-"c, "_"))
+        Return text
     End Function
 
     Private Sub ApplyOperationShape()
         Dim op = CurrentOp()
         If op = "" Then Return
 
-        _opHintLabel.Text = L("op_" & op.Replace(" ", "_"))
+        _opHintLabel.Text = OpHint(op)
 
         If TakesDrive(op) Then
             If Not _drivesListed Then
@@ -760,12 +882,42 @@ Public NotInheritable Class WpfCommandPageView
         Dim destination = TakesDestination(op)
         _browseDestBtn.Visibility = If(destination, Visibility.Visible, Visibility.Collapsed)
 
+        If IsCatalogBuilt(op) Then
+            ApplyCatalogLabels(op, destination)
+        Else
+            ApplyBespokeLabels(op)
+        End If
+
+        AutomationProperties.SetName(_targetCombo, _targetLabel.Text)
+        AutomationProperties.SetName(_paramBox, _paramLabel.Text)
+
+        ApplyFlagShape(op)
+        RuleChanged()
+    End Sub
+
+    ' The target and parameter captions of a catalog-built operation, from its object roles.
+    Private Sub ApplyCatalogLabels(op As String, destination As Boolean)
+        Dim c = CommandCatalog.Resolve(op)
+        Dim roles = c.Targets.Where(Function(t) t.Role <> "destination").Select(Function(t) t.Role).ToArray()
+        If c.ObjectKinds().All(Function(k) k = "list-file") Then
+            _targetLabel.Text = L("ui_list")
+        ElseIf roles.Contains("source") Then
+            _targetLabel.Text = L("ui_source")
+        ElseIf roles.Contains("container") Then
+            _targetLabel.Text = L("shell_lbl_file")
+        Else
+            _targetLabel.Text = L("shell_lbl_target")
+        End If
+        _paramLabel.Text = If(destination, L("ui_dest"), L("shell_lbl_params"))
+    End Sub
+
+    Private Sub ApplyBespokeLabels(op As String)
         Select Case op
-            Case "compare" : _targetLabel.Text = L("ui_source")
+            Case "compare", "move" : _targetLabel.Text = L("ui_source")
             Case "wipe", "cd" : _targetLabel.Text = L("ui_folder")
-            Case "info", "check", "rehash" : _targetLabel.Text = L("shell_lbl_target")
+            Case "info", "hash", "check", "delete", "replace-text", "text-info", "wait", "rehash" : _targetLabel.Text = L("shell_lbl_target")
             Case "from" : _targetLabel.Text = L("ui_list")
-            Case "restore" : _targetLabel.Text = L("shell_lbl_file")
+            Case "restore", "backup verify" : _targetLabel.Text = L("shell_lbl_file")
             Case Else
                 If IsCopyOp(op) Then
                     _targetLabel.Text = L("ui_source")
@@ -779,22 +931,16 @@ Public NotInheritable Class WpfCommandPageView
         Select Case op
             Case "speed", "fill" : _paramLabel.Text = L("shell_lbl_params_size")
             Case "test" : _paramLabel.Text = L("shell_lbl_params_count")
-            Case "compare" : _paramLabel.Text = L("ui_dest")
+            Case "compare", "move" : _paramLabel.Text = L("ui_dest")
             Case Else
                 If IsCopyOp(op) Then
                     _paramLabel.Text = L("ui_dest")
-                ElseIf op = "secure" OrElse op = "unsecure" OrElse IsBackupOp(op) Then
+                ElseIf op = "secure" OrElse op = "unsecure" OrElse (IsBackupOp(op) AndAlso op <> "backup verify") Then
                     _paramLabel.Text = L("shell_fdsec_dest")
                 Else
                     _paramLabel.Text = L("shell_lbl_params")
                 End If
         End Select
-
-        AutomationProperties.SetName(_targetCombo, _targetLabel.Text)
-        AutomationProperties.SetName(_paramBox, _paramLabel.Text)
-
-        ApplyFlagShape(op)
-        RuleChanged()
     End Sub
 
     Private Sub ApplyFlagShape(op As String)
@@ -823,9 +969,32 @@ Public NotInheritable Class WpfCommandPageView
         SetVis(_flagCheckHere, op = "unsecure")
         SetVis(_flagCheckRw, op = "reveal")
         SetVis(_flagCheckKeep, op = "reveal")
-        SetVis(_flagCheckForce, (op = "wipe") OrElse (op = "secure") OrElse (op = "unsecure") OrElse (op = "cd") OrElse IsBackupOp(op))
+        SetVis(_flagCheckResume, IsCopyOp(op))
+        SetVis(_flagCheckTurbo, SupportsTurboOp(op))
+        SetVis(_flagCheckBackground, SupportsBackgroundOp(op))
+        SetVis(_flagCheckVerified, SupportsVerifiedOp(op))
+        SetVis(_flagCheckForce, (op = "wipe") OrElse (op = "delete") OrElse (op = "move") OrElse (op = "secure") OrElse (op = "unsecure") OrElse (op = "cd") OrElse (IsBackupOp(op) AndAlso op <> "backup verify"))
         SetVis(_flagCheckNoHist, op <> "help")
-        _flagsLabel.Visibility = If(AnyFlagVisible(), Visibility.Visible, Visibility.Collapsed)
+
+        ' A catalog-built operation shows the fixed shared modifiers its record names and one generated
+        ' field per option; every operation's check boxes take their tooltips from the database.
+        Dim cmd = CommandCatalog.Resolve(op)
+        Dim catalogBuilt = IsCatalogBuilt(op)
+        If catalogBuilt Then
+            For Each child As UIElement In _flagsFlow.Children
+                child.Visibility = Visibility.Collapsed
+            Next
+            Dim refs = cmd.SharedOptionRefs
+            SetVis(_flagCheckResume, refs.Contains("resume"))
+            SetVis(_flagCheckTurbo, refs.Contains("turbo"))
+            SetVis(_flagCheckBackground, refs.Contains("background"))
+            SetVis(_flagCheckVerified, refs.Contains("verified"))
+            SetVis(_flagCheckNoHist, refs.Contains("nohist"))
+            SetVis(_flagCheckForce, refs.Contains("yes"))
+        End If
+        BuildOptionFields(If(catalogBuilt, cmd, Nothing))
+        ApplyCatalogTips(cmd)
+        _flagsLabel.Visibility = If(AnyFlagVisible() OrElse _optionFields.Count > 0, Visibility.Visible, Visibility.Collapsed)
 
         Dim fdsec = TakesCredential(op)
         _credRow.Visibility = If(fdsec, Visibility.Visible, Visibility.Collapsed)
@@ -863,6 +1032,248 @@ Public NotInheritable Class WpfCommandPageView
 
     Private Shared Sub SetVis(el As UIElement, flag As Boolean)
         el.Visibility = If(flag, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    ' One generated field per option of a catalog-built operation: its own parameters, then the shared
+    ' modifiers the fixed check boxes do not carry. A destination "to" is the parameter box, and an
+    ' option that is on by default with no way to turn it off has nothing to show.
+    Private Sub BuildOptionFields(cmd As CatalogCommand)
+        _optionFields.Clear()
+        _catalogFlow.Children.Clear()
+        _optionNotice.Visibility = Visibility.Collapsed
+        If cmd Is Nothing Then
+            _catalogFlow.Visibility = Visibility.Collapsed
+            Return
+        End If
+        Dim sharedParams = cmd.SharedOptionRefs.Where(Function(id) Array.IndexOf(FixedSharedOptions, id) < 0).
+                               Select(Function(id) CommandCatalog.SharedOption(id)).Where(Function(p) p IsNot Nothing)
+        For Each p In cmd.Parameters.Concat(sharedParams)
+            If p.Id = "to" AndAlso cmd.HasDestination() Then Continue For
+            If p.Kind = "bool" AndAlso p.DefaultValue = "true" Then Continue For
+            If p.Kind = "credential" Then Continue For
+            _optionFields.Add(MakeOptionField(cmd, p))
+        Next
+        _catalogFlow.Visibility = If(_optionFields.Count > 0, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Function MakeOptionField(cmd As CatalogCommand, p As CatalogParam) As OptionField
+        Dim label = CommandCatalog.ParamText(cmd, p, "label")
+        If label = "" Then label = p.Spelling
+        Dim tip = CommandCatalog.ParamText(cmd, p, "tooltip")
+        Dim help = CommandCatalog.ParamText(cmd, p, "help")
+        Dim tipText = If(tip = "", label, tip)
+        If help <> "" AndAlso help <> tip Then tipText = tipText & Environment.NewLine & help
+
+        Dim f As New OptionField With {.Param = p}
+        Dim cell As New StackPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 16, 2)}
+        If p.Kind = "bool" Then
+            Dim cb = WpfControlKit.MakeCheckBox(label, New Thickness(0))
+            AddHandler cb.Checked, Sub() OptionChanged()
+            AddHandler cb.Unchecked, Sub() OptionChanged()
+            f.Box = cb
+        Else
+            Dim caption = WpfControlKit.MakeLabel(If(p.Required, label & " *", label))
+            caption.VerticalAlignment = VerticalAlignment.Center
+            caption.Margin = New Thickness(0, 0, 6, 0)
+            cell.Children.Add(caption)
+            If p.Kind = "enum" Then
+                Dim combo = WpfControlKit.MakeComboBox(label)
+                combo.MinWidth = 110
+                combo.Items.Add("")
+                For Each v In p.Values
+                    combo.Items.Add(v)
+                Next
+                combo.SelectedIndex = 0
+                AddHandler combo.SelectionChanged, Sub() OptionChanged()
+                f.Box = combo
+            Else
+                Dim wide = (p.Kind = "path" OrElse p.Kind = "string" OrElse p.Kind = "glob")
+                Dim tb = WpfControlKit.MakeTextBox(label, If(wide, 180.0, 90.0))
+                AddHandler tb.TextChanged, Sub() OptionChanged()
+                f.Box = tb
+            End If
+        End If
+        f.Box.ToolTip = tipText
+        AutomationProperties.SetAutomationId(f.Box, "option:" & p.Id)
+        cell.Children.Add(f.Box)
+
+        Dim range = p.RangeHint()
+        If range <> "" AndAlso p.Kind <> "enum" Then
+            f.Hint = WpfControlKit.MakeLabel(range, "TextMuted")
+            f.Hint.VerticalAlignment = VerticalAlignment.Center
+            f.Hint.Margin = New Thickness(6, 0, 0, 0)
+            f.Hint.FlowDirection = FlowDirection.LeftToRight
+            cell.Children.Add(f.Hint)
+        End If
+        _catalogFlow.Children.Add(cell)
+        Return f
+    End Function
+
+    Private Sub OptionChanged()
+        If _suspendEvents Then Return
+        BuildCommandLine()
+    End Sub
+
+    ' The conflicts the database declares for an option id of the current operation.
+    Private Function ConflictsOf(id As String) As String()
+        Dim f = _optionFields.FirstOrDefault(Function(x) x.Param.Id = id)
+        If f IsNot Nothing Then Return f.Param.ConflictsWith
+        Dim p = CommandCatalog.SharedOption(id)
+        Return If(p Is Nothing, Array.Empty(Of String)(), p.ConflictsWith)
+    End Function
+
+    Private Function SpellingOf(id As String) As String
+        Dim f = _optionFields.FirstOrDefault(Function(x) x.Param.Id = id)
+        If f IsNot Nothing Then Return f.Param.Spelling
+        Dim p = CommandCatalog.SharedOption(id)
+        Return If(p Is Nothing, id, p.Spelling)
+    End Function
+
+    ' Checks the generated fields against the database: ranges, conflicts and required options. An option
+    ' that would conflict with one already chosen is greyed out; the first problem found is returned.
+    Private Function ValidateOptions() As String
+        Dim problem = ""
+        Dim active As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each f In _optionFields
+            If f.Value() <> "" Then active.Add(f.Param.Id)
+        Next
+        If _flagCheckVerified.Visibility = Visibility.Visible AndAlso _flagCheckVerified.IsChecked.GetValueOrDefault() Then active.Add("verified")
+        For Each f In _optionFields
+            Dim p = f.Param
+            Dim v = f.Value()
+            Dim clash = active.FirstOrDefault(Function(a) a <> p.Id AndAlso (p.ConflictsWith.Contains(a) OrElse ConflictsOf(a).Contains(p.Id)))
+            f.Box.IsEnabled = (v <> "" OrElse clash Is Nothing)
+            Dim bad = False
+            If v <> "" AndAlso p.Kind <> "bool" AndAlso Not p.Accepts(v) Then
+                bad = True
+                If problem = "" Then problem = Localization.Format(L("shell_cmd_option_range_fmt"), p.Spelling, If(p.RangeHint() = "", p.Kind, p.RangeHint()))
+            ElseIf v <> "" AndAlso clash IsNot Nothing Then
+                bad = True
+                If problem = "" Then problem = Localization.Format(L("shell_cmd_option_conflict_fmt"), p.Spelling, SpellingOf(clash))
+            ElseIf v = "" AndAlso p.Required Then
+                If problem = "" Then problem = Localization.Format(L("shell_cmd_option_required_fmt"), p.Spelling)
+            End If
+            If f.Hint IsNot Nothing Then
+                f.Hint.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(If(bad, "WarningInk", "TextMuted")))
+            End If
+        Next
+        Return problem
+    End Function
+
+    ' The fixed check boxes' tooltips: the database's words for the option, the page's own when it has none.
+    Private Sub ApplyCatalogTips(cmd As CatalogCommand)
+        Dim map As New List(Of Tuple(Of CheckBox, String)) From {
+            Tuple.Create(_flagCheckShort, "short"), Tuple.Create(_flagCheckDel, "del"),
+            Tuple.Create(_flagCheckNoDel, "nodel"), Tuple.Create(_flagCheckMax, "max"),
+            Tuple.Create(_flagCheckVerify, "verify"), Tuple.Create(_flagCheckYes, ""),
+            Tuple.Create(_flagCheckFix, "fix"), Tuple.Create(_flagCheckFormat, "format"),
+            Tuple.Create(_flagCheckAllUsers, "all-users"), Tuple.Create(_flagCheckWipe, "wipe"),
+            Tuple.Create(_flagCheckRename, "rename"), Tuple.Create(_flagCheckHere, "here"),
+            Tuple.Create(_flagCheckRw, "rw"), Tuple.Create(_flagCheckKeep, ""),
+            Tuple.Create(_flagCheckResume, "resume"), Tuple.Create(_flagCheckTurbo, "turbo"),
+            Tuple.Create(_flagCheckBackground, "background"), Tuple.Create(_flagCheckVerified, "verified"),
+            Tuple.Create(_flagCheckNoHist, "nohist"), Tuple.Create(_flagCheckForce, "yes")
+        }
+        For Each m In map
+            Dim tip = ""
+            If m.Item2 <> "" Then
+                Dim p As CatalogParam = Nothing
+                If cmd IsNot Nothing Then p = cmd.FindParam(m.Item2)
+                If p Is Nothing Then p = CommandCatalog.SharedOption(m.Item2)
+                If p IsNot Nothing Then tip = CommandCatalog.ParamText(cmd, p, "tooltip")
+            End If
+            m.Item1.ToolTip = If(tip = "", L(CStr(m.Item1.Tag)), tip)
+        Next
+
+        ' The parameter box of a hand-built operation (speed's size, test's count) names its first
+        ' positional value and that value's range.
+        _paramBox.ToolTip = Nothing
+        If cmd IsNot Nothing AndAlso Not IsCatalogBuilt(CurrentOp()) Then
+            Dim pp = cmd.Parameters.FirstOrDefault(Function(p) p.Position = "positional" AndAlso p.Kind <> "bool" AndAlso p.Kind <> "path")
+            If pp IsNot Nothing Then
+                Dim t = CommandCatalog.ParamText(cmd, pp, "tooltip")
+                Dim r = pp.RangeHint()
+                _paramBox.ToolTip = If(t = "", pp.Spelling, t) & If(r = "" OrElse t.Contains(r), "", " (" & r & ")")
+            End If
+        End If
+    End Sub
+
+    ' The line of a catalog-built operation: words in the record's grammar, the target, the destination
+    ' (behind "to" where the record spells it so), the free parameters, then every chosen option.
+    Private Function CatalogArgs(op As String, target As String, param As String) As List(Of String)
+        Dim c = CommandCatalog.Resolve(op)
+        Dim args As New List(Of String)()
+        Dim words = c.Name.Split(" "c)
+        If c.Grammar = "target-first" AndAlso target <> "" Then
+            args.Add(target)
+            args.AddRange(words)
+        Else
+            args.AddRange(words)
+            If target <> "" AndAlso Not c.TakesNoTarget() Then args.Add(target)
+        End If
+        If param <> "" Then
+            Dim toParam = c.FindParam("to")
+            If c.HasDestination() AndAlso toParam IsNot Nothing Then
+                args.AddRange(toParam.Emit(param))
+            ElseIf c.HasDestination() Then
+                args.Add(param)
+            Else
+                Try
+                    args.AddRange(ArgQuoting.SplitArgs(param))
+                Catch ex As Exception
+                    ShellLog.Write("read the parameters", ex)
+                End Try
+            End If
+        End If
+        For Each f In _optionFields
+            Dim v = f.Value()
+            If v <> "" Then args.AddRange(f.Param.Emit(v))
+        Next
+        If _flagCheckResume.Visibility = Visibility.Visible AndAlso _flagCheckResume.IsChecked.GetValueOrDefault() Then args.Add("--resume")
+        AppendSelectedRunModeFlags(args)
+        If _flagCheckForce.Visibility = Visibility.Visible AndAlso _flagCheckForce.IsChecked.GetValueOrDefault() Then args.Add("--yes")
+        If _flagCheckNoHist.Visibility = Visibility.Visible AndAlso _flagCheckNoHist.IsChecked.GetValueOrDefault() Then args.Add("nohist")
+        Return args
+    End Function
+
+    Private Function SupportsTurboOp(op As String) As Boolean
+        Return IsCopyOp(op) OrElse op = "rehash" OrElse op = "wipe" OrElse op = "secure" OrElse op = "unsecure" OrElse
+               IsBackupOp(op) OrElse op = "cd" OrElse op = "compare" OrElse op = "check" OrElse op = "from" OrElse
+               op = "list" OrElse op = "sizes" OrElse op = "hash" OrElse op = "delete" OrElse op = "move" OrElse
+               op = "undo" OrElse op = "replace-text" OrElse op = "text-info" OrElse
+               (op = "fill" AndAlso Not _flagCheckVerify.IsChecked.GetValueOrDefault())
+    End Function
+
+    Private Function SupportsBackgroundOp(op As String) As Boolean
+        Return SupportsTurboOp(op) OrElse op = "test" OrElse op = "fill" OrElse op = "clean" OrElse
+               op = "reveal" OrElse op = "fdsec verify"
+    End Function
+
+    Private Function SupportsVerifiedOp(op As String) As Boolean
+        Return IsCopyOp(op) OrElse op = "rehash" OrElse op = "wipe" OrElse op = "secure" OrElse op = "unsecure" OrElse
+               op = "backup" OrElse op = "backup sec" OrElse op = "restore" OrElse op = "from" OrElse
+               op = "move" OrElse op = "replace-text" OrElse
+               (op = "fill" AndAlso Not _flagCheckVerify.IsChecked.GetValueOrDefault())
+    End Function
+
+    Private Sub UpdateRunModeFlagsForFill()
+        Dim op = CurrentOp()
+        If op <> "fill" Then Return
+        SetVis(_flagCheckTurbo, SupportsTurboOp(op))
+        SetVis(_flagCheckVerified, SupportsVerifiedOp(op))
+        _flagsLabel.Visibility = If(AnyFlagVisible(), Visibility.Visible, Visibility.Collapsed)
+        BuildCommandLine()
+    End Sub
+
+    Private Sub AppendSelectedRunModeFlags(args As List(Of String))
+        If _flagCheckTurbo.Visibility = Visibility.Visible AndAlso _flagCheckTurbo.IsChecked.GetValueOrDefault() Then
+            args.Add("--turbo")
+        ElseIf _flagCheckBackground.Visibility = Visibility.Visible AndAlso _flagCheckBackground.IsChecked.GetValueOrDefault() Then
+            args.Add("--background")
+        End If
+        If _flagCheckVerified.Visibility = Visibility.Visible AndAlso _flagCheckVerified.IsChecked.GetValueOrDefault() Then
+            args.Add("--verified")
+        End If
     End Sub
 
     Private Function AnyFlagVisible() As Boolean
@@ -932,6 +1343,7 @@ Public NotInheritable Class WpfCommandPageView
         Dim target = _targetCombo.Text.Trim()
         Dim op = CurrentOp()
         Dim param = _paramBox.Text.Trim()
+        _optionProblem = ""
 
         If IsFdsecOp(op) Then
             _cmdLineBox.Text = "filedo.exe " & ArgQuoting.JoinArgs(FdsecArgs(op, target, param))
@@ -939,6 +1351,15 @@ Public NotInheritable Class WpfCommandPageView
         End If
         If IsBackupOp(op) Then
             _cmdLineBox.Text = "filedo.exe " & ArgQuoting.JoinArgs(BackupArgs(op, target, param))
+            Return
+        End If
+        If IsCatalogBuilt(op) Then
+            _optionProblem = ValidateOptions()
+            _optionNotice.Text = _optionProblem
+            _optionNotice.Visibility = If(_optionProblem = "", Visibility.Collapsed, Visibility.Visible)
+            _builtLine = "filedo.exe " & ArgQuoting.JoinArgs(CatalogArgs(op, target, param))
+            _cmdLineBox.Text = _builtLine
+            UpdateRunButtonState()
             Return
         End If
 
@@ -967,6 +1388,8 @@ Public NotInheritable Class WpfCommandPageView
         If _flagCheckFix.Visibility = Visibility.Visible AndAlso _flagCheckFix.IsChecked.GetValueOrDefault() Then args.Add("fix")
         If _flagCheckFormat.Visibility = Visibility.Visible AndAlso _flagCheckFormat.IsChecked.GetValueOrDefault() Then args.Add("format")
         If _flagCheckAllUsers.Visibility = Visibility.Visible AndAlso _flagCheckAllUsers.IsChecked.GetValueOrDefault() Then args.Add("-all-users")
+        If _flagCheckResume.Visibility = Visibility.Visible AndAlso _flagCheckResume.IsChecked.GetValueOrDefault() Then args.Add("--resume")
+        AppendSelectedRunModeFlags(args)
         If _flagCheckForce.Visibility = Visibility.Visible AndAlso _flagCheckForce.IsChecked.GetValueOrDefault() Then args.Add("-y")
 
         Select Case op
@@ -1003,12 +1426,23 @@ Public NotInheritable Class WpfCommandPageView
             args.Add(param)
         End If
         If _flagCheckForce.Visibility = Visibility.Visible AndAlso _flagCheckForce.IsChecked.GetValueOrDefault() Then args.Add("-y")
+        AppendSelectedRunModeFlags(args)
         args.Add("pe:" & DiskCommands.CredentialEnvName)
         If _flagCheckNoHist.IsChecked.GetValueOrDefault() Then args.Add("nohist")
         Return args
     End Function
 
     Private Function BackupArgs(op As String, target As String, param As String) As List(Of String)
+        If op = "backup verify" Then
+            Dim vArgs As New List(Of String) From {"backup", "verify"}
+            If target <> "" Then vArgs.Add(target)
+            If target.EndsWith(".fd-sec", StringComparison.OrdinalIgnoreCase) Then
+                vArgs.Add("pe:" & DiskCommands.CredentialEnvName)
+            End If
+            AppendSelectedRunModeFlags(vArgs)
+            If _flagCheckNoHist.IsChecked.GetValueOrDefault() Then vArgs.Add("nohist")
+            Return vArgs
+        End If
         Dim args As New List(Of String) From {If(op = "restore", "restore", "backup")}
         If target <> "" Then args.Add(target)
         If param <> "" Then
@@ -1018,6 +1452,7 @@ Public NotInheritable Class WpfCommandPageView
         If op = "backup sec" Then args.Add("sec")
         If _flagCheckDel.Visibility = Visibility.Visible AndAlso _flagCheckDel.IsChecked.GetValueOrDefault() Then args.Add("del")
         If _flagCheckForce.Visibility = Visibility.Visible AndAlso _flagCheckForce.IsChecked.GetValueOrDefault() Then args.Add("y")
+        AppendSelectedRunModeFlags(args)
         Dim sealedArchive = op = "restore" AndAlso target.EndsWith(".fd-sec", StringComparison.OrdinalIgnoreCase)
         If op = "backup sec" OrElse sealedArchive Then args.Add("pe:" & DiskCommands.CredentialEnvName)
         If _flagCheckNoHist.IsChecked.GetValueOrDefault() Then args.Add("nohist")
@@ -1075,6 +1510,15 @@ Public NotInheritable Class WpfCommandPageView
         If namesVariable AndAlso (credVerb = "secure" OrElse credVerb = "unsecure") AndAlso _credPair.Text = "" Then
             _runBtn.IsEnabled = False
             _runBtn.ToolTip = L("shell_cmd_cred_needed")
+            _wipeRow.Visibility = Visibility.Collapsed
+            Return
+        End If
+
+        ' A generated option out of its range, clashing with another or missing: the line as built is
+        ' not run (a line typed by hand is the console's to judge).
+        If _optionProblem <> "" AndAlso line = _builtLine.Trim() Then
+            _runBtn.IsEnabled = False
+            _runBtn.ToolTip = _optionProblem
             _wipeRow.Visibility = Visibility.Collapsed
             Return
         End If
@@ -1200,6 +1644,8 @@ Public NotInheritable Class WpfCommandPageView
                 Case "cd", "check-duplicates", "duplicate", "compare", "cmp"
                     If after(i, {"del", "delete"}) Then word = Stronger(word, "DELETE")
                     If after(i, {"move"}) Then word = Stronger(word, "MOVE")
+                Case "delete", "del", "rm", "move", "mv"
+                    If i = 0 AndAlso after(i, {"--permanent"}) Then word = Stronger(word, "DELETE")
                 Case "clean", "cln"
                     If i > 0 AndAlso after(i, CleanYesWords) Then word = Stronger(word, "CLEAN")
                 Case "c"
@@ -1220,7 +1666,65 @@ Public NotInheritable Class WpfCommandPageView
                 word = Stronger(word, "WIPE")
             End If
         Next
-        Return word
+        Return Stronger(word, CatalogConfirmationWord(args, seen, depth))
+    End Function
+
+    ' The command database's rule for a verb-first line (FILEDO-0343): the record's typed word when
+    ' every word of one of its destructiveWhen sets is on the line ("--prune --permanent"), and for
+    ' chain the strongest word of its steps, read like the lines of a from list.
+    Private Shared Function CatalogConfirmationWord(args As List(Of String), seen As HashSet(Of String), depth As Integer) As String
+        If args.Count = 0 Then Return ""
+        Dim c = CommandCatalog.Resolve(args(0))
+        If c Is Nothing OrElse c.Grammar = "target-first" OrElse c.ConfirmationWord = "" Then Return ""
+        If Array.IndexOf(WordRank, c.ConfirmationWord) < 0 Then Return ""
+        If c.Name = "chain" Then Return ChainConfirmationWord(args, seen, depth)
+        Dim rest = args.Skip(1).Select(Function(a) a.ToLowerInvariant()).ToList()
+        If rest.Contains("--no-undo") Then rest.Add("--permanent")
+        For Each rule In c.DestructiveWhen
+            If rule = "always" Then Return c.ConfirmationWord
+            If rule.StartsWith("depends-on-", StringComparison.Ordinal) Then Continue For
+            Dim need = rule.ToLowerInvariant().Split(New Char() {" "c}, StringSplitOptions.RemoveEmptyEntries)
+            If need.Length > 0 AndAlso need.All(Function(n) rest.Contains(n)) Then Return c.ConfirmationWord
+        Next
+        Return ""
+    End Function
+
+    Private Shared Function ChainConfirmationWord(args As List(Of String), seen As HashSet(Of String), depth As Integer) As String
+        If depth >= 16 Then Return "WIPE"
+        Dim strongest = ""
+        Dim i = 1
+        While i < args.Count
+            Dim t = args(i).ToLowerInvariant()
+            Select Case t
+                Case "--step"
+                    If i + 1 >= args.Count Then Return "WIPE"
+                    strongest = Stronger(strongest, StepWord(args(i + 1), seen, depth))
+                    i += 1
+                Case "--file"
+                    If i + 1 >= args.Count Then Return "WIPE"
+                    strongest = Stronger(strongest, BatchListConfirmationWord(args(i + 1), seen, depth + 1))
+                    i += 1
+                Case "--stdin", "-"
+                    Return "WIPE"
+                Case "--as", "--require", "--detail-file", "--max-duration", "--max-files", "--max-bytes", "--retry-locked", "--receipt", "--plan-out", "--stop-file"
+                    i += 1
+                Case Else
+                    If Not t.StartsWith("-", StringComparison.Ordinal) Then strongest = Stronger(strongest, StepWord(args(i), seen, depth))
+            End Select
+            If strongest = "WIPE" Then Return strongest
+            i += 1
+        End While
+        Return strongest
+    End Function
+
+    Private Shared Function StepWord(stepLine As String, seen As HashSet(Of String), depth As Integer) As String
+        Try
+            Dim fields = ArgQuoting.SplitArgs(stepLine).ToList()
+            If fields.Count > 0 AndAlso fields(0).EndsWith("filedo.exe", StringComparison.OrdinalIgnoreCase) Then fields.RemoveAt(0)
+            Return ConfirmationWord(fields, seen, depth + 1)
+        Catch
+            Return "WIPE"
+        End Try
     End Function
 
     Private Shared Function BatchListConfirmationWord(listPath As String, seen As HashSet(Of String), depth As Integer) As String
@@ -1255,6 +1759,9 @@ Public NotInheritable Class WpfCommandPageView
                 Case "restore", "-restore"
                     If args.Any(Function(a) a.EndsWith(".fd-sec", StringComparison.OrdinalIgnoreCase)) Then Return "unsecure"
                     Return ""
+                Case "backup", "-backup"
+                    If i + 1 < args.Count AndAlso String.Equals(args(i + 1), "verify", StringComparison.OrdinalIgnoreCase) AndAlso
+                       args.Any(Function(a) a.EndsWith(".fd-sec", StringComparison.OrdinalIgnoreCase)) Then Return "unsecure"
                 Case "fdsec", "fds"
                     If i + 1 < args.Count Then
                         Select Case args(i + 1).ToLowerInvariant()

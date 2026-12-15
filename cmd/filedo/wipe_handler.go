@@ -2,10 +2,16 @@ package main
 
 import (
 	"bufio"
+	"context"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"filedo/fsx"
@@ -41,11 +47,20 @@ type WipeProgress struct {
 // overwrite-in-place is worth on modern storage is information the user needs
 // whether or not they automated the answer.
 func handleFileWipeCommand(path string, args []string) error {
+	if isAtomicMode() {
+		return refuseAtomicIrreversible("wipe", "wiped data cannot be rolled back")
+	}
+	if err := refusePlanOutUnsupported("wipe"); err != nil {
+		return err
+	}
 	force := false
 	for _, a := range args {
 		switch strings.ToLower(a) {
 		case "--yes", "-y", "--force", "--force-wipe", "/y":
 			force = true
+		case "nohist", "no_history":
+		default:
+			return exitClassf(10, "unknown option %q for wipe (supported: --yes, --force, --dry-run, --json)", a)
 		}
 	}
 	if os.Getenv("FILEDO_AUTO_CONFIRM") == "1" {
@@ -76,17 +91,42 @@ func handleFileWipeCommand(path string, args []string) error {
 	} else if refusal != nil {
 		return refusal
 	}
+	if gerr := refuseGuardrailPreflight("wipe", 1, fi.Size(), activeGuardrails()); gerr != nil {
+		return gerr
+	}
+
+	if isDryRun() {
+		display := wipeDisplayPath(path)
+		runNumber("plannedFiles", int64(1))
+		runNumber("plannedBytes", fi.Size())
+		runNumber("plannedFreeBytes", fi.Size())
+		runNumber("wipedFiles", int64(0))
+		runNumber("wipedBytes", int64(0))
+		runNumber("freedBytes", int64(0))
+		runSetData(map[string]interface{}{
+			"dryRun":               true,
+			"target":               display,
+			"undoFeasible":         false,
+			"undoStorage":          "none",
+			"requiresConfirmation": !force,
+		})
+		fmt.Printf("Dry run (wipe file): would overwrite and remove %s (%s); nothing modified.\n",
+			display, formatBytes(uint64(fi.Size())))
+		return nil
+	}
 
 	fmt.Printf("\nWIPE will overwrite and then remove:\n  %s (%s)\n", wipeDisplayPath(path), formatBytes(uint64(fi.Size())))
 	fmt.Printf("There is no container and no copy - the content is gone.\n")
 	fmt.Printf("Honest caveat: on SSDs, copy-on-write and journaled volumes, overwrite-in-place\nlowers the odds of recovery but does not guarantee erasure.\n")
 	if force {
 		fmt.Printf("Confirmation skipped (--yes/--force).\n")
+	} else if jsonOutputMode {
+		return refuseInteractivePrompt("wiping this file requires confirmation", "--yes")
 	} else {
 		fmt.Printf("Type WIPE to continue: ")
 		line, rerr := readConsoleLine()
 		if rerr != nil || strings.TrimSpace(line) != "WIPE" {
-			return fmt.Errorf("wipe cancelled by user")
+			return confirmDeclinedError("wipe cancelled by user; pass --yes to proceed without a prompt")
 		}
 	}
 
@@ -97,9 +137,21 @@ func handleFileWipeCommand(path string, args []string) error {
 	if fi.Mode().Perm()&0o200 == 0 {
 		_ = os.Chmod(path, fi.Mode().Perm()|0o200)
 	}
+	preWipeHash := ""
+	if isReceiptEnabled() {
+		if sum, _, herr := hashFileBufferedSHA256(context.Background(), path); herr == nil {
+			preWipeHash = hex.EncodeToString(sum[:])
+		}
+	}
 	if err := wipeFileInPlace(path); err != nil {
 		return err
 	}
+	runNumber("wipedFiles", 1)
+	runNumber("wipedBytes", fi.Size())
+	runNumber("freedBytes", fi.Size())
+	runData("artifactsRemaining", false)
+	runUndo(false, "none", 0)
+	recordReceiptDeletedWithHash("wiped", wipeDisplayPath(path), fi.Size(), preWipeHash)
 	fmt.Printf("Overwritten and removed: %s\n", path)
 	return nil
 }
@@ -133,8 +185,14 @@ func wipeDisplayPath(p string) string {
 // handed a private folder the parent's access list and stopped an EFS folder
 // from encrypting what was written into it next.
 func handleWipeCommand(args []string) error {
+	if isAtomicMode() {
+		return refuseAtomicIrreversible("wipe", "wiped data cannot be rolled back")
+	}
 	if len(args) == 0 {
 		return exitClassf(10, "no target specified for wipe operation")
+	}
+	if err := refusePlanOutUnsupported("wipe"); err != nil {
+		return err
 	}
 
 	// Parse optional automation flags; the first non-flag argument is the target.
@@ -142,14 +200,22 @@ func handleWipeCommand(args []string) error {
 	// targets, but never bypass the dangerous-target guardrails below.
 	force := false
 	targetPath := ""
-	for _, a := range args {
+	for i, a := range args {
 		switch strings.ToLower(a) {
 		case "--yes", "-y", "--force", "--force-wipe", "/y":
 			force = true
+		case "nohist", "no_history":
 		default:
-			if targetPath == "" {
+			if targetPath == "" && (i == 0 || !strings.HasPrefix(a, "-")) {
+				if i == 0 && strings.HasPrefix(a, "-") {
+					if _, serr := os.Stat(a); serr != nil {
+						return exitClassf(10, "unknown option %q for wipe (supported: --yes, --force, --dry-run, --json)", a)
+					}
+				}
 				targetPath = a
+				continue
 			}
+			return exitClassf(10, "unknown option %q for wipe (supported: --yes, --force, --dry-run, --json)", a)
 		}
 	}
 	if targetPath == "" {
@@ -176,6 +242,50 @@ func handleWipeCommand(args []string) error {
 	// reported success (WIPE-03).
 	if hasReparsePoint(trimTrailingSeparators(targetPath)) {
 		return fmt.Errorf("%s is a reparse point (junction/symlink/mount point) and is refused: a wipe would act on the link, not on the folder it points at - wipe that folder by its own path", targetPath)
+	}
+	if scope := activeGuardrails().scope(); scope.MaxFiles > 0 || scope.MaxBytes > 0 {
+		files, bytes, cerr := countGuardTree(targetPath)
+		if cerr != nil {
+			return cerr
+		}
+		if gerr := refuseGuardrailPreflight("wipe", files, bytes, scope); gerr != nil {
+			return gerr
+		}
+	}
+
+	if isDryRun() {
+		if dangerous, dangerReason := classifyWipeTarget(targetPath); dangerous {
+			return &jsonRefusalError{
+				code:   12,
+				reason: reasonProtectedTarget,
+				err:    fmt.Errorf("refusing protected target %s: %s", wipeDisplayPath(targetPath), dangerReason),
+			}
+		}
+		entries, rerr := os.ReadDir(targetPath)
+		if rerr != nil {
+			return fmt.Errorf("cannot list %s: %w", targetPath, rerr)
+		}
+		files, totalBytes, cerr := countFolderForUndo(targetPath)
+		if cerr != nil {
+			return cerr
+		}
+		display := wipeDisplayPath(targetPath)
+		runNumber("topLevelEntries", int64(len(entries)))
+		runNumber("plannedFiles", files)
+		runNumber("plannedBytes", totalBytes)
+		runNumber("plannedFreeBytes", totalBytes)
+		runNumber("wipedFiles", int64(0))
+		runNumber("freedBytes", int64(0))
+		runSetData(map[string]interface{}{
+			"dryRun":               true,
+			"target":               display,
+			"undoFeasible":         false,
+			"undoStorage":          "none",
+			"requiresConfirmation": !force,
+		})
+		fmt.Printf("Dry run (wipe folder): would remove %d entry(s) / %d file(s) (%s) inside %s; nothing modified.\n",
+			len(entries), files, formatBytesInt64(totalBytes), display)
+		return nil
 	}
 
 	// Safety guardrails: require explicit confirmation before any destruction.
@@ -215,47 +325,318 @@ func wipeContents(targetPath string) error {
 	progress.TotalItems = int64(len(entries))
 	fmt.Printf("Deleting %d top-level entries..\n", len(entries))
 
-	failed := 0
-	var firstFailures []string
-	// inUse is the sharing or lock errno of the first entry that another program
-	// holds open - the errno alone, see the return below.
-	var inUse error
-	for _, e := range entries {
+	workers := workersForPaths(WorkloadWriteModify, targetPath)
+	var (
+		mu            sync.Mutex
+		processed     atomic.Int64
+		failed        atomic.Int64
+		freedBytes    atomic.Int64
+		firstFailures []string
+		inUse         error
+		stopped       atomic.Bool
+	)
+	recordFail := func(p string, err error) {
+		failed.Add(1)
+		mu.Lock()
+		runItem("failed", p, err.Error())
+		if errno := fileInUseErrno(err); errno != 0 && inUse == nil {
+			inUse = errno
+		}
+		firstFailures = append(firstFailures, fmt.Sprintf("%s: %v", p, err))
+		mu.Unlock()
+	}
+
+	if workers <= 1 || len(entries) < workers {
+		// Sequential top-level loop; when len(entries) < workers, each directory gets full inner workers.
+		innerWorkers := workers
+		if innerWorkers < 1 {
+			innerWorkers = 1
+		}
+		for _, e := range entries {
+			if runStopRequested() {
+				stopped.Store(true)
+				break
+			}
+			p := filepath.Join(targetPath, e.Name())
+			done := processed.Add(1)
+			if done%100 == 0 {
+				mu.Lock()
+				progress.CurrentItem = p
+				progress.ProcessedItems = done
+				showWipeProgress(progress)
+				mu.Unlock()
+			}
+			var entrySize int64 = -1
+			if isReceiptEnabled() {
+				if efi, serr := e.Info(); serr == nil && !efi.IsDir() {
+					entrySize = efi.Size()
+				}
+			}
+			if rerr := parallelRemoveAllCounted(p, innerWorkers, runStopRequested, &freedBytes); rerr != nil {
+				if runStopRequested() {
+					stopped.Store(true)
+					break
+				}
+				recordFail(p, rerr)
+			} else if isReceiptEnabled() {
+				recordReceiptDeleted("wiped", p, entrySize)
+			}
+		}
+	} else {
+		parallelForEach(workers, entries, runStopRequested, func(_ int, e os.DirEntry) {
+			p := filepath.Join(targetPath, e.Name())
+			done := processed.Add(1)
+			if done%100 == 0 {
+				mu.Lock()
+				progress.CurrentItem = p
+				progress.ProcessedItems = done
+				showWipeProgress(progress)
+				mu.Unlock()
+			}
+			var entrySize int64 = -1
+			if isReceiptEnabled() {
+				if efi, serr := e.Info(); serr == nil && !efi.IsDir() {
+					entrySize = efi.Size()
+				}
+			}
+			if rerr := removeAllClearingReadOnlyCounted(p, &freedBytes); rerr != nil {
+				if runStopRequested() {
+					stopped.Store(true)
+					return
+				}
+				recordFail(p, rerr)
+			} else if isReceiptEnabled() {
+				recordReceiptDeleted("wiped", p, entrySize)
+			}
+		})
 		if runStopRequested() {
-			fmt.Printf("\nStopped: %d of %d entries processed.\n", progress.ProcessedItems, progress.TotalItems)
-			return nil
-		}
-		p := filepath.Join(targetPath, e.Name())
-		progress.CurrentItem = p
-		progress.ProcessedItems++
-		if progress.ProcessedItems%100 == 0 {
-			showWipeProgress(progress)
-		}
-		// RemoveAll does not follow links inside the tree: a junction in
-		// the folder goes, what it points at stays.
-		if err := removeAllClearingReadOnly(p); err != nil {
-			failed++
-			if errno := fileInUseErrno(err); errno != 0 && inUse == nil {
-				inUse = errno
-			}
-			if len(firstFailures) < 10 {
-				firstFailures = append(firstFailures, fmt.Sprintf("%s: %v", p, err))
-			}
+			stopped.Store(true)
 		}
 	}
-	if failed > 0 {
-		fmt.Printf("\nCould not delete %d of %d entries:\n", failed, len(entries))
+
+	if stopped.Load() || runStopRequested() {
+		runNumber("freedBytes", freedBytes.Load())
+		runData("artifactsRemaining", true)
+		if freedBytes.Load() > 0 || processed.Load() > 0 {
+			runUndo(false, "none", 0)
+		}
+		fmt.Printf("\nStopped: %d of %d entries processed.\n", processed.Load(), progress.TotalItems)
+		return nil
+	}
+
+	failCount := int(failed.Load())
+	deletedEntries := len(entries) - failCount
+	runNumber("totalEntries", len(entries))
+	runNumber("deletedEntries", deletedEntries)
+	runNumber("failedEntries", failCount)
+	runNumber("freedBytes", freedBytes.Load())
+	runNumber("remainingEntries", failCount)
+	runData("artifactsRemaining", failCount > 0)
+	if deletedEntries > 0 {
+		runUndo(false, "none", 0)
+	}
+	if failCount > 0 {
+		runNext(outcomeNext{Retryable: true, Hint: "Close programs holding the remaining entries and retry wipe."})
+		sort.Strings(firstFailures)
+		if len(firstFailures) > 10 {
+			firstFailures = firstFailures[:10]
+		}
+		fmt.Printf("\nCould not delete %d of %d entries:\n", failCount, len(entries))
 		for _, f := range firstFailures {
 			fmt.Printf("  %s\n", f)
 		}
 		if inUse != nil {
 			// The errno alone: the entry's own error names its path, and this message
 			// reaches the event stream. It gives the token file-in-use.
-			return fmt.Errorf("wipe incomplete: %d of %d entries could not be deleted (in use, locked or access denied): %w", failed, len(entries), inUse)
+			return fmt.Errorf("wipe incomplete: %d of %d entries could not be deleted (in use, locked or access denied): %w", failCount, len(entries), inUse)
 		}
-		return fmt.Errorf("wipe incomplete: %d of %d entries could not be deleted (in use, locked or access denied)", failed, len(entries))
+		return fmt.Errorf("wipe incomplete: %d of %d entries could not be deleted (in use, locked or access denied)", failCount, len(entries))
+	}
+	if isVerifiedMode() {
+		rem, rerr := os.ReadDir(targetPath)
+		if rerr != nil {
+			return rerr
+		}
+		if len(rem) > 0 {
+			return recordedDefect(reasonVerifyMismatch, fmt.Sprintf("wipe verify: %d entries remain in %s", len(rem), targetPath), map[string]interface{}{"remainingEntries": len(rem)})
+		}
 	}
 	return nil
+}
+
+func clearReadOnlyAndRemove(p string) error {
+	err := removeWithLockRetry(nil, p)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if info, lerr := os.Lstat(p); lerr == nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm()&0o200 == 0 {
+		_ = os.Chmod(p, info.Mode().Perm()|0o200)
+		err = removeWithLockRetry(nil, p)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
+	return err
+}
+
+func clearReadOnlyAndRemoveCounted(p string, freed *atomic.Int64) error {
+	var sz int64
+	if freed != nil {
+		if info, lerr := os.Lstat(p); lerr == nil && !info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			sz = info.Size()
+		}
+	}
+	err := clearReadOnlyAndRemove(p)
+	if err == nil && freed != nil && sz > 0 {
+		freed.Add(sz)
+	}
+	return err
+}
+
+// parallelRemoveAll deletes p and its subtree using up to workers goroutines while
+// never following symlinks, junctions, or mount points.
+func parallelRemoveAll(p string, workers int, stopped func() bool) error {
+	return parallelRemoveAllCounted(p, workers, stopped, nil)
+}
+
+func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed *atomic.Int64) error {
+	if workers <= 1 {
+		return removeAllClearingReadOnlyCounted(p, freed)
+	}
+	fi, err := os.Lstat(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || hasReparsePoint(p) {
+		return clearReadOnlyAndRemoveCounted(p, freed)
+	}
+
+	type dirEntryDepth struct {
+		path  string
+		depth int
+	}
+	var (
+		errMu    sync.Mutex
+		firstErr error
+		dirsMu   sync.Mutex
+		dirs     []dirEntryDepth
+		maxDepth int
+	)
+	recordErr := func(e error) {
+		if e == nil || errors.Is(e, os.ErrNotExist) {
+			return
+		}
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = e
+		}
+		errMu.Unlock()
+	}
+
+	filesCh := make(chan string, workers*16)
+	var delWg sync.WaitGroup
+	delWg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer delWg.Done()
+			for fp := range filesCh {
+				if stopped != nil && stopped() {
+					continue
+				}
+				recordErr(clearReadOnlyAndRemoveCounted(fp, freed))
+			}
+		}()
+	}
+
+	walkWorkers := workers
+	if walkWorkers > 4 {
+		walkWorkers = 4
+	}
+	werr := walkDirParallel(walkWorkers, walkDirTask{dir: p, depth: 0}, stopped, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+		if rerr != nil {
+			if !errors.Is(rerr, os.ErrNotExist) {
+				recordErr(rerr)
+			}
+			return nil, nil
+		}
+		var (
+			subs      []walkDirTask
+			localDirs []dirEntryDepth
+			localMax  int
+		)
+		for _, de := range des {
+			if stopped != nil && stopped() {
+				return nil, errRunStopped
+			}
+			child := filepath.Join(task.dir, de.Name())
+			cfi, lerr := os.Lstat(child)
+			if errors.Is(lerr, os.ErrNotExist) {
+				continue
+			}
+			if lerr != nil {
+				recordErr(lerr)
+				continue
+			}
+			if cfi.IsDir() && cfi.Mode()&os.ModeSymlink == 0 && !hasReparsePoint(child) {
+				d := task.depth + 1
+				localDirs = append(localDirs, dirEntryDepth{path: child, depth: d})
+				if d > localMax {
+					localMax = d
+				}
+				subs = append(subs, walkDirTask{dir: child, depth: d})
+				continue
+			}
+			filesCh <- child
+		}
+		if len(localDirs) > 0 {
+			dirsMu.Lock()
+			dirs = append(dirs, localDirs...)
+			if localMax > maxDepth {
+				maxDepth = localMax
+			}
+			dirsMu.Unlock()
+		}
+		return subs, nil
+	})
+	close(filesCh)
+	delWg.Wait()
+
+	if werr != nil && !errors.Is(werr, errRunStopped) {
+		recordErr(werr)
+	}
+	if stopped != nil && stopped() {
+		return nil
+	}
+
+	if maxDepth > 0 {
+		byDepth := make([][]string, maxDepth+1)
+		for _, d := range dirs {
+			byDepth[d.depth] = append(byDepth[d.depth], d.path)
+		}
+		for depth := maxDepth; depth >= 1; depth-- {
+			if stopped != nil && stopped() {
+				return nil
+			}
+			level := byDepth[depth]
+			if len(level) == 0 {
+				continue
+			}
+			parallelForEach(workers, level, stopped, func(_ int, d string) {
+				recordErr(clearReadOnlyAndRemove(d))
+			})
+		}
+	}
+
+	if stopped != nil && stopped() {
+		return nil
+	}
+	recordErr(clearReadOnlyAndRemove(p))
+	errMu.Lock()
+	defer errMu.Unlock()
+	return firstErr
 }
 
 // removeAllClearingReadOnly is os.RemoveAll, retried once after clearing the
@@ -272,6 +653,61 @@ func removeAllClearingReadOnly(p string) error {
 		return nil
 	})
 	return os.RemoveAll(p)
+}
+
+func sumSubtreeFileBytes(p string) int64 {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return 0
+	}
+	if !fi.IsDir() {
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return 0
+		}
+		return fi.Size()
+	}
+	if fi.Mode()&os.ModeSymlink != 0 || hasReparsePoint(p) {
+		return 0
+	}
+	var total int64
+	_ = filepath.WalkDir(p, func(path string, d os.DirEntry, werr error) error {
+		if werr != nil {
+			return nil
+		}
+		if d.IsDir() {
+			if path != p && (d.Type()&os.ModeSymlink != 0 || hasReparsePoint(path)) {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if info, ierr := d.Info(); ierr == nil && info.Mode().IsRegular() {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total
+}
+
+func removeAllClearingReadOnlyCounted(p string, freed *atomic.Int64) error {
+	if freed == nil {
+		return removeAllClearingReadOnly(p)
+	}
+	before := sumSubtreeFileBytes(p)
+	err := removeAllClearingReadOnly(p)
+	if err == nil {
+		if before > 0 {
+			freed.Add(before)
+		}
+		return nil
+	}
+	after := sumSubtreeFileBytes(p)
+	if before > after {
+		freed.Add(before - after)
+	}
+	return err
 }
 
 // showWipeProgress displays current wipe progress
@@ -301,6 +737,16 @@ func showWipeProgress(progress *WipeProgress) {
 // interactive confirmation and are never bypassed by the --force flag.
 func confirmWipe(targetPath string, force bool) error {
 	dangerous, reason := classifyWipeTarget(targetPath)
+	if jsonOutputMode {
+		if dangerous {
+			// Invariant 9: --force never bypasses dangerous-target guardrails.
+			return refuseInteractivePrompt(fmt.Sprintf("wiping a dangerous target (%s) cannot be bypassed with --force", reason), "")
+		}
+		if force {
+			return nil
+		}
+		return refuseInteractivePrompt("wiping this folder requires confirmation", "--yes")
+	}
 	display := wipeDisplayPath(targetPath)
 
 	fmt.Printf("\nWIPE will permanently delete everything inside:\n  %s\n", display)
@@ -323,13 +769,13 @@ func confirmWipe(targetPath string, force bool) error {
 		fmt.Printf("Type WIPE to continue: ")
 		line, _ := reader.ReadString('\n')
 		if strings.TrimSpace(line) != "WIPE" {
-			return fmt.Errorf("wipe cancelled by user")
+			return confirmDeclinedError("wipe cancelled by user")
 		}
 		fmt.Printf("Type the exact target path to confirm (%s): ", display)
 		line, _ = reader.ReadString('\n')
 		typed := strings.TrimSpace(line)
 		if typed == "" || !(typed == strings.TrimSpace(targetPath) || strings.EqualFold(typed, display)) {
-			return fmt.Errorf("wipe cancelled: target path confirmation did not match")
+			return confirmDeclinedError("wipe cancelled: target path confirmation did not match")
 		}
 		return nil
 	}
@@ -343,7 +789,7 @@ func confirmWipe(targetPath string, force bool) error {
 	fmt.Printf("Type WIPE to continue: ")
 	line, _ := reader.ReadString('\n')
 	if strings.TrimSpace(line) != "WIPE" {
-		return fmt.Errorf("wipe cancelled by user")
+		return confirmDeclinedError("wipe cancelled by user; pass --yes to proceed without a prompt")
 	}
 	return nil
 }

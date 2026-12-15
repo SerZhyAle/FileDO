@@ -3,6 +3,7 @@ package vdisk
 import (
 	"errors"
 	"fmt"
+	"os"
 )
 
 // The error taxonomy. Every failure this package returns satisfies exactly one
@@ -35,23 +36,27 @@ var (
 	ErrStopped = errors.New("vdisk: stopped by request")
 )
 
-// Exit classes of FDD-BEHAVIOUR section 4 (and FD-SEC-CONTRACT section 7.1 for
-// 2-6, with the same digits). ExitStopped is not a container class: a stopped
-// run ends with the supervisor's Stopped verdict.
+// Unified exit classes of FDD-BEHAVIOUR 2.0 section 4 (and FDSEC-BEHAVIOUR 2.0
+// section 7.1 / CLI-EVENT-STREAM 0.19 rule 11).
 const (
-	ExitSuccess     = 0
-	ExitUsage       = 2
-	ExitCredential  = 3
-	ExitDamaged     = 4
-	ExitIO          = 5
-	ExitUnsupported = 6
-	ExitBusy        = 8
-	ExitStopped     = -1
+	ExitSuccess       = 0
+	ExitUsage         = 10
+	ExitTargetMissing = 11
+	ExitPermission    = 12
+	ExitNoSpace       = 13
+	ExitIO            = 14
+	ExitNetwork       = 15
+	ExitStopped       = 16
+	ExitCredential    = 20
+	ExitDamaged       = 21
+	ExitUnsupported   = 22
+	ExitTransport     = 23
+	ExitBusy          = 24
 )
 
-// ExitClass maps an error of this package to its outcome class. An error that
-// carries no sentinel of this package is an I/O error: everything the package
-// itself decides is classified where it is decided.
+// ExitClass maps an error of this package to its unified outcome class. An
+// error that carries no sentinel of this package is classified as target-missing
+// (11), permission (12), or hardware/low-level I/O (14).
 func ExitClass(err error) int {
 	switch {
 	case err == nil:
@@ -68,6 +73,10 @@ func ExitClass(err error) int {
 		return ExitBusy
 	case errors.Is(err, ErrUsage):
 		return ExitUsage
+	case errors.Is(err, os.ErrNotExist):
+		return ExitTargetMissing
+	case errors.Is(err, os.ErrPermission):
+		return ExitPermission
 	default:
 		return ExitIO
 	}

@@ -181,6 +181,15 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 	runNumber("fileSizeMB", sizeMB)
 	runNumber("uploadMBps", uploadSpeedMBps)
 	runNumber("downloadMBps", downloadSpeedMBps)
+	runNumber("uploadMs", uploadDuration.Milliseconds())
+	runNumber("downloadMs", downloadDuration.Milliseconds())
+	if noDelete {
+		runArtifact("testFile", targetFile)
+		runData("artifactsRemaining", true)
+		runNext(outcomeNext{SuggestedCommand: cleanupHint(targetPath), Hint: "Remove the kept speed test file with clean."})
+	} else {
+		runData("artifactsRemaining", false)
+	}
 	if logger != nil {
 		logger.SetResult("fileSizeMB", sizeMB)
 		logger.SetResult("uploadSpeedMBps", uploadSpeedMBps)

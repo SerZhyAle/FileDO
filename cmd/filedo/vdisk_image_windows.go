@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
@@ -69,17 +68,36 @@ func vdImageMount(args []string, batch bool) error {
 		return err
 	}
 	vdLogf("image mount %s: %s", abs, letters)
-	if fields := strings.Fields(letters); len(fields) > 0 {
+	fields := strings.Fields(letters)
+	primaryLetter := ""
+	if len(fields) > 0 {
+		primaryLetter = fields[0]
 		vdUpdateState(func(s *vdState) error {
 			s.Images = append(vdDropImage(s.Images, abs), vdImageRow{Letter: fields[0], Path: abs, MountedAt: time.Now()})
 			return nil
 		})
 	}
+	if fields == nil {
+		fields = []string{}
+	}
+	mountPath := ""
+	if primaryLetter != "" {
+		mountPath = primaryLetter + `\`
+	}
+	runSetData(map[string]interface{}{
+		"path":         abs,
+		"imageKind":    vdImageKind(abs),
+		"driveLetter":  primaryLetter,
+		"driveLetters": fields,
+		"mountPath":    mountPath,
+		"readOnly":     ro || vdImageKind(abs) == "iso",
+		"transport":    "windows-image",
+	})
 	if letters == "" {
 		fmt.Printf("Mounted %s. Windows gave its volumes no drive letter; see Disk Management.\n", abs)
 		return nil
 	}
-	fmt.Printf("Mounted %s at %s. Unmount with: filedo %s unmount\n", abs, letters, strings.Fields(letters)[0])
+	fmt.Printf("Mounted %s at %s. Unmount with: filedo %s unmount\n", abs, letters, primaryLetter)
 	return nil
 }
 
@@ -145,6 +163,16 @@ func vdImageUnmount(target string, batch bool) (handled bool, err error) {
 	}
 	vdLogf("image unmount %s from %s", img, letter)
 	vdUpdateState(func(s *vdState) error { s.Images = vdDropImage(s.Images, img); return nil })
+	unmountLetter := ""
+	if driveRootSpelling.MatchString(letter) {
+		unmountLetter = strings.ToUpper(strings.TrimSuffix(letter, `\`))
+	}
+	runSetData(map[string]interface{}{
+		"path":        img,
+		"imageKind":   vdImageKind(img),
+		"driveLetter": unmountLetter,
+		"unmounted":   true,
+	})
 	fmt.Printf("Unmounted %s (%s).\n", letter, img)
 	return true, nil
 }
@@ -211,4 +239,4 @@ func vdImageScript(path string, dismount, ro bool) string {
 
 // vdDriveLetters matches what a successful image mount prints: `E:`, `E: F:`
 // or nothing at all.
-var vdDriveLetters = regexp.MustCompile(`^([A-Za-z]:( [A-Za-z]:)*)?$`)
+var vdDriveLetters = newLazyRegexp(`^([A-Za-z]:( [A-Za-z]:)*)?$`)

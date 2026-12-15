@@ -11,7 +11,7 @@ import (
 
 // The static half of the shared desktop contracts, APP-BEHAVIOUR and
 // APP-STYLE, read over the window program's sources (filedo_wpf). FileDO
-// is a consumer of both; docs/contracts/ says what it owes them. The dynamic
+// is a consumer of both; dev/contracts/ says what it owes them. The dynamic
 // half - pages built, painted, measured and walked - is the shell's own
 // `filedo_win.exe --selftest`.
 //

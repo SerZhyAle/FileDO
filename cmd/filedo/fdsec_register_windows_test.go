@@ -332,8 +332,8 @@ func TestFdsecRegisterRefusesInThePackagedBuild(t *testing.T) {
 
 	for _, sub := range []string{"register", "unregister"} {
 		out, code := runReg(t, dir, seam, "fdsec", sub)
-		if code != 2 {
-			t.Errorf("packaged %s exit %d, want 2 (usage)\n%s", sub, code, out)
+		if code != 10 {
+			t.Errorf("packaged %s exit %d, want 10 (usage)\n%s", sub, code, out)
 		}
 		if !strings.Contains(out, "Microsoft Store build") || !strings.Contains(out, "MSI installer") {
 			t.Errorf("packaged %s does not say why, or where the menu comes from\n%s", sub, out)

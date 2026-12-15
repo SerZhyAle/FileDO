@@ -118,6 +118,8 @@ func vdPartRoute(verb string, rest []string, batch bool) (bool, error) {
 	switch verb {
 	case "mount":
 		return true, vdPartMount(e, args, batch)
+	case "run":
+		return true, fmt.Errorf("%w: vd run applies to .fdd file containers; mount %s with filedo vd mount %s first", vdisk.ErrUnsupported, e.Name, e.Name)
 	case "info":
 		return true, vdPartInfo(e, args, batch)
 	case "verify":
@@ -467,6 +469,20 @@ func vdNewPart(args []string, batch bool) error {
 	}
 	fmt.Printf("Created %s: a partition disk, %s, %s volume; %s.\n", name, info.Profile, vdSize(info.LogicalSize), vdProtectionNote(info))
 	fmt.Printf("Locator: %s\n", rec.Locator)
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", rec.Length)
+	runSetData(map[string]interface{}{
+		"name":         name,
+		"locator":      rec.Locator,
+		"carrier":      "partition",
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"encrypted":    !info.Obfuscated,
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    rec.Length,
+		"diskGuid":     rec.DiskGUID,
+	})
 	for _, l := range vdLimits(info, cred.given() && len(key) == 0) {
 		fmt.Println(l)
 	}
@@ -665,10 +681,33 @@ func vdAdopt(args []string, batch bool) error {
 	if unfinished {
 		fmt.Printf("Adopted %s as %s, unfinished: both header positions of the partition read as zeros, so it holds no container - a creation that never finished. It cannot be mounted; delete it with: filedo vd destroy %s\n", rec.Locator, name, name)
 		fmt.Printf("Disk: %s {%s}, the partition is %s at byte %d.\n", d.Model, d.GUID, vdHumanSize(p.Length), p.Offset)
+		runNumber("fileBytes", p.Length)
+		runSetData(map[string]interface{}{
+			"name":       name,
+			"locator":    rec.Locator,
+			"carrier":    "partition",
+			"unfinished": true,
+			"diskGuid":   d.GUID,
+			"fileBytes":  p.Length,
+		})
 		return nil
 	}
 	fmt.Printf("Adopted %s as %s: container %s, %s, %s volume; %s.\n", rec.Locator, name, info.ContainerID, info.Profile, vdSize(info.LogicalSize), vdProtectionNote(info))
 	fmt.Printf("Disk: %s {%s}, the partition is %s at byte %d.\n", d.Model, d.GUID, vdHumanSize(p.Length), p.Offset)
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", p.Length)
+	runSetData(map[string]interface{}{
+		"name":         name,
+		"locator":      rec.Locator,
+		"carrier":      "partition",
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    p.Length,
+		"unfinished":   false,
+		"diskGuid":     d.GUID,
+	})
 	return nil
 }
 
@@ -730,6 +769,27 @@ func vdImage(args []string, batch bool) error {
 	if err != nil {
 		return err
 	}
+	if verr := vdVerifyWrittenOutput(dst); verr != nil {
+		_ = os.Remove(dst)
+		return verr
+	}
+	runArtifact("container", dst)
+	recordReceiptFileFromDisk("exported", "", dst, isVerifiedMode())
+	fileBytes := e.Part.Length
+	if fi, serr := os.Stat(dst); serr == nil {
+		fileBytes = fi.Size()
+	}
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", fileBytes)
+	runSetData(map[string]interface{}{
+		"source":       e.Path,
+		"output":       dst,
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    fileBytes,
+	})
 	fmt.Printf("Imaged %s into %s: an ordinary container file of %s (the same container, id %s). The partition is unchanged.\n", vdPartAbout(e), dst, vdHumanSize(e.Part.Length), info.ContainerID)
 	fmt.Println("Every read (info, verify, export) of the file needs no administrator consent. The file and the partition are the same container: mount one at a time.")
 	vdLogf("image %s to %s", e.Path, dst)
@@ -755,6 +815,20 @@ func vdPartInfo(e vdRegEntry, args []string, batch bool) error {
 		fmt.Printf("Volume size:   %s\n", vdSize(e.LogicalSize))
 		fmt.Printf("Container id:  %s\n", e.ContainerID)
 		fmt.Printf("Mounted now:   %s (its block server holds the partition; unmount it to read the header)\n", vdRowPlace(m))
+		runNumber("logicalBytes", e.LogicalSize)
+		runSetData(map[string]interface{}{
+			"name":         e.Name,
+			"locator":      e.Path,
+			"carrier":      "partition",
+			"containerId":  e.ContainerID,
+			"profile":      e.Profile,
+			"protection":   e.Protection,
+			"logicalBytes": e.LogicalSize,
+			"mounted":      true,
+			"driveLetter":  m.Letter,
+			"mountPath":    m.MountPath,
+			"readOnly":     m.ReadOnly,
+		})
 		return nil
 	}
 	info, err := vdPartInspect(e, batch)
@@ -763,6 +837,16 @@ func vdPartInfo(e vdRegEntry, args []string, batch bool) error {
 	}
 	vdInfoPrint(e.Path, info)
 	fmt.Printf("Carrier:       %s, locator %s\n", vdPartAbout(e), e.Path)
+	doc := vdInfoMap(e.Path, info)
+	doc["carrier"] = "partition"
+	doc["locator"] = e.Path
+	doc["name"] = e.Name
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", info.FileSize)
+	runNumber("clustersAllocated", info.AllocatedClusters)
+	runNumber("clusterCount", info.ClusterCount)
+	runNumber("mountCount", info.MountCount)
+	runSetData(doc)
 	EmitFindingEvent("info", "Container inspected", map[string]interface{}{"vdInfo": map[string]interface{}{"containerId": info.ContainerID, "obfuscated": info.Obfuscated, "profile": info.Profile.String(), "versionMajor": info.VersionMajor, "versionMinor": info.VersionMinor, "carrier": "partition"}})
 	return nil
 }
@@ -793,7 +877,7 @@ func vdPartVerify(e vdRegEntry, args []string, batch bool) error {
 		return vdCredentialErr(err, cred)
 	}
 	defer c.Close()
-	return vdVerifyOpened(e.Path, c.Info(), c, true)
+	return vdVerifyOpened(e.Path, c.Info(), c, true, nil)
 }
 
 func vdPartExport(e vdRegEntry, args []string, batch bool) error {
@@ -885,6 +969,14 @@ func vdPartPass(e vdRegEntry, args []string, batch bool) error {
 	}
 	fmt.Printf("Changed the credential of %s. The data was not rewritten: only the key slot changed, and the data key inside it is the same.\n", e.Name)
 	fmt.Println("An image of this partition made before now still opens with the old credential.")
+	runSetData(map[string]interface{}{
+		"name":              e.Name,
+		"locator":           e.Path,
+		"carrier":           "partition",
+		"containerId":       info.ContainerID,
+		"credentialChanged": true,
+		"keyfile":           next.keyfile(),
+	})
 	vdLogf("pass %s: credential changed (keyfile=%v)", e.Path, next.keyfile())
 	return nil
 }
@@ -956,10 +1048,35 @@ func vdPartCopy(e vdRegEntry, args []string, seal bool, batch bool) error {
 	if err != nil {
 		return vdCredentialErr(err, cred)
 	}
+	if verr := vdVerifyWrittenOutput(dst); verr != nil {
+		_ = os.Remove(dst)
+		return verr
+	}
 	info, err := vdisk.Inspect(dst)
 	if err != nil {
 		return err
 	}
+	artDst := dst
+	if abs, aerr := absPath(dst); aerr == nil {
+		artDst = abs
+	}
+	runArtifact("container", artDst)
+	recordReceiptFileFromDisk("created", "", artDst, isVerifiedMode())
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", info.FileSize)
+	runSetData(map[string]interface{}{
+		"action":       verb,
+		"source":       e.Path,
+		"output":       artDst,
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"encrypted":    !info.Obfuscated,
+		"readOnly":     seal,
+		"nopass":       nopass,
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    info.FileSize,
+	})
 	if seal {
 		fmt.Printf("Sealed %s into %s: %s volume, read-only for good; %s. %s is unchanged.\n", e.Name, dst, vdSize(info.LogicalSize), vdProtectionNote(info), e.Name)
 	} else {
@@ -1090,6 +1207,17 @@ func vdPartDestroy(e vdRegEntry, args []string, batch bool) error {
 	}); err != nil {
 		return fmt.Errorf("the partition is deleted, but its name could not be forgotten (filedo vd forget %s does it): %w", e.Name, err)
 	}
+	runNumber("freedBytes", rec.Length)
+	runSetData(map[string]interface{}{
+		"name":               e.Name,
+		"locator":            rec.Locator,
+		"carrier":            "partition",
+		"containerId":        e.ContainerID,
+		"wiped":              wipe,
+		"freedBytes":         rec.Length,
+		"artifactsRemaining": false,
+	})
+	runUndo(false, "none", 0)
 	fmt.Printf("Destroyed %s: the partition is deleted and its space is unallocated again. Forgot the name %s.\n", rec.Locator, e.Name)
 	vdLogf("destroy %s (%s, wipe=%v)", e.Name, rec.Locator, wipe)
 	return nil
@@ -1328,6 +1456,17 @@ func vdPartServe(e vdRegEntry, o vdPartServeOpts, batch bool) error {
 			return err
 		}
 		fmt.Printf("Formatted the volume of %s: an empty %s volume. The partition, its container id and its credential are unchanged.\n", e.Name, vdFileSystem(o.fs))
+		runNumber("logicalBytes", info.LogicalSize)
+		runSetData(map[string]interface{}{
+			"name":         e.Name,
+			"locator":      e.Path,
+			"carrier":      "partition",
+			"containerId":  info.ContainerID,
+			"filesystem":   vdFileSystem(o.fs),
+			"label":        o.label,
+			"formatted":    true,
+			"logicalBytes": info.LogicalSize,
+		})
 		vdLogf("format %s as %s", e.Path, vdFileSystem(o.fs))
 		return nil
 	}
@@ -1355,6 +1494,20 @@ func vdPartServe(e vdRegEntry, o vdPartServeOpts, batch bool) error {
 		roText = " read-only"
 	}
 	fmt.Printf("Mounted %s%s at %s. Unmount with: filedo vd unmount %s\n", e.Name, roText, res.MountPath, e.Name)
+	runNumber("logicalBytes", info.LogicalSize)
+	runSetData(map[string]interface{}{
+		"name":        e.Name,
+		"locator":     e.Path,
+		"carrier":     "partition",
+		"containerId": info.ContainerID,
+		"profile":     info.Profile.String(),
+		"driveLetter": res.Letter,
+		"mountPath":   res.MountPath,
+		"volumeGuid":  res.VolumeGUID,
+		"readOnly":    ro,
+		"formatted":   res.Formatted,
+		"transport":   "iscsi",
+	})
 	EmitFindingEvent("info", "Disk mounted", map[string]interface{}{"vdMount": map[string]interface{}{"containerId": info.ContainerID, "mountPath": res.MountPath, "volumeGuid": res.VolumeGUID, "letter": res.Letter, "readOnly": ro, "carrier": "partition"}})
 	vdLogf("mount %s (%s) at %s%s", e.Name, e.Path, res.MountPath, vdConsentTag())
 	vdTouchRegistry(info.ContainerID)

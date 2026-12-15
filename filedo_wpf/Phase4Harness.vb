@@ -131,6 +131,7 @@ Public Module Phase4Harness
         Dim savedValues = ShellSettings.ValuesForTest
         Dim savedPkg = PackagingInfo.OverrideForTest
         Dim savedDiskProbe = DiskProbe.Enabled
+        Dim savedDriveHealth = DriveHealthProbe.Enabled
         Dim savedRunPath = StartupRegistration.RunPathOverride
         Dim savedOpener = FileDoKitHost.HelpIndexOpenerForTest
         Dim savedBalloon = TrayIcon.BalloonSinkForTest
@@ -146,6 +147,7 @@ Public Module Phase4Harness
             ShellSettings.ValuesForTest = New Dictionary(Of String, Object)()
             PackagingInfo.OverrideForTest = False
             DiskProbe.Enabled = False
+            DriveHealthProbe.Enabled = False
             DiskManagerController.SuppressReadsForTest = True
             DiskManagerController.SuppressWelcomeForTest = True
 
@@ -256,6 +258,20 @@ Public Module Phase4Harness
             Using selfProc = Process.GetCurrentProcess()
                 check("appcmd:same-elevation-not-refused", Not CommandListener.ElevatedOver(selfProc.Id), "")
             End Using
+            Dim doneResp = CommandResponse.Done("ok")
+            doneResp.Command = "status"
+            Dim refusedResp = CommandResponse.Refused(10, "bad-argument", "bad")
+            refusedResp.Command = "status"
+            Dim busyResp = CommandResponse.Busy("busy")
+            busyResp.Command = "status"
+            Dim failedResp = CommandResponse.Failed(2, "timeout", "late")
+            failedResp.Command = "status"
+            check("appcmd:response-command-verdict",
+                  doneResp.ToLine().Contains("""command"":""status""") AndAlso doneResp.ToLine().Contains("""verdict"":""Done""") AndAlso
+                  refusedResp.ToLine().Contains("""verdict"":""Not proven""") AndAlso
+                  busyResp.ToLine().Contains("""verdict"":""Not proven""") AndAlso
+                  failedResp.ToLine().Contains("""verdict"":""Not proven"""),
+                  doneResp.ToLine())
 
             ' 3. Modal busy check + Live CommandListener round-trips + AppHost integration.
             Dim jobCtrl As New JobSessionController(Dispatcher.CurrentDispatcher)
@@ -757,6 +773,7 @@ Public Module Phase4Harness
             ShellSettings.ValuesForTest = savedValues
             PackagingInfo.OverrideForTest = savedPkg
             DiskProbe.Enabled = savedDiskProbe
+            DriveHealthProbe.Enabled = savedDriveHealth
             StartupRegistration.RunPathOverride = savedRunPath
             FileDoKitHost.HelpIndexOpenerForTest = savedOpener
             TrayIcon.BalloonSinkForTest = savedBalloon

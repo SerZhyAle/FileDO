@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-  Measures cold start, first page visit, and warm page switch for WinForms (exe_to_download\filedo_win.exe)
+  Measures cold start, first page visit, and warm page switch for WinForms (dist\bin\filedo_win.exe)
   and WPF (filedo_wpf\bin\Release\net10.0-windows\filedo_wpf.exe) on the same machine.
 #>
 [CmdletBinding()]
@@ -20,7 +20,7 @@ if (-not $OutDir) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 
-$winFormsExe = Join-Path $repoRoot 'exe_to_download\filedo_win.exe'
+$winFormsExe = Join-Path $repoRoot 'dist\bin\filedo_win.exe'
 $wpfExe = Join-Path $repoRoot 'filedo_wpf\bin\Release\net10.0-windows\filedo_wpf.exe'
 if (-not (Test-Path -LiteralPath $winFormsExe)) {
     throw "WinForms executable not found: $winFormsExe"

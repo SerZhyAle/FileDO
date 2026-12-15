@@ -2,13 +2,20 @@ package backupzip
 
 import (
 	"archive/zip"
+	"bytes"
 	"compress/flate"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"filedo/fsx"
 )
@@ -19,17 +26,43 @@ import (
 // file (SP-0198 D5). Restore reads the name back as its default folder name.
 const CommentPrefix = "FileDO backup of: "
 
+// CommentIncludeRootLine is the optional second line of a backup zip comment
+// written when PackOptions.IncludeRoot prefixes every entry with <name>/.
+// Restore reads it to strip that single top-level prefix without touching
+// genuine nested folders of the same name.
+const CommentIncludeRootLine = "include-root"
+
+// ParseComment reads the folder name a backup recorded in its comment and
+// whether the archive was packed with IncludeRoot. It returns ("", false)
+// when the comment is not one FileDO wrote or the name is not a plain folder
+// name (a foreign zip, or a crafted one: the name never becomes a path).
+func ParseComment(comment string) (name string, includeRoot bool) {
+	if !strings.HasPrefix(comment, CommentPrefix) {
+		return "", false
+	}
+	rest := strings.TrimPrefix(comment, CommentPrefix)
+	first, second, hasSecond := strings.Cut(rest, "\n")
+	name = strings.TrimSpace(strings.TrimSuffix(first, "\r"))
+	if checkComponent(name) != nil {
+		return "", false
+	}
+	if hasSecond {
+		flag := strings.TrimSpace(strings.TrimSuffix(second, "\r"))
+		if flag != "" {
+			if !strings.EqualFold(flag, CommentIncludeRootLine) {
+				return "", false
+			}
+			includeRoot = true
+		}
+	}
+	return name, includeRoot
+}
+
 // SourceName reads the folder name a backup recorded in its comment, or ""
 // when the comment is not one FileDO wrote or the name is not a plain folder
 // name (a foreign zip, or a crafted one: the name never becomes a path).
 func SourceName(comment string) string {
-	if !strings.HasPrefix(comment, CommentPrefix) {
-		return ""
-	}
-	name := strings.TrimSpace(strings.TrimPrefix(comment, CommentPrefix))
-	if checkComponent(name) != nil {
-		return ""
-	}
+	name, _ := ParseComment(comment)
 	return name
 }
 
@@ -50,14 +83,64 @@ type PackOptions struct {
 	// RegisterCleanup registers a forced-exit cleanup after the partial has
 	// been created exclusively. The returned function unregisters it.
 	RegisterCleanup func(func()) func()
+	// Workers bounds parallel CPU compression workers (> 1 enables pipelined pack).
+	Workers int
+	// ReadWorkers bounds concurrent source file reads during pipelined pack (defaults to Workers).
+	ReadWorkers int
+	// MaxParallelFileSize bounds entry size eligible for batched parallel compression (0 keeps default 4 MiB).
+	MaxParallelFileSize int64
+	// MaxInFlightBytes bounds total uncompressed bytes in flight during parallel pack (0 keeps default 32 MiB).
+	MaxInFlightBytes int64
+	// BufferSize sizes the sequential streaming copy buffer (0 keeps default 1 MiB).
+	BufferSize int
+	// OnFlushed, when set, runs after the zip partial is flushed and closed and before
+	// committing to the final name, receiving the partial path, SHA-256 digest, and size.
+	OnFlushed func(partialPath string, sha256Sum [32]byte, size int64) error
+	// PriorZipPath is an existing readable partial zip from an interrupted pack
+	// whose unchanged entries may be copied directly without re-compression.
+	PriorZipPath string
+	// ReuseEntry returns true when rel in PriorZipPath is still valid for the
+	// current source file.
+	ReuseEntry func(rel string) bool
+	// KeepPartialOnStop finalizes and preserves the partial zip on stop/error
+	// when at least one file has already been written.
+	KeepPartialOnStop bool
+	// OnEntryPacked is called after each file entry is written (fresh or reused).
+	OnEntryPacked func(e Entry)
+	// OnEntryResumed is called when an entry is copied unchanged from PriorZipPath.
+	OnEntryResumed func(e Entry)
+	// IncludeRoot prefixes every archive entry with Name + "/" and writes an
+	// explicit Name + "/" directory entry first, recording CommentIncludeRootLine
+	// in the zip comment so restore avoids a doubled <Name>/<Name> folder.
+	IncludeRoot bool
+	// RootModTime is the modification time stored on the top-level Name + "/"
+	// directory entry when IncludeRoot is set.
+	RootModTime time.Time
+}
+
+type countHashWriter struct {
+	w io.Writer
+	h io.Writer
+	n *int64
+}
+
+func (c *countHashWriter) Write(p []byte) (int, error) {
+	nw, err := c.w.Write(p)
+	if nw > 0 {
+		_, _ = c.h.Write(p[:nw])
+		*c.n += int64(nw)
+	}
+	return nw, err
 }
 
 // PackResult is what Pack wrote.
 type PackResult struct {
-	Path  string // the final zip, or its partial name under Keep
-	Size  int64
-	Files int64
-	Bytes int64
+	Path         string // the final zip, or its partial name under Keep
+	PartialPath  string // non-empty when an interrupted partial zip was preserved
+	Size         int64
+	Files        int64
+	Bytes        int64
+	ResumedFiles int64
 }
 
 // Pack writes the entries of w into a zip at dst. The zip is written under
@@ -68,6 +151,13 @@ type PackResult struct {
 func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 	if o.Level < 0 || o.Level > 9 {
 		return PackResult{}, fmt.Errorf("zip level %d is outside 0-9", o.Level)
+	}
+	rootPrefix := ""
+	if o.IncludeRoot && o.Name != "" {
+		if err := checkComponent(o.Name); err != nil {
+			return PackResult{}, fmt.Errorf("backupzip: invalid root prefix %q: %w", o.Name, err)
+		}
+		rootPrefix = o.Name + "/"
 	}
 	// Under Keep the zip never takes the name dst - it stays under its partial
 	// name, created exclusively below - so a file already at dst (a plain backup
@@ -94,54 +184,213 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 	}
 	partial := dst + fsx.PartialSuffix
 	res := PackResult{Path: dst}
+	var zw *zip.Writer
+	var priorZR *zip.ReadCloser
+	var priorEntries map[string]*zip.File
+	if o.PriorZipPath != "" && o.ReuseEntry != nil {
+		if zr, zerr := zip.OpenReader(o.PriorZipPath); zerr == nil {
+			priorZR = zr
+			priorEntries = make(map[string]*zip.File, len(zr.File))
+			for _, f := range zr.File {
+				if !f.FileInfo().IsDir() {
+					priorEntries[f.Name] = f
+				}
+			}
+			defer priorZR.Close()
+		}
+	}
 	fail := func(err error) (PackResult, error) {
+		if o.KeepPartialOnStop && res.Files > 0 && zw != nil {
+			if cerr := zw.Close(); cerr == nil {
+				_ = pf.File.Sync()
+				if st, serr := pf.File.Stat(); serr == nil {
+					res.Size = st.Size()
+				}
+				if pf.File.Close() == nil {
+					res.Path = partial
+					res.PartialPath = partial
+					return res, err
+				}
+			}
+		}
 		pf.Abort()
 		return PackResult{}, err
 	}
 
-	zw := zip.NewWriter(pf.File)
+	var zipSink io.Writer = pf.File
+	var outHasher interface {
+		io.Writer
+		Sum([]byte) []byte
+	}
+	var writtenBytes int64
+	if o.OnFlushed != nil {
+		h := sha256.New()
+		outHasher = h
+		zipSink = &countHashWriter{w: pf.File, h: h, n: &writtenBytes}
+	}
+	zw = zip.NewWriter(zipSink)
 	level := o.Level
 	zw.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
 		return flate.NewWriter(out, level)
 	})
-	if err := zw.SetComment(CommentPrefix + o.Name); err != nil {
+	comment := CommentPrefix + o.Name
+	if rootPrefix != "" {
+		comment += "\n" + CommentIncludeRootLine
+	}
+	if err := zw.SetComment(comment); err != nil {
 		return fail(err)
+	}
+	if rootPrefix != "" {
+		h := &zip.FileHeader{Name: rootPrefix, Method: zip.Store, Modified: o.RootModTime}
+		if _, err := zw.CreateHeader(h); err != nil {
+			return fail(err)
+		}
 	}
 	method := zip.Deflate
 	if o.Level == 0 {
 		method = zip.Store
 	}
-	buf := make([]byte, 1<<20)
-	for _, e := range w.Entries {
-		if o.Stop != nil && o.Stop() {
-			return fail(ErrStopped)
+	bufSize := o.BufferSize
+	if bufSize <= 0 {
+		bufSize = 1 << 20
+	}
+	buf := make([]byte, bufSize)
+	maxParFile := o.MaxParallelFileSize
+	if maxParFile <= 0 {
+		maxParFile = maxPackParallelFileSize
+	}
+	zipEntryName := func(rel string) string {
+		if rootPrefix == "" {
+			return rel
 		}
-		h := &zip.FileHeader{Name: e.Rel, Method: method, Modified: e.ModTime}
-		if e.Dir {
-			h.Name += "/"
-			h.Method = zip.Store
-			if _, err := zw.CreateHeader(h); err != nil {
-				return fail(err)
-			}
-			continue
+		return rootPrefix + rel
+	}
+	canReuse := func(e Entry) (*zip.File, bool) {
+		if e.Dir || len(priorEntries) == 0 || o.ReuseEntry == nil {
+			return nil, false
 		}
-		// A file over 4 GiB needs the zip64 sizes in its local header, which
-		// archive/zip writes only when it knows the size up front.
+		zf, ok := priorEntries[zipEntryName(e.Rel)]
+		if !ok || !o.ReuseEntry(e.Rel) {
+			return nil, false
+		}
+		return zf, true
+	}
+	writeFreshEntry := func(e Entry) error {
+		h := &zip.FileHeader{Name: zipEntryName(e.Rel), Method: method, Modified: e.ModTime}
 		h.UncompressedSize64 = uint64(e.Size)
 		fw, err := zw.CreateHeader(h)
 		if err != nil {
-			return fail(err)
+			return err
 		}
 		if err := copyEntry(fw, e, open, buf, o, &res); err != nil {
-			return fail(err)
+			return err
 		}
 		res.Files++
+		if o.OnEntryPacked != nil {
+			o.OnEntryPacked(e)
+		}
+		return nil
+	}
+	reuseFromPrior := func(e Entry, zf *zip.File) bool {
+		if err := zw.Copy(zf); err != nil {
+			return false
+		}
+		res.Files++
+		res.ResumedFiles++
+		res.Bytes += e.Size
+		if o.Progress != nil {
+			o.Progress(res.Files, res.Bytes)
+		}
+		if o.OnEntryResumed != nil {
+			o.OnEntryResumed(e)
+		}
+		if o.OnEntryPacked != nil {
+			o.OnEntryPacked(e)
+		}
+		return true
+	}
+	useParallel := o.Workers > 1 && (o.Level > 0 || o.ReadWorkers > 1)
+	if !useParallel {
+		for _, e := range w.Entries {
+			if o.Stop != nil && o.Stop() {
+				return fail(ErrStopped)
+			}
+			if e.Dir {
+				h := &zip.FileHeader{Name: zipEntryName(e.Rel) + "/", Method: zip.Store, Modified: e.ModTime}
+				if _, err := zw.CreateHeader(h); err != nil {
+					return fail(err)
+				}
+				continue
+			}
+			if zf, ok := canReuse(e); ok && reuseFromPrior(e, zf) {
+				continue
+			}
+			if err := writeFreshEntry(e); err != nil {
+				return fail(err)
+			}
+		}
+	} else {
+		isBatchEligible := func(e Entry) bool {
+			if _, ok := canReuse(e); ok {
+				return false
+			}
+			return !e.Dir && e.Size > 0 && e.Size <= maxParFile
+		}
+		for i := 0; i < len(w.Entries); {
+			if o.Stop != nil && o.Stop() {
+				return fail(ErrStopped)
+			}
+			if !isBatchEligible(w.Entries[i]) {
+				e := w.Entries[i]
+				if e.Dir {
+					h := &zip.FileHeader{Name: zipEntryName(e.Rel) + "/", Method: zip.Store, Modified: e.ModTime}
+					if _, err := zw.CreateHeader(h); err != nil {
+						return fail(err)
+					}
+					i++
+					continue
+				}
+				if zf, ok := canReuse(e); ok && reuseFromPrior(e, zf) {
+					i++
+					continue
+				}
+				if err := writeFreshEntry(e); err != nil {
+					return fail(err)
+				}
+				i++
+				continue
+			}
+
+			end := i + 1
+			for end < len(w.Entries) && isBatchEligible(w.Entries[end]) {
+				end++
+			}
+			if err := packSmallBatchParallel(zw, w.Entries[i:end], open, o, buf, &res); err != nil {
+				return fail(err)
+			}
+			i = end
+		}
 	}
 	if err := zw.Close(); err != nil {
 		return fail(err)
 	}
 	if o.Stop != nil && o.Stop() {
 		return fail(ErrStopped)
+	}
+	if o.OnFlushed != nil {
+		if err := pf.SyncAndClose(time.Time{}); err != nil {
+			return PackResult{}, err
+		}
+		var sum [sha256.Size]byte
+		copy(sum[:], outHasher.Sum(nil))
+		if err := o.OnFlushed(pf.PartialPath(), sum, writtenBytes); err != nil {
+			pf.Abort()
+			return PackResult{}, err
+		}
+		if o.Keep {
+			res.Path, res.Size = partial, writtenBytes
+			return res, nil
+		}
 	}
 	if o.Keep {
 		if err := pf.File.Sync(); err != nil {
@@ -165,6 +414,294 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 		res.Size = st.Size()
 	}
 	return res, nil
+}
+
+const (
+	maxPackParallelFileSize = 4 << 20
+	maxPackInFlightBytes    = 32 << 20
+)
+
+func prepareRawZipHeader(h *zip.FileHeader) {
+	requireUTF8 := false
+	for i := 0; i < len(h.Name); i++ {
+		if h.Name[i] >= 0x80 {
+			requireUTF8 = true
+			break
+		}
+	}
+	if requireUTF8 && utf8.ValidString(h.Name) {
+		h.Flags |= 0x800
+	}
+	h.CreatorVersion = h.CreatorVersion&0xff00 | 20
+	h.ReaderVersion = 20
+
+	if !h.Modified.IsZero() {
+		y, m, d := h.Modified.Date()
+		hr, min, sec := h.Modified.Clock()
+		if y < 1980 {
+			y, m, d = 1980, 1, 1
+			hr, min, sec = 0, 0, 0
+		}
+		h.ModifiedDate = uint16((y-1980)<<9 | int(m)<<5 | d)
+		h.ModifiedTime = uint16(hr<<11 | min<<5 | sec/2)
+
+		var mbuf [9]byte
+		binary.LittleEndian.PutUint16(mbuf[0:2], 0x5455) // Info-ZIP Extended Timestamp
+		binary.LittleEndian.PutUint16(mbuf[2:4], 5)
+		mbuf[4] = 1
+		binary.LittleEndian.PutUint32(mbuf[5:9], uint32(h.Modified.Unix()))
+		h.Extra = append(h.Extra, mbuf[:]...)
+	}
+}
+
+func readEntryExactBounded(e Entry, open func(Entry) (io.ReadCloser, error), stop func() bool) ([]byte, error) {
+	f, err := open(e)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	buf := make([]byte, e.Size+1)
+	var n int64
+	for {
+		if stop != nil && stop() {
+			return nil, ErrStopped
+		}
+		if n >= int64(len(buf)) {
+			return nil, fmt.Errorf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)
+		}
+		k, rerr := f.Read(buf[n:])
+		if k > 0 {
+			n += int64(k)
+			if n > e.Size {
+				return nil, fmt.Errorf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, rerr
+		}
+	}
+	if n != e.Size {
+		return nil, fmt.Errorf("%s shrank while it was being packed; run the backup again when nothing writes to it", e.Path)
+	}
+	return buf[:n], nil
+}
+
+func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.ReadCloser, error), o PackOptions, copyBuf []byte, res *PackResult) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	workers := o.Workers
+	if workers > len(batch) {
+		workers = len(batch)
+	}
+	readLimit := o.ReadWorkers
+	if readLimit <= 0 {
+		readLimit = workers
+	}
+	if readLimit > workers {
+		readLimit = workers
+	}
+	maxWindow := workers * 2
+	if maxWindow < 2 {
+		maxWindow = 2
+	}
+
+	type packSlot struct {
+		ready chan struct{}
+		data  []byte
+		crc   uint32
+		err   error
+	}
+	slots := make([]packSlot, len(batch))
+	for i := range slots {
+		slots[i].ready = make(chan struct{})
+	}
+
+	readSem := make(chan struct{}, readLimit)
+	workCh := make(chan int, maxWindow)
+	var aborted atomic.Bool
+
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			var compBuf bytes.Buffer
+			var fw *flate.Writer
+			if o.Level > 0 {
+				fw, _ = flate.NewWriter(&compBuf, o.Level)
+			}
+			for j := range workCh {
+				if aborted.Load() || (o.Stop != nil && o.Stop()) {
+					slots[j].err = ErrStopped
+					close(slots[j].ready)
+					continue
+				}
+				e := batch[j]
+				readSem <- struct{}{}
+				raw, rerr := readEntryExactBounded(e, open, func() bool {
+					return aborted.Load() || (o.Stop != nil && o.Stop())
+				})
+				<-readSem
+				if rerr != nil {
+					slots[j].err = rerr
+					close(slots[j].ready)
+					continue
+				}
+				if o.Level > 0 {
+					compBuf.Reset()
+					fw.Reset(&compBuf)
+					if _, werr := fw.Write(raw); werr != nil {
+						slots[j].err = werr
+						close(slots[j].ready)
+						continue
+					}
+					if cerr := fw.Close(); cerr != nil {
+						slots[j].err = cerr
+						close(slots[j].ready)
+						continue
+					}
+					slots[j].crc = crc32.ChecksumIEEE(raw)
+					slots[j].data = append([]byte(nil), compBuf.Bytes()...)
+				} else {
+					slots[j].data = raw
+				}
+				close(slots[j].ready)
+			}
+		}()
+	}
+
+	cleanupWorkers := func() {
+		aborted.Store(true)
+		close(workCh)
+		wg.Wait()
+	}
+
+	rootPrefix := ""
+	if o.IncludeRoot && o.Name != "" {
+		rootPrefix = o.Name + "/"
+	}
+	submitIdx := 0
+	writeIdx := 0
+	var inFlightBytes int64
+	workClosed := false
+	maxInFlight := o.MaxInFlightBytes
+	if maxInFlight <= 0 {
+		maxInFlight = maxPackInFlightBytes
+	}
+
+	for writeIdx < len(batch) {
+		for submitIdx < len(batch) && submitIdx-writeIdx < maxWindow &&
+			(submitIdx == writeIdx || inFlightBytes+batch[submitIdx].Size <= maxInFlight) {
+			inFlightBytes += batch[submitIdx].Size
+			workCh <- submitIdx
+			submitIdx++
+		}
+		if submitIdx == len(batch) && !workClosed {
+			close(workCh)
+			workClosed = true
+		}
+
+		slot := &slots[writeIdx]
+		<-slot.ready
+		e := batch[writeIdx]
+		inFlightBytes -= e.Size
+
+		if o.Stop != nil && o.Stop() {
+			if !workClosed {
+				cleanupWorkers()
+			} else {
+				aborted.Store(true)
+				wg.Wait()
+			}
+			return ErrStopped
+		}
+		if slot.err != nil {
+			if !workClosed {
+				cleanupWorkers()
+			} else {
+				aborted.Store(true)
+				wg.Wait()
+			}
+			return slot.err
+		}
+
+		if o.Level > 0 {
+			h := &zip.FileHeader{
+				Name:               rootPrefix + e.Rel,
+				Method:             zip.Deflate,
+				Modified:           e.ModTime,
+				CRC32:              slot.crc,
+				CompressedSize64:   uint64(len(slot.data)),
+				UncompressedSize64: uint64(e.Size),
+			}
+			prepareRawZipHeader(h)
+			rw, werr := zw.CreateRaw(h)
+			if werr != nil {
+				if !workClosed {
+					cleanupWorkers()
+				} else {
+					aborted.Store(true)
+					wg.Wait()
+				}
+				return werr
+			}
+			if _, werr := rw.Write(slot.data); werr != nil {
+				if !workClosed {
+					cleanupWorkers()
+				} else {
+					aborted.Store(true)
+					wg.Wait()
+				}
+				return werr
+			}
+		} else {
+			h := &zip.FileHeader{
+				Name:               rootPrefix + e.Rel,
+				Method:             zip.Store,
+				Modified:           e.ModTime,
+				UncompressedSize64: uint64(e.Size),
+			}
+			w, werr := zw.CreateHeader(h)
+			if werr != nil {
+				if !workClosed {
+					cleanupWorkers()
+				} else {
+					aborted.Store(true)
+					wg.Wait()
+				}
+				return werr
+			}
+			if _, werr := io.CopyBuffer(w, bytes.NewReader(slot.data), copyBuf); werr != nil {
+				if !workClosed {
+					cleanupWorkers()
+				} else {
+					aborted.Store(true)
+					wg.Wait()
+				}
+				return werr
+			}
+		}
+		slot.data = nil
+		res.Bytes += e.Size
+		res.Files++
+		if o.Progress != nil {
+			o.Progress(res.Files, res.Bytes)
+		}
+		if o.OnEntryPacked != nil {
+			o.OnEntryPacked(e)
+		}
+		writeIdx++
+	}
+	if !workClosed {
+		close(workCh)
+	}
+	wg.Wait()
+	return nil
 }
 
 func copyEntry(fw io.Writer, e Entry, open func(Entry) (io.ReadCloser, error), buf []byte, o PackOptions, res *PackResult) error {

@@ -8,9 +8,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Windows](https://img.shields.io/badge/Platform-Windows-lightgrey.svg)](https://github.com/SerZhyAle/FileDO)
 
-**Fake-Capacity Check • Speed Test • Duplicate Finder • Folder Compare • Wipe Free Space • Password-Protected Files • Virtual Disks**
+**Fake-Capacity Check • Speed Test • Duplicate Finder • Folder Compare • Wipe Free Space • Password-Protected Files • Virtual Disks • Scripts & Agents (JSON CLI)**
 
-*Test USB sticks and SD cards for fake capacity, check drive speed, find duplicate files and wipe free space to make recovery harder - on Windows, with a window and a command line. For anyone who bought a stick or card and wants to know it is real.*
+*All-in-one storage toolkit: test USB sticks and SD cards for fake capacity, check drive speed, find duplicate files, wipe free space to make recovery harder, seal .fd-sec containers, manage .fdd virtual disks, and automate file, text, archive, wait and system tasks with one-line JSON CLI answers and undoable operations - on Windows, with a window and a command line.*
 
 ![The FileDO window on the capacity test page](msix/screenshots/capacity-en-us.png)
 
@@ -45,6 +45,8 @@ filedo folder C:\Source copy D:\Backup
 filedo device E: copy F:\Archive
 # Count the tree first for an exact time left (otherwise copying starts at the first file)
 filedo folder C:\Source copy D:\Backup --precount
+# Keep durable checkpoints on large files (16 MB+) for 7 days and resume if interrupted
+filedo copy D:\BigArchive.zip E:\Backup --resume
 
 # Fast wipe folder contents
 filedo folder C:\Temp wipe
@@ -53,32 +55,6 @@ filedo folder D:\Cache w
 # Show device info
 filedo C: info
 ```
-
-### Compare & Cleanup
-
-`compare <source> <target> --strict` judges the trees: matching relative paths, sizes and modification times give `Passed` (exit 0); a difference gives `Failed` (exit 1); an incomplete comparison gives `Not proven` (exit 2). Add `--by-hash` to compare equal-size pairs by content instead of time. Plain `compare` still reports differences with `Done` (exit 0); `--strict` cannot be combined with deletion. Both modes publish `onlyInSource`, `onlyInTarget`, `differentFiles`, `sameFiles`, `totalSource` and `totalTarget` in the `--events` result. For `check`, `--max-files N` reads at most N files (0 means unlimited); `--resume` ends `Passed` (exit 0) when every eligible file has an unchanged entry in the good list, with `checkedFiles = 0` and `skippedGoodFiles` showing the earlier proof.
-
-```bash
-# Compare two folders and show summary + save report
-filedo compare D:\Data E:\Backup
-
-# Compare and delete (permanent, no confirmation)
-filedo cmp D:\Data E:\Backup del source  # delete in Source if also exists in Target
-filedo cmp D:\Data E:\Backup del target  # delete in Target if also exists in Source
-filedo cmp D:\Data E:\Backup del old     # delete older side (by mtime), equal time: skip
-filedo cmp D:\Data E:\Backup del new     # delete newer side (by mtime), equal time: skip
-filedo cmp D:\Data E:\Backup del small   # delete smaller side, equal size: skip
-filedo cmp D:\Data E:\Backup del big     # delete bigger side, equal size: skip
-
-# Optional side qualifier (only apply when that side matches)
-filedo cmp D:\Data E:\Backup del small source  # only if smaller is on Source
-filedo cmp D:\Data E:\Backup del big target    # only if bigger is on Target
-filedo cmp D:\Data E:\Backup del old target    # only if older is on Target
-filedo cmp D:\Data E:\Backup del new source    # only if newer is on Source
-filedo cmp D:\Data E:\Backup del source --yes  # no question (scripts); the checks still apply
-```
-
-Notes: matching by relative path; `del source` and `del target` delete a pair only when size and modification time match (`--by-hash`: equal content; `--allow-mismatch`: any pair) - a pair that differs is reported and kept; two spellings of one folder, or a folder inside the other, are refused; every delete rule first lists how many files it will delete and by which mode and asks `(y/N)` - `--yes` (or `-y`) skips the question, never a check, and with no answer (a closed stdin, a script) nothing is deleted and the run ends with exit 2; optional side qualifier for old/new/small/big; mtime used for old/new; Windows compare is case-insensitive and deletes use each file's real name; an entry that cannot be read or deleted ends the run with exit 2; logs: compare_report_*.log, delete_report_<mode>_*.log.
 
 ### Health CHECK (fast read check)
 
@@ -243,7 +219,7 @@ cd FileDO
 .\build.ps1   # or build.bat
 ```
 
-Requires Go 1.24+. Builds all four executables into `exe_to_download/`.
+Requires Go 1.24+. Builds all four executables into `dist/bin/`.
 
 Build only the main CLI:
 
@@ -435,6 +411,17 @@ filedo backup D:\Photos to E:\Bak stem Docs keep-days 7 keep-monthly sec
 # Rebuild the folder beside the archive, or under another address
 filedo restore Photos-2611101530.zip
 filedo restore Photos-2611101530.fd-sec to D:\
+
+# Verify a saved backup on demand (plain zip or sealed) without unpacking or changing it
+filedo backup verify Photos-2611101530.zip
+filedo backup verify Photos-2611101530.fd-sec
+
+# A plain zip may take a package name: read it, look inside, take one entry out, add files in the order named
+filedo backup D:\Build to E:\Out\app.apks
+filedo backup verify E:\Out\app.apks
+filedo archive list E:\Out\app.apks
+filedo archive extract E:\Out\app.apks --entry base.apk --out D:\Work\base.apk
+filedo archive add E:\Out\app.apks D:\Work\extra.apk D:\Work\notes.txt
 ```
 
 - **The result is one file named `<source>-<yyMMddHHmm>`**: the name of the folder (or drive) that was
@@ -480,12 +467,37 @@ filedo restore Photos-2611101530.fd-sec to D:\
   `keep-days` does not combine with `gen` or `keep-zip`, and `keep-monthly` needs `keep-days`. With
   `--events` the result carries `retiredCount`, `keptCount`, `keepDays`, and (with `keep-monthly`)
   `monthlyKept`.
+- **Verify a saved backup on demand without unpacking.** `filedo backup verify <archive.zip|archive.fd-sec>`
+  reads the archive from start to finish, screens every restore path for unsafe entries, and checks every
+  file's checksum without writing beside the archive or changing it; a sealed backup asks for its password,
+  authenticates the container first, and checks the zip inside in a private temporary sandbox removed on
+  exit or cancel. It reports `Passed` (exit 0), `Failed` when damaged (exit 1 for a zip; 20 or 21 for a
+  sealed container), or `Not proven` when the drive, share, permissions or a file lock prevented reading.
+- **A plain zip may carry a package extension.** `backup` and `archive` write the zip as `.zip`, `.apk`, `.apks`,
+  `.aab`, `.jar`, `.msix` or `.appx` when `to` names such a file; the answer line says `ZIP format` and, with
+  `--json`, `data.format` is `zip`. `restore`, `backup verify`, `archive list`, `archive extract` and `archive add`
+  read such a file like any zip. Any other extension is refused (exit 10). A sealed backup is always `.fd-sec`; the zip
+  inside it and the plain zip that `keep-zip` leaves beside it stay `.zip`, and a sealed destination named `.apks` is
+  refused.
+- **Look inside a zip and take one entry out.** `filedo archive list <zip>` prints every entry with its sizes and
+  CRC-32 checksum and changes nothing (`--json` carries `entryCount` and `entries`). `filedo archive extract <zip>
+  --entry <path> --out <file>` writes one entry to the file under a partial name, checks its CRC-32 and only then gives
+  the file its name; an existing file is left alone and the command refuses (exit 10) unless `--replace` is given, and a
+  folder entry is refused. With `--dry-run`, `extract` shows what it would write.
+- **Add files to a zip that exists.** `filedo archive add <zip> <file>.. [--name-in-archive <path>] [--replace]`
+  appends the files in the order given and leaves every other entry byte for byte as it was; a name already in the zip
+  is refused unless `--replace` puts the new file in that entry's place. The new zip is written beside the old one,
+  read back and compared with the plan, and only then takes the old one's place, so a stop or a failed read-back leaves
+  the old zip untouched. `--dry-run` shows the plan. A sealed `.fd-sec` container is refused by all three commands, and
+  adding to a signed `.apk` removes its APK signing block - sign the package afterwards. `list`, `extract` and `add`
+  after `archive` are commands of their own; a source with one of those names is written `.\list`.
 - **A backup is one whole copy, made when you run it** - there is no schedule, no history of earlier
   backups and no incremental layer; a numbered set or dated retention is only a bounded rotation of whole
   copies, and the schedule is yours. A single file goes into a container with `secure` instead.
 
-In the window, the **Protect** group carries both operations as pages - **Back up a folder** and
-**Restore from a backup** - and the **Command** page builds them too (`backup`, `backup sec`, `restore`).
+In the window, the **Protect** group carries all three operations as pages - **Back up a folder**,
+**Restore from a backup** and **Verify a backup** - and the **Command** page builds them too (`backup`,
+`backup sec`, `restore`, `backup verify`).
 The password is typed out of sight (twice for a sealed backup) and reaches no command line.
 Step 3 of **Back up a folder** also asks how many backups to keep in a numbered set, or how many days to
 keep dated backups (with the choice to keep the first backup of each month), and what to call the set.
@@ -549,7 +561,7 @@ Two words, two different promises, and FileDO never swaps them:
   read it, like any other drive. An `export` of an encrypted container is not encrypted either, and `ram`
   with a password may let Windows page unencrypted data out to the page file.
 - **`verify` reads, it does not prove.** It reads the headers, the map and every allocated cluster and
-  reports damage (exit 4), but format 1.0 keeps no checksums of the data, so the data is read, not
+  reports damage (exit 21), but format 1.0 keeps no checksums of the data, so the data is read, not
   verified.
 
 What the platform needs, said plainly:
@@ -560,10 +572,10 @@ What the platform needs, said plainly:
 - **Mounting needs administrator rights.** `mount`, `unmount`, `save`, `format`, `chkdsk` and `vd auto` ask Windows for
   administrator consent for the initiator step; the password never goes there, and the block server itself
   never runs elevated. A batch never raises that prompt - run it from an elevated console. When the
-  Microsoft iSCSI Initiator service cannot be used, the run ends with exit 7 and nothing is mounted.
+  Microsoft iSCSI Initiator service cannot be used, the run ends with exit 23 and nothing is mounted.
 - **The Microsoft Store build cannot mount.** A packaged app can neither configure the iSCSI initiator nor
   ask for administrator rights, so there `mount`, `unmount`, `save`, `format`, `chkdsk`, `vd auto`, `vd guard` and `vd register`
-  end with exit 6. `info`, `verify`, `export`, `compact`, `grow`, `seal`, `clone`, `pass`, `destroy`,
+  end with exit 22. `info`, `verify`, `export`, `compact`, `grow`, `seal`, `clone`, `pass`, `destroy`,
   `vd new`, `vd list`, `vd status`, `vd add` and `vd forget` work there too; to mount, use the setup or the
   portable build from GitHub.
 - **A mount outlives the window.** Closing the FileDO window leaves the drive and its server in place, and a
@@ -581,8 +593,7 @@ that program, until you turn autostart off, stop sharing or change the password.
 program, so `mount` refuses it while it does; `vd status` says who holds it. Only the Server edition of Fast
 Media Sorter for Windows keeps shared disks available with nobody signed in.
 
-Exit codes of one container command: 0 done, 2 usage, 3 wrong credential, 4 damaged, 5 I/O, 6 unsupported,
-7 transport unavailable, 8 busy (mounted, open or locked). A batch keeps 0/1/2.
+Exit codes of one container command follow the unified table: 0 done (also clean `reveal` close), 10 usage or declined confirmation, 11 missing target, 12 permission, 13 storage full, 14 I/O or destination-name refusal, 15 network failure, 16 stopped, 20 wrong credential or tamper, 21 damaged, 22 unsupported, 23 transport unavailable, 24 busy (mounted, open or locked). A batch aggregates 20/21 to 1 and other 20-24 codes to 2.
 
 In Explorer, the setup EXE's *Disk container files (.fdd)* feature (`DiskContainerIntegration`) gives `.fdd`
 its icon and three entries that open the FileDO window. A double-click mounts: a clean obfuscated container
@@ -633,7 +644,7 @@ first mount formats the volume NTFS. A partition disk is addressed by its name o
 `clone`, `vd auto` and the shutdown guard work as they do on a file, `compact` and `grow` do not (its size is
 fixed), and sharing it through Fast Media Sorter is refused for now. `vd forget` drops the name and leaves the
 partition on its disk; `vd destroy .. wipe` overwrites the partition before deleting it. A refused disk ends
-with exit 6, a declined consent with exit 7, and a layout that changed since it was listed with exit 5 -
+with exit 22, a declined consent with exit 23, and a layout that changed since it was listed with exit 14 -
 with nothing changed.
 
 - **Administrator consent for every read, not only to mount.** A partition cannot be opened without
@@ -650,7 +661,7 @@ with nothing changed.
   way: it refuses a mounted disk, asks you to type the disk's name, and deletes only a partition it has
   proven to be FileDO's.
 - **Partition disks are not available in the Microsoft Store version.** There `vd disks` says so and every
-  partition command ends with exit 6; use the setup or the portable build from GitHub.
+  partition command ends with exit 22; use the setup or the portable build from GitHub.
 
 ---
 
@@ -686,6 +697,7 @@ with nothing changed.
 ### **Copy Operations**
 - **Starts at the first file** - a plain copy walks the tree once and copies as it goes; add
   `--precount` to count the tree first for exact totals and an ETA from the start
+- **Restartable large transfers (`--resume`)** - opt-in mode for files of 16 MB or more that keeps local checkpoints and staged `.filedo-partial` data for 7 days, verifies the source identity before continuing from the last checkpoint, and preserves the no-replace and atomic final-name rules
 - **Progress tracking** with detailed ETA calculations
 - **Timeout protection** for corrupted/slow filesystems (3-second timeout)
 - **Preserves metadata** - file permissions and timestamps
@@ -724,24 +736,155 @@ with nothing changed.
 | `\\server\share` | Network | `filedo \\nas\backup test` |
 | `file.txt` | File | `filedo document.pdf info` |
 
+For `list`, `sizes`, `hash`, `text-info` and `wait`, a bare single-letter argument (`D`) means a drive (`D:\`), whereas `copy` and `compare` treat it as a folder name; pass `D:\Folder` or `.\a` when you mean a local folder.
+
 ### Operations
-| Command | Purpose | Example |
-|---------|---------|---------|
-| `info` | Show detailed information | `filedo C: info` |
-| `short` | Brief summary | `filedo D: short` |
-| `test` | Fake capacity detection | `filedo E: test del` |
-| `test N` | Test with N files (default 100) | `filedo D: test 1000` |
-| `probe` | Fast raw-I/O probe (~1 min, needs Admin) | `filedo D: probe` |
-| `speed <size>` | Performance testing | `filedo C: speed 500` |
-| `fill [size]` | Fill with test data | `filedo D: fill 1000` |
-| `clean` | Remove test files | `filedo C: clean` |
-| `check-duplicates` | Find duplicate files | `filedo C: check-duplicates` |
-| `cd [mode] [action]` | Check duplicates (short) | `filedo D:\Photos cd old del -y` |
-| `copy <target>` | Copy files with progress | `filedo C: copy D:\backup` |
-| `rehash <path>` | Rewrite files in place with a new SHA-256, repeatable (PNG, JPEG incl. phone photos, HEIC/AVIF, WebP, GIF89a, BMP, TIFF/RAW, PDF, ZIP/Office/ODF/EPUB, RTF, TXT/Markdown/HTML/CSS/JS/INI, JSON, XML/SVG, WAV, FLAC, MP3, AIFF, MP4/MOV/3GP, MKV/WebM, AVI, MPEG-TS, MPG/VOB) | `filedo rehash D:\Photos` |
-| `wipe` | Delete everything inside a folder | `filedo folder C:\temp wipe` |
-| `from <file>` | Execute batch commands | `filedo from script.txt` |
-| `hist` | Show operation history | `filedo hist` |
+
+<!-- BEGIN GENERATED: command-reference -->
+
+_Generated from the command database (`catalog/`); run `packaging/write-readme-commands.ps1` after changing it._
+
+**Check and inspect**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `info` (also `i`, `short`, `s`) | Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files). | Drive, Folder, File, Network share | `--hash` (`sha256`, `sha1`, `md5`) - default sha256; `--text`; `short` | Read-only | `filedo D: info` |
+| `check` | Read-sweep files to detect slow or unreadable media sectors. | Folder, File, Drive, Network share | `--mode` (`quick`, `balanced`, `deep`) - default quick; `--threshold` (>= 1 s); `--max-seconds` (>= 1 s); `--workers` (1..64); `--buf-kb` (4..65536 KB); `--reset`; `--report` (`csv`, `json`); `--report-file` | Read-only | `filedo check D:\Data --mode deep` |
+| `list` (also `ls`) | List files by name pattern, modification age and size with sorting, limits and full totals. | Folder, Drive, Network share | `--name`; `--newer`; `--older`; `--min-size` (>= 0B bytes); `--max-size` (>= 1B bytes); `--sort` (`name`, `size`, `mtime`) - default name; `--asc`; `--desc`; `--limit` (>= 1 items); `--depth` (>= 1 levels); `--type` (`file`, `dir`, `all`) - default file; `--dirs` | Read-only | `filedo list D:\Photos --newer 7d --sort size` |
+| `sizes` (also `size`, `du`) | Sum subfolder sizes and file counts, sorted largest first, with grand totals. | Folder, Drive, Network share | `--depth` (>= 1 levels); `--limit` (>= 1 items) | Read-only | `filedo sizes D:\Data --depth 2 --limit 10` |
+| `hash` (also `checksum`) | Compute SHA-256, SHA-1 or MD5 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash). | File, Folder, Network share | `--algo` (`sha256`, `sha1`, `md5`) - default sha256; `--expect`; `--write`; `--check` | Read-only | `filedo hash D:\Archive.zip --algo sha256` |
+| `text-info` (also `textinfo`, `tinfo`) | Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only). | File, Folder | `--name`; `--depth` (>= 1 levels); `--only-mixed`; `--only-issues`; `--include-binary`; `--include-git`; `--limit` (>= 1 items); `--encoding` | Read-only | `filedo text-info D:\Work --only-issues` |
+| `read-text` (also `readtext`, `rtext`) | Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only). | File | `--lines`; `--head` (>= 1 lines); `--tail` (>= 1 lines); `--encoding` | Read-only | `filedo read-text notes.txt --lines 10-20 --json` |
+| `speed` | Measure sequential write and read speed on a drive, folder or share. | Drive, Folder, Network share | `size` (1MB..10GB MB) - default 100MB; `max`; `nodel`; `short` | Undoable or safe | `filedo E: speed 100` |
+| `fill verify` (also `f v`) | Verify FileDO fill test files on a target. | Drive, Folder, Network share |  | Read-only | `filedo E: fill verify` |
+| `test` | Run the fake-capacity detection test on a drive, folder or share. | Drive, Folder, Network share | `count` (1..1000000 files) - default 100; `del` | Undoable or safe | `filedo F: test del` |
+| `probe` | Fast raw-sector fake-capacity probe on a local drive (requires administrator). | Drive | `fix` | Permanent, Requires Administrator, Destructive confirmation | `filedo D: probe` |
+| `recover` (also `repair`) | Attempt chkdsk and optional quick format recovery on a local drive (requires administrator). | Drive | `format` | Permanent, Requires Administrator, Destructive confirmation | `filedo D: recover` |
+
+**Tidy and clean**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `compare` (also `cmp`) | Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file. | File, Folder, Network share | `--strict`; `--by-hash`; `del` (`same`, `diff`, `only`); `side` (`source`, `target`) - default target; `--allow-mismatch` | Partly undoable, Destructive confirmation | `filedo compare D:\Source E:\Target --strict` |
+| `check-duplicates` (also `cd`, `duplicate`) | Find duplicate files and optionally delete or move them. | Folder, Drive, Network share | `action` (`list`, `delete`, `move`, `archive-del`) - default list; `move-dir`; `from list`; `from plan`; `old\|new\|abc\|xyz` (`old`, `new`, `abc`, `xyz`) - default old | Partly undoable, Destructive confirmation | `filedo D:\Photos cd` |
+| `delete` (also `del`, `rm`) | Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run. | File, Folder, File mask |  | Undoable or safe, Destructive confirmation | `filedo delete D:\Temp\old.log` |
+| `mkdir` (also `md`) | Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets. | Folder |  | Undoable or safe | `filedo mkdir .\a\b\c --json` |
+| `undo` | List recent undoable runs or restore a run by its number without overwriting newer conflicting files. | No target | `list`; `--limit` (>= 1 runs) - default 20; `--all`; `run-id` (>= 1) | Undoable or safe | `filedo undo list` |
+| `select` | Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text). | Folder, Drive, Network share | `--name`; `--newer`; `--older`; `--min-size` (>= 0B bytes); `--max-size` (>= 1B bytes); `--sort` (`name`, `size`, `mtime`) - default name; `--asc`; `--desc`; `--limit` (>= 1 items); `--depth` (>= 1 levels); `--strict`; `--detail-file`; `--overwrite`; `--then` (`archive`, `copy`, `move`, `delete`, `hash`, `replace-text`) | Partly undoable, Destructive confirmation | `filedo select D:\Logs --older 30d --then delete --dry-run` |
+| `clean` (also `cln`, `c`) | Delete FileDO test files (FILL_*.tmp, speedtest_*.txt) verified by name and content. | Drive, Folder, Network share |  | Permanent, Destructive confirmation | `filedo E: clean` |
+
+**Copy and move**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `copy` (also `cp`) | Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo copy D:\Source E:\Target` |
+| `fastcopy` (also `fcopy`, `fc`) | Copy files or folders using the fast multi-threaded strategy. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo fastcopy D:\Source E:\Target` |
+| `synccopy` (also `scopy`, `sc`) | Copy files or folders with synchronized I/O. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo synccopy D:\Source E:\Target` |
+| `balanced` (also `bcopy`, `bc`) | Copy files or folders with balanced HDD-to-HDD I/O. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo balanced D:\Source E:\Target` |
+| `maxcopy` (also `mcopy`, `max`, `turbo`) | Copy files or folders with maximum parallel workers. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo maxcopy D:\Source E:\Target` |
+| `smartcopy` (also `smart`, `auto`) | Analyze source and target drives and run the selected copy strategy. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo smartcopy D:\Source E:\Target` |
+| `safecopy` (also `safe`, `rescue`, `damaged`) | Copy from failing or damaged media with stalled-file skipping and retry. | File, Folder, Network share | `replace`; `--precount`; `--keep-empty-dirs`; `--exclude-dir`; `--exclude-file` | Undoable or safe | `filedo safecopy D:\Source E:\Target` |
+| `offload` | Copy or merge a file or folder into a destination, verify SHA-256 read-back, and recycle verified sources. | File, Folder, Network share | `to`; `--strategy` (`auto`, `balanced`, `fast`, `sync`, `max`, `safe`, `rescue`) - default auto; `--reclaim`; `--keep-empty-dirs` | Undoable or safe, Destructive confirmation | `filedo offload D:\Inbox E:\Archive --reclaim` |
+| `mirror` | Mirror a source folder to a destination with empty-source protection, optional SHA-256 verification and undoable pruning. | Folder, Network share | `to`; `--strategy` (`auto`, `balanced`, `fast`, `sync`, `max`, `safe`, `rescue`) - default auto; `--prune`; `--verify`; `--by-hash`; `--allow-empty-source`; `--keep-empty-dirs` | Partly undoable, Destructive confirmation | `filedo mirror D:\Work E:\Mirror --verify` |
+| `move` (also `mv`) | Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin. | File, Folder, File mask | `--replace` | Undoable or safe, Destructive confirmation | `filedo move D:\Inbox\a.txt D:\Archive` |
+| `rehash` (also `re-hash`) | Rewrite eligible files in place with a new SHA-256 and bounded size delta (to compute or verify checksums without modifying files, use hash). | File, Folder |  | Partly undoable | `filedo rehash D:\Photos` |
+
+**Fill and wipe**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `wipe` (also `w`) | Empty a folder or overwrite and remove one file; dangerous targets always require interactive console confirmation. | Folder, File, Network share |  | Permanent, Destructive confirmation | `filedo D:\Scratch wipe` |
+| `fill` (also `f`) | Fill free space with verifiable FileDO test files. | Drive, Folder, Network share | `size` (1MB..10GB MB) - default 100MB; `del` | Undoable or safe | `filedo E: fill 1000 del` |
+
+**Protect and back up**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `backup` (also `-backup`) | Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup. | Folder, Drive, Network share | `to`; `level` (0..9) - default 6; `sec`; `root`; `skip-links`; `gen` (1..999 generations); `keep-days` (1..999 days); `keep-monthly`; `stem` | Undoable or safe | `filedo backup D:\Photos to E:\Backups level 6` |
+| `backup verify` | Verifies a saved backup zip or sealed backup on demand without unpacking or changing it. | File, Secure container (.fd-sec) |  | Read-only | `filedo backup verify E:\Backups\Photos.zip` |
+| `archive` (also `pack`) | Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof. | File, Folder, File mask | `to`; `level` (0..9) - default 6; `gen` (1..999 generations); `keep-days` (1..999 days); `keep-monthly`; `stem`; `sec`; `keep-zip`; `verify`; `del`; `wipe`; `skip-links` | Partly undoable, Destructive confirmation | `filedo archive D:\Logs to E:\Archives\logs.zip verify del` |
+| `archive list` | Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed. | File |  | Read-only | `filedo archive list E:\Builds\app.apks` |
+| `archive extract` | Extracts one entry of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) to a file and verifies its CRC-32. | File | `--entry`; `--out`; `--replace` | Partly undoable | `filedo archive extract E:\Builds\app.apks --entry base.apk --out D:\Work\base.apk` |
+| `archive add` | Adds files to an existing zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) in the order given; every other entry keeps its stored bytes. | File | `--name-in-archive`; `--replace` | Permanent | `filedo archive add E:\Builds\app.apks D:\Work\extra.apk D:\Work\notes.txt` |
+| `restore` (also `-restore`) | Unpack a backup zip or sealed backup into a fresh folder without overwriting existing files. | File, Secure container (.fd-sec), Folder | `to`; `suffix`; `del` | Undoable or safe | `filedo restore E:\Backups\Photos.zip to D:\Restored` |
+| `secure` | Pack a file, mask or folder into a password-protected .fd-sec container. | File, Folder, File mask | `to`; `rename`; `suite2`; `del`; `wipe` | Partly undoable, Destructive confirmation | `filedo secret.txt secure pe:MY_PASS` |
+| `unsecure` | Restore the original file or folder from a .fd-sec container. | Secure container (.fd-sec), File mask, Folder | `here`; `to`; `rename`; `start`; `del` | Undoable or safe | `filedo secret.txt.fd-sec unsecure pe:MY_PASS` |
+| `reveal` | Open one .fd-sec container in its app inside a swept sandbox (requires --stop-file with --json). | Secure container (.fd-sec) | `-rw` | Undoable or safe | `filedo holiday.fd-sec reveal` |
+| `fdsec info` (also `fds info`) | Read authenticated container suite, format version and size metadata. | Secure container (.fd-sec) |  | Read-only | `filedo fdsec info c.fd-sec pe:MY_PASS` |
+| `fdsec verify` (also `fds verify`) | Verify every chunk and digest of a .fd-sec container without writing plaintext. | Secure container (.fd-sec) |  | Read-only | `filedo fdsec verify c.fd-sec pe:MY_PASS` |
+
+**Virtual disks**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `vd new` (also `create`) | Create a new .fdd virtual disk container or partition disk. | Virtual disk (.fdd), GPT partition | `size` (>= 16MB MB); `profile` (`plain`, `fast`, `ram`, `vault`) - default fast; `part`; `force` | Undoable or safe | `filedo vd new` |
+| `vd mount` (also `mnt`, `attach`) | Mount a .fdd container or registered disk as a drive letter. | Virtual disk (.fdd) | `letter`; `ro` | Undoable or safe, Requires Administrator | `filedo vd mount` |
+| `vd run` | Mount a .fdd virtual disk container, run one FileDO command or chain with {root}/{drive} placeholders, save on success and unmount. | Virtual disk (.fdd) | `letter`; `ro`; `rw`; `nosave`; `verify`; `--unmount-retry` (>= 0s duration) - default 5s | Partly undoable, Requires Administrator | `filedo vd run` |
+| `vd unmount` (also `umount`, `detach`) | Unmount a mounted virtual disk. | Virtual disk (.fdd), Drive | `nosave`; `force` | Undoable or safe, Requires Administrator, Destructive confirmation | `filedo vd unmount` |
+| `vd info` (also `i`) | Show header metadata for a .fdd container or partition disk. | Virtual disk (.fdd) |  | Read-only | `filedo vd info` |
+| `vd verify` (also `vfy`) | Verify container structure and data integrity. | Virtual disk (.fdd) |  | Read-only | `filedo vd verify` |
+| `vd export` (also `extract`, `ext`) | Export a virtual disk's raw volume image. | Virtual disk (.fdd), File |  | Undoable or safe | `filedo vd export` |
+| `vd save` | Flush and save dirty RAM-profile disk blocks to its container. | Virtual disk (.fdd), Drive |  | Undoable or safe | `filedo vd save` |
+| `vd compact` (also `shrink`) | Reclaim unused space inside a .fdd container. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd compact` |
+| `vd grow` (also `resize`) | Increase the logical size of a .fdd container. | Virtual disk (.fdd) | `size` (>= 16MB MB) | Undoable or safe | `filedo vd grow` |
+| `vd format` | Format the volume inside a virtual disk container. | Virtual disk (.fdd) | `fs` (`ntfs`, `exfat`) - default ntfs; `force` | Permanent, Requires Administrator, Destructive confirmation | `filedo vd format` |
+| `vd chkdsk` | Check or repair the filesystem inside a virtual disk. | Virtual disk (.fdd) | `fix`; `force` | Partly undoable, Requires Administrator | `filedo vd chkdsk` |
+| `vd seal` | Seal a virtual disk into an encrypted copy. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd seal` |
+| `vd clone` | Clone a virtual disk into a new container with a fresh id. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd clone` |
+| `vd pass` | Change the password or key of a virtual disk. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd pass` |
+| `vd destroy` (also `erase`) | Permanently destroy a virtual disk container or partition. | Virtual disk (.fdd), GPT partition | `force` | Permanent, Destructive confirmation | `filedo vd destroy` |
+| `vd list` (also `ls`) | List registered virtual disk containers. | No target |  | Read-only | `filedo vd list` |
+| `vd status` | Show mounted virtual disks, transport state and shutdown guard status. | No target |  | Read-only | `filedo vd status` |
+| `vd add` | Register an existing .fdd container by name. | Virtual disk (.fdd) | `name` | Undoable or safe | `filedo vd add` |
+| `vd forget` | Remove a container from the registry without deleting its file. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd forget` |
+| `vd auto` | Enable or disable automatic mount at logon for a registered disk. | Virtual disk (.fdd) | `state` (`on`, `off`) | Undoable or safe | `filedo vd auto` |
+| `vd share` | Configure sharing of a virtual disk through FMS for Windows. | Virtual disk (.fdd) | `state` (`on`, `off`); `ro` | Undoable or safe | `filedo vd share` |
+| `vd open` | Open a shared virtual disk in FMS for Windows. | Virtual disk (.fdd) |  | Undoable or safe | `filedo vd open` |
+| `vd close` | Close a shared virtual disk in FMS for Windows. | Virtual disk (.fdd) | `force` | Undoable or safe | `filedo vd close` |
+| `vd autostart` | Toggle shared-disk autostart in FMS for Windows. | Virtual disk (.fdd) | `state` (`on`, `off`) | Undoable or safe | `filedo vd autostart` |
+| `vd stop` | Stop idle virtual disk block servers when nothing is mounted. | No target |  | Undoable or safe | `filedo vd stop` |
+| `vd disks` | List physical disks and free GPT space for partition containers. | No target |  | Read-only | `filedo vd disks` |
+| `vd image` | Export a raw image of a partition virtual disk. | Virtual disk (.fdd), File |  | Undoable or safe | `filedo vd image` |
+| `vd adopt` | Adopt an existing FileDO GPT partition into the registry. | GPT partition | `name` | Undoable or safe, Requires Administrator | `filedo vd adopt` |
+| `vd guard` | Inspect, install or remove the shutdown save guard. | No target | `action` (`status`, `install`, `remove`) | Undoable or safe, Requires Administrator | `filedo vd guard` |
+| `vd register` | Register the .fdd file association and Explorer verbs. | No target | `-all-users` | Undoable or safe | `filedo vd register` |
+| `vd unregister` | Remove the .fdd file association and Explorer verbs. | No target | `-all-users` | Undoable or safe | `filedo vd unregister` |
+
+**Tools and automation**
+
+| Command | What it does | Applies to | Parameters | Safety | Example |
+|---|---|---|---|---|---|
+| `replace-text` (also `text-replace`, `treplace`) | Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes. | File, Folder | `--old-file`; `--new-file`; `--pairs`; `--regex`; `--insert-after`; `--insert-before`; `--append`; `--delete-lines`; `--expect`; `--allow-shrink`; `--max-shrink` (1..99 percent); `--allow-empty`; `--encoding` | Undoable or safe | `filedo replace-text D:\Work\cfg.ini --old-file old.txt --new-file new.txt --dry-run` |
+| `wait` (also `wait-for`, `waitfor`) | Wait until a file, folder, log line or process meets a condition, with a mandatory timeout and last-state reporting (read-only). | File, Folder, No target | `--exists`; `--absent`; `--stable` (>= 1ms duration) - default 2s; `--unlocked`; `--contains`; `--from-start`; `--pid` (>= 1 pid); `--timeout` (>= 1ms duration); `--poll` (>= 10ms duration) - default 200ms | Read-only | `filedo wait D:\Build\out.zip --stable 2s --timeout 60s` |
+| `from` (also `batch`, `script`) | Run a .lst batch file of FileDO commands in sequence. | List or plan file | `--reset`; `--stop-on-error` | Partly undoable, Destructive confirmation | `filedo from commands.lst` |
+| `chain` | Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates. | List or plan file, No target | `--step`; `--as`; `--require`; `--stdin`; `--file`; `--detail-file`; `--overwrite`; `--continue-on-error`; `--stop-on-error` | Partly undoable, Destructive confirmation | `filedo chain --step "D:\Src info" --as info` |
+| `apply` (also `apply-plan`) | Apply a previously saved --plan-out JSON plan after verifying pre-apply file identity snapshots match disk. | List or plan file | `del` (`del`, `move`); `move-dir` | Undoable or safe, Destructive confirmation | `filedo apply temp\plan.json --dry-run` |
+| `receipt verify` | Validate a --receipt JSON integrity seal and optionally verify recorded output file sizes and SHA-256 digests on disk. | List or plan file | `--check-files` | Read-only | `filedo receipt verify proof.json --check-files` |
+| `hist` (also `history`) | Show recent FileDO command history entries. | No target | `count` (>= 1 entries) - default 20 | Read-only | `filedo hist 10` |
+| `fdsec register` (also `fds register`) | Register the File DO.. Explorer menu and .fd-sec file type. | No target | `-all-users` | Undoable or safe | `filedo fdsec register` |
+| `fdsec unregister` (also `fds unregister`) | Remove FileDO-marked Explorer menu entries and .fd-sec file association. | No target | `-all-users` | Undoable or safe | `filedo fdsec unregister` |
+| `query system` | Show the Windows build, native architecture, uptime, logical processor count and physical memory. | No target |  | Read-only | `filedo query system --json` |
+| `query cpu` | Sample overall Windows CPU utilization over a short interval. | No target |  | Read-only | `filedo query cpu --json` |
+| `query processes` | List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name. | No target | `--name` | Read-only | `filedo query processes --json` |
+| `query drives` | List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage. | No target |  | Read-only | `filedo query drives --json` |
+| `query devices` | List present Windows devices or filter by setup class. | No target | `--class` | Read-only | `filedo query devices --json` |
+| `query git` | Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames. | File | `--limit` (>= 1 commits) | Read-only | `filedo query git --limit 5 -- README.md` |
+| `query vm` | List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name. | No target | `--name` | Read-only | `filedo query vm --json` |
+| `vm start` | Start one Hyper-V guest by name and wait for it to run. | No target | `guest`; `--wait` (>= 1ms duration) - default 120s | Undoable or safe | `filedo vm start STAGING` |
+| `vm stop` | Shut one Hyper-V guest down through its own shutdown and wait for it to be off. | No target | `guest`; `--wait` (>= 1ms duration) - default 120s | Undoable or safe | `filedo vm stop STAGING` |
+| `commands` | Print the list of commands this product accepts. | No target | `--developer` | Read-only | `filedo commands` |
+| `version` | Print the product name, its version and the version of its command set. | No target |  | Read-only | `filedo version` |
+| `status` | Say whether the FileDO window program is running and ready to take commands. | No target |  | Read-only | `filedo status` |
+| `show` (also `ui`, `gui`, `-ui`, ``, ``, `--startup`, `--legacy-builder`) | Bring the main window forward, opening it when the program runs without one. | No target |  | Read-only | `filedo show` |
+| `quit` | Close the running window program cleanly; with none running there is nothing to do. A run in progress makes it refuse, unless --stop-jobs stops the runs first. | No target | `--stop-jobs` | Read-only | `filedo quit` |
+| `disk-manager show` (also `dm`, `-dm`, `--disks`, `--startup --disks`) | Bring the Disk Manager window forward, opening it (alone, without the main window) when the program has none. | No target |  | Read-only | `filedo disk-manager show` |
+| `settings show` | Open the Settings page of the main window, on the screen the person is using. | No target |  | Read-only | `filedo settings show` |
+| `tray start` (also `--startup --tray`) | Start the window program hidden, with its tray icon and no window; with a copy already running nothing changes. | No target |  | Read-only | `filedo tray start` |
+| `job list` | List the runs in progress in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue. | No target |  | Read-only | `filedo job list` |
+| `job stop` | Ask the runs in progress to stop gracefully, as the Stop button does, empty the Disk Manager's queue and wait until no run of that window is left. | No target | `--where` (`all`, `shell`, `manager`) - default all | Read-only | `filedo job stop` |
+| `open` (also `{path}`, `--mount {path}`, `--mount-ro {path}`, `--unmount {path}`) | Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer. | Virtual disk (.fdd), Secure container (.fd-sec), File | `--path`; `--mode` (`mount`, `mount-ro`, `unmount`) - default mount | Read-only | `filedo_win.exe open --path C:\a\secret.fd-sec` |
+
+<!-- END GENERATED: command-reference -->
 
 #### Fill Command Shortcuts
 | Command | Equivalent | Purpose |
@@ -771,11 +914,21 @@ with nothing changed.
 | `new` | Keep oldest as original (for cd) | `filedo E:\Photos cd new move F:\Dups` |
 | `abc` | Keep alphabetically last (for cd) | `filedo C: cd abc` |
 | `xyz` | Keep alphabetically first (for cd) | `filedo C: cd xyz list dups.lst` |
-| `-y`, `--yes` | Delete/move duplicates without asking per file (for cd; required with no console) | `filedo D:\Photos cd old del -y` |
+| `-y`, `--yes` | Skip confirmation prompts on `cd`, `delete`, `move`, `compare del`, `clean`, and `wipe` (for `wipe`, dangerous targets still demand interactive console confirmation) | `filedo D:\Photos cd old del -y` |
+| `--json` | Emit one machine-readable JSON answer line on any operation (no banner; no `compare` report file; refuses prompts naming the required flag) | `filedo copy D:\Src E:\Dst --json` |
+| `replace`, `--replace` | Allow `copy` (and its variants) or `move` to replace differing files by moving displaced versions to the Recycle Bin with an undo run number | `filedo copy D:\Src E:\Dst replace` |
+| `--permanent`, `--no-undo` | Allow `delete`, `move`, `copy .. replace` (or `replace-text` with `--no-undo`) to proceed permanently when the Recycle Bin cannot take the run | `filedo delete \\nas\share\old.tmp --yes --permanent` |
+| `--turbo`, `--fastest` | Maximize workers, memory and buffers for fastest throughput (incompatible with `--background`) | `filedo copy D:\Src E:\Dst --turbo` |
+| `--background`, `--bg` | Lower CPU, I/O and memory priority so the PC stays responsive (incompatible with `--turbo`) | `filedo copy D:\Src E:\Dst --background` |
+| `--verified`, `--verify-write` | Flush written bytes and read back past OS cache (`FILE_FLAG_NO_BUFFERING`) to check SHA-256 (separate from `hash --verify`) | `filedo copy D:\Src E:\Dst --verified` |
 
 ---
 
 ## Commands for Scripts and Agents
+
+Use `filedo query help` to see the local Windows and Git queries. `filedo query system --json` reports the Windows build, uptime, logical processors and available physical memory. The other queries show CPU load, running processes, local drive space, present devices and a file's recent commits. Git history uses Git for Windows and follows renames in the local checkout. Use `filedo <file> info` for file facts and `filedo sizes <folder>` for directory totals.
+
+Every console operation (`list`, `sizes`, `hash`, `delete`, `move`, `undo`, `copy .. replace`, `replace-text`, `text-info`, `wait`, plus `copy`, `compare`, `check`, `backup`, `restore`, `wipe`, `fdsec` and `vd`) also accepts `--json` for one unified machine-readable answer line, and `filedo commands --json` discovers both the forwarded window commands and every console family operation.
 
 A script, a scheduled task, a shortcut or a development tool can ask the **already running** FileDO window program to do something with `filedo <command>`. The copy that is already running does the work and the command ends with its answer as an exit code - no second copy opens. [`docs/CLI.md`](docs/CLI.md) is the full list, generated from the manifest that `filedo commands --json` prints.
 
@@ -792,7 +945,7 @@ A script, a scheduled task, a shortcut or a development tool can ask the **alrea
 | `filedo job list [--json]` | Runs in progress and queued operations; no file names | Exit 11 |
 | `filedo job stop [--where all\|shell\|manager]` | Stop the runs gracefully, as the Stop button does, and wait | Nothing to stop, exit 0 |
 
-Exit codes: 0 done, 1 the command ran and the operation failed, 2 not proven (the time bound passed, the running copy may still be working), 10 usage error, 11 not running or busy, 12 permission (the risk class is switched off, or the running FileDO is elevated and the caller is not).
+Exit codes (unified across all commands): 0 done, 1 the command ran and the operation failed, 2 not proven (unclassified, timeout or panic), 10 usage error or declined confirmation, 11 not running, missing target or busy, 12 permission or console confirmation required (risk class off, elevated target window, or dangerous target in --json), 13 not enough space, 14 hardware I/O or destination-name failure, 15 network failure, 16 stopped, 20 wrong credential/tamper, 21 damaged container, 22 unsupported, 23 transport unavailable, 24 container busy. Add `--json` to any operation for one unified JSON line (`command`, `verdict`, `exitCode`, `status`, `reason`, `message`); text runs end with `Result: <command> | <Verdict> (exit <N>[, reason: <r>])`.
 
 Every command the running window answers is *safe*: it changes only FileDO’s own windows and runs and reads none of your files. A command of any other class is refused with exit 12 until you turn on **Let other programs ask FileDO to work with my files, screen, clipboard or the network** in Settings; it is off until you turn it on and no command can change it. The commands travel over a local pipe that only your own Windows account, in your own session, can reach - never the network.
 
@@ -847,13 +1000,13 @@ folder C:\temp clean
 
 Run: `filedo from commands.txt`
 
-Exit codes (all non-container verbs): **0 passed or done, 1 ran and found a defect, 2 could not be verified (no more specific class), 10 usage error, 11 target not found or not ready, 12 permission or elevation refused, 13 not enough space or resources, 14 hardware or low-level I/O failure, 15 network or share failure, 16 stopped before the end.** A defect found before a stop stays 1, and a script that tests for exactly 2 should test for 2 or higher. The container verbs and `vd` keep their own classes, listed with them.
+Exit codes (all operations): **0 passed or done (also reveal clean sandbox close on stop), 1 ran and found a defect or failed, 2 could not be verified (unclassified, timeout, panic), 10 usage error or declined confirmation, 11 target not found or not ready, 12 permission, elevation refused, or dangerous target needing console confirmation, 13 not enough space or resources, 14 hardware or low-level I/O failure (or uncreatable destination name), 15 network or share failure, 16 stopped before the end, 20 wrong credential or tamper, 21 damaged container, 22 unsupported container or feature, 23 virtual disk transport unavailable, 24 virtual disk container busy.** A defect found before a stop stays 1; in a batch (`from`), container codes `20`/`21` fold to `1` and other `20-24` codes fold to `2`. Every operation accepts `--json` for one unified answer object (`command`, `verdict`, `exitCode`, `status`, `reason`, `message`), and console text output ends with `Result: <command> | <Verdict> (exit <N>[, reason: <r>])`.
 
 ### History Tracking
 ```bash
-filedo hist              # Show last 10 operations
+filedo hist              # Show last 10 operations with verdict, exit code and reason
 filedo history           # Show command history
-# History automatically logged for all operations
+# history.json records command, targetKind, exitCode, verdict, reason and success for all operations
 ```
 
 ### Interruption Support
@@ -869,6 +1022,86 @@ filedo history           # Show command history
 filedo \\server\backup speed 100
 filedo \\nas\storage test del
 filedo network \\pc\share info
+```
+
+### Compare & Cleanup
+
+`compare <source> <target> --strict` judges the trees: matching relative paths, sizes and modification times give `Passed` (exit 0); a difference gives `Failed` (exit 1); an incomplete comparison gives `Not proven` (exit 2). Add `--by-hash` to compare equal-size pairs by content instead of time. Plain `compare` still reports differences with `Done` (exit 0); `--strict` cannot be combined with deletion. Both modes publish `onlyInSource`, `onlyInTarget`, `differentFiles`, `sameFiles`, `totalSource` and `totalTarget` in the `--events` result. For `check`, `--max-files N` reads at most N files (0 means unlimited); `--resume` ends `Passed` (exit 0) when every eligible file has an unchanged entry in the good list, with `checkedFiles = 0` and `skippedGoodFiles` showing the earlier proof.
+
+```bash
+# Compare two folders and show summary + save report
+filedo compare D:\Data E:\Backup
+
+# Compare and delete (permanent, no confirmation)
+filedo cmp D:\Data E:\Backup del source  # delete in Source if also exists in Target
+filedo cmp D:\Data E:\Backup del target  # delete in Target if also exists in Source
+filedo cmp D:\Data E:\Backup del old     # delete older side (by mtime), equal time: skip
+filedo cmp D:\Data E:\Backup del new     # delete newer side (by mtime), equal time: skip
+filedo cmp D:\Data E:\Backup del small   # delete smaller side, equal size: skip
+filedo cmp D:\Data E:\Backup del big     # delete bigger side, equal size: skip
+
+# Optional side qualifier (only apply when that side matches)
+filedo cmp D:\Data E:\Backup del small source  # only if smaller is on Source
+filedo cmp D:\Data E:\Backup del big target    # only if bigger is on Target
+filedo cmp D:\Data E:\Backup del old target    # only if older is on Target
+filedo cmp D:\Data E:\Backup del new source    # only if newer is on Source
+filedo cmp D:\Data E:\Backup del source --yes  # no question (scripts); the checks still apply
+```
+
+Notes: matching by relative path; `del source` and `del target` delete a pair only when size and modification time match (`--by-hash`: equal content; `--allow-mismatch`: any pair) - a pair that differs is reported and kept; two spellings of one folder, or a folder inside the other, are refused; every delete rule first lists how many files it will delete and by which mode and asks `(y/N)` - `--yes` (or `-y`) skips the question, never a check, and with no answer (a closed stdin, a script) nothing is deleted and the run ends with exit 10; optional side qualifier for old/new/small/big; mtime used for old/new; Windows compare is case-insensitive and deletes use each file's real name; an entry that cannot be read or deleted ends the run with exit 2; logs: compare_report_*.log, delete_report_<mode>_*.log.
+
+### Machine-Readable Output (`--json`)
+
+Add `--json` to any console operation (`copy`, `compare`, `info`, `list`, `sizes`, `hash`, `delete`, `move`, `undo`, `replace-text`, `text-info`, `wait`, `check`, `backup`, `restore`, `wipe`, `fdsec`, `vd`, `query`) to print exactly one JSON line on stdout (`schemaVersion`, `command`, `status`, `verdict`, `exitCode`, `reason`, `message`, `numbers`, `items`, `moreItems`, `data`) with no banner or progress lines. `compare --json` writes no `compare_report_*.log` file into the current directory, interactive prompts refuse cleanly naming the required flag (`needs-confirmation` or `needs-person`), `reveal --json` requires `--stop-file`, and `filedo commands --json` prints the full manifest including every console family operation.
+
+```bash
+filedo copy D:\Src E:\Dst --json
+filedo compare D:\Data E:\Backup --strict --json
+filedo commands --json
+```
+
+### Inspecting Files, Folder Sizes and Checksums
+
+`list`, `sizes` and `hash` read directories and file bytes without modifying user files (only `hash --write <file>` writes the checksum list you ask for; to rewrite files in place with a new SHA-256, use `rehash`). For `list`, `sizes`, `hash`, `text-info` and `wait`, a bare one-letter argument (`D`) means a drive (`D:\`), whereas `copy` and `compare` treat it as a folder name. Any unreadable subfolder or file is named in `data.unreadable` (`data.incomplete: true`) and exits non-zero instead of pretending the total is whole.
+
+```bash
+filedo list D:\Work --name "*.log" --newer 2h --min-size 1M --sort size --limit 20
+filedo sizes D:\Work --depth 2 --limit 15
+filedo hash D:\Release\app.zip --expect <sha256>
+filedo hash D:\Release --algo sha1 --write D:\Release\SHA1SUMS.txt
+filedo hash D:\Release --check D:\Release\SHA1SUMS.txt --json
+```
+
+### Undoable Delete, Move and Replace
+
+`delete`, `move` and `copy .. replace` (or `--replace`) move displaced files to the Windows Recycle Bin and return a numbered undo run backed by a crash-safe journal in `%LOCALAPPDATA%\FileDO\state\undo\`. Retention follows your Windows Recycle Bin settings; FileDO keeps no separate copy store. When the Recycle Bin cannot accept a run (network shares, disabled Recycle Bin, or size over the Windows limit), FileDO stops before changing anything unless `--permanent` (or `--no-undo`) is passed. `undo list` shows recent runs, and `undo <run-id>` restores files without overwriting newer conflicting files, reporting any items emptied from the Recycle Bin (exit 2). Drive roots, share roots, Windows, Program Files and the user profile stay protected; `wipe` stays final.
+
+```bash
+filedo copy D:\Src E:\Dst replace
+filedo move D:\Inbox\report.pdf to D:\Archive --yes
+filedo delete D:\Temp\old.log --yes
+filedo undo list
+filedo undo 14
+```
+
+### Exact Text Replacement and Text Inspection
+
+`replace-text` reads exact old and new text from `--old-file`/`--new-file` or `--pairs <json>` (avoiding console quoting loss), preserves encoding, BOM, line endings and trailing newline, defaults to `--expect 1` (`--expect <N|all>`), supports `--dry-run`, refuses binary files and unexpected match counts, refuses emptying a non-empty file (`--allow-empty`) or shrinking >= 32-byte files by over 50% (`--allow-shrink`/`--max-shrink`), and commits multi-file edits atomically all-or-nothing with Recycle Bin undo (`--no-undo` skips Recycle Bin). `text-info` reports encoding, BOM, line endings, `--only-mixed` and `--only-issues` without modifying files.
+
+```bash
+filedo text-info D:\Repo --only-mixed --only-issues
+filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run
+filedo replace-text D:\Repo\a.txt D:\Repo\b.txt --pairs D:\pairs.json --expect all --json
+```
+
+### Waiting for Files, Logs and Processes
+
+`wait` requires `--timeout <dur>` and stops as soon as any condition is met: `--exists`, `--absent`, `--stable [<dur>]` (default `2s`), `--unlocked` (names holding processes via Windows Restart Manager), repeatable `--contains <text>` (OR match; reads newly appended lines unless `--from-start` is set), or `--pid <N>` (reports the process exit code). Local drives use OS change notifications and network shares poll every second (`--poll <dur>` overrides). Timeout exits `2` (`Not proven`) with `lastState`; Ctrl+C or `--stop-file` exits `16`.
+
+```bash
+filedo wait D:\Out\installer.msi --stable 3s --unlocked --timeout 2m
+filedo wait D:\Out\build.log --contains "BUILD SUCCEEDED" --contains "BUILD FAILED" --timeout 10m --json
+filedo wait --pid 4812 --timeout 5m --json
 ```
 
 ---
@@ -1006,6 +1239,9 @@ FileDO/
 ---
 
 ## Version History
+
+**Unreleased**
+- **Unified exit codes, `--json` and history**: every console verb, `fdsec`, `vd` and window command now uses one unified exit-code table (`0`, `1`, `2`, `10-16`, `20-24`; missing targets exit `11`, usage and declined confirmations exit `10`, non-bypassable dangerous `--json` prompts exit `12`, stopped container commands exit `16` except clean `reveal` sandbox close at `0`), one unified `--json` answer shape (`command`, `verdict`, `exitCode`, `status`, `reason`, `message`), a unified console `Result:` summary line, and canonical `command`, `targetKind`, `exitCode`, `verdict`, `reason` and `success` fields in `history.json` - with no compatibility mode or transition period
 
 **v2612071149** (Current)
 - **Explorer context menu**: a new Settings group, **Windows Explorer context menu**, puts a **FileDO..** entry on the right-click menu of files and folders (under *Show more options* on Windows 11); it stays off until you switch it on, you tick which of the 9 file operations and 13 folder operations it offers - the tests, the fill and the operations that change or delete files start unticked - and **Apply context menu** writes it for your own Windows account with no administrator rights, or removes FileDO's own entries and nothing else; an entry opens FileDO in a window of its own on that operation's page with the file or folder already filled in, so you choose the destination and options - for a backup, where and how - before anything runs; *Target info* reads at once, and *Wipe this file* asks for the typed WIPE confirmation in a console; in the Microsoft Store build the group only explains that the Explorer menu comes with the package

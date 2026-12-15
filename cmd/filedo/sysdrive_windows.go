@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 )
@@ -18,7 +17,7 @@ import (
 // the user's explicit choice and is left alone - that is what the GUI's
 // "writes are redirected" notice mirrors (SP-0029 GUI-18).
 
-var driveRootSpelling = regexp.MustCompile(`^[A-Za-z]:[\\/]?$`)
+var driveRootSpelling = newLazyRegexp(`^[A-Za-z]:[\\/]?$`)
 
 // deviceRootPath turns the device spellings `D:`, `d:\` and `D:/` into `D:\`.
 // Anything else is returned unchanged. `D:` alone would otherwise mean D:'s
@@ -130,6 +129,11 @@ func redirectedOperation(op string) (writes, cleans bool) {
 func effectiveTarget(op, path string) (string, error) {
 	writes, cleans := redirectedOperation(op)
 	switch {
+	case writes && isDryRun():
+		if isSystemVolumeRoot(path) && os.Getenv("FILEDO_DISABLE_REDIRECT") != "1" {
+			return systemDriveRedirectDir(), nil
+		}
+		return path, nil
 	case writes:
 		return redirectSystemDrive(path)
 	case cleans && isSystemVolumeRoot(path) && os.Getenv("FILEDO_DISABLE_REDIRECT") != "1":

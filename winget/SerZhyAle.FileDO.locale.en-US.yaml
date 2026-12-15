@@ -14,9 +14,9 @@ License: MIT
 LicenseUrl: https://github.com/SerZhyAle/FileDO/blob/main/LICENSE
 Copyright: Copyright (c) 2025 sza
 CopyrightUrl: https://github.com/SerZhyAle/FileDO/blob/main/LICENSE
-ShortDescription: Test USB sticks and SD cards for fake capacity, find duplicate files, compare and copy folders, and wipe free space to make recovery harder. Windows GUI and command line.
+ShortDescription: "All-in-one storage toolkit: test USB sticks and SD cards for fake capacity, find duplicate files, compare and copy folders, wipe free space, and automate CLI tasks with JSON output."
 Description: |-
-  FileDO is a Windows storage tool with a window and a command line, for drives, memory cards, folders and network shares.
+  FileDO is an all-in-one storage toolkit for Windows with a window and a command line, for drives, memory cards, folders and network shares.
   It detects fake USB/SD capacity by writing real data and reading it back, and benchmarks read and write speed.
   It finds duplicate files by content with a hash cache, compares two folders, and copies large trees with progress,
   timeouts and care for damaged disks.
@@ -32,6 +32,10 @@ Description: |-
   Virtual disks: a .fdd container holds a whole volume in one file, mounted as a drive letter through the Windows iSCSI
   initiator (mounting asks for administrator consent) or read through for damage and exported without mounting.
   Without a password a container is obfuscated, not encrypted; with one it is encrypted.
+  Scripts and agents: every file, archive, wait and query operation can answer in one line of --json or structured
+  --events with deterministic exit codes. Automatable commands include list, sizes and hash, literal replace-text and
+  text-info, undoable delete and move (with undo), wait, archive, and "filedo query" for Windows memory, CPU load,
+  running processes, local drives, present devices and local Git commit history via Git for Windows.
   Run "filedo_win" for the window or "filedo" in a terminal. The package registers nothing in Explorer on its own: run
   "filedo fdsec register" if you want the menu entries and the .fd-sec type, and "filedo vd register" for the .fdd type.
 Moniker: filedo

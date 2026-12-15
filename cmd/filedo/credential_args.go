@@ -77,6 +77,9 @@ func resolveCredential(a credArg, confirm bool, prompt string) (fdsec.Credential
 	case "k":
 		return fdsecCredentialFromFile(a.val, true)
 	}
+	if jsonOutputMode {
+		return nil, wrapInteractiveRefusal(usagef("no password given; pass pe:<VAR>, pf:<file>, k:<keyfile> or p:<password>"))
+	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, usagef("no password given and stdin is not a terminal; use p:<password>, pf:<file>, pe:<VAR> or k:<keyfile>")
 	}

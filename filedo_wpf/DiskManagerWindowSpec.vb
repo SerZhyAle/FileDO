@@ -369,6 +369,25 @@ Public Module DiskManagerWindowSpec
             .Value = Function() String.Join(Environment.NewLine, lines)
         })
 
+        Dim guidance = ctrl.VerifyGuidanceLines(r)
+        If guidance.Count > 0 Then
+            rows.Add(New InfoSetting("disk-verify-guidance", Localization.T("vd_mgr_guide_title")) With {
+                .Value = Function() String.Join(Environment.NewLine, guidance)
+            })
+            rows.Add(New ActionSetting("disk-verify-help", "") With {
+                .Commands = {
+                    New KitCommand("detail-verify-help", Localization.T("vd_mgr_guide_help_link"),
+                                   Function(ctx)
+                                       ctrl.AttachSession(ctx.Session)
+                                       ctrl.OpenHelpPage()
+                                       Return Task.CompletedTask
+                                   End Function) With {
+                        .Glyph = DiskGlyphs.Help
+                    }
+                }
+            })
+        End If
+
         Dim offeredCmds As New List(Of KitCommand)()
         Dim sel = New DiskRecord() {r}
         For Each act In DetailActions

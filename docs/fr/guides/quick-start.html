@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="Matrice de démarrage rapide : fenêtre et CLI - FileDO" />
     <meta property="og:description" content="Associez chaque tâche courante à la page exacte de la fenêtre FileDO et à la commande filedo.exe correspondante, classées par sécurité des données." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -159,6 +159,30 @@
                 <td><code>filedo vd status</code></td>
                 <td><span data-l="fr">Lecture seule ; lit l’état ou l’en-tête du conteneur sans le monter. <a href="virtual-disks.html">Disques virtuels</a></span></td>
               </tr>
+              <tr>
+                <td><span data-l="fr">Lister les fichiers par nom, âge ou taille, ou additionner les sous-dossiers</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo list D:\Work --newer 2h</code> / <code>filedo sizes D:\Work</code></td>
+                <td><span data-l="fr">Lecture seule ; signale les dossiers illisibles comme incomplets. <a href="files-and-copies.html#inspect">Doublons et copies</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="fr">Calculer ou vérifier des sommes de contrôle de fichiers</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo hash D:\Release\app.zip --expect &lt;sha256&gt;</code></td>
+                <td><span data-l="fr">Lecture seule ; prend en charge SHA-256, SHA-1, MD5, <code>--write</code> et <code>--check</code>. <a href="files-and-copies.html#inspect">Doublons et copies</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="fr">Inspecter l’encodage du texte et les fins de ligne</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo text-info D:\Repo --only-mixed</code></td>
+                <td><span data-l="fr">Lecture seule ; signale BOM, CRLF/LF, fins mixtes et caractères cassés. <a href="files-and-copies.html#text-tools">Doublons et copies</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="fr">Attendre un fichier, une ligne de journal ou un processus</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo wait D:\Out\build.log --contains DONE --timeout 5m</code></td>
+                <td><span data-l="fr">Lecture seule ; exige <code>--timeout</code> et renvoie le code 2 avec le dernier état à l’expiration. <a href="commands.html#console-automation">Commandes pour scripts</a></span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -267,6 +291,18 @@
                 <td><span data-l="fr">Vérifier - Sondage direct de la capacité</span></td>
                 <td><code>filedo E: probe</code></td>
                 <td><span data-l="fr">Exige les droits d’administrateur et la confirmation de la lettre de lecteur ; écrit des secteurs bruts et peut nécessiter <code>recover</code> ensuite. <a href="check-storage.html">Vérifier un stockage</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="fr">Supprimer, déplacer ou remplacer des fichiers avec annulation Corbeille</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
+                <td><span data-l="fr">Envoie les fichiers remplacés ou supprimés à la Corbeille Windows avec un numéro d’annulation ; s’arrête sans Corbeille sauf <code>--permanent</code>. <a href="files-and-copies.html#undoable">Doublons et copies</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="fr">Remplacer du texte brut exact dans des fichiers</span></td>
+                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><code>filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run</code></td>
+                <td><span data-l="fr">Préserve encodage et fins de ligne ; refuse comptes inexacts, réduction, vidage et binaires ; atomique tout-ou-rien avec Corbeille. <a href="files-and-copies.html#text-tools">Doublons et copies</a></span></td>
               </tr>
             </tbody>
           </table>

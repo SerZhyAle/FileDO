@@ -33,7 +33,16 @@ const fillBufferSize = 4 * 1024 * 1024
 // writeFillFile writes one fill file - with the same writer, and so in the
 // same format, as the capacity test's files (CAP-02).
 func writeFillFile(ctx context.Context, path string, size int64, progress *atomic.Int64) (bool, error) {
-	return writeCapacityFile(ctx, path, size, fillBufferSize, progress)
+	bufSz := fillBufferSize
+	if isBackgroundMode() {
+		bufSz = 1 << 20
+	} else if isTurboMode() {
+		bufSz = 64 << 20
+		if capBytes := copyBufferCap() / 2; bufSz > capBytes {
+			bufSz = capBytes
+		}
+	}
+	return writeCapacityFile(ctx, path, size, bufSz, progress)
 }
 
 // fillWriteFile is the writer a fill uses. A variable, so a test can stand a
@@ -267,9 +276,46 @@ func runCapacityFill(kind, targetPath, sizeStr string, autoDelete bool, logger *
 	fmt.Printf("Press Ctrl+C to cancel operation\n\n")
 
 	if st, err := os.Stat(targetPath); err != nil {
+		if isDryRun() && errors.Is(err, os.ErrNotExist) {
+			runNumber("plannedFiles", int64(0))
+			runNumber("plannedBytes", int64(0))
+			runNumber("plannedTransferBytes", int64(0))
+			runData("dryRun", true)
+			runData("target", targetPath)
+			runData("undoFeasible", false)
+			runData("undoStorage", "none")
+			fmt.Printf("Dry run (fill): target %s does not exist yet; nothing written.\n", targetPath)
+			return nil
+		}
 		return fail(preRunError(fmt.Errorf("%s path is not accessible: %w", strings.ToLower(kind), err)))
 	} else if !st.IsDir() {
 		return fail(fmt.Errorf("path is not a directory: %s", targetPath))
+	}
+	if isDryRun() {
+		free, _, ferr := capacityFreeSpace(targetPath)
+		if ferr != nil {
+			return fail(fmt.Errorf("failed to get disk space information: %w", ferr))
+		}
+		plan, perr := planFill(free, sizeMB, capacityVolumeFacts(targetPath))
+		if perr != nil {
+			return fail(perr)
+		}
+		totalBytes := plan.MaxFiles * plan.FileSize
+		runNumber("plannedFiles", plan.MaxFiles)
+		runNumber("plannedBytes", totalBytes)
+		runNumber("plannedTransferBytes", totalBytes)
+		runNumber("filesCreated", int64(0))
+		runNumber("bytesWritten", int64(0))
+		runSetData(map[string]interface{}{
+			"dryRun":       true,
+			"target":       targetPath,
+			"autoDelete":   autoDelete,
+			"undoFeasible": false,
+			"undoStorage":  "none",
+		})
+		fmt.Printf("Dry run (fill): would create %d file(s) (%s) in %s; nothing written.\n",
+			plan.MaxFiles, formatBytesInt64(totalBytes), targetPath)
+		return nil
 	}
 	if err := probeWritable(targetPath); err != nil {
 		return fail(err)
@@ -351,7 +397,13 @@ func runCapacityFill(kind, targetPath, sizeStr string, autoDelete bool, logger *
 		// file completed), and record a defect when any created file remained.
 		runNumber("filesDeleted", deleted)
 		runNumber("filesNotDeleted", failed)
+		runNumber("freedBytes", freed)
+		runData("artifactsRemaining", failed > 0)
+		if deleted > 0 {
+			runUndo(false, "none", 0)
+		}
 		if failed > 0 {
+			runNext(outcomeNext{Retryable: true, SuggestedCommand: cleanupHint(targetPath), Hint: "Remove remaining fill test files with clean."})
 			noun := "files"
 			if failed == 1 {
 				noun = "file"
@@ -359,11 +411,19 @@ func runCapacityFill(kind, targetPath, sizeStr string, autoDelete bool, logger *
 			delErr = recordedDefect("error", fmt.Sprintf("%d fill %s could not be deleted.", failed, noun), nil)
 		}
 	} else if out.Completed > 0 {
+		runData("artifactsRemaining", true)
+		runNext(outcomeNext{SuggestedCommand: cleanupHint(targetPath), Hint: "Verify written data with fill verify or remove test files with clean."})
 		fmt.Printf("\nCheck the written data with: filedo %s fill verify\n", quoteIfNeeded(targetPath))
 		fmt.Printf("Remove the files with:       %s\n", cleanupHint(targetPath))
 	}
 
 	endErr := fillEndError(ctx, out, plan)
+	if endErr == nil && !autoDelete && out.Completed > 0 && isVerifiedMode() {
+		fmt.Printf("\nVerified mode: reading filled data back past the OS cache..\n")
+		if verr := runCapacityFillVerify(kind, targetPath); verr != nil {
+			delErr = verr
+		}
+	}
 	if delErr != nil {
 		if endErr == nil {
 			endErr = delErr
@@ -1035,6 +1095,22 @@ func runCapacityClean(targetPath string, assumeYes bool, logger *HistoryLogger) 
 	fmt.Printf("Looking for FileDO's test files (FILL_*.tmp, speedtest_*.txt) - by exact name and content..\n\n")
 
 	if st, err := os.Stat(targetPath); err != nil {
+		if isDryRun() && errors.Is(err, os.ErrNotExist) {
+			runNumber("plannedFiles", int64(0))
+			runNumber("plannedBytes", int64(0))
+			runNumber("plannedFreeBytes", int64(0))
+			runNumber("filesDeleted", int64(0))
+			runNumber("freedBytes", int64(0))
+			runSetData(map[string]interface{}{
+				"dryRun":               true,
+				"target":               targetPath,
+				"undoFeasible":         false,
+				"undoStorage":          "none",
+				"requiresConfirmation": !assumeYes,
+			})
+			fmt.Printf("Dry run (clean): no test files folder at %s; nothing deleted.\n", targetPath)
+			return nil
+		}
 		return preRunError(fmt.Errorf("path is not accessible: %w", err))
 	} else if !st.IsDir() {
 		return fmt.Errorf("path is not a directory: %s", targetPath)
@@ -1043,7 +1119,33 @@ func runCapacityClean(targetPath string, assumeYes bool, logger *HistoryLogger) 
 	if err != nil {
 		return fmt.Errorf("failed to search for test files: %w", err)
 	}
+	if isDryRun() {
+		var total int64
+		for _, c := range found {
+			total += c.size
+		}
+		runNumber("plannedFiles", int64(len(found)))
+		runNumber("plannedBytes", total)
+		runNumber("plannedFreeBytes", total)
+		runNumber("skippedFiles", int64(len(skipped)))
+		runNumber("filesDeleted", int64(0))
+		runNumber("freedBytes", int64(0))
+		runSetData(map[string]interface{}{
+			"dryRun":               true,
+			"target":               targetPath,
+			"undoFeasible":         false,
+			"undoStorage":          "none",
+			"requiresConfirmation": !assumeYes,
+		})
+		fmt.Printf("Dry run (clean): found %d FileDO test file(s) (%s) to remove, %d skipped; nothing deleted.\n",
+			len(found), formatBytesInt64(total), len(skipped))
+		return nil
+	}
 	if len(skipped) > 0 {
+		runNumber("skippedFiles", len(skipped))
+		for _, p := range skipped {
+			runItem("skipped", p, "not a FileDO test file")
+		}
 		fmt.Printf("Left alone: %d files named like FileDO's whose content is not FileDO's.\n", len(skipped))
 		for i, p := range skipped {
 			if i == 5 {
@@ -1057,6 +1159,9 @@ func runCapacityClean(targetPath string, assumeYes bool, logger *HistoryLogger) 
 	if len(found) == 0 {
 		fmt.Printf("No FileDO test files found in %s\n", targetPath)
 		runNumber("filesDeleted", 0)
+		runNumber("freedBytes", int64(0))
+		runNumber("remainingFiles", int64(0))
+		runData("artifactsRemaining", false)
 		return nil
 	}
 
@@ -1074,10 +1179,12 @@ func runCapacityClean(targetPath string, assumeYes bool, logger *HistoryLogger) 
 	}
 	if assumeYes {
 		fmt.Printf("Confirmation skipped (--yes).\n")
+	} else if jsonOutputMode {
+		return refuseInteractivePrompt(fmt.Sprintf("clean found %d test file(s) and requires confirmation", len(found)), "--yes")
 	} else {
 		answered, yes := cleanConfirm(fmt.Sprintf("\nRemove these %d files? (y/N): ", len(found)))
 		if !answered {
-			return exitClassf(10, "clean needs a confirmation: %d files listed, nothing removed - pass --yes to remove them without a prompt", len(found))
+			return confirmDeclinedError(fmt.Sprintf("clean needs a confirmation: %d files listed, nothing removed - pass --yes to remove them without a prompt", len(found)))
 		}
 		if !yes {
 			fmt.Printf("Nothing removed.\n")
@@ -1097,11 +1204,18 @@ func runCapacityClean(targetPath string, assumeYes bool, logger *HistoryLogger) 
 	fmt.Printf("Files deleted: %d out of %d\n", deleted, len(found))
 	fmt.Printf("Space freed: %.2f GB\n", gbOf(freed))
 	runNumber("filesDeleted", deleted)
+	runNumber("freedBytes", freed)
+	runNumber("remainingFiles", failed)
+	runData("artifactsRemaining", failed > 0)
+	if deleted > 0 {
+		runUndo(false, "none", 0)
+	}
 	if logger != nil {
 		logger.SetResult("filesDeleted", deleted)
 		logger.SetResult("totalGBFreed", gbOf(freed))
 	}
 	if failed > 0 {
+		runNext(outcomeNext{Retryable: true, SuggestedCommand: cleanupHint(targetPath), Hint: "Close programs holding the remaining test files and run clean again."})
 		return fmt.Errorf("%d of %d test files could not be deleted", failed, len(found))
 	}
 	return nil

@@ -24,6 +24,7 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $repo = 'SerZhyAle/FileDO'
 if (-not $OutPath) { $OutPath = Join-Path $root 'packaging\release-manifest.json' }
 
@@ -179,5 +180,5 @@ try {
     Write-Host "set-release-manifest: PASS ($tag -> $OutPath)" -ForegroundColor Green
     exit 0
 } finally {
-    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors
 }

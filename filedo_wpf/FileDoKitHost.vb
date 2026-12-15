@@ -226,14 +226,26 @@ Public NotInheritable Class FileDoKitHost
     End Sub
 
     Public Function LoadListState(contextKey As String, listId As String) As ListState Implements IKitHost.LoadListState
+        Dim key = If(contextKey, "") & "|" & If(listId, "")
         Dim found As ListState = Nothing
-        _listStates.TryGetValue(If(contextKey, "") & "|" & If(listId, ""), found)
+        If _listStates.TryGetValue(key, found) Then Return found
+        Dim json = ShellSettings.ListStateJson(key)
+        If String.IsNullOrEmpty(json) Then Return Nothing
+        Try
+            found = System.Text.Json.JsonSerializer.Deserialize(Of ListState)(json)
+        Catch ex As System.Text.Json.JsonException
+            ShellLog.Write("list state " & key, ex)
+            Return Nothing
+        End Try
+        _listStates(key) = found
         Return found
     End Function
 
     Public Sub SaveListState(contextKey As String, listId As String, state As ListState) Implements IKitHost.SaveListState
         If state Is Nothing Then Return
-        _listStates(If(contextKey, "") & "|" & If(listId, "")) = state
+        Dim key = If(contextKey, "") & "|" & If(listId, "")
+        _listStates(key) = state
+        ShellSettings.SetListStateJson(key, System.Text.Json.JsonSerializer.Serialize(state))
     End Sub
 
     Public Function LoadPlacement(placementKey As String) As KitPlacement Implements IKitHost.LoadPlacement

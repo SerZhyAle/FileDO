@@ -109,13 +109,16 @@ func TestVD_ExitClasses(t *testing.T) {
 		err  error
 		want int
 	}{
-		{errTransport("x"), 7},
-		{errBusy("x"), 8},
-		{vdUsagef("x"), 2},
-		{vdClassError(7, "remote"), 7},
-		{vdClassError(8, "remote"), 8},
-		{vdClassError(5, "remote"), 5},
-		{fmt.Errorf("wrapped: %w", vdisk.ErrDamaged), 4},
+		{errTransport("x"), 23},
+		{errBusy("x"), 24},
+		{vdUsagef("x"), 10},
+		{vdClassError(23, "remote"), 23},
+		{vdClassError(24, "remote"), 24},
+		{vdClassError(14, "remote"), 14},
+		{vdClassError(7, "remote"), 23},
+		{vdClassError(8, "remote"), 24},
+		{vdClassError(5, "remote"), 14},
+		{fmt.Errorf("wrapped: %w", vdisk.ErrDamaged), 21},
 	} {
 		if got := vdExitClass(c.err); got != c.want {
 			t.Errorf("%v: class %d, want %d", c.err, got, c.want)

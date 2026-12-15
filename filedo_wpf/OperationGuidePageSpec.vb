@@ -3,144 +3,197 @@ Option Explicit On
 Option Infer On
 
 Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Controls
+Imports System.Windows.Controls.Primitives
+Imports System.Windows.Media
+Imports Sza.UiKit.Controls
+Imports Sza.UiKit.Lists
 Imports Sza.UiKit.Model
 
-' Operation Guide page & shared 32-entry OperationGuide table on Sza.UiKit ListPage.
-' Ports filedo_win_vb/OperationGuide.vb and filedo_win_vb/OperationGuideView.vb.
+' Operation Guide page & the shared OperationGuide table on Sza.UiKit KitList.
+' Ports filedo_win_vb/OperationGuide.vb and filedo_win_vb/OperationGuideView.vb; since FILEDO-0343 every
+' row, group, text, object kind, option range and safety badge comes from the command database
+' (CommandCatalog), so a command added to catalog/commands.json is listed here on the next build.
 
 Public NotInheritable Class OperationEntry
-    Public ReadOnly Word As String
-    Public ReadOnly Group As String
-    Public ReadOnly Example As String
+    Public ReadOnly Command As CatalogCommand
 
-    Public Sub New(word As String, group As String, example As String)
-        Me.Word = word
-        Me.Group = group
-        Me.Example = example
+    Public Sub New(command As CatalogCommand)
+        Me.Command = command
     End Sub
 
-    Public ReadOnly Property Key As String
+    Public ReadOnly Property Word As String
         Get
-            Return Word.Replace(" "c, "_"c)
+            Return Command.Name
         End Get
     End Property
 
-    Public ReadOnly Property ShortKey As String
+    Public ReadOnly Property Group As String
         Get
-            Return "op_" & Key
+            Return Command.Group
         End Get
     End Property
 
-    Public ReadOnly Property FullKey As String
+    Public ReadOnly Property Example As String
         Get
-            Return "opfull_" & Key
+            Return Command.Example()
         End Get
     End Property
+
+    ' The one-line description in the window's language (or the given one).
+    Public Function ShortText(Optional lang As String = Nothing) As String
+        Return CommandCatalog.CommandText(Word, "short", lang)
+    End Function
+
+    ' The three paragraphs: what it does, when to use it, what it changes.
+    Public Function FullText(Optional lang As String = Nothing) As String
+        Return CommandCatalog.FullText(Word, lang)
+    End Function
+
+    ' Everything a search box may match: the name, the aliases, the texts, the objects and the safety.
+    ' Kept per language: a search box asks for every row on every key.
+    Public Function SearchText(Optional lang As String = Nothing) As String
+        Dim want = If(String.IsNullOrEmpty(lang), ShellSettings.Language(), lang)
+        If _searchLang <> want Then
+            _search = Word & " " & String.Join(" ", Command.Aliases) & " " & ShortText(want) & " " & FullText(want) & " " &
+                      Example & " " & CommandCatalog.ObjectsText(Command, want) & " " & CommandCatalog.SafetyText(Command, want)
+            _searchLang = want
+        End If
+        Return _search
+    End Function
+
+    Private _search As String = ""
+    Private _searchLang As String = ""
 End Class
 
 Public Module OperationGuide
 
-    Public ReadOnly Groups As String() = {"check", "tidy", "copy", "erase", "protect", "tools"}
+    Public ReadOnly Property Groups As String()
+        Get
+            Return CommandCatalog.GroupOrder
+        End Get
+    End Property
 
-    Public Function GroupKey(group As String) As String
-        Select Case group
-            Case "check", "tidy", "erase", "protect" : Return "rail_group_" & group
-            Case Else : Return "opguide_group_" & group
-        End Select
-    End Function
+    Private _entries As OperationEntry()
 
-    Public ReadOnly Entries As OperationEntry() = {
-        New OperationEntry("info", "check", "filedo.exe D: info"),
-        New OperationEntry("speed", "check", "filedo.exe E: speed 100"),
-        New OperationEntry("test", "check", "filedo.exe F: test del"),
-        New OperationEntry("check", "check", "filedo.exe check D:\Data"),
-        New OperationEntry("probe", "check", "filedo.exe D: probe"),
-        New OperationEntry("recover", "check", "filedo.exe D: recover"),
-        New OperationEntry("cd", "tidy", "filedo.exe C:\temp cd"),
-        New OperationEntry("compare", "tidy", "filedo.exe compare D:\Source E:\Target"),
-        New OperationEntry("clean", "tidy", "filedo.exe E: clean"),
-        New OperationEntry("copy", "copy", "filedo.exe copy D:\Source E:\Target"),
-        New OperationEntry("fastcopy", "copy", "filedo.exe fastcopy D:\LargeFolder E:\Backup"),
-        New OperationEntry("synccopy", "copy", "filedo.exe synccopy D:\Source E:\Target"),
-        New OperationEntry("balanced", "copy", "filedo.exe balanced D:\Source E:\Target"),
-        New OperationEntry("maxcopy", "copy", "filedo.exe maxcopy D:\Source E:\Target"),
-        New OperationEntry("smartcopy", "copy", "filedo.exe smartcopy C:\Source D:\Target"),
-        New OperationEntry("safecopy", "copy", "filedo.exe safecopy F:\Photos E:\Backup"),
-        New OperationEntry("rehash", "copy", "filedo.exe rehash D:\Photos"),
-        New OperationEntry("fill", "erase", "filedo.exe E: fill 1000"),
-        New OperationEntry("wipe", "erase", "filedo.exe D:\Temp wipe"),
-        New OperationEntry("secure", "protect", "filedo.exe secret.txt secure"),
-        New OperationEntry("unsecure", "protect", "filedo.exe secret.fd-sec unsecure"),
-        New OperationEntry("reveal", "protect", "filedo.exe holiday.fd-sec reveal"),
-        New OperationEntry("fdsec info", "protect", "filedo.exe fdsec info c.fd-sec"),
-        New OperationEntry("fdsec verify", "protect", "filedo.exe fdsec verify c.fd-sec"),
-        New OperationEntry("backup", "protect", "filedo.exe backup D:\Photos"),
-        New OperationEntry("backup sec", "protect", "filedo.exe backup D:\Photos sec"),
-        New OperationEntry("restore", "protect", "filedo.exe restore Photos-2611101530.zip"),
-        New OperationEntry("from", "tools", "filedo.exe from commands.txt"),
-        New OperationEntry("hist", "tools", "filedo.exe hist"),
-        New OperationEntry("help", "tools", "filedo.exe help"),
-        New OperationEntry("fdsec register", "tools", "filedo.exe fdsec register"),
-        New OperationEntry("fdsec unregister", "tools", "filedo.exe fdsec unregister")
-    }
+    ' Every user command the database marks for the guide, in group order.
+    Public ReadOnly Property Entries As OperationEntry()
+        Get
+            If _entries Is Nothing Then
+                _entries = CommandCatalog.GuideCommands().Select(Function(c) New OperationEntry(c)).ToArray()
+            End If
+            Return _entries
+        End Get
+    End Property
 
     Public Function EntriesOf(group As String) As List(Of OperationEntry)
-        Dim found As New List(Of OperationEntry)()
-        For Each entry In Entries
-            If String.Equals(entry.Group, group, StringComparison.Ordinal) Then found.Add(entry)
-        Next
-        Return found
+        Return Entries.Where(Function(e) String.Equals(e.Group, group, StringComparison.Ordinal)).ToList()
     End Function
+
+    ' The entries passing the guide's two filters ("" lets everything through).
+    Public Function Filtered(objectFilter As String, safetyFilter As String) As OperationEntry()
+        Return Entries.Where(Function(e) CommandCatalog.MatchesObject(e.Command, objectFilter) AndAlso
+                                         (safetyFilter = "" OrElse e.Command.SafetyLevel() = safetyFilter)).ToArray()
+    End Function
+
+    ' The label of one object filter choice.
+    Public Function ObjectFilterLabel(choice As String, Optional lang As String = Nothing) As String
+        If choice = "container" Then Return Localization.T("opguide_filter_container")
+        Return CommandCatalog.KindLabel(choice, lang)
+    End Function
+
+    Public ReadOnly SafetyFilters As String() = {"read-only", "reversible", "permanent"}
 
 End Module
 
+' A CustomPage, not a ListPage: the kit fixes the width of a ListPage details pane, and here the reader
+' sets both the columns and the border between the list and the text.
 Public Module OperationGuidePageSpec
 
+    Private _pendingWord As String = ""
+    Private _applyPending As Action
+
+    ' Opens the guide on one word. A custom page has no row anchor of its own.
+    Public Sub ShowWord(session As IPageSession, word As String)
+        Dim cmd = CommandCatalog.Resolve(word)
+        _pendingWord = If(cmd IsNot Nothing, cmd.Name, word)
+        session?.Navigate("rail_job_commands")
+        _applyPending?.Invoke()
+    End Sub
+
     Public Function Build(host As FileDoKitHost,
-                          Optional onUse As Action(Of String, IPageSession) = Nothing) As ListPage
-        Dim introGroup As New SettingGroup("opguide-intro", Localization.T("rail_job_commands")) With {
-            .Collapsible = False,
-            .InitiallyOpen = True,
-            .Flow = GroupFlow.OneColumn,
-            .Rows = {
-                New InfoSetting("opguide-intro-text", "") With {
-                    .Value = Function() Localization.Multiline(Localization.T("opguide_intro"))
-                }
-            }
+                          Optional onUse As Action(Of String, IPageSession) = Nothing) As CustomPage
+        Return New CustomPage With {
+            .Create = Function(session) CreateView(session, onUse)
         }
+    End Function
+
+    Private Function CreateView(session As IPageSession, onUse As Action(Of String, IPageSession)) As FrameworkElement
+        Dim objectCombo = WpfControlKit.MakeComboBox(Localization.T("opguide_filter_object"))
+        objectCombo.MinWidth = 140
+        objectCombo.Margin = New Thickness(0, 2, 16, 2)
+        objectCombo.Items.Add(Localization.T("opguide_filter_all"))
+        For Each choice In CommandCatalog.ObjectFilters
+            objectCombo.Items.Add(OperationGuide.ObjectFilterLabel(choice))
+        Next
+        objectCombo.SelectedIndex = 0
+        AutomationProperties.SetAutomationId(objectCombo, "opguide-filter-object")
+
+        Dim safetyCombo = WpfControlKit.MakeComboBox(Localization.T("opguide_filter_safety"))
+        safetyCombo.MinWidth = 140
+        safetyCombo.Margin = New Thickness(0, 2, 0, 2)
+        safetyCombo.Items.Add(Localization.T("opguide_filter_all"))
+        For Each choice In OperationGuide.SafetyFilters
+            safetyCombo.Items.Add(CommandCatalog.SafetyBadge(choice))
+        Next
+        safetyCombo.SelectedIndex = 0
+        AutomationProperties.SetAutomationId(safetyCombo, "opguide-filter-safety")
+
+        ' The kit runs the loader off the UI thread and a combo box belongs to the UI thread, so the loader
+        ' never touches one (it threw "a different thread owns it" and the list showed "Could not load the
+        ' list"): it reads these two words, which the selection handler keeps on the UI thread.
+        Dim objectFilter = ""
+        Dim safetyFilter = ""
+        Dim syncFilters As Action =
+            Sub()
+                objectFilter = If(objectCombo.SelectedIndex > 0, CommandCatalog.ObjectFilters(objectCombo.SelectedIndex - 1), "")
+                safetyFilter = If(safetyCombo.SelectedIndex > 0, OperationGuide.SafetyFilters(safetyCombo.SelectedIndex - 1), "")
+            End Sub
+
+        Dim currentRows As Func(Of OperationEntry()) =
+            Function() OperationGuide.Filtered(objectFilter, safetyFilter)
 
         Dim listSpec As New ListSpec(Of OperationEntry)(
             "operation-guide-list",
             Function(e) e.Word,
-            Function(ct) Task.FromResult(Of IReadOnlyList(Of OperationEntry))(OperationGuide.Entries)) With {
+            Function(ct) Task.FromResult(Of IReadOnlyList(Of OperationEntry))(currentRows())) With {
             .Filter = True,
-            .DetailsPlace = DetailsPlace.Beside,
+            .Sizing = ColumnSizing.User,
             .GroupKey = Function(e) e.Group,
-            .GroupCaption = Function(g) Localization.T(OperationGuide.GroupKey(g)),
+            .GroupCaption = Function(g) CommandCatalog.GroupLabel(g),
             .GroupOrder = Function() OperationGuide.Groups,
-            .FilterText = Function(e)
-                              Return e.Word & " " & Localization.T(e.ShortKey) & " " &
-                                     Localization.Multiline(Localization.T(e.FullKey)) & " " & e.Example
-                          End Function,
+            .FilterText = Function(e) e.SearchText(),
             .Empty = Function() New EmptyState(Localization.T("opguide_search_none")) With {
                 .Glyph = "action.search"
             },
             .Columns = {
-                New ListColumn(Of OperationEntry)("word", Localization.T("opguide_picker_title"), Function(e) e.Word) With {
-                    .MinWidth = 130,
+                New ListColumn(Of OperationEntry)("word", Localization.T("opguide_col_word"), Function(e) e.Word) With {
+                    .MinWidth = 110,
+                    .Weight = 0,
                     .Required = True,
                     .LtrValue = True
                 },
-                New ListColumn(Of OperationEntry)("brief", Localization.T("purpose_job_commands"), Function(e) Localization.T(e.ShortKey)) With {
-                    .Weight = 2.0,
-                    .MinWidth = 220
+                New ListColumn(Of OperationEntry)("brief", Localization.T("opguide_col_brief"), Function(e) e.ShortText()) With {
+                    .MinWidth = 160
                 }
             },
             .Commands = {
                 New KitCommand("use-operation", Localization.T("opguide_use"),
                                Function(ctx)
                                    Dim entry = TryCast(ctx.SelectedRows.FirstOrDefault(), OperationEntry)
-                                   If entry IsNot Nothing Then
+                                   If entry IsNot Nothing AndAlso OnCommandPage(entry) Then
                                        InvokeUse(entry.Word, ctx.Session, onUse)
                                    End If
                                    Return Task.CompletedTask
@@ -148,77 +201,208 @@ Public Module OperationGuidePageSpec
                     .Glyph = "app.command-line",
                     .NeedsSelection = True,
                     .SingleSelection = True,
-                    .Rank = CommandRank.Primary,
-                    .Place = CommandPlace.Bar Or CommandPlace.RowMenu
-                },
-                New KitCommand("browse-operations", Localization.T("opguide_picker_title"),
-                               Function(ctx)
-                                   Dim selected = TryCast(ctx.SelectedRows.FirstOrDefault(), OperationEntry)
-                                   Dim res = OperationPickerDialogSpec.Show(ctx.Session.OwnerHandle, If(selected Is Nothing, "", selected.Word))
-                                   If res.Result = OperationPickerDialogSpec.OperationPickerResult.Use Then
-                                       InvokeUse(res.Choice, ctx.Session, onUse)
-                                   ElseIf res.Result = OperationPickerDialogSpec.OperationPickerResult.Guide AndAlso Not String.IsNullOrEmpty(res.Choice) Then
-                                       ctx.Session.Navigate("rail_job_commands", res.Choice)
-                                   End If
-                                   Return Task.CompletedTask
-                               End Function) With {
-                    .Glyph = "app.help",
-                    .Place = CommandPlace.Bar
+                    .Place = CommandPlace.RowMenu
                 }
             },
-            .DefaultCommand = "use-operation",
-            .Details = Function(entry) BuildDetails(entry, onUse)
+            .DefaultCommand = "use-operation"
         }
 
-        Return New ListPage With {
-            .Above = {introGroup},
-            .List = listSpec
+        Dim list As New KitList(listSpec, session, "filedo.shell")
+        AutomationProperties.SetName(list, Localization.T("rail_job_commands"))
+
+        Dim filters As New WrapPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 6)}
+        Dim objectLabel = WpfControlKit.MakeLabel(Localization.T("opguide_filter_object"))
+        objectLabel.VerticalAlignment = VerticalAlignment.Center
+        objectLabel.Margin = New Thickness(0, 0, 6, 0)
+        Dim safetyLabel = WpfControlKit.MakeLabel(Localization.T("opguide_filter_safety"))
+        safetyLabel.VerticalAlignment = VerticalAlignment.Center
+        safetyLabel.Margin = New Thickness(0, 0, 6, 0)
+        filters.Children.Add(objectLabel)
+        filters.Children.Add(objectCombo)
+        filters.Children.Add(safetyLabel)
+        filters.Children.Add(safetyCombo)
+
+        Dim left As New Grid()
+        left.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+        left.RowDefinitions.Add(New RowDefinition With {.Height = New GridLength(1, GridUnitType.Star)})
+        Grid.SetRow(filters, 0)
+        Grid.SetRow(list, 1)
+        left.Children.Add(filters)
+        left.Children.Add(list)
+
+        Dim details As New StackPanel With {.Margin = New Thickness(12, 8, 12, 12)}
+        Dim scroll As New ScrollViewer With {
+            .Content = details,
+            .VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            .HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
         }
+        Dim split As New KitSplit With {.First = left, .Second = scroll, .Ratio = ShellSettings.GuideSplit()}
+
+        AddHandler list.Selection.Changed,
+            Sub()
+                Dim key = If(list.Selection.CursorKey, list.Selection.Keys.FirstOrDefault())
+                Dim entry = OperationGuide.Entries.FirstOrDefault(Function(e) String.Equals(e.Word, key, StringComparison.Ordinal))
+                If entry IsNot Nothing Then ShowDetails(details, entry, session, onUse)
+            End Sub
+
+        Dim refilter As SelectionChangedEventHandler =
+            Async Sub(s, a)
+                syncFilters()
+                Await list.RefreshAsync()
+            End Sub
+        AddHandler objectCombo.SelectionChanged, refilter
+        AddHandler safetyCombo.SelectionChanged, refilter
+
+        Dim showWord As Action =
+            Sub()
+                If OperationGuide.Entries.Length = 0 Then Return
+                Dim word = If(_pendingWord <> "", _pendingWord, OperationGuide.Entries(0).Word)
+                _pendingWord = ""
+                list.Selection.Select(New String() {word})
+                list.ScrollTo(word)
+            End Sub
+
+        Dim loaded = False
+        AddHandler split.Loaded,
+            Async Sub()
+                _applyPending = Sub()
+                                    If loaded AndAlso _pendingWord <> "" Then
+                                        objectCombo.SelectedIndex = 0
+                                        safetyCombo.SelectedIndex = 0
+                                        showWord()
+                                    End If
+                                End Sub
+                If loaded Then
+                    _applyPending()
+                    Return
+                End If
+                Await list.RefreshAsync()
+                loaded = True
+                showWord()
+            End Sub
+
+        ' A drag or an arrow key on the divider: the width is kept for the next start.
+        Dim keep As Action = Sub() ShellSettings.SetGuideSplit(split.Ratio)
+        split.AddHandler(Thumb.DragCompletedEvent, New DragCompletedEventHandler(Sub(s, a) keep()))
+        AddHandler split.KeyUp, Sub() keep()
+        AddHandler split.Unloaded, Sub() keep()
+
+        Return split
     End Function
 
-    Private Function BuildDetails(entry As OperationEntry, onUse As Action(Of String, IPageSession)) As SettingGroup()
-        Dim fullText = Localization.Multiline(Localization.T(entry.FullKey))
-        Dim exampleText = Localization.Format(Localization.T("opguide_example_fmt"), entry.Example)
-        Return {
-            New SettingGroup("op-details", entry.Word) With {
-                .Collapsible = False,
-                .InitiallyOpen = True,
-                .Flow = GroupFlow.OneColumn,
-                .Rows = {
-                    New InfoSetting("op-short", "") With {
-                        .Value = Function() Localization.T(entry.ShortKey)
-                    },
-                    New InfoSetting("op-full", "") With {
-                        .Value = Function() fullText
-                    },
-                    New InfoSetting("op-example", "") With {
-                        .Monospace = True,
-                        .LtrValue = True,
-                        .Value = Function() exampleText
-                    },
-                    New ActionSetting("op-use", Localization.T("opguide_use")) With {
-                        .Commands = {
-                            New KitCommand("use-this-op", Localization.T("opguide_use"),
-                                           Function(ctx)
-                                               InvokeUse(entry.Word, ctx.Session, onUse)
-                                               Return Task.CompletedTask
-                                           End Function) With {
-                                .Glyph = "app.command-line",
-                                .Rank = CommandRank.Primary
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    ' True when the Command page builds this command (the Disk Manager's verbs and the app's own
+    ' commands are listed here, set up elsewhere).
+    Public Function OnCommandPage(entry As OperationEntry) As Boolean
+        Return WpfCommandPageView.GuiWordFor(entry.Word) <> ""
+    End Function
+
+    Private Sub ShowDetails(panel As StackPanel, entry As OperationEntry, session As IPageSession,
+                            onUse As Action(Of String, IPageSession))
+        Dim cmd = entry.Command
+        panel.Children.Clear()
+        panel.Children.Add(WpfControlKit.MakeStepHeader(entry.Word))
+
+        Dim badges As New WrapPanel With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 4)}
+        Dim levelRole = If(cmd.SafetyLevel() = "permanent", "Danger", If(cmd.SafetyLevel() = "read-only", "Success", "Info"))
+        badges.Children.Add(WpfControlKit.MakeBadge(CommandCatalog.SafetyBadge(cmd.SafetyLevel()), levelRole & "Tint", levelRole))
+        If cmd.NeedsElevation Then badges.Children.Add(WpfControlKit.MakeBadge(CommandCatalog.SafetyBadge("needs-elevation"), "WarningTint", "Warning"))
+        If cmd.ConfirmationWord <> "" Then
+            badges.Children.Add(WpfControlKit.MakeBadge(CommandCatalog.SafetyBadge("destructive") & " (" & cmd.ConfirmationWord & ")", "DangerTint", "Danger"))
+        End If
+        panel.Children.Add(badges)
+
+        panel.Children.Add(WpfControlKit.MakeLabel(Localization.Format(Localization.T("opguide_works_on_fmt"), CommandCatalog.ObjectsText(cmd)), "TextMuted"))
+        Dim full = WpfControlKit.MakeLabel(entry.FullText())
+        full.Margin = New Thickness(0, 6, 0, 0)
+        panel.Children.Add(full)
+
+        Dim options = OptionRows(cmd)
+        If options.Count > 0 Then
+            Dim head = WpfControlKit.MakeLabel(Localization.T("opguide_options"), bold:=True)
+            head.Margin = New Thickness(0, 8, 0, 2)
+            panel.Children.Add(head)
+            panel.Children.Add(OptionTable(options))
+        End If
+
+        If entry.Example <> "" Then
+            Dim example = WpfControlKit.MakeLabel(Localization.Format(Localization.T("opguide_example_fmt"), entry.Example))
+            example.FontFamily = New FontFamily("Consolas")
+            example.FlowDirection = FlowDirection.LeftToRight
+            example.Margin = New Thickness(0, 8, 0, 0)
+            panel.Children.Add(example)
+        End If
+
+        If OnCommandPage(entry) Then
+            Dim use = WpfControlKit.MakeGlyphButton(Localization.T("opguide_use"), "app.command-line", "Accent",
+                                                    New Thickness(0, 8, 0, 0))
+            use.HorizontalAlignment = HorizontalAlignment.Left
+            AutomationProperties.SetAutomationId(use, "use-this-op")
+            AddHandler use.Click, Sub() InvokeUse(entry.Word, session, onUse)
+            panel.Children.Add(use)
+        Else
+            Dim elsewhere = WpfControlKit.MakeLabel(Localization.T("opguide_not_on_page"), "TextMuted")
+            elsewhere.Margin = New Thickness(0, 8, 0, 0)
+            panel.Children.Add(elsewhere)
+        End If
+    End Sub
+
+    ' One row per option of the command: its own parameters first, then the shared modifiers it takes.
+    Friend Function OptionRows(cmd As CatalogCommand) As List(Of Tuple(Of String, String, String))
+        Dim rows As New List(Of Tuple(Of String, String, String))()
+        Dim all = cmd.Parameters.Concat(cmd.SharedOptionRefs.Select(Function(id) CommandCatalog.SharedOption(id)).
+                                                              Where(Function(p) p IsNot Nothing))
+        For Each p In all
+            Dim name = p.Spelling
+            Dim meaning = CommandCatalog.ParamText(cmd, p, "tooltip")
+            If meaning = "" Then meaning = CommandCatalog.ParamText(cmd, p, "label")
+            Dim range = p.RangeHint()
+            If range = "" AndAlso p.Kind <> "bool" Then range = p.Kind
+            If p.DefaultValue <> "" AndAlso p.DefaultValue <> "false" Then range = (range & " (" & p.DefaultValue & ")").Trim()
+            rows.Add(Tuple.Create(name, range, meaning))
+        Next
+        Return rows
+    End Function
+
+    Private Function OptionTable(rows As List(Of Tuple(Of String, String, String))) As Grid
+        Dim g As New Grid With {.Margin = New Thickness(0, 0, 0, 4)}
+        g.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+        g.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+        g.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+        Dim heads = {Localization.T("opguide_col_option"), Localization.T("opguide_col_values"), Localization.T("opguide_col_meaning")}
+        g.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+        For c = 0 To 2
+            Dim h = WpfControlKit.MakeLabel(heads(c), "TextMuted", bold:=True)
+            h.Margin = New Thickness(0, 0, 12, 2)
+            Grid.SetColumn(h, c)
+            g.Children.Add(h)
+        Next
+        For r = 0 To rows.Count - 1
+            g.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
+            Dim cells = {rows(r).Item1, rows(r).Item2, rows(r).Item3}
+            For c = 0 To 2
+                Dim t = WpfControlKit.MakeLabel(cells(c))
+                t.Margin = New Thickness(0, 1, 12, 1)
+                If c < 2 Then
+                    t.FontFamily = New FontFamily("Consolas")
+                    t.FlowDirection = FlowDirection.LeftToRight
+                    t.TextWrapping = TextWrapping.NoWrap
+                End If
+                Grid.SetRow(t, r + 1)
+                Grid.SetColumn(t, c)
+                g.Children.Add(t)
+            Next
+        Next
+        Return g
     End Function
 
     Private Sub InvokeUse(word As String, session As IPageSession, onUse As Action(Of String, IPageSession))
+        Dim gui = WpfCommandPageView.GuiWordFor(word)
+        If gui = "" Then Return
         If onUse IsNot Nothing Then
-            onUse(word, session)
+            onUse(gui, session)
             Return
         End If
-        session?.Navigate("rail_job_command", word)
+        session?.Navigate("rail_job_command", gui)
     End Sub
 
 End Module

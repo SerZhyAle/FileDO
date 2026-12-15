@@ -142,3 +142,256 @@ func TestBackupVerbsDispatch(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupVerifyArgsAndRedaction: backup verify takes one archive and an
+// optional credential, refuses backup/restore options and bare words without
+// repeating them, and redacts credentials in history and event streams.
+func TestBackupVerifyArgsAndRedaction(t *testing.T) {
+	o, err := parseBackupVerifyArgs([]string{`D:\Bak\Photos.zip`})
+	if err != nil || o.src != `D:\Bak\Photos.zip` || o.cred.given() {
+		t.Fatalf("plain zip args: %+v %v", o, err)
+	}
+	if o, err := parseBackupVerifyArgs([]string{`D:\Bak\Photos.fd-sec`, "pe:FILEDO_SHELL_CRED", "nohist"}); err != nil || o.src != `D:\Bak\Photos.fd-sec` || o.cred.src != "pe" || o.cred.val != "FILEDO_SHELL_CRED" {
+		t.Fatalf("sealed args: %+v %v", o, err)
+	}
+	if o, err := parseBackupVerifyArgs([]string{`k:\archive.zip`}); err != nil || o.src != `k:\archive.zip` || o.cred.given() {
+		t.Fatalf("drive K: archive was read as keyfile: %+v %v", o, err)
+	}
+	for _, args := range [][]string{
+		nil,
+		{"a.zip", "to", `D:\out`},
+		{"a.zip", "del"},
+		{"a.zip", "sec"},
+		{"a.zip", "level", "6"},
+		{"a.zip", "hunter2"},
+		{"a.fd-sec", "p:a", "pe:B"},
+	} {
+		if _, err := parseBackupVerifyArgs(args); err == nil {
+			t.Errorf("backup verify %q was accepted", args)
+		} else if strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("refusal quotes possible password: %v", err)
+		}
+	}
+
+	redactCases := []struct{ in, want []string }{
+		{[]string{"backup", "verify", `C:\b.fd-sec`, "p:hunter2"}, []string{"backup", "verify", `C:\b.fd-sec`, "p:***"}},
+		{[]string{"filedo.exe", "-backup", "verify", `C:\b.fd-sec`, "pe:FILEDO_SHELL_CRED", "nohist"},
+			[]string{"filedo.exe", "-backup", "verify", `C:\b.fd-sec`, "pe:FILEDO_SHELL_CRED", "nohist"}},
+		{[]string{"backup", "verify", `C:\b.fd-sec`, "hunter2"}, []string{"backup", "verify", `C:\b.fd-sec`, "***"}},
+		{[]string{"backup", "verify", "p:hunter2", `C:\b.fd-sec`}, []string{"backup", "verify", "p:***", `C:\b.fd-sec`}},
+		{[]string{"backup", "verify", `C:\b.fd-sec`, "to", "hunter2"}, []string{"backup", "verify", `C:\b.fd-sec`, "***", "***"}},
+	}
+	for _, c := range redactCases {
+		if got := redactCredentialArgs(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("redact %q = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestBackupVerifyCLI: black-box verification of saved plain and sealed backup
+// archives - Passed, Damaged (truncated, flipped byte, hostile path, wrong
+// password), Could not verify (missing, folder, non-archive), archive
+// untouched, and zero leftover sandbox directories.
+func TestBackupVerifyCLI(t *testing.T) {
+	dir := t.TempDir()
+	revealRoot := filepath.Join(dir, "reveal-sandbox")
+	src := filepath.Join(dir, "Docs")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "note.txt"), []byte(strings.Repeat("verify-me ", 400)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := filepath.Join(dir, "archives")
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env := []string{fdsecRevealRootEnv + "=" + revealRoot}
+
+	// Build one plain backup and one sealed backup.
+	if out, code := runWithEnv(t, dir, env, "backup", src, "to", filepath.Join(outDir, "plain.zip"), "level", "0"); code != 0 {
+		t.Fatalf("backup plain exit %d:\n%s", code, out)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", src, "to", filepath.Join(outDir, "sealed.fd-sec"), "sec", "level", "0", "p:bak-secret"); code != 0 {
+		t.Fatalf("backup sealed exit %d:\n%s", code, out)
+	}
+
+	plainPath := filepath.Join(outDir, "plain.zip")
+	sealedPath := filepath.Join(outDir, "sealed.fd-sec")
+
+	// 1. Plain good archive -> exit 0, untouched.
+	beforePlain, err := os.Stat(plainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", plainPath); code != 0 {
+		t.Fatalf("verify plain good exit %d:\n%s", code, out)
+	}
+	afterPlain, err := os.Stat(plainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterPlain.Size() != beforePlain.Size() || !afterPlain.ModTime().Equal(beforePlain.ModTime()) {
+		t.Fatalf("plain archive changed after verify")
+	}
+
+	// 2. Truncated zip -> exit 1 (Damaged).
+	raw, err := os.ReadFile(plainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncPath := filepath.Join(outDir, "trunc.zip")
+	if err := os.WriteFile(truncPath, raw[:len(raw)/2], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", truncPath); code != 1 {
+		t.Fatalf("verify truncated zip exit %d, want 1:\n%s", code, out)
+	}
+
+	// 3. Hostile entry zip -> exit 1 (Damaged).
+	hostilePath := filepath.Join(outDir, "hostile.zip")
+	hf, err := os.Create(hostilePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(hf)
+	w, err := zw.Create("../escape.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = w.Write([]byte("nope"))
+	_ = zw.Close()
+	_ = hf.Close()
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", hostilePath); code != 1 {
+		t.Fatalf("verify hostile zip exit %d, want 1:\n%s", code, out)
+	}
+
+	// 4. Sealed good archive -> exit 0, archive untouched, no leftovers beside archive or in sandbox.
+	beforeSealed, err := os.Stat(sealedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", sealedPath, "p:bak-secret"); code != 0 {
+		t.Fatalf("verify sealed good exit %d:\n%s", code, out)
+	}
+	afterSealed, err := os.Stat(sealedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterSealed.Size() != beforeSealed.Size() || !afterSealed.ModTime().Equal(beforeSealed.ModTime()) {
+		t.Fatalf("sealed archive changed after verify")
+	}
+	if entries, err := os.ReadDir(revealRoot); err == nil && len(entries) != 0 {
+		t.Fatalf("sandbox left %d entries behind after sealed verify", len(entries))
+	}
+
+	// 5. Sealed wrong password -> exit 20 (FDSEC-BEHAVIOUR).
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", sealedPath, "p:wrong-pass"); code != 20 {
+		t.Fatalf("verify sealed wrong password exit %d, want 20:\n%s", code, out)
+	}
+
+	// 6. Empty folder and non-archive file -> exit 10 (Not proven), untouched.
+	emptyDir := filepath.Join(dir, "empty-dir")
+	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", emptyDir); code != 10 {
+		t.Fatalf("verify empty folder exit %d, want 10:\n%s", code, out)
+	}
+	notArchive := filepath.Join(dir, "readme.txt")
+	if err := os.WriteFile(notArchive, []byte("plain text"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", notArchive); code != 10 {
+		t.Fatalf("verify non-archive file exit %d, want 10:\n%s", code, out)
+	}
+
+	// 7. Missing file -> exit 11 (Could not verify, never Damaged).
+	if out, code := runWithEnv(t, dir, env, "backup", "verify", filepath.Join(outDir, "missing.zip")); code != 11 {
+		t.Fatalf("verify missing archive exit %d, want 11:\n%s", code, out)
+	}
+
+	// 8. Pre-created stop-file -> exit 16 (Stopped), zero leftover sandbox files.
+	stopFile := filepath.Join(dir, "verify.stop")
+	if err := os.WriteFile(stopFile, []byte("stop"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := runWithEnv(t, dir, env, "--stop-file", stopFile, "backup", "verify", plainPath); code != 16 {
+		t.Fatalf("verify stopped exit %d, want 16:\n%s", code, out)
+	}
+}
+
+func TestBackupIncludeRootArgsAndRedaction(t *testing.T) {
+	o, err := parseBackupArgs("backup", []string{`D:\Photos`, "to", `E:\out.zip`, "--include-root"})
+	if err != nil {
+		t.Fatalf("backup --include-root refused: %v", err)
+	}
+	if !o.includeRoot {
+		t.Fatalf("backup --include-root did not set includeRoot: %+v", o)
+	}
+	if _, err := parseBackupArgs("backup", []string{`E:\`, "root", "--include-root"}); err == nil {
+		t.Error("backup root --include-root was accepted")
+	}
+	if _, err := parseBackupArgs("restore", []string{"a.zip", "--include-root"}); err == nil {
+		t.Error("restore --include-root was accepted")
+	}
+	if _, err := parseBackupVerifyArgs([]string{"a.zip", "--include-root"}); err == nil {
+		t.Error("backup verify --include-root was accepted")
+	}
+	in := []string{"backup", `D:\Photos`, "to", `E:\out.zip`, "--include-root", "sec", "p:hunter2"}
+	want := []string{"backup", `D:\Photos`, "to", `E:\out.zip`, "--include-root", "sec", "p:***"}
+	if got := redactCredentialArgs(in); !reflect.DeepEqual(got, want) {
+		t.Errorf("redact %q = %q, want %q", in, got, want)
+	}
+}
+
+func TestBackupIncludeRootAndRestoreLayout(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "store-import")
+	if err := os.MkdirAll(filepath.Join(src, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "listing.csv"), []byte("a,b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "sub", "note.txt"), []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outZip := filepath.Join(dir, "store-import.zip")
+	if err := runBackup(&backupOpts{src: src, to: outZip, haveTo: true, level: 1, includeRoot: true}, &HistoryLogger{}); err != nil {
+		t.Fatalf("runBackup --include-root: %v", err)
+	}
+
+	zr, err := zip.OpenReader(outZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, f := range zr.File {
+		seen[f.Name] = true
+	}
+	zr.Close()
+	for _, want := range []string{"store-import/", "store-import/listing.csv", "store-import/sub/", "store-import/sub/note.txt"} {
+		if !seen[want] {
+			t.Fatalf("missing expected root-prefixed entry %q in %v", want, seen)
+		}
+	}
+
+	restoreParent := filepath.Join(dir, "restored")
+	if err := os.MkdirAll(restoreParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := runRestore(&backupOpts{src: outZip, to: restoreParent, haveTo: true, permanent: true}, &HistoryLogger{}); err != nil {
+		t.Fatalf("runRestore --include-root archive: %v", err)
+	}
+	restoredRoot := filepath.Join(restoreParent, "store-import")
+	if b, err := os.ReadFile(filepath.Join(restoredRoot, "listing.csv")); err != nil || string(b) != "a,b\n" {
+		t.Fatalf("restored listing.csv: %q, %v", b, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(restoredRoot, "sub", "note.txt")); err != nil || string(b) != "ok" {
+		t.Fatalf("restored sub/note.txt: %q, %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(restoredRoot, "store-import")); err == nil {
+		t.Fatalf("restore created doubled store-import\\store-import folder")
+	}
+}

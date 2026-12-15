@@ -51,8 +51,8 @@ func TestVD_Keyfile(t *testing.T) {
 		t.Fatalf("a changed keyfile: class %d, %q", vdExitClass(err), vdExplain(err))
 	}
 	_, err = resolveCredential(credArg{"k", filepath.Join(dir, "gone.bin")}, false, "")
-	if vdExitClass(err) != vdisk.ExitIO {
-		t.Fatalf("a missing keyfile: class %d (%v), want 5", vdExitClass(err), err)
+	if vdExitClass(err) != vdisk.ExitTargetMissing {
+		t.Fatalf("a missing keyfile: class %d (%v), want 11", vdExitClass(err), err)
 	}
 }
 

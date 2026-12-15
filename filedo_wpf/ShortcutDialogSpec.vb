@@ -85,7 +85,7 @@ Public Module ShortcutDialogSpec
             End Function
 
         Dim dlg As New EditorDialog("shortcut-dialog", T(dict, "shortcut_title"),
-                                    {New SettingGroup("shortcut-group", T(dict, "shortcut_title")) With {
+                                    {New SettingGroup("shortcut-group", "") With {
                                         .Collapsible = False,
                                         .InitiallyOpen = True,
                                         .Flow = GroupFlow.OneColumn,

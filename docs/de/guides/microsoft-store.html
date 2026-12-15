@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="FileDO aus dem Microsoft Store: Möglichkeiten und Grenzen" />
     <meta property="og:description" content="Die Microsoft-Store-Version von FileDO auf einen Blick: was sie kann, was fehlt (Einbinden, Explorer-Einträge), wie sie signiert ist und wo Sie sie bekommen." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -207,7 +207,7 @@
               <span data-l="de">Kein Einbinden virtueller Datenträger</span>
             </h3>
             <p>
-              <span data-l="de">Eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; diese Version kann deshalb keinen virtuellen Datenträger als Laufwerk einbinden. Befehle, die ein Einbinden brauchen, enden mit Exit-Code 6 (nicht unterstützt).</span>
+              <span data-l="de">Eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; diese Version kann deshalb keinen virtuellen Datenträger als Laufwerk einbinden. Befehle, die ein Einbinden brauchen, enden mit Exit-Code 22 (nicht unterstützt).</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#platform"
@@ -220,7 +220,7 @@
               <span data-l="de">Keine Partitionsdatenträger</span>
             </h3>
             <p>
-              <span data-l="de">Ein virtueller Datenträger kann in dieser Version nur in einer Datei liegen. <code>vd disks</code> sagt das, jeder Partitionsbefehl endet mit Exit-Code 6, und <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>„Neuer Datenträger..“ in der Datenträgerverwaltung bietet nur die Datei an.</span>
+              <span data-l="de">Ein virtueller Datenträger kann in dieser Version nur in einer Datei liegen. <code>vd disks</code> sagt das, jeder Partitionsbefehl endet mit Exit-Code 22, und <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>„Neuer Datenträger..“ in der Datenträgerverwaltung bietet nur die Datei an.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#partition"

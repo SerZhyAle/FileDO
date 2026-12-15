@@ -74,6 +74,12 @@ type PartialFile struct {
 	final   string
 	partial string
 	done    bool
+	closed  bool
+}
+
+// PartialPath returns the path to the underlying `.filedo-partial` file.
+func (p *PartialFile) PartialPath() string {
+	return p.partial
 }
 
 // CreatePartial opens `<dst>.filedo-partial` for a fresh write. A leftover
@@ -98,12 +104,49 @@ func CreatePartialExclusive(dst string) (*PartialFile, error) {
 	return &PartialFile{File: f, final: dst, partial: partial}, nil
 }
 
-// commit flushes the partial, gives it the source's modification time (and
-// access time), closes it and renames it into place. With replace false an
-// existing destination is never overwritten.
-func (p *PartialFile) Commit(modTime time.Time, replace bool) error {
+// OpenPartialForResume opens an existing `<dst>.filedo-partial` at
+// confirmedBytes, truncating any unconfirmed trailing bytes and seeking to
+// confirmedBytes so the caller can append the remaining bytes and Commit.
+func OpenPartialForResume(dst string, confirmedBytes int64) (*PartialFile, error) {
+	if confirmedBytes < 0 {
+		return nil, fmt.Errorf("invalid resume offset %d", confirmedBytes)
+	}
+	partial := dst + PartialSuffix
+	info, err := os.Lstat(partial)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("partial file %q is not a regular file", partial)
+	}
+	if info.Size() < confirmedBytes {
+		return nil, fmt.Errorf("partial file %q is shorter (%d bytes) than checkpoint (%d bytes)", partial, info.Size(), confirmedBytes)
+	}
+	f, err := os.OpenFile(partial, os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > confirmedBytes {
+		if err := f.Truncate(confirmedBytes); err != nil {
+			f.Close()
+			return nil, err
+		}
+	}
+	if _, err := f.Seek(confirmedBytes, io.SeekStart); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return &PartialFile{File: f, final: dst, partial: partial}, nil
+}
+
+// SyncAndClose sets modTime, flushes the partial to disk, and closes the
+// handle so an unbuffered read-back verifier can reopen it before renaming.
+func (p *PartialFile) SyncAndClose(modTime time.Time) error {
 	if p.done {
 		return errors.New("partial file already finished")
+	}
+	if p.closed {
+		return nil
 	}
 	if !modTime.IsZero() {
 		ft := windows.NsecToFiletime(modTime.UnixNano())
@@ -114,14 +157,45 @@ func (p *PartialFile) Commit(modTime time.Time, replace bool) error {
 		return err
 	}
 	if err := p.File.Close(); err != nil {
+		p.closed = true
 		p.Abort()
 		return err
 	}
+	p.closed = true
+	return nil
+}
+
+// CommitWithVerify flushes and closes the partial, optionally runs verify on
+// the closed partial path before renaming, and renames it into place.
+func (p *PartialFile) CommitWithVerify(modTime time.Time, replace bool, verify func(partialPath string) error) error {
+	return p.CommitWithRetry(modTime, replace, verify, nil)
+}
+
+// CommitWithRetry flushes and closes the partial, optionally runs verify on
+// the closed partial path before renaming, and renames it into place through
+// retry (when non-nil) so transient lock errors can be retried before the
+// staged partial is aborted.
+func (p *PartialFile) CommitWithRetry(modTime time.Time, replace bool, verify func(partialPath string) error, retry func(func() error) error) error {
+	if err := p.SyncAndClose(modTime); err != nil {
+		return err
+	}
+	if verify != nil {
+		if err := verify(p.partial); err != nil {
+			p.Abort()
+			return err
+		}
+	}
+	doRename := func() error {
+		if replace {
+			return RenameReplace(p.partial, p.final)
+		}
+		return RenameNoReplace(p.partial, p.final)
+	}
 	var err error
-	if replace {
-		err = RenameReplace(p.partial, p.final)
+	if retry != nil {
+		err = retry(doRename)
 	} else {
-		err = RenameNoReplace(p.partial, p.final)
+		err = doRename()
 	}
 	if err != nil {
 		p.Abort()
@@ -131,15 +205,35 @@ func (p *PartialFile) Commit(modTime time.Time, replace bool) error {
 	return nil
 }
 
-// abort closes and removes the partial. It is safe to call more than once and
+// Commit flushes the partial, gives it the source's modification time (and
+// access time), closes it and renames it into place. With replace false an
+// existing destination is never overwritten.
+func (p *PartialFile) Commit(modTime time.Time, replace bool) error {
+	return p.CommitWithVerify(modTime, replace, nil)
+}
+
+// Abort closes and removes the partial. It is safe to call more than once and
 // after commit; every error path and every stop ends here.
 func (p *PartialFile) Abort() {
 	if p.done {
 		return
 	}
 	p.done = true
-	p.File.Close()
+	if !p.closed {
+		p.File.Close()
+		p.closed = true
+	}
 	os.Remove(p.partial)
+}
+
+// CloseKeep closes the partial file handle while keeping the staged partial on
+// disk so a later resumable copy can continue from a verified checkpoint.
+func (p *PartialFile) CloseKeep() error {
+	if p.done {
+		return nil
+	}
+	p.done = true
+	return p.File.Close()
 }
 
 // CopyOptions tunes CopyFile.

@@ -206,6 +206,13 @@ func fdsecShellRegisteredIn(allUsers bool) (string, bool) {
 	return fdsecRegScopeFor(allUsers).getString(fdsecProgIDShellOpen, "")
 }
 
+func fdsecScopeToken(allUsers bool) string {
+	if allUsers {
+		return "all-users"
+	}
+	return "current-user"
+}
+
 // fdsecShellRegister writes the three registrations of SP-0005 9.1.
 //
 // A per-user registration stands down when the machine already carries one:
@@ -213,6 +220,7 @@ func fdsecShellRegisteredIn(allUsers bool) (string, bool) {
 // "Secure with FileDO" twice, with no way to tell which copy an uninstall
 // will take away.
 func fdsecShellRegister(allUsers bool) error {
+	scopeTok := fdsecScopeToken(allUsers)
 	exe, err := fdsecRegisteredExe()
 	if err != nil {
 		return fmt.Errorf("cannot resolve this executable's own path: %w", err)
@@ -228,6 +236,15 @@ func fdsecShellRegister(allUsers bool) error {
 			fmt.Println("A classic copy beside it would show every entry twice. The package's group")
 			fmt.Println("goes away with the package; register again after uninstalling it if you")
 			fmt.Println("want the classic one.")
+			runNumber("entriesAffected", 0)
+			runSetData(map[string]interface{}{
+				"scope":           scopeTok,
+				"entriesAffected": 0,
+				"progId":          fdsecProgID,
+				"extension":       fdsecExtension,
+				"stoodDown":       true,
+				"stoodDownReason": "packaged-menu-installed",
+			})
 			return nil
 		}
 		fmt.Println("Note: the FileDO package is installed for this user (" + fam + "), so this")
@@ -240,6 +257,15 @@ func fdsecShellRegister(allUsers bool) error {
 			fmt.Println("A second, per-user copy would show every entry twice. Remove the")
 			fmt.Println("machine-wide one first (uninstall FileDO, or run an elevated")
 			fmt.Println("`filedo fdsec unregister -all-users`) if you want a per-user copy.")
+			runNumber("entriesAffected", 0)
+			runSetData(map[string]interface{}{
+				"scope":           scopeTok,
+				"entriesAffected": 0,
+				"progId":          fdsecProgID,
+				"extension":       fdsecExtension,
+				"stoodDown":       true,
+				"stoodDownReason": "all-users-registered",
+			})
 			return nil
 		}
 	}
@@ -344,6 +370,17 @@ func fdsecShellRegister(allUsers bool) error {
 	fdsecRemoveRetiredKeys(scope)
 
 	fdsecNotifyAssociationsChanged()
+	entriesAffected := len(fdsecMenuItems) + 2 // menu items + .fd-sec extension + ProgID
+	runNumber("entriesAffected", entriesAffected)
+	runNumber("menuEntries", len(fdsecMenuItems))
+	runSetData(map[string]interface{}{
+		"scope":           scopeTok,
+		"entriesAffected": entriesAffected,
+		"menuEntries":     len(fdsecMenuItems),
+		"progId":          fdsecProgID,
+		"extension":       fdsecExtension,
+		"stoodDown":       false,
+	})
 	fdsecRegisterReport(allUsers, exe)
 	if allUsers {
 		fdsecWarnPerUserCopy()
@@ -428,6 +465,13 @@ func fdsecShellUnregister(allUsers bool) error {
 	}
 
 	fdsecNotifyAssociationsChanged()
+	runNumber("entriesAffected", removed)
+	runSetData(map[string]interface{}{
+		"scope":           fdsecScopeToken(allUsers),
+		"entriesAffected": removed,
+		"progId":          fdsecProgID,
+		"extension":       fdsecExtension,
+	})
 	if allUsers {
 		defer fdsecWarnPerUserCopy()
 	}

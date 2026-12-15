@@ -44,6 +44,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $Help) { $Help = Join-Path $root 'docs\help' }
 
 function Stop-Unverified([string]$why) {
@@ -147,18 +148,20 @@ foreach ($p in $owedPages) {
 $kit = Join-Path $root 'docs\kit\sza-kit.css'
 if (Test-Path $kit) {
     if (-not (Test-Path (Join-Path $Help 'sza-kit.css'))) { Fail 'pictures: sza-kit.css is not beside the pages' }
-    elseif ((Get-FileHash $kit).Hash -ne (Get-FileHash (Join-Path $Help 'sza-kit.css')).Hash) { Fail 'pictures: sza-kit.css differs from docs\kit\sza-kit.css (regenerate with --build-help)' }
+    elseif ((Get-FileDoSha256 -Path $kit) -ne (Get-FileDoSha256 -Path (Join-Path $Help 'sza-kit.css'))) { Fail 'pictures: sza-kit.css differs from docs\kit\sza-kit.css (regenerate with --build-help)' }
 }
 $kitUiDir = Join-Path $root 'docs\kit\uikit'
 $helpUiDir = Join-Path $Help 'uikit'
 foreach ($f in @('COVERAGE.md','gallery.html','glyphs.css','LICENSE.txt','README.md','sza-uikit.css','sza-uikit.js','sza-uikit.mjs','tokens.css','VERSION.json')) {
     if (-not (Test-Path -LiteralPath (Join-Path $kitUiDir $f) -PathType Leaf)) { Fail "uikit: docs\kit\uikit\$f is missing" }
 }
+$kitUiHashes = if (Test-Path -LiteralPath $kitUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $kitUiDir } else { @{} }
+$helpUiHashes = if (Test-Path -LiteralPath $helpUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $helpUiDir } else { @{} }
 foreach ($f in @('tokens.css','glyphs.css','sza-uikit.css','sza-uikit.js','VERSION.json','LICENSE.txt')) {
     $srcUi = Join-Path $kitUiDir $f
     $dstUi = Join-Path $helpUiDir $f
     if (-not (Test-Path -LiteralPath $dstUi -PathType Leaf)) { Fail "uikit: docs\help\uikit\$f is missing" }
-    elseif ((Test-Path -LiteralPath $srcUi -PathType Leaf) -and (Get-FileHash -LiteralPath $srcUi).Hash -ne (Get-FileHash -LiteralPath $dstUi).Hash) {
+    elseif ((Test-Path -LiteralPath $srcUi -PathType Leaf) -and $kitUiHashes[$f] -ne $helpUiHashes[$f]) {
         Fail "uikit: docs\help\uikit\$f differs from docs\kit\uikit\$f (regenerate with --build-help)"
     }
 }
@@ -196,7 +199,7 @@ foreach ($pair in @(@('filedo-mark.svg', 'assets\identity\master\filedo-mark-med
     $beside = Join-Path $Help $pair[0]
     $source = Join-Path $root $pair[1]
     if (-not (Test-Path -LiteralPath $beside)) { Fail "identity: $($pair[0]) is not beside the pages - run assets\make-product-icons.ps1"; continue }
-    if ((Test-Path -LiteralPath $source) -and (Get-FileHash -LiteralPath $beside).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+    if ((Test-Path -LiteralPath $source) -and (Get-FileDoSha256 -Path $beside) -ne (Get-FileDoSha256 -Path $source)) {
         Fail "identity: $($pair[0]) beside the pages differs from $($pair[1]) - run assets\make-product-icons.ps1"
     }
 }
@@ -281,11 +284,11 @@ if ($Exe) {
     $unverifiedReason = $null
     try {
         New-Item -ItemType Directory -Force -Path $out, (Join-Path $scratch 'kit'), (Join-Path $scratch 'state') | Out-Null
-        if (Test-Path $kit) { Copy-Item $kit (Join-Path $scratch 'kit\sza-kit.css') }
-        if (Test-Path $kitUiDir) { Copy-Item $kitUiDir (Join-Path $scratch 'kit\uikit') -Recurse -Force }
+        if (Test-Path $kit) { Copy-FileDoItem -Source $kit -Destination (Join-Path $scratch 'kit\sza-kit.css') -Replace -Permanent }
+        if (Test-Path $kitUiDir) { Copy-FileDoItem -Source $kitUiDir -Destination (Join-Path $scratch 'kit\uikit') -Replace -Permanent }
         $copy = Join-Path $scratch 'filedo_win_help.exe'
-        Copy-Item $Exe $copy
-        if (Test-Path "$Exe.config") { Copy-Item "$Exe.config" "$copy.config" }
+        Copy-FileDoItem -Source $Exe -Destination $copy -Replace -Permanent
+        if (Test-Path "$Exe.config") { Copy-FileDoItem -Source "$Exe.config" -Destination "$copy.config" -Replace -Permanent }
         $env:FILEDO_STATE_DIR = Join-Path $scratch 'state'
         $run = Start-Process $copy -ArgumentList '--build-help', $out -Wait -PassThru -WindowStyle Hidden
         if ($run.ExitCode -ne 0) {
@@ -310,7 +313,7 @@ if ($Exe) {
     } finally {
         if ($hadStateDir) { $env:FILEDO_STATE_DIR = $savedStateDir }
         else { Remove-Item Env:FILEDO_STATE_DIR -ErrorAction SilentlyContinue }
-        Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
     }
     if ($unverifiedReason) { Stop-Unverified $unverifiedReason }
 }

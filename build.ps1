@@ -2,7 +2,7 @@
 # ============================================================================
 #  FileDO - "SBORKA" (BUILD): the local, zero-CI flow.
 #
-#  Build every distributable executable into exe_to_download\, optionally test
+#  Build every distributable executable into dist\bin\, optionally test
 #  locally, optionally commit. This script is the BUILD half of the project's
 #  two-flow model (see RELEASE.md):
 #
@@ -149,6 +149,19 @@ function Exit-Gate([int]$Code, [string]$Step) {
     exit $Code
 }
 
+# CHECK-VERDICT 0.16 rule 14 (FILEDO-0337): an aggregator quotes each child's own verdict line before
+# its own - a passing child step too, not a bare OK. A child check's verdict line is its last
+# non-empty stdout line (rule 5; verified: every gated check script ends with it before `exit 0`).
+# '' when the child printed nothing, so the step keeps its bare OK.
+function Get-ChildVerdict([string]$childOut) {
+    $last = ''
+    if ($childOut) {
+        $nonEmpty = @(($childOut.Trim() -split "`r?`n") | Where-Object { $_.Trim() })
+        if ($nonEmpty.Count) { $last = $nonEmpty[-1] }
+    }
+    $last
+}
+
 # ---- Fast tier (-Fast) ------------------------------------------------------
 # Between releases nothing that takes more than 5 seconds runs: no build, no go test, no GUI
 # selftest. -Fast runs the gate steps whose recorded time is 5 s or less (the measured list is
@@ -168,6 +181,7 @@ if ($Fast) {
     Write-Host "== Fast tier (nothing is built; the release tier is -Test) =="
     $fastSteps = [ordered]@{
         'check-placement' = 'check-placement.ps1'
+        'command-catalog' = 'check-command-catalog.ps1'
         'internal-docs'   = 'check-internal-docs.ps1'
         'build-inputs'    = 'check-build-inputs.ps1'
         'help-pages'      = 'check-help.ps1'
@@ -187,7 +201,9 @@ if ($Fast) {
         }
         $seconds = $stepClock.Elapsed.TotalSeconds
         if ($stepCode -eq 0) {
-            Write-Host (" OK ({0:N2} s)" -f $seconds)
+            $childVerdict = Get-ChildVerdict $stepOut
+            if ($childVerdict) { Write-Host (" OK ({0:N2} s)  {1}" -f $seconds, $childVerdict) }
+            else { Write-Host (" OK ({0:N2} s)" -f $seconds) }
         } elseif ($stepCode -eq 2) {
             $fastUnverified.Add($name)
             Write-Host (" COULD NOT VERIFY ({0:N2} s): {1}" -f $seconds, ($stepOut.Trim() -split "`r?`n")[-1]) -ForegroundColor Yellow
@@ -261,7 +277,8 @@ $peVersion = "$vMaj.$vMin.$vPat.$vBld"
 Write-Host "Version: $version   (PE $peVersion, installer $installerVersion)"
 Write-Host ""
 
-$out = "$root\exe_to_download"
+$out = "$root\dist\bin"
+if (-not (Test-Path -LiteralPath $out -PathType Container)) { New-Item -ItemType Directory -Force -Path $out | Out-Null }
 
 function Write-BuildSummary {
     Write-Host ""
@@ -280,19 +297,19 @@ function Write-BuildSummary {
     }
 }
 
-# RELEASE-LEDGER 0.1 (RELEASE_AND_DISTRIBUTION section 10): the last step of a successful build records it in
-# docs\releases\builds.json through packaging\release-ledger.ps1. release.ps1 sets FILEDO_BUILD_KIND=release around
+# RELEASE-LEDGER 0.5 (RELEASE_AND_DISTRIBUTION section 10): the last step of a successful build records it in
+# dev\releases\builds.json through packaging\release-ledger.ps1. release.ps1 sets FILEDO_BUILD_KIND=release around
 # its gate build; every other build is a test build - nothing a local build makes is published, the release workflow
 # builds what ships. The installer is the artifact when one was built, else the GUI. The ledger never fails a build:
 # a non-zero exit is one yellow line, and the exit code this script is carrying is left as it was.
 function Write-BuildLedger {
     $kind = if ($env:FILEDO_BUILD_KIND -ceq 'release') { 'release' } else { 'test' }
     $artifact = "dist/FileDO-$version-setup.exe"
-    if (-not (Test-Path (Join-Path $root $artifact))) { $artifact = 'exe_to_download/filedo_win.exe' }
+    if (-not (Test-Path (Join-Path $root $artifact))) { $artifact = 'dist/bin/filedo_win.exe' }
     $savedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
     try {
         $ledgerOut = @(& pwsh -NoProfile -File "$root\packaging\release-ledger.ps1" build -Package filedo -Kind $kind -Version $version -Artifact $artifact 2>&1)
-        if ($LASTEXITCODE -eq 0) { Write-Host "  release ledger: $kind build $version recorded (docs\releases)" }
+        if ($LASTEXITCODE -eq 0) { Write-Host "  release ledger: $kind build $version recorded (dev\releases)" }
         else { Write-Host "  release ledger: not recorded (exit $LASTEXITCODE): $($ledgerOut | Select-Object -Last 1)" -ForegroundColor Yellow }
     } catch {
         Write-Host "  release ledger: not recorded ($($_.Exception.Message))" -ForegroundColor Yellow
@@ -615,10 +632,12 @@ if ($Test) {
     $gateUnverified = [System.Collections.Generic.List[string]]::new()
     $gateRan = 0
     $gateSkipped = 0
-    function Record-GateStep([string]$name, [int]$code, [string]$detail = "") {
+    function Record-GateStep([string]$name, [int]$code, [string]$detail = "", [string]$childVerdict = "") {
         if ($code -eq 0) {
             $script:gateRan++
-            Write-Host " OK"
+            # Rule 14: the passing step line quotes the child's own verdict line beside its OK.
+            if ($childVerdict) { Write-Host " OK  $childVerdict" }
+            else { Write-Host " OK" }
         } elseif ($code -eq 2) {
             $script:gateRan++
             $script:gateUnverified.Add($name)
@@ -715,7 +734,8 @@ if ($Test) {
     $gatedCode = $LASTEXITCODE
     $compileCodes.Add($gatedCode)
     if ($gatedCode -ne 0) { $compileDetails.Add($gatedOut.TrimEnd()) }
-    Record-GateStep 'compile-test-module' (Get-WorstGateCode $compileCodes.ToArray()) ($compileDetails -join "`n")
+    $compileChildVerdicts = @((Get-ChildVerdict $placementOut), (Get-ChildVerdict $gatedOut)) | Where-Object { $_ }
+    Record-GateStep 'compile-test-module' (Get-WorstGateCode $compileCodes.ToArray()) ($compileDetails -join "`n") ($compileChildVerdicts -join '; ')
     foreach ($moduleResult in $moduleResults) { Write-GoTestReport $moduleResult }
 
     # 3) The real tests. Three packages carry `func Test*` today and all must be
@@ -898,7 +918,7 @@ if ($Test) {
     Write-Host "third-party notices vs linked modules ..." -NoNewline
     $noticesOut = & "$root\packaging\check-third-party-notices.ps1" *>&1 | Out-String
     $noticesCode = $LASTEXITCODE
-    Record-GateStep 'third-party-notices' $noticesCode $(if ($noticesCode -eq 2) { ($noticesOut.Trim() -split "`r?`n")[-1] } else { $noticesOut })
+    Record-GateStep 'third-party-notices' $noticesCode $(if ($noticesCode -eq 2) { ($noticesOut.Trim() -split "`r?`n")[-1] } else { $noticesOut }) (Get-ChildVerdict $noticesOut)
 
     # 7) The pins that make this gate's binary the release's binary (CI-03): the Go the
     #    workflow installs is go.mod's toolchain line, which the local Go was checked
@@ -917,7 +937,7 @@ if ($Test) {
     }
 
     # 8) The documentation corpus against DOC-INTERNAL-QUALITY (SP-0061): every document
-    #    declared in docs/DOCUMENT_REGISTRY.jsonl and every declared one on disk, every
+    #    declared in dev/DOCUMENT_REGISTRY.jsonl and every declared one on disk, every
     #    relative link and anchor resolving, and the internal corpus in house style with no
     #    remote embeds. The flag tables are held to the parser by go test (step 4).
     Write-Host "documentation registry, links and style ..." -NoNewline
@@ -928,7 +948,7 @@ if ($Test) {
         $docsOut = & "$root\packaging\check-internal-docs.ps1" *>&1 | Out-String
         $docsCode = $LASTEXITCODE
     }
-    Record-GateStep 'internal-docs' $docsCode $(if ($docsCode -eq 2) { ($docsOut.Trim() -split "`r?`n")[-1] } else { $docsOut })
+    Record-GateStep 'internal-docs' $docsCode $(if ($docsCode -eq 2) { ($docsOut.Trim() -split "`r?`n")[-1] } else { $docsOut }) (Get-ChildVerdict $docsOut)
 
     # 9) The published site and the READMEs against DOC-EXTERNAL-QUALITY (SP-0062): glossary
     #    and subject index, the sitemap against the page set, the SEO block, every locale
@@ -937,7 +957,7 @@ if ($Test) {
     Write-Host "published site and READMEs ..." -NoNewline
     $siteOut = & "$root\packaging\check-external-docs.ps1" *>&1 | Out-String
     $siteCode = $LASTEXITCODE
-    Record-GateStep 'external-docs' $siteCode $(if ($siteCode -eq 2) { ($siteOut.Trim() -split "`r?`n")[-1] } else { $siteOut })
+    Record-GateStep 'external-docs' $siteCode $(if ($siteCode -eq 2) { ($siteOut.Trim() -split "`r?`n")[-1] } else { $siteOut }) (Get-ChildVerdict $siteOut)
 
     # 10) No build input is git-ignored (SP-0049 AUD-18-F1). Every step above passes on the
     #     files on this disk; `git add -A` and the clean-tree check skip an ignored one without a
@@ -950,7 +970,7 @@ if ($Test) {
         $inputsOut = & "$root\packaging\check-build-inputs.ps1" *>&1 | Out-String
         $inputsCode = $LASTEXITCODE
     }
-    Record-GateStep 'build-inputs' $inputsCode $(if ($inputsCode -eq 2) { ($inputsOut.Trim() -split "`r?`n")[-1] } else { $inputsOut })
+    Record-GateStep 'build-inputs' $inputsCode $(if ($inputsCode -eq 2) { ($inputsOut.Trim() -split "`r?`n")[-1] } else { $inputsOut }) (Get-ChildVerdict $inputsOut)
 
     # 11) The in-app help set against CONTEXT-HELP (SP-0168): the map, a page per surface in every shipped
     #     language, the anatomy, no request, every link and picture. The surfaces of the source against
@@ -960,14 +980,22 @@ if ($Test) {
     Write-Host "in-app help pages, map and links ..." -NoNewline
     $helpOut = & "$root\packaging\check-help.ps1" *>&1 | Out-String
     $helpCode = $LASTEXITCODE
-    Record-GateStep 'help-pages' $helpCode $(if ($helpCode -eq 2) { ($helpOut.Trim() -split "`r?`n")[-1] } else { $helpOut })
+    Record-GateStep 'help-pages' $helpCode $(if ($helpCode -eq 2) { ($helpOut.Trim() -split "`r?`n")[-1] } else { $helpOut }) (Get-ChildVerdict $helpOut)
 
-    # A failed step outranks a step that could not verify. All twelve recorded steps run before
+    # 12) Central command metadata database parity (FILEDO-0341): schema, 5-language
+    #     completeness, house style, termbase, Go dispatchers & capabilities, and
+    #     manifest projection freshness.
+    Write-Host "command metadata database parity ..." -NoNewline
+    $catalogOut = & "$root\packaging\check-command-catalog.ps1" *>&1 | Out-String
+    $catalogCode = $LASTEXITCODE
+    Record-GateStep 'command-catalog' $catalogCode $(if ($catalogCode -eq 2) { ($catalogOut.Trim() -split "`r?`n")[-1] } else { $catalogOut }) (Get-ChildVerdict $catalogOut)
+
+    # A failed step outranks a step that could not verify. All recorded steps run before
     # this decision - smoke, compile-test-module, fdsec, vdisk, filedo-cli-and-vet, gui-selftest,
-    # third-party-notices, release-pins, internal-docs, external-docs, build-inputs, help-pages
-    # (the Record-GateStep names, in the order they run) - so one run names every defect it found.
-    # A green run therefore prints "ran 12, skipped 0"; with -SkipGui, gui-selftest is counted as
-    # skipped instead: "ran 11, skipped 1".
+    # third-party-notices, release-pins, internal-docs, external-docs, build-inputs, help-pages,
+    # command-catalog (the Record-GateStep names, in the order they run) - so one run names every
+    # defect it found. A green run therefore prints "ran 13, skipped 0"; with -SkipGui, gui-selftest
+    # is counted as skipped instead: "ran 12, skipped 1".
     $gateExit = if ($gateFailures.Count) { 1 } elseif ($gateUnverified.Count) { 2 } else { 0 }
     if ($gateExit -ne 0) {
         Write-BuildSummary
@@ -1058,7 +1086,7 @@ function Build-FileDOInstaller {
 
     Copy-Item "$out\filedo*.exe"        $stage -Force
     Remove-Item "$stage\filedo_win.exe.config" -Force -ErrorAction SilentlyContinue
-    Copy-Item "$out\*.bat"              $stage -Force
+    Copy-Item "$root\scripts\bat\*.bat" $stage -Force
     Copy-Item "$root\LICENSE"           $stage -Force
     Copy-Item "$root\THIRD-PARTY-NOTICES.txt" $stage -Force
     Copy-Item "$root\README.md"         $stage -Force
@@ -1119,7 +1147,7 @@ function Build-FileDOInstaller {
     if ($missing) {
         Write-Host "No installer this run: the stage is missing $($missing -join ', ')." -ForegroundColor Yellow
         Write-Host "(-SkipGui does not rebuild filedo_win.exe; the stage then carries"
-        Write-Host " whatever exe_to_download\ already holds, and here it holds nothing.)"
+        Write-Host " whatever dist\bin\ already holds, and here it holds nothing.)"
         if ($installerNeeded) { Exit-Gate 2 "installer: the stage is missing $($missing -join ', ')" }
         return
     }
@@ -1172,7 +1200,7 @@ function Build-FileDOInstaller {
     Write-Host "  SHA256: $((Get-FileHash -Algorithm SHA256 $setupPath).Hash)"
 
     # The staged payload is 40 MB of copies of files that are already in
-    # exe_to_download\, and it has done its job the moment the EXE is built.
+    # dist\bin\, and it has done its job the moment the EXE is built.
     # Leaving it next to the two artifacts is what makes a person ask which of
     # the three things in dist\ is the installer.
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
@@ -1279,13 +1307,13 @@ if ($Commit) {
 # after the build once, and a build that then failed its gate had already
 # overwritten the developer's working tools (REL-07). Only the programs travel -
 # the executables, the .bat helpers and the GUI's .config; never a log, a
-# history.json or anything else a run leaves in exe_to_download\.
+# history.json or anything else a run leaves in dist\bin\.
 if ($DeployTo) {
     Write-Host ""
     if (-not (Test-Path $DeployTo -PathType Container)) {
         Write-Host "Deploy skipped: $DeployTo is not a folder (from -DeployTo or FILEDO_DEPLOY_DIR)." -ForegroundColor Yellow
     } else {
-        $deployFiles = @(Get-ChildItem $out -File | Where-Object { $_.Extension -in '.exe', '.bat' })
+        $deployFiles = @(Get-ChildItem $out -File -Filter '*.exe') + @(Get-ChildItem "$root\scripts\bat" -File -Filter '*.bat')
         Write-Host "Deploying $($deployFiles.Count) files to $DeployTo ..." -NoNewline
         $deployFailed = @()
         foreach ($deployFile in $deployFiles) {

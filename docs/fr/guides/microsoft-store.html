@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="FileDO du Microsoft Store : possibilités et limites" />
     <meta property="og:description" content="La version du Microsoft Store de FileDO en un coup d’œil : ce qu’elle fait, ce qui manque (montage, entrées de l’Explorateur), sa signature et où l’obtenir." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -207,7 +207,7 @@
               <span data-l="fr">Pas de montage de disques virtuels</span>
             </h3>
             <p>
-              <span data-l="fr">Une application empaquetée ne peut ni configurer l’initiateur iSCSI de Windows ni demander des droits d’administrateur ; cette version ne peut donc pas monter un disque virtuel comme lecteur. Les commandes qui exigent un montage se terminent avec le code de sortie 6 (non pris en charge).</span>
+              <span data-l="fr">Une application empaquetée ne peut ni configurer l’initiateur iSCSI de Windows ni demander des droits d’administrateur ; cette version ne peut donc pas monter un disque virtuel comme lecteur. Les commandes qui exigent un montage se terminent avec le code de sortie 22 (non pris en charge).</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#platform"
@@ -220,7 +220,7 @@
               <span data-l="fr">Pas de disques sur partition</span>
             </h3>
             <p>
-              <span data-l="fr">Dans cette version, un disque virtuel ne peut résider que dans un fichier. <code>vd disks</code> le dit, toute commande de partition se termine avec le code de sortie 6, et <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>« Nouveau disque.. » dans le Gestionnaire de disques ne propose que le fichier.</span>
+              <span data-l="fr">Dans cette version, un disque virtuel ne peut résider que dans un fichier. <code>vd disks</code> le dit, toute commande de partition se termine avec le code de sortie 22, et <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>« Nouveau disque.. » dans le Gestionnaire de disques ne propose que le fichier.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#partition"

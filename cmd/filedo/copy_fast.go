@@ -381,22 +381,41 @@ type copyEngine struct {
 	collisions caseCollisionIndex
 	noProgress time.Duration
 	bufLimit   int
+	undo       *copyUndoRecorder
 
 	displayStop chan struct{}
 	displayDone chan struct{}
 }
 
 func newCopyEngine(verb string, config FastCopyConfig, damaged *DamagedDiskHandler, handler *InterruptHandler) *copyEngine {
+	if copyResume || copyReset {
+		sweepExpiredCopyResumeStates()
+	}
 	if handler == nil {
 		handler = globalInterruptHandler
 	}
 	if handler == nil {
 		handler = NewInterruptHandler()
 	}
+	if isBackgroundMode() {
+		config.MaxConcurrentFiles = 1
+		config.MaxBufferSize = copyBufferCap()
+	} else if isTurboMode() && damaged == nil && verb != "safecopy" && verb != "synccopy" {
+		if config.MaxConcurrentFiles > 1 || verb == "balanced" {
+			turboWorkers := clampWorkers(runtime.NumCPU()*2, 8, 32)
+			if turboWorkers > config.MaxConcurrentFiles {
+				config.MaxConcurrentFiles = turboWorkers
+			}
+		}
+		if config.SmallFileBatchSize < 50 {
+			config.SmallFileBatchSize = 50
+		}
+		config.MaxBufferSize = copyBufferCap()
+	}
 	if config.MaxConcurrentFiles < 1 {
 		config.MaxConcurrentFiles = 1
 	}
-	ctx, cancel := context.WithCancel(handler.Context())
+	ctx, cancel := context.WithCancel(guardBudgetContext(handler.Context()))
 	e := &copyEngine{
 		verb:       verb,
 		config:     config,
@@ -506,6 +525,9 @@ func (e *copyEngine) admit(path string, info os.FileInfo, target string) (FileJo
 
 	v, err := skipDecision(info, target)
 	if !e.stats.admit(v, path, target, err) {
+		if copyResume && v == skipAlreadyCopied {
+			cleanupCompletedCopyResume(path, target)
+		}
 		atomic.AddInt64(&p.SkippedFiles, 1)
 		atomic.AddInt64(&p.SkippedSize, info.Size())
 		return FileJob{}, false
@@ -560,6 +582,12 @@ func (e *copyEngine) copyJob(job FileJob) {
 				err = fmt.Errorf("the copy panicked: %v", r)
 			}
 		}()
+		if copySkipEmptyDirs {
+			if merr := e.undo.mkdirAll(filepath.Dir(job.TargetPath)); merr != nil {
+				err = fmt.Errorf("cannot create the folder: %w", merr)
+				return
+			}
+		}
 		if e.damaged != nil {
 			err = e.damaged.CopyFileWithDamageHandling(e.ctx, job.SourcePath, job.TargetPath, job.Info, job.Replace, onBytes, e.handler)
 			return
@@ -573,12 +601,20 @@ func (e *copyEngine) copyJob(job FileJob) {
 			OnBytes:    onBytes,
 			Handler:    e.handler,
 			Release:    put,
+			Resume:     copyResume,
+			Reset:      copyReset,
+			OnResumed:  func(int64) { e.stats.recordResumed() },
+			Verify:     isVerifiedMode(),
 		})
 	}()
 
 	switch {
 	case err == nil:
 		e.stats.recordCopied(size)
+		if isVerifiedMode() {
+			e.stats.recordVerified()
+		}
+		e.undo.recordCreatedFile(job.SourcePath, job.TargetPath, size, job.Info.ModTime())
 		atomic.AddInt64(&p.ProcessedFiles, 1)
 	case isStopError(err):
 		// A stop is not this file's failure.
@@ -590,6 +626,9 @@ func (e *copyEngine) copyJob(job FileJob) {
 	default:
 		e.stats.recordFailure(job.SourcePath, err)
 		atomic.AddInt64(&p.ProcessedFiles, 1)
+		if isAtomicMode() {
+			e.cancel()
+		}
 	}
 }
 
@@ -649,12 +688,9 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 		}
 		if err != nil {
 			e.stats.recordFailure(path, fmt.Errorf("cannot read: %w", err))
-			return nil
-		}
-		if winner, lost := e.collisions.winner(path); lost {
-			e.stats.recordCollision(path, winner)
-			if info.IsDir() {
-				return filepath.SkipDir
+			if isAtomicMode() {
+				e.cancel()
+				return filepath.SkipAll
 			}
 			return nil
 		}
@@ -663,11 +699,33 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 			e.stats.recordFailure(path, rerr)
 			return nil
 		}
+		if info.IsDir() {
+			if _, excluded := e.stats.excludes.matchDir(path, info.Name(), rel); excluded {
+				return filepath.SkipDir
+			}
+		} else {
+			if _, excluded := e.stats.excludes.matchFile(path, info.Name(), rel); excluded {
+				return nil
+			}
+		}
+		if winner, lost := e.collisions.winner(path); lost {
+			e.stats.recordCollision(path, winner)
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		target := filepath.Join(targetRoot, rel)
 		if info.IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				e.stats.recordFailure(target, fmt.Errorf("cannot create the folder: %w", err))
-				return filepath.SkipDir
+			if !copySkipEmptyDirs {
+				if err := e.undo.mkdirAll(target); err != nil {
+					e.stats.recordFailure(target, fmt.Errorf("cannot create the folder: %w", err))
+					if isAtomicMode() {
+						e.cancel()
+						return filepath.SkipAll
+					}
+					return filepath.SkipDir
+				}
 			}
 			e.collisions.scanDir(path)
 			return nil
@@ -697,6 +755,13 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 	if walkErr != nil && !isStopError(walkErr) {
 		e.stats.recordFailure(sourceRoot, walkErr)
 	}
+	if (e.stats.copied.Load() > 0 || e.undo.createdDirCount() > 0) && (!isAtomicMode() || (e.stats.failed.Load() == 0 && !runStopRequested())) {
+		artDst := targetRoot
+		if abs, aerr := filepath.Abs(targetRoot); aerr == nil {
+			artDst = abs
+		}
+		runArtifact("destination", artDst)
+	}
 	e.printTotals()
 	return e.stats.finish()
 }
@@ -708,7 +773,11 @@ func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath 
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+	if _, excluded := e.stats.excludes.matchFile(sourcePath, info.Name(), info.Name()); excluded {
+		e.printTotals()
+		return e.stats.finish()
+	}
+	if err := e.undo.mkdirAll(filepath.Dir(targetPath)); err != nil {
 		return fmt.Errorf("cannot create the target folder: %w", err)
 	}
 	job, ok := e.admit(sourcePath, info, targetPath)
@@ -717,6 +786,13 @@ func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath 
 		e.copyJob(job)
 		e.progress.ScanDone.Store(true)
 		e.stopDisplay()
+	}
+	if e.stats.copied.Load() > 0 && (!isAtomicMode() || (e.stats.failed.Load() == 0 && !runStopRequested())) {
+		artDst := targetPath
+		if abs, aerr := filepath.Abs(targetPath); aerr == nil {
+			artDst = abs
+		}
+		runArtifact("destination", artDst)
 	}
 	e.printTotals()
 	return e.stats.finish()
@@ -741,11 +817,25 @@ func (e *copyEngine) printTotals() {
 // runCopyEngine runs one engine over sourcePath and returns its counts and
 // its answer.
 func runCopyEngine(verb, sourcePath, targetPath string, config FastCopyConfig, damaged *DamagedDiskHandler, handler *InterruptHandler) (*copyRunStats, error) {
+	if isAtomicMode() {
+		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
+			recordAtomicPreflightFailure(sourcePath, perr)
+			return nil, perr
+		}
+	}
+	undo := newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
+	stats, err := runCopyEngineWithUndo(verb, sourcePath, targetPath, config, damaged, handler, undo)
+	finishCopyEngineUndo(undo, stats, err)
+	return stats, err
+}
+
+func runCopyEngineWithUndo(verb, sourcePath, targetPath string, config FastCopyConfig, damaged *DamagedDiskHandler, handler *InterruptHandler, undo *copyUndoRecorder) (*copyRunStats, error) {
 	info, err := os.Stat(sourcePath)
 	if err != nil {
 		return nil, fmt.Errorf("source path error: %w", err)
 	}
 	e := newCopyEngine(verb, config, damaged, handler)
+	e.undo = undo
 	defer e.close()
 	if info.IsDir() {
 		err = e.copyTree(sourcePath, targetPath)
@@ -757,15 +847,50 @@ func runCopyEngine(verb, sourcePath, targetPath string, config FastCopyConfig, d
 	return e.stats, err
 }
 
+func finishCopyEngineUndo(undo *copyUndoRecorder, stats *copyRunStats, runErr error) {
+	if undo == nil {
+		return
+	}
+	var copied int64
+	var failed int64
+	if stats != nil {
+		copied = stats.copied.Load()
+		failed = stats.failed.Load()
+	}
+	status := "completed"
+	if runStopRequested() || isStopError(runErr) {
+		status = "stopped"
+	} else if guardTimeBudgetExpired() {
+		status = "partial"
+	} else if failed > 0 || runErr != nil {
+		if copied > 0 {
+			status = "partial"
+		} else {
+			status = "failed"
+		}
+	}
+	undo.finish(status, copied)
+}
+
 // copyWithSafeFallback runs an engine and, when files stalled or hit device
 // errors, retries in the damaged-disk mode - which copies only what is not at
 // the target yet, because everything that is passes skipDecision.
 func copyWithSafeFallback(verb, sourcePath, targetPath string, config FastCopyConfig) error {
-	stats, err := runCopyEngine(verb, sourcePath, targetPath, config, nil, nil)
-	if stats != nil && stats.wantsSafeRetry() {
-		fmt.Printf("\n%d file(s) stalled or hit device errors - retrying what is missing in SAFE RESCUE mode..\n", stats.retryable.Load())
-		return SafeCopy(sourcePath, targetPath)
+	if isAtomicMode() {
+		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
+			recordAtomicPreflightFailure(sourcePath, perr)
+			return perr
+		}
 	}
+	undo := newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
+	stats, err := runCopyEngineWithUndo(verb, sourcePath, targetPath, config, nil, nil, undo)
+	if !isAtomicMode() && stats != nil && stats.wantsSafeRetry() {
+		fmt.Printf("\n%d file(s) stalled or hit device errors - retrying what is missing in SAFE RESCUE mode..\n", stats.retryable.Load())
+		fbStats, fbErr := runSafeCopyWithUndo(sourcePath, targetPath, undo)
+		finishCopyEngineUndo(undo, fbStats, fbErr)
+		return fbErr
+	}
+	finishCopyEngineUndo(undo, stats, err)
 	return err
 }
 
@@ -879,6 +1004,19 @@ func SafeCopy(sourcePath, targetPath string) error {
 	if err := refuseCopyPaths("safecopy", sourcePath, targetPath); err != nil {
 		return err
 	}
+	if isAtomicMode() {
+		if perr := preflightAtomicPlainCopy("safecopy", sourcePath, targetPath); perr != nil {
+			recordAtomicPreflightFailure(sourcePath, perr)
+			return perr
+		}
+	}
+	undo := newCopyUndoRecorder("safecopy", sourcePath, targetPath, copyAllowPermanent)
+	stats, err := runSafeCopyWithUndo(sourcePath, targetPath, undo)
+	finishCopyEngineUndo(undo, stats, err)
+	return err
+}
+
+func runSafeCopyWithUndo(sourcePath, targetPath string, undo *copyUndoRecorder) (*copyRunStats, error) {
 	damagedHandler, err := NewDamagedDiskHandler()
 	if err != nil {
 		fmt.Printf("Warning: %v - damaged files are skipped for this run only.\n", err)
@@ -891,8 +1029,7 @@ func SafeCopy(sourcePath, targetPath string) error {
 	fmt.Printf("Starting SAFE RESCUE mode (1 worker, small buffers)..\n")
 	fmt.Printf("Damaged disk protection: a file with no progress for %v is given up, recorded and skipped next time.\n",
 		damagedHandler.config.FileTimeout)
-	_, err = runCopyEngine("safecopy", sourcePath, targetPath, NewSafeConfig(), damagedHandler, nil)
-	return err
+	return runCopyEngineWithUndo("safecopy", sourcePath, targetPath, NewSafeConfig(), damagedHandler, nil, undo)
 }
 
 // showFastProgressWithDamage displays progress in the damaged-disk mode.

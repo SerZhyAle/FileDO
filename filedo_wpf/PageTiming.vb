@@ -102,6 +102,7 @@ Public Module PageTiming
         Dim savedLang = ShellSettings.LanguageOverride
         Dim savedDriveReads = WpfJobPageView.DriveReadsEnabled
         Dim savedDiskProbe = DiskProbe.Enabled
+        Dim savedDriveHealth = DriveHealthProbe.Enabled
         Dim savedPkg = PackagingInfo.OverrideForTest
         Dim savedReports = ShellLog.ReportsDirForTest
         Dim tempReports = Path.Combine(Path.GetTempPath(), "filedo_wpf_timing_" & Guid.NewGuid().ToString("N"))
@@ -123,6 +124,7 @@ Public Module PageTiming
             Localization.ResetShellDict()
             WpfJobPageView.DriveReadsEnabled = False
             DiskProbe.Enabled = False
+            DriveHealthProbe.Enabled = False
             PackagingInfo.OverrideForTest = False
 
             Dim catalog = FileDoKitHost.EnsureKitSession(host, ownsHost)
@@ -209,6 +211,7 @@ Public Module PageTiming
             Localization.ResetShellDict()
             WpfJobPageView.DriveReadsEnabled = savedDriveReads
             DiskProbe.Enabled = savedDiskProbe
+            DriveHealthProbe.Enabled = savedDriveHealth
             PackagingInfo.OverrideForTest = savedPkg
             ShellLog.ReportsDirForTest = savedReports
             Try

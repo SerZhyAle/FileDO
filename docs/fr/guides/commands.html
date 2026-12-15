@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="Commandes FileDO pour scripts et agents" />
     <meta property="og:description" content="Ce qu’un script, une tâche planifiée ou un outil de développement peut demander au FileDO en cours : commandes, codes de sortie et réglage qui les limite." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -107,96 +107,454 @@
       <section class="section">
         <h2><span data-l="fr">Les commandes</span></h2>
         <p class="intro"><span data-l="fr">Dix commandes couvrent ce qu’un script attend de FileDO. La plupart vont au programme à fenêtre en cours d’exécution ; <code>commands</code> et <code>version</code> répondent d’elles-mêmes. Chacune affiche sa réponse et se termine par un code de sortie, sur lequel un script peut se brancher. Toutes sont sûres : elles ne modifient que les fenêtres et les exécutions propres de FileDO et ne lisent aucun de vos fichiers.</span></p>
-        <div class="matrix-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th><span data-l="fr">Commande</span></th>
-                <th><span data-l="fr">Ce qu’elle fait</span></th>
-                <th><span data-l="fr">Si FileDO ne tourne pas</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>filedo commands</code></td>
-                <td><span data-l="fr">Liste chaque commande que FileDO accepte ; <code>--json</code> affiche le manifeste lui-même.</span></td>
-                <td><span data-l="fr">Fonctionne quand même ; aucune fenêtre ne s’ouvre.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo version</code></td>
-                <td><span data-l="fr">Affiche le nom du produit, sa version et la version du jeu de commandes.</span></td>
-                <td><span data-l="fr">Fonctionne quand même ; aucune fenêtre ne s’ouvre.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo status</code></td>
-                <td><span data-l="fr">Dit si le programme à fenêtre tourne et est prêt ; indique sa version, son identifiant de processus, ses fenêtres ouvertes et le nombre d’exécutions en cours.</span></td>
-                <td><span data-l="fr">Code 11 : rien ne tourne.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo show</code></td>
-                <td><span data-l="fr">Met la fenêtre principale au premier plan et l’ouvre si le programme tourne sans fenêtre.</span></td>
-                <td><span data-l="fr">Démarre FileDO, puis le lui demande.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo quit</code></td>
-                <td><span data-l="fr">Ferme proprement le FileDO en cours. Une exécution en cours fait refuser la commande (code 11), sauf si <code>--stop-jobs</code> arrête d’abord les exécutions.</span></td>
-                <td><span data-l="fr">Rien à fermer : code 0.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo disk-manager show</code></td>
-                <td><span data-l="fr">Met le Gestionnaire de disques au premier plan et l’ouvre seul quand le programme n’a pas de fenêtre.</span></td>
-                <td><span data-l="fr">Démarre FileDO avec le seul Gestionnaire de disques.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo settings show</code></td>
-                <td><span data-l="fr">Ouvre la page <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>Réglages de la fenêtre principale.</span></td>
-                <td><span data-l="fr">Démarre FileDO, puis le lui demande.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo tray start</code></td>
-                <td><span data-l="fr">Démarre FileDO masqué, avec son icône de notification et sans fenêtre.</span></td>
-                <td><span data-l="fr">Le démarre ; une copie déjà en cours reste telle quelle.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo job list</code></td>
-                <td><span data-l="fr">Liste les exécutions en cours et les opérations en file d’attente du Gestionnaire de disques : fenêtre, verbe, état, étape et pourcentage. La réponse ne contient aucun nom de fichier.</span></td>
-                <td><span data-l="fr">Code 11 : rien ne tourne.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo job stop</code></td>
-                <td><span data-l="fr">Demande aux exécutions de s’arrêter en douceur, comme le bouton Arrêter, vide la file du Gestionnaire de disques et attend qu’il n’en reste aucune. <code>--where all|shell|manager</code> choisit la fenêtre.</span></td>
-                <td><span data-l="fr">Rien à arrêter : code 0.</span></td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- BEGIN GENERATED: commands-app -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-app-commands">
+            <summary><code class="cmd-name">filedo commands</code><span class="cmd-short"><span data-l="fr">Affiche la liste des commandes acceptées par le programme.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo commands [--developer] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--developer</code></td><td><code>bool</code></td><td>Inclure outils développeur (--developer).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-version">
+            <summary><code class="cmd-name">filedo version</code><span class="cmd-short"><span data-l="fr">Affiche le nom du produit, sa version et la version du jeu de commandes.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo version [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-status">
+            <summary><code class="cmd-name">filedo status</code><span class="cmd-short"><span data-l="fr">Indique si l'application fenêtrée FileDO est active et prête.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo status [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Code 11 : rien ne tourne.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-show">
+            <summary><code class="cmd-name">filedo show</code><span class="cmd-short"><span data-l="fr">Met la fenêtre principale au premier plan ou l'ouvre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo show [--json]</code></td></tr>
+                    <tr><th>Aussi</th><td><code>ui</code>, <code>gui</code>, <code>-ui</code>, <code>--startup</code>, <code>--legacy-builder</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Démarre FileDO, puis le lui demande.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-quit">
+            <summary><code class="cmd-name">filedo quit</code><span class="cmd-short"><span data-l="fr">Ferme proprement l'application fenêtrée FileDO en cours.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo quit [--stop-jobs] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--stop-jobs</code></td><td><code>bool</code></td><td>Arrêter les tâches actives (--stop-jobs).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-disk-manager-show">
+            <summary><code class="cmd-name">filedo disk-manager show</code><span class="cmd-short"><span data-l="fr">Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo disk-manager show [--json]</code></td></tr>
+                    <tr><th>Aussi</th><td><code>dm</code>, <code>-dm</code>, <code>--disks</code>, <code>--startup --disks</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Démarre FileDO, puis le lui demande.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-settings-show">
+            <summary><code class="cmd-name">filedo settings show</code><span class="cmd-short"><span data-l="fr">Ouvre la page Paramètres de la fenêtre principale.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo settings show [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Démarre FileDO, puis le lui demande.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-tray-start">
+            <summary><code class="cmd-name">filedo tray start</code><span class="cmd-short"><span data-l="fr">Démarre l'application masquée dans la zone de notification.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo tray start [--json]</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--startup --tray</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Démarre FileDO, puis le lui demande.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-list">
+            <summary><code class="cmd-name">filedo job list</code><span class="cmd-short"><span data-l="fr">Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo job list [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Code 11 : rien ne tourne.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-stop">
+            <summary><code class="cmd-name">filedo job stop</code><span class="cmd-short"><span data-l="fr">Demande l'arrêt propre des tâches en cours et attend leur fin.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt;] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Si FileDO ne tourne pas</th><td>Fonctionne sans fenêtre ouverte.</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--where</code></td><td><code>all</code>, <code>shell</code>, <code>manager</code> · par défaut <code>all</code></td><td>Fenêtre cible (--where) (valeurs: <code>all, shell, manager</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Copier</button></div>
+            </div>
+          </details>
         </div>
+        <!-- END GENERATED: commands-app -->
         <div class="copybox">
           filedo status<button class="copy" data-copy="filedo status"><span data-l="fr">Copier</span></button>
         </div>
       </section>
       <section class="section">
-        <h2><span data-l="fr">Ouvrir un fichier conteneur</span></h2>
-        <p class="intro"><span data-l="fr">Pour ouvrir un disque virtuel <code>.fdd</code> ou un conteneur <code>.fd-sec</code> dans sa propre fenêtre FileDO sans passer la main à une copie déjà lancée, utilisez <code>filedo_win.exe open</code>. Si le conteneur <code>.fdd</code> est déjà monté, l’Explorateur ouvre plutôt son lecteur.</span></p>
+        <h2><span data-l="fr">Interroger Windows et l’historique Git local</span></h2>
+        <p><span data-l="fr"><code>filedo query system</code> indique le numéro de build de Windows, la durée de fonctionnement, le nombre de processeurs logiques et la mémoire physique disponible. <code>filedo query cpu</code> mesure la charge du processeur sur un court intervalle. <code>filedo query processes</code> liste les exécutables actifs et leurs identifiants. L’option <code>--name</code> filtre la liste par nom d’exécutable.</span></p>
+        <p><span data-l="fr"><code>filedo query drives</code> indique l’espace dont vous disposez sur les lecteurs locaux associés à une lettre. <code>filedo query devices</code> répertorie les périphériques que Windows détecte. L’option <code>--class</code> permet de filtrer par classe. <code>filedo query git README.md</code> lit les derniers commits d’un fichier et suit les renommages dans le répertoire de travail local. Cette commande nécessite Git pour Windows dans le PATH.</span></p>
+        <p><span data-l="fr">Ces requêtes fonctionnent même si la fenêtre est fermée et sans droits d’administration. Ajoutez <code>--json</code> pour recevoir une réponse sur une seule ligne JSON. <code>filedo &lt;fichier&gt; info</code> donne les informations sur un fichier et <code>filedo sizes &lt;dossier&gt;</code> les tailles totales des dossiers.</span></p>
+        <!-- BEGIN GENERATED: commands-query -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-query-system">
+            <summary><code class="cmd-name">filedo query system</code><span class="cmd-short"><span data-l="fr">Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-cpu">
+            <summary><code class="cmd-name">filedo query cpu</code><span class="cmd-short"><span data-l="fr">Mesure l'utilisation globale du processeur Windows sur un court intervalle.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-processes">
+            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="fr">Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query processes [--name &lt;exe&gt;] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Motif de nom (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-drives">
+            <summary><code class="cmd-name">filedo query drives</code><span class="cmd-short"><span data-l="fr">Liste les lecteurs locaux avec nom, système de fichiers et espace libre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-devices">
+            <summary><code class="cmd-name">filedo query devices</code><span class="cmd-short"><span data-l="fr">Liste les périphériques Windows présents ou filtre par classe.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query devices [--class &lt;name&gt;] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--class</code></td><td><code>string</code></td><td>Classe de périphérique (--class).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-git">
+            <summary><code class="cmd-name">filedo query git</code><span class="cmd-short"><span data-l="fr">Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>S'applique à</th><td>Fichier</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--limit</code></td><td><code>&gt;= 1 commits</code></td><td>Limite d'éléments (--limit) (min. 1).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-vm">
+            <summary><code class="cmd-name">filedo query vm</code><span class="cmd-short"><span data-l="fr">Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Options communes</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Nom de l'invité (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Copier</button></div>
+            </div>
+          </details>
+        </div>
+        <!-- END GENERATED: commands-query -->
+      </section>
+      <section class="section" id="console-automation">
+        <h2><span data-l="fr">Réponses exploitables par script, texte et attente</span></h2>
+        <p class="intro"><span data-l="fr">Ajoutez <code>--json</code> à toute opération console pour afficher une seule ligne JSON sur stdout (<code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code>, <code>numbers</code>, <code>items</code>, <code>moreItems</code>, <code>data</code>) sans bannière ni progression. <code>compare --json</code> ne crée aucun fichier de rapport, les invites interactives refusent en nommant l’option requise et <code>reveal --json</code> exige <code>--stop-file</code>.</span></p>
         <div class="matrix-wrap">
           <table class="matrix-table">
             <thead>
               <tr>
-                <th><span data-l="fr">Commande</span></th>
+                <th><span data-l="fr">Opération</span></th>
                 <th><span data-l="fr">Ce qu’elle fait</span></th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><code>filedo_win.exe open --path &lt;file&gt; [--mode mount|mount-ro|unmount]</code></td>
-                <td><span data-l="fr">Ouvre le conteneur dans sa propre fenêtre (ou ouvre le lecteur monté) et quitte avec 0 à la fermeture, 10 en cas d’erreur d’appel ou 11 si le fichier n’existe pas.</span></td>
+                <td><code>filedo list</code>, <code>sizes</code>, <code>hash</code></td>
+                <td><span data-l="fr">Filtrage de fichiers en lecture seule, totaux de sous-dossiers et sommes SHA-256 / SHA-1 / MD5 (<code>--expect</code>, <code>--write</code>, <code>--check</code>). Voir <a href="files-and-copies.html#inspect">fichiers et copies</a>.</span></td>
               </tr>
               <tr>
-                <td><code>filedo_win.exe &lt;file&gt;</code>, <code>--mount</code>, <code>--mount-ro</code>, <code>--unmount</code></td>
-                <td><span data-l="fr">Anciennes écritures conservées pour le double-clic et le menu de l’Explorateur ; elles lancent la même ouverture sans contrat de code de sortie.</span></td>
+                <td><code>filedo delete</code>, <code>move</code>, <code>undo</code>, <code>copy .. replace</code></td>
+                <td><span data-l="fr">Suppression, déplacement ou remplacement avec numéro d’annulation via la Corbeille Windows (<code>--permanent</code> passe outre si la Corbeille ne peut recevoir l’opération). Voir <a href="files-and-copies.html#undoable">opérations annulables</a>.</span></td>
+              </tr>
+              <tr>
+                <td><code>filedo replace-text</code>, <code>text-info</code></td>
+                <td><span data-l="fr">Remplacement exact de texte brut depuis <code>--old-file</code>/<code>--new-file</code> ou <code>--pairs</code>, en préservant encodage, BOM et fins de ligne, avec <code>--expect</code>, <code>--dry-run</code> et écriture atomique. Voir <a href="files-and-copies.html#text-tools">outils texte</a>.</span></td>
+              </tr>
+              <tr>
+                <td><code>filedo wait</code></td>
+                <td><span data-l="fr">Attend <code>--exists</code>, <code>--absent</code>, <code>--stable</code>, <code>--unlocked</code> (nomme les processus détenteurs via Restart Manager), <code>--contains</code> (OU répétable) ou <code>--pid</code> avec <code>--timeout</code> obligatoire ; code 2 et <code>lastState</code> à l’expiration.</span></td>
               </tr>
             </tbody>
           </table>
         </div>
+        <p><span data-l="fr">Note sur les chemins : pour <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> et <code>wait</code>, une lettre seule (<code>D</code>) désigne un lecteur (<code>D:\</code>), alors que <code>copy</code> et <code>compare</code> la traitent comme un dossier. La syntaxe complète figure dans la <a href="cli-reference.html">référence des commandes</a>.</span></p>
+        <div class="copybox">
+          filedo wait D:\Out\build.log --contains DONE --contains FAILED --timeout 5m --json<button class="copy" data-copy="filedo wait D:\Out\build.log --contains DONE --contains FAILED --timeout 5m --json"><span data-l="fr">Copier</span></button>
+        </div>
+        <div class="copybox">
+          filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run --json<button class="copy" data-copy="filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run --json"><span data-l="fr">Copier</span></button>
+        </div>
+      </section>
+      <section class="section">
+        <h2><span data-l="fr">Ouvrir un fichier conteneur</span></h2>
+        <p class="intro"><span data-l="fr">Pour ouvrir un disque virtuel <code>.fdd</code> ou un conteneur <code>.fd-sec</code> dans sa propre fenêtre FileDO sans passer la main à une copie déjà lancée, utilisez <code>filedo_win.exe open</code>. Si le conteneur <code>.fdd</code> est déjà monté, l’Explorateur ouvre plutôt son lecteur.</span></p>
+        <!-- BEGIN GENERATED: commands-open -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-app-open">
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="fr">Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount&gt;]</code></td></tr>
+                    <tr><th>Aussi</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Disque virtuel (.fdd), Conteneur sécurisé (.fd-sec), Fichier</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--path</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Chemin du fichier (--path).</td></tr>
+                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code> · par défaut <code>mount</code></td><td>Mode (--mode) (valeurs: <code>mount, mount-ro, unmount</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Copier</button></div>
+            </div>
+          </details>
+        </div>
+        <!-- END GENERATED: commands-open -->
         <div class="copybox">
           filedo_win.exe open --path C:\v\work.fdd --mode mount-ro<button class="copy" data-copy="filedo_win.exe open --path C:\v\work.fdd --mode mount-ro"><span data-l="fr">Copier</span></button>
         </div>
@@ -204,41 +562,152 @@
       <section class="section">
         <h2><span data-l="fr">Outils de développement</span></h2>
         <p class="intro"><span data-l="fr">Les cinq commutateurs que les scripts de build appellent sur le programme à fenêtre sont aussi des commandes, écrites <code>filedo_win.exe &lt;mots&gt;</code>. Elles s’exécutent dans leur propre processus, jamais par une fenêtre en cours d’exécution, et les quatre qui écrivent reçoivent le dossier de destination par <code>--out</code>.</span></p>
-        <div class="matrix-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th><span data-l="fr">Commande</span></th>
-                <th><span data-l="fr">Ce qu’elle fait</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>filedo_win.exe selftest run</code></td>
-                <td><span data-l="fr">Lance le contrôle propre du programme à fenêtre et se termine par le code 0 quand toutes les lignes passent.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td>
-                <td><span data-l="fr">Écrit les pages d’aide de la fenêtre et leurs images, dans chaque langue et les deux thèmes.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td>
-                <td><span data-l="fr">Produit les captures d’écran des guides à partir des vraies fenêtres.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td>
-                <td><span data-l="fr">Écrit les icônes du menu de l’Explorateur et affiche chaque fichier écrit.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td>
-                <td><span data-l="fr">Pilote les vraies fenêtres à l’écran pour la recette visuelle et écrit ses preuves ; vos propres réglages sont ensuite rétablis.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td>
-                <td><span data-l="fr">Dessine les boutons, options, groupes, lignes de navigation partagés et une boîte de dialogue en plusieurs tailles, palettes, langues et largeurs, et écrit à côté des images un tableau de géométrie et de contraste.</span></td>
-              </tr>            </tbody>
-          </table>
+        <!-- BEGIN GENERATED: commands-developer -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-dev-selftest-run">
+            <summary><code class="cmd-name">filedo_win.exe selftest run</code><span class="cmd-short"><span data-l="fr">Outil développeur: exécute l'autotest du programme fenêtré.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge is-safe">Lecture seule</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe selftest run</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--selftest</code></td></tr>
+                    <tr><th>S'applique à</th><td>Aucune cible</td></tr>
+                    <tr><th>Sécurité</th><td>Lecture seule</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-help-pages-build">
+            <summary><code class="cmd-name">filedo_win.exe help-pages build</code><span class="cmd-short"><span data-l="fr">Outil développeur: génère les pages d'aide intégrées et leurs images.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--build-help {out}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Dossier</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Dossier de sortie (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-screens-capture">
+            <summary><code class="cmd-name">filedo_win.exe screens capture</code><span class="cmd-short"><span data-l="fr">Outil développeur: capture les captures d'écran du guide depuis les fenêtres.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--capture-screens {out}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Dossier</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Dossier de sortie (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-menu-icons-write">
+            <summary><code class="cmd-name">filedo_win.exe menu-icons write</code><span class="cmd-short"><span data-l="fr">Outil développeur: écrit les icônes .ico du menu contextuel.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--write-menu-icons {out}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Dossier</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Dossier de sortie (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-ui-drive-run">
+            <summary><code class="cmd-name">filedo_win.exe ui-drive run</code><span class="cmd-short"><span data-l="fr">Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--ui-drive {out}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Dossier</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Dossier de sortie (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-ui-showcase-capture">
+            <summary><code class="cmd-name">filedo_win.exe ui-showcase capture</code><span class="cmd-short"><span data-l="fr">Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.</span></span><span class="cmd-badges"><span data-l="fr"><b class="cmd-badge">Réversible</b></span></span></summary>
+            <div class="cmd-body" data-l="fr">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntaxe</th><td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Aussi</th><td><code>--capture-ui-showcase {out}</code></td></tr>
+                    <tr><th>S'applique à</th><td>Dossier</td></tr>
+                    <tr><th>Sécurité</th><td>Réversible</td></tr>
+                    <tr><th>Codes de sortie</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Paramètre</th><th>Valeurs / plage</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(requis)</span></td><td><code>path</code></td><td>Dossier de sortie (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode">Copier</button></div>
+            </div>
+          </details>
         </div>
+        <!-- END GENERATED: commands-developer -->
         <p><span data-l="fr">Le programme à fenêtre n’a pas de console propre ; lisez son code de sortie en l’attendant :</span></p>
         <div class="copybox">
           (Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode<button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode"><span data-l="fr">Copier</span></button>
@@ -246,7 +715,7 @@
       </section>
       <section class="section">
         <h2><span data-l="fr">Lire la réponse</span></h2>
-        <p class="intro"><span data-l="fr">Une commande affiche une phrase pour une personne. Ajoutez <code>--json</code> pour obtenir à la place une ligne JSON avec <code>status</code>, <code>exitCode</code>, <code>reason</code>, <code>message</code> et, quand la commande renvoie quelque chose, <code>data</code>. Un script doit se brancher sur le code de sortie.</span></p>
+        <p class="intro"><span data-l="fr">Une commande affiche une phrase pour une personne (les opérations console se terminent par <code>Result: &lt;commande&gt; | &lt;Verdict&gt; (exit &lt;N&gt;[, reason: &lt;r&gt;])</code>). Ajoutez <code>--json</code> pour obtenir à la place une ligne JSON avec <code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code> et, quand la commande renvoie quelque chose, <code>data</code>. Un script doit se brancher sur le code de sortie.</span></p>
         <div class="matrix-wrap">
           <table class="matrix-table">
             <thead>
@@ -270,15 +739,23 @@
               </tr>
               <tr>
                 <td><code>10</code></td>
-                <td><span data-l="fr">Appel incorrect : commande, option ou valeur inconnue, option manquante ou requête trop grande.</span></td>
+                <td><span data-l="fr">Appel incorrect ou confirmation refusée : commande, option ou valeur inconnue, option manquante, question refusée ou requête trop grande.</span></td>
               </tr>
               <tr>
                 <td><code>11</code></td>
-                <td><span data-l="fr">Pas prêt : FileDO ne tourne pas ou est occupé - une boîte de dialogue est ouverte, il se ferme ou répond à une autre commande.</span></td>
+                <td><span data-l="fr">Pas prêt ou introuvable : FileDO ne tourne pas ou est occupé, ou la cible nommée n’existe pas.</span></td>
               </tr>
               <tr>
                 <td><code>12</code></td>
-                <td><span data-l="fr">Autorisation : la classe de risque de la commande est désactivée dans les réglages, ou le FileDO en cours est élevé et l’appelant ne l’est pas.</span></td>
+                <td><span data-l="fr">Autorisation : la classe de risque est désactivée, le FileDO en cours est élevé et l’appelant ne l’est pas, ou une cible dangereuse demande une confirmation en console.</span></td>
+              </tr>
+              <tr>
+                <td><code>13-16</code></td>
+                <td><span data-l="fr">Codes unifiés d’environnement et d’arrêt pour les opérations console : <code>13</code> espace insuffisant, <code>14</code> panne d’E/S ou de nom de destination, <code>15</code> panne réseau, <code>16</code> arrêté (sauf fermeture propre de <code>reveal</code> à <code>0</code>).</span></td>
+              </tr>
+              <tr>
+                <td><code>20-24</code></td>
+                <td><span data-l="fr">Résultats des conteneurs (<code>fdsec</code> / <code>vd</code>) : <code>20</code> mauvais mot de passe ou altération, <code>21</code> conteneur endommagé, <code>22</code> non pris en charge, <code>23</code> transport indisponible, <code>24</code> conteneur occupé.</span></td>
               </tr>
             </tbody>
           </table>
@@ -314,7 +791,7 @@
       <section class="section">
         <h2><span data-l="fr">Où un script ou un agent trouve la liste</span></h2>
         <p><span data-l="fr"><code>filedo commands --json</code> affiche tout le manifeste - chaque commande avec ses options, sa réponse, son risque, ses codes de sortie et ses exemples - depuis la copie installée, sans fenêtre. La même liste est écrite dans <a href="https://github.com/SerZhyAle/FileDO/blob/main/docs/CLI.md">docs/CLI.md</a>.</span></p>
-        <p><span data-l="fr">Pour savoir ce que FileDO fait avant d’agir, préférez <code>filedo status</code>, <code>filedo job list</code> et <code>filedo vd status json</code> à une capture d’écran. Les autres verbes de FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo vd mount</code> et tout ce qu’affiche <code>filedo -?</code> - sont des programmes distincts, avec leurs propres classes de sortie ; le <a href="quick-start.html">démarrage rapide</a> les liste.</span></p>
+        <p><span data-l="fr">Pour savoir ce que FileDO fait avant d’agir, préférez <code>filedo status</code>, <code>filedo job list</code> et <code>filedo vd status json</code> à une capture d’écran. Les verbes console de FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo list</code>, <code>filedo wait</code>, <code>filedo vd mount</code> et tout ce qu’affiche <code>filedo -?</code> - s’exécutent dans <code>filedo.exe</code>, partagent la même table unifiée de codes de sortie et le format <code>--json</code>, et sont listés dans <code>filedo commands --json</code> (sous <code>families</code>), la <a href="cli-reference.html">référence des commandes</a> et le <a href="quick-start.html">démarrage rapide</a>.</span></p>
       </section>
     </main>
     <footer class="site-footer">

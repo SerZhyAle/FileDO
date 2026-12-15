@@ -26,9 +26,10 @@
   Package/Identity/Name reserved in Partner Center (e.g. SZA.FileDO). Per product.
 
 .PARAMETER Stamp
-  The release stamp yyMMddHHmm (the git tag without the v). release.ps1 passes the tag's
-  stamp so the exes inside the package carry the tag's version: filedo.exe prints it, and
-  filedo_win.exe has it as its PE version (yy.M.d.HHmm) and BuildStamp. Default: now.
+  The release stamp yyMMddHHmm (the git tag without the v). Required for a Store package
+  (-IdentityName); release.ps1 passes the tag's stamp so the exes inside the package carry the
+  tag's version: filedo.exe prints it, and filedo_win.exe has it as its PE version (yy.M.d.HHmm)
+  and BuildStamp. In -SelfSign or -Register local test mode, defaults to now.
 
 .PARAMETER Cli
   visible (default)  the console tool is a second, visible Start-menu app with the `filedo`
@@ -47,7 +48,7 @@
   edit. Any mode takes it; -SelfSign / -Register with it is how SP-0020 is proven.
 
 .EXAMPLE
-  .\msix\build-msix.ps1 -IdentityName "SZA.FileDO"          # Store package
+  .\msix\build-msix.ps1 -IdentityName "SZA.FileDO" -Stamp "2612071149"   # Store package
 .EXAMPLE
   .\msix\build-msix.ps1 -Register                            # local run under MSIX, no cert
 .EXAMPLE
@@ -132,27 +133,29 @@ if ($testMode) {
 # remapped mechanically: YY.(M*100+D).HHmm.0. The Store reserves the revision (0), each part is
 # <= 65535, and the MSIX schema forbids leading zeros, so HHmm goes through an int cast.
 # T3-F2 / AUD-68-F1 (owner decision 2026-10-01): a Store package that carries a release stamp is
-# built only from sources equal to that release's tag - HEAD's tree equals v<Stamp> outside winget\
-# and docs\releases\ (the two folders release.ps1 commits after the tag: the manifests and the release
-# ledger) and nothing is changed or untracked outside them. Otherwise it would ship, under the tag's version, code no gate judged and that differs
+# built only from sources equal to that release's tag - HEAD's tree equals v<Stamp> outside winget\,
+# docs\releases\, and dev\releases\ (the manifests and the release ledger) and nothing is changed or untracked outside them. Otherwise it would ship, under the tag's version, code no gate judged and that differs
 # from GitHub's build of it. release.ps1 checks the same before it calls this script. A test
 # package (-SelfSign/-Register) never ships and is not held to it. To rebuild an older release
 # after main moved on: git worktree add ..\FileDO-v<Stamp> v<Stamp>, and run this script there.
+if (-not $testMode -and -not $PSBoundParameters.ContainsKey('Stamp')) {
+    Fail "a Store package requires -Stamp <yyMMddHHmm> matching a release tag; for a local test build use -SelfSign or -Register."
+}
 if ($PSBoundParameters.ContainsKey('Stamp') -and -not $testMode) {
     $relTag = "v$Stamp"
     $null = git -C $root rev-parse -q --verify "refs/tags/$relTag^{commit}" 2>$null
     if ($LASTEXITCODE -ne 0) { Fail "-Stamp $Stamp names a release, but $relTag is not a local tag (git fetch origin refs/tags/${relTag}:refs/tags/${relTag}). A Store package with a release stamp is built only from that tag's sources." }
-    git -C $root diff --quiet $relTag HEAD -- . ':!winget' ':!docs/releases'
+    git -C $root diff --quiet $relTag HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases'
     $diffCode = $LASTEXITCODE
-    if ($diffCode -eq 1) { Fail "HEAD's sources differ from $relTag outside winget\ and docs\releases\ (git diff --stat $relTag HEAD -- . ':!winget' ':!docs/releases'). Build the Store package for $Stamp from the tagged sources: git worktree add ..\FileDO-$relTag $relTag, and run this script there." }
+    if ($diffCode -eq 1) { Fail "HEAD's sources differ from $relTag outside winget\, docs\releases\, and dev\releases\ (git diff --stat $relTag HEAD -- . ':!winget' ':!docs/releases' ':!dev/releases'). Build the Store package for $Stamp from the tagged sources: git worktree add ..\FileDO-$relTag $relTag, and run this script there." }
     if ($diffCode -ne 0) { Fail "could not compare HEAD with $relTag (git diff exit $diffCode)." }
-    $tagDirty = @(git -C $root status --porcelain --untracked-files=all -- . ':!winget' ':!docs/releases')
+    $tagDirty = @(git -C $root status --porcelain --untracked-files=all -- . ':!winget' ':!docs/releases' ':!dev/releases')
     if ($LASTEXITCODE -ne 0) { Fail "git status failed (exit $LASTEXITCODE)." }
     if ($tagDirty.Count) {
         $tagDirty | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-        Fail "the working tree has $($tagDirty.Count) change(s) outside winget\ and docs\releases\ - a Store package for $Stamp is built only from the sources of $relTag. Commit or remove them, or use a worktree of $relTag."
+        Fail "the working tree has $($tagDirty.Count) change(s) outside winget\, docs\releases\, and dev\releases\ - a Store package for $Stamp is built only from the sources of $relTag. Commit or remove them, or use a worktree of $relTag."
     }
-    Write-Host "  sources     : equal to $relTag (outside winget\ and docs\releases\)"
+    Write-Host "  sources     : equal to $relTag (outside winget\, docs\releases\, and dev\releases\)"
 }
 if (-not $Stamp) { $Stamp = Get-Date -Format "yyMMddHHmm" }
 try { $when = [datetime]::ParseExact($Stamp, 'yyMMddHHmm', [Globalization.CultureInfo]::InvariantCulture) }
@@ -530,7 +533,7 @@ $sha = (Get-FileHash $outMsix -Algorithm SHA256).Hash
 Write-Host ("  packed: {0}  ({1:N1} MB)" -f (Split-Path $outMsix -Leaf), ((Get-Item $outMsix).Length / 1MB))
 Write-Host "  sha256: $sha"
 
-# RELEASE-LEDGER 0.1 rule 4: the last step of a successful build records it (docs\releases\builds.json). A Store
+# RELEASE-LEDGER 0.5 rule 1/4: the last step of a successful build records it (dev\releases\builds.json). A Store
 # package built for a release stamp from its tag is a release build; the local-test, registered and
 # Explorer-command variants never ship and are test builds. The ledger never fails a build, and the exit code
 # release.ps1 reads after this script is left as it was.
@@ -539,7 +542,7 @@ $ledgerArtifact = [IO.Path]::GetRelativePath($root, $outMsix).Replace('\', '/')
 $ledgerSavedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
 try {
     $ledgerOut = @(& pwsh -NoProfile -File (Join-Path $root 'packaging\release-ledger.ps1') build -Package filedo-msix -Kind $ledgerKind -Version $storeVer -Artifact $ledgerArtifact 2>&1)
-    if ($LASTEXITCODE -eq 0) { Write-Host "  ledger      : $ledgerKind build $storeVer recorded (docs\releases)" }
+    if ($LASTEXITCODE -eq 0) { Write-Host "  ledger      : $ledgerKind build $storeVer recorded (dev\releases)" }
     else { Write-Host "  ledger      : not recorded (exit $LASTEXITCODE): $($ledgerOut | Select-Object -Last 1)" -ForegroundColor Yellow }
 } catch {
     Write-Host "  ledger      : not recorded ($($_.Exception.Message))" -ForegroundColor Yellow

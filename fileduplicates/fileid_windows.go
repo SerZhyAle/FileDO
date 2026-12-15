@@ -74,6 +74,7 @@ func identify(file *DuplicateFileInfo) error {
 	file.FileIndex = uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow)
 	file.ChangeTime = filetimeToTime(basic.ChangeTime)
 	file.CreatedTime = filetimeToTime(basic.CreationTime)
+	file.HardLinks = info.NumberOfLinks
 	file.identified = true
 	return nil
 }
@@ -255,4 +256,205 @@ func scanExclusions(root string) []string {
 		out = append(out, filepath.Join(root, tail))
 	}
 	return out
+}
+
+type preferDirTier struct {
+	abs   string
+	id    fsx.Identity
+	hasID bool
+}
+
+// preferDirMatcher ranks file paths against ordered --prefer-dir folders using
+// filesystem identity (fsx.IdentityOf) so subst drives, junctions, case
+// differences, and alternate spellings resolve consistently.
+type preferDirMatcher struct {
+	tiers    []preferDirTier
+	dirCache map[string]int
+}
+
+func pathWithinClean(childPath, parentDir string) bool {
+	c := filepath.Clean(childPath)
+	p := filepath.Clean(parentDir)
+	if abs, err := filepath.Abs(c); err == nil {
+		c = abs
+	}
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
+	lc, lp := strings.ToLower(c), strings.ToLower(p)
+	if lc == lp {
+		return true
+	}
+	if !strings.HasSuffix(lp, string(filepath.Separator)) {
+		lp += string(filepath.Separator)
+	}
+	return strings.HasPrefix(lc, lp)
+}
+
+func newPreferDirMatcher(dirs []string) *preferDirMatcher {
+	if len(dirs) == 0 {
+		return nil
+	}
+	m := &preferDirMatcher{
+		tiers:    make([]preferDirTier, 0, len(dirs)),
+		dirCache: make(map[string]int),
+	}
+	for _, raw := range dirs {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		abs := filepath.Clean(trimmed)
+		if a, err := filepath.Abs(abs); err == nil {
+			abs = a
+		}
+		t := preferDirTier{abs: abs}
+		if id, err := fsx.IdentityOf(abs); err == nil {
+			t.id = id
+			t.hasID = true
+		}
+		m.tiers = append(m.tiers, t)
+	}
+	if len(m.tiers) == 0 {
+		return nil
+	}
+	return m
+}
+
+func (m *preferDirMatcher) tierOf(filePath string) int {
+	if m == nil || len(m.tiers) == 0 {
+		return 0
+	}
+	dir := filepath.Dir(filepath.Clean(filePath))
+	key := strings.ToLower(dir)
+	if tier, ok := m.dirCache[key]; ok {
+		return tier
+	}
+	dirID, dirErr := fsx.IdentityOf(dir)
+	best := len(m.tiers)
+	for i, t := range m.tiers {
+		if dirErr == nil && t.hasID {
+			if identityWithin(dirID, t.id) {
+				best = i
+				break
+			}
+			continue
+		}
+		if pathWithinClean(filePath, t.abs) {
+			best = i
+			break
+		}
+	}
+	m.dirCache[key] = best
+	return best
+}
+
+// collapseScanRoots removes duplicate roots and roots that lie inside another
+// scan root so multi-root scans never walk the same tree twice.
+func collapseScanRoots(roots []string) []string {
+	type resolvedRoot struct {
+		abs   string
+		id    fsx.Identity
+		hasID bool
+	}
+	list := make([]resolvedRoot, 0, len(roots))
+	for _, r := range roots {
+		rr := resolvedRoot{abs: r}
+		if id, err := fsx.IdentityOf(r); err == nil {
+			rr.id = id
+			rr.hasID = true
+		}
+		list = append(list, rr)
+	}
+	var out []string
+	for i, cur := range list {
+		covered := false
+		for j, other := range list {
+			if i == j {
+				continue
+			}
+			if cur.hasID && other.hasID {
+				if cur.id.SameObject(other.id) {
+					if j < i {
+						covered = true
+						break
+					}
+					continue
+				}
+				if identityWithin(cur.id, other.id) {
+					covered = true
+					break
+				}
+			} else {
+				if strings.EqualFold(cur.abs, other.abs) {
+					if j < i {
+						covered = true
+						break
+					}
+					continue
+				}
+				if pathWithinClean(cur.abs, other.abs) {
+					covered = true
+					break
+				}
+			}
+		}
+		if !covered {
+			out = append(out, cur.abs)
+		}
+	}
+	return out
+}
+
+func sameDirPath(a, b string) bool {
+	if same, err := fsx.SameFile(a, b); err == nil {
+		return same
+	}
+	ca, cb := filepath.Clean(a), filepath.Clean(b)
+	if aa, err := filepath.Abs(ca); err == nil {
+		ca = aa
+	}
+	if ab, err := filepath.Abs(cb); err == nil {
+		cb = ab
+	}
+	return strings.EqualFold(ca, cb)
+}
+
+func isDirWithinAny(dir string, roots []string) bool {
+	dirID, dirErr := fsx.IdentityOf(dir)
+	for _, r := range roots {
+		if dirErr == nil {
+			if rID, rErr := fsx.IdentityOf(r); rErr == nil {
+				if identityWithin(dirID, rID) {
+					return true
+				}
+				continue
+			}
+		}
+		if pathWithinClean(dir, r) {
+			return true
+		}
+	}
+	return false
+}
+
+func isVolumeRootDir(dir string) bool {
+	if id, err := fsx.IdentityOf(dir); err == nil {
+		return id.IsVolumeRoot()
+	}
+	clean := filepath.Clean(dir)
+	return filepath.Dir(clean) == clean
+}
+
+func isReparseDir(path string, info fs.FileInfo) bool {
+	if info == nil {
+		return false
+	}
+	if info.Mode()&fs.ModeSymlink != 0 {
+		return true
+	}
+	if d, ok := info.Sys().(*syscall.Win32FileAttributeData); ok && d != nil {
+		return d.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0
+	}
+	return false
 }

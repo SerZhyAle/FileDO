@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="Disques virtuels avec FileDO" />
     <meta property="og:description" content="Guide FileDO des disques virtuels .fdd : un volume entier dans un fichier, monté comme lecteur ou lu sans montage, et ce que promet chaque choix." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -200,7 +200,7 @@
               <span data-l="fr">Vérifier</span>
             </h3>
             <p>
-              <span data-l="fr">Les en-têtes, la carte et chaque cluster alloué ; un dommage donne le code de sortie 4. Le format 1.0 ne garde aucune somme de contrôle des données : elles sont donc lues, pas vérifiées.</span>
+              <span data-l="fr">Les en-têtes, la carte et chaque cluster alloué ; un dommage donne le code de sortie 21. Le format 1.0 ne garde aucune somme de contrôle des données : elles sont donc lues, pas vérifiées.</span>
             </p>
             <div class="copybox">
               filedo work.fdd verify<button
@@ -283,10 +283,10 @@
             <span data-l="fr"><b>Windows uniquement.</b> La lettre de lecteur vient de l’initiateur iSCSI intégré à Windows, qui parle à un serveur de blocs situé dans <code>filedo.exe</code>. Le serveur n’écoute que sur 127.0.0.1 : rien ne quitte cet ordinateur et le conteneur ne passe jamais par un réseau - sauf si vous choisissez de le partager (<a href="#share">voir plus bas</a>).</span>
           </li>
           <li>
-            <span data-l="fr"><b>Monter demande des droits d’administrateur.</b> <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> et <code>vd auto</code> demandent à Windows l’accord d’un administrateur - pour l’étape de l’initiateur, et pour rien d’autre : le mot de passe n’y va jamais, et le serveur de blocs lui-même ne tourne jamais avec des droits élevés. Un lot n’affiche jamais cette demande - lancez-le depuis une console administrateur. Si le service Initiateur iSCSI de Microsoft ne peut pas être utilisé, ou si l’accord n’est pas donné, l’exécution se termine avec le code de sortie 7 et rien n’est monté.</span>
+            <span data-l="fr"><b>Monter demande des droits d’administrateur.</b> <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> et <code>vd auto</code> demandent à Windows l’accord d’un administrateur - pour l’étape de l’initiateur, et pour rien d’autre : le mot de passe n’y va jamais, et le serveur de blocs lui-même ne tourne jamais avec des droits élevés. Un lot n’affiche jamais cette demande - lancez-le depuis une console administrateur. Si le service Initiateur iSCSI de Microsoft ne peut pas être utilisé, ou si l’accord n’est pas donné, l’exécution se termine avec le code de sortie 23 et rien n’est monté.</span>
           </li>
           <li>
-            <span data-l="fr"><b>La version du Microsoft Store ne peut pas monter.</b> Une application empaquetée ne peut ni configurer l’initiateur iSCSI ni demander des droits d’administrateur ; <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>, <code>vd auto</code>, <code>vd guard</code> et <code>vd register</code> s’y terminent donc avec le code de sortie 6 (non pris en charge). <code>info</code>, <code>verify</code>, <code>export</code>, <code>compact</code>, <code>grow</code>, <code>seal</code>, <code>clone</code>, <code>pass</code>, <code>destroy</code>, <code>vd new</code>, <code>vd list</code>, <code>vd status</code>, <code>vd add</code> et <code>vd forget</code> y fonctionnent aussi. Pour monter, installez le setup ou la version portable depuis GitHub.</span>
+            <span data-l="fr"><b>La version du Microsoft Store ne peut pas monter.</b> Une application empaquetée ne peut ni configurer l’initiateur iSCSI ni demander des droits d’administrateur ; <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>, <code>vd auto</code>, <code>vd guard</code> et <code>vd register</code> s’y terminent donc avec le code de sortie 22 (non pris en charge). <code>info</code>, <code>verify</code>, <code>export</code>, <code>compact</code>, <code>grow</code>, <code>seal</code>, <code>clone</code>, <code>pass</code>, <code>destroy</code>, <code>vd new</code>, <code>vd list</code>, <code>vd status</code>, <code>vd add</code> et <code>vd forget</code> y fonctionnent aussi. Pour monter, installez le setup ou la version portable depuis GitHub.</span>
           </li>
           <li>
             <span data-l="fr"><b>Un montage survit à la fenêtre.</b> Si vous fermez la fenêtre FileDO alors qu’un disque est monté, le lecteur et son serveur restent ; une nouvelle fenêtre les liste de nouveau. Démontez dans le Gestionnaire de disques, sur les pages du groupe <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-system.storage"/></svg>Disques, ou avec <code>filedo X: unmount</code>.</span>
@@ -309,10 +309,10 @@
           <span data-l="fr">Modifier un conteneur</span>
         </h2>
         <p class="intro">
-          <span data-l="fr">Uniquement à l’état démonté : un conteneur monté est refusé avec le code de sortie 8, et aucun indicateur ne contourne cette vérification. <code>grow 40G</code> agrandit le disque - le volume qu’il contient est étendu au montage suivant (Gestion des disques, Étendre le volume). <code>compact</code> rend au lecteur l’espace inutilisé du fichier. <code>seal</code> écrit une copie en lecture seule pour toujours, <code>clone</code> une copie modifiable avec sa propre identité. <code>format</code> efface le volume (<code>fs ntfs</code> ou <code>fs exfat</code>), <code>destroy</code> supprime le fichier conteneur, et avec <code>wipe</code> l’écrase d’abord. Les deux posent d’abord la question ; <code>force</code> saute la question, jamais la vérification, et un lot sans <code>force</code> ne les exécute pas. <code>chkdsk</code> vérifie le volume d’un conteneur non monté sans rien écrire ; <code>chkdsk fix</code> y lance <code>chkdsk /f</code> - la réparation d’un conteneur qui n’a pas été fermé proprement - en demandant d’abord.</span>
+          <span data-l="fr">Uniquement à l’état démonté : un conteneur monté est refusé avec le code de sortie 24, et aucun indicateur ne contourne cette vérification. <code>grow 40G</code> agrandit le disque - le volume qu’il contient est étendu au montage suivant (Gestion des disques, Étendre le volume). <code>compact</code> rend au lecteur l’espace inutilisé du fichier. <code>seal</code> écrit une copie en lecture seule pour toujours, <code>clone</code> une copie modifiable avec sa propre identité. <code>format</code> efface le volume (<code>fs ntfs</code> ou <code>fs exfat</code>), <code>destroy</code> supprime le fichier conteneur, et avec <code>wipe</code> l’écrase d’abord. Les deux posent d’abord la question ; <code>force</code> saute la question, jamais la vérification, et un lot sans <code>force</code> ne les exécute pas. <code>chkdsk</code> vérifie le volume d’un conteneur non monté sans rien écrire ; <code>chkdsk fix</code> y lance <code>chkdsk /f</code> - la réparation d’un conteneur qui n’a pas été fermé proprement - en demandant d’abord.</span>
         </p>
         <p class="intro">
-          <span data-l="fr">Codes de sortie d’une commande de conteneur : 0 terminé, 2 refusée telle qu’écrite, 3 mauvais mot de passe, 4 endommagé, 5 échec de lecture ou d’écriture, 6 non pris en charge, 7 transport indisponible, 8 occupé. Un lot garde ses 0/1/2.</span>
+          <span data-l="fr">Codes de sortie d’une commande de conteneur suivent la table unifiée : 0 terminé, 10 appel incorrect ou confirmation refusée, 11 cible absente, 12 accès refusé, 13 espace insuffisant, 14 échec de lecture/écriture ou nom de destination, 15 panne réseau, 16 arrêté, 20 mauvais mot de passe ou altération, 21 endommagé, 22 non pris en charge, 23 transport indisponible, 24 occupé. Un lot ramène 20/21 à 1 et les autres codes 20-24 à 2.</span>
         </p>
       </section>
       <section class="section" id="partition">
@@ -381,7 +381,7 @@
           </article>
         </div>
         <p class="intro">
-          <span data-l="fr">Un disque sur partition se désigne par son nom ou par son localisateur <code>fdpart:{GUID}</code>, jamais par un chemin : <code>filedo vd mount data</code>. <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>info</code>, <code>verify</code>, <code>export</code>, <code>pass</code>, <code>seal</code>, <code>clone</code>, <code>vd auto</code> et le gardien d’arrêt fonctionnent comme pour un fichier ; <code>compact</code> et <code>grow</code> non (sa taille est fixe), et le partager via Fast Media Sorter est refusé. <code>vd adopt fdpart:{GUID} as data</code> enregistre une partition FileDO que ce PC ne connaît pas (un disque venu d’un autre PC) ; <code>vd forget</code> retire le nom et laisse la partition sur son disque. Un disque refusé se termine avec le code de sortie 6, un accord refusé avec le code de sortie 7, et une disposition modifiée depuis son affichage dans la liste avec le code de sortie 5 - sans que rien ne soit modifié.</span>
+          <span data-l="fr">Un disque sur partition se désigne par son nom ou par son localisateur <code>fdpart:{GUID}</code>, jamais par un chemin : <code>filedo vd mount data</code>. <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>info</code>, <code>verify</code>, <code>export</code>, <code>pass</code>, <code>seal</code>, <code>clone</code>, <code>vd auto</code> et le gardien d’arrêt fonctionnent comme pour un fichier ; <code>compact</code> et <code>grow</code> non (sa taille est fixe), et le partager via Fast Media Sorter est refusé. <code>vd adopt fdpart:{GUID} as data</code> enregistre une partition FileDO que ce PC ne connaît pas (un disque venu d’un autre PC) ; <code>vd forget</code> retire le nom et laisse la partition sur son disque. Un disque refusé se termine avec le code de sortie 22, un accord refusé avec le code de sortie 23, et une disposition modifiée depuis son affichage dans la liste avec le code de sortie 14 - sans que rien ne soit modifié.</span>
         </p>
         <ol class="steps">
           <li>
@@ -397,7 +397,7 @@
             <span data-l="fr"><b>La Gestion des disques de Windows (<code>diskmgmt.msc</code>) affiche toujours la partition et peut la supprimer.</b> La supprimer là supprime le disque qu’elle contient, sans aucune question sur son contenu. Le <code>vd destroy</code> de FileDO est le moyen sûr : il refuse un disque monté, vous demande de taper le nom du disque et ne supprime qu’une partition dont il a prouvé qu’elle appartient à FileDO.</span>
           </li>
           <li>
-            <span data-l="fr"><b>Les disques sur partition ne sont pas disponibles dans la version du Microsoft Store.</b> Là, <code>vd disks</code> le dit et toute commande de partition se termine avec le code de sortie 6 ; utilisez le setup ou la version portable depuis GitHub.</span>
+            <span data-l="fr"><b>Les disques sur partition ne sont pas disponibles dans la version du Microsoft Store.</b> Là, <code>vd disks</code> le dit et toute commande de partition se termine avec le code de sortie 22 ; utilisez le setup ou la version portable depuis GitHub.</span>
           </li>
         </ol>
       </section>
@@ -593,7 +593,7 @@
                 </td>
               </tr>
               <tr>
-                <td><kbd>Del</kbd></td>
+                <td><kbd>Delete</kbd></td>
                 <td>
                   <span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.remove"/></svg>Retirer de la liste (jamais <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.delete"/></svg>Détruire)</span>
                 </td>

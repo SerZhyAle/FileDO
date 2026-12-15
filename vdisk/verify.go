@@ -29,6 +29,13 @@ type VerifyReport struct {
 // verified - the report says so rather than passing it (FDD-FORMAT sections 9
 // and 13.3). Damage found is returned as ErrDamaged with the report.
 func (c *Container) Verify(ctx context.Context, p ProgressSink) (VerifyReport, error) {
+	return c.VerifyFrom(ctx, 0, p, nil)
+}
+
+// VerifyFrom checks the container like Verify, resuming cluster reads after
+// startAllocated already-verified allocated clusters and invoking onCheckpoint
+// periodically and on stop.
+func (c *Container) VerifyFrom(ctx context.Context, startAllocated int64, p ProgressSink, onCheckpoint func(doneAllocated int64)) (VerifyReport, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var r VerifyReport
@@ -90,18 +97,41 @@ func (c *Container) Verify(ctx context.Context, p ProgressSink) (VerifyReport, e
 		cs := int64(h.clusterSize())
 		buf := make([]byte, cs)
 		total := int64(h.AllocatedClusters)
+		if startAllocated < 0 {
+			startAllocated = 0
+		}
+		if startAllocated > total {
+			startAllocated = total
+		}
+		var allocIdx int64
 		for _, e := range entries {
 			if e == sentinel {
 				continue
 			}
+			if allocIdx < startAllocated {
+				allocIdx++
+				r.ClustersRead++
+				report(p, r.ClustersRead, total)
+				continue
+			}
+			allocIdx++
 			if stopped(ctx) {
+				if onCheckpoint != nil {
+					onCheckpoint(r.ClustersRead)
+				}
 				return r, ErrStopped
 			}
 			if err := readFull(c.b, buf, int64(h.DataOffset)+int64(e)*cs); err != nil {
+				if onCheckpoint != nil {
+					onCheckpoint(r.ClustersRead)
+				}
 				return r, err
 			}
 			r.ClustersRead++
 			report(p, r.ClustersRead, total)
+			if onCheckpoint != nil && r.ClustersRead%64 == 0 {
+				onCheckpoint(r.ClustersRead)
+			}
 		}
 	}
 	if h.Flags&flagDigest != 0 {

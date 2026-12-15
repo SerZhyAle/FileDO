@@ -49,7 +49,11 @@ func vdFormat(args []string, batch bool) error {
 		return err
 	}
 	if batch && !force {
-		return vdUsagef("format destroys the volume's contents, and a batch never answers the question; a batch line says force")
+		err := vdUsagef("format destroys the volume's contents, and a batch never answers the question; a batch line says force")
+		if jsonOutputMode {
+			return wrapInteractiveRefusalOption(err, "force")
+		}
+		return err
 	}
 	if label == "" {
 		label = info.FriendlyName
@@ -87,6 +91,15 @@ func vdFormat(args []string, batch bool) error {
 		shown = "FileDO"
 	}
 	fmt.Printf("Formatted the volume of %s: an empty %s volume labelled %s. The container file, its id and its credential are unchanged.\n", path, vdFileSystem(fs), shown)
+	runNumber("logicalBytes", info.LogicalSize)
+	runSetData(map[string]interface{}{
+		"path":         path,
+		"containerId":  info.ContainerID,
+		"filesystem":   vdFileSystem(fs),
+		"label":        shown,
+		"formatted":    true,
+		"logicalBytes": info.LogicalSize,
+	})
 	vdLogf("format %s as %s", path, vdFileSystem(fs))
 	return nil
 }
@@ -233,7 +246,11 @@ func vdDestroy(args []string, batch bool) error {
 		}
 	}
 	if batch && !force {
-		return vdUsagef("destroy removes the container file, and a batch never answers the question; a batch line says force")
+		err := vdUsagef("destroy removes the container file, and a batch never answers the question; a batch line says force")
+		if jsonOutputMode {
+			return wrapInteractiveRefusalOption(err, "force")
+		}
+		return err
 	}
 	fmt.Printf("destroy removes the container file %s, %s: the volume inside and everything on it are gone for good.\n", abs, formatBytes(uint64(fi.Size())))
 	if ierr != nil {
@@ -268,6 +285,23 @@ func vdDestroy(args []string, batch bool) error {
 			return fmt.Errorf("%w: %v", vdisk.ErrIO, err)
 		}
 	}
+	runNumber("freedBytes", fi.Size())
+	forgotten := names
+	if forgotten == nil {
+		forgotten = []string{}
+	}
+	destroyData := map[string]interface{}{
+		"path":               abs,
+		"wiped":              wipe,
+		"freedBytes":         fi.Size(),
+		"forgottenNames":     forgotten,
+		"artifactsRemaining": false,
+	}
+	if ierr == nil {
+		destroyData["containerId"] = info.ContainerID
+	}
+	runSetData(destroyData)
+	runUndo(false, "none", 0)
 	fmt.Printf("Destroyed %s.\n", abs)
 	if len(names) > 0 {
 		if err := vdUpdateRegistry(func(r *vdRegistry) error {

@@ -145,9 +145,10 @@ Public NotInheritable Class WpfBackupOptionsPanel
     Public Sub Configure(newVerb As String)
         _verb = If(newVerb, "")
         Dim backup = (_verb = "backup")
-        _noteLabel.Text = If(backup, L("shell_bk_note"), L("shell_rs_note"))
+        Dim restore = (_verb = "restore")
+        _noteLabel.Text = If(backup, L("shell_bk_note"), If(restore, L("shell_rs_note"), L("shell_bv_note")))
         Dim bVis = If(backup, Visibility.Visible, Visibility.Collapsed)
-        Dim rVis = If(Not backup, Visibility.Visible, Visibility.Collapsed)
+        Dim rVis = If(restore, Visibility.Visible, Visibility.Collapsed)
 
         _levelLabel.Visibility = bVis
         _levelCombo.Visibility = bVis
@@ -325,7 +326,7 @@ Public NotInheritable Class WpfBackupOptionsPanel
 
     Public Function BlockReasonKey(target As String, destination As String) As String
         If target = "" Then Return ""
-        If _verb = "restore" Then
+        If _verb = "restore" OrElse _verb = "backup verify" Then
             If Not (target.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) OrElse
                     target.EndsWith(".fd-sec", StringComparison.OrdinalIgnoreCase)) Then Return "shell_rs_need_archive"
             Return ""

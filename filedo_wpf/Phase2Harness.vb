@@ -67,7 +67,7 @@ Public Module Phase2Harness
 
             Dim catalog = FileDoKitHost.EnsureKitSession(host, ownsHost)
 
-            ' 1. 5-language table completeness (About, OperationGuide 32 entries, DiskManager, Dialogs).
+            ' 1. 5-language table completeness (About, OperationGuide 43 entries, DiskManager, Dialogs).
             Dim requiredKeys As New List(Of String) From {
                 "about_description", "about_build", "about_cli", "about_author", "about_links", "about_related",
                 "about_license", "about_logs_hint", "ui_send_logs", "opguide_intro", "opguide_search",
@@ -89,16 +89,53 @@ Public Module Phase2Harness
                 "vd_mgr_part_reconnected_fmt"
             }
             requiredKeys.AddRange(PartitionCommands.AllKeys())
-            For Each entry In OperationGuide.Entries
-                requiredKeys.Add(entry.ShortKey)
-                requiredKeys.Add(entry.FullKey)
-            Next
+            requiredKeys.AddRange({"opguide_filter_object", "opguide_filter_safety", "opguide_filter_all", "opguide_filter_container",
+                                   "opguide_works_on_fmt", "opguide_options", "opguide_col_option", "opguide_col_values",
+                                   "opguide_col_meaning", "opguide_col_objects", "opguide_col_safety", "opguide_not_on_page",
+                                   "shell_cmd_option_range_fmt", "shell_cmd_option_conflict_fmt", "shell_cmd_option_required_fmt"})
+            ' The guide's rows and texts are the command database's (FILEDO-0343): every row has its one
+            ' line and its three paragraphs in each language.
+            check("catalog:loaded", CommandCatalog.LoadError = "" AndAlso CommandCatalog.Commands.Length >= 100 AndAlso
+                                    OperationGuide.Entries.Length >= 43,
+                  $"commands={CommandCatalog.Commands.Length}, guide={OperationGuide.Entries.Length} {CommandCatalog.LoadError}".Trim())
+            Dim paragraphFields As String() = {"whatItDoes", "whenToUse", "whatItChanges"}
             For Each lang In Localization.Languages
                 Dim d = Localization.GetDict(lang)
                 Dim missing = requiredKeys.Where(Function(k) Not d.ContainsKey(k) OrElse String.IsNullOrWhiteSpace(d(k))).Distinct().ToList()
-                check("i18n:phase2-" & lang, missing.Count = 0 AndAlso OperationGuide.Entries.Length = 32,
-                      If(missing.Count = 0, $"all {requiredKeys.Distinct().Count()} keys present, 32 ops", "missing: " & String.Join(", ", missing.Take(8))))
+                Dim badParas = OperationGuide.Entries.Where(
+                    Function(e)
+                        Return e.ShortText(lang) = "" OrElse
+                               paragraphFields.Any(Function(f) CommandCatalog.CommandText(e.Word, f, lang) = "")
+                    End Function).Select(Function(e) e.Word).ToList()
+                check("i18n:phase2-" & lang, missing.Count = 0 AndAlso badParas.Count = 0 AndAlso OperationGuide.Entries.Length > 0,
+                      If(missing.Count = 0 AndAlso badParas.Count = 0,
+                         $"all {requiredKeys.Distinct().Count()} keys present, {OperationGuide.Entries.Length} ops (3 paragraphs each)",
+                         "missing: " & String.Join(", ", missing.Take(8)) & " badParas: " & String.Join(", ", badParas.Take(8))))
             Next
+            ' Every operation of the Command page is a guide row (the page's own "help" excepted), and the
+            ' scripting commands of the database are on the page.
+            Dim unlisted = WpfCommandPageView.Operations.Where(
+                Function(op) op <> "help" AndAlso
+                             Not OperationGuide.Entries.Any(Function(e) WpfCommandPageView.GuiWordFor(e.Word) = op)).ToList()
+            Dim scripting = {"archive", "offload", "mirror", "select", "chain", "receipt verify"}
+            Dim absent = scripting.Where(Function(w) Array.IndexOf(WpfCommandPageView.Operations, w) < 0).ToList()
+            check("opguide:matches-command-ops", unlisted.Count = 0 AndAlso absent.Count = 0,
+                  $"guide={OperationGuide.Entries.Length}, command={WpfCommandPageView.Operations.Length}" &
+                  If(unlisted.Count + absent.Count = 0, "", " unlisted: " & String.Join(", ", unlisted) & " absent: " & String.Join(", ", absent)))
+            ' The guided jobs and the database name the same command and agree on Administrator.
+            Dim jobProblems As New List(Of String)()
+            For Each c In CommandCatalog.Commands.Where(Function(x) x.RailJobId <> "")
+                Dim job = JobCatalogue.GetJob(c.RailJobId)
+                If job Is Nothing Then
+                    jobProblems.Add(c.RailJobId & ":no-job")
+                    Continue For
+                End If
+                Dim verb = If(c.Group = "disks", "vd " & job.DefaultVerb, job.DefaultVerb)
+                If CommandCatalog.Resolve(verb) IsNot c Then jobProblems.Add(c.RailJobId & ":verb " & job.DefaultVerb)
+                If c.NeedsElevation AndAlso Not job.NeedsElevation Then jobProblems.Add(c.RailJobId & ":elevation")
+            Next
+            check("catalog:jobs-agree", jobProblems.Count = 0,
+                  If(jobProblems.Count = 0, "every catalog rail job registered, same verb, same elevation", String.Join(", ", jobProblems.Take(8))))
 
             ' 2. All 11 DestructiveDialogs specs across all 5 languages -> Cancel default, Destructive non-default.
             Dim destructiveBad As New List(Of String)()
@@ -325,7 +362,7 @@ Public Module Phase2Harness
                         New KeyValuePair(Of String, DialogSpec)("disk-autostart", DiskPageDialogs.BuildAutostartDialog(langDict, IntPtr.Zero, autostartRecords, Function() synthSnap.Guard, Nothing, Nothing)),
                         New KeyValuePair(Of String, DialogSpec)("disk-help", DiskPageDialogs.BuildHelpDialog(langDict, False, IntPtr.Zero)),
                         New KeyValuePair(Of String, DialogSpec)("disk-welcome", DiskPageDialogs.BuildWelcomeDialog(langDict, False)),
-                        New KeyValuePair(Of String, DialogSpec)("op-picker", OperationPickerDialogSpec.Build(langDict, "speed"))
+                        New KeyValuePair(Of String, DialogSpec)("op-picker", OperationPickerDialogSpec.Build(langDict, "speed", lang))
                     }
                     For Each dlgKv In dialogs
                         Dim fDlg = LayoutProbe.CheckDialog(dlgKv.Value, scDefault, host)

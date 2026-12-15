@@ -47,6 +47,9 @@ func fdsecPathInside(p, root string) bool {
 }
 
 func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *HistoryLogger) error {
+	if jsonOutputMode && (o.del || o.wipe) && !o.assumeYes {
+		return wrapInteractiveRefusal(usagef("removing or wiping the original folder requires confirmation; pass -y to proceed without a prompt"))
+	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -104,7 +107,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 		if err != nil {
 			return err
 		}
-		opts := []fdsec.StreamOption{newFdsecTracker("secure", total), fdsecStreamStop()}
+		opts := []fdsec.StreamOption{newFdsecTracker("secure", total), fdsecStreamStop(), fdsecReadBackVerifyOpt()}
 		if replace {
 			opts = append(opts, fdsec.AllowReplace())
 		}
@@ -114,6 +117,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 			continue
 		}
 		if fdsecStopped(err) {
+			recordResumeNext("Re-run with --resume to continue sealing the folder.")
 			fmt.Printf("%sStopped: nothing was written for %s; the folder is untouched.\n", fdsecEndProgress(), path)
 			return errFdsecStopped
 		}
@@ -130,13 +134,35 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 	if len(cred) == 0 {
 		secrecy = "obfuscation only - NO SECRECY (empty password)"
 	}
+	folders := len(tree.Entries) - files
 	fmt.Printf("%sOK %s -> %s (%s, folder of %d entries: %d files, %d folders, %s, container %s)\n",
-		fdsecEndProgress(), path, dstPath, secrecy, len(tree.Entries), files, len(tree.Entries)-files, formatBytes(uint64(info.Size)), formatBytes(uint64(info.TotalLen)))
+		fdsecEndProgress(), path, dstPath, secrecy, len(tree.Entries), files, folders, formatBytes(uint64(info.Size)), formatBytes(uint64(info.TotalLen)))
+	if o.rename {
+		runArtifactWithHistory("container", dstPath, filepath.Dir(dstPath))
+	} else {
+		runArtifact("container", dstPath)
+	}
+	recordFdsecSecureOutcome(o, fdsecSecureSummary{
+		Container:           dstPath,
+		ContainerBytes:      info.TotalLen,
+		SourceBytes:         info.Size,
+		Chunks:              info.Chunks,
+		Suite:               fdsec.SuiteID3,
+		FormatVersion:       fdsec.FormatVersion,
+		IsTree:              true,
+		Entries:             int64(len(tree.Entries)),
+		Files:               files,
+		Folders:             folders,
+		OriginalDisposition: "kept",
+	})
 	if o.rename {
 		// The folder that holds it, never the names (CLI-21).
 		hl.HideTarget(path)
+		runHideTargetPath(path)
+		recordReceiptSecuredContainer(dstPath, info.TotalLen, true)
 		hl.SetResult("container", filepath.Dir(dstPath))
 	} else {
+		recordReceiptSecuredContainer(dstPath, info.TotalLen, false)
 		hl.SetResult("container", dstPath)
 	}
 	hl.SetResult("secrecy", secrecy)
@@ -160,6 +186,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 func fdsecDisposeTree(path, abs string, packed *fdsec.Tree, o *fdsecOpts, hl *HistoryLogger) error {
 	kept := func(reason string) error {
 		fmt.Printf("Original folder kept (%s): %s\n", reason, path)
+		setFdsecOriginalDisposition(o, "kept")
 		hl.SetResult("original", "kept")
 		return nil
 	}
@@ -218,6 +245,7 @@ func fdsecDisposeTree(path, abs string, packed *fdsec.Tree, o *fdsecOpts, hl *Hi
 				// Nobody could answer - not a refusal: the folder stays, the
 				// container stands, and the run is not a success (SP-0126 R1).
 				fmt.Printf("Original folder kept (nobody could answer the question): %s\n", path)
+				setFdsecOriginalDisposition(o, "not-asked")
 				hl.SetResult("original", "not-asked")
 				return usagef("the wipe needs a confirmation: nobody could answer the prompt, nothing wiped - pass -y to wipe without a prompt")
 			}
@@ -233,6 +261,7 @@ func fdsecDisposeTree(path, abs string, packed *fdsec.Tree, o *fdsecOpts, hl *Hi
 			// Nobody could answer - not a refusal: the folder stays, the
 			// container stands, and the run is not a success (SP-0126 R1).
 			fmt.Printf("Original folder kept (nobody could answer the question): %s\n", path)
+			setFdsecOriginalDisposition(o, "not-asked")
 			hl.SetResult("original", "not-asked")
 			return usagef("the delete needs a confirmation: nobody could answer the prompt, nothing deleted - pass -y to delete without a prompt")
 		}
@@ -249,6 +278,18 @@ func fdsecDisposeTree(path, abs string, packed *fdsec.Tree, o *fdsecOpts, hl *Hi
 	}
 	if again, err := fdsecScanTree(abs); err != nil || !fdsecSameTree(packed.Entries, again.Entries) {
 		return kept("it changed after it was packed - the container holds the folder as it was, so nothing is removed")
+	}
+
+	if o.del && !o.permanent {
+		if rerr := fdsecRecycleEntry(o, abs, true, packed.Meta.TotalSize, time.Time{}, 0, int64(files)); rerr != nil {
+			return fmt.Errorf("could not move original folder to Recycle Bin (the container is complete and verified): %w", rerr)
+		}
+		runNumber("freedBytes", packed.Meta.TotalSize)
+		runData("artifactsRemaining", false)
+		fmt.Printf("Original folder moved to Recycle Bin (undoable): %s\n", path)
+		setFdsecOriginalDisposition(o, "deleted")
+		hl.SetResult("original", "deleted")
+		return nil
 	}
 
 	removed := 0
@@ -277,11 +318,18 @@ func fdsecDisposeTree(path, abs string, packed *fdsec.Tree, o *fdsecOpts, hl *Hi
 	if err := os.Remove(abs); err != nil {
 		return fmt.Errorf("every entry was removed but the folder itself was not (the container is complete and verified): %w", err)
 	}
+	runNumber("freedBytes", packed.Meta.TotalSize)
+	runData("artifactsRemaining", false)
+	runData("undoable", false)
+	runData("storage", "none")
+	runUndo(false, "none", 0)
 	if o.wipe {
 		fmt.Printf("Original folder overwritten and removed: %s\n", path)
+		setFdsecOriginalDisposition(o, "wiped")
 		hl.SetResult("original", "wiped")
 	} else {
-		fmt.Printf("Original folder removed (recoverable unlink; use wipe for the stronger form): %s\n", path)
+		fmt.Printf("Original folder removed permanently (cannot be undone): %s\n", path)
+		setFdsecOriginalDisposition(o, "deleted")
 		hl.SetResult("original", "deleted")
 	}
 	return nil
@@ -326,15 +374,223 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 	if err != nil {
 		return fdsecScreenEventError(err)
 	}
-	finalPath, err = fdsecResolveTreeCollision(finalPath, o.assumeYes)
-	if err != nil {
-		return fdsecScreenEventError(err)
+	origDest := finalPath
+	var treeRenamed, treeReplace bool
+	var treeAppliedPolicy, treeReplaceReason string
+	var treeExistingInfo os.FileInfo
+	var treeExistingSize int64
+	var treeExistingVol string
+	if o.haveConflict {
+		dstInfo, lerr := os.Lstat(finalPath)
+		if lerr != nil && !errors.Is(lerr, os.ErrNotExist) {
+			return fdsecScreenEventError(lerr)
+		}
+		if lerr == nil {
+			parent := filepath.Dir(finalPath)
+			switch o.conflict {
+			case ConflictFail:
+				runConflictItem("conflict", finalPath, "", string(ConflictFail), "destination already exists")
+				runData("conflictPolicy", string(ConflictFail))
+				return fdsecScreenEventError(conflictError("a folder with the restored name in "+parent, ""))
+
+			case ConflictKeep:
+				runNumber("restoredBytes", int64(0))
+				runNumber("containerBytes", containerSize)
+				runNumber("suite", c.Suite())
+				runNumber("formatVersion", c.FormatVersion())
+				runNumber("entries", int64(0))
+				runNumber("keptFiles", int64(1))
+				runConflictItem("kept", finalPath, "", string(ConflictKeep), "destination already exists; preserved existing destination")
+				runSetData(map[string]interface{}{
+					"isTree":                 true,
+					"entries":                0,
+					"suite":                  c.Suite(),
+					"formatVersion":          c.FormatVersion(),
+					"restoredBytes":          int64(0),
+					"containerBytes":         containerSize,
+					"conflictPolicy":         string(ConflictKeep),
+					"skipped":                true,
+					"containerDisposition":   "kept",
+					"sourceContainerRemoved": false,
+					"artifactsRemaining":     true,
+				})
+				hl.SetResult("restored", parent)
+				fmt.Printf("%sKept existing destination in %s (--on-conflict keep); container untouched.\n", fdsecEndProgress(), parent)
+				return nil
+
+			case ConflictRename:
+				chosen, rerr := conflictRenamePath(finalPath, true, nil)
+				if rerr != nil {
+					return fdsecScreenEventError(rerr)
+				}
+				finalPath = chosen
+				treeRenamed = true
+				treeAppliedPolicy = string(ConflictRename)
+
+			case ConflictNewer:
+				srcMtime := time.Time{}
+				if !tm.ModifiedAt.IsZero() {
+					srcMtime = tm.ModifiedAt
+				} else if cfi, serr := src.Stat(); serr == nil {
+					srcMtime = cfi.ModTime()
+				}
+				dstMtime := pathLatestModTime(finalPath, dstInfo)
+				switch newerCompare(srcMtime, dstMtime) {
+				case newerSrcOlder:
+					runNumber("restoredBytes", int64(0))
+					runNumber("containerBytes", containerSize)
+					runNumber("suite", c.Suite())
+					runNumber("formatVersion", c.FormatVersion())
+					runNumber("entries", int64(0))
+					runNumber("skippedOlderFiles", int64(1))
+					runConflictItem("skipped", finalPath, "", string(ConflictNewer), "skipped-older")
+					runSetData(map[string]interface{}{
+						"isTree":                 true,
+						"entries":                0,
+						"suite":                  c.Suite(),
+						"formatVersion":          c.FormatVersion(),
+						"restoredBytes":          int64(0),
+						"containerBytes":         containerSize,
+						"conflictPolicy":         string(ConflictNewer),
+						"skipped":                true,
+						"containerDisposition":   "kept",
+						"sourceContainerRemoved": false,
+						"artifactsRemaining":     true,
+					})
+					hl.SetResult("restored", parent)
+					fmt.Printf("%sSkipped folder restore in %s (--on-conflict newer, skipped-older); container untouched.\n", fdsecEndProgress(), parent)
+					return nil
+				case newerTie:
+					runNumber("restoredBytes", int64(0))
+					runNumber("containerBytes", containerSize)
+					runNumber("suite", c.Suite())
+					runNumber("formatVersion", c.FormatVersion())
+					runNumber("entries", int64(0))
+					runNumber("skippedTieFiles", int64(1))
+					runConflictItem("skipped", finalPath, "", string(ConflictNewer), "skipped-tie")
+					runSetData(map[string]interface{}{
+						"isTree":                 true,
+						"entries":                0,
+						"suite":                  c.Suite(),
+						"formatVersion":          c.FormatVersion(),
+						"restoredBytes":          int64(0),
+						"containerBytes":         containerSize,
+						"conflictPolicy":         string(ConflictNewer),
+						"skipped":                true,
+						"containerDisposition":   "kept",
+						"sourceContainerRemoved": false,
+						"artifactsRemaining":     true,
+					})
+					hl.SetResult("restored", parent)
+					fmt.Printf("%sSkipped folder restore in %s (--on-conflict newer, skipped-tie); container untouched.\n", fdsecEndProgress(), parent)
+					return nil
+				}
+				treeAppliedPolicy = string(ConflictNewer)
+				treeReplaceReason = "replaced older destination"
+				fallthrough
+
+			case ConflictReplace:
+				if treeAppliedPolicy == "" {
+					treeAppliedPolicy = string(ConflictReplace)
+					treeReplaceReason = "replaced existing destination"
+				}
+				if err := checkUndoProtectedPath(finalPath); err != nil {
+					return err
+				}
+				if isInspectReparseLink(finalPath, dstInfo) {
+					return &jsonRefusalError{
+						code:   12,
+						reason: reasonProtectedTarget,
+						err:    fmt.Errorf("refusing to replace reparse point in %s", parent),
+					}
+				}
+				treeExistingInfo = dstInfo
+				treeExistingSize = dstInfo.Size()
+				if dstInfo.IsDir() {
+					if _, tb, cerr := countFolderForUndo(finalPath); cerr == nil {
+						treeExistingSize = tb
+					}
+				}
+				treeExistingVol, _ = volumeRootForUndoPath(finalPath)
+				if !o.permanent {
+					ok, reason, perr := checkRecyclePreflight(map[string]int64{treeExistingVol: treeExistingSize})
+					if perr != nil {
+						return perr
+					}
+					if !ok {
+						return undoPreflightRefusal(reason, "pass --permanent to replace without Recycle Bin protection")
+					}
+				}
+				treeReplace = true
+			}
+		}
+	} else {
+		finalPath, err = fdsecResolveTreeCollision(finalPath, o.assumeYes)
+		if err != nil {
+			return fdsecScreenEventError(err)
+		}
 	}
 	parent := filepath.Dir(finalPath)
 
-	tmpDir, err := os.MkdirTemp(parent, ".fdsec-restore-*")
-	if err != nil {
-		return err
+	type fdsecTreeCheckpointState struct {
+		Schema               string          `json:"schema"`
+		Version              int             `json:"version"`
+		ContainerFingerprint fileFingerprint `json:"containerFingerprint"`
+		StageName            string          `json:"stageName"`
+		UpdatedAt            time.Time       `json:"updatedAt"`
+	}
+	const (
+		fdsecTreeCheckpointSchema  = "filedo.fdsec-tree-checkpoint"
+		fdsecTreeCheckpointVersion = 1
+	)
+	isValidStageName := func(name string) bool {
+		return strings.HasPrefix(name, ".fdsec-restore-") && !strings.ContainsAny(name, `/\`) && name != "." && name != ".."
+	}
+
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
+	}
+	treeCPKey := sha256HexString("unsecure-tree\x00" + strings.ToLower(canonicalResumePath(path)) + "\x00" + strings.ToLower(canonicalResumePath(parent)))
+	treeCPPath, _ := checkpointPath("fdsec-tree", treeCPKey)
+	if resetMode && treeCPPath != "" {
+		var oldCP fdsecTreeCheckpointState
+		if lerr := loadCheckpointJSON(treeCPPath, &oldCP); lerr == nil && isValidStageName(oldCP.StageName) {
+			_ = os.RemoveAll(filepath.Join(parent, oldCP.StageName))
+		}
+		removeCheckpoint(treeCPPath)
+	}
+
+	var tmpDir string
+	reusingStage := false
+	if resumeMode && !resetMode && treeCPPath != "" {
+		var st fdsecTreeCheckpointState
+		if lerr := loadCheckpointJSON(treeCPPath, &st); lerr == nil &&
+			st.Schema == fdsecTreeCheckpointSchema &&
+			st.Version == fdsecTreeCheckpointVersion &&
+			!st.UpdatedAt.IsZero() &&
+			checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention &&
+			isValidStageName(st.StageName) {
+			cand := filepath.Join(parent, st.StageName)
+			if verifyFileFingerprint(path, nil, st.ContainerFingerprint) == "" {
+				if info, serr := os.Lstat(cand); serr == nil && info.IsDir() {
+					tmpDir = cand
+					reusingStage = true
+				}
+			} else {
+				_ = os.RemoveAll(cand)
+				removeCheckpoint(treeCPPath)
+			}
+		} else if !errors.Is(lerr, os.ErrNotExist) {
+			removeCheckpoint(treeCPPath)
+		}
+	}
+	if !reusingStage {
+		tmpDir, err = os.MkdirTemp(parent, ".fdsec-restore-*")
+		if err != nil {
+			return err
+		}
 	}
 	done := false
 	defer func() {
@@ -357,25 +613,70 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 	// it authenticated and before the first entry is written, so a refusal
 	// leaves the temporary folder empty (FDSEC-BEHAVIOUR 1.6 section 18). The
 	// root's own name was checked above, where rename and to <path> pass.
-	tm, entries, err := c.UnpackTreeInto(tmpDir, newFdsecTracker("unsecure", containerSize), fdsecStreamStop(),
-		fdsecNameGate(fdsecUseTreeEntry, true))
+	var entries []fdsec.TreeEntry
+	var resumedTreeFiles int64
+	if reusingStage {
+		tm, entries, resumedTreeFiles, err = c.UnpackTreeIntoResumable(tmpDir, newFdsecTracker("unsecure", containerSize), fdsecStreamStop(),
+			fdsecNameGate(fdsecUseTreeEntry, true), fdsecReadBackVerifyOpt())
+	} else {
+		tm, entries, err = c.UnpackTreeInto(tmpDir, newFdsecTracker("unsecure", containerSize), fdsecStreamStop(),
+			fdsecNameGate(fdsecUseTreeEntry, true), fdsecReadBackVerifyOpt())
+	}
+	keepTreeStageOnError := func() bool {
+		if treeCPPath == "" {
+			return false
+		}
+		if dirIsEmpty(tmpDir) {
+			return false
+		}
+		fp, ferr := computeFileFingerprint(path, nil)
+		if ferr != nil {
+			return false
+		}
+		stageName := filepath.Base(tmpDir)
+		if !isValidStageName(stageName) {
+			return false
+		}
+		if serr := saveCheckpointJSON(treeCPPath, fdsecTreeCheckpointState{
+			Schema:               fdsecTreeCheckpointSchema,
+			Version:              fdsecTreeCheckpointVersion,
+			ContainerFingerprint: fp,
+			StageName:            stageName,
+			UpdatedAt:            checkpointNow().UTC(),
+		}); serr != nil {
+			return false
+		}
+		done = true
+		recordResumeNext("Re-run unsecure with --resume to continue restoring remaining entries.")
+		return true
+	}
 	if fdsecStopped(err) {
-		fmt.Printf("%sStopped: nothing was restored and the container is untouched.\n", fdsecEndProgress())
+		if keepTreeStageOnError() {
+			fmt.Printf("%sStopped: partial folder progress saved; re-run with --resume to finish.\n", fdsecEndProgress())
+		} else {
+			fmt.Printf("%sStopped: nothing was restored and the container is untouched.\n", fdsecEndProgress())
+		}
 		return errFdsecStopped
 	}
 	if err != nil {
 		// A write error names <tmpDir>\<sealed entry path>, so it is screened
 		// like the single-file restore's (AUD-09-F1). The container's own
 		// classes never echo an entry path and keep their event text.
-		if errors.Is(err, fdsec.ErrCredentialOrTamper) || errors.Is(err, fdsec.ErrDamaged) || errors.Is(err, fdsec.ErrUnsupported) {
+		if isVerifyMismatch(err) || errors.Is(err, fdsec.ErrCredentialOrTamper) || errors.Is(err, fdsec.ErrDamaged) || errors.Is(err, fdsec.ErrUnsupported) {
 			return err
 		}
+		keepTreeStageOnError()
 		return fdsecScreenEventError(err)
 	}
 	if runStopRequested() {
-		fmt.Printf("%sStopped: nothing was restored and the container is untouched.\n", fdsecEndProgress())
+		if keepTreeStageOnError() {
+			fmt.Printf("%sStopped: partial folder progress saved; re-run with --resume to finish.\n", fdsecEndProgress())
+		} else {
+			fmt.Printf("%sStopped: nothing was restored and the container is untouched.\n", fdsecEndProgress())
+		}
 		return errFdsecStopped
 	}
+	removeCheckpoint(treeCPPath)
 	// Timestamps last, deepest first: writing a child moves its parent's
 	// modification time, so a folder's own times are set after its contents.
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -384,23 +685,87 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 	}
 	fdsecRestoreTimes(tmpDir, fdsec.Metadata{CreatedAt: tm.CreatedAt, AccessedAt: tm.AccessedAt, ModifiedAt: tm.ModifiedAt})
 
-	// The destination was free when the question was asked; a rename onto a
-	// name that appeared since would merge or fail, so ask the disk again.
-	if _, serr := os.Lstat(finalPath); serr == nil {
-		return fdsecScreenEventError(fmt.Errorf("%s appeared while the folder was being restored; nothing was moved into place", finalPath))
-	}
-	if fdsecBeforeTreeRename != nil {
-		fdsecBeforeTreeRename(finalPath)
-	}
-	// os.Rename would replace a file that appeared since the check above;
-	// the move into place never replaces anything (AUD-09-F5).
-	if err := renameNoReplace(tmpDir, finalPath); err != nil {
-		if errors.Is(err, errDestinationExists) {
+	var treeUndoRunID int64
+	if treeReplace {
+		if !o.permanent {
+			j, jerr := openUndoJournal(undoRunHeader{
+				Operation:    "unsecure-replace",
+				Summary:      fmt.Sprintf("unsecure -> %s", parent),
+				Undoable:     true,
+				Storage:      "recycle-bin",
+				PlannedFiles: int64(len(entries)),
+				PlannedBytes: tm.TotalSize,
+			})
+			if jerr != nil {
+				return fmt.Errorf("cannot open undo journal: %w", jerr)
+			}
+			_ = j.recordEntry(undoJournalLine{
+				Seq:        1,
+				Op:         undoOpDelete,
+				Phase:      undoPhaseIntent,
+				Src:        finalPath,
+				IsDir:      treeExistingInfo.IsDir(),
+				Size:       treeExistingSize,
+				Mtime:      formatUndoTime(treeExistingInfo.ModTime()),
+				Mode:       uint32(treeExistingInfo.Mode().Perm()),
+				FileCount:  1,
+				VolumeRoot: treeExistingVol,
+			})
+			rec, rerr := recycleWithLockRetry(nil, finalPath)
+			if rerr != nil {
+				_ = j.recordEntry(undoJournalLine{Seq: 1, Op: undoOpDelete, Phase: undoPhaseAborted})
+				_ = j.closeFinish("failed", 0, 0, 0)
+				return fdsecScreenEventError(rerr)
+			}
+			_ = j.recordEntry(undoJournalLine{
+				Seq:         1,
+				Op:          undoOpDelete,
+				Phase:       undoPhaseDone,
+				VolumeRoot:  rec.VolumeRoot,
+				RecycleInfo: rec.InfoPath,
+				RecycleData: rec.DataPath,
+			})
+			if fdsecBeforeTreeRename != nil {
+				fdsecBeforeTreeRename(finalPath)
+			}
+			if err := renameNoReplace(tmpDir, finalPath); err != nil {
+				_ = j.closeFinish("partial", 0, 0, treeExistingSize)
+				return fdsecScreenEventError(err)
+			}
+			done = true
+			_ = j.closeFinish("completed", int64(len(entries)), tm.TotalSize, treeExistingSize)
+			treeUndoRunID = j.runID
+		} else {
+			if rerr := parallelRemoveAll(finalPath, 1, runStopRequested); rerr != nil {
+				return fdsecScreenEventError(rerr)
+			}
+			if fdsecBeforeTreeRename != nil {
+				fdsecBeforeTreeRename(finalPath)
+			}
+			if err := renameNoReplace(tmpDir, finalPath); err != nil {
+				return fdsecScreenEventError(err)
+			}
+			done = true
+		}
+	} else {
+		// The destination was free when the question was asked; a rename onto a
+		// name that appeared since would merge or fail, so ask the disk again.
+		if _, serr := os.Lstat(finalPath); serr == nil {
 			return fdsecScreenEventError(fmt.Errorf("%s appeared while the folder was being restored; nothing was moved into place", finalPath))
 		}
-		return fdsecScreenEventError(err)
+		if fdsecBeforeTreeRename != nil {
+			fdsecBeforeTreeRename(finalPath)
+		}
+		// os.Rename would replace a file that appeared since the check above;
+		// the move into place never replaces anything (AUD-09-F5).
+		if err := renameNoReplace(tmpDir, finalPath); err != nil {
+			if errors.Is(err, errDestinationExists) {
+				return fdsecScreenEventError(fmt.Errorf("%s appeared while the folder was being restored; nothing was moved into place", finalPath))
+			}
+			return fdsecScreenEventError(err)
+		}
+		done = true
 	}
-	done = true
 
 	files := 0
 	for _, e := range entries {
@@ -408,7 +773,59 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 			files++
 		}
 	}
-	fmt.Printf("%sOK %s -> %s (folder of %d entries: %d files, %d folders, %s)\n", fdsecEndProgress(), path, finalPath, len(entries), files, len(entries)-files, formatBytes(uint64(tm.TotalSize)))
+	folders := len(entries) - files
+	fmt.Printf("%sOK %s -> %s (folder of %d entries: %d files, %d folders, %s)\n", fdsecEndProgress(), path, finalPath, len(entries), files, folders, formatBytes(uint64(tm.TotalSize)))
+	runArtifactWithHistory("restored", finalPath, parent)
+	if isReceiptEnabled() {
+		runReceiptItem(ProofReceiptItem{
+			Action: "unsecured",
+			Source: receiptAbsPath(path),
+			Status: "ok",
+		})
+	}
+	runNumber("restoredBytes", tm.TotalSize)
+	runNumber("containerBytes", containerSize)
+	runNumber("suite", c.Suite())
+	runNumber("formatVersion", c.FormatVersion())
+	runNumber("entries", len(entries))
+	runNumber("files", files)
+	runNumber("folders", folders)
+	if treeRenamed {
+		runNumber("renamedFiles", int64(1))
+		runConflictItem("renamed", origDest, finalPath, string(ConflictRename), "destination existed; restored to numbered path")
+	} else if treeReplace {
+		runNumber("replacedFiles", int64(1))
+		runConflictItem("replaced", finalPath, "", treeAppliedPolicy, treeReplaceReason)
+	}
+	treeData := map[string]interface{}{
+		"restored":               finalPath,
+		"isTree":                 true,
+		"entries":                len(entries),
+		"files":                  files,
+		"folders":                folders,
+		"restoredBytes":          tm.TotalSize,
+		"containerBytes":         containerSize,
+		"suite":                  c.Suite(),
+		"formatVersion":          c.FormatVersion(),
+		"containerDisposition":   "kept",
+		"sourceContainerRemoved": false,
+		"artifactsRemaining":     true,
+	}
+	if o.haveConflict {
+		treeData["conflictPolicy"] = string(o.conflict)
+	}
+	if resumedTreeFiles > 0 {
+		runNumber("resumedFiles", resumedTreeFiles)
+		treeData["resumed"] = true
+	}
+	if treeUndoRunID > 0 {
+		runNumber("runId", treeUndoRunID)
+		treeData["runId"] = treeUndoRunID
+		treeData["undoable"] = true
+		treeData["storage"] = "recycle-bin"
+		runUndo(true, "recycle-bin", treeUndoRunID)
+	}
+	runSetData(treeData)
 	// BEHAVIOUR 6.8: the folder's true name is sealed metadata, so the log
 	// records the destination's parent, never the restored folder's name.
 	hl.SetResult("restored", parent)
@@ -444,6 +861,9 @@ func fdsecResolveTreeCollision(dstPath string, assumeYes bool) (string, error) {
 		}
 		fmt.Printf("Exists, -y given: restoring to %s instead\n", suffixed)
 		return suffixed, nil
+	}
+	if jsonOutputMode {
+		return "", wrapInteractiveRefusal(usagef("%s already exists; pass -y to restore under a suffixed name, or name another destination with to <path>", dstPath))
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return "", usagef("%s already exists and stdin is not a terminal, so the question cannot be asked; pass -y to restore under a suffixed name, or name the destination with to <path>", dstPath)

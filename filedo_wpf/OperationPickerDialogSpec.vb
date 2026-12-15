@@ -20,32 +20,50 @@ Public Module OperationPickerDialogSpec
         Public Property Choice As String = ""
     End Class
 
-    Public Function Build(dict As Dictionary(Of String, String), currentWord As String) As PickerDialog
-        Dim entries = OperationGuide.Entries
+    ' The rows are the commands the Command page builds, read from the command database (FILEDO-0343).
+    ' The kit's picker has one search box and no other filter, so the object kinds and the safety
+    ' level are columns and part of the searched text: typing "Drive" or "Permanent" narrows the list.
+    Public Function Build(dict As Dictionary(Of String, String), currentWord As String,
+                          Optional lang As String = Nothing) As PickerDialog
+        Dim entries = OperationGuide.Entries.Where(Function(e) OperationGuidePageSpec.OnCommandPage(e)).ToArray()
         Dim candidates As New ListSpec(Of OperationEntry)(
             "operation-picker-list",
             Function(e) e.Word,
             Function(ct) Task.FromResult(Of IReadOnlyList(Of OperationEntry))(entries)) With {
             .Filter = True,
-            .FilterText = Function(e) e.Word & " " & T(dict, e.ShortKey),
+            .Sizing = ColumnSizing.User,
+            .FilterText = Function(e) e.SearchText(lang),
             .GroupKey = Function(e) e.Group,
-            .GroupCaption = Function(g) T(dict, OperationGuide.GroupKey(g)),
+            .GroupCaption = Function(g) CommandCatalog.GroupLabel(g, lang),
             .GroupOrder = Function() OperationGuide.Groups,
             .Columns = {
-                New ListColumn(Of OperationEntry)("word", T(dict, "opguide_picker_title"), Function(e) e.Word) With {
+                New ListColumn(Of OperationEntry)("word", T(dict, "opguide_col_word"), Function(e) e.Word) With {
                     .MinWidth = 140,
+                    .Weight = 0,
                     .Required = True,
                     .LtrValue = True
                 },
-                New ListColumn(Of OperationEntry)("desc", T(dict, "purpose_job_commands"), Function(e) T(dict, e.ShortKey)) With {
+                New ListColumn(Of OperationEntry)("desc", T(dict, "opguide_col_brief"), Function(e) e.ShortText(lang)) With {
                     .Weight = 2.5,
                     .MinWidth = 260
+                },
+                New ListColumn(Of OperationEntry)("objects", T(dict, "opguide_col_objects"),
+                                                  Function(e) CommandCatalog.ObjectsText(e.Command, lang)) With {
+                    .Weight = 1,
+                    .MinWidth = 120
+                },
+                New ListColumn(Of OperationEntry)("safety", T(dict, "opguide_col_safety"),
+                                                  Function(e) CommandCatalog.SafetyBadge(e.Command.SafetyLevel(), lang)) With {
+                    .Weight = 0,
+                    .MinWidth = 90
                 }
             }
         }
 
-        Dim chosenInitial = If(entries.Any(Function(e) String.Equals(e.Word, currentWord, StringComparison.Ordinal)),
-                               currentWord,
+        Dim current = CommandCatalog.Resolve(currentWord)
+        Dim currentName = If(current IsNot Nothing, current.Name, currentWord)
+        Dim chosenInitial = If(entries.Any(Function(e) String.Equals(e.Word, currentName, StringComparison.Ordinal)),
+                               currentName,
                                If(entries.Length > 0, entries(0).Word, ""))
 
         Return New PickerDialog("operation-picker", T(dict, "opguide_picker_title"), PickerKind.Candidates) With {
@@ -61,15 +79,17 @@ Public Module OperationPickerDialogSpec
     End Function
 
     Public Function Show(ownerHandle As IntPtr, currentWord As String) As PickerOutcome
-        Dim dict = Localization.GetDict(ShellSettings.Language())
-        Dim spec = Build(dict, currentWord)
+        Dim lang = ShellSettings.Language()
+        Dim dict = Localization.GetDict(lang)
+        Dim spec = Build(dict, currentWord, lang)
         Dim outcome = KitDialogs.Show(ownerHandle, spec)
         If outcome Is Nothing Then Return New PickerOutcome()
         If String.Equals(outcome.AnswerId, "guide", StringComparison.Ordinal) AndAlso Not String.IsNullOrEmpty(outcome.Picked) Then
             Return New PickerOutcome With {.Result = OperationPickerResult.Guide, .Choice = outcome.Picked}
         End If
         If outcome.IsAffirmative AndAlso Not String.IsNullOrEmpty(outcome.Picked) Then
-            Return New PickerOutcome With {.Result = OperationPickerResult.Use, .Choice = outcome.Picked}
+            ' The picker lists catalog names; the Command page knows some by its own word ("cd").
+            Return New PickerOutcome With {.Result = OperationPickerResult.Use, .Choice = WpfCommandPageView.GuiWordFor(outcome.Picked)}
         End If
         Return New PickerOutcome()
     End Function

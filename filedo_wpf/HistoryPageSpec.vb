@@ -38,7 +38,7 @@ Public Module HistoryPageSpec
     Public Function Build(host As FileDoKitHost) As ListPage
         Dim latest As New HistorySnapshot()
 
-        Dim statusGroup As New SettingGroup("history-status-group", Localization.T("rail_job_history")) With {
+        Dim statusGroup As New SettingGroup("history-status-group", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
@@ -71,6 +71,7 @@ Public Module HistoryPageSpec
                             Task.Run(Function() LoadReports(latest), ct))) With {
             .Filter = True,
             .DetailsPlace = DetailsPlace.Beside,
+            .Sizing = ColumnSizing.User,
             .DefaultSort = "time",
             .DefaultSortDescending = True,
             .FilterText = Function(r) r.DisplayTime & " " & r.FileName,

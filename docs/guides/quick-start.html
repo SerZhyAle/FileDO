@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="Quick-start matrix: GUI and CLI - FileDO" />
     <meta property="og:description" content="Map common storage tasks to the exact page in the FileDO window and the corresponding filedo.exe command, grouped by data safety." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -193,6 +193,30 @@
                 <td><code>filedo vd status</code></td>
                 <td><span data-l="en">Read-only; reads container state or header without mounting. <a href="virtual-disks.html">Virtual disks</a></span><span data-l="ru">Только чтение; читает состояние или заголовок контейнера без подключения. <a href="virtual-disks.html">Виртуальные диски</a></span><span data-l="ua">Лише читання; читає стан або заголовок контейнера без підключення. <a href="virtual-disks.html">Віртуальні диски</a></span></td>
               </tr>
+              <tr>
+                <td><span data-l="en">List files by name, age or size, or sum subfolder sizes</span><span data-l="ru">Показать файлы по имени, возрасту и размеру или размеры подпапок</span><span data-l="ua">Показати файли за назвою, віком і розміром або розміри підтек</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo list D:\Work --newer 2h</code> / <code>filedo sizes D:\Work</code></td>
+                <td><span data-l="en">Read-only; reports unreadable folders as incomplete. <a href="files-and-copies.html#inspect">Duplicates &amp; copies</a></span><span data-l="ru">Только чтение; сообщает о недоступных папках как о неполном результате. <a href="files-and-copies.html#inspect">Дубликаты и копии</a></span><span data-l="ua">Лише читання; повідомляє про недоступні теки як про неповний підсумок. <a href="files-and-copies.html#inspect">Дублікати та копії</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="en">Compute or verify file checksums</span><span data-l="ru">Посчитать или сверить контрольные суммы</span><span data-l="ua">Обчислити або звірити контрольні суми</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo hash D:\Release\app.zip --expect &lt;sha256&gt;</code></td>
+                <td><span data-l="en">Read-only; supports SHA-256, SHA-1, MD5, <code>--write</code> and <code>--check</code>. <a href="files-and-copies.html#inspect">Duplicates &amp; copies</a></span><span data-l="ru">Только чтение; поддерживает SHA-256, SHA-1, MD5, <code>--write</code> и <code>--check</code>. <a href="files-and-copies.html#inspect">Дубликаты и копии</a></span><span data-l="ua">Лише читання; підтримує SHA-256, SHA-1, MD5, <code>--write</code> і <code>--check</code>. <a href="files-and-copies.html#inspect">Дублікати та копії</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="en">Inspect text encoding and line endings</span><span data-l="ru">Проверить кодировку текста и концы строк</span><span data-l="ua">Перевірити кодування тексту та кінці рядків</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo text-info D:\Repo --only-mixed</code></td>
+                <td><span data-l="en">Read-only; reports BOM, CRLF/LF, mixed endings and broken characters. <a href="files-and-copies.html#text-tools">Duplicates &amp; copies</a></span><span data-l="ru">Только чтение; показывает BOM, CRLF/LF, смешанные концы и битые символы. <a href="files-and-copies.html#text-tools">Дубликаты и копии</a></span><span data-l="ua">Лише читання; показує BOM, CRLF/LF, змішані кінці й пошкоджені символи. <a href="files-and-copies.html#text-tools">Дублікати та копії</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="en">Wait for a file, log line or process</span><span data-l="ru">Дождаться файла, строки в журнале или процесса</span><span data-l="ua">Дочекатися файла, рядка в журналі або процесу</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo wait D:\Out\build.log --contains DONE --timeout 5m</code></td>
+                <td><span data-l="en">Read-only; requires <code>--timeout</code> and returns exit 2 with last state on timeout. <a href="commands.html#console-automation">Commands for scripts</a></span><span data-l="ru">Только чтение; требует <code>--timeout</code> и при истечении срока возвращает код 2 с последним состоянием. <a href="commands.html#console-automation">Команды для скриптов</a></span><span data-l="ua">Лише читання; вимагає <code>--timeout</code> і в разі таймауту повертає код 2 з останнім станом. <a href="commands.html#console-automation">Команди для скриптів</a></span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -307,6 +331,18 @@
                 <td><span data-l="en">Check - Raw capacity probe</span><span data-l="ru">Проверка - Прямая проверка ёмкости</span><span data-l="ua">Перевірка - Пряма перевірка ємності</span></td>
                 <td><code>filedo E: probe</code></td>
                 <td><span data-l="en">Needs Administrator and confirmation of the drive letter; writes raw sectors and can require <code>recover</code> afterwards. <a href="check-storage.html">Check storage</a></span><span data-l="ru">Требует прав администратора и подтверждения буквы диска; пишет сырые сектора и после запуска может потребовать <code>recover</code>. <a href="check-storage.html">Проверка накопителя</a></span><span data-l="ua">Потребує прав адміністратора та підтвердження літери диска; пише сирі сектори та після запуску може потребувати <code>recover</code>. <a href="check-storage.html">Перевірка сховища</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="en">Delete, move or replace files with Recycle Bin undo</span><span data-l="ru">Удалить, перенести или заменить файлы с откатом</span><span data-l="ua">Видалити, перемістити або замінити файли з відкотом</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
+                <td><span data-l="en">Moves displaced files to the Windows Recycle Bin with a numbered undo run; stops if Recycle Bin cannot take the run unless <code>--permanent</code>. <a href="files-and-copies.html#undoable">Duplicates &amp; copies</a></span><span data-l="ru">Отправляет заменённые или удаляемые файлы в корзину Windows с номером отката; останавливается без корзины, если не указан <code>--permanent</code>. <a href="files-and-copies.html#undoable">Дубликаты и копии</a></span><span data-l="ua">Відправляє замінені або видалені файли до Кошика Windows із номером відкоту; зупиняється без Кошика, якщо не вказано <code>--permanent</code>. <a href="files-and-copies.html#undoable">Дублікати та копії</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="en">Replace exact plain text across files</span><span data-l="ru">Точно заменить текст в файлах</span><span data-l="ua">Точно замінити текст у файлах</span></td>
+                <td><span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Command</span><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span><span data-l="ua"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Команда</span></td>
+                <td><code>filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run</code></td>
+                <td><span data-l="en">Preserves encoding and line endings; refuses wrong counts, shrink/empty results and binary files; atomic all-or-nothing with Recycle Bin undo. <a href="files-and-copies.html#text-tools">Duplicates &amp; copies</a></span><span data-l="ru">Сохраняет кодировку и концы строк; отклоняет неверное число совпадений, урезание, обнуление и двоичные файлы; атомарно целиком с откатом через корзину. <a href="files-and-copies.html#text-tools">Дубликаты и копии</a></span><span data-l="ua">Зберігає кодування та кінці рядків; відхиляє хибну кількість збігів, стискання, спорожнення і двійкові файли; атомарно цілком із відкотом через Кошик. <a href="files-and-copies.html#text-tools">Дублікати та копії</a></span></td>
               </tr>
             </tbody>
           </table>

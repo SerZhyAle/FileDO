@@ -155,6 +155,58 @@ func newNonce() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
+// CheckFile validates whether path is eligible for in-place rehash without
+// creating any partial files or modifying disk.
+func CheckFile(ctx context.Context, path string) (FormatSpec, int64, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return FormatSpec{}, 0, err
+		}
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	h, ok := handlerByExt[ext]
+	if !ok {
+		if ext == "" {
+			return FormatSpec{}, 0, &SkipError{Code: "unsupported-format", Reason: "unsupported format (file has no extension)"}
+		}
+		return FormatSpec{}, 0, &SkipError{Code: "unsupported-format", Reason: fmt.Sprintf("unsupported format (%s)", ext)}
+	}
+
+	linked, err := os.Lstat(path)
+	if err != nil {
+		return FormatSpec{}, 0, err
+	}
+	if !linked.Mode().IsRegular() {
+		return FormatSpec{}, 0, &SkipError{Code: "not-regular", Reason: "not a regular file"}
+	}
+	if linked.Mode().Perm()&0o200 == 0 {
+		return FormatSpec{}, 0, &SkipError{Code: "read-only", Reason: "read-only file (not rewritten)"}
+	}
+
+	src, err := os.Open(path)
+	if err != nil {
+		return FormatSpec{}, 0, err
+	}
+	defer src.Close()
+
+	fi, err := src.Stat()
+	if err != nil {
+		return FormatSpec{}, 0, err
+	}
+	srcSize := fi.Size()
+
+	if _, err := h.prepare(ctx, src, srcSize); err != nil {
+		return FormatSpec{}, 0, err
+	}
+	return h.spec(), srcSize, nil
+}
+
+// RewriteOptions tunes RewriteFileWithOptions.
+type RewriteOptions struct {
+	Verify func(partialPath string, expectedSHA256 [sha256.Size]byte, size int64) error
+	Commit func(pf *fsx.PartialFile, origInfo os.FileInfo, origHash, outHash [sha256.Size]byte, outSize int64) error
+}
+
 // RewriteFile reads path, verifies its native format, writes a strictly
 // verified version with a new SHA-256 and bounded size delta into a partial
 // file beside it, and replaces the original with it. Nothing else is left
@@ -164,6 +216,20 @@ func newNonce() (string, error) {
 // untouched, as does any file the run fails on or is stopped at. A file that
 // changed while it was being processed is not replaced.
 func RewriteFile(ctx context.Context, path string) (Result, error) {
+	return RewriteFileWithOptions(ctx, path, RewriteOptions{})
+}
+
+// RewriteFileWithVerify performs RewriteFile and, when verify is non-nil,
+// flushes and closes the partial file and invokes verify before replacing
+// the original.
+func RewriteFileWithVerify(ctx context.Context, path string, verify func(partialPath string, expectedSHA256 [sha256.Size]byte, size int64) error) (Result, error) {
+	return RewriteFileWithOptions(ctx, path, RewriteOptions{Verify: verify})
+}
+
+// RewriteFileWithOptions performs RewriteFile with optional verification and
+// commit hooks (for example, moving the original to the Recycle Bin before
+// committing the partial file).
+func RewriteFileWithOptions(ctx context.Context, path string, opts RewriteOptions) (Result, error) {
 	if ctx != nil {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
@@ -255,7 +321,22 @@ func RewriteFile(ctx context.Context, path string) (Result, error) {
 	if now.Size() != srcSize || !now.ModTime().Equal(fi.ModTime()) {
 		return Result{}, fmt.Errorf("%q changed while it was being rehashed; not replaced", path)
 	}
-	if err := pf.ReplaceOriginal(fi.ModTime()); err != nil {
+	if opts.Verify != nil {
+		if err := pf.SyncAndClose(fi.ModTime()); err != nil {
+			return Result{}, err
+		}
+		if err := opts.Verify(pf.PartialPath(), outHash, outSize); err != nil {
+			return Result{}, err
+		}
+	}
+	if opts.Commit != nil {
+		if err := pf.SyncAndClose(fi.ModTime()); err != nil {
+			return Result{}, err
+		}
+		if err := opts.Commit(pf, fi, origHash, outHash, outSize); err != nil {
+			return Result{}, err
+		}
+	} else if err := pf.ReplaceOriginal(fi.ModTime()); err != nil {
 		return Result{}, err
 	}
 

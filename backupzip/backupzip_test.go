@@ -440,3 +440,184 @@ func zipOf(t *testing.T, names []string) *zip.Reader {
 	}
 	return zr
 }
+
+func TestIncludeRootRoundTrip(t *testing.T) {
+	for _, workers := range []int{1, 2} {
+		src := filepath.Join(t.TempDir(), "Photos")
+		files := map[string][]byte{
+			"a.txt":     bytes.Repeat([]byte("hello world "), 100),
+			"sub/b.txt": []byte("nested"),
+		}
+		writeTree(t, src, files)
+		if err := os.MkdirAll(filepath.Join(src, "empty-dir"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		fi, err := os.Stat(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := Walk(src, WalkOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(t.TempDir(), "Photos.zip")
+		res, err := Pack(dst, w, PackOptions{
+			Level:       6,
+			Name:        "Photos",
+			IncludeRoot: true,
+			RootModTime: fi.ModTime(),
+			Workers:     workers,
+		})
+		if err != nil {
+			t.Fatalf("workers=%d pack: %v", workers, err)
+		}
+		if res.Files != 2 {
+			t.Fatalf("workers=%d packed %d files, want 2", workers, res.Files)
+		}
+		if err := Verify(dst, res.Files, res.Bytes, nil); err != nil {
+			t.Fatalf("workers=%d verify: %v", workers, err)
+		}
+
+		zr, err := zip.OpenReader(dst)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name, includeRoot := ParseComment(zr.Comment)
+		if name != "Photos" || !includeRoot {
+			zr.Close()
+			t.Fatalf("workers=%d ParseComment(%q) = (%q, %v), want (Photos, true)", workers, zr.Comment, name, includeRoot)
+		}
+		if got := SourceName(zr.Comment); got != "Photos" {
+			zr.Close()
+			t.Fatalf("workers=%d SourceName(%q) = %q, want Photos", workers, zr.Comment, got)
+		}
+		seen := map[string]bool{}
+		for _, f := range zr.File {
+			seen[f.Name] = true
+		}
+		for _, want := range []string{"Photos/", "Photos/a.txt", "Photos/sub/", "Photos/sub/b.txt", "Photos/empty-dir/"} {
+			if !seen[want] {
+				zr.Close()
+				t.Fatalf("workers=%d missing entry %q in %v", workers, want, seen)
+			}
+		}
+
+		entries, err := ScreenEntries(zr.File)
+		if err != nil {
+			zr.Close()
+			t.Fatal(err)
+		}
+		entries = StripRootPrefix(entries, name)
+		back := filepath.Join(t.TempDir(), "Photos")
+		if err := os.Mkdir(back, 0o755); err != nil {
+			zr.Close()
+			t.Fatal(err)
+		}
+		n, _, err := Unpack(back, entries, UnpackOptions{})
+		zr.Close()
+		if err != nil {
+			t.Fatalf("workers=%d unpack: %v", workers, err)
+		}
+		if n != 2 {
+			t.Fatalf("workers=%d unpacked %d files, want 2", workers, n)
+		}
+		got := readTree(t, back)
+		for rel, want := range files {
+			if !bytes.Equal(got[rel], want) {
+				t.Errorf("workers=%d %s differs after round trip", workers, rel)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(back, "Photos")); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("workers=%d doubled Photos/Photos folder exists", workers)
+		}
+		if efi, err := os.Stat(filepath.Join(back, "empty-dir")); err != nil || !efi.IsDir() {
+			t.Errorf("workers=%d empty-dir missing after restore: %v", workers, err)
+		}
+	}
+}
+
+func TestIncludeRootEmptyDirAndNestedSameName(t *testing.T) {
+	// Empty dir still carries the root directory entry.
+	empty := filepath.Join(t.TempDir(), "Empty")
+	if err := os.Mkdir(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	w, err := Walk(empty, WalkOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(t.TempDir(), "Empty.zip")
+	if _, err := Pack(dst, w, PackOptions{Level: 0, Name: "Empty", IncludeRoot: true}); err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.OpenReader(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(zr.File) != 1 || zr.File[0].Name != "Empty/" {
+		zr.Close()
+		t.Fatalf("empty include-root zip entries = %v, want [Empty/]", zr.File)
+	}
+	entries, err := ScreenEntries(zr.File)
+	zr.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stripped := StripRootPrefix(entries, "Empty"); len(stripped) != 0 {
+		t.Fatalf("StripRootPrefix on empty root dir left %d entries", len(stripped))
+	}
+
+	// Genuine nested same-name folder Photos/Photos/inner.txt keeps inner Photos/.
+	nested := filepath.Join(t.TempDir(), "Photos")
+	writeTree(t, nested, map[string][]byte{"Photos/inner.txt": []byte("deep")})
+	w2, err := Walk(nested, WalkOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst2 := filepath.Join(t.TempDir(), "Nested.zip")
+	if _, err := Pack(dst2, w2, PackOptions{Level: 1, Name: "Photos", IncludeRoot: true}); err != nil {
+		t.Fatal(err)
+	}
+	zr2, err := zip.OpenReader(dst2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries2, err := ScreenEntries(zr2.File)
+	if err != nil {
+		zr2.Close()
+		t.Fatal(err)
+	}
+	entries2 = StripRootPrefix(entries2, "Photos")
+	back := filepath.Join(t.TempDir(), "Photos")
+	if err := os.Mkdir(back, 0o755); err != nil {
+		zr2.Close()
+		t.Fatal(err)
+	}
+	if _, _, err := Unpack(back, entries2, UnpackOptions{}); err != nil {
+		zr2.Close()
+		t.Fatal(err)
+	}
+	zr2.Close()
+	got := readTree(t, back)
+	if string(got["Photos/inner.txt"]) != "deep" {
+		t.Fatalf("nested same-name folder lost: got %v", got)
+	}
+}
+
+func TestStripRootPrefixFallbackAndParseComment(t *testing.T) {
+	zr := zipOf(t, []string{"Photos/a.txt", "Other/b.txt"})
+	entries, err := ScreenEntries(zr.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := StripRootPrefix(entries, "Photos")
+	if len(got) != len(entries) {
+		t.Fatalf("StripRootPrefix altered mixed-root archive: got %d, want %d", len(got), len(entries))
+	}
+	if name, inc := ParseComment("FileDO backup of: Photos\nunknown-flag"); name != "" || inc {
+		t.Fatalf("ParseComment accepted unknown second line: (%q, %v)", name, inc)
+	}
+	if name, inc := ParseComment("FileDO backup of: Photos"); name != "Photos" || inc {
+		t.Fatalf("ParseComment ordinary comment = (%q, %v), want (Photos, false)", name, inc)
+	}
+}

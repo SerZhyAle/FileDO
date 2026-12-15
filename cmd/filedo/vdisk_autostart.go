@@ -95,6 +95,12 @@ func vdAutostartRun(args []string, batch bool) error {
 		return e
 	}
 	vdLogf("autostart: %s %s stored-key=%t", action, path, st.HasStoredKey)
+	runSetData(map[string]interface{}{
+		"path":               path,
+		"autostart":          st.Autostart,
+		"hasStoredKey":       st.HasStoredKey,
+		"credentialVerified": proven,
+	})
 	if e = vdRefreshShareSnapshot(client); e != nil {
 		vdSnapshotWarn("autostart changed", e)
 	}

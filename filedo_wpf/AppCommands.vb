@@ -170,33 +170,48 @@ End Class
 
 Public NotInheritable Class CommandResponse
     Public RequestId As String = ""
+    Public Command As String = ""
     Public Status As String = ""
+    Public Verdict As String = ""
     Public ExitCode As Integer
     Public Reason As String = ""
     Public Message As String = ""
     Public Data As Dictionary(Of String, Object)
     Public Pending As PendingCommand
 
+    Public Shared Function VerdictFor(status As String, exitCode As Integer) As String
+        If String.Equals(status, "done", StringComparison.Ordinal) OrElse String.Equals(status, "accepted", StringComparison.Ordinal) Then
+            Return "Done"
+        End If
+        If exitCode = 16 Then Return "Stopped"
+        If String.Equals(status, "failed", StringComparison.Ordinal) AndAlso (exitCode = 1 OrElse exitCode = 20 OrElse exitCode = 21) Then
+            Return "Failed"
+        End If
+        Return "Not proven"
+    End Function
+
     Public Shared Function Done(message As String, Optional data As Dictionary(Of String, Object) = Nothing) As CommandResponse
-        Return New CommandResponse With {.Status = "done", .ExitCode = 0, .Message = message, .Data = data}
+        Return New CommandResponse With {.Status = "done", .Verdict = "Done", .ExitCode = 0, .Message = message, .Data = data}
     End Function
 
     Public Shared Function Refused(code As Integer, reason As String, message As String) As CommandResponse
-        Return New CommandResponse With {.Status = "refused", .ExitCode = code, .Reason = reason, .Message = message}
+        Return New CommandResponse With {.Status = "refused", .Verdict = VerdictFor("refused", code), .ExitCode = code, .Reason = reason, .Message = message}
     End Function
 
     Public Shared Function Busy(message As String) As CommandResponse
-        Return New CommandResponse With {.Status = "busy", .ExitCode = 11, .Reason = "busy", .Message = message}
+        Return New CommandResponse With {.Status = "busy", .Verdict = "Not proven", .ExitCode = 11, .Reason = "busy", .Message = message}
     End Function
 
     Public Shared Function Failed(code As Integer, reason As String, message As String, Optional data As Dictionary(Of String, Object) = Nothing) As CommandResponse
-        Return New CommandResponse With {.Status = "failed", .ExitCode = code, .Reason = reason, .Message = message, .Data = data}
+        Return New CommandResponse With {.Status = "failed", .Verdict = VerdictFor("failed", code), .ExitCode = code, .Reason = reason, .Message = message, .Data = data}
     End Function
 
     Public Function ToLine() As String
+        Dim effectiveVerdict = If(Not String.IsNullOrEmpty(Verdict), Verdict, VerdictFor(Status, ExitCode))
         Dim d As New Dictionary(Of String, Object) From {
-            {"schemaVersion", 1}, {"requestId", If(RequestId, "")}, {"status", Status}, {"exitCode", ExitCode}
+            {"schemaVersion", 1}, {"requestId", If(RequestId, "")}, {"status", Status}, {"verdict", effectiveVerdict}, {"exitCode", ExitCode}
         }
+        If Not String.IsNullOrEmpty(Command) Then d("command") = Command
         If Not String.IsNullOrEmpty(Reason) AndAlso Status <> "done" AndAlso Status <> "accepted" Then d("reason") = Reason
         If Not String.IsNullOrEmpty(Message) Then d("message") = Message
         If Data IsNot Nothing Then d("data") = Data
@@ -354,22 +369,36 @@ Public Module AppCommands
 
             Dim command = GetStrProp(root, "command")
             Dim spec = m.Find(command)
-            If spec Is Nothing Then Return answer(CommandResponse.Refused(10, "unknown-verb", Localization.T("appcmd_unknown_verb")))
+            If spec Is Nothing Then
+                Dim unknownResp = answer(CommandResponse.Refused(10, "unknown-verb", Localization.T("appcmd_unknown_verb")))
+                unknownResp.Command = command
+                Return unknownResp
+            End If
 
             Dim args As New List(Of String)()
             Dim rawArgsEl As JsonElement
             If root.TryGetProperty("args", rawArgsEl) AndAlso rawArgsEl.ValueKind <> JsonValueKind.Null Then
                 If rawArgsEl.ValueKind <> JsonValueKind.Array Then
-                    Return answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                    Dim badArgsResp = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                    badArgsResp.Command = spec.Name
+                    Return badArgsResp
                 End If
                 For Each a In rawArgsEl.EnumerateArray()
                     If a.ValueKind <> JsonValueKind.String Then
-                        Return answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                        Dim badItemResp = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                        badItemResp.Command = spec.Name
+                        Return badItemResp
                     End If
                     Dim s = a.GetString()
-                    If s Is Nothing Then Return answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                    If s Is Nothing Then
+                        Dim nullItemResp = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                        nullItemResp.Command = spec.Name
+                        Return nullItemResp
+                    End If
                     If Encoding.UTF8.GetByteCount(s) > MaxArgBytes Then
-                        Return answer(CommandResponse.Refused(10, "too-large", Localization.T("appcmd_too_large")))
+                        Dim tooLargeResp = answer(CommandResponse.Refused(10, "too-large", Localization.T("appcmd_too_large")))
+                        tooLargeResp.Command = spec.Name
+                        Return tooLargeResp
                     End If
                     args.Add(s)
                 Next
@@ -377,7 +406,11 @@ Public Module AppCommands
 
             Dim options As Dictionary(Of String, String) = Nothing
             Dim problem = ParseArgs(spec, args, options)
-            If problem IsNot Nothing Then Return answer(CommandResponse.Refused(10, "bad-argument", problem))
+            If problem IsNot Nothing Then
+                Dim parseResp = answer(CommandResponse.Refused(10, "bad-argument", problem))
+                parseResp.Command = spec.Name
+                Return parseResp
+            End If
 
             request = New CommandRequest With {
                 .Spec = spec,

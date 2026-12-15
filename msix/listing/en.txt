@@ -5,10 +5,10 @@
 # (exit 1, nothing written), and the seven search terms of a language hold 21 words in all.
 
 @@ShortDescription
-Test the real capacity and speed of USB sticks and SD cards, spot fakes, clear out duplicate files, wipe free space to make recovery harder and keep a file behind a password - from a window or the command line. No accounts, no ads, no telemetry.
+All-in-one storage toolkit: test the real capacity and speed of USB sticks and SD cards, spot fakes, clear out duplicate files, wipe free space to make recovery harder, keep a file behind a password and automate file tasks with JSON CLI output - from a window or the command line. No accounts, no ads, no telemetry.
 
 @@Description
-Is your USB stick or SD card really as big as its label says? FileDO writes real data to it and reads it back, so a fake is caught before it swallows your files. The test fills the free space, so it takes time on large media. FileDO also helps you look after the data on any drive: it finds duplicate files, compares and copies folders, wipes free space to make recovery harder, and keeps a file behind a password.
+Is your USB stick or SD card really as big as its label says? FileDO is an all-in-one storage toolkit that writes real data to a drive and reads it back, so a fake is caught before it swallows your files. The test fills the free space, so it takes time on large media. FileDO also helps you look after and automate data on any drive: it finds duplicate files, compares and copies folders, wipes free space to make recovery harder, keeps a file behind a password, and exposes deterministic JSON CLI commands.
 
 Open it from the Start menu, or type filedo in any terminal - the same engine runs behind both.
 
@@ -30,6 +30,9 @@ PROTECT
 VIRTUAL DISKS
 - A .fdd container holds a whole volume in one file. In this edition you can create one, read its facts, read it through for damage, export it as a raw image or a VHD that Windows opens by itself, grow or compact it, copy it, change its password or remove it - no administrator rights needed. Without a password a container is obfuscated, not encrypted: anyone with the file and FileDO can read it. Mounting a container as a drive letter is not available in this edition (see below).
 
+SCRIPTS AND AGENTS
+- Deterministic CLI operations for scripts and AI agents: one-line --json answers, structured --events, predictable exit codes, list and sizes, SHA-256 checksums, literal replace-text and text-info, undoable delete and move, wait, archive, and filedo query for system, drive, process and Git facts.
+
 PRIVATE BY DESIGN
 FileDO runs entirely on your device. It never connects to the internet or to any other computer, and it has no telemetry, no ads and no accounts. It is open source: https://github.com/SerZhyAle/FileDO
 
@@ -37,6 +40,7 @@ GOOD TO KNOW
 - This is the Microsoft Store edition. It does not add Explorer context-menu entries; those come with the MSI installer. It does claim the .fd-sec file type, so double-clicking a container opens FileDO. The same operations are available in the window and with the filedo command.
 - FileDO needs full-trust desktop access to read and write raw disk and device data: capacity testing, speed benchmarking and wiping cannot work without it. Wipe and fill destroy data by design and always confirm before touching drive roots or system folders.
 - Mounting .fdd virtual disks is not available in the Microsoft Store edition: a packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights. Double-clicking a .fdd opens FileDO on that container, which can be read through for damage and exported here; to mount one, use the setup or the portable build from GitHub.
+- In a terminal, filedo query shows Windows memory, CPU load, running processes, local drives, present devices and a file's local commit history. The history query uses Git for Windows.
 - Windows 10 version 1903 or later.
 
 @@Feature1

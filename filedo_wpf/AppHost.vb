@@ -325,6 +325,11 @@ Public NotInheritable Class AppHost
         Catch ex As Exception
             ShellLog.Write("apply shell window icon", ex)
         End Try
+        Try
+            RailResizer.Attach(w, _kitHost)
+        Catch ex As Exception
+            ShellLog.Write("attach the rail handle", ex)
+        End Try
         _lastNormalState(w) = If(w.WindowState = WindowState.Minimized, WindowState.Normal, w.WindowState)
         AddHandler w.StateChanged,
             Sub(s, e)

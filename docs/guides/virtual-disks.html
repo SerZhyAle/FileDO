@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="Virtual disks with FileDO" />
     <meta property="og:description" content="A FileDO guide to .fdd virtual disks: a whole volume in one file, mounted as a drive letter or read without mounting, and what each choice promises." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -355,15 +355,15 @@
             <p>
               <span data-l="en"
                 >Headers, the map and every allocated cluster; damage is exit
-                code 4. Format 1.0 keeps no checksums of the data, so the data
+                code 21. Format 1.0 keeps no checksums of the data, so the data
                 is read, not verified.</span
               ><span data-l="ru"
                 >Заголовки, карта и каждый занятый кластер; повреждение - код
-                выхода 4. Формат 1.0 не хранит контрольных сумм данных, поэтому
+                выхода 21. Формат 1.0 не хранит контрольных сумм данных, поэтому
                 данные прочитаны, но не сверены.</span
               ><span data-l="ua"
                 >Заголовки, карта й кожен зайнятий кластер; пошкодження - код
-                виходу 4. Формат 1.0 не зберігає контрольних сум даних, тому
+                виходу 21. Формат 1.0 не зберігає контрольних сум даних, тому
                 дані прочитано, але не звірено.</span
               >
             </p>
@@ -574,7 +574,7 @@
               server itself never runs elevated. A batch never raises that
               prompt - run it from an elevated console. If the Microsoft iSCSI
               Initiator service cannot be used, or consent is not given, the run
-              ends with exit code 7 and nothing is mounted.</span
+              ends with exit code 23 and nothing is mounted.</span
             ><span data-l="ru"
               ><b>Подключение требует прав администратора.</b>
               <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> и
@@ -584,7 +584,7 @@
               Пакетный файл такого запроса не показывает - запускайте его из
               консоли администратора. Если службой «Инициатор iSCSI
               (Майкрософт)» воспользоваться нельзя или согласия нет, запуск
-              заканчивается кодом 7, и ничего не подключено.</span
+              заканчивается кодом 23, и ничего не подключено.</span
             ><span data-l="ua"
               ><b>Підключення потребує прав адміністратора.</b>
               <code>mount</code>, <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code> і
@@ -594,7 +594,7 @@
               правами. Пакетний файл такого запиту не показує - запускайте його
               з консолі адміністратора. Якщо службою «Ініціатор iSCSI
               (Microsoft)» скористатися не можна або згоди немає, запуск
-              закінчується кодом 7, і нічого не підключено.</span
+              закінчується кодом 23, і нічого не підключено.</span
             >
           </li>
           <li>
@@ -603,7 +603,7 @@
               neither configure the iSCSI initiator nor ask for administrator
               rights, so there <code>mount</code>, <code>unmount</code>,
               <code>save</code>, <code>format</code>, <code>chkdsk</code>, <code>vd auto</code>, <code>vd guard</code> and
-              <code>vd register</code> end with exit code 6 (unsupported).
+              <code>vd register</code> end with exit code 22 (unsupported).
               <code>info</code>, <code>verify</code>, <code>export</code>,
               <code>compact</code>, <code>grow</code>, <code>seal</code>,
               <code>clone</code>, <code>pass</code>, <code>destroy</code>,
@@ -617,7 +617,7 @@
               попросить права администратора, поэтому там <code>mount</code>,
               <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>,
               <code>vd auto</code>, <code>vd guard</code> и <code>vd register</code> заканчиваются
-              кодом 6 (не поддерживается). <code>info</code>,
+              кодом 22 (не поддерживается). <code>info</code>,
               <code>verify</code>, <code>export</code>, <code>compact</code>,
               <code>grow</code>, <code>seal</code>, <code>clone</code>,
               <code>pass</code>, <code>destroy</code>, <code>vd new</code>,
@@ -631,7 +631,7 @@
               попросити права адміністратора, тому там <code>mount</code>,
               <code>unmount</code>, <code>save</code>, <code>format</code>, <code>chkdsk</code>,
               <code>vd auto</code>, <code>vd guard</code> і <code>vd register</code> закінчуються
-              кодом 6 (не підтримується). <code>info</code>,
+              кодом 22 (не підтримується). <code>info</code>,
               <code>verify</code>, <code>export</code>, <code>compact</code>,
               <code>grow</code>, <code>seal</code>, <code>clone</code>,
               <code>pass</code>, <code>destroy</code>, <code>vd new</code>,
@@ -755,7 +755,7 @@
         </h2>
         <p class="intro">
           <span data-l="en"
-            >Unmounted only: a mounted container is refused with exit code 8,
+            >Unmounted only: a mounted container is refused with exit code 24,
             and no flag skips that check. <code>grow 40G</code> makes the disk
             larger - the volume inside is extended at the next mount (Disk
             Management, Extend Volume). <code>compact</code> gives the file's
@@ -771,7 +771,7 @@
             <code>chkdsk /f</code> on it - the repair for a container that was
             not closed cleanly - and asks first.</span
           ><span data-l="ru"
-            >Только отключённый: подключённый контейнер отклоняется с кодом 8, и
+            >Только отключённый: подключённый контейнер отклоняется с кодом 24, и
             этот запрет не снимает ни один ключ. <code>grow 40G</code>
             увеличивает диск - том внутри расширяется при следующем подключении
             («Расширить том» в «Управлении дисками»). <code>compact</code>
@@ -788,7 +788,7 @@
             - исправление для контейнера, закрытого некорректно, - и сначала
             спрашивает.</span
           ><span data-l="ua"
-            >Лише відключений: підключений контейнер відхилено з кодом 8, і цю
+            >Лише відключений: підключений контейнер відхилено з кодом 24, і цю
             заборону не знімає жоден ключ. <code>grow 40G</code> збільшує диск
             - том усередині розширюється під час наступного підключення
             («Розширити том» у «Керуванні дисками»). <code>compact</code>
@@ -808,20 +808,28 @@
         </p>
         <p class="intro">
           <span data-l="en"
-            >Exit codes of one container command: 0 done, 2 refused as written,
-            3 wrong password, 4 damaged, 5 a read or write failed, 6
-            unsupported, 7 transport unavailable, 8 busy. A batch keeps its
-            0/1/2.</span
+            >Exit codes of one container command follow the unified table: 0
+            done, 10 usage or declined confirmation, 11 missing target, 12
+            permission, 13 storage full, 14 read/write or destination-name
+            error, 15 network failure, 16 stopped, 20 wrong password or tamper,
+            21 damaged, 22 unsupported, 23 transport unavailable, 24 busy. A
+            batch aggregates 20/21 to 1 and other 20-24 codes to 2.</span
           ><span data-l="ru"
-            >Коды выхода одной команды над контейнером: 0 готово, 2 команда
-            отклонена как написана, 3 неверный пароль, 4 повреждение, 5 ошибка
-            чтения или записи, 6 не поддерживается, 7 транспорт недоступен, 8
-            занят. Пакетный файл сохраняет свои 0/1/2.</span
+            >Коды выхода одной команды над контейнером следуют единой таблице:
+            0 готово, 10 ошибка в команде или отказ в подтверждении, 11 цель не
+            найдена, 12 нет прав, 13 не хватает места, 14 ошибка чтения/записи
+            или имени назначения, 15 ошибка сети, 16 остановлено, 20 неверный
+            пароль или подмена, 21 повреждение, 22 не поддерживается, 23
+            транспорт недоступен, 24 занят. В пакете 20/21 сворачиваются в 1,
+            а остальные 20-24 - в 2.</span
           ><span data-l="ua"
-            >Коди виходу однієї команди над контейнером: 0 готово, 2 команду
-            відхилено як написано, 3 хибний пароль, 4 пошкодження, 5 помилка
-            читання чи запису, 6 не підтримується, 7 транспорт недоступний, 8
-            зайнятий. Пакетний файл зберігає свої 0/1/2.</span
+            >Коди виходу однієї команди над контейнером відповідають єдиній
+            таблиці: 0 готово, 10 помилка в команді чи відмова в підтвердженні,
+            11 ціль не знайдено, 12 бракує прав, 13 бракує місця, 14 помилка
+            читання/запису чи назви призначення, 15 збій мережі, 16 зупинено, 20
+            хибний пароль або підміна, 21 пошкодження, 22 не підтримується, 23
+            транспорт недоступний, 24 зайнятий. У пакеті 20/21 згортаються в 1,
+            а решта 20-24 - у 2.</span
           >
         </p>
       </section>
@@ -1014,9 +1022,9 @@
             <code>vd adopt fdpart:{GUID} as data</code> registers a FileDO
             partition this PC does not know (a disk moved here from another PC);
             <code>vd forget</code> drops the name and leaves the partition on its
-            disk. A refused disk ends with exit code 6, a declined consent with
-            exit code 7, and a layout that changed since it was listed with exit
-            code 5 - with nothing changed.</span
+            disk. A refused disk ends with exit code 22, a declined consent with
+            exit code 23, and a layout that changed since it was listed with exit
+            code 14 - with nothing changed.</span
           ><span data-l="ru"
             >К диску-разделу обращаются по имени или по локатору
             <code>fdpart:{GUID}</code>, пути у него нет:
@@ -1030,9 +1038,9 @@
             <code>vd adopt fdpart:{GUID} as data</code> регистрирует раздел
             FileDO, которого этот компьютер не знает (диск перенесли с другого
             компьютера); <code>vd forget</code> убирает имя и оставляет раздел на
-            диске. Отклонённый диск заканчивается кодом 6, отказ в согласии -
-            кодом 7, а разметка, изменившаяся с тех пор, как её показал список, -
-            кодом 5, и при этом ничего не изменено.</span
+            диске. Отклонённый диск заканчивается кодом 22, отказ в согласии -
+            кодом 23, а разметка, изменившаяся с тех пор, как её показал список, -
+            кодом 14, и при этом ничего не изменено.</span
           ><span data-l="ua"
             >До диска-розділу звертаються за іменем або за локатором
             <code>fdpart:{GUID}</code>, шляху в нього немає:
@@ -1046,8 +1054,8 @@
             <code>vd adopt fdpart:{GUID} as data</code> реєструє розділ FileDO,
             якого цей комп'ютер не знає (диск перенесли з іншого комп'ютера);
             <code>vd forget</code> прибирає ім'я й лишає розділ на диску.
-            Відхилений диск закінчується кодом 6, відмова в згоді - кодом 7, а
-            розмітка, що змінилася відтоді, як її показав список, - кодом 5, і
+            Відхилений диск закінчується кодом 22, відмова в згоді - кодом 23, а
+            розмітка, що змінилася відтоді, як її показав список, - кодом 14, і
             при цьому нічого не змінено.</span
           >
         </p>
@@ -1153,17 +1161,17 @@
             <span data-l="en"
               ><b>Partition disks are not available in the Microsoft Store
               version.</b> There <code>vd disks</code> says so and every
-              partition command ends with exit code 6; use the setup or the
+              partition command ends with exit code 22; use the setup or the
               portable build from GitHub.</span
             ><span data-l="ru"
               ><b>Диски-разделы недоступны в версии из Microsoft Store.</b> Там
               <code>vd disks</code> говорит об этом, а каждая команда для
-              разделов заканчивается кодом 6; используйте установщик или
+              разделов заканчивается кодом 22; используйте установщик или
               переносимую сборку с GitHub.</span
             ><span data-l="ua"
               ><b>Диски-розділи недоступні у версії з Microsoft Store.</b> Там
               <code>vd disks</code> каже про це, а кожна команда для розділів
-              закінчується кодом 6; використовуйте інсталятор або переносну
+              закінчується кодом 22; використовуйте інсталятор або переносну
               збірку з GitHub.</span
             >
           </li>
@@ -1814,7 +1822,7 @@
                 </td>
               </tr>
               <tr>
-                <td><kbd>Del</kbd></td>
+                <td><kbd>Delete</kbd></td>
                 <td>
                   <span data-l="en"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.remove"/></svg>Remove from list (never <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.delete"/></svg>Destroy)</span
                   ><span data-l="ru"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.remove"/></svg>Убрать из списка (никогда не <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.delete"/></svg>«Уничтожить»)</span

@@ -4,22 +4,30 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"syscall"
+	"time"
 
+	"filedo/fdsec"
 	"filedo/fileduplicates"
+	"filedo/vdisk"
 )
 
 // The run outcome: the one place where what a verb found becomes a verdict, a
-// `result` event and a process exit code.
+// `result` event, a machine/text answer, a history outcome and a process exit code.
 //
-// Two contracts meet here and they must not be confused with each other.
-// CLI-EVENT-STREAM rule 10 says the verdict is the `result` event and never
-// the exit code alone, and rule 11 defines the supervisor vocabulary: 0 passed or done, 1 a defect,
-// and 2 or 10-16 the reason a run did not finish cleanly. FDSEC-BEHAVIOUR section 7.1 gives the container verbs
-// their own classes, where 2 means a usage error and not "unverified"; rule 12
-// is what bridges the seam, and it bridges it through the `result` event,
-// which is why those verbs carry one and keep their own digits.
+// CLI-EVENT-STREAM 0.19, FDSEC-BEHAVIOUR 2.0, FDD-BEHAVIOUR 2.0 and APP-COMMANDS 0.6
+// converge on one exit-code vocabulary across all verbs:
+//   0        passed or done (also reveal clean sandbox removal on stop)
+//   1        defect found or operation failed
+//   2        could not verify (unclassified failure, timeout, panic)
+//   10-15    could not verify for a stated reason (10 usage/declined confirmation,
+//            11 target missing/not ready, 12 permission/needs-person, 13 storage,
+//            14 hardware I/O / destination-name, 15 network)
+//   16       stopped by the caller without a proven defect
+//   20-24    container outcomes (20 wrong credential/tamper, 21 damaged,
+//            22 unsupported, 23 transport unavailable, 24 busy)
 //
 // Everything a verb does is a recording - beginRun, runStep, runDefect,
 // runFailure, runNumber. Nothing outside finishRun decides a verdict and
@@ -76,72 +84,195 @@ const (
 )
 
 type runOutcome struct {
-	mu               sync.Mutex
-	begun            bool
-	finished         bool
-	kind             runKind
-	defects          int
-	notProven        bool
-	failureCode      int
-	revealClosed     bool
-	containerStopped bool
+	mu             sync.Mutex
+	begun          bool
+	finished       bool
+	kind           runKind
+	defects        int
+	notProven      bool
+	failureCode    int
+	revealClosed   bool
+	stoppedByError bool
 	// failures counts every runFailure; a batch compares it before and after
 	// a line to know whether that line failed (CLI-12).
 	failures int
 	// batchLines counts the command lines a `from` batch has run (nested
-	// batches included). A run of more than one line speaks rule 11's
-	// vocabulary even when a line was a container verb (AUD-29-F1).
+	// batches included). A run of more than one line aggregates container
+	// outcomes per CLI-EVENT-STREAM 0.19 rule 12.
 	batchLines int
 	// containerNo records that a container line answered "no" - a wrong
-	// credential, tampering or damage - so a batch keeps that answer after
-	// a later container line overwrote fdsecExitCode.
-	containerNo bool
-	numbers     map[string]interface{}
-	filesLeft   []string
-	reports     []string
+	// credential, tampering or damage (20 or 21) - so a batch keeps that
+	// answer after a later container line overwrote fdsecExitCode.
+	containerNo      bool
+	command          string
+	defectReason     string
+	failureReason    string
+	failureMessage   string
+	numbers          map[string]interface{}
+	items            []outcomeItem
+	moreItems        int
+	data             map[string]interface{}
+	filesLeft        []string
+	reports          []string
+	startedAt        time.Time
+	artifacts        map[string]string
+	historyArtifacts map[string]string
+	undo             *outcomeUndo
+	next             *outcomeNext
+	detailFile       string
+	summary          string
+	lockStats        lockRetryStats
+	receiptPath      string
+	receiptItems     []ProofReceiptItem
+	hiddenTargets    []string
+	rawArgs          []string
+	batchSteps       []batchStepResult
+	line             *lineOutcome
+}
+
+// batchStepResult is the isolated outcome snapshot of one command line executed
+// (or skipped after a stop) inside a `from` batch (FILEDO-0318).
+type batchStepResult struct {
+	Step       int                    `json:"step"`
+	Name       string                 `json:"name,omitempty"`
+	Command    string                 `json:"command"`
+	Verb       string                 `json:"verb,omitempty"`
+	Status     string                 `json:"status"`
+	Verdict    string                 `json:"verdict"`
+	ExitCode   int                    `json:"exitCode"`
+	Reason     string                 `json:"reason,omitempty"`
+	Message    string                 `json:"message,omitempty"`
+	Gates      []string               `json:"gates,omitempty"`
+	ElapsedMs  int64                  `json:"elapsedMs"`
+	Numbers    map[string]interface{} `json:"numbers,omitempty"`
+	Artifacts  map[string]string      `json:"artifacts,omitempty"`
+	Undo       *outcomeUndo           `json:"undo,omitempty"`
+	Next       *outcomeNext           `json:"next,omitempty"`
+	Items      []outcomeItem          `json:"items,omitempty"`
+	MoreItems  int                    `json:"moreItems,omitempty"`
+	Data       map[string]interface{} `json:"data,omitempty"`
+	FilesLeft  []string               `json:"filesLeft,omitempty"`
+	Reports    []string               `json:"reports,omitempty"`
+	DetailFile string                 `json:"detailFile,omitempty"`
+	Steps      []batchStepResult      `json:"steps,omitempty"`
+}
+
+// compactBatchStep returns the compact inline summary of a batch step for
+// stdout `--json`, omitting bulky per-step `data`, `items`, `next`, and nested
+// `steps` arrays while keeping step identity, status, timing, numbers,
+// primary artifacts, and undo metadata (FILEDO-0318).
+func compactBatchStep(s batchStepResult) batchStepResult {
+	s.Next = nil
+	s.Items = nil
+	s.MoreItems = 0
+	s.Data = nil
+	s.Steps = nil
+	return s
+}
+
+// lineOutcome captures the isolated per-line outcome slice for a batch
+// sub-command (executeBatchStep) so sequential steps never clobber one
+// another's counts, artifacts, undo descriptors, or data in either `--json`
+// stdout or history.json (FILEDO-0316, FILEDO-0318).
+type lineOutcome struct {
+	parent           *lineOutcome
+	command          string
+	kind             runKind
+	defects          int
+	notProven        bool
+	failureCode      int
+	containerCode    int
+	containerNo      bool
+	stoppedByError   bool
+	revealClosed     bool
+	subBatchLines    int
+	defectReason     string
+	failureReason    string
+	failureMessage   string
+	numbers          map[string]interface{}
+	artifacts        map[string]string
+	historyArtifacts map[string]string
+	undo             *outcomeUndo
+	next             *outcomeNext
+	items            []outcomeItem
+	moreItems        int
+	data             map[string]interface{}
+	filesLeft        []string
+	reports          []string
+	detailFile       string
+	summary          string
+	lockStats        lockRetryStats
+	steps            []batchStepResult
+}
+
+// historyOutcomeSnapshot is the single unified payload handed from runOutcome
+// to HistoryLogger so --json stdout and history.json share one recorder
+// (FILEDO-0316).
+type historyOutcomeSnapshot struct {
+	command      string
+	verdict      Verdict
+	exitCode     int
+	reason       string
+	errorMessage string
+	elapsedMs    int64
+	hasElapsed   bool
+	numbers      map[string]interface{}
+	artifacts    map[string]string
+	undo         *outcomeUndo
+	detailFile   string
+	summary      string
 }
 
 var currentRun = &runOutcome{numbers: make(map[string]interface{})}
 
-// noteBatchLine counts one line of a `from` batch; executeInternalCommand is
+// noteBatchLine counts one line of a `from` batch; executeBatchStep is
 // its only caller.
 func noteBatchLine() {
 	currentRun.mu.Lock()
 	currentRun.batchLines++
+	for ln := currentRun.line; ln != nil; ln = ln.parent {
+		ln.subBatchLines++
+	}
 	currentRun.mu.Unlock()
 }
 
 // runContainerClass records the answer a container line's exit class carries
-// (fdsecSetExit is its only caller).
+// (fdsecSetExit and reportVdError are its callers).
 func runContainerClass(code int) {
-	if verdictForFdsecExit(code) != VerdictFailed {
+	if code == 0 {
 		return
 	}
+	failed := verdictForFdsecExit(code) == VerdictFailed
 	currentRun.mu.Lock()
-	currentRun.containerNo = true
+	if failed {
+		currentRun.containerNo = true
+	}
+	for ln := currentRun.line; ln != nil; ln = ln.parent {
+		if ln == currentRun.line {
+			ln.containerCode = code
+		}
+		if failed {
+			ln.containerNo = true
+		}
+	}
 	currentRun.mu.Unlock()
 }
 
-// containerDigits reports whether the process exit code is a container verb's
-// class (FDSEC-BEHAVIOUR section 7.1) rather than rule 11's three digits. It
-// is, for one container command - typed, or the only line of a batch - and
-// never for a batch of several lines: there the container classes survive
-// only in the lines' own findings, and the digit is rule 11's, so it can
-// agree with the one verdict of the run (CLI-EVENT-STREAM 0.10 rule 12,
-// AUD-29-F1). The caller holds ro.mu.
-func (ro *runOutcome) containerDigits() bool {
-	return fdsecExitCode != 0 && ro.batchLines <= 1
+// recordContainerStop marks that a container verb ended with a stop error.
+func recordContainerStop() {
+	currentRun.mu.Lock()
+	currentRun.stoppedByError = true
+	for ln := currentRun.line; ln != nil; ln = ln.parent {
+		ln.stoppedByError = true
+	}
+	currentRun.mu.Unlock()
 }
 
-// containerExitCode is the container class main() exits with, or 0 when the
-// run's digit is rule 11's (finishRun has then set globalExitCode).
-func containerExitCode() int {
-	currentRun.mu.Lock()
-	defer currentRun.mu.Unlock()
-	if currentRun.containerDigits() {
-		return fdsecExitCode
-	}
-	return 0
+// containerSingleRun reports whether the run is a single container command
+// (typed, or the sole line of a batch) carrying a 20-24 container exit class.
+// The caller holds ro.mu.
+func (ro *runOutcome) containerSingleRun() bool {
+	return fdsecExitCode != 0 && ro.batchLines <= 1
 }
 
 // beginRun opens the run: the first call emits `run`, every later one emits a
@@ -157,11 +288,26 @@ func beginRun(kind runKind, command, target string, args []string) {
 		if kind == runJudges {
 			currentRun.kind = runJudges
 		}
+		if currentRun.line != nil {
+			if currentRun.line.command == "" && strings.TrimSpace(command) != "" {
+				currentRun.line.command = command
+			}
+			if kind == runJudges {
+				currentRun.line.kind = runJudges
+			}
+		}
 		EmitStepEvent(command, redactCredentialTarget(target))
 		return
 	}
 	currentRun.begun = true
 	currentRun.kind = kind
+	currentRun.command = command
+	currentRun.startedAt = time.Now()
+	if len(currentRun.rawArgs) == 0 && len(args) > 0 {
+		cp := make([]string, len(args))
+		copy(cp, args)
+		currentRun.rawArgs = cp
+	}
 	EmitRunEvent(version, command, target, args)
 }
 
@@ -176,6 +322,22 @@ func runDefect(findingType, message string, details map[string]interface{}) {
 	ensureRunForFinding()
 	currentRun.mu.Lock()
 	currentRun.defects++
+	safeMsg := redactCredentialText(message)
+	if currentRun.defectReason == "" && findingType != "" && findingType != "defect" {
+		currentRun.defectReason = findingType
+	}
+	if currentRun.failureMessage == "" && safeMsg != "" {
+		currentRun.failureMessage = safeMsg
+	}
+	for ln := currentRun.line; ln != nil; ln = ln.parent {
+		ln.defects++
+		if ln.defectReason == "" && findingType != "" && findingType != "defect" {
+			ln.defectReason = findingType
+		}
+		if ln.failureMessage == "" && safeMsg != "" {
+			ln.failureMessage = safeMsg
+		}
+	}
 	currentRun.mu.Unlock()
 	EmitFindingEvent(findingType, message, details)
 }
@@ -198,14 +360,6 @@ func runFailure(err error) {
 		return
 	}
 	ensureRunForFinding()
-	currentRun.mu.Lock()
-	currentRun.notProven = true
-	code := failureExitCode(err)
-	if currentRun.failureCode == 0 || (currentRun.failureCode == 2 && code != 2) {
-		currentRun.failureCode = code
-	}
-	currentRun.failures++
-	currentRun.mu.Unlock()
 	// A refusal the user can act on says why in a closed token (CLI-EVENT-STREAM
 	// rule 17), so a window with no console can show a sentence of its own.
 	var details map[string]interface{}
@@ -215,7 +369,69 @@ func runFailure(err error) {
 	} else {
 		details = failureDetails(err)
 	}
-	EmitFindingEvent("error", eventSafeErrorMessage(err), details)
+	reasonTok := jsonRefusalReason(err)
+	if reasonTok == "" && details != nil {
+		if r, ok := details["reason"].(string); ok {
+			reasonTok = r
+		}
+	}
+	safeMsg := eventSafeErrorMessage(err)
+	allowOpt := jsonRefusalAllowOption(err)
+	var lcErr *lockConflictError
+	hasLockErr := errors.As(err, &lcErr)
+
+	currentRun.mu.Lock()
+	currentRun.notProven = true
+	code := failureExitCode(err)
+	if currentRun.failureCode == 0 || (currentRun.failureCode == 2 && code != 2) {
+		currentRun.failureCode = code
+	}
+	if currentRun.failureReason == "" && reasonTok != "" {
+		currentRun.failureReason = reasonTok
+	}
+	if currentRun.failureMessage == "" && safeMsg != "" {
+		currentRun.failureMessage = safeMsg
+	}
+	var lockNext outcomeNext
+	if hasLockErr {
+		lockNext.Retryable = true
+		if activeLockRetryBudget() <= 0 {
+			lockNext.AllowOption = "--retry-locked <duration>"
+		}
+		if len(lcErr.Holders) > 0 {
+			lockNext.Hint = fmt.Sprintf("Close %s and retry, or pass --retry-locked <duration> for transient locks.", formatWaitHolders(lcErr.Holders))
+		}
+	}
+	if currentRun.line == nil {
+		if allowOpt != "" {
+			mergeNext(&currentRun.next, outcomeNext{AllowOption: allowOpt})
+		}
+		if !lockNext.isEmpty() {
+			mergeNext(&currentRun.next, lockNext)
+		}
+	} else {
+		for ln := currentRun.line; ln != nil; ln = ln.parent {
+			ln.notProven = true
+			if ln.failureCode == 0 || (ln.failureCode == 2 && code != 2) {
+				ln.failureCode = code
+			}
+			if ln.failureReason == "" && reasonTok != "" {
+				ln.failureReason = reasonTok
+			}
+			if ln.failureMessage == "" && safeMsg != "" {
+				ln.failureMessage = safeMsg
+			}
+		}
+		if allowOpt != "" {
+			mergeNext(&currentRun.line.next, outcomeNext{AllowOption: allowOpt})
+		}
+		if !lockNext.isEmpty() {
+			mergeNext(&currentRun.line.next, lockNext)
+		}
+	}
+	currentRun.failures++
+	currentRun.mu.Unlock()
+	EmitFindingEvent("error", safeMsg, details)
 }
 
 // failureExitCode classifies typed errors, never the wording of a message.
@@ -225,8 +441,42 @@ func failureExitCode(err error) int {
 	if errors.As(err, &marked) {
 		return marked.code
 	}
-	if errors.Is(err, errFdsecUsage) || fileduplicates.IsUsageError(err) {
+	var jr *jsonRefusalError
+	if errors.As(err, &jr) && jr.code != 0 {
+		return jr.code
+	}
+	if errors.Is(err, errFdsecUsage) || errors.Is(err, vdisk.ErrUsage) ||
+		errors.Is(err, fdsec.ErrTreeContainer) || errors.Is(err, fdsec.ErrFileContainer) ||
+		fileduplicates.IsUsageError(err) {
 		return 10
+	}
+	if errors.Is(err, fdsec.ErrCredentialOrTamper) || errors.Is(err, vdisk.ErrCredential) {
+		return fdsecExitCredentialOrTamper
+	}
+	if errors.Is(err, fdsec.ErrDamaged) || errors.Is(err, vdisk.ErrDamaged) {
+		return fdsecExitDamaged
+	}
+	if errors.Is(err, fdsec.ErrUnsupported) || errors.Is(err, vdisk.ErrUnsupported) {
+		return fdsecExitUnsupported
+	}
+	if errors.Is(err, errVdTransport) {
+		return vdExitTransport
+	}
+	if errors.Is(err, vdisk.ErrBusy) {
+		return vdisk.ExitBusy
+	}
+	var dest *fdsecDestinationNameError
+	if errors.As(err, &dest) {
+		return 14
+	}
+	if errors.Is(err, errVdPartNotConnected) {
+		return 11
+	}
+	if errors.Is(err, errVdPartAmbiguous) || errors.Is(err, errVdPartChanged) {
+		return 14
+	}
+	if rd := reasonDetails(err); rd != nil && rd["reason"] == reasonContainerInsufficientSpace {
+		return 13
 	}
 	var n syscall.Errno
 	if errors.As(err, &n) {
@@ -349,11 +599,266 @@ func eventSafeErrorMessage(err error) string {
 }
 
 // runNumber adds one measurement to `result.numbers`, whose keys belong to the
-// verb that filled it (the contract's section 5).
+// verb that filled it (the contract's section 5). Inside a batch step it writes
+// strictly to the active lineOutcome so sequential steps never clobber one
+// another or pollute top-level batch totals (FILEDO-0318).
 func runNumber(key string, value interface{}) {
 	currentRun.mu.Lock()
 	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		if currentRun.line.numbers == nil {
+			currentRun.line.numbers = make(map[string]interface{})
+		}
+		currentRun.line.numbers[key] = value
+		return
+	}
+	if currentRun.numbers == nil {
+		currentRun.numbers = make(map[string]interface{})
+	}
 	currentRun.numbers[key] = value
+}
+
+// lockRetryStats accumulates lock-retry and holder diagnostic counts for a run
+// or batch line (FILEDO-0320).
+type lockRetryStats struct {
+	retries      int
+	waitedMs     int64
+	clearedCount int
+	failedCount  int
+	holders      []waitHolder
+}
+
+func (s *lockRetryStats) addCleared(retries int, waitedMs int64) {
+	if retries > 0 {
+		s.retries += retries
+	}
+	if waitedMs > 0 {
+		s.waitedMs += waitedMs
+	}
+	s.clearedCount++
+}
+
+func (s *lockRetryStats) addConflict(holders []waitHolder, retries int, waitedMs int64) {
+	if retries > 0 {
+		s.retries += retries
+	}
+	if waitedMs > 0 {
+		s.waitedMs += waitedMs
+	}
+	s.failedCount++
+	if len(holders) > 0 {
+		seen := make(map[uint32]bool, len(s.holders))
+		for _, h := range s.holders {
+			seen[h.PID] = true
+		}
+		for _, h := range holders {
+			if h.PID == 0 || seen[h.PID] {
+				continue
+			}
+			seen[h.PID] = true
+			s.holders = append(s.holders, h)
+		}
+	}
+}
+
+func (s *lockRetryStats) applyToOutcome(numbers *map[string]interface{}, data *map[string]interface{}, budgetMs int64) {
+	if s.retries == 0 && s.clearedCount == 0 && s.failedCount == 0 {
+		return
+	}
+	if *numbers == nil {
+		*numbers = make(map[string]interface{})
+	}
+	(*numbers)["lockRetries"] = s.retries
+	if s.waitedMs > 0 {
+		(*numbers)["lockWaitedMs"] = s.waitedMs
+	}
+	if s.clearedCount > 0 {
+		(*numbers)["locksCleared"] = s.clearedCount
+	}
+	if *data == nil {
+		*data = make(map[string]interface{})
+	}
+	summary := lockRetrySummary{
+		BudgetMs:     budgetMs,
+		Retries:      s.retries,
+		WaitedMs:     s.waitedMs,
+		Cleared:      s.clearedCount > 0 && s.failedCount == 0,
+		ClearedCount: s.clearedCount,
+		FailedCount:  s.failedCount,
+	}
+	if len(s.holders) > 0 {
+		cp := make([]waitHolder, len(s.holders))
+		copy(cp, s.holders)
+		summary.Holders = cp
+	}
+	(*data)["lockRetry"] = summary
+}
+
+func mergeLockedOutcomeItem(items *[]outcomeItem, moreItems *int, item outcomeItem) {
+	if item.Path != "" {
+		for i := range *items {
+			if strings.EqualFold((*items)[i].Path, item.Path) {
+				if (*items)[i].Kind == "locked" && item.Kind != "locked" {
+					(*items)[i].Kind = item.Kind
+					if item.NewPath != "" {
+						(*items)[i].NewPath = item.NewPath
+					}
+					if item.Policy != "" {
+						(*items)[i].Policy = item.Policy
+					}
+					if item.Reason != "" {
+						(*items)[i].Reason = item.Reason
+					}
+					if len(item.Holders) > 0 {
+						(*items)[i].Holders = item.Holders
+					}
+					if item.Retries > (*items)[i].Retries {
+						(*items)[i].Retries = item.Retries
+					}
+					return
+				}
+				if item.Kind == "locked" {
+					if len(item.Holders) > 0 {
+						(*items)[i].Holders = item.Holders
+					}
+					if item.Retries > (*items)[i].Retries {
+						(*items)[i].Retries = item.Retries
+					}
+					return
+				}
+			}
+		}
+	}
+	if len(*items) < maxOutcomeItems {
+		*items = append(*items, item)
+	} else {
+		*moreItems++
+	}
+}
+
+// runRecordLockRetryCleared records that a transient file lock cleared within
+// the caller's `--retry-locked` budget (FILEDO-0320).
+func runRecordLockRetryCleared(path string, retries int, waitedMs int64) {
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		currentRun.line.lockStats.addCleared(retries, waitedMs)
+		return
+	}
+	currentRun.lockStats.addCleared(retries, waitedMs)
+}
+
+// runRecordLockConflict records an unresolved file-lock failure with Restart
+// Manager holder diagnostics and retry counts (FILEDO-0320).
+func runRecordLockConflict(path string, holders []waitHolder, retries int, waitedMs int64) {
+	var holdersCopy []waitHolder
+	if len(holders) > 0 {
+		holdersCopy = make([]waitHolder, len(holders))
+		copy(holdersCopy, holders)
+	}
+	reason := reasonFileInUse
+	if len(holdersCopy) > 0 {
+		reason = fmt.Sprintf("locked by %s", formatWaitHolders(holdersCopy))
+	}
+	item := outcomeItem{
+		Kind:    "locked",
+		Path:    redactCredentialText(path),
+		Reason:  redactCredentialText(reason),
+		Holders: holdersCopy,
+		Retries: retries,
+	}
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		currentRun.line.lockStats.addConflict(holdersCopy, retries, waitedMs)
+		mergeLockedOutcomeItem(&currentRun.line.items, &currentRun.line.moreItems, item)
+		return
+	}
+	currentRun.lockStats.addConflict(holdersCopy, retries, waitedMs)
+	mergeLockedOutcomeItem(&currentRun.items, &currentRun.moreItems, item)
+}
+
+// runItem records one skipped, failed, kept, damaged, or differing item for the
+// machine-readable answer line (FILEDO-0297). Up to maxOutcomeItems are kept in
+// full; additional items increment moreItems. Inside a batch step it records on
+// the active lineOutcome so step items stay isolated from batch-level items.
+func runItem(kind, path, reason string) {
+	item := outcomeItem{
+		Kind:   kind,
+		Path:   redactCredentialText(path),
+		Reason: redactCredentialText(reason),
+	}
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		mergeLockedOutcomeItem(&currentRun.line.items, &currentRun.line.moreItems, item)
+		return
+	}
+	mergeLockedOutcomeItem(&currentRun.items, &currentRun.moreItems, item)
+}
+
+// runConflictItem records one conflict-resolved item (kept, skipped, replaced,
+// renamed, or conflict) along with the policy applied and, for rename, the
+// actual new destination path (FILEDO-0323).
+func runConflictItem(kind, path, newPath, policy, reason string) {
+	item := outcomeItem{
+		Kind:    kind,
+		Path:    redactCredentialText(path),
+		NewPath: redactCredentialText(newPath),
+		Policy:  policy,
+		Reason:  redactCredentialText(reason),
+	}
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		mergeLockedOutcomeItem(&currentRun.line.items, &currentRun.line.moreItems, item)
+		return
+	}
+	mergeLockedOutcomeItem(&currentRun.items, &currentRun.moreItems, item)
+}
+
+// runData attaches one structured field to the machine-readable answer's `data`
+// object (for operations such as info, hist, or vd status). Inside a batch step
+// it writes strictly to the active lineOutcome.
+func runData(key string, value interface{}) {
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		if currentRun.line.data == nil {
+			currentRun.line.data = make(map[string]interface{})
+		}
+		currentRun.line.data[key] = value
+		return
+	}
+	if currentRun.data == nil {
+		currentRun.data = make(map[string]interface{})
+	}
+	currentRun.data[key] = value
+}
+
+// runSetData merges structured fields into the machine-readable answer's `data`.
+// Inside a batch step it writes strictly to the active lineOutcome.
+func runSetData(m map[string]interface{}) {
+	if len(m) == 0 {
+		return
+	}
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		if currentRun.line.data == nil {
+			currentRun.line.data = make(map[string]interface{}, len(m))
+		}
+		for k, v := range m {
+			currentRun.line.data[k] = v
+		}
+		return
+	}
+	if currentRun.data == nil {
+		currentRun.data = make(map[string]interface{}, len(m))
+	}
+	for k, v := range m {
+		currentRun.data[k] = v
+	}
 }
 
 // runFilesLeft names files the run deliberately did not remove - the test files
@@ -362,6 +867,9 @@ func runFilesLeft(paths ...string) {
 	currentRun.mu.Lock()
 	defer currentRun.mu.Unlock()
 	currentRun.filesLeft = append(currentRun.filesLeft, paths...)
+	if currentRun.line != nil {
+		currentRun.line.filesLeft = append(currentRun.line.filesLeft, paths...)
+	}
 }
 
 // runReportFile names a report the run wrote.
@@ -369,36 +877,538 @@ func runReportFile(path string) {
 	currentRun.mu.Lock()
 	defer currentRun.mu.Unlock()
 	currentRun.reports = append(currentRun.reports, path)
+	if currentRun.line != nil {
+		currentRun.line.reports = append(currentRun.line.reports, path)
+	}
+}
+
+// runArtifact records the exact disk path of a primary output created or
+// restored by the run for both --json stdout and history.json.
+func runArtifact(role, path string) {
+	runArtifactWithHistory(role, path, path)
+}
+
+// runArtifactWithHistory records livePath for --json stdout and historyPath
+// for durable history.json (an empty historyPath omits the role from history).
+// Security-sensitive fdsec verbs use this so sealed true names and
+// secure-rename blob names never enter history.json (CLI-21, FDSEC-BEHAVIOUR 6.8).
+// Inside a batch step artifacts stay scoped to the active lineOutcome.
+func runArtifactWithHistory(role, livePath, historyPath string) {
+	role = strings.TrimSpace(role)
+	livePath = strings.TrimSpace(livePath)
+	historyPath = strings.TrimSpace(historyPath)
+	if role == "" || (livePath == "" && historyPath == "") {
+		return
+	}
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	if currentRun.line != nil {
+		if livePath != "" {
+			if currentRun.line.artifacts == nil {
+				currentRun.line.artifacts = make(map[string]string)
+			}
+			currentRun.line.artifacts[role] = redactCredentialText(livePath)
+		}
+		if historyPath != "" {
+			if currentRun.line.historyArtifacts == nil {
+				currentRun.line.historyArtifacts = make(map[string]string)
+			}
+			currentRun.line.historyArtifacts[role] = redactCredentialText(historyPath)
+		}
+		return
+	}
+	if livePath != "" {
+		if currentRun.artifacts == nil {
+			currentRun.artifacts = make(map[string]string)
+		}
+		currentRun.artifacts[role] = redactCredentialText(livePath)
+	}
+	if historyPath != "" {
+		safeHist := redactCredentialText(historyPath)
+		if currentRun.historyArtifacts == nil {
+			currentRun.historyArtifacts = make(map[string]string)
+		}
+		currentRun.historyArtifacts[role] = safeHist
+	}
+}
+
+// runDetailFile records a caller-named detail-file path so both --json stdout
+// and history.json carry it without duplicating full item lists (FILEDO-0316).
+func runDetailFile(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return
+	}
+	safe := redactCredentialText(path)
+	currentRun.mu.Lock()
+	if currentRun.line != nil {
+		currentRun.line.detailFile = safe
+	} else {
+		currentRun.detailFile = safe
+	}
+	currentRun.mu.Unlock()
+}
+
+// runSummary records a concise one-line summary of the operation's outcome
+// for the persistent history log (FILEDO-0316).
+func runSummary(summary string) {
+	summary = strings.TrimSpace(summary)
+	if summary == "" {
+		return
+	}
+	safe := redactCredentialText(summary)
+	currentRun.mu.Lock()
+	if currentRun.line != nil {
+		currentRun.line.summary = safe
+	} else {
+		currentRun.summary = safe
+	}
+	currentRun.mu.Unlock()
+}
+
+// runBatchSteps attaches nested batch step records to the active lineOutcome
+// so an outer batch's detail file preserves nested batch steps (FILEDO-0318),
+// and records top-level batch steps for proof receipts (FILEDO-0326).
+func runBatchSteps(steps []batchStepResult) {
+	if len(steps) == 0 {
+		return
+	}
+	currentRun.mu.Lock()
+	cp := make([]batchStepResult, len(steps))
+	copy(cp, steps)
+	if currentRun.line != nil {
+		currentRun.line.steps = cp
+	} else {
+		currentRun.batchSteps = cp
+	}
+	currentRun.mu.Unlock()
+}
+
+// setRunReceiptPath binds the validated caller-named receipt path to the
+// current run so finishRun writes it even after dispatchLine returns.
+func setRunReceiptPath(path string) {
+	currentRun.mu.Lock()
+	currentRun.receiptPath = strings.TrimSpace(path)
+	currentRun.mu.Unlock()
+}
+
+// setRunRawArgs records the outer command's unstripped arguments for proof
+// receipt attestation (redacted at receipt-write time).
+func setRunRawArgs(args []string) {
+	currentRun.mu.Lock()
+	if len(args) == 0 {
+		currentRun.rawArgs = nil
+	} else {
+		cp := make([]string, len(args))
+		copy(cp, args)
+		currentRun.rawArgs = cp
+	}
+	currentRun.mu.Unlock()
+}
+
+// runHideTargetPath records a target path hidden by `secure rename` so the
+// proof receipt replaces it with its parent directory just like history.json.
+func runHideTargetPath(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return
+	}
+	currentRun.mu.Lock()
+	currentRun.hiddenTargets = append(currentRun.hiddenTargets, path)
+	currentRun.mu.Unlock()
+}
+
+// runReceiptItem appends one per-item attestation entry to the active run's
+// proof receipt list (FILEDO-0326).
+func runReceiptItem(item ProofReceiptItem) {
+	item.Path = redactCredentialText(item.Path)
+	item.Source = redactCredentialText(item.Source)
+	item.Reason = redactCredentialText(item.Reason)
+	currentRun.mu.Lock()
+	currentRun.receiptItems = append(currentRun.receiptItems, cloneReceiptItem(item))
+	currentRun.mu.Unlock()
+}
+
+// clearRunReceiptItems drops recorded receipt items when an atomic rollback
+// cleanly reverts all mutations so zero partial outputs are claimed.
+func clearRunReceiptItems() {
+	currentRun.mu.Lock()
+	currentRun.receiptItems = nil
+	currentRun.mu.Unlock()
+}
+
+// beginBatchLine starts an isolated per-line outcome slice for a batch
+// sub-command in executeBatchStep (FILEDO-0318).
+func beginBatchLine() {
+	currentRun.mu.Lock()
+	currentRun.line = &lineOutcome{
+		parent:  currentRun.line,
+		numbers: make(map[string]interface{}),
+	}
+	currentRun.mu.Unlock()
+}
+
+// beginHistoryLine is a compatibility alias for beginBatchLine (FILEDO-0316).
+func beginHistoryLine() {
+	beginBatchLine()
+}
+
+// finishHistoryLine pops the active per-line outcome slice and returns its
+// history snapshot (FILEDO-0316).
+func finishHistoryLine() historyOutcomeSnapshot {
+	currentRun.mu.Lock()
+	ln := currentRun.line
+	if ln != nil {
+		currentRun.line = ln.parent
+	}
+	currentRun.mu.Unlock()
+	if ln == nil {
+		return historyOutcomeSnapshot{}
+	}
+	return historyOutcomeSnapshot{
+		numbers:    ln.numbers,
+		artifacts:  ln.historyArtifacts,
+		undo:       ln.undo,
+		detailFile: ln.detailFile,
+		summary:    ln.summary,
+	}
+}
+
+// finishBatchLine pops the active per-line outcome slice and turns its
+// isolated recordings into both a structured batchStepResult (for `--json`
+// stdout and `--detail-file`) and a privacy-safe historyOutcomeSnapshot (for
+// history.json) (FILEDO-0318).
+func finishBatchLine(stepNum int, commandLine, fallbackVerb string, elapsedMs int64, err error) (batchStepResult, historyOutcomeSnapshot) {
+	currentRun.mu.Lock()
+	ln := currentRun.line
+	if ln != nil {
+		currentRun.line = ln.parent
+	}
+	revealClosed := currentRun.revealClosed
+	currentRun.mu.Unlock()
+
+	if ln == nil {
+		ln = &lineOutcome{}
+	}
+	if elapsedMs < 0 {
+		elapsedMs = 0
+	}
+	verb := strings.TrimSpace(ln.command)
+	if verb == "" {
+		verb = strings.TrimSpace(fallbackVerb)
+	}
+
+	var (
+		v             Verdict
+		finalCode     int
+		defectReason  string
+		failureReason string
+		failureMsg    string
+	)
+	switch {
+	case ln.defects > 0 || ln.containerNo || (err != nil && errors.Is(err, errDefect)):
+		v = VerdictFailed
+		finalCode = 1
+		if ln.defects == 0 && ln.subBatchLines <= 1 {
+			if ln.containerCode == fdsecExitCredentialOrTamper || ln.containerCode == fdsecExitDamaged {
+				finalCode = ln.containerCode
+			} else if err != nil {
+				if c := failureExitCode(err); c == fdsecExitCredentialOrTamper || c == fdsecExitDamaged {
+					finalCode = c
+				}
+			}
+		}
+		defectReason = ln.defectReason
+		failureReason = ln.failureReason
+		failureMsg = ln.failureMessage
+		if failureMsg == "" && err != nil {
+			failureMsg = eventSafeErrorMessage(err)
+		}
+	case ln.stoppedByError || (err != nil && (fdsecStopped(err) || errors.Is(err, vdisk.ErrStopped))) || runStopRequested():
+		v = VerdictStopped
+		if ln.revealClosed || (revealClosed && verb == "reveal") {
+			finalCode = 0
+		} else {
+			finalCode = 16
+		}
+		failureReason = "stopped"
+		failureMsg = ln.failureMessage
+		if failureMsg == "" && err != nil {
+			failureMsg = eventSafeErrorMessage(err)
+		}
+	case ln.notProven || err != nil:
+		v = VerdictNotProven
+		switch {
+		case ln.subBatchLines <= 1 && ln.containerCode != 0:
+			finalCode = ln.containerCode
+		case ln.failureCode != 0:
+			finalCode = ln.failureCode
+		case err != nil:
+			finalCode = failureExitCode(err)
+		default:
+			finalCode = 2
+		}
+		if ln.subBatchLines > 1 && finalCode >= 20 {
+			finalCode = 2
+		}
+		failureReason = ln.failureReason
+		if failureReason == "" && err != nil {
+			failureReason = jsonRefusalReason(err)
+		}
+		failureMsg = ln.failureMessage
+		if failureMsg == "" && err != nil {
+			failureMsg = eventSafeErrorMessage(err)
+		}
+	default:
+		if ln.kind == runJudges {
+			v = VerdictPassed
+		} else {
+			v = VerdictDone
+		}
+		finalCode = 0
+	}
+
+	ln.lockStats.applyToOutcome(&ln.numbers, &ln.data, activeLockRetryBudget().Milliseconds())
+	status, reason := machineStatusAndReason(v, finalCode, defectReason, failureReason, len(ln.items) > 0 || ln.moreItems > 0)
+	trimmedMsg := strings.TrimSpace(failureMsg)
+
+	step := batchStepResult{
+		Step:       stepNum,
+		Command:    commandLine,
+		Verb:       verb,
+		Status:     status,
+		Verdict:    string(v),
+		ExitCode:   finalCode,
+		Reason:     reason,
+		Message:    trimmedMsg,
+		ElapsedMs:  elapsedMs,
+		Next:       deriveDefaultNext(v, finalCode, reason, trimmedMsg, ln.next),
+		Items:      ln.items,
+		MoreItems:  ln.moreItems,
+		FilesLeft:  ln.filesLeft,
+		Reports:    ln.reports,
+		DetailFile: redactCredentialText(ln.detailFile),
+		Steps:      ln.steps,
+	}
+	if len(ln.numbers) > 0 {
+		if safe, ok := jsonSafe(ln.numbers).(map[string]interface{}); ok && len(safe) > 0 {
+			step.Numbers = safe
+		}
+	}
+	if len(ln.artifacts) > 0 {
+		arts := make(map[string]string, len(ln.artifacts))
+		for k, val := range ln.artifacts {
+			if k != "" && val != "" {
+				arts[k] = redactCredentialText(val)
+			}
+		}
+		if len(arts) > 0 {
+			step.Artifacts = arts
+		}
+	}
+	if ln.undo != nil {
+		u := *ln.undo
+		step.Undo = &u
+	}
+	if len(ln.data) > 0 {
+		if safe, ok := jsonSafe(ln.data).(map[string]interface{}); ok && len(safe) > 0 {
+			step.Data = safe
+		}
+	}
+
+	histSnap := historyOutcomeSnapshot{
+		command:      verb,
+		verdict:      v,
+		exitCode:     finalCode,
+		reason:       reason,
+		errorMessage: trimmedMsg,
+		elapsedMs:    elapsedMs,
+		hasElapsed:   true,
+		numbers:      ln.numbers,
+		artifacts:    ln.historyArtifacts,
+		undo:         ln.undo,
+		detailFile:   ln.detailFile,
+		summary:      ln.summary,
+	}
+	return step, histSnap
+}
+
+// runUndo records the uniform undo descriptor for a mutating operation
+// (FILEDO-0313). Read-only operations, dry runs, zero-change runs, and early
+// refusals never call runUndo so the `undo` field stays absent. Inside a batch
+// step it records strictly on the active lineOutcome.
+func runUndo(available bool, storage string, runID int64) {
+	storage = strings.TrimSpace(storage)
+	if storage == "" {
+		if available {
+			storage = "recycle-bin"
+		} else {
+			storage = "none"
+		}
+	}
+	u := &outcomeUndo{
+		Available: available,
+		Storage:   storage,
+	}
+	if available && runID > 0 {
+		u.RunID = runID
+		u.Command = fmt.Sprintf("filedo undo %d", runID)
+	}
+	currentRun.mu.Lock()
+	if currentRun.line != nil {
+		cp := *u
+		currentRun.line.undo = &cp
+	} else {
+		currentRun.undo = u
+	}
+	currentRun.mu.Unlock()
+}
+
+// clearRunUndo removes any previously recorded undo descriptor when an atomic
+// rollback reverts all changes cleanly so zero partial changes remain.
+func clearRunUndo() {
+	currentRun.mu.Lock()
+	if currentRun.line != nil {
+		currentRun.line.undo = nil
+	} else {
+		currentRun.undo = nil
+	}
+	currentRun.mu.Unlock()
+}
+
+// mergeNext merges non-empty fields from n into *dst.
+func mergeNext(dst **outcomeNext, n outcomeNext) {
+	if n.isEmpty() {
+		return
+	}
+	if *dst == nil {
+		*dst = &outcomeNext{}
+	}
+	target := *dst
+	if n.Retryable {
+		target.Retryable = true
+	}
+	if n.Resumable {
+		target.Resumable = true
+	}
+	if target.AllowOption == "" && n.AllowOption != "" {
+		target.AllowOption = strings.TrimSpace(n.AllowOption)
+	}
+	if target.SuggestedCommand == "" && n.SuggestedCommand != "" {
+		target.SuggestedCommand = redactCredentialText(strings.TrimSpace(n.SuggestedCommand))
+	}
+	if target.SuggestedMode == "" && n.SuggestedMode != "" {
+		target.SuggestedMode = strings.TrimSpace(n.SuggestedMode)
+	}
+	if target.Hint == "" && n.Hint != "" {
+		target.Hint = redactCredentialText(strings.TrimSpace(n.Hint))
+	}
+}
+
+// mergeNextLocked merges non-empty fields from n into ro.next. Caller holds ro.mu.
+func (ro *runOutcome) mergeNextLocked(n outcomeNext) {
+	mergeNext(&ro.next, n)
+}
+
+// runNext attaches structured next-step guidance for the caller (FILEDO-0313).
+// Inside a batch step it writes strictly to the active lineOutcome.
+func runNext(n outcomeNext) {
+	if n.isEmpty() {
+		return
+	}
+	currentRun.mu.Lock()
+	if currentRun.line != nil {
+		mergeNext(&currentRun.line.next, n)
+	} else {
+		mergeNext(&currentRun.next, n)
+	}
+	currentRun.mu.Unlock()
+}
+
+// snapshotExtrasLocked copies timing, artifacts, undo and next metadata under ro.mu.
+func (ro *runOutcome) snapshotExtrasLocked(now time.Time) machineAnswerExtras {
+	var extras machineAnswerExtras
+	if !ro.startedAt.IsZero() {
+		ms := now.Sub(ro.startedAt).Milliseconds()
+		if ms < 0 {
+			ms = 0
+		}
+		extras.elapsedMs = ms
+		extras.startedAt = ro.startedAt.UTC().Format(time.RFC3339Nano)
+		extras.finishedAt = now.UTC().Format(time.RFC3339Nano)
+	}
+	if len(ro.artifacts) > 0 {
+		extras.artifacts = make(map[string]string, len(ro.artifacts))
+		for k, v := range ro.artifacts {
+			extras.artifacts[k] = v
+		}
+	}
+	if ro.undo != nil {
+		u := *ro.undo
+		extras.undo = &u
+	}
+	if ro.next != nil && !ro.next.isEmpty() {
+		n := *ro.next
+		extras.next = &n
+	}
+	extras.detailFile = ro.detailFile
+	return extras
+}
+
+// snapshotHistoryLocked copies the durable-log-safe outcome fields under ro.mu
+// so HistoryLogger receives the exact same numbers, timing, artifacts, undo
+// descriptor, detail-file path and summary as the machine answer (FILEDO-0316).
+func (ro *runOutcome) snapshotHistoryLocked(now time.Time) historyOutcomeSnapshot {
+	var snap historyOutcomeSnapshot
+	if !ro.startedAt.IsZero() {
+		ms := now.Sub(ro.startedAt).Milliseconds()
+		if ms < 0 {
+			ms = 0
+		}
+		snap.elapsedMs = ms
+		snap.hasElapsed = true
+	}
+	if len(ro.numbers) > 0 {
+		snap.numbers = make(map[string]interface{}, len(ro.numbers))
+		for k, v := range ro.numbers {
+			snap.numbers[k] = v
+		}
+	}
+	if len(ro.historyArtifacts) > 0 {
+		snap.artifacts = make(map[string]string, len(ro.historyArtifacts))
+		for k, v := range ro.historyArtifacts {
+			snap.artifacts[k] = v
+		}
+	}
+	if ro.undo != nil {
+		u := *ro.undo
+		snap.undo = &u
+	}
+	snap.detailFile = ro.detailFile
+	snap.summary = ro.summary
+	return snap
 }
 
 // verdict is the decision, and it is made here and nowhere else.
 func (ro *runOutcome) verdict() Verdict {
-	// A container verb's digits are FDSEC-BEHAVIOUR's, so its verdict is read
-	// off those classes rather than off this function's counters (rule 12) -
-	// except that a defect the run recorded is never lost to a container
-	// class: it ends Failed whatever a container line set (AUD-29-F1).
-	if ro.containerDigits() {
-		if ro.defects > 0 {
-			return VerdictFailed
-		}
-		return verdictForFdsecExit(fdsecExitCode)
-	}
 	// A proven defect outranks every other ending. It outranks "could not
 	// verify": a batch that found a fake on one line and could not reach a
 	// share on the next still found the fake, and losing that answer is the
 	// failure mode rule 11 exists to prevent (CLI-06). And it outranks a stop:
 	// a check that found damaged files and was then stopped still found them
 	// (CLI-EVENT-STREAM 0.11 rule 15, AUD-66-F1).
-	// In a batch of several lines a container line's "no" (wrong credential,
-	// tampering, damage) is a Failed answer like a defect; its other classes
-	// already counted as not proven through runFailure.
+	// A container "no" (20 wrong credential/tamper, 21 damaged) is a Failed
+	// answer like a defect, whether in a single run or a batch.
 	if ro.hasAnswerNo() {
 		return VerdictFailed
 	}
 	// A stop with nothing proven is not a failure and it is not a result
 	// either: the run ended before it could judge, so it says so (rule 15).
-	if globalInterruptHandler != nil && globalInterruptHandler.IsInterrupted() {
+	if ro.stoppedByError || (globalInterruptHandler != nil && globalInterruptHandler.IsInterrupted()) {
 		return VerdictStopped
+	}
+	if ro.containerSingleRun() {
+		return verdictForFdsecExit(fdsecExitCode)
 	}
 	switch {
 	case ro.notProven:
@@ -411,17 +1421,16 @@ func (ro *runOutcome) verdict() Verdict {
 }
 
 // hasAnswerNo reports whether the run has already proved a "no" about its
-// target - a recorded defect, or a container line's "no" in a batch. That
-// answer survives any later ending, a stop and a forced exit included. The
-// caller holds ro.mu.
+// target - a recorded defect, or a container "no" (20/21). That answer survives
+// any later ending, a stop and a forced exit included. The caller holds ro.mu.
 func (ro *runOutcome) hasAnswerNo() bool {
 	return ro.defects > 0 || ro.containerNo
 }
 
 // verdictForFdsecExit reads a container verb's exit class as a verdict. Wrong
-// credential, tampering and damage are answers about the container - the verb
-// ran and the answer is no. A usage error, an I/O failure and an unsupported
-// version are not answers at all.
+// credential, tampering and damage (20, 21) are answers about the container -
+// the verb ran and the answer is no (Failed). Usage, I/O, unsupported,
+// transport unavailable and busy (10-15, 22-24) are Not proven.
 func verdictForFdsecExit(code int) Verdict {
 	switch code {
 	case fdsecExitCredentialOrTamper, fdsecExitDamaged:
@@ -450,14 +1459,23 @@ func exitCodeFor(v Verdict) int {
 // writer and finishRun is setExitCode's only caller.
 var globalExitCode int
 
-// setExitCode keeps the worse of two answers: a defect found by one command of
-// a batch is not erased by the next one passing, and a defect (1) outranks an
-// unproven run (2), because "we looked and it is broken" says more than "we
-// could not look".
+// setExitCode sets the unified exit code computed by finishRun/finishForcedRun.
 func setExitCode(code int) {
-	if globalExitCode == 0 || (globalExitCode != 1 && code == 1) {
-		globalExitCode = code
+	globalExitCode = code
+}
+
+func emitTextOutcome(command string, v Verdict, exitCode int, reason string) {
+	if machineOutputMode || jsonOutputMode {
+		return
 	}
+	if strings.TrimSpace(command) == "" {
+		command = "unknown"
+	}
+	if exitCode != 0 && reason != "" {
+		fmt.Printf("Result: %s | %s (exit %d, reason: %s)\n", command, v, exitCode, reason)
+		return
+	}
+	fmt.Printf("Result: %s | %s (exit %d)\n", command, v, exitCode)
 }
 
 // finishRun closes the run: one `result` event, one exit code, once. main()
@@ -474,29 +1492,148 @@ func finishRun() {
 	}
 	currentRun.finished = true
 	v := currentRun.verdict()
-	containerDigits := currentRun.containerDigits()
+	command := currentRun.command
+	singleContainer := currentRun.containerSingleRun()
+	batchLines := currentRun.batchLines
+	defects := currentRun.defects
 	failureCode := currentRun.failureCode
-	revealClosed := currentRun.revealClosed || (currentRun.containerStopped && currentRun.batchLines <= 1)
+	defectReason := currentRun.defectReason
+	failureReason := currentRun.failureReason
+	failureMessage := currentRun.failureMessage
+	revealClosed := currentRun.revealClosed
+	currentRun.lockStats.applyToOutcome(&currentRun.numbers, &currentRun.data, activeLockRetryBudget().Milliseconds())
 	numbers := currentRun.numbers
+	items := currentRun.items
+	moreItems := currentRun.moreItems
+	data := currentRun.data
 	filesLeft := currentRun.filesLeft
 	reports := currentRun.reports
+	now := time.Now()
+	startedAt := currentRun.startedAt
+	if startedAt.IsZero() {
+		startedAt = now
+	}
+	extras := currentRun.snapshotExtrasLocked(now)
+	histSnap := currentRun.snapshotHistoryLocked(now)
+	receiptPath := currentRun.receiptPath
+	var receiptItems []ProofReceiptItem
+	if len(currentRun.receiptItems) > 0 {
+		receiptItems = make([]ProofReceiptItem, len(currentRun.receiptItems))
+		for i, it := range currentRun.receiptItems {
+			receiptItems[i] = cloneReceiptItem(it)
+		}
+	}
+	var receiptHidden []string
+	if len(currentRun.hiddenTargets) > 0 {
+		receiptHidden = make([]string, len(currentRun.hiddenTargets))
+		copy(receiptHidden, currentRun.hiddenTargets)
+	}
+	var receiptRawArgs []string
+	if len(currentRun.rawArgs) > 0 {
+		receiptRawArgs = make([]string, len(currentRun.rawArgs))
+		copy(receiptRawArgs, currentRun.rawArgs)
+	}
+	var receiptBatchSteps []batchStepResult
+	if len(currentRun.batchSteps) > 0 {
+		receiptBatchSteps = make([]batchStepResult, len(currentRun.batchSteps))
+		copy(receiptBatchSteps, currentRun.batchSteps)
+	}
+	var receiptHistArts map[string]string
+	if len(currentRun.historyArtifacts) > 0 {
+		receiptHistArts = make(map[string]string, len(currentRun.historyArtifacts))
+		for k, val := range currentRun.historyArtifacts {
+			receiptHistArts[k] = val
+		}
+	}
 	currentRun.mu.Unlock()
 
-	EmitResultEvent(string(v), numbers, filesLeft, reports)
+	setActiveReceipt(ReceiptOptions{})
 
-	// One container command keeps its own classes; everything else - a batch
-	// of several lines included - gets the vocabulary of rule 11.
-	if containerDigits {
-		return
+	finalCode := exitCodeFor(v)
+	switch v {
+	case VerdictFailed:
+		if singleContainer && defects == 0 && (fdsecExitCode == fdsecExitCredentialOrTamper || fdsecExitCode == fdsecExitDamaged) {
+			finalCode = fdsecExitCode
+		}
+	case VerdictNotProven:
+		if singleContainer && fdsecExitCode != 0 {
+			finalCode = fdsecExitCode
+		} else if failureCode != 0 {
+			if batchLines > 1 && failureCode >= 20 {
+				finalCode = 2
+			} else {
+				finalCode = failureCode
+			}
+		}
+	case VerdictStopped:
+		if revealClosed {
+			finalCode = 0
+		} else {
+			finalCode = 16
+		}
 	}
-	code := exitCodeFor(v)
-	if v == VerdictNotProven && failureCode != 0 {
-		code = failureCode
+
+	receiptWrittenPath := ""
+	if receiptPath != "" {
+		payload := buildReceiptPayload(
+			command, receiptRawArgs, receiptHidden,
+			startedAt, now, extras.elapsedMs,
+			v, finalCode, defectReason, failureReason, failureMessage,
+			numbers, receiptHistArts, extras.undo, receiptItems, receiptBatchSteps,
+		)
+		writtenPath, werr := writeProofReceipt(receiptPath, payload)
+		if werr != nil {
+			receiptErrMsg := redactCredentialText(fmt.Sprintf("could not write proof receipt: %v", werr))
+			fmt.Fprintf(os.Stderr, "Error: %s\n", receiptErrMsg)
+			if finalCode == 0 {
+				v = VerdictNotProven
+				finalCode = failureExitCode(werr)
+				if finalCode == 0 {
+					finalCode = 2
+				}
+			}
+			if failureMessage == "" {
+				failureMessage = receiptErrMsg
+			} else {
+				failureMessage = failureMessage + "; " + receiptErrMsg
+			}
+			if failureReason == "" {
+				failureReason = jsonRefusalReason(werr)
+			}
+		} else if writtenPath != "" {
+			if extras.artifacts == nil {
+				extras.artifacts = make(map[string]string)
+			}
+			extras.artifacts["receipt"] = writtenPath
+			if histSnap.artifacts == nil {
+				histSnap.artifacts = make(map[string]string)
+			}
+			histSnap.artifacts["receipt"] = writtenPath
+			if data == nil {
+				data = make(map[string]interface{})
+			}
+			data["receiptPath"] = writtenPath
+			receiptWrittenPath = writtenPath
+		}
 	}
-	if v == VerdictStopped && revealClosed {
-		code = 0
+
+	EmitResultEvent(string(v), numbers, filesLeft, reports)
+	setExitCode(finalCode)
+
+	_, reason := machineStatusAndReason(v, finalCode, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	if activeHistoryLogger != nil {
+		histSnap.command = command
+		histSnap.verdict = v
+		histSnap.exitCode = finalCode
+		histSnap.reason = reason
+		histSnap.errorMessage = failureMessage
+		activeHistoryLogger.ApplyOutcomeSnapshot(histSnap)
 	}
-	setExitCode(code)
+	emitMachineAnswerFull(command, v, finalCode, defectReason, failureReason, failureMessage, numbers, items, moreItems, data, filesLeft, reports, extras)
+	if receiptWrittenPath != "" && !machineOutputMode && !jsonOutputMode {
+		fmt.Printf("Receipt: %s\n", receiptWrittenPath)
+	}
+	emitTextOutcome(command, v, finalCode, reason)
 }
 
 // finishForcedRun is the second-Ctrl+C path.  os.Exit skips normal defers, so
@@ -518,12 +1655,36 @@ func finishForcedRun() int {
 	if currentRun.hasAnswerNo() {
 		v, code = VerdictFailed, 1
 	}
+	command := currentRun.command
+	defectReason := currentRun.defectReason
+	failureReason := currentRun.failureReason
+	failureMessage := currentRun.failureMessage
+	currentRun.lockStats.applyToOutcome(&currentRun.numbers, &currentRun.data, activeLockRetryBudget().Milliseconds())
 	numbers := currentRun.numbers
+	items := currentRun.items
+	moreItems := currentRun.moreItems
+	data := currentRun.data
 	filesLeft := currentRun.filesLeft
 	reports := currentRun.reports
+	now := time.Now()
+	extras := currentRun.snapshotExtrasLocked(now)
+	histSnap := currentRun.snapshotHistoryLocked(now)
 	currentRun.mu.Unlock()
 
+	setActiveReceipt(ReceiptOptions{})
+
 	EmitResultEvent(string(v), numbers, filesLeft, reports)
+	_, reason := machineStatusAndReason(v, code, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	if activeHistoryLogger != nil {
+		histSnap.command = command
+		histSnap.verdict = v
+		histSnap.exitCode = code
+		histSnap.reason = reason
+		histSnap.errorMessage = failureMessage
+		activeHistoryLogger.ApplyOutcomeSnapshot(histSnap)
+	}
+	emitMachineAnswerFull(command, v, code, defectReason, failureReason, failureMessage, numbers, items, moreItems, data, filesLeft, reports, extras)
+	emitTextOutcome(command, v, code, reason)
 	setExitCode(code)
 	return code
 }

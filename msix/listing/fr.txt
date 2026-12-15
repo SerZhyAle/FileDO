@@ -3,10 +3,10 @@
 # Prose style: ".." au lieu des points de suspension, trait d'union simple au lieu du tiret.
 
 @@ShortDescription
-Vérifiez la vraie capacité et la vitesse des clés USB et cartes SD, repérez les faux supports, triez les fichiers en double, effacez l'espace libre pour rendre la récupération plus difficile et protégez un fichier par mot de passe - en fenêtre ou en ligne de commande.
+Boîte à outils tout-en-un pour le stockage : vérifiez la vraie capacité et la vitesse des clés USB et cartes SD, repérez les faux supports, triez les fichiers en double, effacez l'espace libre pour rendre la récupération plus difficile, protégez un fichier par mot de passe et automatisez vos tâches en CLI JSON - en fenêtre ou en ligne de commande.
 
 @@Description
-Votre clé USB ou votre carte SD a-t-elle vraiment la taille annoncée sur l'étiquette ? FileDO y écrit de vraies données puis les relit, si bien qu'un faux support est démasqué avant d'avaler vos fichiers. Le test remplit l'espace libre : sur un support de grande taille, il prend du temps. FileDO aide aussi à prendre soin des données de n'importe quel support : il trouve les fichiers en double, compare et copie des dossiers, efface l'espace libre pour rendre la récupération plus difficile et protège un fichier par mot de passe.
+Votre clé USB ou votre carte SD a-t-elle vraiment la taille annoncée sur l'étiquette ? FileDO est une boîte à outils tout-en-un pour le stockage qui y écrit de vraies données puis les relit, si bien qu'un faux support est démasqué avant d'avaler vos fichiers. Le test remplit l'espace libre : sur un support de grande taille, il prend du temps. FileDO aide aussi à gérer et automatiser les données sur tout support : il trouve les fichiers en double, compare et copie des dossiers, efface l'espace libre pour rendre la récupération plus difficile, protège un fichier par mot de passe et propose des commandes CLI JSON déterministes.
 
 Ouvrez-le depuis le menu Démarrer ou tapez filedo dans n'importe quel terminal - le même moteur tourne derrière les deux.
 
@@ -28,6 +28,9 @@ PROTÉGER
 DISQUES VIRTUELS
 - Un conteneur .fdd contient un volume entier dans un seul fichier. Dans cette édition, vous pouvez en créer un, lire ses informations, le relire entièrement à la recherche de dommages, l'exporter en image brute ou en VHD que Windows ouvre lui-même, l'agrandir ou le compacter, le copier, changer son mot de passe ou le supprimer - sans droits d'administrateur. Sans mot de passe, un conteneur est camouflé, pas chiffré : quiconque a le fichier et FileDO peut le lire. Monter un conteneur comme lettre de lecteur n'est pas possible dans cette édition (voir plus bas).
 
+SCRIPTS ET AGENTS
+- Opérations CLI déterministes pour scripts et agents IA : réponses --json sur une ligne, flux --events, codes de sortie fixes, list et sizes, sommes SHA-256, replace-text exact et text-info, delete et move annulables, wait, archive et filedo query pour les données système, lecteurs, processus et Git.
+
 VIE PRIVÉE
 FileDO fonctionne entièrement sur votre appareil. Il ne se connecte ni à Internet ni à aucun autre ordinateur, et il n'a ni télémétrie, ni publicité, ni compte. Le code source est ouvert : https://github.com/SerZhyAle/FileDO
 
@@ -35,6 +38,7 @@ BON À SAVOIR
 - Voici l'édition Microsoft Store. Elle n'ajoute pas d'entrées au menu contextuel de l'Explorateur ; elles viennent avec l'installateur MSI. Elle prend en charge le type de fichier .fd-sec : un double-clic sur un conteneur ouvre FileDO. Les mêmes opérations sont disponibles dans la fenêtre et avec la commande filedo.
 - FileDO a besoin de l'accès complet (full trust) d'une application de bureau aux données brutes des disques et des périphériques : le test de capacité, la mesure de vitesse et l'effacement ne peuvent pas fonctionner sans lui. L'effacement et le remplissage détruisent des données par conception et demandent toujours confirmation avant de toucher aux racines de disque ou aux dossiers système.
 - Le montage des disques virtuels .fdd n'est pas disponible dans l'édition Microsoft Store : une application empaquetée ne peut ni configurer l'initiateur iSCSI de Windows ni demander des droits d'administrateur. Un double-clic sur un .fdd ouvre FileDO sur ce conteneur, que l'on peut relire entièrement à la recherche de dommages et exporter ici ; pour le monter, prenez le setup ou la version portable sur GitHub.
+- Dans un terminal, filedo query affiche la mémoire Windows, la charge du processeur, les processus actifs, les lecteurs locaux, les périphériques présents et les commits locaux d’un fichier. L’historique nécessite Git pour Windows.
 - Windows 10 version 1903 ou ultérieure.
 
 @@Feature1

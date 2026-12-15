@@ -352,6 +352,9 @@ func probeDriveFlow(devicePath string, driveLetter rune, assumeYes bool, autoRep
 	}
 
 	if !assumeYes {
+		if jsonOutputMode {
+			return refuseInteractivePrompt(fmt.Sprintf("probe uses raw sector writes on drive %c: and requires confirmation", driveLetter), "yes")
+		}
 		if err := probeAskConfirmStart(driveLetter); err != nil {
 			return err
 		}
@@ -375,6 +378,9 @@ func probeDriveFlow(devicePath string, driveLetter rune, assumeYes bool, autoRep
 	}
 
 	if !assumeYes {
+		if jsonOutputMode {
+			return refuseInteractivePrompt(fmt.Sprintf("quick format on drive %c: requires confirmation", driveLetter), "yes")
+		}
 		if err := probeAskConfirmFormat(driveLetter); err != nil {
 			return err
 		}
@@ -407,6 +413,9 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 	}
 
 	if !assumeYes {
+		if jsonOutputMode {
+			return refuseInteractivePrompt(fmt.Sprintf("recover modifies drive %c: and requires confirmation", driveLetter), "yes")
+		}
 		reader := bufio.NewReader(os.Stdin)
 		expected := fmt.Sprintf("%c:", driveLetter)
 		fmt.Printf("\nRECOVERY MODE\n")
@@ -414,7 +423,7 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 		fmt.Printf("Type target drive exactly (%s) to continue: ", expected)
 		line, _ := reader.ReadString('\n')
 		if strings.ToUpper(strings.TrimSpace(line)) != expected {
-			return fmt.Errorf("recover cancelled: wrong drive confirmation")
+			return confirmDeclinedError("recover cancelled: wrong drive confirmation")
 		}
 	}
 
@@ -436,6 +445,9 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 	}
 
 	if !assumeYes {
+		if jsonOutputMode {
+			return refuseInteractivePrompt(fmt.Sprintf("quick format on drive %c: requires confirmation", driveLetter), "yes")
+		}
 		if err := probeAskConfirmFormat(driveLetter); err != nil {
 			return err
 		}
@@ -472,14 +484,14 @@ func probeAskConfirmStart(driveLetter rune) error {
 	fmt.Printf("Type YES to continue: ")
 	line, _ := reader.ReadString('\n')
 	if strings.TrimSpace(line) != "YES" {
-		return fmt.Errorf("probe cancelled by user")
+		return confirmDeclinedError("probe cancelled by user")
 	}
 
 	expected := fmt.Sprintf("%c:", driveLetter)
 	fmt.Printf("Type target drive exactly (%s) to confirm: ", expected)
 	line, _ = reader.ReadString('\n')
 	if strings.ToUpper(strings.TrimSpace(line)) != expected {
-		return fmt.Errorf("probe cancelled: wrong drive confirmation")
+		return confirmDeclinedError("probe cancelled: wrong drive confirmation")
 	}
 
 	return nil
@@ -494,14 +506,14 @@ func probeAskConfirmFormat(driveLetter rune) error {
 	fmt.Printf("Type FORMAT to allow quick format: ")
 	line, _ := reader.ReadString('\n')
 	if strings.TrimSpace(line) != "FORMAT" {
-		return fmt.Errorf("format cancelled by user")
+		return confirmDeclinedError("format cancelled by user")
 	}
 
 	expected := fmt.Sprintf("FORMAT %c:", driveLetter)
 	fmt.Printf("Type '%s' to confirm target: ", expected)
 	line, _ = reader.ReadString('\n')
 	if strings.ToUpper(strings.TrimSpace(line)) != expected {
-		return fmt.Errorf("format cancelled: wrong target confirmation")
+		return confirmDeclinedError("format cancelled: wrong target confirmation")
 	}
 
 	return nil

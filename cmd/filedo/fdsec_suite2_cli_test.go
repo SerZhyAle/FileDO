@@ -38,10 +38,10 @@ func TestFdsecSuite2SecureRestoreInfoVerify(t *testing.T) {
 		t.Fatalf("verify exited %d, want 0\n%s", code, out)
 	}
 
-	// A wrong password is the one outcome, exit 3, and nothing is written.
+	// A wrong password is the one outcome, exit 20, and nothing is written.
 	out, code = run(t, dir, "plain.fd-sec", "unsecure", "p:not-it", "to", "wrong.txt")
-	if code != 3 || exists(filepath.Join(dir, "wrong.txt")) {
-		t.Fatalf("wrong password: exit %d, want 3\n%s", code, out)
+	if code != 20 || exists(filepath.Join(dir, "wrong.txt")) {
+		t.Fatalf("wrong password: exit %d, want 20\n%s", code, out)
 	}
 	if !strings.Contains(out, "not a container") {
 		t.Errorf("the wrong-password message names fewer than all three readings\n%s", out)
@@ -89,11 +89,11 @@ func TestFdsecSuite2Refusals(t *testing.T) {
 	if out, code := run(t, dir, "plain.txt", "secure", "p:pw"); code != 0 {
 		t.Fatalf("secure exited %d\n%s", code, out)
 	}
-	if out, code := run(t, dir, "plain.fd-sec", "unsecure", "suite2", "p:pw"); code != 2 {
-		t.Errorf("suite2 on unsecure: exit %d, want 2 (usage)\n%s", code, out)
+	if out, code := run(t, dir, "plain.fd-sec", "unsecure", "suite2", "p:pw"); code != 10 {
+		t.Errorf("suite2 on unsecure: exit %d, want 10 (usage)\n%s", code, out)
 	}
-	if out, code := run(t, dir, "fdsec", "info", "plain.fd-sec", "suite2", "p:pw"); code != 2 {
-		t.Errorf("suite2 on info: exit %d, want 2 (usage)\n%s", code, out)
+	if out, code := run(t, dir, "fdsec", "info", "plain.fd-sec", "suite2", "p:pw"); code != 10 {
+		t.Errorf("suite2 on info: exit %d, want 10 (usage)\n%s", code, out)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "folder", "sub"), 0o755); err != nil {
 		t.Fatal(err)
@@ -102,8 +102,8 @@ func TestFdsecSuite2Refusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, code := run(t, dir, "folder", "secure", "suite2", "p:pw")
-	if code != 2 || exists(filepath.Join(dir, "folder.fd-sec")) {
-		t.Errorf("suite2 on a folder: exit %d, want 2 and no container\n%s", code, out)
+	if code != 10 || exists(filepath.Join(dir, "folder.fd-sec")) {
+		t.Errorf("suite2 on a folder: exit %d, want 10 and no container\n%s", code, out)
 	}
 	// The default did not move (D2): a plain secure is still suite 1.
 	out, code = run(t, dir, "fdsec", "info", "plain.fd-sec", "p:pw")

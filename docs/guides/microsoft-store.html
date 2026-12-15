@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="FileDO Microsoft Store build: what it can and cannot do" />
     <meta property="og:description" content="The Microsoft Store build of FileDO in one place: what it does, what it leaves out (mounting, Explorer entries), how it is signed and where to get it." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -226,7 +226,7 @@
               <span data-l="en">No mounting of virtual disks</span><span data-l="ru">Нет подключения виртуальных дисков</span><span data-l="ua">Немає підключення віртуальних дисків</span>
             </h3>
             <p>
-              <span data-l="en">A packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so this build cannot mount a virtual disk as a drive. The commands that need a mount end with exit code 6 (unsupported).</span><span data-l="ru">Упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому эта сборка не может подключить виртуальный диск буквой диска. Команды, которым нужно подключение, заканчиваются кодом 6 (не поддерживается).</span><span data-l="ua">Запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому ця збірка не може підключити віртуальний диск літерою диска. Команди, яким потрібне підключення, закінчуються кодом 6 (не підтримується).</span>
+              <span data-l="en">A packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so this build cannot mount a virtual disk as a drive. The commands that need a mount end with exit code 22 (unsupported).</span><span data-l="ru">Упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому эта сборка не может подключить виртуальный диск буквой диска. Команды, которым нужно подключение, заканчиваются кодом 22 (не поддерживается).</span><span data-l="ua">Запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому ця збірка не може підключити віртуальний диск літерою диска. Команди, яким потрібне підключення, закінчуються кодом 22 (не підтримується).</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#platform"
@@ -239,7 +239,7 @@
               <span data-l="en">No partition disks</span><span data-l="ru">Нет дисков-разделов</span><span data-l="ua">Немає дисків-розділів</span>
             </h3>
             <p>
-              <span data-l="en">In this build a virtual disk can only live in a file. <code>vd disks</code> says so, every partition command ends with exit code 6, and <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>&ldquo;New disk..&rdquo; in the Disk manager offers the file only.</span><span data-l="ru">В этой сборке виртуальный диск может жить только в файле. <code>vd disks</code> говорит об этом, каждая команда для разделов заканчивается кодом 6, а <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>«Новый диск..» в Диспетчере дисков предлагает только файл.</span><span data-l="ua">У цій збірці віртуальний диск може жити лише у файлі. <code>vd disks</code> каже про це, кожна команда для розділів закінчується кодом 6, а <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>«Новий диск..» у Диспетчері дисків пропонує лише файл.</span>
+              <span data-l="en">In this build a virtual disk can only live in a file. <code>vd disks</code> says so, every partition command ends with exit code 22, and <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>&ldquo;New disk..&rdquo; in the Disk manager offers the file only.</span><span data-l="ru">В этой сборке виртуальный диск может жить только в файле. <code>vd disks</code> говорит об этом, каждая команда для разделов заканчивается кодом 22, а <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>«Новый диск..» в Диспетчере дисков предлагает только файл.</span><span data-l="ua">У цій збірці віртуальний диск може жити лише у файлі. <code>vd disks</code> каже про це, кожна команда для розділів закінчується кодом 22, а <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.create-disk"/></svg>«Новий диск..» у Диспетчері дисків пропонує лише файл.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#partition"

@@ -6,9 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -41,40 +42,77 @@ func walkInfoTreeProgress(root string, withSizes bool, onProgress func(t infoTre
 	infoWalkStarted(root)
 	start := time.Now()
 	lastProgress := start
-	var t infoTreeTotals
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if infoWalkStopped() {
-			return errRunStopped
+	var (
+		totalSize    atomic.Uint64
+		totalFiles   atomic.Int64
+		totalFolders atomic.Int64
+		accessErrors atomic.Bool
+		progMu       sync.Mutex
+	)
+
+	workers := workersForPaths(WorkloadMetadataWalk, root)
+	err := walkDirParallel(workers, walkDirTask{dir: root}, infoWalkStopped, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+		if rerr != nil {
+			accessErrors.Store(true)
+			return nil, nil
 		}
-		if err != nil {
-			t.accessErrors = true
-			return nil
-		}
-		if d.IsDir() {
-			if p != root {
-				t.folders++
+		var (
+			subs       []walkDirTask
+			dirFiles   int64
+			dirFolders int64
+			dirSize    uint64
+		)
+		for _, de := range des {
+			if infoWalkStopped() {
+				return nil, errRunStopped
 			}
-		} else {
-			t.files++
-			if withSizes {
-				info, err := d.Info()
-				if err != nil {
-					t.accessErrors = true
-					return nil
+			if de.IsDir() {
+				dirFolders++
+				subs = append(subs, walkDirTask{dir: filepath.Join(task.dir, de.Name())})
+			} else {
+				dirFiles++
+				if withSizes {
+					info, ierr := de.Info()
+					if ierr != nil {
+						accessErrors.Store(true)
+						continue
+					}
+					dirSize += uint64(info.Size())
 				}
-				t.size += uint64(info.Size())
 			}
 		}
-		if onProgress != nil && (t.files+t.folders)&0x1ff == 0 {
-			now := time.Now()
-			if now.Sub(lastProgress) >= 2*time.Second && now.Sub(start) >= 2*time.Second {
-				lastProgress = now
-				onProgress(t, now.Sub(start))
+		if dirSize > 0 {
+			totalSize.Add(dirSize)
+		}
+		if dirFolders > 0 {
+			totalFolders.Add(dirFolders)
+		}
+		if dirFiles > 0 {
+			newFiles := totalFiles.Add(dirFiles)
+			if onProgress != nil && (newFiles+totalFolders.Load())&0x1ff < dirFiles {
+				now := time.Now()
+				progMu.Lock()
+				if now.Sub(lastProgress) >= 2*time.Second && now.Sub(start) >= 2*time.Second {
+					lastProgress = now
+					snap := infoTreeTotals{
+						size:         totalSize.Load(),
+						files:        totalFiles.Load(),
+						folders:      totalFolders.Load(),
+						accessErrors: accessErrors.Load(),
+					}
+					onProgress(snap, now.Sub(start))
+				}
+				progMu.Unlock()
 			}
 		}
-		return nil
+		return subs, nil
 	})
-	return t, err
+	return infoTreeTotals{
+		size:         totalSize.Load(),
+		files:        totalFiles.Load(),
+		folders:      totalFolders.Load(),
+		accessErrors: accessErrors.Load(),
+	}, err
 }
 
 func getFolderInfo(path string, fullScan bool) (FolderInfo, error) {
@@ -138,10 +176,13 @@ func getFolderInfo(path string, fullScan bool) (FolderInfo, error) {
 		canWrite = true
 	}
 
+	isLink, linkKind, linkTarget := inspectPathLink(path)
+
 	return FolderInfo{
 		Path: path, Size: size, FileCount: fileCount, FolderCount: folderCount, ModTime: stat.ModTime(),
 		CreationTime: creationTime, Mode: stat.Mode(), FullScan: fullScan, AccessErrors: accessErrors,
 		CanRead: canRead, CanWrite: canWrite,
+		IsLink: isLink, LinkKind: linkKind, LinkTarget: linkTarget,
 	}, nil
 }
 

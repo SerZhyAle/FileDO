@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="Obtenir de l’aide pour FileDO" />
     <meta property="og:description" content="Obtenir de l’aide pour FileDO : où signaler un problème, quoi indiquer, quelles pages répondent aux questions et ce qu’un seul mainteneur peut promettre." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -168,7 +168,7 @@
             <span data-l="fr"><b>Ce que vous avez fait, précisément.</b> La commande telle que vous l’avez saisie (la page <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande de la fenêtre l’affiche et peut la copier), ou la page et les boutons utilisés. N’indiquez aucun mot de passe.</span>
           </li>
           <li>
-            <span data-l="fr"><b>Ce qui s’est passé, et ce que vous attendiez.</b> Reproduisez les messages mot pour mot. Ajoutez le code de sortie : une fois la commande terminée, <code>echo %ERRORLEVEL%</code> dans l’invite de commandes ou <code>$LASTEXITCODE</code> dans PowerShell l’affiche. 0 veut dire réussi ou terminé, 1 défaut trouvé, 2 vérification impossible, et 10 à 16 en donnent la raison (10 appel incorrect, 11 cible introuvable ou non prête, 12 accès refusé, 13 espace insuffisant, 14 panne matérielle ou d’E/S, 15 panne réseau, 16 arrêté). Les commandes de conteneur (<code>secure</code>, <code>unsecure</code>, <code>reveal</code>, <code>vd</code>) utilisent un jeu de codes plus large, listé dans le <a href="https://github.com/SerZhyAle/FileDO#readme" target="_blank" rel="noopener">README</a>.</span>
+            <span data-l="fr"><b>Ce qui s’est passé, et ce que vous attendiez.</b> Reproduisez les messages mot pour mot. Ajoutez le code de sortie : une fois la commande terminée, <code>echo %ERRORLEVEL%</code> dans l’invite de commandes ou <code>$LASTEXITCODE</code> dans PowerShell l’affiche. Toutes les commandes partagent la même table : 0 veut dire réussi ou terminé, 1 défaut trouvé, 2 vérification impossible, 10 à 16 en donnent la raison (10 appel incorrect ou confirmation refusée, 11 cible absente ou non prête, 12 accès refusé, 13 espace insuffisant, 14 panne matérielle ou d’E/S, 15 panne réseau, 16 arrêté), et 20 à 24 indiquent les résultats de conteneur (20 mauvais mot de passe/altération, 21 endommagé, 22 non pris en charge, 23 transport indisponible, 24 occupé), décrits dans le <a href="https://github.com/SerZhyAle/FileDO#readme" target="_blank" rel="noopener">README</a>.</span>
           </li>
           <li>
             <span data-l="fr"><b>Des logs, si possible.</b> La section 3 montre comment en obtenir sans chercher de fichiers.</span>

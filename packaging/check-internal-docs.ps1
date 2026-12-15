@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
   Holds the documentation corpus to DOC-INTERNAL-QUALITY: registry, links, style, offline safety.
@@ -7,7 +7,7 @@
   Four checks over the documents git sees (tracked, or new and not ignored), in one run so that
   one run names every defect it found (SP-0061):
 
-    registry  docs/DOCUMENT_REGISTRY.jsonl declares every maintained document - path, topic,
+    registry  dev/DOCUMENT_REGISTRY.jsonl declares every maintained document - path, topic,
               product area, update triggers, role (source|render) and corpus (internal|external).
               Both directions are checked: a declared file that is not on disk fails, and a
               .md/.html file (or a winget/*.yaml manifest) that is neither declared nor under an
@@ -46,7 +46,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
-if (-not $Registry) { $Registry = Join-Path $root 'docs\DOCUMENT_REGISTRY.jsonl' }
+if (-not $Registry) { $Registry = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl' }
 $registryRel = [IO.Path]::GetRelativePath($root, $Registry) -replace '\\', '/'
 
 function Stop-Unverified([string]$why) {
@@ -277,6 +277,16 @@ foreach ($gl in ($generatedOut -split "`r?`n")) {
     if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
 }
 if ($generatedCode -ne 0 -and $failures.Count -eq $beforeGenerated) { $failures.Add("write-cli-docs.ps1 -Check exited $generatedCode with no FAIL line") }
+# The five README command tables render from the command database (FILEDO-0344); a database change fails here
+# until packaging/write-readme-commands.ps1 re-renders them.
+$readmeCmdOut = & "$PSScriptRoot\write-readme-commands.ps1" -Check *>&1 | Out-String
+$readmeCmdCode = $LASTEXITCODE
+if ($readmeCmdCode -eq 2) { Stop-Unverified "write-readme-commands.ps1 could not verify: $((($readmeCmdOut.Trim() -split "`r?`n")[-1]))" }
+$beforeReadmeCmd = $failures.Count
+foreach ($gl in ($readmeCmdOut -split "`r?`n")) {
+    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
+}
+if ($readmeCmdCode -ne 0 -and $failures.Count -eq $beforeReadmeCmd) { $failures.Add("write-readme-commands.ps1 -Check exited $readmeCmdCode with no FAIL line") }
 # The install guide's component and channel table renders from the packaging files (SP-0166 F18); a change of
 # packaging/wix/FileDO.wxs, msix/AppxManifest.xml or the winget installer manifest fails here until it is re-rendered.
 $matrixOut = & "$PSScriptRoot\write-install-matrix.ps1" -Check *>&1 | Out-String
@@ -287,8 +297,8 @@ foreach ($gl in ($matrixOut -split "`r?`n")) {
     if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
 }
 if ($matrixCode -ne 0 -and $failures.Count -eq $beforeMatrix) { $failures.Add("write-install-matrix.ps1 -Check exited $matrixCode with no FAIL line") }
-# The command reference pages (en, de, fr) render the READMEs' Command Reference, read check and Advanced Features
-# (SP-0166 F12); an edit of one of those README parts fails here until the pages are re-rendered.
+# The command reference pages (en, de, fr) render Operations from the command database plus the READMEs' Command
+# Reference grammar, read check and Advanced Features (SP-0166 F12, FILEDO-0352).
 $referenceOut = & "$PSScriptRoot\write-cli-reference.ps1" -Check *>&1 | Out-String
 $referenceCode = $LASTEXITCODE
 if ($referenceCode -eq 2) { Stop-Unverified "write-cli-reference.ps1 could not verify: $((($referenceOut.Trim() -split "`r?`n")[-1]))" }
@@ -297,6 +307,16 @@ foreach ($gl in ($referenceOut -split "`r?`n")) {
     if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
 }
 if ($referenceCode -ne 0 -and $failures.Count -eq $beforeReference) { $failures.Add("write-cli-reference.ps1 -Check exited $referenceCode with no FAIL line") }
+# The commands guide pages (en, de, fr) render their command blocks from the command database (FILEDO-0352); a
+# catalog edit fails here until packaging/write-site-commands.ps1 re-renders them.
+$siteCmdOut = & "$PSScriptRoot\write-site-commands.ps1" -Check *>&1 | Out-String
+$siteCmdCode = $LASTEXITCODE
+if ($siteCmdCode -eq 2) { Stop-Unverified "write-site-commands.ps1 could not verify: $((($siteCmdOut.Trim() -split "`r?`n")[-1]))" }
+$beforeSiteCmd = $failures.Count
+foreach ($gl in ($siteCmdOut -split "`r?`n")) {
+    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
+}
+if ($siteCmdCode -ne 0 -and $failures.Count -eq $beforeSiteCmd) { $failures.Add("write-site-commands.ps1 -Check exited $siteCmdCode with no FAIL line") }
 # The product's pictures render from one drawing (PRODUCT-IDENTITY, FILEDO-0236): assets/make-product-icons.ps1 -Check
 # redraws every master form, rendition and the identity manifest into a scratch folder and fails on a file that
 # differs from what the drawing gives, or on a retired second drawing put back.
@@ -313,7 +333,7 @@ $generatedFailures = $failures.Count - $beforeGenerated
 Write-Host "  registry  $($docs.Count) documents, $($ignores.Count) ignore records - $registryFailures problems"
 Write-Host "  links     $linkCount relative links and anchors - $linkFailures problems"
 Write-Host "  style     $styleScanned internal documents - $styleFailures problems"
-Write-Host "  generated docs/CLI.md and the commands guide against the manifest, the install matrix against the packaging files, the command reference against the READMEs, the product's pictures against their drawing - $generatedFailures problems"
+Write-Host "  generated docs/CLI.md and the commands guide against the manifest, the install matrix against the packaging files, the README and site command pages against the command database, the product's pictures against their drawing - $generatedFailures problems"
 if ($failures.Count) {
     $failures | ForEach-Object { Write-Host "  FAIL  $_" -ForegroundColor Red }
     Write-Host "internal-docs: FAIL ($($failures.Count) problems)" -ForegroundColor Red

@@ -36,9 +36,16 @@ import (
 // configure runs on the parsed options before anything is read; the CLI uses
 // it to say whether a person can answer prompts and how a stop is requested.
 func CheckDuplicatesFromFile(args []string, configure ...func(*fileduplicates.DuplicateOptions)) error {
+	_, err := CheckDuplicatesFromFileResult(args, configure...)
+	return err
+}
+
+// CheckDuplicatesFromFileResult handles duplicate checking from a file list
+// and returns the structured DuplicateResult alongside any error.
+func CheckDuplicatesFromFileResult(args []string, configure ...func(*fileduplicates.DuplicateOptions)) (*fileduplicates.DuplicateResult, error) {
 	// Check if we have the right format
 	if len(args) < 3 || !strings.EqualFold(args[0], "from") || !strings.EqualFold(args[1], "list") {
-		return &fileduplicates.UsageError{Msg: "invalid format. Use: cd from list <file_path> [options]"}
+		return nil, &fileduplicates.UsageError{Msg: "invalid format. Use: cd from list <file_path> [options]"}
 	}
 
 	// Process duplicates from a file list
@@ -52,19 +59,19 @@ func CheckDuplicatesFromFile(args []string, configure ...func(*fileduplicates.Du
 		}
 	}
 	if err := options.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	// The same refusal the scan makes, before the list is even opened.
 	if err := options.CheckConsent(); err != nil {
-		return err
+		return nil, err
 	}
 
 	info, err := os.Stat(filePath)
 	if err != nil {
-		return fmt.Errorf("cannot open the duplicate list %s: %w", filePath, err)
+		return nil, fmt.Errorf("cannot open the duplicate list %s: %w", filePath, err)
 	}
 	if info.IsDir() {
-		return fmt.Errorf("the duplicate list %s is a folder, not a file", filePath)
+		return nil, fmt.Errorf("the duplicate list %s is a folder, not a file", filePath)
 	}
 
 	// Determine file format based on extension
@@ -73,17 +80,17 @@ func CheckDuplicatesFromFile(args []string, configure ...func(*fileduplicates.Du
 		// A FileDO duplicate list
 		duplicateGroups, err = readDuplicateListFormat(filePath)
 		if err != nil {
-			return fmt.Errorf("error reading duplicate list: %w", err)
+			return nil, fmt.Errorf("error reading duplicate list: %w", err)
 		}
 	} else {
 		duplicateGroups, err = readHashListFormat(filePath)
 		if err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	// Process the duplicate groups with the provided options
-	return fileduplicates.ProcessDuplicateGroupsFromList(duplicateGroups, options)
+	return fileduplicates.ProcessDuplicateGroupsFromListResult(duplicateGroups, options)
 }
 
 // resolveListedPath makes a listed path absolute. A relative path is relative

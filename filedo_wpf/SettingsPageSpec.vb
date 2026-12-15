@@ -124,7 +124,7 @@ Public Module SettingsPageSpec
                 .Description = Localization.T("settings_startup_packaged"),
                 .Part = "packaged",
                 .Commands = {
-                    New KitCommand("open-startup-settings", Localization.T("settings_startup"),
+                    New KitCommand("open-startup-settings", Localization.T("settings_open_windows"),
                                    Function(ctx)
                                        AutoPlayControl.OpenUri("ms-settings:startupapps")
                                        Return Task.CompletedTask
@@ -147,7 +147,7 @@ Public Module SettingsPageSpec
             }
         }
 
-        Dim startupGroup As New SettingGroup("startup", Localization.T("settings_startup")) With {
+        Dim startupGroup As New SettingGroup("startup", Localization.T("settings_group_startup")) With {
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
             .Rows = startupRows.ToArray()
@@ -157,11 +157,11 @@ Public Module SettingsPageSpec
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
             .Rows = {
-                New ActionSetting("autoplay", Localization.T("settings_autoplay_disable")) With {
+                New ActionSetting("autoplay", Localization.T("settings_autoplay")) With {
                     .Description = Localization.T("settings_autoplay_hint"),
                     .Part = "unpackaged",
                     .Commands = {
-                        New KitCommand("disable-autoplay", Localization.T("settings_autoplay_disable"),
+                        New KitCommand("disable-autoplay", Localization.T("settings_btn_disable"),
                                        Function(ctx)
                                            Dim err As String = Nothing
                                            If AutoPlayControl.Disable(err) Then
@@ -171,18 +171,18 @@ Public Module SettingsPageSpec
                                            End If
                                            Return Task.CompletedTask
                                        End Function) With {.Glyph = "action.autoplay-disable"},
-                        New KitCommand("open-autoplay", Localization.T("settings_autoplay_open"),
+                        New KitCommand("open-autoplay", Localization.T("settings_open_windows"),
                                        Function(ctx)
                                            AutoPlayControl.OpenSettings()
                                            Return Task.CompletedTask
                                        End Function) With {.Glyph = "nav.open-external"}
                     }
                 },
-                New ActionSetting("autoplay-system", Localization.T("settings_autoplay_open")) With {
+                New ActionSetting("autoplay-system", Localization.T("settings_autoplay")) With {
                     .Description = Localization.T("settings_autoplay_hint"),
                     .Part = "packaged",
                     .Commands = {
-                        New KitCommand("open-autoplay-packaged", Localization.T("settings_autoplay_open"),
+                        New KitCommand("open-autoplay-packaged", Localization.T("settings_open_windows"),
                                        Function(ctx)
                                            AutoPlayControl.OpenSettings()
                                            Return Task.CompletedTask
@@ -196,10 +196,10 @@ Public Module SettingsPageSpec
                     .Write = Sub(v) ShellSettings.SetAcceptsRestrictedCommands(v),
                     .DefaultValue = Function() False
                 },
-                New ActionSetting("reset", Localization.T("settings_reset")) With {
+                New ActionSetting("reset", Localization.T("settings_window_positions")) With {
                     .Description = Localization.T("settings_reset_hint"),
                     .Commands = {
-                        New KitCommand("reset-placements", Localization.T("settings_reset"),
+                        New KitCommand("reset-placements", Localization.T("settings_btn_reset"),
                                        Function(ctx)
                                            ShellSettings.ResetPlacements()
                                            ctx.Session.Notify(Localization.T("settings_reset"), Tone.Ok)
@@ -221,7 +221,7 @@ Public Module SettingsPageSpec
                 .Write = Sub(v) ShellSettings.SetContextMenuEnabled(v),
                 .DefaultValue = Function() False
             },
-            New InfoSetting("ctx-packaged", Localization.T("settings_ctx_group")) With {
+            New InfoSetting("ctx-packaged", "") With {
                 .Part = "packaged",
                 .Value = Function() Localization.T("settings_ctx_packaged")
             }

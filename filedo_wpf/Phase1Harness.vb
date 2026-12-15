@@ -82,14 +82,14 @@ Public Module Phase1Harness
             check("glyphs:catalog-all", missingGlyphs.Count = 0,
                   If(missingGlyphs.Count = 0, $"{requiredGlyphs.Length} kit+shell glyphs parsed", "missing: " & String.Join(", ", missingGlyphs)))
 
-            ' Verify all 5 groups + 40 entries (matching RailRow.All 45 rows) have valid glyphs.
+            ' Verify all 5 groups + 42 entries have valid glyphs.
             Dim tree = ShellWindowSpec.BuildNavTree(host)
             Dim entries = New List(Of NavEntry)()
             For Each sec In tree.Sections
                 If sec.Entries IsNot Nothing Then entries.AddRange(sec.Entries)
             Next
             Dim badNavGlyphs = entries.Where(Function(e) gc.Find(e.Glyph) Is Nothing).Select(Function(e) e.Id & ":" & e.Glyph).ToList()
-            check("nav:tree-5-groups-40-entries", tree.Sections.Length = 6 AndAlso entries.Count = 40 AndAlso badNavGlyphs.Count = 0,
+            check("nav:tree-5-groups-42-entries", tree.Sections.Length = 6 AndAlso entries.Count = 42 AndAlso badNavGlyphs.Count = 0,
                   $"sections={tree.Sections.Length}, entries={entries.Count}, badGlyphs={badNavGlyphs.Count}")
 
             ' 2. Five-language localization & IKitStrings parity.

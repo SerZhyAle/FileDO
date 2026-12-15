@@ -312,7 +312,7 @@ func TestDuplicatesHelpAgreesWithReadmeAndCode(t *testing.T) {
 	for _, word := range []string{"old", "new", "abc", "xyz"} {
 		want := kept[fileduplicates.ParseArguments([]string{word}).SelectionMode]
 
-		helpLine := regexp.MustCompile(`(?m)^\s+` + word + ` → (.*)$`).FindStringSubmatch(usage)
+		helpLine := regexp.MustCompile(`(?m)^\s+` + word + ` → (.*)$`).FindStringSubmatch(fullUsageText())
 		if helpLine == nil {
 			t.Errorf("--help has no rule line for %q", word)
 			continue
@@ -331,10 +331,10 @@ func TestDuplicatesHelpAgreesWithReadmeAndCode(t *testing.T) {
 		}
 	}
 
-	if !strings.Contains(usage, "-y (or --yes)") {
+	if !strings.Contains(fullUsageText(), "-y (or --yes)") {
 		t.Error("--help does not document -y for cd")
 	}
-	if strings.Contains(usage, "order doesn't matter") || strings.Contains(usage, "flexible order") {
+	if strings.Contains(fullUsageText(), "order doesn't matter") || strings.Contains(fullUsageText(), "flexible order") {
 		t.Error("--help still carries the old order claim")
 	}
 	for _, f := range []string{"README.md", "README.ru.md", "README.ua.md", "README.de.md", "README.fr.md"} {

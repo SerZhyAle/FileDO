@@ -72,11 +72,8 @@ func reportOpError(err error, path string, historyLogger *HistoryLogger) {
 // It mirrors the branch order below, including the two words that are an
 // alias of two different operations: `c` is clean, never copy, and `copy`
 // with nothing to copy to is not a copy at all.
-func genericOperation(cmd *flag.FlagSet) (string, runKind) {
-	if cmd.NArg() < 2 {
-		return "info", runActs
-	}
-	switch strings.ToLower(cmd.Arg(1)) {
+func canonicalGenericOp(opWord string, rest []string) (string, runKind) {
+	switch strings.ToLower(opWord) {
 	case "cln", "clean", "c":
 		return "clean", runActs
 	case "check-duplicates", "cd", "duplicate":
@@ -84,8 +81,8 @@ func genericOperation(cmd *flag.FlagSet) (string, runKind) {
 	case "speed":
 		return "speed", runActs
 	case "fill", "f":
-		if cmd.NArg() >= 3 {
-			third := strings.ToLower(cmd.Arg(2))
+		if len(rest) >= 1 {
+			third := strings.ToLower(rest[0])
 			if third == "verify" || third == "v" {
 				return "fill-verify", runJudges
 			}
@@ -98,7 +95,7 @@ func genericOperation(cmd *flag.FlagSet) (string, runKind) {
 	case "recover", "repair":
 		return "recover", runActs
 	case "copy", "cp":
-		if cmd.NArg() >= 3 {
+		if len(rest) >= 1 {
 			return "copy", runActs
 		}
 		return "info", runActs
@@ -109,12 +106,32 @@ func genericOperation(cmd *flag.FlagSet) (string, runKind) {
 	}
 }
 
+func genericOperation(cmd *flag.FlagSet) (string, runKind) {
+	if cmd.NArg() < 2 {
+		return "info", runActs
+	}
+	return canonicalGenericOp(cmd.Arg(1), cmd.Args()[2:])
+}
+
 // isOperationWord reports whether a word after a target is one the branches of
 // runGenericCommand act on - an operation, a word that means info, or the
 // history switch NewHistoryLogger reads. Anything else used to fall through to
 // info and end Done, exit 0, so a misspelt `wipe` or `test` in a script read
 // as a success (AUD-29-F3).
+func isInfoOptionToken(word string) bool {
+	key, _, _ := splitFlagToken(word)
+	switch key {
+	case "--hash", "-hash", "--checksum", "-checksum",
+		"--text", "-text", "--text-info", "-text-info":
+		return true
+	}
+	return false
+}
+
 func isOperationWord(word string) bool {
+	if isInfoOptionToken(word) {
+		return true
+	}
 	switch strings.ToLower(word) {
 	case "cln", "clean", "c",
 		"check-duplicates", "cd", "duplicate",
@@ -161,6 +178,8 @@ func redirectSystemDrive(path string) (string, error) {
 		if os.Getenv("FILEDO_AUTO_CONFIRM") == "1" {
 			fmt.Printf("Auto-confirming redirection (FILEDO_AUTO_CONFIRM=1)\n")
 			response = "y"
+		} else if jsonOutputMode {
+			return "", refuseInteractivePrompt("writing to the system drive requires confirming redirection to "+fileDoTempDir, "FILEDO_AUTO_CONFIRM=1")
 		} else {
 			fmt.Printf("Continue with redirection? (Y/n): ")
 			fmt.Scanln(&response)
@@ -446,6 +465,14 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	operation, kind := genericOperation(cmd)
 	beginRun(kind, operation, path, cmd.Args())
 
+	cmdTypeName := map[CommandType]string{
+		CommandDevice:  "device",
+		CommandFolder:  "folder",
+		CommandNetwork: "network",
+		CommandFile:    "file",
+	}[cmdType]
+	historyLogger.SetTargetKind(cmdTypeName)
+
 	// First check if the path exists (for folders, files and network paths)
 	var statErr error
 	if cmdType != CommandDevice {
@@ -462,8 +489,11 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		}
 		fmt.Printf("Info: %s \"%s\" does not exist or is not accessible.\n", resourceType, path)
 		// Nothing was measured, so nothing is claimed: an unreachable target
-		// is *Not proven* and exit 2, never the zero it used to be.
-		runFailure(preRunError(fmt.Errorf("%s %q does not exist or is not accessible: %w", strings.ToLower(resourceType), path, statErr)))
+		// is *Not proven* and exit 11, never the zero it used to be.
+		missErr := preRunError(fmt.Errorf("%s %q does not exist or is not accessible: %w", strings.ToLower(resourceType), path, statErr))
+		historyLogger.SetCommand(operation, path, operation)
+		historyLogger.SetError(missErr)
+		runFailure(missErr)
 		return
 	}
 
@@ -474,6 +504,47 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		runFailure(err)
 		return
+	}
+
+	restoreModes, rmErr := applyPendingRunModes(operation)
+	if rmErr != nil {
+		reportOpError(rmErr, path, historyLogger)
+		return
+	}
+	defer restoreModes()
+
+	if operation != "copy" && operation != "check-duplicates" {
+		if perr := refusePlanOutUnsupported(operation); perr != nil {
+			reportOpError(perr, path, historyLogger)
+			return
+		}
+	} else if operation == "copy" {
+		if perr := validatePlanOutForNonCD("copy"); perr != nil {
+			reportOpError(perr, path, historyLogger)
+			return
+		}
+	}
+	switch operation {
+	case "info":
+		if aerr := refuseAtomicOnReadOnly("info", "reading file, folder, device or network info is read-only"); aerr != nil {
+			reportOpError(aerr, path, historyLogger)
+			return
+		}
+	case "speed":
+		if aerr := refuseAtomicOnReadOnly("speed", "benchmarking raw sequential device speed does not use --atomic"); aerr != nil {
+			reportOpError(aerr, path, historyLogger)
+			return
+		}
+	case "fill-verify":
+		if aerr := refuseAtomicOnReadOnly("fill verify", "verifying existing test files is read-only"); aerr != nil {
+			reportOpError(aerr, path, historyLogger)
+			return
+		}
+	case "fill", "clean", "test", "probe", "recover":
+		if isAtomicMode() {
+			reportOpError(refuseAtomicIrreversible(operation, "this operation cannot be rolled back"), path, historyLogger)
+			return
+		}
 	}
 
 	// The system drive: writes (speed, fill, test) are redirected to the
@@ -490,15 +561,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	handler := getCommandHandler(cmdType)
 
-	// Set basic command info for history
-	cmdTypeName := map[CommandType]string{
-		CommandDevice:  "device",
-		CommandFolder:  "folder",
-		CommandNetwork: "network",
-		CommandFile:    "file",
-	}[cmdType]
-
-	historyLogger.SetCommand(cmdTypeName, path, "")
+	historyLogger.SetCommand(operation, path, operation)
 	// Defence in depth: the fdsec family never reaches this function, but a
 	// parameter dump of raw args is exactly how a credential ends up on disk.
 	historyLogger.SetParameter("args", redactCredentialArgs(args))
@@ -507,7 +570,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if cmd.NArg() >= 2 {
 		cleanParam := strings.ToLower(cmd.Arg(1))
 		if cleanParam == "cln" || cleanParam == "clean" || cleanParam == "c" {
-			historyLogger.SetCommand(cmdTypeName, path, "clean")
+			historyLogger.SetCommand("clean", path, "clean")
 			runStep("clean", path)
 			// clean lists what it will remove and asks; --yes skips the
 			// question, never the name-and-content check (SP-0026 CAP-14).
@@ -542,7 +605,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		// Check if this is a check-duplicates command
 		duplicatesParam := strings.ToLower(cmd.Arg(1))
 		if duplicatesParam == "check-duplicates" || duplicatesParam == "cd" || duplicatesParam == "duplicate" {
-			historyLogger.SetCommand(cmdTypeName, path, "check-duplicates")
+			historyLogger.SetCommand("check-duplicates", path, "check-duplicates")
 			runStep("check-duplicates", path)
 
 			// Collect additional arguments if any
@@ -563,7 +626,15 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	// Check if this is a speed test
 	if cmd.NArg() >= 2 && strings.ToLower(cmd.Arg(1)) == "speed" {
-		historyLogger.SetCommand(cmdTypeName, path, "speed")
+		if isDryRun() {
+			if err := refuseDryRunOnReadOnly("speed", "benchmarking raw sequential device speed cannot be simulated as a dry run"); err != nil {
+				reportOpError(err, path, historyLogger)
+				return
+			}
+			historyLogger.SetSuccess()
+			return
+		}
+		historyLogger.SetCommand("speed", path, "speed")
 		runStep("speed", path)
 		// speed [size|max] [nodel] [short], in any order. A word that is none
 		// of these is a usage error, never a silent 1 MB test (SP-0024 CLI-25).
@@ -618,7 +689,25 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if cmd.NArg() >= 3 &&
 		(strings.ToLower(cmd.Arg(1)) == "fill" || strings.ToLower(cmd.Arg(1)) == "f") &&
 		(strings.ToLower(cmd.Arg(2)) == "verify" || strings.ToLower(cmd.Arg(2)) == "v") {
-		historyLogger.SetCommand(cmdTypeName, path, "fill-verify")
+		if cmd.NArg() > 3 {
+			for i := 3; i < cmd.NArg(); i++ {
+				arg := strings.ToLower(cmd.Arg(i))
+				if arg == "nohist" || arg == "no_history" {
+					continue
+				}
+				reportOpError(exitClassf(10, "unexpected argument %q for fill verify", cmd.Arg(i)), path, historyLogger)
+				return
+			}
+		}
+		if isDryRun() {
+			if err := refuseDryRunOnReadOnly("fill verify", "verifying existing test files is read-only"); err != nil {
+				reportOpError(err, path, historyLogger)
+				return
+			}
+			historyLogger.SetSuccess()
+			return
+		}
+		historyLogger.SetCommand("fill-verify", path, "fill-verify")
 		runStep("fill-verify", path)
 		if err := handler.FillVerify(path); err != nil {
 			reportOpError(err, path, historyLogger)
@@ -630,7 +719,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	// Check if this is a fill command
 	if cmd.NArg() >= 2 && (strings.ToLower(cmd.Arg(1)) == "fill" || strings.ToLower(cmd.Arg(1)) == "f") {
-		historyLogger.SetCommand(cmdTypeName, path, "fill")
+		historyLogger.SetCommand("fill", path, "fill")
 		runStep("fill", path)
 
 		// fill [size] [del]. An unreadable or out-of-range size is a usage
@@ -685,7 +774,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	// Check if this is a test command
 	if cmd.NArg() >= 2 && strings.ToLower(cmd.Arg(1)) == "test" {
-		historyLogger.SetCommand(cmdTypeName, path, "test")
+		historyLogger.SetCommand("test", path, "test")
 		runStep("test", path)
 
 		// Parse additional arguments: optional N (number of files) and optional "del"
@@ -717,6 +806,20 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			historyLogger.SetParameter("maxFiles", maxFiles)
 		}
 
+		if isDryRun() {
+			runNumber("plannedFiles", int64(maxFiles))
+			runSetData(map[string]interface{}{
+				"dryRun":       true,
+				"target":       path,
+				"autoDelete":   autoDelete,
+				"undoFeasible": false,
+				"undoStorage":  "none",
+			})
+			fmt.Printf("Dry run (test): would write and verify up to %d test file(s) at %s; nothing written.\n", maxFiles, path)
+			historyLogger.SetSuccess()
+			return
+		}
+
 		// Special handling for network test to pass logger
 		if cmdTypeName == "network" {
 			err := runNetworkTest(path, autoDelete, maxFiles, historyLogger)
@@ -737,7 +840,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	// Check if this is a probe command
 	if cmd.NArg() >= 2 && strings.ToLower(cmd.Arg(1)) == "probe" {
-		historyLogger.SetCommand(cmdTypeName, path, "probe")
+		historyLogger.SetCommand("probe", path, "probe")
 		runStep("probe", path)
 
 		// Optional flags:
@@ -752,6 +855,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 				assumeYes = true
 			case "fix", "repair", "format":
 				autoRepair = true
+			case "nohist", "no_history":
+			default:
+				reportOpError(exitClassf(10, "unknown option %q for probe", cmd.Arg(i)), path, historyLogger)
+				return
 			}
 		}
 		if assumeYes {
@@ -759,6 +866,28 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		}
 		if autoRepair {
 			historyLogger.SetParameter("autoRepair", true)
+		}
+
+		if isDryRun() {
+			if !autoRepair {
+				if err := refuseDryRunOnReadOnly("probe", "probing a drive without fix/repair is read-only"); err != nil {
+					reportOpError(err, path, historyLogger)
+					return
+				}
+				historyLogger.SetSuccess()
+				return
+			}
+			runSetData(map[string]interface{}{
+				"dryRun":               true,
+				"target":               path,
+				"autoRepair":           true,
+				"undoFeasible":         false,
+				"undoStorage":          "none",
+				"requiresConfirmation": !assumeYes,
+			})
+			fmt.Printf("Dry run (probe fix): would probe and repair %s if needed; nothing modified.\n", path)
+			historyLogger.SetSuccess()
+			return
 		}
 
 		err := handler.Probe(path, assumeYes, autoRepair)
@@ -774,7 +903,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if cmd.NArg() >= 2 {
 		recoverParam := strings.ToLower(cmd.Arg(1))
 		if recoverParam == "recover" || recoverParam == "repair" {
-			historyLogger.SetCommand(cmdTypeName, path, "recover")
+			historyLogger.SetCommand("recover", path, "recover")
 			runStep("recover", path)
 
 			if cmdTypeName != "device" {
@@ -794,6 +923,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 					assumeYes = true
 				case "format", "fmt", "forceformat":
 					forceFormat = true
+				case "nohist", "no_history":
+				default:
+					reportOpError(exitClassf(10, "unknown option %q for recover", cmd.Arg(i)), path, historyLogger)
+					return
 				}
 			}
 			if assumeYes {
@@ -801,6 +934,20 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			}
 			if forceFormat {
 				historyLogger.SetParameter("forceFormat", true)
+			}
+
+			if isDryRun() {
+				runSetData(map[string]interface{}{
+					"dryRun":               true,
+					"target":               path,
+					"forceFormat":          forceFormat,
+					"undoFeasible":         false,
+					"undoStorage":          "none",
+					"requiresConfirmation": !assumeYes,
+				})
+				fmt.Printf("Dry run (recover): would inspect and recover %s; nothing modified.\n", path)
+				historyLogger.SetSuccess()
+				return
 			}
 
 			err := runDeviceRecoverCheck(path, assumeYes, forceFormat)
@@ -817,11 +964,30 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if cmd.NArg() >= 3 {
 		copyParam := strings.ToLower(cmd.Arg(1))
 		if copyParam == "copy" || copyParam == "cp" || copyParam == "c" {
-			historyLogger.SetCommand(cmdTypeName, path, "copy")
+			historyLogger.SetCommand("copy", path, "copy")
 			runStep("copy", path)
 			targetPath := cmd.Arg(2)
 			historyLogger.SetParameter("targetPath", targetPath)
-			copyPrecount = wantsCopyPrecount(cmd.Args()[3:])
+			if err := parseCopyFlags("copy", cmd.Args()[3:]); err != nil {
+				reportOpError(err, path, historyLogger)
+				return
+			}
+			if copyResume {
+				historyLogger.SetParameter("resume", true)
+			}
+
+			if isDryRun() {
+				effectiveSrc := path
+				if cmdType == CommandDevice {
+					effectiveSrc = deviceRootPath(path)
+				}
+				if err := runCopyDryRun("copy", effectiveSrc, targetPath, copyConflictPolicy, copyAllowPermanent, activeDryRun().PlanOut); err != nil {
+					reportOpError(err, path, historyLogger)
+					return
+				}
+				historyLogger.SetSuccess()
+				return
+			}
 
 			err := handler.Copy(path, targetPath)
 			if err != nil {
@@ -837,7 +1003,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if cmd.NArg() >= 2 {
 		wipeParam := strings.ToLower(cmd.Arg(1))
 		if wipeParam == "wipe" || wipeParam == "w" {
-			historyLogger.SetCommand(cmdTypeName, path, "wipe")
+			historyLogger.SetCommand("wipe", path, "wipe")
 			runStep("wipe", path)
 
 			// Collect trailing arguments (e.g. --yes / --force) if any
@@ -857,16 +1023,91 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	}
 
 	// Regular info command
-	historyLogger.SetCommand(cmdTypeName, path, "info")
+	if isDryRun() {
+		if err := refuseDryRunOnReadOnly("info", "reading file, folder, device or network info is read-only"); err != nil {
+			reportOpError(err, path, historyLogger)
+			return
+		}
+		historyLogger.SetSuccess()
+		return
+	}
+	historyLogger.SetCommand("info", path, "info")
 	runStep("info", path)
 	fullScan := cmd.NArg() > 1 && (strings.ToLower(cmd.Arg(1)) == "info" || strings.ToLower(cmd.Arg(1)) == "i")
 	shortFormat := cmd.NArg() > 1 && (strings.ToLower(cmd.Arg(1)) == "short" || strings.ToLower(cmd.Arg(1)) == "s")
+	jsonFormat := !jsonOutputMode && cmdType == CommandDevice && fullScan && cmd.NArg() >= 3 &&
+		strings.EqualFold(cmd.Arg(2), "json")
 
-	if fullScan {
+	optStart := 2
+	if cmd.NArg() > 1 && isInfoOptionToken(cmd.Arg(1)) {
+		optStart = 1
+	}
+
+	hashAlgo := ""
+	includeText := false
+
+	// Reject unknown trailing options instead of silently ignoring them (FILEDO-0297).
+	for i := optStart; i < cmd.NArg(); i++ {
+		raw := cmd.Arg(i)
+		arg := strings.ToLower(raw)
+		if arg == "nohist" || arg == "no_history" {
+			continue
+		}
+		if jsonFormat && i == 2 && arg == "json" {
+			continue
+		}
+		key, inlineVal, hasEq := splitFlagToken(raw)
+		switch key {
+		case "--hash", "-hash", "--checksum", "-checksum":
+			if hasEq {
+				a, aerr := normalizeHashAlgo(inlineVal)
+				if aerr != nil {
+					reportOpError(aerr, path, historyLogger)
+					return
+				}
+				hashAlgo = a
+			} else if i+1 < cmd.NArg() {
+				if a, aerr := normalizeHashAlgo(cmd.Arg(i + 1)); aerr == nil {
+					hashAlgo = a
+					i++
+				} else {
+					hashAlgo = "sha256"
+				}
+			} else {
+				hashAlgo = "sha256"
+			}
+			continue
+		case "--text", "-text", "--text-info", "-text-info":
+			if hasEq {
+				reportOpError(exitClassf(10, "%s does not take a value", key), path, historyLogger)
+				return
+			}
+			includeText = true
+			continue
+		}
+		reportOpError(exitClassf(10, "unknown option %q for info", raw), path, historyLogger)
+		return
+	}
+
+	if (hashAlgo != "" || includeText) && cmdType != CommandFile {
+		reportOpError(exitClassf(10, "--hash and --text are only supported for file info"), path, historyLogger)
+		return
+	}
+
+	if fullScan && !jsonFormat {
 		historyLogger.SetParameter("fullScan", true)
 	}
 	if shortFormat {
 		historyLogger.SetParameter("shortFormat", true)
+	}
+	if jsonFormat || jsonOutputMode {
+		historyLogger.SetParameter("jsonFormat", true)
+	}
+	if hashAlgo != "" {
+		historyLogger.SetParameter("hash", hashAlgo)
+	}
+	if includeText {
+		historyLogger.SetParameter("text", true)
 	}
 
 	// Special handling for folder short format
@@ -879,14 +1120,54 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	var result string
 	var err error
 	switch {
+	case jsonFormat:
+		var info DeviceInfo
+		if info, err = getDeviceInfoReadOnly(path); err == nil {
+			recordDeviceInfoOutcome(info)
+			result, err = info.MarshalJSONLine()
+		}
+	case jsonOutputMode && cmdType == CommandDevice:
+		var info DeviceInfo
+		if info, err = getDeviceInfoReadOnly(path); err == nil {
+			recordDeviceInfoOutcome(info)
+		}
+	case jsonOutputMode && cmdType == CommandFolder:
+		var info FolderInfo
+		if info, err = getFolderInfo(path, fullScan); err == nil {
+			recordFolderInfoOutcome(info)
+		}
+	case cmdType == CommandFile && (jsonOutputMode || hashAlgo != "" || includeText):
+		var info FileInfo
+		if info, err = getFileInfo(path, fullScan); err == nil {
+			if hashAlgo != "" || includeText {
+				err = enrichFileInfo(&info, hashAlgo, includeText)
+			}
+			if err == nil {
+				recordFileInfoOutcome(info)
+				if !jsonOutputMode {
+					if shortFormat {
+						result = info.StringShort()
+					} else {
+						result = info.String()
+					}
+				}
+			}
+		}
+	case jsonOutputMode && cmdType == CommandNetwork:
+		var info NetworkInfo
+		if info, err = getNetworkInfo(path, fullScan); err == nil {
+			recordNetworkInfoOutcome(info)
+		}
 	case shortFormat && cmdType == CommandFolder:
 		var info FolderInfo
 		if info, err = getFolderInfo(path, fullScan); err == nil {
+			recordFolderInfoOutcome(info)
 			result = info.StringShort()
 		}
 	case shortFormat && cmdType == CommandDevice:
 		var info DeviceInfo
-		if info, err = getDeviceInfo(path, fullScan); err == nil {
+		if info, err = getDeviceInfoShort(path); err == nil {
+			recordDeviceInfoOutcome(info)
 			result = info.StringShort()
 		}
 	default:

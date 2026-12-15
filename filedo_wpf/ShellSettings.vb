@@ -59,6 +59,46 @@ Public Module ShellSettings
         End Try
     End Sub
 
+    ' The border between the operations table and its text, as a share of the width.
+    Public Function GuideSplit() As Double
+        Dim v = ReadValue("ShellGuideSplit")
+        If TypeOf v Is Integer AndAlso CInt(v) >= 100 AndAlso CInt(v) <= 900 Then Return CInt(v) / 1000.0
+        Return 0.6
+    End Function
+
+    Public Sub SetGuideSplit(ratio As Double)
+        Dim value = CInt(Math.Round(ratio * 1000))
+        Dim old = ReadValue("ShellGuideSplit")
+        If TypeOf old Is Integer AndAlso CInt(old) = value Then Return
+        WriteValue("ShellGuideSplit", value)
+    End Sub
+
+    ' The width the user gave the shell's section list (the rail), in design units - the kit's own scale, so a
+    ' change of interface size carries it along. 0 = no choice, the kit's automatic width.
+    Public Function RailWidthUnits() As Integer
+        Dim v = ReadValue("ShellRailWidth")
+        If TypeOf v Is Integer AndAlso CInt(v) >= 100 AndAlso CInt(v) <= 2000 Then Return CInt(v)
+        Return 0
+    End Function
+
+    Public Sub SetRailWidthUnits(units As Integer)
+        Dim value = If(units >= 100 AndAlso units <= 2000, units, 0)
+        Dim old = ReadValue("ShellRailWidth")
+        If TypeOf old Is Integer AndAlso CInt(old) = value Then Return
+        If value = 0 AndAlso old Is Nothing Then Return
+        WriteValue("ShellRailWidth", value)
+    End Sub
+
+    ' Column widths, order and sort of a kit list: the kit's ListState as JSON.
+    Friend Function ListStateJson(key As String) As String
+        Return TryCast(ReadValue("ShellList:" & key), String)
+    End Function
+
+    Friend Sub SetListStateJson(key As String, json As String)
+        If String.Equals(ListStateJson(key), json, StringComparison.Ordinal) Then Return
+        WriteValue("ShellList:" & key, json)
+    End Sub
+
     Public Function Autostart() As String
         Return StartupRegistration.Normalize(TryCast(ReadValue("ShellAutostart"), String))
     End Function

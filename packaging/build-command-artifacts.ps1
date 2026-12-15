@@ -1,0 +1,640 @@
+﻿#Requires -Version 7.0
+<#
+.SYNOPSIS
+  Projects docs/cli-commands.json and cmd/filedo/cli-commands.json from catalog/commands.json + catalog/i18n/en.json, and regenerates docs/CLI.md.
+
+.DESCRIPTION
+  Reads the central command metadata database (catalog/commands.json) and English prose sidecar
+  (catalog/i18n/en.json) and produces the compact APP-COMMANDS 0.6 discovery manifest in both
+  docs/cli-commands.json and cmd/filedo/cli-commands.json, then runs packaging/write-cli-docs.ps1.
+
+    (no switch)  writes docs/cli-commands.json, cmd/filedo/cli-commands.json, cmd/filedo/command_catalog_gen.go, cmd/filedo/command-help.json, and (when manifest changed) docs/CLI.md.
+    -Check       writes nothing; verifies all generated manifest, Go catalog, and help JSON artifacts match the current catalog.
+
+  Exit code (CHECK-VERDICT): 0 = written/current, 1 = projection drift, 2 = could not verify.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Check,
+    [string]$CatalogDir
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$global:LASTEXITCODE = 0
+
+$root = Split-Path $PSScriptRoot -Parent
+if (-not $CatalogDir) { $CatalogDir = Join-Path $root 'catalog' }
+$commandsPath = Join-Path $CatalogDir 'commands.json'
+$enPath = Join-Path $CatalogDir 'i18n\en.json'
+$docsManifestPath = Join-Path $root 'docs\cli-commands.json'
+$embeddedManifestPath = Join-Path $root 'cmd\filedo\cli-commands.json'
+$genGoPath = Join-Path $root 'cmd\filedo\command_catalog_gen.go'
+$helpJsonPath = Join-Path $root 'cmd\filedo\command-help.json'
+$utf8NoBom = [Text.UTF8Encoding]::new($false)
+
+function Stop-Unverified([string]$why) {
+    Write-Host "command-artifacts: COULD NOT VERIFY ($why)" -ForegroundColor Yellow
+    exit 2
+}
+
+foreach ($p in @($commandsPath, $enPath)) {
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+        Stop-Unverified "$([IO.Path]::GetRelativePath($root, $p)) is missing"
+    }
+}
+
+try {
+    $cat = [IO.File]::ReadAllText($commandsPath, $utf8NoBom) | ConvertFrom-Json
+    $en = [IO.File]::ReadAllText($enPath, $utf8NoBom) | ConvertFrom-Json
+} catch {
+    Stop-Unverified "catalog JSON parse failed: $($_.Exception.Message)"
+}
+
+function To-JsonArray([object]$items) {
+    $list = [System.Collections.Generic.List[object]]::new()
+    if ($null -ne $items) {
+        foreach ($item in @($items)) {
+            if ($null -ne $item) { $list.Add($item) }
+        }
+    }
+    return ,($list.ToArray())
+}
+
+$projectedFamilies = [System.Collections.Generic.List[object]]::new()
+$totalFamilyOps = 0
+
+foreach ($fam in @($cat.families)) {
+    $fname = [string]$fam.name
+    $famText = $en.families.PSObject.Properties[$fname]
+    if (-not $famText) { Stop-Unverified "en.json is missing families.$fname" }
+    $ops = [System.Collections.Generic.List[object]]::new()
+    foreach ($cmd in @($cat.commands)) {
+        if ([string]$cmd.family -ne $fname) { continue }
+        $cid = [string]$cmd.id
+        $ctext = $en.commands.PSObject.Properties[$cid]
+        if (-not $ctext) { Stop-Unverified "en.json is missing commands.$cid" }
+        $opObj = [ordered]@{
+            name         = [string]$cmd.name
+            aliases      = To-JsonArray $cmd.aliases
+            summary      = [string]$ctext.Value.summary
+            synopsis     = [string]$cmd.synopsis
+            options      = To-JsonArray $cmd.manifestOptions
+            supportsJson = [bool]$cmd.capabilities.supportsJson
+        }
+        if ($fname -eq 'query' -and $cmd.PSObject.Properties['since'] -and [string]$cmd.since) {
+            $opObj['since'] = [string]$cmd.since
+        }
+        $ops.Add($opObj)
+        $totalFamilyOps++
+    }
+    $projectedFamilies.Add([ordered]@{
+        name          = $fname
+        summary       = [string]$famText.Value.summary
+        exe           = [string]$fam.exe
+        help          = [string]$fam.help
+        exitContract  = [string]$fam.exitContract
+        eventContract = [string]$fam.eventContract
+        operations    = $ops.ToArray()
+    })
+}
+
+$projectedCommands = [System.Collections.Generic.List[object]]::new()
+foreach ($cmd in @($cat.commands)) {
+    if ([string]$cmd.family -notin @('app', 'developer')) { continue }
+    $cid = [string]$cmd.id
+    $ctext = $en.commands.PSObject.Properties[$cid]
+    if (-not $ctext) { Stop-Unverified "en.json is missing commands.$cid" }
+    if (-not $cmd.PSObject.Properties['appCommand'] -or $null -eq $cmd.appCommand) {
+        Stop-Unverified "commands.$cid is missing appCommand metadata"
+    }
+    $ac = $cmd.appCommand
+    $exits = [System.Collections.Generic.List[object]]::new()
+    foreach ($e in @($cmd.exitCodes)) {
+        $exits.Add([ordered]@{
+            code    = [int]$e.code
+            meaning = [string]$e.meaning
+        })
+    }
+    $examples = [System.Collections.Generic.List[object]]::new()
+    foreach ($x in @($cmd.examples)) {
+        $examples.Add([ordered]@{
+            shell  = [string]$x.shell
+            line   = [string]$x.line
+            expect = [string]$x.expect
+        })
+    }
+    $obj = [ordered]@{
+        name        = [string]$cmd.name
+        aliases     = To-JsonArray $cmd.aliases
+        summary     = [string]$ctext.Value.summary
+        synopsis    = [string]$cmd.synopsis
+        args        = To-JsonArray $ac.manifestArgs
+        returns     = To-JsonArray $ac.returns
+        risk        = [string]$cmd.safety.risk
+    }
+    if ([string]$cmd.audience -eq 'developer') { $obj['audience'] = 'developer' }
+    if ($ac.PSObject.Properties['forward'] -and [string]$ac.forward) { $obj['forward'] = [string]$ac.forward }
+    if ($ac.PSObject.Properties['defaultFor'] -and [string]$ac.defaultFor) { $obj['defaultFor'] = [string]$ac.defaultFor }
+    $obj['coldStart']   = [string]$ac.coldStart
+    $obj['wait']        = [string]$ac.wait
+    $obj['timeoutMs']   = [int]$ac.timeoutMs
+    $obj['interactive'] = [bool]$ac.interactive
+    $obj['idempotent']  = [bool]$ac.idempotent
+    $obj['exitCodes']   = $exits.ToArray()
+    $obj['examples']    = $examples.ToArray()
+    $obj['since']       = [string]$cmd.since
+    if ($cmd.PSObject.Properties['exe'] -and [string]$cmd.exe -and [string]$cmd.exe -ne [string]$cat.exe) {
+        $obj['exe'] = [string]$cmd.exe
+    }
+    $projectedCommands.Add($obj)
+}
+
+$manifestObj = [ordered]@{
+    '$comment'      = [string]$cat.manifestComment
+    schemaVersion   = [int]$cat.schemaVersion
+    product         = [string]$cat.product
+    exe             = [string]$cat.exe
+    cliVersion      = [string]$cat.cliVersion
+    families        = $projectedFamilies.ToArray()
+    commands        = $projectedCommands.ToArray()
+}
+
+$projectedText = (($manifestObj | ConvertTo-Json -Depth 20) -replace "`r`n", "`n")
+if (-not $projectedText.EndsWith("`n")) { $projectedText += "`n" }
+
+# ---- Build cmd/filedo/command-help.json (English help catalog) --------------
+$enTargetKinds = [System.Collections.Generic.List[object]]::new()
+foreach ($tk in @($cat.targetKinds)) {
+    $tkId = [string]$tk.id
+    $tkText = $en.targetKinds.PSObject.Properties[$tkId]
+    if (-not $tkText) { Stop-Unverified "en.json is missing targetKinds.$tkId" }
+    $enTargetKinds.Add([ordered]@{
+        id            = $tkId
+        label         = [string]$tkText.Value.label
+        description   = [string]$tkText.Value.description
+        grammarPrefix = if ($tk.PSObject.Properties['grammarPrefix']) { $tk.grammarPrefix } else { $null }
+        detectionRule = [string]$tk.detectionRule
+        constraints   = To-JsonArray $tk.constraints
+    })
+}
+
+$sharedOptById = @{}
+$enSharedOptions = [System.Collections.Generic.List[object]]::new()
+foreach ($so in @($cat.sharedOptions)) {
+    $soId = [string]$so.id
+    $soText = $en.sharedOptions.PSObject.Properties[$soId]
+    if (-not $soText) { Stop-Unverified "en.json is missing sharedOptions.$soId" }
+    $soEntry = [ordered]@{
+        id            = $soId
+        spelling      = [string]$so.spelling
+        aliases       = To-JsonArray $so.aliases
+        kind          = [string]$so.kind
+        min           = $so.min
+        max           = $so.max
+        unit          = $so.unit
+        values        = To-JsonArray $so.values
+        default       = $so.default
+        conflictsWith = To-JsonArray $so.conflictsWith
+        requires      = To-JsonArray $so.requires
+        label         = [string]$soText.Value.label
+        tooltip       = [string]$soText.Value.tooltip
+        help          = [string]$soText.Value.help
+    }
+    $sharedOptById[$soId] = $soEntry
+    $enSharedOptions.Add($soEntry)
+}
+
+$enExitCodeMap = @{}
+$enExitCodes = [System.Collections.Generic.List[object]]::new()
+foreach ($ec in @($cat.exitCodeCatalog | Sort-Object { [int]$_.code })) {
+    $codeNum = [int]$ec.code
+    $codeStr = [string]$codeNum
+    $ecText = $en.exitCodes.PSObject.Properties[$codeStr]
+    $label = if ($ecText) { [string]$ecText.Value } else { [string]$ec.meaning }
+    $enExitCodeMap[$codeStr] = $label
+    $enExitCodes.Add([ordered]@{
+        code  = $codeNum
+        label = $label
+    })
+}
+
+$enSafetyBadges = [ordered]@{}
+foreach ($prop in $en.safetyBadges.PSObject.Properties) {
+    $enSafetyBadges[$prop.Name] = [string]$prop.Value
+}
+
+$groupOrder = @('check', 'copy', 'tidy', 'erase', 'protect', 'disks', 'tools')
+$enGroups = [System.Collections.Generic.List[object]]::new()
+foreach ($gid in $groupOrder) {
+    $gProp = $en.groups.PSObject.Properties[$gid]
+    if ($gProp) {
+        $enGroups.Add([ordered]@{ id = $gid; label = [string]$gProp.Value })
+    }
+}
+
+$enFamilies = [System.Collections.Generic.List[object]]::new()
+foreach ($fam in @($cat.families)) {
+    $fname = [string]$fam.name
+    $famText = $en.families.PSObject.Properties[$fname]
+    $enFamilies.Add([ordered]@{
+        name    = $fname
+        summary = if ($famText) { [string]$famText.Value.summary } else { '' }
+        exe     = [string]$fam.exe
+        help    = [string]$fam.help
+    })
+}
+
+$enCommands = [System.Collections.Generic.List[object]]::new()
+$cmdLookupByName = @{}
+foreach ($cmd in @($cat.commands)) {
+    $cid = [string]$cmd.id
+    $ctext = $en.commands.PSObject.Properties[$cid]
+    if (-not $ctext) { Stop-Unverified "en.json is missing commands.$cid" }
+    $cv = $ctext.Value
+
+    $aliasList = [System.Collections.Generic.List[string]]::new()
+    foreach ($al in @($cmd.aliases)) {
+        if ($al -is [string] -and $al) {
+            $aliasList.Add($al)
+        } elseif ($al -and $al.PSObject.Properties['spelling'] -and [string]$al.spelling) {
+            $aliasList.Add([string]$al.spelling)
+        }
+    }
+
+    $targetsList = [System.Collections.Generic.List[object]]::new()
+    foreach ($t in @($cmd.targets)) {
+        $targetsList.Add([ordered]@{
+            kind        = [string]$t.kind
+            role        = [string]$t.role
+            cardinality = [string]$t.cardinality
+            required    = [bool]$t.required
+            constraints = To-JsonArray $t.constraints
+        })
+    }
+
+    $paramsList = [System.Collections.Generic.List[object]]::new()
+    foreach ($p in @($cmd.parameters)) {
+        $pidName = [string]$p.id
+        $pText = if ($cv.params -and $cv.params.PSObject.Properties[$pidName]) { $cv.params.$pidName } else { $null }
+        $paramsList.Add([ordered]@{
+            id               = $pidName
+            spelling         = [string]$p.spelling
+            aliases          = To-JsonArray $p.aliases
+            position         = [string]$p.position
+            kind             = [string]$p.kind
+            min              = $p.min
+            max              = $p.max
+            unit             = $p.unit
+            values           = To-JsonArray $p.values
+            default          = $p.default
+            required         = [bool]$p.required
+            repeatable       = [bool]$p.repeatable
+            conflictsWith    = To-JsonArray $p.conflictsWith
+            requires         = To-JsonArray $p.requires
+            appliesToTargets = To-JsonArray $p.appliesToTargets
+            label            = if ($pText) { [string]$pText.label } else { [string]$p.spelling }
+            tooltip          = if ($pText) { [string]$pText.tooltip } else { '' }
+            help             = if ($pText) { [string]$pText.help } else { '' }
+        })
+    }
+
+    $exitList = [System.Collections.Generic.List[object]]::new()
+    foreach ($e in @($cmd.exitCodes)) {
+        $codeStr = [string]([int]$e.code)
+        $meaning = if ($e.PSObject.Properties['meaning'] -and [string]$e.meaning) {
+            [string]$e.meaning
+        } elseif ($enExitCodeMap.ContainsKey($codeStr)) {
+            $enExitCodeMap[$codeStr]
+        } else {
+            ''
+        }
+        $exitList.Add([ordered]@{
+            code    = [int]$e.code
+            meaning = $meaning
+        })
+    }
+
+    $exampleList = [System.Collections.Generic.List[object]]::new()
+    foreach ($x in @($cmd.examples)) {
+        $exampleList.Add([ordered]@{
+            shell  = [string]$x.shell
+            line   = [string]$x.line
+            expect = [string]$x.expect
+        })
+    }
+
+    $cmdObj = [ordered]@{
+        id               = $cid
+        name             = [string]$cmd.name
+        family           = [string]$cmd.family
+        group            = [string]$cmd.group
+        grammar          = [string]$cmd.grammar
+        aliases          = $aliasList.ToArray()
+        exe              = [string]$cmd.exe
+        audience         = [string]$cmd.audience
+        synopsis         = [string]$cmd.synopsis
+        short            = [string]$cv.short
+        summary          = [string]$cv.summary
+        whatItDoes       = [string]$cv.whatItDoes
+        whenToUse        = [string]$cv.whenToUse
+        whatItChanges    = [string]$cv.whatItChanges
+        targets          = $targetsList.ToArray()
+        sharedOptionRefs = To-JsonArray $cmd.sharedOptionRefs
+        parameters       = $paramsList.ToArray()
+        capabilities     = $cmd.capabilities
+        safety           = $cmd.safety
+        exitCodes        = $exitList.ToArray()
+        examples         = $exampleList.ToArray()
+    }
+    $cmdLookupByName[[string]$cmd.name] = $cmdObj
+    $enCommands.Add($cmdObj)
+}
+
+$helpCatalogObj = [ordered]@{
+    schemaVersion = [int]$cat.schemaVersion
+    product       = [string]$cat.product
+    cliVersion    = [string]$cat.cliVersion
+    targetKinds   = $enTargetKinds.ToArray()
+    sharedOptions = $enSharedOptions.ToArray()
+    exitCodes     = $enExitCodes.ToArray()
+    safetyBadges  = $enSafetyBadges
+    groups        = $enGroups.ToArray()
+    families      = $enFamilies.ToArray()
+    commands      = $enCommands.ToArray()
+}
+$helpJsonText = (($helpCatalogObj | ConvertTo-Json -Depth 20 -Compress) -replace "`r`n", "`n")
+if (-not $helpJsonText.EndsWith("`n")) { $helpJsonText += "`n" }
+
+# ---- Build cmd/filedo/command_catalog_gen.go --------------------------------
+function Format-FmtLiteral([string]$s) {
+    return ($s -replace '`', "'" -replace '%', '%%')
+}
+function Wrap-HelpText([string]$text, [int]$indent, [int]$width = 78) {
+    $words = ($text -replace '\s+', ' ').Trim() -split ' '
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $cur = ''
+    $limit = [Math]::Max(20, $width - $indent)
+    foreach ($w in $words) {
+        if (-not $cur) {
+            $cur = $w
+        } elseif (($cur.Length + 1 + $w.Length) -le $limit) {
+            $cur += ' ' + $w
+        } else {
+            $lines.Add($cur)
+            $cur = $w
+        }
+    }
+    if ($cur) { $lines.Add($cur) }
+    return $lines
+}
+
+$rmRows = [System.Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+$grRows = [System.Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+foreach ($cmd in @($cat.commands)) {
+    $rm = $cmd.capabilities.runModes
+    if ([bool]$rm.turbo -or [bool]$rm.background -or [bool]$rm.verified) {
+        $rmRows[[string]$cmd.name] = $rm
+    }
+    $gr = $cmd.capabilities.guardrails
+    if ([bool]$gr.maxFiles -or [bool]$gr.maxBytes -or [bool]$gr.maxDuration) {
+        $grRows[[string]$cmd.name] = $gr
+    }
+}
+if ($rmRows.ContainsKey('copy')) { $rmRows['auto-copy'] = $rmRows['copy'] }
+if ($rmRows.ContainsKey('from')) { $rmRows['batch'] = $rmRows['from'] }
+if ($rmRows.ContainsKey('fill verify')) { $rmRows['fill-verify'] = $rmRows['fill verify'] }
+if ($grRows.ContainsKey('copy')) { $grRows['auto-copy'] = $grRows['copy'] }
+if ($grRows.ContainsKey('from')) { $grRows['batch'] = $grRows['from'] }
+
+function Format-GoBool([bool]$b) { if ($b) { 'true' } else { 'false' } }
+
+$rmMaxKeyLen = 0
+foreach ($k in $rmRows.Keys) {
+    $litLen = $k.Length + 3 # "key":
+    if ($litLen -gt $rmMaxKeyLen) { $rmMaxKeyLen = $litLen }
+}
+$grMaxKeyLen = 0
+foreach ($k in $grRows.Keys) {
+    $litLen = $k.Length + 3
+    if ($litLen -gt $grMaxKeyLen) { $grMaxKeyLen = $litLen }
+}
+
+$shortLines = [System.Collections.Generic.List[string]]::new()
+$shortLines.Add('')
+$shortLines.Add('                            FileDO v%s')
+$shortLines.Add('                    Advanced File & Storage Operations Tool')
+$shortLines.Add('               Author: Serhii Zhyhunenko - https://sza.od.ua')
+$shortLines.Add('═══════════════════════════════════════════════════════════════════════════════')
+$shortLines.Add('BASIC USAGE:')
+$shortLines.Add('  filedo.exe <target> [operation] [options]')
+$shortLines.Add('  filedo.exe <command> [target] [options]')
+$shortLines.Add('')
+$shortLines.Add('MAIN OPERATIONS:')
+
+$copyModeNames = @('copy', 'fastcopy', 'synccopy', 'balanced', 'maxcopy', 'smartcopy', 'safecopy')
+$copySecondary = @('fastcopy', 'synccopy', 'balanced', 'maxcopy', 'smartcopy', 'safecopy')
+
+foreach ($appRef in @(
+    @{ Label = 'ui'; Id = 'app.show'; Suffix = ' (ui or -ui)' },
+    @{ Label = 'dm'; Id = 'app.disk-manager_show'; Suffix = ' (dm or -dm)' }
+)) {
+    $acmd = $enCommands | Where-Object { $_.id -eq $appRef.Id } | Select-Object -First 1
+    if ($acmd) {
+        $shortLines.Add(('  {0,-12} → {1}{2}' -f $appRef.Label, (Format-FmtLiteral $acmd.short), (Format-FmtLiteral $appRef.Suffix)))
+    }
+}
+
+foreach ($c in $enCommands) {
+    if ($c.family -ne 'target-first') { continue }
+    if ($c.name -in $copySecondary) { continue }
+    if ($c.name -in @('backup verify', 'fill verify')) { continue }
+    $label = switch ($c.name) {
+        'check-duplicates' { 'cd' }
+        'receipt verify'   { 'receipt' }
+        default            { $c.name }
+    }
+    $desc = Format-FmtLiteral $c.short
+    if ($c.name -eq 'check-duplicates') { $desc = "Check for duplicate files (check-duplicates): $desc" }
+    elseif ($c.name -eq 'backup') { $desc = "$desc (also: backup verify <archive>)" }
+    elseif ($c.name -eq 'fill') { $desc = "$desc (also: fill verify)" }
+    elseif ($c.name -eq 'receipt verify') { $desc = "receipt verify: $desc" }
+    $shortLines.Add(('  {0,-12} → {1}' -f $label, $desc))
+}
+
+foreach ($fdName in @('secure', 'unsecure', 'reveal')) {
+    if ($cmdLookupByName.ContainsKey($fdName)) {
+        $shortLines.Add(('  {0,-12} → {1}' -f $fdName, (Format-FmtLiteral $cmdLookupByName[$fdName].short)))
+    }
+}
+
+$shortLines.Add('  query        → Read live Windows facts or local Git history (system, cpu, processes, drives, devices, git, vm)')
+
+$vdSubVerbs = @('new')
+foreach ($c in $enCommands) {
+    if ($c.family -eq 'vd') {
+        $sv = $c.name -replace '^vd ', ''
+        if ($sv -ne 'new') { $vdSubVerbs += $sv }
+    }
+}
+$vdPrefix = 'Virtual disks: .fdd containers & GPT partitions (' + ($vdSubVerbs -join ', ') + ')'
+$vdWrapped = Wrap-HelpText $vdPrefix 17 78
+for ($vi = 0; $vi -lt $vdWrapped.Count; $vi++) {
+    if ($vi -eq 0) {
+        $shortLines.Add(('  {0,-12} → {1}' -f 'vd', (Format-FmtLiteral $vdWrapped[$vi])))
+    } else {
+        $shortLines.Add(('                 {0}' -f (Format-FmtLiteral $vdWrapped[$vi])))
+    }
+}
+
+$shortLines.Add('')
+$shortLines.Add('COPY MODES:')
+foreach ($cmName in $copyModeNames) {
+    if ($cmdLookupByName.ContainsKey($cmName)) {
+        $shortLines.Add(('  {0,-10} → {1}' -f $cmName, (Format-FmtLiteral $cmdLookupByName[$cmName].short)))
+    }
+}
+
+$shortLines.Add('')
+$shortLines.Add('CONTAINER & APP COMMANDS:')
+$shortLines.Add('  fdsec        → fdsec info | verify | register | unregister (.fd-sec inspection & Explorer menu)')
+$appNames = @($enCommands | Where-Object { $_.family -eq 'app' } | ForEach-Object name)
+$shortLines.Add(('  app pipe     → {0}' -f ($appNames -join ', ')))
+
+$shortLines.Add('')
+$shortLines.Add('TARGETS:')
+foreach ($tk in $enTargetKinds) {
+    if ($tk.id -in @('device', 'folder', 'file', 'network', 'fdd-container', 'fdsec-container')) {
+        $shortLines.Add(('  {0,-15} → {1}' -f $tk.label, (Format-FmtLiteral $tk.description)))
+    }
+}
+
+$shortLines.Add('')
+$shortLines.Add('OPTIONS:')
+foreach ($so in $enSharedOptions) {
+    $shortLines.Add(('  {0,-18} → {1}' -f (Format-FmtLiteral $so.spelling), (Format-FmtLiteral $so.tooltip)))
+}
+$shortLines.Add('  --no-ui            → Suppress GUI launch on empty args (or FILEDO_NO_UI=1)')
+$shortLines.Add('  --pause            → Wait for Enter before the window closes')
+$shortLines.Add('  --events <path>    → Write opt-in JSON Lines supervisor event stream')
+
+$shortLines.Add('')
+$shortLines.Add('EXIT CODES (unified across all operations):')
+$ecParts = @($enExitCodes | ForEach-Object { "$($_.code) $(Format-FmtLiteral $_.label)" })
+foreach ($el in (Wrap-HelpText ($ecParts -join '; ') 2 78)) {
+    $shortLines.Add("  $el")
+}
+
+$shortLines.Add('')
+$shortLines.Add('MORE INFO:')
+$shortLines.Add('  filedo.exe help                 → Show full command reference')
+$shortLines.Add('  filedo.exe help <command>       → Show object types, options, ranges, safety & examples')
+$shortLines.Add('  filedo.exe <command> --help     → Same per-command help card')
+$shortLines.Add('  filedo.exe commands --json      → Machine-readable command manifest')
+$shortLines.Add('  Website: https://serzhyale.github.io/FileDO/')
+$shortLines.Add('  GitHub:  https://github.com/SerZhyAle/FileDO')
+
+$shortUsageBody = $shortLines -join "`n"
+
+$goLines = [System.Collections.Generic.List[string]]::new()
+$goLines.Add('// Code generated by packaging/build-command-artifacts.ps1 from catalog/commands.json and catalog/i18n/en.json. DO NOT EDIT.')
+$goLines.Add('package main')
+$goLines.Add('')
+$goLines.Add('type catalogRunModeEntry struct {')
+$goLines.Add("`tTurbo      bool")
+$goLines.Add("`tBackground bool")
+$goLines.Add("`tVerified   bool")
+$goLines.Add('}')
+$goLines.Add('')
+$goLines.Add('type catalogGuardrailEntry struct {')
+$goLines.Add("`tMaxFiles    bool")
+$goLines.Add("`tMaxBytes    bool")
+$goLines.Add("`tMaxDuration bool")
+$goLines.Add('}')
+$goLines.Add('')
+$goLines.Add('var catalogRunModeCaps = map[string]catalogRunModeEntry{')
+foreach ($k in $rmRows.Keys) {
+    $rm = $rmRows[$k]
+    $kp = ('"' + $k + '":').PadRight($rmMaxKeyLen + 1)
+    $goLines.Add(("`t{0}{{Turbo: {1}, Background: {2}, Verified: {3}}}," -f $kp, (Format-GoBool ([bool]$rm.turbo)), (Format-GoBool ([bool]$rm.background)), (Format-GoBool ([bool]$rm.verified))))
+}
+$goLines.Add('}')
+$goLines.Add('')
+$goLines.Add('var catalogGuardrailCaps = map[string]catalogGuardrailEntry{')
+foreach ($k in $grRows.Keys) {
+    $gr = $grRows[$k]
+    $kp = ('"' + $k + '":').PadRight($grMaxKeyLen + 1)
+    $goLines.Add(("`t{0}{{MaxFiles: {1}, MaxBytes: {2}, MaxDuration: {3}}}," -f $kp, (Format-GoBool ([bool]$gr.maxFiles)), (Format-GoBool ([bool]$gr.maxBytes)), (Format-GoBool ([bool]$gr.maxDuration))))
+}
+$goLines.Add('}')
+$goLines.Add('')
+$goLines.Add('const catalogShortUsageTemplate = `' + $shortUsageBody + '`')
+$goText = (($goLines -join "`n") -replace "`r`n", "`n") + "`n"
+
+if ($Check) {
+    $failures = [System.Collections.Generic.List[string]]::new()
+    foreach ($pair in @(
+        @{ Path = $docsManifestPath; Rel = 'docs/cli-commands.json'; Expected = $projectedText },
+        @{ Path = $embeddedManifestPath; Rel = 'cmd/filedo/cli-commands.json'; Expected = $projectedText },
+        @{ Path = $genGoPath; Rel = 'cmd/filedo/command_catalog_gen.go'; Expected = $goText },
+        @{ Path = $helpJsonPath; Rel = 'cmd/filedo/command-help.json'; Expected = $helpJsonText }
+    )) {
+        if (-not (Test-Path -LiteralPath $pair.Path -PathType Leaf)) {
+            $failures.Add("$($pair.Rel) is missing")
+            continue
+        }
+        $actual = ([IO.File]::ReadAllText($pair.Path, $utf8NoBom)) -replace "`r`n", "`n"
+        if ($actual -cne $pair.Expected) {
+            $failures.Add("$($pair.Rel) differs from catalog projection (run packaging/build-command-artifacts.ps1)")
+        }
+    }
+    if ((Test-Path -LiteralPath $docsManifestPath -PathType Leaf) -and (Test-Path -LiteralPath $embeddedManifestPath -PathType Leaf)) {
+        $b1 = [IO.File]::ReadAllBytes($docsManifestPath)
+        $b2 = [IO.File]::ReadAllBytes($embeddedManifestPath)
+        if ($b1.Length -ne $b2.Length -or [System.Linq.Enumerable]::SequenceEqual($b1, $b2) -eq $false) {
+            $failures.Add('docs/cli-commands.json and cmd/filedo/cli-commands.json are not byte-for-byte identical')
+        }
+    }
+    if ($failures.Count) {
+        $failures | ForEach-Object { Write-Host "  FAIL  $_" -ForegroundColor Red }
+        Write-Host "command-artifacts: FAIL ($($failures.Count) problems)" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "command-artifacts: PASS ($($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families, Go catalog & help JSON current)" -ForegroundColor Green
+    exit 0
+}
+
+$docsChanged = $true
+if (Test-Path -LiteralPath $docsManifestPath -PathType Leaf) {
+    $existingDocs = ([IO.File]::ReadAllText($docsManifestPath, $utf8NoBom)) -replace "`r`n", "`n"
+    if ($existingDocs -ceq $projectedText) { $docsChanged = $false }
+}
+if ($docsChanged) {
+    [IO.File]::WriteAllText($docsManifestPath, $projectedText, $utf8NoBom)
+}
+[IO.File]::WriteAllText($embeddedManifestPath, $projectedText, $utf8NoBom)
+[IO.File]::WriteAllText($genGoPath, $goText, $utf8NoBom)
+[IO.File]::WriteAllText($helpJsonPath, $helpJsonText, $utf8NoBom)
+
+if ($docsChanged) {
+    $cliDocsOut = & "$PSScriptRoot\write-cli-docs.ps1" *>&1 | Out-String
+    $cliDocsCode = $LASTEXITCODE
+    if ($cliDocsCode -ne 0) {
+        Write-Host $cliDocsOut
+        Write-Host "command-artifacts: FAIL (write-cli-docs.ps1 exited $cliDocsCode)" -ForegroundColor Red
+        exit $cliDocsCode
+    }
+}
+# The README command tables and website command pages render from the database itself (FILEDO-0344, FILEDO-0352).
+foreach ($genScript in 'write-readme-commands.ps1', 'write-cli-reference.ps1', 'write-site-commands.ps1') {
+    $genOut = & "$PSScriptRoot\$genScript" *>&1 | Out-String
+    $genCode = $LASTEXITCODE
+    if ($genCode -ne 0) {
+        Write-Host $genOut
+        Write-Host "command-artifacts: FAIL ($genScript exited $genCode)" -ForegroundColor Red
+        exit $genCode
+    }
+}
+
+Write-Host "command-artifacts: PASS (projected $($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families; synced command_catalog_gen.go, command-help.json, manifests, READMEs, site command pages$(if ($docsChanged) { ', docs/CLI.md' }))" -ForegroundColor Green
+exit 0

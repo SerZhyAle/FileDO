@@ -36,8 +36,8 @@ func TestUnconfirmedDeleteIsNotASuccess(t *testing.T) {
 		dir, payload := workdir(t)
 		events := filepath.Join(dir, "events.jsonl")
 		out, code := run(t, dir, "--events", events, "plain.txt", "secure", "p:pw", "del")
-		if code != 2 {
-			t.Fatalf("secure del with a closed stdin exited %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Fatalf("secure del with a closed stdin exited %d, want 10 (usage)\n%s", code, out)
 		}
 		if got := lastResult(t, events)["verdict"]; got != "Not proven" {
 			t.Errorf("verdict %q, want Not proven\n%s", got, out)
@@ -115,8 +115,8 @@ func TestUnconfirmedDeleteIsNotASuccess(t *testing.T) {
 		payload := packForDel(t, dir)
 		events := filepath.Join(dir, "events.jsonl")
 		out, code := run(t, dir, "--events", events, "plain.fd-sec", "unsecure", "del", "p:pw")
-		if code != 2 {
-			t.Fatalf("unsecure del with a closed stdin exited %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Fatalf("unsecure del with a closed stdin exited %d, want 10 (usage)\n%s", code, out)
 		}
 		if got := lastResult(t, events)["verdict"]; got != "Not proven" {
 			t.Errorf("verdict %q, want Not proven\n%s", got, out)

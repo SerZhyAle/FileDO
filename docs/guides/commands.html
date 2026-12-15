@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="FileDO commands for scripts and agents" />
     <meta property="og:description" content="What a script, a scheduled task or a development tool can ask the running FileDO to do: the commands, their exit codes and the one setting that gates them." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -127,96 +127,1121 @@
       <section class="section">
         <h2><span data-l="en">The commands</span><span data-l="ru">Команды</span><span data-l="ua">Команди</span></h2>
         <p class="intro"><span data-l="en">Ten commands cover what a script needs from FileDO. Most go to the running window program; <code>commands</code> and <code>version</code> answer on their own. Each prints its answer and ends with an exit code, so a script can branch on it. Every one is safe: it changes only FileDO’s own windows and runs and reads none of your files.</span><span data-l="ru">Десять команд покрывают то, что скрипту нужно от FileDO. Большинство идут к запущенному окну; <code>commands</code> и <code>version</code> отвечают сами. Каждая печатает ответ и завершается кодом, по которому скрипт может ветвиться. Все они безопасны: меняют только окна и запуски самого FileDO и не читают ваши файлы.</span><span data-l="ua">Десять команд покривають те, що скрипту потрібно від FileDO. Більшість ідуть до запущеного вікна; <code>commands</code> і <code>version</code> відповідають самі. Кожна друкує відповідь і завершується кодом, за яким скрипт може розгалужуватися. Усі вони безпечні: змінюють лише вікна й запуски самого FileDO та не читають ваших файлів.</span></p>
-        <div class="matrix-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th><span data-l="en">Command</span><span data-l="ru">Команда</span><span data-l="ua">Команда</span></th>
-                <th><span data-l="en">What it does</span><span data-l="ru">Что делает</span><span data-l="ua">Що робить</span></th>
-                <th><span data-l="en">When FileDO is not running</span><span data-l="ru">Если FileDO не запущен</span><span data-l="ua">Якщо FileDO не запущено</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>filedo commands</code></td>
-                <td><span data-l="en">Lists every command FileDO accepts; <code>--json</code> prints the manifest itself.</span><span data-l="ru">Выводит все команды, которые принимает FileDO; <code>--json</code> печатает сам манифест.</span><span data-l="ua">Виводить усі команди, які приймає FileDO; <code>--json</code> друкує сам маніфест.</span></td>
-                <td><span data-l="en">Works anyway; no window opens.</span><span data-l="ru">Работает и так; окно не открывается.</span><span data-l="ua">Працює й так; вікно не відкривається.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo version</code></td>
-                <td><span data-l="en">Prints the product name, its version and the version of the command set.</span><span data-l="ru">Печатает название продукта, его версию и версию набора команд.</span><span data-l="ua">Друкує назву продукту, його версію та версію набору команд.</span></td>
-                <td><span data-l="en">Works anyway; no window opens.</span><span data-l="ru">Работает и так; окно не открывается.</span><span data-l="ua">Працює й так; вікно не відкривається.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo status</code></td>
-                <td><span data-l="en">Says whether the window program is running and ready; reports its version, process id, open windows and the number of runs in progress.</span><span data-l="ru">Сообщает, запущено ли окно и готово ли оно; даёт его версию, идентификатор процесса, открытые окна и число идущих запусков.</span><span data-l="ua">Повідомляє, чи запущено вікно й чи воно готове; дає його версію, ідентифікатор процесу, відкриті вікна та кількість запусків, що йдуть.</span></td>
-                <td><span data-l="en">Exit 11: nothing is running.</span><span data-l="ru">Код 11: ничего не запущено.</span><span data-l="ua">Код 11: нічого не запущено.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo show</code></td>
-                <td><span data-l="en">Brings the main window forward, opening it if the program runs without one.</span><span data-l="ru">Выводит главное окно на передний план, открывая его, если программа работает без окна.</span><span data-l="ua">Виводить головне вікно на передній план, відкриваючи його, якщо програма працює без вікна.</span></td>
-                <td><span data-l="en">Starts FileDO, then asks it.</span><span data-l="ru">Запускает FileDO и затем обращается к нему.</span><span data-l="ua">Запускає FileDO і потім звертається до нього.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo quit</code></td>
-                <td><span data-l="en">Closes the running FileDO cleanly. A run in progress makes it refuse (exit 11) unless <code>--stop-jobs</code> stops the runs first.</span><span data-l="ru">Чисто закрывает запущенный FileDO. Идущий запуск вызывает отказ (код 11), если <code>--stop-jobs</code> не остановил запуски заранее.</span><span data-l="ua">Чисто закриває запущений FileDO. Запуск, що йде, спричиняє відмову (код 11), якщо <code>--stop-jobs</code> не зупинив запуски наперед.</span></td>
-                <td><span data-l="en">Nothing to close: exit 0.</span><span data-l="ru">Закрывать нечего: код 0.</span><span data-l="ua">Закривати нічого: код 0.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo disk-manager show</code></td>
-                <td><span data-l="en">Brings the Disk Manager forward, opening it alone when the program has no window.</span><span data-l="ru">Выводит Диспетчер дисков на передний план, открывая только его, если у программы нет окна.</span><span data-l="ua">Виводить Диспетчер дисків на передній план, відкриваючи лише його, якщо в програми немає вікна.</span></td>
-                <td><span data-l="en">Starts FileDO with only the Disk Manager.</span><span data-l="ru">Запускает FileDO только с Диспетчером дисков.</span><span data-l="ua">Запускає FileDO лише з Диспетчером дисків.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo settings show</code></td>
-                <td><span data-l="en">Opens the <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>Settings page of the main window.</span><span data-l="ru">Открывает страницу <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Настройки» главного окна.</span><span data-l="ua">Відкриває сторінку <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Налаштування» головного вікна.</span></td>
-                <td><span data-l="en">Starts FileDO, then asks it.</span><span data-l="ru">Запускает FileDO и затем обращается к нему.</span><span data-l="ua">Запускає FileDO і потім звертається до нього.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo tray start</code></td>
-                <td><span data-l="en">Starts FileDO hidden, with its tray icon and no window.</span><span data-l="ru">Запускает FileDO скрытно, со значком в трее и без окна.</span><span data-l="ua">Запускає FileDO приховано, зі значком у треї й без вікна.</span></td>
-                <td><span data-l="en">Starts it; a copy that already runs is left as it is.</span><span data-l="ru">Запускает его; уже работающая копия остаётся как есть.</span><span data-l="ua">Запускає його; уже працююча копія лишається як є.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo job list</code></td>
-                <td><span data-l="en">Lists the runs in progress and the operations queued in the Disk Manager: window, verb, state, step and percent. It carries no file names.</span><span data-l="ru">Перечисляет идущие запуски и операции в очереди Диспетчера дисков: окно, команду, состояние, шаг и проценты. Имён файлов в ответе нет.</span><span data-l="ua">Перелічує запуски, що йдуть, і операції в черзі Диспетчера дисків: вікно, команду, стан, крок і відсотки. Імен файлів у відповіді немає.</span></td>
-                <td><span data-l="en">Exit 11: nothing is running.</span><span data-l="ru">Код 11: ничего не запущено.</span><span data-l="ua">Код 11: нічого не запущено.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo job stop</code></td>
-                <td><span data-l="en">Asks the runs to stop gracefully, as the Stop button does, empties the Disk Manager’s queue and waits until no run is left. <code>--where all|shell|manager</code> picks the window.</span><span data-l="ru">Просит запуски остановиться мягко, как кнопка «Стоп», очищает очередь Диспетчера дисков и ждёт, пока не останется ни одного запуска. <code>--where all|shell|manager</code> выбирает окно.</span><span data-l="ua">Просить запуски зупинитися м’яко, як кнопка «Стоп», очищає чергу Диспетчера дисків і чекає, доки не лишиться жодного запуску. <code>--where all|shell|manager</code> обирає вікно.</span></td>
-                <td><span data-l="en">Nothing to stop: exit 0.</span><span data-l="ru">Останавливать нечего: код 0.</span><span data-l="ua">Зупиняти нічого: код 0.</span></td>
-              </tr>
-            </tbody>
-          </table>
+        <!-- BEGIN GENERATED: commands-app -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-app-commands">
+            <summary><code class="cmd-name">filedo commands</code><span class="cmd-short"><span data-l="en">Print the list of commands this product accepts.</span><span data-l="ru">Вывести список команд, которые принимает программа.</span><span data-l="ua">Вивести список команд, які приймає програма.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo commands [--developer] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--developer</code></td><td><code>bool</code></td><td>Include developer tools (--developer).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo commands [--developer] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--developer</code></td><td><code>bool</code></td><td>Показать команды разработчика (--developer).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo commands [--developer] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--developer</code></td><td><code>bool</code></td><td>Показати команди розробника (--developer).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo commands</code><button class="copy" data-copy="filedo commands">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-version">
+            <summary><code class="cmd-name">filedo version</code><span class="cmd-short"><span data-l="en">Print the product name, its version and the version of its command set.</span><span data-l="ru">Показать название продукта, его версию и версию набора команд.</span><span data-l="ua">Показати назву продукту, його версію та версію набору команд.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo version [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo version [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo version [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo version</code><button class="copy" data-copy="filedo version">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-status">
+            <summary><code class="cmd-name">filedo status</code><span class="cmd-short"><span data-l="en">Say whether the FileDO window program is running and ready to take commands.</span><span data-l="ru">Проверить, запущено ли окно FileDO и готово ли принимать команды.</span><span data-l="ua">Перевірити, чи запущене вікно FileDO та чи готове приймати команди.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo status [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Exit 11: nothing is running.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo status [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Код 11: ничего не запущено.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo status [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Код 11: нічого не запущено.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo status</code><button class="copy" data-copy="filedo status">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-show">
+            <summary><code class="cmd-name">filedo show</code><span class="cmd-short"><span data-l="en">Bring the main window forward, opening it when the program runs without one.</span><span data-l="ru">Вывести главное окно на передний план или открыть его.</span><span data-l="ua">Вивести головне вікно на передній план або відкрити його.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo show [--json]</code></td></tr>
+                    <tr><th>Also</th><td><code>ui</code>, <code>gui</code>, <code>-ui</code>, <code>--startup</code>, <code>--legacy-builder</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Starts FileDO, then asks it.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo show [--json]</code></td></tr>
+                    <tr><th>Также</th><td><code>ui</code>, <code>gui</code>, <code>-ui</code>, <code>--startup</code>, <code>--legacy-builder</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Запускает FileDO и затем обращается к нему.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo show [--json]</code></td></tr>
+                    <tr><th>Також</th><td><code>ui</code>, <code>gui</code>, <code>-ui</code>, <code>--startup</code>, <code>--legacy-builder</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Запускає FileDO і потім звертається до нього.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo show</code><button class="copy" data-copy="filedo show">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-quit">
+            <summary><code class="cmd-name">filedo quit</code><span class="cmd-short"><span data-l="en">Close the running window program cleanly; with none running there is nothing to do.</span><span data-l="ru">Корректно закрыть запущенную оконную программу FileDO.</span><span data-l="ua">Коректно закрити запущену віконну програму FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Close the running window program cleanly; with none running there is nothing to do. A run in progress makes it refuse, unless --stop-jobs stops the runs first.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo quit [--stop-jobs] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--stop-jobs</code></td><td><code>bool</code></td><td>Stop running jobs (--stop-jobs).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo quit [--stop-jobs] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--stop-jobs</code></td><td><code>bool</code></td><td>Остановить активные задачи (--stop-jobs).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo quit [--stop-jobs] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--stop-jobs</code></td><td><code>bool</code></td><td>Зупинити активні завдання (--stop-jobs).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo quit</code><button class="copy" data-copy="filedo quit">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-disk-manager-show">
+            <summary><code class="cmd-name">filedo disk-manager show</code><span class="cmd-short"><span data-l="en">Bring the Disk Manager window forward, opening it alone when no window is open.</span><span data-l="ru">Открыть или вывести на передний план окно Менеджера дисков.</span><span data-l="ua">Відкрити або вивести на передній план вікно Менеджера дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Bring the Disk Manager window forward, opening it (alone, without the main window) when the program has none.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo disk-manager show [--json]</code></td></tr>
+                    <tr><th>Also</th><td><code>dm</code>, <code>-dm</code>, <code>--disks</code>, <code>--startup --disks</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Starts FileDO, then asks it.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo disk-manager show [--json]</code></td></tr>
+                    <tr><th>Также</th><td><code>dm</code>, <code>-dm</code>, <code>--disks</code>, <code>--startup --disks</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Запускает FileDO и затем обращается к нему.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo disk-manager show [--json]</code></td></tr>
+                    <tr><th>Також</th><td><code>dm</code>, <code>-dm</code>, <code>--disks</code>, <code>--startup --disks</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Запускає FileDO і потім звертається до нього.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo disk-manager show</code><button class="copy" data-copy="filedo disk-manager show">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-settings-show">
+            <summary><code class="cmd-name">filedo settings show</code><span class="cmd-short"><span data-l="en">Open the Settings page of the main window.</span><span data-l="ru">Открыть страницу настроек в главном окне.</span><span data-l="ua">Відкрити сторінку налаштувань у головному вікні.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Open the Settings page of the main window, on the screen the person is using.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo settings show [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Starts FileDO, then asks it.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo settings show [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Запускает FileDO и затем обращается к нему.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo settings show [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Запускає FileDO і потім звертається до нього.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo settings show</code><button class="copy" data-copy="filedo settings show">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-tray-start">
+            <summary><code class="cmd-name">filedo tray start</code><span class="cmd-short"><span data-l="en">Start the window program hidden, with its tray icon and no window.</span><span data-l="ru">Запустить программу скрыто со значком в трее.</span><span data-l="ua">Запустити програму приховано зі значком у треї.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Start the window program hidden, with its tray icon and no window; with a copy already running nothing changes.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo tray start [--json]</code></td></tr>
+                    <tr><th>Also</th><td><code>--startup --tray</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Starts FileDO, then asks it.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo tray start [--json]</code></td></tr>
+                    <tr><th>Также</th><td><code>--startup --tray</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Запускает FileDO и затем обращается к нему.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo tray start [--json]</code></td></tr>
+                    <tr><th>Також</th><td><code>--startup --tray</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Запускає FileDO і потім звертається до нього.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo tray start</code><button class="copy" data-copy="filedo tray start">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-list">
+            <summary><code class="cmd-name">filedo job list</code><span class="cmd-short"><span data-l="en">List the runs in progress in the main window and Disk Manager.</span><span data-l="ru">Показать выполняемые задачи в главном окне и Менеджере дисков.</span><span data-l="ua">Показати активні завдання в головному вікні та Менеджері дисків.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">List the runs in progress in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo job list [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Exit 11: nothing is running.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo job list [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Код 11: ничего не запущено.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo job list [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Код 11: нічого не запущено.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job list</code><button class="copy" data-copy="filedo job list">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-stop">
+            <summary><code class="cmd-name">filedo job stop</code><span class="cmd-short"><span data-l="en">Ask the runs in progress to stop gracefully and wait until none remain.</span><span data-l="ru">Мягко остановить выполняемые задачи и дождаться их завершения.</span><span data-l="ua">М'яко зупинити активні завдання та дочекатися завершення.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Ask the runs in progress to stop gracefully, as the Stop button does, empty the Disk Manager's queue and wait until no run of that window is left.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt;] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>When FileDO is not running</th><td>Works without a running window.</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--where</code></td><td><code>all</code>, <code>shell</code>, <code>manager</code> · default <code>all</code></td><td>Target window (--where) (values: <code>all, shell, manager</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt;] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Если FileDO не запущен</th><td>Работает и без окна.</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--where</code></td><td><code>all</code>, <code>shell</code>, <code>manager</code> · по умолчанию <code>all</code></td><td>Целевое окно (--where) (значения: <code>all, shell, manager</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt;] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Якщо FileDO не запущено</th><td>Працює й без вікна.</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--where</code></td><td><code>all</code>, <code>shell</code>, <code>manager</code> · за замовчуванням <code>all</code></td><td>Цільове вікно (--where) (значення: <code>all, shell, manager</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Копіювати</button></div>
+            </div>
+          </details>
         </div>
+        <!-- END GENERATED: commands-app -->
         <div class="copybox">
           filedo status<button class="copy" data-copy="filedo status"><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
         </div>
       </section>
       <section class="section">
-        <h2><span data-l="en">Opening a container file</span><span data-l="ru">Открытие файла контейнера</span><span data-l="ua">Відкриття файлу контейнера</span></h2>
-        <p class="intro"><span data-l="en">To open a <code>.fdd</code> virtual disk container or a <code>.fd-sec</code> container in its own FileDO window without handing over to an already running copy, use <code>filedo_win.exe open</code>. If the <code>.fdd</code> container is already mounted, Explorer opens its drive instead.</span><span data-l="ru">Чтобы открыть виртуальный диск <code>.fdd</code> или контейнер <code>.fd-sec</code> в собственном окне FileDO без передачи управления уже запущенной копии, используйте <code>filedo_win.exe open</code>. Если контейнер <code>.fdd</code> уже подключён, вместо этого откроется его диск в Проводнике.</span><span data-l="ua">Щоб відкрити віртуальний диск <code>.fdd</code> або контейнер <code>.fd-sec</code> у власному вікні FileDO без передавання керування вже запущеній копії, використовуйте <code>filedo_win.exe open</code>. Якщо контейнер <code>.fdd</code> уже підключено, натомість відкриється його диск у Провіднику.</span></p>
+        <h2><span data-l="en">Query Windows and local Git history</span><span data-l="ru">Запросы к Windows и локальная история Git</span><span data-l="ua">Запити до Windows і локальна історія Git</span></h2>
+        <p><span data-l="en">Use <code>filedo query system</code> for the Windows build, uptime, logical processors and available physical memory, or <code>filedo query cpu</code> for a short CPU load sample. <code>filedo query processes</code> lists running executables and their IDs. Filter by executable name with <code>--name</code>.</span><span data-l="ru"><code>filedo query system</code> показывает сборку Windows, время работы системы, число логических процессоров и доступную оперативную память. <code>filedo query cpu</code> измеряет загрузку процессора за короткий интервал. <code>filedo query processes</code> выводит имена запущенных программ и их идентификаторы. Параметр <code>--name</code> отбирает процессы по имени исполняемого файла.</span><span data-l="ua"><code>filedo query system</code> показує збірку Windows, час роботи системи, кількість логічних процесорів і доступну оперативну пам’ять. <code>filedo query cpu</code> вимірює завантаження процесора за короткий проміжок. <code>filedo query processes</code> виводить назви запущених програм та їхні ідентифікатори. Параметр <code>--name</code> відбирає процеси за назвою виконуваного файлу.</span></p>
+        <p><span data-l="en"><code>filedo query drives</code> reports the space available to you on local drive letters. <code>filedo query devices</code> lists devices Windows sees, with an optional <code>--class</code> filter. <code>filedo query git README.md</code> reads recent commits for a file, following renames in the local checkout. It requires Git for Windows on PATH.</span><span data-l="ru"><code>filedo query drives</code> показывает доступное вам место на локальных дисках с буквами. <code>filedo query devices</code> выводит устройства, которые видит Windows. Список можно отфильтровать по классу через <code>--class</code>. <code>filedo query git README.md</code> читает последние коммиты для файла с учётом переименований в локальной рабочей копии. Для этой команды нужен Git для Windows в PATH.</span><span data-l="ua"><code>filedo query drives</code> показує доступне вам місце на локальних дисках із літерами. <code>filedo query devices</code> виводить пристрої, які бачить Windows. Список можна відфільтрувати за класом через <code>--class</code>. <code>filedo query git README.md</code> читає останні коміти для файлу з урахуванням перейменувань у локальній робочій копії. Для цієї команди потрібен Git для Windows у PATH.</span></p>
+        <p><span data-l="en">These queries run with the window closed and without administrator rights. Add <code>--json</code> for one machine-readable answer. Use <code>filedo &lt;file&gt; info</code> for file facts and <code>filedo sizes &lt;folder&gt;</code> for folder totals.</span><span data-l="ru">Для этих запросов не требуется открывать окно или получать права администратора. Добавьте <code>--json</code>, чтобы получить одну строку JSON. <code>filedo &lt;файл&gt; info</code> выводит сведения о файле, а <code>filedo sizes &lt;папка&gt;</code> подсчитывает размеры папок.</span><span data-l="ua">Для цих запитів не потрібно відкривати вікно або отримувати права адміністратора. Додайте <code>--json</code>, щоб отримати один рядок JSON. <code>filedo &lt;файл&gt; info</code> виводить відомості про файл, а <code>filedo sizes &lt;папка&gt;</code> підраховує розміри папок.</span></p>
+        <!-- BEGIN GENERATED: commands-query -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-query-system">
+            <summary><code class="cmd-name">filedo query system</code><span class="cmd-short"><span data-l="en">Show the Windows build, native architecture, uptime, logical processor count and physical memory.</span><span data-l="ru">Показать сборку Windows, архитектуру, время работы, число ядер и память.</span><span data-l="ua">Показати збірку Windows, архітектуру, час роботи, кількість ядер і пам'ять.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query system [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query system --json</code><button class="copy" data-copy="filedo query system --json">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-cpu">
+            <summary><code class="cmd-name">filedo query cpu</code><span class="cmd-short"><span data-l="en">Sample overall Windows CPU utilization over a short interval.</span><span data-l="ru">Измерить общую загрузку процессора Windows за короткий интервал.</span><span data-l="ua">Виміряти загальне завантаження процесора Windows за короткий інтервал.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query cpu [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-processes">
+            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="en">List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.</span><span data-l="ru">Показать запущенные процессы с PID, путём, памятью и временем запуска.</span><span data-l="ua">Показати запущені процеси з PID, шляхом, пам'яттю та часом запуску.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query processes [--name &lt;exe&gt;] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Name pattern (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Маска имени (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query processes [--name &lt;exe&gt;] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Маска імені (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-drives">
+            <summary><code class="cmd-name">filedo query drives</code><span class="cmd-short"><span data-l="en">List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.</span><span data-l="ru">Показать локальные диски с меткой, ФС, объёмом и свободным местом.</span><span data-l="ua">Показати локальні диски з міткою, ФС, обсягом і вільним місцем.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query drives [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query drives --json</code><button class="copy" data-copy="filedo query drives --json">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-devices">
+            <summary><code class="cmd-name">filedo query devices</code><span class="cmd-short"><span data-l="en">List present Windows devices or filter by setup class.</span><span data-l="ru">Показать подключённые устройства Windows или отфильтровать по классу.</span><span data-l="ua">Показати підключені пристрої Windows або відфільтрувати за класом.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query devices [--class &lt;name&gt;] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--class</code></td><td><code>string</code></td><td>Device setup class (--class).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--class</code></td><td><code>string</code></td><td>Класс устройств (--class).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query devices [--class &lt;name&gt;] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--class</code></td><td><code>string</code></td><td>Клас пристроїв (--class).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query devices --json</code><button class="copy" data-copy="filedo query devices --json">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-git">
+            <summary><code class="cmd-name">filedo query git</code><span class="cmd-short"><span data-l="en">Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.</span><span data-l="ru">Показать корень репозитория, ветку, статус и коммиты Git по файлу.</span><span data-l="ua">Показати корінь репозиторію, гілку, статус і коміти Git для файлу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>Applies to</th><td>File</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--limit</code></td><td><code>&gt;= 1 commits</code></td><td>Max items (--limit) (min 1).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Файл</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--limit</code></td><td><code>&gt;= 1 commits</code></td><td>Макс. записей (--limit) (мин. 1).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Файл</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--limit</code></td><td><code>&gt;= 1 commits</code></td><td>Макс. записів (--limit) (мін. 1).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query git --limit 5 -- README.md</code><button class="copy" data-copy="filedo query git --limit 5 -- README.md">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-vm">
+            <summary><code class="cmd-name">filedo query vm</code><span class="cmd-short"><span data-l="en">List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.</span><span data-l="ru">Показать гостей Hyper-V этого компьютера: состояние, время работы, память, процессоры, сетевые адреса и файлы дисков, либо одного гостя по точному имени.</span><span data-l="ua">Показати гостей Hyper-V цього комп'ютера: стан, час роботи, пам'ять, процесори, мережеві адреси та файли дисків, або одного гостя за точним ім'ям.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Shared options</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Guest name (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Общие параметры</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Имя гостя (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Спільні параметри</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Ім'я гостя (--name).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Копіювати</button></div>
+            </div>
+          </details>
+        </div>
+        <!-- END GENERATED: commands-query -->
+      </section>
+      <section class="section" id="console-automation">
+        <h2><span data-l="en">Machine-readable answers, text edits and waiting</span><span data-l="ru">Машиночитаемые ответы, правка текста и ожидание</span><span data-l="ua">Машиночитні відповіді, заміна тексту й очікування</span></h2>
+        <p class="intro"><span data-l="en">Add <code>--json</code> to any console operation to print one JSON line on stdout (<code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code>, <code>numbers</code>, <code>items</code>, <code>moreItems</code>, <code>data</code>) with no banner or progress lines. <code>compare --json</code> writes no report file, interactive prompts refuse cleanly naming the required flag, and <code>reveal --json</code> requires <code>--stop-file</code>.</span><span data-l="ru">Добавьте <code>--json</code> к любой консольной операции, чтобы получить в stdout одну строку JSON (<code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code>, <code>numbers</code>, <code>items</code>, <code>moreItems</code>, <code>data</code>) без баннера и строк прогресса. <code>compare --json</code> не создаёт файл отчёта, интерактивные запросы отклоняются с указанием нужного флага, а <code>reveal --json</code> требует <code>--stop-file</code>.</span><span data-l="ua">Додайте <code>--json</code> до будь-якої консольної операції, щоб отримати в stdout один рядок JSON (<code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code>, <code>numbers</code>, <code>items</code>, <code>moreItems</code>, <code>data</code>) без банера й рядків перебігу. <code>compare --json</code> не створює файл звіту, інтерактивні запити відхиляються з назвою потрібного прапорця, а <code>reveal --json</code> вимагає <code>--stop-file</code>.</span></p>
         <div class="matrix-wrap">
           <table class="matrix-table">
             <thead>
               <tr>
-                <th><span data-l="en">Command</span><span data-l="ru">Команда</span><span data-l="ua">Команда</span></th>
+                <th><span data-l="en">Operation</span><span data-l="ru">Операция</span><span data-l="ua">Операція</span></th>
                 <th><span data-l="en">What it does</span><span data-l="ru">Что делает</span><span data-l="ua">Що робить</span></th>
               </tr>
             </thead>
             <tbody>
               <tr>
-                <td><code>filedo_win.exe open --path &lt;file&gt; [--mode mount|mount-ro|unmount]</code></td>
-                <td><span data-l="en">Opens the container in its own window (or opens the mounted drive) and exits 0 when closed, 10 on usage error, or 11 if the file does not exist.</span><span data-l="ru">Открывает контейнер в собственном окне (или открывает подключённый диск) и завершается кодом 0 после закрытия, 10 при ошибке вызова или 11, если файл не найден.</span><span data-l="ua">Відкриває контейнер у власному вікні (або відкриває підключений диск) і завершується кодом 0 після закриття, 10 у разі помилки виклику або 11, якщо файл не знайдено.</span></td>
+                <td><code>filedo list</code>, <code>sizes</code>, <code>hash</code></td>
+                <td><span data-l="en">Read-only file filtering, subfolder totals and SHA-256 / SHA-1 / MD5 checksums (<code>--expect</code>, <code>--write</code>, <code>--check</code>). See <a href="files-and-copies.html#inspect">files and copies</a>.</span><span data-l="ru">Отбор файлов по фильтрам, размеры подпапок и контрольные суммы SHA-256 / SHA-1 / MD5 без записи (<code>--expect</code>, <code>--write</code>, <code>--check</code>). Подробнее: <a href="files-and-copies.html#inspect">файлы и копии</a>.</span><span data-l="ua">Добір файлів за фільтрами, розміри підтек і контрольні суми SHA-256 / SHA-1 / MD5 без запису (<code>--expect</code>, <code>--write</code>, <code>--check</code>). Докладніше: <a href="files-and-copies.html#inspect">файли та копії</a>.</span></td>
               </tr>
               <tr>
-                <td><code>filedo_win.exe &lt;file&gt;</code>, <code>--mount</code>, <code>--mount-ro</code>, <code>--unmount</code></td>
-                <td><span data-l="en">Kept legacy spellings for double-click and Explorer menu entries; they start the same open flow without an exit-code contract.</span><span data-l="ru">Сохранённые прежние записи для двойного щелчка и пунктов меню Проводника; запускают то же открытие без контракта кода завершения.</span><span data-l="ua">Збережені давні записи для подвійного клацання та пунктів меню Провідника; запускають те саме відкриття без контракту коду завершення.</span></td>
+                <td><code>filedo delete</code>, <code>move</code>, <code>undo</code>, <code>copy .. replace</code></td>
+                <td><span data-l="en">Delete, move or replace files with a numbered Recycle Bin undo run (<code>--permanent</code> overrides when Recycle Bin cannot take the run). See <a href="files-and-copies.html#undoable">undoable operations</a>.</span><span data-l="ru">Удаление, перенос или замена с номером отката через корзину Windows (<code>--permanent</code> разрешает работу без корзины). Подробнее: <a href="files-and-copies.html#undoable">операции с откатом</a>.</span><span data-l="ua">Видалення, переміщення або заміна з номером відкоту через Кошик Windows (<code>--permanent</code> дозволяє роботу без Кошика). Докладніше: <a href="files-and-copies.html#undoable">операції з відкотом</a>.</span></td>
+              </tr>
+              <tr>
+                <td><code>filedo replace-text</code>, <code>text-info</code></td>
+                <td><span data-l="en">Exact plain-text replacement from <code>--old-file</code>/<code>--new-file</code> or <code>--pairs</code>, preserving encoding, BOM and line endings, with <code>--expect</code>, <code>--dry-run</code> and atomic writes. See <a href="files-and-copies.html#text-tools">text tools</a>.</span><span data-l="ru">Точная замена текста из <code>--old-file</code>/<code>--new-file</code> или <code>--pairs</code> с сохранением кодировки, BOM и концов строк, с <code>--expect</code>, <code>--dry-run</code> и атомарной записью. Подробнее: <a href="files-and-copies.html#text-tools">работа с текстом</a>.</span><span data-l="ua">Точна заміна тексту з <code>--old-file</code>/<code>--new-file</code> або <code>--pairs</code> зі збереженням кодування, BOM і кінців рядків, з <code>--expect</code>, <code>--dry-run</code> й атомарним записом. Докладніше: <a href="files-and-copies.html#text-tools">робота з текстом</a>.</span></td>
+              </tr>
+              <tr>
+                <td><code>filedo wait</code></td>
+                <td><span data-l="en">Wait for <code>--exists</code>, <code>--absent</code>, <code>--stable</code>, <code>--unlocked</code> (names holding processes via Restart Manager), <code>--contains</code> (repeatable OR) or <code>--pid</code> with mandatory <code>--timeout</code>; exits 2 with <code>lastState</code> on timeout.</span><span data-l="ru">Ожидание <code>--exists</code>, <code>--absent</code>, <code>--stable</code>, <code>--unlocked</code> (имена процессов через Restart Manager), <code>--contains</code> (повторяемый ИЛИ) или <code>--pid</code> с обязательным <code>--timeout</code>; код 2 и <code>lastState</code> по таймауту.</span><span data-l="ua">Очікування <code>--exists</code>, <code>--absent</code>, <code>--stable</code>, <code>--unlocked</code> (назви процесів через Restart Manager), <code>--contains</code> (повторюване АБО) або <code>--pid</code> з обов’язковим <code>--timeout</code>; код 2 і <code>lastState</code> за таймаутом.</span></td>
               </tr>
             </tbody>
           </table>
         </div>
+        <p><span data-l="en">Path note: for <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> and <code>wait</code>, a bare one-letter argument (<code>D</code>) means a drive (<code>D:\</code>), whereas <code>copy</code> and <code>compare</code> treat it as a folder name. Full syntax lives in the <a href="cli-reference.html">command reference</a>.</span><span data-l="ru">Примечание о путях: для <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> и <code>wait</code> одиночная буква (<code>D</code>) означает диск (<code>D:\</code>), тогда как <code>copy</code> и <code>compare</code> считают её именем папки. Полный синтаксис - в <a href="cli-reference.html">справочнике команд</a>.</span><span data-l="ua">Примітка про шляхи: для <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> і <code>wait</code> поодинока літера (<code>D</code>) позначає диск (<code>D:\</code>), тоді як <code>copy</code> і <code>compare</code> вважають її назвою теки. Повний синтаксис - у <a href="cli-reference.html">довіднику команд</a>.</span></p>
+        <div class="copybox">
+          filedo wait D:\Out\build.log --contains DONE --contains FAILED --timeout 5m --json<button class="copy" data-copy="filedo wait D:\Out\build.log --contains DONE --contains FAILED --timeout 5m --json"><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <div class="copybox">
+          filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run --json<button class="copy" data-copy="filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run --json"><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+      </section>
+      <section class="section">
+        <h2><span data-l="en">Opening a container file</span><span data-l="ru">Открытие файла контейнера</span><span data-l="ua">Відкриття файлу контейнера</span></h2>
+        <p class="intro"><span data-l="en">To open a <code>.fdd</code> virtual disk container or a <code>.fd-sec</code> container in its own FileDO window without handing over to an already running copy, use <code>filedo_win.exe open</code>. If the <code>.fdd</code> container is already mounted, Explorer opens its drive instead.</span><span data-l="ru">Чтобы открыть виртуальный диск <code>.fdd</code> или контейнер <code>.fd-sec</code> в собственном окне FileDO без передачи управления уже запущенной копии, используйте <code>filedo_win.exe open</code>. Если контейнер <code>.fdd</code> уже подключён, вместо этого откроется его диск в Проводнике.</span><span data-l="ua">Щоб відкрити віртуальний диск <code>.fdd</code> або контейнер <code>.fd-sec</code> у власному вікні FileDO без передавання керування вже запущеній копії, використовуйте <code>filedo_win.exe open</code>. Якщо контейнер <code>.fdd</code> уже підключено, натомість відкриється його диск у Провіднику.</span></p>
+        <!-- BEGIN GENERATED: commands-open -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-app-open">
+            <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="en">Open a .fdd or .fd-sec container in its own FileDO window.</span><span data-l="ru">Открыть контейнер .fdd или .fd-sec в отдельном окне FileDO.</span><span data-l="ua">Відкрити контейнер .fdd або .fd-sec в окремому вікні FileDO.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount&gt;]</code></td></tr>
+                    <tr><th>Also</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code></td></tr>
+                    <tr><th>Applies to</th><td>Virtual disk (.fdd), Secure container (.fd-sec), File</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--path</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Target file path (--path).</td></tr>
+                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code> · default <code>mount</code></td><td>Mode (--mode) (values: <code>mount, mount-ro, unmount</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount&gt;]</code></td></tr>
+                    <tr><th>Также</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Виртуальный диск (.fdd), Защищённый контейнер (.fd-sec), Файл</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--path</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Путь к файлу (--path).</td></tr>
+                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code> · по умолчанию <code>mount</code></td><td>Режим (--mode) (значения: <code>mount, mount-ro, unmount</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount&gt;]</code></td></tr>
+                    <tr><th>Також</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Віртуальний диск (.fdd), Захищений контейнер (.fd-sec), Файл</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--path</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Шлях до файлу (--path).</td></tr>
+                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code> · за замовчуванням <code>mount</code></td><td>Режим (--mode) (значення: <code>mount, mount-ro, unmount</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo_win.exe open --path C:\a\secret.fd-sec</code><button class="copy" data-copy="filedo_win.exe open --path C:\a\secret.fd-sec">Копіювати</button></div>
+            </div>
+          </details>
+        </div>
+        <!-- END GENERATED: commands-open -->
         <div class="copybox">
           filedo_win.exe open --path C:\v\work.fdd --mode mount-ro<button class="copy" data-copy="filedo_win.exe open --path C:\v\work.fdd --mode mount-ro"><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
         </div>
@@ -224,41 +1249,406 @@
       <section class="section">
         <h2><span data-l="en">Developer tools</span><span data-l="ru">Инструменты разработчика</span><span data-l="ua">Інструменти розробника</span></h2>
         <p class="intro"><span data-l="en">The five switches that the build scripts call on the window program are commands too, written <code>filedo_win.exe &lt;words&gt;</code>. They run in their own process, never through a running window, and the four that write take the folder to write as <code>--out</code>.</span><span data-l="ru">Пять переключателей, которые сценарии сборки вызывают у оконной программы, тоже являются командами и пишутся <code>filedo_win.exe &lt;слова&gt;</code>. Они выполняются в собственном процессе, никогда через запущенное окно, а четыре из них, пишущие файлы, получают папку для записи через <code>--out</code>.</span><span data-l="ua">П’ять перемикачів, які сценарії збирання викликають у віконної програми, теж є командами й пишуться <code>filedo_win.exe &lt;слова&gt;</code>. Вони виконуються у власному процесі, ніколи через запущене вікно, а чотири з них, що пишуть файли, отримують теку для запису через <code>--out</code>.</span></p>
-        <div class="matrix-wrap">
-          <table class="matrix-table">
-            <thead>
-              <tr>
-                <th><span data-l="en">Command</span><span data-l="ru">Команда</span><span data-l="ua">Команда</span></th>
-                <th><span data-l="en">What it does</span><span data-l="ru">Что делает</span><span data-l="ua">Що робить</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>filedo_win.exe selftest run</code></td>
-                <td><span data-l="en">Runs the window program’s own check and exits 0 when every row passes.</span><span data-l="ru">Запускает собственную проверку оконной программы и завершается кодом 0, если все строки пройдены.</span><span data-l="ua">Запускає власну перевірку віконної програми й завершується кодом 0, якщо всі рядки пройдено.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td>
-                <td><span data-l="en">Writes the in-app help pages and their pictures, in every language and both themes.</span><span data-l="ru">Записывает страницы справки окна и их картинки на всех языках и в обеих темах.</span><span data-l="ua">Записує сторінки довідки вікна та їхні картинки всіма мовами й в обох темах.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td>
-                <td><span data-l="en">Renders the guide screenshots from the real windows.</span><span data-l="ru">Рисует снимки экрана для руководств с настоящих окон.</span><span data-l="ua">Малює знімки екрана для посібників зі справжніх вікон.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td>
-                <td><span data-l="en">Writes the Explorer menu icons and prints each file written.</span><span data-l="ru">Записывает значки меню Проводника и печатает каждый записанный файл.</span><span data-l="ua">Записує значки меню Провідника й друкує кожен записаний файл.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td>
-                <td><span data-l="en">Drives the real windows on the screen for the visual acceptance run and writes its evidence; your own settings are restored afterwards.</span><span data-l="ru">Управляет настоящими окнами на экране для визуальной приёмки и записывает её результаты; ваши настройки потом восстанавливаются.</span><span data-l="ua">Керує справжніми вікнами на екрані для візуальної приймання й записує її результати; ваші налаштування потім відновлюються.</span></td>
-              </tr>
-              <tr>
-                <td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td>
-                <td><span data-l="en">Renders the shared buttons, options, groups, navigation rows and a dialog at several sizes, palettes, languages and widths, and writes a geometry and contrast table beside the pictures.</span><span data-l="ru">Рисует общие кнопки, флажки, группы, строки навигации и диалог в нескольких размерах, палитрах, языках и ширинах и записывает рядом с картинками таблицу геометрии и контраста.</span><span data-l="ua">Малює спільні кнопки, прапорці, групи, рядки навігації й діалог у кількох розмірах, палітрах, мовах і ширинах та записує поруч із картинками таблицю геометрії й контрасту.</span></td>
-              </tr>            </tbody>
-          </table>
+        <!-- BEGIN GENERATED: commands-developer -->
+        <div class="cmd-group">
+          <details class="sec cmd-card" id="cmd-dev-selftest-run">
+            <summary><code class="cmd-name">filedo_win.exe selftest run</code><span class="cmd-short"><span data-l="en">Developer tooling: run the window program's own self-test gate.</span><span data-l="ru">Для разработчика: запустить внутреннюю самопроверку оконной программы.</span><span data-l="ua">Для розробника: запустити внутрішню самоперевірку віконної програми.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge is-safe">Read-only</b></span><span data-l="ru"><b class="cmd-badge is-safe">Только чтение</b></span><span data-l="ua"><b class="cmd-badge is-safe">Лише читання</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: run the window program's own gate and exit with its verdict, showing no window of its own.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe selftest run</code></td></tr>
+                    <tr><th>Also</th><td><code>--selftest</code></td></tr>
+                    <tr><th>Applies to</th><td>No target</td></tr>
+                    <tr><th>Safety</th><td>Read-only</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe selftest run</code></td></tr>
+                    <tr><th>Также</th><td><code>--selftest</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Без цели</td></tr>
+                    <tr><th>Безопасность</th><td>Только чтение</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe selftest run</code></td></tr>
+                    <tr><th>Також</th><td><code>--selftest</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Без цілі</td></tr>
+                    <tr><th>Безпека</th><td>Лише читання</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-help-pages-build">
+            <summary><code class="cmd-name">filedo_win.exe help-pages build</code><span class="cmd-short"><span data-l="en">Developer tooling: build offline in-app help pages and images into a folder.</span><span data-l="ru">Для разработчика: сгенерировать страницы встроенной справки и рисунки.</span><span data-l="ua">Для розробника: згенерувати сторінки вбудованої довідки та зображення.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: write the in-app help pages and their pictures, in every language and both themes, into a folder.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Also</th><td><code>--build-help {out}</code></td></tr>
+                    <tr><th>Applies to</th><td>Folder</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Output folder (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Также</th><td><code>--build-help {out}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Папка</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Выходная папка (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe help-pages build --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Також</th><td><code>--build-help {out}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Тека</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Вихідна тека (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'help-pages build --out docs\help' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-screens-capture">
+            <summary><code class="cmd-name">filedo_win.exe screens capture</code><span class="cmd-short"><span data-l="en">Developer tooling: capture guide screenshots from the live windows.</span><span data-l="ru">Для разработчика: снять скриншоты руководства с окон программы.</span><span data-l="ua">Для розробника: зняти знімки екрана посібника з вікон програми.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: render the guide screenshots from the real windows into a folder.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Also</th><td><code>--capture-screens {out}</code></td></tr>
+                    <tr><th>Applies to</th><td>Folder</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Output folder (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Также</th><td><code>--capture-screens {out}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Папка</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Выходная папка (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe screens capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Також</th><td><code>--capture-screens {out}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Тека</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Вихідна тека (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'screens capture --out temp\shots' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-menu-icons-write">
+            <summary><code class="cmd-name">filedo_win.exe menu-icons write</code><span class="cmd-short"><span data-l="en">Developer tooling: write Explorer context menu .ico icons into a folder.</span><span data-l="ru">Для разработчика: записать значки .ico контекстного меню Проводника.</span><span data-l="ua">Для розробника: записати піктограми .ico контекстного меню Провідника.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: write the Explorer menu icons into a folder and print each file written.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Also</th><td><code>--write-menu-icons {out}</code></td></tr>
+                    <tr><th>Applies to</th><td>Folder</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Output folder (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Также</th><td><code>--write-menu-icons {out}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Папка</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Выходная папка (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe menu-icons write --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Також</th><td><code>--write-menu-icons {out}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Тека</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Вихідна тека (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'menu-icons write --out assets\menu-icons' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-ui-drive-run">
+            <summary><code class="cmd-name">filedo_win.exe ui-drive run</code><span class="cmd-short"><span data-l="en">Developer tooling: run automated UI acceptance driving on screen.</span><span data-l="ru">Для разработчика: выполнить автоматический визуальный прогон интерфейса.</span><span data-l="ua">Для розробника: виконати автоматичний візуальний прогін інтерфейсу.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: drive the real windows on the screen for the visual acceptance run and write its evidence into a folder; the person's own settings are restored afterwards.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Also</th><td><code>--ui-drive {out}</code></td></tr>
+                    <tr><th>Applies to</th><td>Folder</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Output folder (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Также</th><td><code>--ui-drive {out}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Папка</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Выходная папка (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe ui-drive run --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Також</th><td><code>--ui-drive {out}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Тека</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Вихідна тека (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-drive run --out temp\evidence\run1' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-dev-ui-showcase-capture">
+            <summary><code class="cmd-name">filedo_win.exe ui-showcase capture</code><span class="cmd-short"><span data-l="en">Developer tooling: render the UI control showcase and geometry report.</span><span data-l="ru">Для разработчика: сгенерировать витрину элементов интерфейса и отчёт геометрии.</span><span data-l="ua">Для розробника: згенерувати вітрину елементів інтерфейсу та звіт геометрії.</span></span><span class="cmd-badges"><span data-l="en"><b class="cmd-badge">Undoable or safe</b></span><span data-l="ru"><b class="cmd-badge">Обратимо</b></span><span data-l="ua"><b class="cmd-badge">Зворотно</b></span></span></summary>
+            <div class="cmd-body" data-l="en" lang="en">
+              <p class="cmd-desc">Developer tooling: render the showcase of the shared buttons, options, groups, navigation rows and a dialog at several sizes, palettes, languages and widths into a folder, with a geometry and contrast table.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Synopsis</th><td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Also</th><td><code>--capture-ui-showcase {out}</code></td></tr>
+                    <tr><th>Applies to</th><td>Folder</td></tr>
+                    <tr><th>Safety</th><td>Undoable or safe</td></tr>
+                    <tr><th>Exit codes</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Values / range</th><th>Description</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(required)</span></td><td><code>path</code></td><td>Output folder (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode">Copy</button></div>
+            </div>
+            <div class="cmd-body" data-l="ru" lang="ru">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Также</th><td><code>--capture-ui-showcase {out}</code></td></tr>
+                    <tr><th>К чему применяется</th><td>Папка</td></tr>
+                    <tr><th>Безопасность</th><td>Обратимо</td></tr>
+                    <tr><th>Коды завершения</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значения / диапазон</th><th>Описание</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обязательный)</span></td><td><code>path</code></td><td>Выходная папка (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode">Копировать</button></div>
+            </div>
+            <div class="cmd-body" data-l="ua" lang="uk">
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Синтаксис</th><td><code>filedo_win.exe ui-showcase capture --out &lt;folder&gt;</code></td></tr>
+                    <tr><th>Також</th><td><code>--capture-ui-showcase {out}</code></td></tr>
+                    <tr><th>До чого застосовується</th><td>Тека</td></tr>
+                    <tr><th>Безпека</th><td>Зворотно</td></tr>
+                    <tr><th>Коди завершення</th><td><code>0</code>, <code>1</code>, <code>10</code>, <code>11</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Параметр</th><th>Значення / діапазон</th><th>Опис</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--out</code> <span class="cmd-req">(обов'язковий)</span></td><td><code>path</code></td><td>Вихідна тека (--out).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode</code><button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\evidence\showcase' -Wait -PassThru).ExitCode">Копіювати</button></div>
+            </div>
+          </details>
         </div>
+        <!-- END GENERATED: commands-developer -->
         <p><span data-l="en">The window program has no console of its own, so read its exit code by waiting for it:</span><span data-l="ru">У оконной программы нет собственной консоли, поэтому код завершения читают, дожидаясь её:</span><span data-l="ua">У віконної програми немає власної консолі, тому код завершення читають, дочекавшись її:</span></p>
         <div class="copybox">
           (Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode<button class="copy" data-copy="(Start-Process .\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode"><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
@@ -266,7 +1656,7 @@
       </section>
       <section class="section">
         <h2><span data-l="en">Read the answer</span><span data-l="ru">Прочитайте ответ</span><span data-l="ua">Прочитайте відповідь</span></h2>
-        <p class="intro"><span data-l="en">A command prints one sentence for a person. Add <code>--json</code> to get one JSON line instead, with <code>status</code>, <code>exitCode</code>, <code>reason</code>, <code>message</code> and, where the command returns something, <code>data</code>. A script should branch on the exit code.</span><span data-l="ru">Команда печатает одно предложение для человека. Добавьте <code>--json</code>, чтобы получить вместо него одну строку JSON с полями <code>status</code>, <code>exitCode</code>, <code>reason</code>, <code>message</code> и, если команда что-то возвращает, <code>data</code>. Скрипту стоит ветвиться по коду завершения.</span><span data-l="ua">Команда друкує одне речення для людини. Додайте <code>--json</code>, щоб отримати замість нього один рядок JSON з полями <code>status</code>, <code>exitCode</code>, <code>reason</code>, <code>message</code> і, якщо команда щось повертає, <code>data</code>. Скрипту варто розгалужуватися за кодом завершення.</span></p>
+        <p class="intro"><span data-l="en">A command prints one sentence for a person (console operations end with <code>Result: &lt;command&gt; | &lt;Verdict&gt; (exit &lt;N&gt;[, reason: &lt;r&gt;])</code>). Add <code>--json</code> to get one JSON line instead, with <code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code> and, where the command returns something, <code>data</code>. A script should branch on the exit code.</span><span data-l="ru">Команда печатает одно предложение для человека (консольные операции заканчиваются строкой <code>Result: &lt;команда&gt; | &lt;Verdict&gt; (exit &lt;N&gt;[, reason: &lt;r&gt;])</code>). Добавьте <code>--json</code>, чтобы получить вместо него одну строку JSON с полями <code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code> и, если команда что-то возвращает, <code>data</code>. Скрипту стоит ветвиться по коду завершения.</span><span data-l="ua">Команда друкує одне речення для людини (консольні операції закінчуються рядком <code>Result: &lt;команда&gt; | &lt;Verdict&gt; (exit &lt;N&gt;[, reason: &lt;r&gt;])</code>). Додайте <code>--json</code>, щоб отримати замість нього один рядок JSON з полями <code>command</code>, <code>verdict</code>, <code>exitCode</code>, <code>status</code>, <code>reason</code>, <code>message</code> і, якщо команда щось повертає, <code>data</code>. Скрипту варто розгалужуватися за кодом завершення.</span></p>
         <div class="matrix-wrap">
           <table class="matrix-table">
             <thead>
@@ -290,15 +1680,23 @@
               </tr>
               <tr>
                 <td><code>10</code></td>
-                <td><span data-l="en">Usage: an unknown command, option or value, a missing option, or a request that is too large.</span><span data-l="ru">Ошибка вызова: неизвестная команда, параметр или значение, пропущенный параметр или слишком большой запрос.</span><span data-l="ua">Помилка виклику: невідома команда, параметр чи значення, пропущений параметр або завеликий запит.</span></td>
+                <td><span data-l="en">Usage or declined confirmation: an unknown command, option or value, a missing option, a cancelled prompt or a request that is too large.</span><span data-l="ru">Ошибка вызова или отклонённое подтверждение: неизвестная команда, параметр или значение, пропущенный параметр, отмена запроса или слишком большой запрос.</span><span data-l="ua">Помилка виклику або відхилене підтвердження: невідома команда, параметр чи значення, пропущений параметр, скасування підтвердження чи завеликий запит.</span></td>
               </tr>
               <tr>
                 <td><code>11</code></td>
-                <td><span data-l="en">Not ready: FileDO is not running, or it is busy - a dialog is open, it is closing, or another command is being answered.</span><span data-l="ru">Не готово: FileDO не запущен или занят - открыт диалог, он закрывается или отвечает на другую команду.</span><span data-l="ua">Не готово: FileDO не запущено або він зайнятий - відкрито діалог, він закривається чи відповідає на іншу команду.</span></td>
+                <td><span data-l="en">Not ready or missing: FileDO is not running or is busy, or the named target does not exist.</span><span data-l="ru">Не готово или отсутствует: FileDO не запущен или занят, либо указанная цель не найдена.</span><span data-l="ua">Не готово або відсутнє: FileDO не запущено чи він зайнятий, або вказаної цілі не існує.</span></td>
               </tr>
               <tr>
                 <td><code>12</code></td>
-                <td><span data-l="en">Permission: the command’s risk class is switched off in Settings, or the running FileDO is elevated and the caller is not.</span><span data-l="ru">Нет разрешения: класс риска команды выключен в настройках, или запущенный FileDO работает с повышенными правами, а вызывающий - нет.</span><span data-l="ua">Немає дозволу: клас ризику команди вимкнено в налаштуваннях, або запущений FileDO працює з підвищеними правами, а той, хто викликає, - ні.</span></td>
+                <td><span data-l="en">Permission: the command’s risk class is switched off in Settings, the running FileDO is elevated and the caller is not, or a dangerous target requires console confirmation.</span><span data-l="ru">Нет разрешения: класс риска команды выключен в настройках, запущенный FileDO работает с повышенными правами, а вызывающий - нет, либо опасная цель требует подтверждения в консоли.</span><span data-l="ua">Немає дозволу: клас ризику команди вимкнено в налаштуваннях, запущений FileDO працює з підвищеними правами, а той, хто викликає, - ні, або небезпечна ціль потребує підтвердження в консолі.</span></td>
+              </tr>
+              <tr>
+                <td><code>13-16</code></td>
+                <td><span data-l="en">Unified environment/stop codes shared with console commands: <code>13</code> not enough space, <code>14</code> I/O or destination-name failure, <code>15</code> network failure, <code>16</code> stopped (except clean <code>reveal</code> sandbox close at <code>0</code>).</span><span data-l="ru">Единые коды среды и остановки для консольных команд: <code>13</code> не хватает места, <code>14</code> ошибка ввода-вывода или имени назначения, <code>15</code> ошибка сети, <code>16</code> остановлено (кроме чистого закрытия <code>reveal</code> с кодом <code>0</code>).</span><span data-l="ua">Єдині коди середовища та зупинки для консольних команд: <code>13</code> бракує місця, <code>14</code> збій вводу-виводу чи назви призначення, <code>15</code> збій мережі, <code>16</code> зупинено (окрім чистого закриття <code>reveal</code> із кодом <code>0</code>).</span></td>
+              </tr>
+              <tr>
+                <td><code>20-24</code></td>
+                <td><span data-l="en">Container outcomes (<code>fdsec</code> / <code>vd</code>): <code>20</code> wrong credential or tamper, <code>21</code> damaged container, <code>22</code> unsupported, <code>23</code> transport unavailable, <code>24</code> container busy.</span><span data-l="ru">Исходы контейнеров (<code>fdsec</code> / <code>vd</code>): <code>20</code> неверный пароль или подмена, <code>21</code> контейнер повреждён, <code>22</code> не поддерживается, <code>23</code> транспорт недоступен, <code>24</code> контейнер занят.</span><span data-l="ua">Підсумки контейнерів (<code>fdsec</code> / <code>vd</code>): <code>20</code> хибний пароль або підміна, <code>21</code> контейнер пошкоджено, <code>22</code> не підтримується, <code>23</code> транспорт недоступний, <code>24</code> контейнер зайнятий.</span></td>
               </tr>
             </tbody>
           </table>
@@ -334,7 +1732,7 @@
       <section class="section">
         <h2><span data-l="en">Where a script or an agent finds the list</span><span data-l="ru">Где скрипту или агенту найти список</span><span data-l="ua">Де скрипту чи агенту знайти список</span></h2>
         <p><span data-l="en"><code>filedo commands --json</code> prints the whole manifest - every command with its options, answer, risk, exit codes and examples - from the installed copy, with no window. The same list is written out as <a href="https://github.com/SerZhyAle/FileDO/blob/main/docs/CLI.md">docs/CLI.md</a>.</span><span data-l="ru"><code>filedo commands --json</code> печатает весь манифест - каждую команду с параметрами, ответом, риском, кодами завершения и примерами - из установленной копии, без окна. Тот же список записан в файле <a href="https://github.com/SerZhyAle/FileDO/blob/main/docs/CLI.md">docs/CLI.md</a>.</span><span data-l="ua"><code>filedo commands --json</code> друкує весь маніфест - кожну команду з параметрами, відповіддю, ризиком, кодами завершення та прикладами - зі встановленої копії, без вікна. Той самий список записано у файлі <a href="https://github.com/SerZhyAle/FileDO/blob/main/docs/CLI.md">docs/CLI.md</a>.</span></p>
-        <p><span data-l="en">To learn what FileDO is doing before you act, prefer <code>filedo status</code>, <code>filedo job list</code> and <code>filedo vd status json</code> to a screenshot. FileDO’s other verbs - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo vd mount</code> and the rest of <code>filedo -?</code> - are separate programs with exit classes of their own; the <a href="quick-start.html">quick start</a> lists them.</span><span data-l="ru">Чтобы узнать, что делает FileDO, прежде чем действовать, лучше <code>filedo status</code>, <code>filedo job list</code> и <code>filedo vd status json</code>, чем снимок экрана. Остальные команды FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo vd mount</code> и всё, что показывает <code>filedo -?</code> - отдельные программы со своими классами кодов завершения; их перечисляет <a href="quick-start.html">быстрый старт</a>.</span><span data-l="ua">Щоб дізнатися, що робить FileDO, перш ніж діяти, краще <code>filedo status</code>, <code>filedo job list</code> і <code>filedo vd status json</code>, ніж знімок екрана. Решта команд FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo vd mount</code> і все, що показує <code>filedo -?</code> - окремі програми зі своїми класами кодів завершення; їх перелічує <a href="quick-start.html">швидкий старт</a>.</span></p>
+        <p><span data-l="en">To learn what FileDO is doing before you act, prefer <code>filedo status</code>, <code>filedo job list</code> and <code>filedo vd status json</code> to a screenshot. FileDO’s console verbs - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo list</code>, <code>filedo wait</code>, <code>filedo vd mount</code> and the rest of <code>filedo -?</code> - run in <code>filedo.exe</code>, share this same unified exit-code table and <code>--json</code> answer shape, and are listed in <code>filedo commands --json</code> (under <code>families</code>), the <a href="cli-reference.html">command reference</a> and the <a href="quick-start.html">quick start</a>.</span><span data-l="ru">Чтобы узнать, что делает FileDO, прежде чем действовать, лучше <code>filedo status</code>, <code>filedo job list</code> и <code>filedo vd status json</code>, чем снимок экрана. Консольные команды FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo list</code>, <code>filedo wait</code>, <code>filedo vd mount</code> и всё, что показывает <code>filedo -?</code> - выполняются в <code>filedo.exe</code>, используют ту же единую таблицу кодов выхода и формат <code>--json</code> и перечислены в <code>filedo commands --json</code> (в разделе <code>families</code>), в <a href="cli-reference.html">справочнике команд</a> и в <a href="quick-start.html">быстром старте</a>.</span><span data-l="ua">Щоб дізнатися, що робить FileDO, перш ніж діяти, краще <code>filedo status</code>, <code>filedo job list</code> і <code>filedo vd status json</code>, ніж знімок екрана. Консольні команди FileDO - <code>filedo E: info</code>, <code>filedo copy</code>, <code>filedo list</code>, <code>filedo wait</code>, <code>filedo vd mount</code> і все, що показує <code>filedo -?</code> - виконуються у <code>filedo.exe</code>, поділяють цю ж єдину таблицю кодів завершення та формат <code>--json</code> і перелічені в <code>filedo commands --json</code> (у розділі <code>families</code>), у <a href="cli-reference.html">довіднику команд</a> та у <a href="quick-start.html">швидкому старті</a>.</span></p>
       </section>
     </main>
     <footer class="site-footer">

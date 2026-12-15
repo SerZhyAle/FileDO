@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 try {
-    $outputDir = Join-Path $PSScriptRoot 'exe_to_download'
+    $outputDir = Join-Path $PSScriptRoot 'dist\bin'
     $guiPath = Join-Path $outputDir 'filedo_win.exe'
     foreach ($existing in @(Get-Process -Name 'filedo_win' -ErrorAction SilentlyContinue)) {
         if ($existing.Path -ne $guiPath) {

@@ -77,6 +77,9 @@ Public NotInheritable Class WpfJobPageView
     Private _skipCountBtn As Button
     Private _dropHintLabel As TextBlock
 
+    ' Drive health counters card (rail_job_info, FILEDO-0295)
+    Private _driveHealthCard As WpfDriveHealthPanel
+
     ' Step 3: Parameters card
     Private _paramsCard As Border
     Private _paramsHeader As TextBlock
@@ -98,6 +101,12 @@ Public NotInheritable Class WpfJobPageView
     Private _optionsCheckForce As CheckBox
     Private _optionsCheckNoHist As CheckBox
 
+    Private _runModeRow As WrapPanel
+    Private _runModeLabel As TextBlock
+    Private _runModeTurboCheck As CheckBox
+    Private _runModeBgCheck As CheckBox
+    Private _runModeVerifiedCheck As CheckBox
+
     Private _dupRow As StackPanel
     Private _dupRuleCombo As ComboBox
     Private _dupRuleNotice As TextBlock
@@ -117,10 +126,13 @@ Public NotInheritable Class WpfJobPageView
     Private _copyRow As StackPanel
     Private _copyStrategyCombo As ComboBox
     Private _copyStrategyNotice As TextBlock
+    Private _copyResumeCheck As CheckBox
+    Private _copyResumeHint As TextBlock
 
     Private _checkOptions As WpfCheckOptionsPanel
     Private _diskPanel As WpfDiskOptionsPanel
     Private _backupPanel As WpfBackupOptionsPanel
+    Private _inspectPanel As WpfInspectOptionsPanel
 
     Private _credRow As StackPanel
     Private _credLabel As TextBlock
@@ -149,13 +161,13 @@ Public NotInheritable Class WpfJobPageView
     ' Step 4: Plan card
     Private _planCard As Border
     Private _planHeader As TextBlock
-    Private _intentLabel As TextBlock
     Private _touchesLabel As TextBlock
     Private _badgesRow As WrapPanel
     Private _reversibilityBadge As Border
     Private _destructiveBadge As Border
     Private _elevationBadge As Border
     Private _redirectNoticeLabel As TextBlock
+    Private _dupPreviewPlanNote As TextBlock
     Private _runBlockedLabel As TextBlock
     Private _commandLabel As TextBlock
     Private _commandBox As TextBox
@@ -174,12 +186,16 @@ Public NotInheritable Class WpfJobPageView
     Private _timeLabel As TextBlock
     Private _toggleOutputBtn As Button
 
+    ' Duplicate cleanup preview card
+    Private _dupPreviewCard As WpfDuplicatePreviewPanel
+
     ' Verdict card
     Private _resultCard As Border
     Private _verdictGlyph As KitGlyph
     Private _verdictBadge As Border
     Private _verdictReasonLabel As TextBlock
     Private _resultNumbersLabel As TextBlock
+    Private _dupFindingsBox As StackPanel
     Private _filesLeftLabel As TextBlock
     Private _reportsLabel As TextBlock
     Private _diskResult As WpfDiskResultPanel
@@ -211,6 +227,9 @@ Public NotInheritable Class WpfJobPageView
     Private _diskFactsTimer As DispatcherTimer = Nothing
     Private _diskFactsGeneration As Integer = 0
     Private _diskFactsPath As String = ""
+    Private _driveHealthTimer As DispatcherTimer = Nothing
+    Private _driveHealthGeneration As Integer = 0
+    Private _driveHealthTarget As String = ""
     Private _blockedBusyMode As Boolean = False
     Private _suppressKeepOnUnload As Boolean = False
     Private _subscribedToRun As Boolean = False
@@ -255,17 +274,21 @@ Public NotInheritable Class WpfJobPageView
 
         BuildBusyBanner()
         BuildTargetCard()
+        _driveHealthCard = New WpfDriveHealthPanel(_dict)
         BuildParamsCard()
         BuildPlanCard()
         BuildRunStrip()
+        BuildDupPreviewCard()
         BuildResultCard()
         BuildRawOutputDrawer()
 
         _contentStack.Children.Add(_busyBanner)
         _contentStack.Children.Add(_targetCard)
+        _contentStack.Children.Add(_driveHealthCard)
         _contentStack.Children.Add(_paramsCard)
         _contentStack.Children.Add(_planCard)
         _contentStack.Children.Add(_runStrip)
+        _contentStack.Children.Add(_dupPreviewCard)
         _contentStack.Children.Add(_resultCard)
         _contentStack.Children.Add(_rawOutputDrawer)
 
@@ -414,6 +437,7 @@ Public NotInheritable Class WpfJobPageView
         BuildDuplicateRow()
         BuildCompareRow()
         BuildCopyRow()
+        BuildRunModeRow()
 
         _checkOptions = New WpfCheckOptionsPanel() With {.Visibility = Visibility.Collapsed}
         AddHandler _checkOptions.Changed, Sub() If Not _suspendEvents Then UpdatePlanCard()
@@ -435,6 +459,10 @@ Public NotInheritable Class WpfJobPageView
                 UpdatePlanCard()
             End Sub
 
+        _inspectPanel = New WpfInspectOptionsPanel(Function() OwnerHandle()) With {.Visibility = Visibility.Collapsed}
+        AddHandler _inspectPanel.ModeChanged, AddressOf OnInspectModeChanged
+        AddHandler _inspectPanel.Changed, Sub() If Not _suspendEvents Then UpdatePlanCard()
+
         BuildCredentialRow()
         BuildFdsecOptions()
 
@@ -448,8 +476,8 @@ Public NotInheritable Class WpfJobPageView
         _wipeConfirmRow.Children.Add(_wipeConfirmBox)
 
         For Each el As UIElement In New UIElement() {
-            _paramsHeader, _presetRow, _sizeRow, _optionsPanel,
-            _dupRow, _cmpRow, _copyRow, _checkOptions, _diskPanel, _backupPanel,
+            _paramsHeader, _presetRow, _sizeRow, _optionsPanel, _runModeRow,
+            _dupRow, _cmpRow, _copyRow, _checkOptions, _diskPanel, _backupPanel, _inspectPanel,
             _credRow, _fdsecRow, _wipeConfirmRow
         }
             stack.Children.Add(el)
@@ -582,8 +610,57 @@ Public NotInheritable Class WpfJobPageView
 
         _copyStrategyNotice = WpfControlKit.MakeLabel(L("op_copy"), "TextMuted")
         _copyStrategyNotice.Margin = New Thickness(0, 0, 0, 6)
+        _copyResumeCheck = WpfControlKit.MakeCheckBox(L("shell_copy_resume"), New Thickness(0, 2, 0, 2))
+        AddHandler _copyResumeCheck.Checked, Sub() OptionChanged()
+        AddHandler _copyResumeCheck.Unchecked, Sub() OptionChanged()
+        _copyResumeHint = WpfControlKit.MakeLabel(L("shell_copy_resume_hint"), "TextMuted")
+        _copyResumeHint.Margin = New Thickness(0, 0, 0, 6)
         _copyRow.Children.Add(line)
         _copyRow.Children.Add(_copyStrategyNotice)
+        _copyRow.Children.Add(_copyResumeCheck)
+        _copyRow.Children.Add(_copyResumeHint)
+    End Sub
+
+    Private Sub BuildRunModeRow()
+        _runModeRow = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4), .Visibility = Visibility.Collapsed}
+        _runModeLabel = WpfControlKit.MakeLabel(L("shell_run_mode_label"))
+        _runModeLabel.VerticalAlignment = VerticalAlignment.Center
+        _runModeLabel.Margin = New Thickness(0, 2, 8, 2)
+
+        _runModeTurboCheck = WpfControlKit.MakeCheckBox(L("shell_run_mode_turbo"), New Thickness(0, 2, 12, 2))
+        _runModeTurboCheck.ToolTip = L("fl_turbo")
+        _runModeBgCheck = WpfControlKit.MakeCheckBox(L("shell_run_mode_background"), New Thickness(0, 2, 12, 2))
+        _runModeBgCheck.ToolTip = L("fl_background")
+        _runModeVerifiedCheck = WpfControlKit.MakeCheckBox(L("shell_run_mode_verified"), New Thickness(0, 2, 0, 2))
+        _runModeVerifiedCheck.ToolTip = L("fl_verified")
+
+        AddHandler _runModeTurboCheck.Checked,
+            Sub()
+                If Not _suspendEvents AndAlso _runModeBgCheck.IsChecked.GetValueOrDefault() Then
+                    _suspendEvents = True
+                    _runModeBgCheck.IsChecked = False
+                    _suspendEvents = False
+                End If
+                OptionChanged()
+            End Sub
+        AddHandler _runModeTurboCheck.Unchecked, Sub() OptionChanged()
+        AddHandler _runModeBgCheck.Checked,
+            Sub()
+                If Not _suspendEvents AndAlso _runModeTurboCheck.IsChecked.GetValueOrDefault() Then
+                    _suspendEvents = True
+                    _runModeTurboCheck.IsChecked = False
+                    _suspendEvents = False
+                End If
+                OptionChanged()
+            End Sub
+        AddHandler _runModeBgCheck.Unchecked, Sub() OptionChanged()
+        AddHandler _runModeVerifiedCheck.Checked, Sub() OptionChanged()
+        AddHandler _runModeVerifiedCheck.Unchecked, Sub() OptionChanged()
+
+        _runModeRow.Children.Add(_runModeLabel)
+        _runModeRow.Children.Add(_runModeTurboCheck)
+        _runModeRow.Children.Add(_runModeBgCheck)
+        _runModeRow.Children.Add(_runModeVerifiedCheck)
     End Sub
 
     Private Sub BuildCredentialRow()
@@ -659,7 +736,6 @@ Public NotInheritable Class WpfJobPageView
         Dim stack As New StackPanel() With {.Orientation = Orientation.Vertical}
 
         _planHeader = WpfControlKit.MakeStepHeader(L("shell_step3_check"))
-        _intentLabel = WpfControlKit.MakeLabel("")
         _touchesLabel = WpfControlKit.MakeLabel("", "TextMuted")
 
         _badgesRow = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 4, 0, 4)}
@@ -674,6 +750,9 @@ Public NotInheritable Class WpfJobPageView
 
         _redirectNoticeLabel = WpfControlKit.MakeLabel("", "Info")
         _redirectNoticeLabel.Visibility = Visibility.Collapsed
+
+        _dupPreviewPlanNote = WpfControlKit.MakeLabel(L("shell_dup_preview_plan_note"), "Info")
+        _dupPreviewPlanNote.Visibility = Visibility.Collapsed
 
         _runBlockedLabel = WpfControlKit.MakeLabel("", "Danger", bold:=True)
         _runBlockedLabel.Visibility = Visibility.Collapsed
@@ -710,8 +789,8 @@ Public NotInheritable Class WpfJobPageView
         btnRow.Children.Add(_shortcutBtn)
 
         For Each el As UIElement In New UIElement() {
-            _planHeader, _intentLabel, _touchesLabel, _badgesRow,
-            _redirectNoticeLabel, _runBlockedLabel, _commandLabel, _commandBox, btnRow
+            _planHeader, _touchesLabel, _badgesRow,
+            _redirectNoticeLabel, _dupPreviewPlanNote, _runBlockedLabel, _commandLabel, _commandBox, btnRow
         }
             stack.Children.Add(el)
         Next
@@ -769,6 +848,13 @@ Public NotInheritable Class WpfJobPageView
         _runStrip.Child = stack
     End Sub
 
+    Private Sub BuildDupPreviewCard()
+        _dupPreviewCard = New WpfDuplicatePreviewPanel(_dict)
+        AddHandler _dupPreviewCard.CancelRequested, AddressOf OnDupPreviewCancel
+        AddHandler _dupPreviewCard.OpenFullListRequested, AddressOf OnDupPreviewOpenFullList
+        AddHandler _dupPreviewCard.ApplyRequested, AddressOf OnDupPreviewApply
+    End Sub
+
     Private Sub BuildResultCard()
         _resultCard = WpfControlKit.MakeCard()
         AutomationProperties.SetAutomationId(_resultCard, "help:result")
@@ -786,6 +872,11 @@ Public NotInheritable Class WpfJobPageView
         _verdictReasonLabel = WpfControlKit.MakeLabel("", "TextPrimary")
         _verdictReasonLabel.Visibility = Visibility.Collapsed
         _resultNumbersLabel = WpfControlKit.MakeLabel("", "TextPrimary")
+        _dupFindingsBox = New StackPanel() With {
+            .Orientation = Orientation.Vertical,
+            .Margin = New Thickness(0, 6, 0, 4),
+            .Visibility = Visibility.Collapsed
+        }
         _filesLeftLabel = WpfControlKit.MakeLabel("", "Warning", bold:=True)
         _filesLeftLabel.Visibility = Visibility.Collapsed
         _reportsLabel = WpfControlKit.MakeLabel("", "TextMuted")
@@ -832,7 +923,7 @@ Public NotInheritable Class WpfJobPageView
         actRow.Children.Add(_actionOpenReportBtn)
         actRow.Children.Add(_actionRunAgainBtn)
 
-        For Each el As UIElement In New UIElement() {vRow, _verdictReasonLabel, _resultNumbersLabel, _filesLeftLabel, _reportsLabel, _diskResult, actRow}
+        For Each el As UIElement In New UIElement() {vRow, _verdictReasonLabel, _resultNumbersLabel, _dupFindingsBox, _filesLeftLabel, _reportsLabel, _diskResult, actRow}
             stack.Children.Add(el)
         Next
         _resultCard.Child = stack
@@ -886,6 +977,11 @@ Public NotInheritable Class WpfJobPageView
             Return
         End If
 
+        If _controller IsNot Nothing AndAlso _jobId = "rail_job_duplicates" AndAlso _controller.PendingDupPreview IsNot Nothing Then
+            BindToActiveRun()
+            Return
+        End If
+
         ' Apply pending handoff (Clean after test, Disk Manager delegated job, Explorer/open start) OR kept input.
         If _controller IsNot Nothing AndAlso String.Equals(_controller.PendingJobId, _jobId, StringComparison.Ordinal) Then
             Dim pTarget = _controller.PendingJobTarget
@@ -920,6 +1016,7 @@ Public NotInheritable Class WpfJobPageView
         End If
 
         UpdatePlanCard()
+        ScheduleDriveHealthRead()
     End Sub
 
     Private Sub OnLoaded(sender As Object, e As RoutedEventArgs)
@@ -933,6 +1030,8 @@ Public NotInheritable Class WpfJobPageView
     Private Sub OnUnloaded(sender As Object, e As RoutedEventArgs)
         UnsubscribeRunEvents()
         If _diskFactsTimer IsNot Nothing Then _diskFactsTimer.Stop()
+        If _driveHealthTimer IsNot Nothing Then _driveHealthTimer.Stop()
+        _driveHealthGeneration += 1
         If _countingCts IsNot Nothing Then
             _countingCts.Cancel()
             _countingCts = Nothing
@@ -951,6 +1050,7 @@ Public NotInheritable Class WpfJobPageView
         AddHandler _controller.JobRun.StateChanged, AddressOf OnRunStateChanged
         AddHandler _controller.JobRun.LogHub.BatchAppended, AddressOf OnLogBatchAppended
         AddHandler _controller.JobRun.LogHub.Cleared, AddressOf OnLogCleared
+        AddHandler _controller.DupPreviewChanged, AddressOf OnRunStateChanged
     End Sub
 
     Private Sub UnsubscribeRunEvents()
@@ -959,6 +1059,7 @@ Public NotInheritable Class WpfJobPageView
         RemoveHandler _controller.JobRun.StateChanged, AddressOf OnRunStateChanged
         RemoveHandler _controller.JobRun.LogHub.BatchAppended, AddressOf OnLogBatchAppended
         RemoveHandler _controller.JobRun.LogHub.Cleared, AddressOf OnLogCleared
+        RemoveHandler _controller.DupPreviewChanged, AddressOf OnRunStateChanged
     End Sub
 
     Private Sub OnLogBatchAppended(lines As IReadOnlyList(Of String))
@@ -984,7 +1085,12 @@ Public NotInheritable Class WpfJobPageView
             SyncRunOrResultUi()
             Return
         End If
-        If _controller Is Nothing OrElse Not String.Equals(_controller.JobRun.ActiveJobId, _jobId, StringComparison.Ordinal) Then Return
+        If _controller Is Nothing Then Return
+        If _jobId = "rail_job_duplicates" AndAlso (_controller.PendingDupPreview IsNot Nothing OrElse _dupPreviewCard.Visibility = Visibility.Visible) Then
+            SyncRunOrResultUi()
+            Return
+        End If
+        If Not String.Equals(_controller.JobRun.ActiveJobId, _jobId, StringComparison.Ordinal) Then Return
         SyncRunOrResultUi()
     End Sub
 
@@ -993,8 +1099,10 @@ Public NotInheritable Class WpfJobPageView
         Dim jr = _controller.JobRun
         If jr.IsRunning Then
             _targetCard.Visibility = Visibility.Collapsed
+            _driveHealthCard.Visibility = Visibility.Collapsed
             _paramsCard.Visibility = Visibility.Collapsed
             _planCard.Visibility = Visibility.Collapsed
+            _dupPreviewCard.Visibility = Visibility.Collapsed
             _resultCard.Visibility = Visibility.Collapsed
             _runStrip.Visibility = Visibility.Visible
 
@@ -1011,11 +1119,26 @@ Public NotInheritable Class WpfJobPageView
             End If
             _timeLabel.Text = L("shell_elapsed") & ": " & WpfUiHelpers.FormatDuration(jr.Elapsed)
             ApplyProgress(jr.CurrentProgress)
-        ElseIf jr.LastResult IsNot Nothing AndAlso (String.Equals(jr.ActiveJobId, _jobId, StringComparison.Ordinal)) Then
+        ElseIf _jobId = "rail_job_duplicates" AndAlso _controller.ActiveDupPreviewScan IsNot Nothing Then
+            ' Preview scan just ended and JobSessionController is loading the plan file.
+            Return
+        ElseIf _jobId = "rail_job_duplicates" AndAlso _controller.PendingDupPreview IsNot Nothing Then
             _targetCard.Visibility = Visibility.Collapsed
+            _driveHealthCard.Visibility = Visibility.Collapsed
             _paramsCard.Visibility = Visibility.Collapsed
             _planCard.Visibility = Visibility.Collapsed
             _runStrip.Visibility = Visibility.Collapsed
+            _resultCard.Visibility = Visibility.Collapsed
+            _rawOutputDrawer.Visibility = Visibility.Collapsed
+            _dupPreviewCard.ShowPreview(_controller.PendingDupPreview)
+            _dupPreviewCard.FocusSafeDefault()
+        ElseIf jr.LastResult IsNot Nothing AndAlso (String.Equals(jr.ActiveJobId, _jobId, StringComparison.Ordinal)) Then
+            _targetCard.Visibility = Visibility.Collapsed
+            _driveHealthCard.Visibility = If(_jobId = "rail_job_info" AndAlso _driveHealthCard.HasReport, Visibility.Visible, Visibility.Collapsed)
+            _paramsCard.Visibility = Visibility.Collapsed
+            _planCard.Visibility = Visibility.Collapsed
+            _runStrip.Visibility = Visibility.Collapsed
+            _dupPreviewCard.Visibility = Visibility.Collapsed
             ShowResultCard(jr.LastResult)
         Else
             ShowSetupCards()
@@ -1024,9 +1147,15 @@ Public NotInheritable Class WpfJobPageView
 
     Private Sub ShowSetupCards()
         _targetCard.Visibility = If(_job Is Nothing OrElse _job.TargetKind <> JobDefinition.TargetType.None, Visibility.Visible, Visibility.Collapsed)
+        If _jobId = "rail_job_info" Then
+            ScheduleDriveHealthRead()
+        Else
+            _driveHealthCard.Visibility = Visibility.Collapsed
+        End If
         UpdateParamsVisibility()
         _planCard.Visibility = Visibility.Visible
         _runStrip.Visibility = Visibility.Collapsed
+        _dupPreviewCard.Visibility = Visibility.Collapsed
         _resultCard.Visibility = Visibility.Collapsed
         _rawOutputDrawer.Visibility = Visibility.Collapsed
     End Sub
@@ -1069,6 +1198,10 @@ Public NotInheritable Class WpfJobPageView
         _countedFiles = -1
         _countedFolders = -1
         _dupWordAsked = ""
+        _driveHealthGeneration += 1
+        _driveHealthTarget = ""
+        If _driveHealthTimer IsNot Nothing Then _driveHealthTimer.Stop()
+        _driveHealthCard.Clear()
         _wipeConfirmBox.Text = ""
         _wipeConfirmRow.Visibility = If(_job IsNot Nothing AndAlso _job.Id = "rail_job_wipe", Visibility.Visible, Visibility.Collapsed)
 
@@ -1102,6 +1235,10 @@ Public NotInheritable Class WpfJobPageView
         _dupListBox.Text = "duplicates.lst"
         _cmpRuleCombo.SelectedIndex = 0
         _copyStrategyCombo.SelectedIndex = 0
+        _copyResumeCheck.IsChecked = False
+        _runModeTurboCheck.IsChecked = False
+        _runModeBgCheck.IsChecked = False
+        _runModeVerifiedCheck.IsChecked = False
         _checkOptions.Reset()
 
         Dim pair = (_job IsNot Nothing AndAlso _job.TargetKind = JobDefinition.TargetType.SourceAndTarget)
@@ -1115,6 +1252,7 @@ Public NotInheritable Class WpfJobPageView
         _diskPanel.Reset()
         _diskResult.Clear()
         _backupPanel.Reset()
+        _inspectPanel.Reset()
 
         ApplyJobShape()
         If _job IsNot Nothing AndAlso _job.DefaultVerb = "fill" Then _optionsCheckAutoDel.IsChecked = True
@@ -1150,7 +1288,8 @@ Public NotInheritable Class WpfJobPageView
             WpfControlKit.UpdateGlyphButtonText(_targetBrowseBtn, L("shell_btn_browse_file"), "action.choose-file")
         End If
         If _job.DefaultVerb = "backup" Then _targetLabel.Text = L("shell_lbl_backup_source")
-        If _job.DefaultVerb = "restore" Then _targetLabel.Text = L("shell_lbl_backup_file")
+        If _job.DefaultVerb = "restore" OrElse _job.DefaultVerb = "backup verify" Then _targetLabel.Text = L("shell_lbl_backup_file")
+        If IsInspect() Then ApplyInspectTargetShape()
         AutomationProperties.SetName(_targetCombo, _targetLabel.Text)
 
         _openInCmdBtn.Visibility = If(IsDisk() AndAlso _job.DefaultVerb = "pass", Visibility.Collapsed, Visibility.Visible)
@@ -1186,6 +1325,7 @@ Public NotInheritable Class WpfJobPageView
         If IsDisk() Then _diskPanel.Configure(_job.DefaultVerb)
         _backupPanel.Visibility = If(IsBackup(), Visibility.Visible, Visibility.Collapsed)
         If IsBackup() Then _backupPanel.Configure(_job.DefaultVerb)
+        _inspectPanel.Visibility = If(IsInspect(), Visibility.Visible, Visibility.Collapsed)
 
         SetVis(_optionsCheckAutoDel, verb = "test" OrElse verb = "fill")
         SetVis(_optionsCheckNoDel, verb = "speed")
@@ -1197,6 +1337,7 @@ Public NotInheritable Class WpfJobPageView
         SetVis(_optionsCheckForce, verb = "wipe")
         SetVis(_optionsCheckNoHist, Not IsFdsec() AndAlso Not IsDisk())
         _optionChecksShown = AnyOptionCheckRequested(verb)
+        ApplyRunModeShape(If(IsInspect(), _inspectPanel.ActiveVerb, verb))
 
         _showsDup = (verb = "cd")
         _showsCompare = (verb = "compare")
@@ -1244,6 +1385,7 @@ Public NotInheritable Class WpfJobPageView
             Dim verifying = _optionsCheckVerify.IsChecked.GetValueOrDefault()
             _sizeBox.IsEnabled = Not verifying
             _optionsCheckAutoDel.IsEnabled = Not verifying
+            ApplyRunModeShape("fill")
         End If
 
         If _job.DefaultVerb = "unsecure" Then
@@ -1309,8 +1451,33 @@ Public NotInheritable Class WpfJobPageView
 
     Private Function IsBackup() As Boolean
         If _job Is Nothing Then Return False
-        Return _job.DefaultVerb = "backup" OrElse _job.DefaultVerb = "restore"
+        Return _job.DefaultVerb = "backup" OrElse _job.DefaultVerb = "restore" OrElse _job.DefaultVerb = "backup verify"
     End Function
+
+    Private Function IsInspect() As Boolean
+        Return _job IsNot Nothing AndAlso _job.Id = "rail_job_inspect"
+    End Function
+
+    Private Sub OnInspectModeChanged()
+        If _suspendEvents OrElse Not IsInspect() Then Return
+        ApplyInspectTargetShape()
+        ApplyRunModeShape(_inspectPanel.ActiveVerb)
+        UpdatePlanCard()
+    End Sub
+
+    Private Sub ApplyInspectTargetShape()
+        If Not IsInspect() Then Return
+        If _inspectPanel.IsHashMode Then
+            _targetLabel.Text = L("shell_lbl_file_or_folder")
+            WpfControlKit.UpdateGlyphButtonText(_targetBrowseBtn, L("shell_btn_browse_file"), "action.choose-file")
+            _targetBrowseFolderBtn.Visibility = Visibility.Visible
+        Else
+            _targetLabel.Text = L("shell_lbl_target_drive_folder")
+            WpfControlKit.UpdateGlyphButtonText(_targetBrowseBtn, L("shell_btn_browse_folder"), "action.choose-folder")
+            _targetBrowseFolderBtn.Visibility = Visibility.Collapsed
+        End If
+        AutomationProperties.SetName(_targetCombo, _targetLabel.Text)
+    End Sub
 
     Private Function BackupWantsPassword() As Boolean
         If Not IsBackup() Then Return False
@@ -1373,10 +1540,13 @@ Public NotInheritable Class WpfJobPageView
             _credConfirmPair.Text = ""
             _suspendEvents = False
         End If
-        _secondTargetLabel.Visibility = Visibility.Visible
-        _secondTargetGrid.Visibility = Visibility.Visible
-        _secondTargetLabel.Text = If(_job.DefaultVerb = "backup", L("shell_bk_dest"), L("shell_rs_dest"))
-        AutomationProperties.SetName(_secondTargetBox, _secondTargetLabel.Text)
+        Dim wantsDest = (_job.DefaultVerb <> "backup verify")
+        _secondTargetLabel.Visibility = If(wantsDest, Visibility.Visible, Visibility.Collapsed)
+        _secondTargetGrid.Visibility = If(wantsDest, Visibility.Visible, Visibility.Collapsed)
+        If wantsDest Then
+            _secondTargetLabel.Text = If(_job.DefaultVerb = "backup", L("shell_bk_dest"), L("shell_rs_dest"))
+            AutomationProperties.SetName(_secondTargetBox, _secondTargetLabel.Text)
+        End If
         UpdateCredentialNotice()
     End Sub
 
@@ -1474,7 +1644,8 @@ Public NotInheritable Class WpfJobPageView
         If _job Is Nothing Then Return
         Dim any = _showsPresets OrElse _showsSize OrElse _showsDup OrElse _showsCompare OrElse
                   _showsCopy OrElse _showsCheck OrElse _job.IsDestructive OrElse IsFdsec() OrElse
-                  _optionChecksShown OrElse IsDisk() OrElse IsBackup()
+                  _optionChecksShown OrElse IsDisk() OrElse IsBackup() OrElse IsInspect() OrElse
+                  (_runModeRow.Visibility = Visibility.Visible)
         _paramsCard.Visibility = If(any, Visibility.Visible, Visibility.Collapsed)
         _planHeader.Text = If(any, L("shell_step3_check"), L("shell_step2_check"))
         _paramsHeader.Text = L("shell_step2_params")
@@ -1688,12 +1859,14 @@ Public NotInheritable Class WpfJobPageView
 
     Private Function SecondPathsRefused() As Boolean
         Dim wantsDest = _job IsNot Nothing AndAlso
-                        (_job.TargetKind = JobDefinition.TargetType.SourceAndTarget OrElse IsBackup() OrElse
+                        (_job.TargetKind = JobDefinition.TargetType.SourceAndTarget OrElse
+                         (IsBackup() AndAlso _job.DefaultVerb <> "backup verify") OrElse
                          (IsFdsec() AndAlso (_job.DefaultVerb = "secure" OrElse _job.DefaultVerb = "unsecure")))
         If wantsDest AndAlso _secondTargetBox.IsEnabled AndAlso _secondTargetBox.Text.Trim() <> "" AndAlso
            TargetPath.Resolve(_secondTargetBox.Text) Is Nothing Then Return True
         If _showsDup AndAlso _dupActionMove.IsChecked.GetValueOrDefault() AndAlso _dupMoveBox.Text.Trim() <> "" AndAlso
            TargetPath.Resolve(_dupMoveBox.Text) Is Nothing Then Return True
+        If IsInspect() AndAlso _inspectPanel.HasRefusedPath() Then Return True
         Return False
     End Function
 
@@ -1705,8 +1878,53 @@ Public NotInheritable Class WpfJobPageView
             ApplyBackupShape()
         End If
         ScheduleDiskFacts()
+        ScheduleDriveHealthRead()
         UpdatePlanCard()
         UpdateBlastRadius()
+    End Sub
+
+    Private Sub ScheduleDriveHealthRead()
+        If _jobId <> "rail_job_info" Then
+            _driveHealthCard.Visibility = Visibility.Collapsed
+            Return
+        End If
+        Dim drive = DriveHealthProbe.NormalizeDriveToken(GetRawTarget())
+        If drive = "" OrElse TargetRefused() Then
+            _driveHealthGeneration += 1
+            If _driveHealthTimer IsNot Nothing Then _driveHealthTimer.Stop()
+            _driveHealthTarget = ""
+            _driveHealthCard.Clear()
+            Return
+        End If
+        If String.Equals(drive, _driveHealthTarget, StringComparison.OrdinalIgnoreCase) AndAlso _driveHealthCard.HasReport Then
+            _driveHealthCard.Visibility = Visibility.Visible
+            Return
+        End If
+        _driveHealthGeneration += 1
+        If _driveHealthTimer IsNot Nothing Then _driveHealthTimer.Stop()
+        _driveHealthTarget = drive
+        _driveHealthCard.SetLoading(drive)
+        If Not DriveHealthProbe.Enabled Then Return
+        If _driveHealthTimer Is Nothing Then
+            _driveHealthTimer = New DispatcherTimer() With {.Interval = TimeSpan.FromMilliseconds(150)}
+            AddHandler _driveHealthTimer.Tick, AddressOf StartDriveHealthRead
+        End If
+        _driveHealthTimer.Start()
+    End Sub
+
+    Private Sub StartDriveHealthRead(sender As Object, e As EventArgs)
+        _driveHealthTimer.Stop()
+        Dim generation = _driveHealthGeneration
+        Dim drive = _driveHealthTarget
+        Task.Run(
+            Sub()
+                Dim report = DriveHealthProbe.Query(drive)
+                Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                                       Sub()
+                                           If generation <> _driveHealthGeneration Then Return
+                                           _driveHealthCard.SetReport(report)
+                                       End Sub)
+            End Sub)
     End Sub
 
     Private Sub ScheduleDiskFacts()
@@ -1872,7 +2090,6 @@ Public NotInheritable Class WpfJobPageView
         If _job Is Nothing Then Return
         Dim target = GetRawTarget()
 
-        _intentLabel.Text = L(_job.PurposeKey)
         _touchesLabel.Text = Localization.Format(L("shell_touches_fmt"), If(target = "", L("shell_target_none"), target))
 
         Dim reversibility = _job.Reversibility
@@ -1906,6 +2123,7 @@ Public NotInheritable Class WpfJobPageView
                          TargetPath.IsSystemVolumeRoot(target)
         _redirectNoticeLabel.Text = If(verb = "clean", L("shell_redirect_notice_clean"), L("shell_redirect_notice"))
         _redirectNoticeLabel.Visibility = If(redirected, Visibility.Visible, Visibility.Collapsed)
+        _dupPreviewPlanNote.Visibility = If(_showsDup AndAlso DupIsDestructiveNow(), Visibility.Visible, Visibility.Collapsed)
 
         Dim cmdArgs = BuildCommandArgs()
         _commandBox.Text = "filedo.exe " & ArgQuoting.JoinArgs(cmdArgs)
@@ -1962,6 +2180,18 @@ Public NotInheritable Class WpfJobPageView
 
         If Not ParametersComplete() Then
             _startBtn.IsEnabled = False
+            Return
+        End If
+
+        If IsInspect() Then
+            Dim key = _inspectPanel.BlockReasonKey()
+            If key <> "" Then
+                _startBtn.IsEnabled = False
+                ShowRunBlocked(L(key))
+                _startBtn.ToolTip = _runBlockedLabel.Text
+                Return
+            End If
+            _startBtn.IsEnabled = True
             Return
         End If
 
@@ -2092,6 +2322,9 @@ Public NotInheritable Class WpfJobPageView
             Return args
         End If
 
+        If IsInspect() Then
+            args.AddRange(_inspectPanel.ToArgs(target))
+        Else
         Select Case _job.DefaultVerb
             Case "test", "speed", "fill"
                 If hasTarget Then args.Add(target)
@@ -2156,6 +2389,7 @@ Public NotInheritable Class WpfJobPageView
                 If hasTarget Then args.Add(target)
                 Dim dest = ResolvedOrRaw(_secondTargetBox.Text)
                 If Not String.IsNullOrEmpty(dest) Then args.Add(dest)
+                If _copyResumeCheck.IsChecked.GetValueOrDefault() Then args.Add("--resume")
 
             Case "wipe"
                 If hasTarget Then args.Add(target)
@@ -2184,8 +2418,25 @@ Public NotInheritable Class WpfJobPageView
                 If BackupWantsPassword() Then
                     args.Add(If(String.IsNullOrEmpty(_credPair.Text), "p:", "pe:" & DiskCommands.CredentialEnvName))
                 End If
-        End Select
 
+            Case "backup verify"
+                args.Add("backup")
+                args.Add("verify")
+                If hasTarget Then args.Add(target)
+                If BackupWantsPassword() Then
+                    args.Add(If(String.IsNullOrEmpty(_credPair.Text), "p:", "pe:" & DiskCommands.CredentialEnvName))
+                End If
+        End Select
+        End If
+
+        If _runModeTurboCheck.Visibility = Visibility.Visible AndAlso _runModeTurboCheck.IsChecked.GetValueOrDefault() Then
+            args.Add("--turbo")
+        ElseIf _runModeBgCheck.Visibility = Visibility.Visible AndAlso _runModeBgCheck.IsChecked.GetValueOrDefault() Then
+            args.Add("--background")
+        End If
+        If _runModeVerifiedCheck.Visibility = Visibility.Visible AndAlso _runModeVerifiedCheck.IsChecked.GetValueOrDefault() Then
+            args.Add("--verified")
+        End If
         If Not IsFdsec() AndAlso _optionsCheckNoHist.IsChecked.GetValueOrDefault() Then args.Add("nohist")
         Return args
     End Function
@@ -2269,13 +2520,13 @@ Public NotInheritable Class WpfJobPageView
             Return
         End If
 
-        If _job IsNot Nothing AndAlso _job.DefaultVerb = "restore" Then
+        If _job IsNot Nothing AndAlso (_job.DefaultVerb = "restore" OrElse _job.DefaultVerb = "backup verify") Then
             Dim filter = DiskCommands.FileFilter(L("shell_filter_backup"), "*.zip;*.fd-sec", L("vd_filter_all"))
             If WpfUiHelpers.ChooseFile(OwnerHandle(), L("shell_dlg_select_backup"), filter, ShellSettings.TargetRole, _targetCombo.Text, picked) Then SetTarget(picked)
             Return
         End If
 
-        If _job IsNot Nothing AndAlso _job.TargetKind = JobDefinition.TargetType.File Then
+        If _job IsNot Nothing AndAlso (_job.TargetKind = JobDefinition.TargetType.File OrElse (IsInspect() AndAlso _inspectPanel.IsHashMode)) Then
             If WpfUiHelpers.ChooseFile(OwnerHandle(), L("shell_dlg_select_file"), "", ShellSettings.TargetRole, _targetCombo.Text, picked) Then SetTarget(picked)
             Return
         End If
@@ -2285,7 +2536,8 @@ Public NotInheritable Class WpfJobPageView
 
     Private Sub BrowseTargetFolder_Click(sender As Object, e As RoutedEventArgs)
         Dim picked = ""
-        If WpfUiHelpers.ChooseFolder(OwnerHandle(), L("shell_dlg_select_folder_secure"), ShellSettings.TargetRole, _targetCombo.Text, picked) Then SetTarget(picked)
+        Dim titleKey = If(IsInspect(), "shell_dlg_select_folder", "shell_dlg_select_folder_secure")
+        If WpfUiHelpers.ChooseFolder(OwnerHandle(), L(titleKey), ShellSettings.TargetRole, _targetCombo.Text, picked) Then SetTarget(picked)
     End Sub
 
     Private Sub BrowseSecondTarget_Click(sender As Object, e As RoutedEventArgs)
@@ -2305,6 +2557,11 @@ Public NotInheritable Class WpfJobPageView
         If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing Then Return
         If _job.DefaultVerb = "clean" AndAlso Not ConfirmClean() Then Return
 
+        If _showsDup AndAlso DupIsDestructiveNow() Then
+            Await StartDuplicatePreviewScanAsync()
+            Return
+        End If
+
         Dim args = BuildCommandArgs()
         Dim env As Dictionary(Of String, String) = Nothing
         If IsFdsec() OrElse BackupWantsPassword() Then
@@ -2322,11 +2579,106 @@ Public NotInheritable Class WpfJobPageView
         _suppressKeepOnUnload = True
         _controller.SaveKeptInput(_jobId, CaptureKeptInput())
 
+        Dim runVerb = If(IsInspect(), _inspectPanel.ActiveVerb, _job.DefaultVerb)
         Await _controller.JobRun.StartRunAsync(
-            _jobId, L(_job.LabelKey), _job.DefaultVerb,
+            _jobId, L(_job.LabelKey), runVerb,
             IsDisk(), IsFdsec(), revealing, diskShowMounted, GetRawTarget(),
             args, env, elevate)
         _suppressKeepOnUnload = False
+    End Sub
+
+    Private Async Function StartDuplicatePreviewScanAsync() As Task
+        _controller.ClearPendingDupPreview(deleteTempFiles:=True)
+
+        Dim target = GetRawTarget()
+        Dim rule = CliRules.DupRuleTokens(Math.Max(_dupRuleCombo.SelectedIndex, 0))
+        Dim isMove = _dupActionMove.IsChecked.GetValueOrDefault()
+        Dim moveDir = If(isMove, ResolvedOrRaw(_dupMoveBox.Text), "")
+        Dim noHist = _optionsCheckNoHist.IsChecked.GetValueOrDefault()
+
+        Dim stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) & "_" & Guid.NewGuid().ToString("N").Substring(0, 6)
+        Dim runsDir = CliRunner.GetRunsDir()
+        Dim planPath = Path.Combine(runsDir, "dup-plan-" & stamp & ".json")
+        Dim reportPath As String
+        Dim reportIsTemp As Boolean
+
+        If _dupListCheck.IsChecked.GetValueOrDefault() AndAlso _dupListBox.Text.Trim() <> "" Then
+            Dim userList = _dupListBox.Text.Trim()
+            reportPath = If(Path.IsPathRooted(userList), userList, Path.Combine(CliRunner.GetAppDataDir(), userList))
+            reportIsTemp = False
+        Else
+            reportPath = Path.Combine(runsDir, "dup-list-" & stamp & ".lst")
+            reportIsTemp = True
+        End If
+
+        Dim scanArgs As New List(Of String) From {target, "cd"}
+        If rule <> "" Then scanArgs.Add(rule)
+        scanArgs.Add("list")
+        scanArgs.Add(reportPath)
+        scanArgs.Add("--plan-out")
+        scanArgs.Add(planPath)
+        If _dupQuietCheck.IsChecked.GetValueOrDefault() Then scanArgs.Add("quiet")
+        If noHist Then scanArgs.Add("nohist")
+
+        _controller.ActiveDupPreviewScan = New PendingDuplicateCleanup With {
+            .PlanPath = planPath,
+            .ReportPath = reportPath,
+            .ReportIsTemp = reportIsTemp,
+            .TargetPath = target,
+            .Action = If(isMove, "move", "del"),
+            .MoveDir = moveDir,
+            .RuleToken = rule,
+            .NoHist = noHist
+        }
+
+        _suppressKeepOnUnload = True
+        _controller.SaveKeptInput(_jobId, CaptureKeptInput())
+
+        Await _controller.JobRun.StartRunAsync(
+            _jobId, L(_job.LabelKey), _job.DefaultVerb,
+            False, False, False, False, target,
+            scanArgs, Nothing, False)
+        _suppressKeepOnUnload = False
+    End Function
+
+    Private Sub OnDupPreviewCancel()
+        If _controller Is Nothing Then Return
+        _controller.ClearPendingDupPreview(deleteTempFiles:=True)
+        ShowSetupCards()
+    End Sub
+
+    Private Sub OnDupPreviewOpenFullList()
+        Dim pending = If(_controller IsNot Nothing, _controller.PendingDupPreview, Nothing)
+        If pending Is Nothing OrElse String.IsNullOrWhiteSpace(pending.ReportPath) Then Return
+        WpfUiHelpers.OpenTextFile(OwnerHandle(), pending.ReportPath)
+    End Sub
+
+    Private Async Sub OnDupPreviewApply()
+        If _controller Is Nothing OrElse _controller.JobRun.IsRunning OrElse _job Is Nothing Then Return
+        Dim pending = _controller.PendingDupPreview
+        If pending Is Nothing OrElse pending.Plan Is Nothing OrElse pending.Plan.DuplicateGroups <= 0 Then Return
+
+        _controller.PendingDupPreview = Nothing
+        Dim applyArgs As New List(Of String) From {"cd", "from", "plan", pending.PlanPath}
+        If String.Equals(pending.Action, "move", StringComparison.OrdinalIgnoreCase) Then
+            applyArgs.Add("move")
+            applyArgs.Add(pending.MoveDir)
+        Else
+            applyArgs.Add("del")
+        End If
+        applyArgs.Add("-y")
+        If pending.NoHist Then applyArgs.Add("nohist")
+
+        _suppressKeepOnUnload = True
+        Try
+            Await _controller.JobRun.StartRunAsync(
+                _jobId, L(_job.LabelKey), _job.DefaultVerb,
+                False, False, False, False, pending.TargetPath,
+                applyArgs, Nothing, False)
+        Finally
+            pending.CleanupTempFiles()
+            _suppressKeepOnUnload = False
+        End Try
     End Sub
 
     Private Function ConfirmClean() As Boolean
@@ -2385,6 +2737,7 @@ Public NotInheritable Class WpfJobPageView
             Next
         End If
         _resultNumbersLabel.Text = numStr
+        PopulateDuplicateFindings(res)
 
         Dim filesLeft = If(res.ResultInfo IsNot Nothing, res.ResultInfo.FilesLeft, Nothing)
         If filesLeft IsNot Nothing AndAlso filesLeft.Count > 0 Then
@@ -2414,7 +2767,80 @@ Public NotInheritable Class WpfJobPageView
             _reportsLabel.Text = L("shell_history_off")
             _actionOpenReportBtn.Visibility = Visibility.Collapsed
         End If
+
+        If IsInspect() Then
+            _rawOutputDrawer.Visibility = Visibility.Visible
+            WpfControlKit.UpdateGlyphButtonText(_toggleOutputBtn, L("shell_btn_hide_output"), "nav.collapse")
+        End If
     End Sub
+
+    Private Sub PopulateDuplicateFindings(res As CliRunResult)
+        _dupFindingsBox.Children.Clear()
+        If res Is Nothing OrElse res.Findings Is Nothing OrElse res.Findings.Count = 0 Then
+            _dupFindingsBox.Visibility = Visibility.Collapsed
+            Return
+        End If
+
+        Dim stale As New List(Of CliFindingInfo)()
+        Dim errs As New List(Of CliFindingInfo)()
+        For Each f In res.Findings
+            If f Is Nothing Then Continue For
+            If String.Equals(f.FindingType, "skipped_stale", StringComparison.Ordinal) Then
+                stale.Add(f)
+            ElseIf String.Equals(f.FindingType, "apply_error", StringComparison.Ordinal) Then
+                errs.Add(f)
+            End If
+        Next
+        If stale.Count = 0 AndAlso errs.Count = 0 Then
+            _dupFindingsBox.Visibility = Visibility.Collapsed
+            Return
+        End If
+
+        Const MaxListed As Integer = 15
+        If stale.Count > 0 Then
+            _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel(
+                Localization.Format(L("shell_dup_preview_stale_hdr_fmt"), stale.Count), "Warning", bold:=True))
+            Dim shown = Math.Min(stale.Count, MaxListed)
+            For i = 0 To shown - 1
+                Dim item = stale(i)
+                Dim reasonKey = StaleReasonKey(item)
+                Dim line = If(reasonKey <> "", "- " & item.Message & " (" & L(reasonKey) & ")", "- " & item.Message)
+                _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel(line, "TextPrimary"))
+            Next
+            If stale.Count > shown Then
+                _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel(
+                    Localization.Format(L("shell_dup_preview_stale_more_fmt"), stale.Count - shown), "TextMuted"))
+            End If
+        End If
+
+        If errs.Count > 0 Then
+            _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel(
+                Localization.Format(L("shell_dup_preview_apply_err_hdr_fmt"), errs.Count), "Danger", bold:=True))
+            Dim shown = Math.Min(errs.Count, MaxListed)
+            For i = 0 To shown - 1
+                _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel("- " & errs(i).Message, "TextPrimary"))
+            Next
+            If errs.Count > shown Then
+                _dupFindingsBox.Children.Add(WpfControlKit.MakeLabel(
+                    Localization.Format(L("shell_dup_preview_stale_more_fmt"), errs.Count - shown), "TextMuted"))
+            End If
+        End If
+
+        _dupFindingsBox.Visibility = Visibility.Visible
+    End Sub
+
+    Private Shared Function StaleReasonKey(item As CliFindingInfo) As String
+        If item Is Nothing OrElse item.Details Is Nothing Then Return ""
+        Dim raw As Object = Nothing
+        If Not item.Details.TryGetValue("reason", raw) OrElse raw Is Nothing Then Return ""
+        Select Case raw.ToString()
+            Case "changed" : Return "shell_dup_preview_stale_changed"
+            Case "missing" : Return "shell_dup_preview_stale_missing"
+            Case "keeper_changed" : Return "shell_dup_preview_stale_keeper_changed"
+            Case "keeper_missing" : Return "shell_dup_preview_stale_keeper_missing"
+            Case Else : Return ""
+        End Select
+    End Function
 
     Public Shared Function ResultNumberLines(numbers As Dictionary(Of String, Object)) As List(Of String)
         Dim lines As New List(Of String)()
@@ -2450,6 +2876,10 @@ Public NotInheritable Class WpfJobPageView
             .DupRule = Math.Max(0, _dupRuleCombo.SelectedIndex),
             .CmpRule = Math.Max(0, _cmpRuleCombo.SelectedIndex),
             .CopyStrategy = Math.Max(0, _copyStrategyCombo.SelectedIndex),
+            .CopyResume = _copyResumeCheck.IsChecked.GetValueOrDefault(),
+            .RunModeTurbo = _runModeTurboCheck.IsChecked.GetValueOrDefault(),
+            .RunModeBackground = _runModeBgCheck.IsChecked.GetValueOrDefault(),
+            .RunModeVerified = _runModeVerifiedCheck.IsChecked.GetValueOrDefault(),
             .DupMove = _dupActionMove.IsChecked.GetValueOrDefault(),
             .DupMovePath = _dupMoveBox.Text,
             .DupListChecked = _dupListCheck.IsChecked.GetValueOrDefault(),
@@ -2459,6 +2889,7 @@ Public NotInheritable Class WpfJobPageView
         }
         _backupPanel.SaveTo(kept)
         _diskPanel.SaveTo(kept)
+        _inspectPanel.SaveTo(kept)
         Return kept
     End Function
 
@@ -2485,6 +2916,10 @@ Public NotInheritable Class WpfJobPageView
         If kept.DupRule >= 0 AndAlso kept.DupRule < _dupRuleCombo.Items.Count Then _dupRuleCombo.SelectedIndex = kept.DupRule
         If kept.CmpRule >= 0 AndAlso kept.CmpRule < _cmpRuleCombo.Items.Count Then _cmpRuleCombo.SelectedIndex = kept.CmpRule
         If kept.CopyStrategy >= 0 AndAlso kept.CopyStrategy < _copyStrategyCombo.Items.Count Then _copyStrategyCombo.SelectedIndex = kept.CopyStrategy
+        _copyResumeCheck.IsChecked = kept.CopyResume
+        _runModeTurboCheck.IsChecked = kept.RunModeTurbo
+        _runModeBgCheck.IsChecked = kept.RunModeBackground AndAlso Not kept.RunModeTurbo
+        _runModeVerifiedCheck.IsChecked = kept.RunModeVerified
         If kept.DupMove Then _dupActionMove.IsChecked = True
         _dupMoveBox.Text = If(kept.DupMovePath, "")
         _dupListCheck.IsChecked = kept.DupListChecked
@@ -2494,6 +2929,7 @@ Public NotInheritable Class WpfJobPageView
         _checkOptions.ImportValues(kept.CheckFlags)
         _backupPanel.RestoreFrom(kept)
         _diskPanel.RestoreFrom(kept)
+        _inspectPanel.RestoreFrom(kept)
         _suspendEvents = False
 
         If Not String.IsNullOrEmpty(kept.TargetDrive) Then
@@ -2505,6 +2941,10 @@ Public NotInheritable Class WpfJobPageView
             _backupPanel.SetTarget(GetRawTarget())
             ApplyBackupShape()
         End If
+        If IsInspect() Then
+            ApplyInspectTargetShape()
+            ApplyRunModeShape(_inspectPanel.ActiveVerb)
+        End If
         UpdateOptionExclusions()
         UpdateOptionNotices()
         UpdateParamsVisibility()
@@ -2514,6 +2954,42 @@ Public NotInheritable Class WpfJobPageView
     Private Function OwnerHandle() As IntPtr
         Return If(_session IsNot Nothing, _session.OwnerHandle, IntPtr.Zero)
     End Function
+
+    Private Sub ApplyRunModeShape(verb As String)
+        Dim turbo As Boolean = False
+        Dim bg As Boolean = False
+        Dim ver As Boolean = False
+        If IsDisk() AndAlso _job IsNot Nothing Then
+            Select Case _job.DefaultVerb
+                Case "new", "clone", "seal", "export"
+                    turbo = True : bg = True : ver = True
+                Case "compact"
+                    turbo = True : bg = True
+                Case "verify", "grow"
+                    bg = True
+            End Select
+        Else
+            Select Case verb
+                Case "copy", "backup", "restore", "secure", "unsecure", "wipe"
+                    turbo = True : bg = True : ver = True
+                Case "fill"
+                    bg = True
+                    If Not _optionsCheckVerify.IsChecked.GetValueOrDefault() Then
+                        turbo = True : ver = True
+                    End If
+                Case "check", "cd", "compare", "list", "sizes"
+                    turbo = True : bg = True
+                Case "hash"
+                    turbo = True : bg = True : ver = (IsInspect() AndAlso _inspectPanel.IsHashWriteMode)
+                Case "test", "clean", "reveal"
+                    bg = True
+            End Select
+        End If
+        SetVis(_runModeTurboCheck, turbo)
+        SetVis(_runModeBgCheck, bg)
+        SetVis(_runModeVerifiedCheck, ver)
+        _runModeRow.Visibility = If(turbo OrElse bg OrElse ver, Visibility.Visible, Visibility.Collapsed)
+    End Sub
 
     ' ---- Test seams for Phase3Harness ----
 
@@ -2583,6 +3059,11 @@ Public NotInheritable Class WpfJobPageView
         OptionChanged()
     End Sub
 
+    Friend Sub SetCopyResumeForTest(enabled As Boolean)
+        _copyResumeCheck.IsChecked = enabled
+        OptionChanged()
+    End Sub
+
     Friend Sub SetConfirmWordForTest(typed As String)
         _wipeConfirmBox.Text = If(typed, "")
         UpdateStartButtonState()
@@ -2625,6 +3106,34 @@ Public NotInheritable Class WpfJobPageView
         ApplyDestructiveAccent()
         UpdatePlanCard()
     End Sub
+
+    Friend Sub SetDriveHealthForTest(report As DriveHealthReport)
+        _driveHealthCard.SetReport(report)
+    End Sub
+
+    Friend Sub SetInspectForTest(mode As String,
+                                 Optional namePattern As String = "",
+                                 Optional newer As String = "",
+                                 Optional older As String = "",
+                                 Optional minSize As String = "",
+                                 Optional maxSize As String = "",
+                                 Optional sortBy As String = "name",
+                                 Optional order As String = "",
+                                 Optional limit As String = "",
+                                 Optional depth As String = "",
+                                 Optional algo As String = "sha256",
+                                 Optional hashAction As String = "compute",
+                                 Optional expectHex As String = "",
+                                 Optional listFile As String = "",
+                                 Optional forceWrite As Boolean = False)
+        _inspectPanel.SetForTest(mode, namePattern, newer, older, minSize, maxSize, sortBy, order, limit, depth, algo, hashAction, expectHex, listFile, forceWrite)
+    End Sub
+
+    Friend ReadOnly Property DriveHealthPanelForTest As WpfDriveHealthPanel
+        Get
+            Return _driveHealthCard
+        End Get
+    End Property
 
     Friend Sub SetSizeForTest(text As String)
         If _showsPresets Then _presetCustom.IsChecked = True

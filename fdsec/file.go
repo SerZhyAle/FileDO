@@ -2,8 +2,10 @@ package fdsec
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -28,10 +30,11 @@ func PackFile(dstPath, srcPath string, meta Metadata, cred Credential, p Params,
 		return Info{}, err
 	}
 	defer src.Close()
-	return packToFile(dstPath, newStreamOpts(opts).replace, func(f io.Writer) (Info, error) {
+	so := newStreamOpts(opts)
+	return packToFile(dstPath, so.replace, so.readBackVerify, func(f io.Writer) (Info, error) {
 		return Pack(f, src, meta, cred, p, opts...)
 	}, func(rb io.ReadSeeker) error {
-		return verifyContainer(rb, cred, newStreamOpts(opts).stop)
+		return verifyContainer(rb, cred, so.stop)
 	})
 }
 
@@ -46,7 +49,8 @@ func PackFileSuite2(dstPath, srcPath string, meta Metadata, cred Credential, opt
 	}
 	defer src.Close()
 	var packed [digestSize]byte
-	return packToFile(dstPath, newStreamOpts(opts).replace, func(f io.Writer) (Info, error) {
+	so := newStreamOpts(opts)
+	return packToFile(dstPath, so.replace, so.readBackVerify, func(f io.Writer) (Info, error) {
 		info, digest, err := packSuite2(f, src, meta, cred, opts...)
 		packed = digest
 		return info, err
@@ -55,7 +59,7 @@ func PackFileSuite2(dstPath, srcPath string, meta Metadata, cred Credential, opt
 		if err != nil {
 			return err
 		}
-		stop := newStreamOpts(opts).stop
+		stop := so.stop
 		c := &Container{s2: st, src: rb}
 		_, got, err := c.unpackSuite2(io.Discard, streamOpts{stop: stop})
 		if err != nil {
@@ -81,7 +85,22 @@ func PackFileSuite2(dstPath, srcPath string, meta Metadata, cred Credential, opt
 // replace set - the user chose to overwrite this exact path - the old
 // destination is replaced by that same rename, after the read-back, and is
 // untouched by every failure before it (FDSEC-03).
-func packToFile(dstPath string, replace bool, write func(io.Writer) (Info, error), verify func(io.ReadSeeker) error) (Info, error) {
+type fileHashCounter struct {
+	w io.Writer
+	h hash.Hash
+	n int64
+}
+
+func (c *fileHashCounter) Write(p []byte) (int, error) {
+	nw, err := c.w.Write(p)
+	if nw > 0 {
+		_, _ = c.h.Write(p[:nw])
+		c.n += int64(nw)
+	}
+	return nw, err
+}
+
+func packToFile(dstPath string, replace bool, readBackVerify func(string, [32]byte, int64) error, write func(io.Writer) (Info, error), verify func(io.ReadSeeker) error) (Info, error) {
 	var zero Info
 	if !replace {
 		if _, err := os.Stat(dstPath); err == nil {
@@ -99,7 +118,13 @@ func packToFile(dstPath string, replace bool, write func(io.Writer) (Info, error
 	if err != nil {
 		return zero, err
 	}
-	info, err := write(f)
+	var sink io.Writer = f
+	var hc *fileHashCounter
+	if readBackVerify != nil {
+		hc = &fileHashCounter{w: f, h: sha256.New()}
+		sink = hc
+	}
+	info, err := write(sink)
 	if err != nil {
 		f.Close()
 		os.Remove(tmp)
@@ -120,6 +145,15 @@ func packToFile(dstPath string, replace bool, write func(io.Writer) (Info, error
 	// read-back fail on purpose). It is the same kind of seam as randSource.
 	if beforeReadBack != nil {
 		beforeReadBack(tmp)
+	}
+
+	if readBackVerify != nil {
+		var sum [sha256.Size]byte
+		copy(sum[:], hc.h.Sum(nil))
+		if verr := readBackVerify(tmp, sum, hc.n); verr != nil {
+			os.Remove(tmp)
+			return zero, verr
+		}
 	}
 
 	// Read-back: reopen and unpack to nowhere - every chunk tag and every

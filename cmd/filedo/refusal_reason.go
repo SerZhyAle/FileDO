@@ -1,6 +1,11 @@
 package main
 
-import "errors"
+import (
+	"errors"
+
+	"filedo/fdsec"
+	"filedo/vdisk"
+)
 
 // The closed `details.reason` tokens of CLI-EVENT-STREAM rule 17 that say a
 // volume has too little room, beside the container destination-name one
@@ -25,6 +30,12 @@ const (
 	// as named - inside the folder being packed, or a name that already exists.
 	reasonBackupSourceRefused      = "backup-source-refused"
 	reasonBackupDestinationRefused = "backup-destination-refused"
+	// CLI-EVENT-STREAM 0.19 rule 17 unified container and confirmation tokens.
+	reasonCredentialOrTamper   = "credential-or-tamper"
+	reasonDamaged              = "damaged"
+	reasonUnsupported          = "unsupported"
+	reasonTransportUnavailable = "transport-unavailable"
+	reasonContainerBusy        = "container-busy"
 )
 
 // reasonError carries a closed token and its numbers on an ordinary error, so
@@ -80,6 +91,21 @@ func failureDetails(err error) map[string]interface{} {
 	}
 	if isFileInUseError(err) {
 		return map[string]interface{}{"reason": reasonFileInUse}
+	}
+	if reason := jsonRefusalReason(err); reason == reasonNeedsConfirmation || reason == reasonNeedsPerson {
+		return map[string]interface{}{"reason": reason}
+	}
+	switch {
+	case errors.Is(err, fdsec.ErrCredentialOrTamper), errors.Is(err, vdisk.ErrCredential):
+		return map[string]interface{}{"reason": reasonCredentialOrTamper}
+	case errors.Is(err, fdsec.ErrDamaged), errors.Is(err, vdisk.ErrDamaged):
+		return map[string]interface{}{"reason": reasonDamaged}
+	case errors.Is(err, fdsec.ErrUnsupported), errors.Is(err, vdisk.ErrUnsupported):
+		return map[string]interface{}{"reason": reasonUnsupported}
+	case errors.Is(err, errVdTransport):
+		return map[string]interface{}{"reason": reasonTransportUnavailable}
+	case errors.Is(err, vdisk.ErrBusy):
+		return map[string]interface{}{"reason": reasonContainerBusy}
 	}
 	return nil
 }

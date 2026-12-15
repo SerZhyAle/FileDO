@@ -88,6 +88,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $msix       = $PSScriptRoot
+$filedoHelper = Join-Path (Split-Path $msix -Parent) 'scripts\filedo-cli.ps1'
+if (Test-Path -LiteralPath $filedoHelper -PathType Leaf) { . $filedoHelper }
 $ListingDir = Join-Path $msix "listing"
 $ShotDir    = Join-Path $msix "screenshots"
 if (-not $Csv) { $Csv = Join-Path $msix "out\listingData.export.csv" }
@@ -392,13 +394,23 @@ foreach ($w in $warn) { Write-Host "  warning: $w" -ForegroundColor Yellow }
 # --- the import folder: CSV + the images it names, and a zip of both ----------------------------------
 $importDir = Split-Path -Parent $Out
 if ($Screenshots) {
-    foreach ($n in $shotFiles) { Copy-Item (Join-Path $ShotDir $n) (Join-Path $importDir $n) -Force }
+    $useFileDo = [bool](Get-Command Copy-FileDoItem -ErrorAction SilentlyContinue)
+    foreach ($n in $shotFiles) {
+        $srcShot = Join-Path $ShotDir $n
+        $dstShot = Join-Path $importDir $n
+        if ($useFileDo) { Copy-FileDoItem -Source $srcShot -Destination $dstShot -Replace -Permanent }
+        else { Copy-Item $srcShot $dstShot -Force }
+    }
     Write-Host "import folder: $importDir  (CSV + $($shotFiles.Count) images)" -ForegroundColor Cyan
     $zip = "$importDir.zip"
-    if (Test-Path $zip) { [System.IO.File]::Delete($zip) }
-    # The folder itself is archived, not its contents: the cells name "<folder>/<file>", so the
-    # folder has to exist inside the zip for those paths to resolve.
-    Compress-Archive -Path $importDir -DestinationPath $zip
+    if ($useFileDo) {
+        New-FileDoZip -Source $importDir -Destination $zip -IncludeRoot
+    } else {
+        if (Test-Path $zip) { [System.IO.File]::Delete($zip) }
+        # The folder itself is archived, not its contents: the cells name "<folder>/<file>", so the
+        # folder has to exist inside the zip for those paths to resolve.
+        Compress-Archive -Path $importDir -DestinationPath $zip
+    }
     Write-Host "import zip   : $zip" -ForegroundColor Cyan
 } else {
     Write-Host "patched CSV  : $Out  (upload it on its own only if no screenshot cell was touched)" -ForegroundColor Cyan

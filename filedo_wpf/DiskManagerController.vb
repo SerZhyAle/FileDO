@@ -43,6 +43,7 @@ Public NotInheritable Class DiskManagerController
     Private ReadOnly _running As New List(Of DiskOp)()
     Private ReadOnly _busy As New Dictionary(Of String, String)(StringComparer.Ordinal)
     Private ReadOnly _infoByKey As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private ReadOnly _verifyByKey As New Dictionary(Of String, String)(StringComparer.Ordinal)
     Private ReadOnly _prevPartState As New Dictionary(Of String, String)(StringComparer.Ordinal)
     Private ReadOnly _reconnectedPartitions As New Dictionary(Of String, DateTimeOffset)(StringComparer.Ordinal)
 
@@ -413,6 +414,12 @@ Public NotInheritable Class DiskManagerController
             out.Add(info)
         End If
         Return out
+    End Function
+
+    Public Function VerifyGuidanceLines(r As DiskRecord) As List(Of String)
+        Dim outcome As String = ""
+        If r IsNot Nothing Then _verifyByKey.TryGetValue(r.Key, outcome)
+        Return DiskStates.VerifyGuidance(r, RowState(r), outcome, Dict())
     End Function
 
     Public Function GroupedWhySentences(sel As IList(Of DiskRecord)) As List(Of String)
@@ -1132,9 +1139,11 @@ Public NotInheritable Class DiskManagerController
             _lastOutcome = Localization.Format(Localization.T(doneKey), label, name)
             _lastOutcomeWarns = False
             If op.Action = DiskAction.Info Then _infoByKey(op.Record.Key) = InfoLines(res.Output)
+            If op.Action = DiskAction.Verify AndAlso op.Record IsNot Nothing Then _verifyByKey(op.Record.Key) = "passed"
         ElseIf res.Verdict = "Stopped" AndAlso op.Stopped Then
             _lastOutcome = Localization.Format(Localization.T("vd_mgr_stopped_fmt"), label, name)
             _lastOutcomeWarns = False
+            If op.Action = DiskAction.Verify AndAlso op.Record IsNot Nothing Then _verifyByKey(op.Record.Key) = "stopped"
         Else
             Dim why As String
             If If(res.Output, "").Contains("administrator consent was not given") OrElse res.Reason = "shell_elevation_refused" Then
@@ -1152,6 +1161,7 @@ Public NotInheritable Class DiskManagerController
             End If
             _lastOutcome = Localization.Format(Localization.T("vd_mgr_failed_fmt"), label, name, why)
             _lastOutcomeWarns = True
+            If op.Action = DiskAction.Verify AndAlso op.Record IsNot Nothing Then _verifyByKey(op.Record.Key) = "failed"
         End If
     End Sub
 
@@ -1159,7 +1169,7 @@ Public NotInheritable Class DiskManagerController
         Try
             Dim nums = If(res Is Nothing OrElse res.ResultInfo Is Nothing, Nothing, res.ResultInfo.Numbers)
             Dim v As Object = Nothing
-            If nums IsNot Nothing AndAlso nums.TryGetValue("chkdsk_exit", v) AndAlso v IsNot Nothing Then
+            If nums IsNot Nothing AndAlso nums.TryGetValue("chkdskExit", v) AndAlso v IsNot Nothing Then
                 code = Convert.ToInt32(v, CultureInfo.InvariantCulture)
                 Return True
             End If

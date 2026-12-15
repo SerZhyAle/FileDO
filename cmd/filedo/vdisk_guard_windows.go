@@ -157,6 +157,10 @@ func vdGuardOn(batch bool) error {
 	// A fresh on must not be ended at once by a stop a previous off left over.
 	os.Remove(vdGuardStatePath(vdGuardStopFile))
 	vdLogf("guard: created task %s, command %s --no-history vd guard run", vdGuardTask, exe)
+	runSetData(map[string]interface{}{
+		"installed": true,
+		"taskName":  vdGuardTask,
+	})
 	fmt.Println("Created. The guard starts at your next logon; this session is not watched.")
 	return nil
 }
@@ -172,11 +176,18 @@ func vdGuardOff(batch bool) error {
 	}
 	vdLogf("guard: removed task %s", vdGuardTask)
 	fmt.Printf("Removed the task %s. No disk was touched.\n", vdGuardTask)
+	watcherStopRequested := false
 	if vdGuardRunning() {
 		if err := statedir.WriteFileAtomic(vdGuardStatePath(vdGuardStopFile), []byte("stop"), 0o600); err == nil {
+			watcherStopRequested = true
 			fmt.Println("The watcher that is running has been asked to stop; it unmounts nothing.")
 		}
 	}
+	runSetData(map[string]interface{}{
+		"installed":            false,
+		"taskName":             vdGuardTask,
+		"watcherStopRequested": watcherStopRequested,
+	})
 	return nil
 }
 
@@ -187,16 +198,28 @@ func vdGuardStatusText() error {
 		fmt.Println("The shutdown guard is not installed.")
 		fmt.Println("At the end of your session it would save dirty ram disks, largest first, and unmount every mounted container, so each is closed cleanly at the next logon.")
 		fmt.Println("Turn it on with: filedo vd guard on")
+		runSetData(map[string]interface{}{
+			"installed": false,
+			"running":   false,
+			"taskName":  vdGuardTask,
+		})
 		return nil
 	}
+	running := vdGuardRunning()
 	state := "not running"
-	if vdGuardRunning() {
+	if running {
 		state = "running"
 	}
 	fmt.Printf("The shutdown guard is installed (task %s) and is %s.\n", vdGuardTask, state)
+	data := map[string]interface{}{
+		"installed": true,
+		"running":   running,
+		"taskName":  vdGuardTask,
+	}
 	r, ok := vdGuardReadReport()
 	if !ok {
 		fmt.Println("It has not run yet: it runs when a session ends while the guard is on.")
+		runSetData(data)
 		return nil
 	}
 	fmt.Printf("The last run %s: %s\n", vdTime(time.Time(r.At)), r.Summary)
@@ -210,6 +233,11 @@ func vdGuardStatusText() error {
 	if left == 0 {
 		fmt.Println("Nothing was left behind.")
 	}
+	data["lastRun"] = time.Time(r.At).Format(time.RFC3339)
+	data["summary"] = r.Summary
+	data["leftBehind"] = left
+	runNumber("leftBehind", left)
+	runSetData(data)
 	return nil
 }
 

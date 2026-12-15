@@ -53,6 +53,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
 
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 
 function Exit-Verdict([int]$code, [string]$text) {
     Write-Output "identity: $text"
@@ -461,7 +462,7 @@ function Save-Png([System.Drawing.Bitmap]$bmp, [string]$r) {
 function Copy-Rendition([string]$fromRel, [string]$toRel) {
     $to = Get-OutPath $toRel
     New-ParentFolder $to
-    Copy-Item -LiteralPath (Get-OutPath $fromRel) -Destination $to -Force
+    Copy-FileDoItem -Source (Get-OutPath $fromRel) -Destination $to -Replace -Permanent
     Register-Written $toRel
 }
 
@@ -693,13 +694,23 @@ try {
         if (-not $?) { throw 'msix\make-store-logos.ps1 failed' }
     }
 } catch {
-    if ($scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($scratch) { Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors }
     Exit-Verdict 2 "COULD NOT VERIFY (a rendition could not be drawn: $($_.Exception.Message))"
 }
 
 # ---- the manifest (section 5) ----------------------------------------------------------------------
 
-function Get-Sha([string]$file) { (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+$script:IconShaCache = @{}
+function Get-Sha([string]$file) {
+    $full = [IO.Path]::GetFullPath($file)
+    $dir = Split-Path -Parent $full
+    if ($dir -and -not $script:IconShaCache.ContainsKey($dir) -and (Test-Path -LiteralPath $dir -PathType Container)) {
+        $script:IconShaCache[$dir] = Get-FileDoDirSha256Map -Path $dir
+    }
+    $map = if ($dir) { $script:IconShaCache[$dir] } else { $null }
+    if ($map -and $map.ContainsKey($full)) { return $map[$full] }
+    return Get-FileDoSha256 -Path $full
+}
 
 $masterSha = Get-Sha (Get-OutPath $rel.MasterFull)
 $rows = [System.Collections.Generic.List[object]]::new()
@@ -789,7 +800,7 @@ if ($Check) {
     foreach ($r in $retired) {
         if (Test-Path -LiteralPath (Get-RepoPath $r)) { $findings.Add("$r is back: a second drawing or copy of the mark beside the generated ones (rule 3) - delete it") }
     }
-    Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
     foreach ($n in $notes) { Write-Output "  NOTE $n" }
     foreach ($f in $findings) { Write-Output "  FAIL $f" }
     $summary = "$($written.Count) generated file(s) compared, $($rows.Count) manifest row(s)"

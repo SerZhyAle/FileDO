@@ -1178,20 +1178,22 @@ func vdRunElevated(verb string, req vdRequest, batch bool, onStart func(cancel s
 func vdClassError(class int, msg string) error {
 	var s error
 	switch class {
-	case vdExitTransport:
+	case vdExitTransport, 7:
 		s = errVdTransport
-	case vdisk.ExitBusy:
+	case vdisk.ExitBusy, 8:
 		s = vdisk.ErrBusy
-	case vdisk.ExitUsage:
+	case vdisk.ExitUsage, 2:
 		s = vdisk.ErrUsage
-	case vdisk.ExitDamaged:
+	case vdisk.ExitDamaged, 4:
 		s = vdisk.ErrDamaged
-	case vdisk.ExitUnsupported:
+	case vdisk.ExitUnsupported, 6:
 		s = vdisk.ErrUnsupported
-	case vdisk.ExitCredential:
+	case vdisk.ExitCredential, 3:
 		s = vdisk.ErrCredential
-	case vdisk.ExitStopped:
+	case vdisk.ExitStopped, -1:
 		s = vdisk.ErrStopped
+	case vdisk.ExitTargetMissing, vdisk.ExitPermission, vdisk.ExitNoSpace, vdisk.ExitIO, vdisk.ExitNetwork:
+		return &exitClassError{code: class, err: &vdRemoteError{msg: msg, class: vdisk.ErrIO}}
 	default:
 		s = vdisk.ErrIO
 	}
@@ -1455,6 +1457,8 @@ func vdParseMountOpts(args []string) (o vdMountOpts, err error) {
 			o.Worker = true
 		case "keep":
 			o.Keep = true
+		case "nohist", "no_history":
+			// Handled as a history-suppression word; never a bare password.
 		case "stdin":
 			if !vdShareOn {
 				return vdMountOpts{}, vdShareOffError(vdShareOffMountWord)
@@ -1490,7 +1494,7 @@ func vdParseMountOpts(args []string) (o vdMountOpts, err error) {
 // "X:" alone is far likelier a mistyped option than a password.
 func vdMountOptionWord(w string) bool {
 	switch strings.ToLower(w) {
-	case "ro", "readonly", "noscan", "noletter", "worker", "keep", "stdin", "as":
+	case "ro", "readonly", "noscan", "noletter", "worker", "keep", "stdin", "as", "nohist", "no_history":
 		return true
 	}
 	return driveRootSpelling.MatchString(w)
@@ -1660,6 +1664,19 @@ func vdMount(args []string, batch bool) error {
 		roText = " read-only"
 	}
 	fmt.Printf("Mounted%s at %s. Unmount with: filedo %s unmount\n", roText, res.MountPath, path)
+	runNumber("logicalBytes", info.LogicalSize)
+	runSetData(map[string]interface{}{
+		"path":        path,
+		"containerId": info.ContainerID,
+		"profile":     info.Profile.String(),
+		"driveLetter": res.Letter,
+		"mountPath":   res.MountPath,
+		"volumeGuid":  res.VolumeGUID,
+		"readOnly":    ro,
+		"formatted":   res.Formatted,
+		"transport":   "iscsi",
+		"ramDirty":    info.Profile == vdisk.ProfileRAM && !ro,
+	})
 	EmitFindingEvent("info", "Disk mounted", map[string]interface{}{"vdMount": map[string]interface{}{"containerId": info.ContainerID, "mountPath": res.MountPath, "volumeGuid": res.VolumeGUID, "letter": res.Letter, "readOnly": ro}})
 	vdLogf("mount %s at %s%s", path, res.MountPath, vdConsentTag())
 	vdTouchRegistry(info.ContainerID)
@@ -1667,6 +1684,83 @@ func vdMount(args []string, batch bool) error {
 		vdClearRecovery(info.ContainerID)
 	}
 	return nil
+}
+
+// vdRunMountResult is the mount output handed back to a scoped `vd run` session.
+type vdRunMountResult struct {
+	Row       vdMountRow
+	Formatted bool
+}
+
+// vdRunSaveResult is the RAM save output handed back to a scoped `vd run` session.
+type vdRunSaveResult struct {
+	Saved             bool
+	CacheFlushed      bool
+	DirtyBytesFlushed int64
+}
+
+// vdMountSession performs the non-interactive mount lifecycle (server launch,
+// _attach, mount state registration, and recovery cleanup) without overwriting
+// the outer command's `runSetData`/`runNumber` payload.
+func vdMountSession(path string, info vdisk.Info, letter string, ro bool, cred []byte, credSrc credArg, batch bool) (vdRunMountResult, error) {
+	var cancelPath string
+	attached := false
+	removeCleanup := func() {}
+	if globalInterruptHandler != nil {
+		removeCleanup = globalInterruptHandler.AddCleanup(func() {
+			if attached {
+				return
+			}
+			if cancelPath != "" {
+				os.WriteFile(cancelPath, []byte("cancel"), 0o600)
+			}
+		})
+	}
+	defer removeCleanup()
+
+	srv, err := vdLaunchServer(path, info, ro, cred, credSrc)
+	if err != nil {
+		return vdRunMountResult{}, err
+	}
+	pid, started, h, handoff, stopServer := srv.pid, srv.started, srv.h, srv.handoff, srv.stop
+	vdLogf("mount %s: server pid %d on 127.0.0.1:%d", path, pid, h.Port)
+	if globalInterruptHandler != nil && globalInterruptHandler.IsInterrupted() {
+		stopServer("clean")
+		return vdRunMountResult{}, fmt.Errorf("%w: the mount was interrupted before the disk was connected", vdisk.ErrStopped)
+	}
+	if !windows.GetCurrentProcessToken().IsElevated() && !batch {
+		fmt.Println("Connecting the disk needs administrator rights for the Windows iSCSI initiator; Windows will ask for consent now.")
+	}
+	req := vdRequest{
+		Port: h.Port, IQN: h.IQN, Secret: h.Secret, Serial: h.Serial,
+		Label: h.Label, Letter: letter, ReadOnly: ro, NeverHeld: vdNeverHeldData(info),
+	}
+	res, err := vdRunElevated("_attach", req, batch, func(c string) { cancelPath = c })
+	os.Remove(handoff)
+	if err != nil {
+		stopServer("clean")
+		return vdRunMountResult{}, err
+	}
+	attached = true
+	row := vdMountRow{
+		ContainerID: info.ContainerID, Path: path, Letter: res.Letter, ReadOnly: ro,
+		MountedAt: time.Now(), ServerPID: pid, ServerStarted: started, Port: h.Port, IQN: h.IQN,
+		Serial: h.Serial, Session: res.Session, Profile: info.Profile.String(),
+		MountPath: res.MountPath, VolumeGUID: res.VolumeGUID, MountBase: res.MountBase,
+	}
+	if err := vdUpdateState(func(s *vdState) error {
+		s.Mounts = append(s.Mounts, row)
+		return nil
+	}); err != nil {
+		return vdRunMountResult{}, fmt.Errorf("mounted at %s, but the mount state could not be recorded (unmount by letter still works): %w", res.Letter, err)
+	}
+	EmitFindingEvent("info", "Disk mounted", map[string]interface{}{"vdMount": map[string]interface{}{"containerId": info.ContainerID, "mountPath": res.MountPath, "volumeGuid": res.VolumeGUID, "letter": res.Letter, "readOnly": ro}})
+	vdLogf("mount %s at %s%s", path, res.MountPath, vdConsentTag())
+	vdTouchRegistry(info.ContainerID)
+	if info.Clean && !ro {
+		vdClearRecovery(info.ContainerID)
+	}
+	return vdRunMountResult{Row: row, Formatted: res.Formatted}, nil
 }
 
 // vdUnmountOneFn is the unmount a stale row is cleared with; a seam for tests.
@@ -1826,6 +1920,18 @@ func vdUnmount(args []string, batch bool) error {
 	if res.CleanupWarning != "" {
 		fmt.Printf("Warning: %s\n", res.CleanupWarning)
 	}
+	runSetData(map[string]interface{}{
+		"path":        row.Path,
+		"containerId": row.ContainerID,
+		"driveLetter": row.Letter,
+		"mountPath":   row.MountPath,
+		"closeMode":   how,
+		"clean":       how == "clean",
+		"dirty":       how != "clean",
+		"serverAlive": alive,
+		"nosave":      nosave,
+		"forced":      force,
+	})
 	switch {
 	case !alive:
 		fmt.Printf("Cleaned up %s: its block server had already gone, so %s was not closed cleanly; the next mount reports it.\n", vdRowName(row), row.Path)
@@ -2016,6 +2122,10 @@ func vdSave(args []string, batch bool) error {
 	if !vdServerAlive(row) {
 		return errTransport("the block server of " + vdRowName(row) + " is gone; what it held in memory is lost. Run: filedo " + vdRowTarget(row) + " unmount")
 	}
+	var dirtyBefore int64
+	if r, ok := vdReadRAMStatus(row.ContainerID); ok {
+		dirtyBefore = r.DirtyBytes
+	}
 	savePath, err := vdSidePath(row.ContainerID, ".save")
 	if err != nil {
 		return err
@@ -2062,10 +2172,83 @@ func vdSave(args []string, batch bool) error {
 		} else {
 			fmt.Printf("Saved %s. A batch cannot ask for consent, so the Windows cache of the volume was not flushed first: files written in the last seconds may not be in this save.\n", vdRowName(row))
 		}
+		runNumber("dirtyBytesFlushed", dirtyBefore)
+		runSetData(map[string]interface{}{
+			"path":              row.Path,
+			"containerId":       row.ContainerID,
+			"driveLetter":       row.Letter,
+			"mountPath":         row.MountPath,
+			"saved":             true,
+			"cacheFlushed":      flushed,
+			"dirtyBytesFlushed": dirtyBefore,
+		})
 		vdLogf("save %s at %s on request", row.Path, vdRowPlace(row))
 		return nil
 	}
 	return errBusy("the block server did not answer the save within 10 minutes")
+}
+
+// vdSaveSession flushes the mounted RAM volume and instructs its block server
+// to persist dirty blocks without overwriting the outer `vd run` outcome data.
+func vdSaveSession(row vdMountRow, batch bool) (vdRunSaveResult, error) {
+	if row.Profile != vdisk.ProfileRAM.String() {
+		return vdRunSaveResult{}, vdUsagef("%s is a %s container: every write already reaches its file, there is nothing to save", vdRowName(row), row.Profile)
+	}
+	if row.ReadOnly {
+		return vdRunSaveResult{}, vdUsagef("%s is mounted read-only: nothing to save", vdRowName(row))
+	}
+	if !vdServerAlive(row) {
+		return vdRunSaveResult{}, errTransport("the block server of " + vdRowName(row) + " is gone; what it held in memory is lost. Run: filedo " + vdRowTarget(row) + " unmount")
+	}
+	var dirtyBefore int64
+	if r, ok := vdReadRAMStatus(row.ContainerID); ok {
+		dirtyBefore = r.DirtyBytes
+	}
+	savePath, err := vdSidePath(row.ContainerID, ".save")
+	if err != nil {
+		return vdRunSaveResult{}, err
+	}
+	flushed := true
+	switch {
+	case windows.GetCurrentProcessToken().IsElevated() || !batch:
+		if !windows.GetCurrentProcessToken().IsElevated() {
+			fmt.Println("Flushing the Windows cache of the volume first needs administrator rights; Windows will ask for consent now.")
+		}
+		if _, err := vdRunElevated("_flush", vdRequest{Letter: row.Letter, VolumeGUID: row.VolumeGUID}, batch, nil); err != nil {
+			return vdRunSaveResult{}, err
+		}
+	default:
+		flushed = false
+	}
+	savedPath, _ := vdSidePath(row.ContainerID, ".saved.json")
+	token := fmt.Sprintf("%d-%d", os.Getpid(), time.Now().UnixNano())
+	os.Remove(savedPath)
+	if err := statedir.WriteFileAtomic(savePath, []byte(token), 0o600); err != nil {
+		return vdRunSaveResult{}, err
+	}
+	for deadline := time.Now().Add(10 * time.Minute); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		b, err := os.ReadFile(savedPath)
+		if err != nil {
+			if !vdServerAlive(row) {
+				return vdRunSaveResult{}, errTransport("the block server exited before it answered")
+			}
+			continue
+		}
+		var ans vdSaved
+		if json.Unmarshal(b, &ans) != nil || ans.Request != token {
+			continue
+		}
+		if ans.Error != "" {
+			return vdRunSaveResult{}, vdClassError(ans.Class, "the save failed: "+ans.Error)
+		}
+		vdLogf("save %s at %s on request", row.Path, vdRowPlace(row))
+		return vdRunSaveResult{
+			Saved:             true,
+			CacheFlushed:      flushed,
+			DirtyBytesFlushed: dirtyBefore,
+		}, nil
+	}
+	return vdRunSaveResult{}, errBusy("the block server did not answer the save within 10 minutes")
 }
 
 // vdLetterVolumeDevice is the device path (\\.\X:) of the volume a drive

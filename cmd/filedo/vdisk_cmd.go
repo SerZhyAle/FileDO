@@ -15,6 +15,7 @@ import (
 
 	"filedo/fdsec"
 	"filedo/fmsworker"
+	"filedo/fsx"
 	"filedo/statedir"
 	"filedo/vdisk"
 )
@@ -58,8 +59,8 @@ import (
 // server itself never runs elevated. The packaged (Store) build carries no
 // mount path and refuses the verbs that need it with class 6 (T6.26).
 
-// errVdTransport is exit class 7: the mount path exists in this build but
-// cannot run now (FDD-BEHAVIOUR section 4).
+// errVdTransport is exit class 23: the mount path exists in this build but
+// cannot run now (FDD-BEHAVIOUR 2.0 section 4).
 var errVdTransport = errors.New("the transport is unavailable")
 
 func errTransport(msg string) error { return fmt.Errorf("%w: %s", errVdTransport, msg) }
@@ -68,17 +69,34 @@ func vdUsagef(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", vdisk.ErrUsage, fmt.Sprintf(format, args...))
 }
 
-const vdExitTransport = 7
+const vdExitTransport = vdisk.ExitTransport
 
 func vdExitClass(err error) int {
 	switch {
+	case err == nil:
+		return vdisk.ExitSuccess
 	case errors.Is(err, errVdTransport):
 		return vdExitTransport
 	case errors.Is(err, errFdsecUsage):
 		// The shared credential parser's usage errors (credential_args.go).
 		return vdisk.ExitUsage
 	}
-	return vdisk.ExitClass(err)
+	class := vdisk.ExitClass(err)
+	switch class {
+	case vdisk.ExitUsage, vdisk.ExitStopped, vdisk.ExitCredential, vdisk.ExitDamaged, vdisk.ExitUnsupported, vdisk.ExitBusy:
+		return class
+	}
+	if errors.Is(err, errVdPartNotConnected) {
+		return vdisk.ExitTargetMissing
+	}
+	if errors.Is(err, errVdPartAmbiguous) || errors.Is(err, errVdPartChanged) {
+		return vdisk.ExitIO
+	}
+	code := failureExitCode(err)
+	if code >= 10 && code <= 15 {
+		return code
+	}
+	return vdisk.ExitIO
 }
 
 // vdKeyfileError is a wrong credential that came from a keyfile: the same
@@ -117,8 +135,18 @@ func vdCredentialErr(err error, a credArg) error {
 // reportVdError ends a vd verb that failed, from either entry point.
 func reportVdError(err error, hl *HistoryLogger) {
 	hl.SetError(err)
+	if isVerifyMismatch(err) {
+		runFailure(err)
+		fmt.Fprintf(os.Stderr, "Error: %s\n", vdExplain(err))
+		return
+	}
+	var stepFail *vdRunStepError
+	if errors.As(err, &stepFail) {
+		return
+	}
 	class := vdExitClass(err)
 	if class == vdisk.ExitStopped {
+		recordContainerStop()
 		fmt.Printf("Stopped: %v\n", err)
 		return
 	}
@@ -166,11 +194,60 @@ func vdClaims(argv []string) bool {
 
 // handleVdCommand is the namespace entry: filedo vd <verb> ..
 func handleVdCommand(args []string, hl *HistoryLogger, batch bool) error {
+	for len(args) > 0 && isNoHistToken(args[0]) {
+		if hl != nil {
+			hl.enabled = false
+		}
+		args = args[1:]
+	}
 	if len(args) == 0 {
 		beginRun(runActs, "vd", "", []string{"vd"})
 		return vdUsagef("vd needs a verb: %s", vdVerbList())
 	}
 	return runVd(args, hl, batch)
+}
+
+// stripVdNoHist drops bare nohist / no_history tokens from a vd verb's
+// arguments while preserving the subject slot (for subject-taking verbs),
+// values of value-taking vd keywords, and anything after "--" (FILEDO-0338).
+func stripVdNoHist(verb string, rest []string) ([]string, bool) {
+	if verb == "run" || len(rest) == 0 {
+		return rest, false
+	}
+	out := make([]string, 0, len(rest))
+	start := 0
+	if !vdSubjectless[verb] {
+		out = append(out, rest[0])
+		start = 1
+		if verb == "auto" && len(rest) >= 2 && strings.EqualFold(rest[0], "off") {
+			out = append(out, rest[1])
+			start = 2
+		}
+	}
+	endOpts := false
+	sawNoHist := false
+	for i := start; i < len(rest); i++ {
+		tok := rest[i]
+		if !endOpts && tok == "--" {
+			endOpts = true
+			out = append(out, tok)
+			continue
+		}
+		if !endOpts {
+			if isNoHistToken(tok) {
+				sawNoHist = true
+				continue
+			}
+			low := strings.ToLower(tok)
+			if (vdRedactValueWords[low] || low == "fs") && i+1 < len(rest) {
+				out = append(out, tok, rest[i+1])
+				i++
+				continue
+			}
+		}
+		out = append(out, tok)
+	}
+	return out, sawNoHist
 }
 
 // vdPackaged reports whether this process runs inside an MSIX package, where
@@ -180,9 +257,11 @@ var vdPackaged = fdsecHasPackageIdentity
 
 // errVdPackaged is the packaged build's refusal of a verb that needs the mount
 // path: class 6, one sentence.
-var errVdPackaged = fmt.Errorf("%w: the Microsoft Store build of FileDO cannot mount - a packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights - so mount, unmount, save, format, chkdsk, auto and guard need the setup or the portable build from GitHub, while new, info, verify, export, compact, grow, seal, clone, pass, destroy, list, status, add and forget work here", vdisk.ErrUnsupported)
+var errVdPackaged = fmt.Errorf("%w: the Microsoft Store build of FileDO cannot mount - a packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights - so mount, run, unmount, save, format, chkdsk, auto and guard need the setup or the portable build from GitHub, while new, info, verify, export, compact, grow, seal, clone, pass, destroy, list, status, add and forget work here", vdisk.ErrUnsupported)
 
 func runVd(args []string, hl *HistoryLogger, batch bool) error {
+	// Machine-readable mode never prompts on stdin or raises UAC prompts (FILEDO-0297).
+	batch = batch || jsonOutputMode
 	word := strings.ToLower(args[0])
 	rest := args[1:]
 	target := ""
@@ -206,7 +285,7 @@ func runVd(args []string, hl *HistoryLogger, batch bool) error {
 		kind = runJudges
 	}
 	beginRun(kind, "vd "+name, target, append([]string{"vd"}, args...))
-	hl.SetCommand("vd", target, "vd-"+name)
+	hl.SetCommand("vd "+name, target, "vd-"+name)
 	if strings.HasPrefix(word, "_") {
 		return vdUsagef("%s is an internal step of mount and unmount, not a command", word)
 	}
@@ -214,6 +293,35 @@ func runVd(args []string, hl *HistoryLogger, batch bool) error {
 		// Never quoted back: a mistyped verb may be followed by, or be, a
 		// password, and this message reaches history.json.
 		return vdUsagef("unknown vd verb: want %s", vdVerbList())
+	}
+	var sawNoHist bool
+	rest, sawNoHist = stripVdNoHist(v.name, rest)
+	if sawNoHist && hl != nil {
+		hl.enabled = false
+	}
+	if rerr := refuseUnsupportedResume("vd "+v.name, activeResume()); rerr != nil {
+		return rerr
+	}
+	restoreModes, rmErr := applyPendingRunModes("vd " + v.name)
+	if rmErr != nil {
+		return vdUsagef("%v", rmErr)
+	}
+	defer restoreModes()
+	if perr := refusePlanOutUnsupported("vd " + v.name); perr != nil {
+		return perr
+	}
+	switch v.name {
+	case "list", "status", "info", "verify", "disks":
+		if aerr := refuseAtomicOnReadOnly("vd "+v.name, "reading virtual disk state is read-only"); aerr != nil {
+			return aerr
+		}
+	default:
+		if isAtomicMode() {
+			return refuseAtomicIrreversible("vd "+v.name, "virtual disk operations do not support --atomic rollback")
+		}
+	}
+	if isDryRun() {
+		return runVdDryRun(v.name, rest, batch)
 	}
 	// `vd status json` is the one exception, and json is a bare word (the
 	// flag-spelling rule of SP-0004: no third spelling): the machine-readable
@@ -252,6 +360,8 @@ func runVd(args []string, hl *HistoryLogger, batch bool) error {
 		return vdNew(rest)
 	case "mount":
 		return vdMount(rest, batch)
+	case "run":
+		return vdRun(rest, hl, batch)
 	case "unmount":
 		return vdUnmount(rest, batch)
 	case "info":
@@ -311,6 +421,15 @@ func runVd(args []string, hl *HistoryLogger, batch bool) error {
 	case "status":
 		if statusJSON {
 			return vdStatusJSON()
+		}
+		if jsonOutputMode {
+			snap, err := vdBuildSnapshot()
+			if err != nil {
+				return err
+			}
+			runNumber("disks", len(snap.Disks))
+			runData("snapshot", snap)
+			return nil
 		}
 		return vdStatus()
 	case "register", "unregister":
@@ -409,6 +528,32 @@ func vdNew(args []string) error {
 	if err := c.Close(); err != nil {
 		return err
 	}
+	if verr := vdVerifyWrittenOutput(path); verr != nil {
+		_ = os.Remove(path)
+		return verr
+	}
+	artPath := path
+	if abs, aerr := absPath(path); aerr == nil {
+		artPath = abs
+	}
+	fileBytes := info.FileSize
+	if fi, serr := os.Stat(artPath); serr == nil {
+		fileBytes = fi.Size()
+	}
+	runArtifact("container", artPath)
+	recordReceiptFileFromDisk("created", "", artPath, isVerifiedMode())
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", fileBytes)
+	runSetData(map[string]interface{}{
+		"path":         artPath,
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"encrypted":    !info.Obfuscated,
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    fileBytes,
+		"label":        info.FriendlyName,
+	})
 	fmt.Printf("Created %s: %s, %s volume; %s.\n", path, info.Profile, vdSize(info.LogicalSize), vdProtectionNote(info))
 	for _, l := range vdLimits(info, cred.given() && len(o.Credential) == 0) {
 		fmt.Println(l)
@@ -490,7 +635,73 @@ func vdCopy(args []string, seal bool) error {
 	if err != nil {
 		return err
 	}
-	o := vdisk.SealOptions{Src: src, Dst: dst, Obfuscate: nopass}
+	type vdCopyCheckpointState struct {
+		Schema             string          `json:"schema"`
+		Version            int             `json:"version"`
+		Verb               string          `json:"verb"`
+		ContainerID        string          `json:"containerId"`
+		MapGeneration      uint64          `json:"mapGeneration"`
+		SourceFingerprint  fileFingerprint `json:"sourceFingerprint"`
+		PartialPath        string          `json:"partialPath"`
+		PartialFingerprint fileFingerprint `json:"partialFingerprint"`
+		NextCluster        int64           `json:"nextCluster"`
+		CopiedAny          bool            `json:"copiedAny"`
+		UpdatedAt          time.Time       `json:"updatedAt"`
+	}
+	const (
+		vdCopyCheckpointSchema  = "filedo.vd-copy-checkpoint"
+		vdCopyCheckpointVersion = 1
+	)
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
+	}
+	copyCPPath, _ := checkpointPath("vd-copy", verb+"\x00"+strings.ToLower(canonicalResumePath(src))+"\x00"+strings.ToLower(canonicalResumePath(dst))+"\x00"+fmt.Sprint(nopass))
+	partialDst := dst + fsx.PartialSuffix
+	if resetMode {
+		_ = os.Remove(partialDst)
+		removeCheckpoint(copyCPPath)
+	}
+	var startCluster int64
+	var priorCopied bool
+	if resumeMode && !resetMode && copyCPPath != "" {
+		var st vdCopyCheckpointState
+		if lerr := loadCheckpointJSON(copyCPPath, &st); lerr == nil &&
+			st.Schema == vdCopyCheckpointSchema &&
+			st.Version == vdCopyCheckpointVersion &&
+			st.Verb == verb &&
+			st.ContainerID == si.ContainerID &&
+			st.MapGeneration == si.MapGeneration &&
+			st.NextCluster > 0 &&
+			!st.UpdatedAt.IsZero() &&
+			checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention &&
+			verifyFileFingerprint(src, nil, st.SourceFingerprint) == "" &&
+			verifyFileFingerprint(partialDst, nil, st.PartialFingerprint) == "" {
+			startCluster = st.NextCluster
+			priorCopied = st.CopiedAny
+		} else {
+			if !errors.Is(lerr, os.ErrNotExist) {
+				_ = os.Remove(partialDst)
+				removeCheckpoint(copyCPPath)
+			}
+		}
+	}
+
+	var lastCluster int64
+	var lastCopied bool
+	o := vdisk.SealOptions{
+		Src:               src,
+		Dst:               dst,
+		Obfuscate:         nopass,
+		StartCluster:      startCluster,
+		PriorCopied:       priorCopied,
+		KeepPartialOnStop: true,
+		OnCheckpoint: func(nextCl int64, copied bool) {
+			lastCluster = nextCl
+			lastCopied = copied
+		},
+	}
 	if si.Obfuscated {
 		if cred.given() {
 			fmt.Println(vdCredentialNotUsed)
@@ -519,12 +730,67 @@ func vdCopy(args []string, seal bool) error {
 	}
 	line.end()
 	if err != nil {
+		if lastCluster > 0 && copyCPPath != "" {
+			if _, serr := os.Stat(partialDst); serr == nil {
+				srcFP, err1 := computeFileFingerprint(src, nil)
+				partFP, err2 := computeFileFingerprint(partialDst, nil)
+				if err1 == nil && err2 == nil {
+					_ = saveCheckpointJSON(copyCPPath, vdCopyCheckpointState{
+						Schema:             vdCopyCheckpointSchema,
+						Version:            vdCopyCheckpointVersion,
+						Verb:               verb,
+						ContainerID:        si.ContainerID,
+						MapGeneration:      si.MapGeneration,
+						SourceFingerprint:  srcFP,
+						PartialPath:        partialDst,
+						PartialFingerprint: partFP,
+						NextCluster:        lastCluster,
+						CopiedAny:          lastCopied,
+						UpdatedAt:          checkpointNow().UTC(),
+					})
+					recordResumeNext(fmt.Sprintf("Re-run vd %s with --resume to continue from cluster %d.", verb, lastCluster))
+				}
+			}
+		}
 		return vdCredentialErr(err, cred)
+	}
+	removeCheckpoint(copyCPPath)
+	if verr := vdVerifyWrittenOutput(dst); verr != nil {
+		_ = os.Remove(dst)
+		return verr
 	}
 	info, err := vdisk.Inspect(dst)
 	if err != nil {
 		return err
 	}
+	artDst := dst
+	if abs, aerr := absPath(dst); aerr == nil {
+		artDst = abs
+	}
+	runArtifact("container", artDst)
+	recordReceiptFileFromDisk("created", "", artDst, isVerifiedMode())
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("fileBytes", info.FileSize)
+	if startCluster > 0 {
+		runNumber("resumedClusters", startCluster)
+	}
+	copyData := map[string]interface{}{
+		"action":       verb,
+		"source":       src,
+		"output":       artDst,
+		"containerId":  info.ContainerID,
+		"profile":      info.Profile.String(),
+		"protection":   info.Protection(),
+		"encrypted":    !info.Obfuscated,
+		"readOnly":     seal,
+		"nopass":       nopass,
+		"logicalBytes": info.LogicalSize,
+		"fileBytes":    info.FileSize,
+	}
+	if startCluster > 0 {
+		copyData["resumed"] = true
+	}
+	runSetData(copyData)
 	if seal {
 		fmt.Printf("Sealed %s into %s: %s volume, read-only for good; %s. %s is unchanged.\n", src, dst, vdSize(info.LogicalSize), vdProtectionNote(info), src)
 	} else {
@@ -564,13 +830,14 @@ func (l *vdPercentLine) end() {
 	}
 }
 
-// vdContext is the stop model's context: Ctrl+C and the stop file end a long
-// vd operation at its next step.
+// vdContext is the stop model's context: Ctrl+C, the stop file, and
+// `--max-duration` end a long vd operation at its next step.
 func vdContext() context.Context {
+	base := context.Background()
 	if globalInterruptHandler != nil {
-		return globalInterruptHandler.Context()
+		base = globalInterruptHandler.Context()
 	}
-	return context.Background()
+	return guardBudgetContext(base)
 }
 
 // vdCredentialNotUsed answers a credential given for an obfuscated container
@@ -617,15 +884,77 @@ func vdInfo(args []string) error {
 	if err != nil {
 		return err
 	}
-	return vdEach(targets, "info", vdInfoOne)
+	if len(targets) == 1 {
+		return vdEach(targets, "info", func(p string) error {
+			return vdInfoOne(p, nil)
+		})
+	}
+	items := make([]map[string]interface{}, 0, len(targets))
+	err = vdEach(targets, "info", func(p string) error {
+		return vdInfoOne(p, &items)
+	})
+	runNumber("count", len(items))
+	runSetData(map[string]interface{}{
+		"count": len(items),
+		"disks": items,
+	})
+	return err
 }
 
-func vdInfoOne(path string) error {
+func vdInfoMap(path string, i vdisk.Info) map[string]interface{} {
+	m := map[string]interface{}{
+		"path":              path,
+		"containerId":       i.ContainerID,
+		"formatVersion":     fmt.Sprintf("%d.%d", i.VersionMajor, i.VersionMinor),
+		"versionMajor":      i.VersionMajor,
+		"versionMinor":      i.VersionMinor,
+		"profile":           i.Profile.String(),
+		"protection":        i.Protection(),
+		"encrypted":         !i.Obfuscated,
+		"logicalBytes":      i.LogicalSize,
+		"fileBytes":         i.FileSize,
+		"clustersAllocated": i.AllocatedClusters,
+		"clusterCount":      i.ClusterCount,
+		"clean":             i.Clean,
+		"dirty":             !i.Clean,
+		"saveInProgress":    i.SaveInProgress,
+		"mountCount":        i.MountCount,
+		"mounted":           false,
+	}
+	if !i.LastGoodSave.IsZero() {
+		m["lastGoodSave"] = i.LastGoodSave.Format(time.RFC3339)
+	}
+	if !i.Created.IsZero() {
+		m["createdAt"] = i.Created.Format(time.RFC3339)
+	}
+	if mnt, ok := vdFindMount(i.ContainerID); ok {
+		m["mounted"] = true
+		m["driveLetter"] = mnt.Letter
+		if mnt.MountPath != "" {
+			m["mountPath"] = mnt.MountPath
+		}
+		m["readOnly"] = mnt.ReadOnly
+	}
+	return m
+}
+
+func vdInfoOne(path string, collect *[]map[string]interface{}) error {
 	i, err := vdisk.Inspect(path)
 	if err != nil {
 		return err
 	}
 	vdInfoPrint(path, i)
+	doc := vdInfoMap(path, i)
+	if collect != nil {
+		*collect = append(*collect, doc)
+	} else {
+		runNumber("logicalBytes", i.LogicalSize)
+		runNumber("fileBytes", i.FileSize)
+		runNumber("clustersAllocated", i.AllocatedClusters)
+		runNumber("clusterCount", i.ClusterCount)
+		runNumber("mountCount", i.MountCount)
+		runSetData(doc)
+	}
 	EmitFindingEvent("info", "Container inspected", map[string]interface{}{"vdInfo": map[string]interface{}{"containerId": i.ContainerID, "obfuscated": i.Obfuscated, "profile": i.Profile.String(), "versionMajor": i.VersionMajor, "versionMinor": i.VersionMinor}})
 	return nil
 }
@@ -984,6 +1313,11 @@ func vdStop() error {
 		return errBusy("containers are mounted at " + strings.Join(live, ", ") + "; unmount them first (each block server exits with its own unmount)")
 	}
 	fmt.Println("No block server is running.")
+	runNumber("mounted", 0)
+	runSetData(map[string]interface{}{
+		"running": false,
+		"mounted": 0,
+	})
 	return nil
 }
 

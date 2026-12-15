@@ -241,8 +241,8 @@ func TestVdUnregister_RefusesAForeignOwner(t *testing.T) {
 	}
 	k.Close()
 	out, code := runReg(t, t.TempDir(), seam, "vd", "unregister")
-	if code != 2 {
-		t.Fatalf("exit %d, want 2 (usage): a foreign registration\n%s", code, out)
+	if code != 10 {
+		t.Fatalf("exit %d, want 10 (usage): a foreign registration\n%s", code, out)
 	}
 	if !strings.Contains(strings.ToLower(out), "notepad") || !strings.Contains(out, "no FileDO registration mark") {
 		t.Errorf("the refusal does not name what it found\n%s", out)
@@ -306,15 +306,15 @@ func TestVdRegister_StandsDownForThePackage(t *testing.T) {
 	}
 }
 
-// Inside the package: class 6, one sentence, nothing written - register and unregister.
+// Inside the package: exit 22, one sentence, nothing written - register and unregister.
 func TestVdRegister_RefusesInThePackagedBuild(t *testing.T) {
 	inst := vdTestInstallDir(t, true)
 	seam, user, _ := regSeam(t)
 	t.Setenv(fdsecAsPackagedEnv, "1")
 	for _, sub := range []string{"register", "unregister"} {
 		out, code := runRegExe(t, filepath.Join(inst, "filedo.exe"), t.TempDir(), seam, "vd", sub)
-		if code != 6 {
-			t.Errorf("packaged vd %s exit %d, want 6 (unsupported)\n%s", sub, code, out)
+		if code != 22 {
+			t.Errorf("packaged vd %s exit %d, want 22 (unsupported)\n%s", sub, code, out)
 		}
 		if !strings.Contains(out, "Microsoft Store build") || !strings.Contains(out, "setup, winget and zip") {
 			t.Errorf("packaged vd %s does not say why, or where .fdd comes from\n%s", sub, out)
@@ -326,15 +326,15 @@ func TestVdRegister_RefusesInThePackagedBuild(t *testing.T) {
 }
 
 // Every verb opens the window: without filedo_win.exe beside the exe the registration
-// would be a double-click that fails, so it is refused (class 6) and nothing is written.
+// would be a double-click that fails, so it is refused (exit 22) and nothing is written.
 func TestVdRegister_RefusesWithoutTheWindow(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(filedoExe), "filedo_win.exe")); err == nil {
 		t.Skip("the suite's build folder has a filedo_win.exe")
 	}
 	seam, user, _ := regSeam(t)
 	out, code := runReg(t, t.TempDir(), seam, "vd", "register")
-	if code != 6 || !strings.Contains(out, "filedo_win.exe is not beside") {
-		t.Errorf("exit %d, want 6 with the reason\n%s", code, out)
+	if code != 22 || !strings.Contains(out, "filedo_win.exe is not beside") {
+		t.Errorf("exit %d, want 22 with the reason\n%s", code, out)
 	}
 	if _, ok := regString(t, user+`\.fdd`, ""); ok {
 		t.Error("a registration without the window was written")
@@ -349,8 +349,8 @@ func TestVdRegister_NeverQuotesAStrayWord(t *testing.T) {
 	wd := t.TempDir()
 	for _, word := range []string{"Sw0rdfish77", "p:Sw0rdfish77"} {
 		out, code := runReg(t, wd, seam, "vd", "register", word)
-		if code != 2 {
-			t.Errorf("vd register %s: exit %d, want 2\n%s", "<word>", code, out)
+		if code != 10 {
+			t.Errorf("vd register %s: exit %d, want 10\n%s", "<word>", code, out)
 		}
 		if strings.Contains(out, "Sw0rdfish77") {
 			t.Errorf("the stray word was quoted back\n%s", out)

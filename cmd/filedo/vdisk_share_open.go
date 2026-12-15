@@ -55,6 +55,12 @@ func vdOpenRun(args []string, batch bool) error {
 	}
 	if st.State == fmsworker.DiskStateOpen {
 		fmt.Printf("%s is already open as FMS root '%s'.\n", path, st.RootName)
+		runSetData(map[string]interface{}{
+			"path":        path,
+			"rootName":    st.RootName,
+			"state":       "open",
+			"alreadyOpen": true,
+		})
 		return nil
 	}
 	info, e := vdShareInspect(path)
@@ -85,6 +91,13 @@ func vdOpenRun(args []string, batch bool) error {
 		return fmt.Errorf("the holder accepted the open request, but its record does not show the disk open yet; check: filedo vd status")
 	}
 	fmt.Printf("Opened %s for FMS root '%s'.\n", path, after.RootName)
+	runSetData(map[string]interface{}{
+		"path":        path,
+		"containerId": info.ContainerID,
+		"rootName":    after.RootName,
+		"state":       "open",
+		"alreadyOpen": false,
+	})
 	vdSayHolderMode(client.WorkerMode())
 	if e = vdRefreshShareSnapshot(client); e != nil {
 		vdSnapshotWarn("opened", e)
@@ -139,6 +152,12 @@ func vdCloseRun(args []string, batch bool) error {
 	}
 	if st.State == fmsworker.DiskStateClosed {
 		fmt.Printf("%s is already closed.\n", path)
+		runSetData(map[string]interface{}{
+			"path":          path,
+			"state":         "closed",
+			"alreadyClosed": true,
+			"forced":        false,
+		})
 		return nil
 	}
 	if st.OpenHandles > 0 {
@@ -159,6 +178,12 @@ func vdCloseRun(args []string, batch bool) error {
 		return e
 	}
 	vdLogf("close: %s force=%t", path, force)
+	runSetData(map[string]interface{}{
+		"path":          path,
+		"state":         "closed",
+		"alreadyClosed": false,
+		"forced":        force,
+	})
 	if force {
 		fmt.Printf("Closed %s by force. It is marked as not closed cleanly; the next open reports it.\n", path)
 	} else {
@@ -174,7 +199,7 @@ func vdCloseRun(args []string, batch bool) error {
 func vdStillBusy(err error) bool {
 	var we *fmsworker.WorkerError
 	if errors.As(err, &we) {
-		if we.OutcomeClass == vdisk.ExitBusy {
+		if we.OutcomeClass == vdisk.ExitBusy || we.OutcomeClass == 8 {
 			return true
 		}
 		return strings.Contains(strings.ToLower(we.Message), "open handle")

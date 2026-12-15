@@ -836,3 +836,63 @@ func TestAppCommands_C19_UnreadableReplyExits2(t *testing.T) {
 		t.Fatalf("exit %d, want 2", code)
 	}
 }
+
+func TestAppCmdFirstWordsMatchesManifest(t *testing.T) {
+	m, err := loadAppCmdManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{}
+	for i := range m.Commands {
+		if !appCmdServedHere(&m.Commands[i], m) {
+			continue
+		}
+		fields := strings.Fields(m.Commands[i].Name)
+		if len(fields) > 0 {
+			want[strings.ToLower(fields[0])] = true
+		}
+	}
+	if !reflect.DeepEqual(appCmdFirstWords, want) {
+		t.Fatalf("appCmdFirstWords = %v, want %v", appCmdFirstWords, want)
+	}
+}
+
+func TestAppCommands_JSONIncludesCommandAndVerdict(t *testing.T) {
+	pipe := testPipePath(t)
+	h := newAppCmdHarness(t, pipe)
+
+	if code := runAppCmd(t, "version", "--json"); code != 0 {
+		t.Fatalf("version --json exit %d", code)
+	}
+	var v appCmdResponse
+	if err := json.Unmarshal(h.out.Bytes(), &v); err != nil {
+		t.Fatalf("unmarshal version: %v", err)
+	}
+	if v.Command != "version" || v.Verdict != "Done" || v.ExitCode != 0 {
+		t.Errorf("version response missing command/verdict: %+v", v)
+	}
+
+	h.out.Reset()
+	if code := runAppCmd(t, "status", "--json"); code != 11 {
+		t.Fatalf("cold status --json exit %d, want 11", code)
+	}
+	var s appCmdResponse
+	if err := json.Unmarshal(h.out.Bytes(), &s); err != nil {
+		t.Fatalf("unmarshal status: %v", err)
+	}
+	if s.Command != "status" || s.Verdict != "Not proven" || s.ExitCode != 11 || s.Status != "refused" {
+		t.Errorf("status refusal missing command/verdict: %+v", s)
+	}
+
+	h.out.Reset()
+	if code := runAppCmd(t, "status", "--bogus", "--json"); code != 10 {
+		t.Fatalf("bad arg --json exit %d, want 10", code)
+	}
+	var b appCmdResponse
+	if err := json.Unmarshal(h.out.Bytes(), &b); err != nil {
+		t.Fatalf("unmarshal bad arg: %v", err)
+	}
+	if b.Command != "status" || b.Verdict != "Not proven" || b.ExitCode != 10 {
+		t.Errorf("bad arg refusal missing command/verdict: %+v", b)
+	}
+}

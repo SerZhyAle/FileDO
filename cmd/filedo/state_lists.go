@@ -395,6 +395,34 @@ func (l *fileStateList) Flush() error {
 	return nil
 }
 
+// Clear resets all recorded entries in memory and removes the persisted list file.
+func (l *fileStateList) Clear() error {
+	if l == nil {
+		return nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.bw != nil {
+		_ = l.bw.Flush()
+		l.bw = nil
+	}
+	if l.out != nil {
+		_ = l.out.Close()
+		l.out = nil
+	}
+	l.unflushed = 0
+	l.entries = make(map[string]fileStamp)
+	l.legacyIgnored = 0
+	l.needsRewrite = false
+	l.newerFormat = false
+	if l.path != "" {
+		if err := os.Remove(l.path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
+}
+
 // Close releases the append handle.
 func (l *fileStateList) Close() error {
 	if l == nil {

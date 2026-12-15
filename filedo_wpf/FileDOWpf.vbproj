@@ -52,6 +52,17 @@
       <LogicalName>FileDOWpf.cli-commands.json</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
+    <!-- The central command database (FILEDO-0341) the Command page, picker, guide and tooltips read (FILEDO-0343). -->
+    <EmbeddedResource Include="..\catalog\commands.json">
+      <Link>catalog\commands.json</Link>
+      <LogicalName>FileDOWpf.catalog.commands.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\catalog\i18n\*.json">
+      <Link>catalog\i18n\%(Filename)%(Extension)</Link>
+      <LogicalName>FileDOWpf.catalog.i18n.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\assets\menu-icons\*.ico">
       <Link>menuicons\%(Filename)%(Extension)</Link>
       <LogicalName>FileDOWpf.menuicons.%(Filename)%(Extension)</LogicalName>

@@ -54,6 +54,7 @@ $ErrorActionPreference = "Stop"
 $upstream = "microsoft/winget-pkgs"
 $package  = "SerZhyAle.FileDO"
 $wingetDir = Join-Path (Split-Path $PSScriptRoot -Parent) "winget"
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 
 if (-not $Pr -and -not $BodyFile -and -not $Version) {
     Write-Host "winget-pr-checklist: COULD NOT VERIFY (give -Pr, or -Version to find the PR)" -ForegroundColor Yellow
@@ -158,7 +159,7 @@ if ($new -ceq $body) {
         [IO.File]::WriteAllText($tmp, $new, [Text.UTF8Encoding]::new($false))
         gh pr edit $Pr --repo $upstream --body-file $tmp | Out-Host
         if ($LASTEXITCODE -ne 0) { Write-Host "winget-pr-checklist: FAIL (gh pr edit exit $LASTEXITCODE)" -ForegroundColor Red; exit 1 }
-    } finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    } finally { Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors }
     Write-Host "winget-pr-checklist: PR #$Pr updated" -ForegroundColor Green
 }
 

@@ -71,6 +71,8 @@ type DeviceInfo struct {
 	AccessErrors     bool
 	CanRead          bool
 	CanWrite         bool
+	ReadOnlyVolume   bool
+	Health           *DriveHealthCounters
 }
 
 func (di DeviceInfo) StringQuickFacts() string {
@@ -109,6 +111,9 @@ func (di DeviceInfo) StringQuickFacts() string {
 	b.WriteString(fmt.Sprintf("  Total Size:    %s\n", formatBytes(di.TotalBytes)))
 	b.WriteString(fmt.Sprintf("  Free Space:    %s\n", formatBytes(di.FreeBytes)))
 	b.WriteString(fmt.Sprintf("  Usage:         %.1f%%\n", di.usage()))
+	if di.Health != nil {
+		b.WriteString(di.Health.FormatHealthBlock())
+	}
 	return b.String()
 }
 
@@ -200,6 +205,9 @@ type FolderInfo struct {
 	AccessErrors bool
 	CanRead      bool
 	CanWrite     bool
+	IsLink       bool
+	LinkKind     string
+	LinkTarget   string
 }
 
 func (fi FolderInfo) String() string {
@@ -220,6 +228,13 @@ func (fi FolderInfo) String() string {
 	b.WriteString(fmt.Sprintf("  Access:     %s\n", strings.Join(accessStatus, ", ")))
 
 	b.WriteString(fmt.Sprintf("  Mode:       %s\n", formatMode(fi.Mode)))
+	if fi.IsLink {
+		if fi.LinkTarget != "" {
+			b.WriteString(fmt.Sprintf("  Link:       %s -> %s\n", fi.LinkKind, fi.LinkTarget))
+		} else {
+			b.WriteString(fmt.Sprintf("  Link:       %s\n", fi.LinkKind))
+		}
+	}
 	if !fi.CreationTime.IsZero() {
 		b.WriteString(fmt.Sprintf("  Created:    %s\n", fi.CreationTime.Format("2006-01-02 15:04:05")))
 	}
@@ -274,6 +289,12 @@ func (fi FolderInfo) StringShort() string {
 	return b.String()
 }
 
+type FileChecksumInfo struct {
+	Algorithm string `json:"algorithm"`
+	Value     string `json:"value"`
+	SizeBytes int64  `json:"sizeBytes"`
+}
+
 type FileInfo struct {
 	Path         string
 	Size         uint64
@@ -290,6 +311,11 @@ type FileInfo struct {
 	IsTemporary  bool
 	IsCompressed bool
 	IsEncrypted  bool
+	IsLink       bool
+	LinkKind     string
+	LinkTarget   string
+	Checksum     *FileChecksumInfo
+	Text         *textFileAnalysis
 }
 
 func (fi FileInfo) String() string {
@@ -297,6 +323,13 @@ func (fi FileInfo) String() string {
 	b.WriteString(fmt.Sprintf("Information for file: %s\n", fi.Path))
 	b.WriteString(fmt.Sprintf("  Size:       %s\n", formatBytes(fi.Size)))
 	b.WriteString(fmt.Sprintf("  Mode:       %s\n", formatMode(fi.Mode)))
+	if fi.IsLink {
+		if fi.LinkTarget != "" {
+			b.WriteString(fmt.Sprintf("  Link:       %s -> %s\n", fi.LinkKind, fi.LinkTarget))
+		} else {
+			b.WriteString(fmt.Sprintf("  Link:       %s\n", fi.LinkKind))
+		}
+	}
 	if fi.Extension != "" {
 		b.WriteString(fmt.Sprintf("  Extension:  %s\n", fi.Extension))
 	}
@@ -339,6 +372,20 @@ func (fi FileInfo) String() string {
 		b.WriteString(fmt.Sprintf("  Created:    %s\n", fi.CreationTime.Format("2006-01-02 15:04:05")))
 	}
 	b.WriteString(fmt.Sprintf("  Modified:   %s\n", fi.ModTime.Format("2006-01-02 15:04:05")))
+	if fi.Checksum != nil {
+		b.WriteString(fmt.Sprintf("  Checksum:   %s %s\n", fi.Checksum.Algorithm, fi.Checksum.Value))
+	}
+	if fi.Text != nil {
+		if fi.Text.Binary {
+			if fi.Text.BinaryReason != "" {
+				b.WriteString(fmt.Sprintf("  Text:       binary (%s)\n", fi.Text.BinaryReason))
+			} else {
+				b.WriteString("  Text:       binary\n")
+			}
+		} else {
+			b.WriteString(fmt.Sprintf("  Text:       %s, %s, %d lines\n", fi.Text.Encoding.Name, fi.Text.LineEndings, fi.Text.LineCount))
+		}
+	}
 	return b.String()
 }
 
@@ -788,6 +835,10 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		kept = append(kept, result.CreatedFiles...)
 	}
 	recordFilesLeft(kept)
+	runData("artifactsRemaining", len(kept) > 0)
+	if len(kept) > 0 {
+		runNext(outcomeNext{SuggestedCommand: tester.GetCleanupCommand(), Hint: "Remove kept test files with clean when finished."})
+	}
 
 	if logger != nil {
 		logger.SetResult("testPassed", result.TestPassed)
@@ -951,6 +1002,10 @@ func (r *capacityRun) defect(headline, meaning string, verified int, cause error
 	fmt.Printf("   Remove them with: %s\n", r.tester.GetCleanupCommand())
 
 	recordFilesLeft(left)
+	runData("artifactsRemaining", len(left) > 0)
+	if len(left) > 0 {
+		runNext(outcomeNext{SuggestedCommand: r.tester.GetCleanupCommand(), Hint: "Remove preserved test files after analysis."})
+	}
 	runNumber("estimatedRealCapacityGB", gbOf(realCapacity))
 	err := defectf("%s: %v", headline, cause)
 	if r.logger != nil {
@@ -976,6 +1031,8 @@ func (r *capacityRun) unverified(headline, meaning string, cause error) (*FakeCa
 		fmt.Printf("\nThe %d test files written so far were left in place.\n", len(left))
 		fmt.Printf("   Remove them with: %s\n", r.tester.GetCleanupCommand())
 		recordFilesLeft(left)
+		runData("artifactsRemaining", true)
+		runNext(outcomeNext{SuggestedCommand: r.tester.GetCleanupCommand(), Hint: "Remove leftover test files with clean."})
 	}
 	err := fmt.Errorf("%s: %w", headline, cause)
 	if r.logger != nil {

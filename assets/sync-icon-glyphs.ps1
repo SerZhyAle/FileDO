@@ -40,6 +40,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as drift.
 trap {
@@ -91,7 +92,7 @@ function Stop-Verdict([int]$Code, [string]$Word, [string[]]$Lines = @()) {
 }
 
 function Get-Sha256([string]$Path) {
-    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    Get-FileDoSha256 -Path $Path
 }
 
 if (-not $CatalogRoot) { $CatalogRoot = $env:SZA_CONTRACTS_ROOT }
@@ -170,13 +171,16 @@ if ($Check) {
         }
     }
 
+    $sourceGlyphHashes = Get-FileDoDirSha256Map -Path $sourceGlyphs
+    $destHashes = if (Test-Path -LiteralPath $destination -PathType Container) { Get-FileDoDirSha256Map -Path $destination } else { @{} }
     $declared = @($glyphIds | ForEach-Object { $_ + '.svg' }) + $dataFiles
     foreach ($name in $declared) {
         $target = Join-Path $destination $name
         $source = if ($name.EndsWith('.svg')) { Join-Path $sourceGlyphs $name } else { Join-Path $iconography $name }
         if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared but not vendored"); continue }
-        $vendored = Get-Sha256 $target
-        if ($vendored -ne (Get-Sha256 $source)) { $drift.Add("$name differs from the catalog") }
+        $vendored = if ($destHashes.ContainsKey($name)) { $destHashes[$name] } else { Get-Sha256 $target }
+        $expected = if ($name.EndsWith('.svg') -and $sourceGlyphHashes.ContainsKey($name)) { $sourceGlyphHashes[$name] } else { Get-Sha256 $source }
+        if ($vendored -ne $expected) { $drift.Add("$name differs from the catalog") }
         if (-not $recorded.ContainsKey($name)) { $drift.Add("$name has no line in PROVENANCE.txt") }
         elseif ($recorded[$name] -ne $vendored) { $drift.Add("$name does not match its PROVENANCE.txt line") }
     }
@@ -223,7 +227,7 @@ New-Item -ItemType Directory -Force -Path $destination | Out-Null
 # A vendored file the lists no longer declare would otherwise linger with no provenance line.
 $declaredNames = @($glyphIds | ForEach-Object { $_ + '.svg' }) + @($provisionalIds | ForEach-Object { $_ + '.svg' }) + $dataFiles + @('PROVENANCE.txt')
 foreach ($file in Get-ChildItem -LiteralPath $destination -File) {
-    if ($declaredNames -notcontains $file.Name) { Remove-Item -LiteralPath $file.FullName }
+    if ($declaredNames -notcontains $file.Name) { Remove-FileDoItem -Path $file.FullName -Permanent }
 }
 
 $provenance = [System.Collections.Generic.List[string]]::new()
@@ -242,17 +246,17 @@ $provenance.Add('')
 
 foreach ($id in $glyphIds) {
     $target = Join-Path $destination ($id + '.svg')
-    Copy-Item -LiteralPath (Join-Path $sourceGlyphs ($id + '.svg')) -Destination $target -Force
+    Copy-FileDoItem -Source (Join-Path $sourceGlyphs ($id + '.svg')) -Destination $target -Replace -Permanent
     $provenance.Add("$id.svg  $(Get-Sha256 $target)")
 }
 foreach ($id in $provisionalIds) {
     $target = Join-Path $destination ($id + '.svg')
-    Copy-Item -LiteralPath (Join-Path $provisionalSources ($id + '.svg')) -Destination $target -Force
+    Copy-FileDoItem -Source (Join-Path $provisionalSources ($id + '.svg')) -Destination $target -Replace -Permanent
     $provenance.Add("$id.svg  $(Get-Sha256 $target)")
 }
 foreach ($name in $dataFiles) {
     $target = Join-Path $destination $name
-    Copy-Item -LiteralPath (Join-Path $iconography $name) -Destination $target -Force
+    Copy-FileDoItem -Source (Join-Path $iconography $name) -Destination $target -Replace -Permanent
     $provenance.Add("$name  $(Get-Sha256 $target)")
 }
 

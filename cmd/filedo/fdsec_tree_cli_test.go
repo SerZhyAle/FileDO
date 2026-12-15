@@ -126,7 +126,7 @@ func TestFdsecFolderSameVerbsInteractively(t *testing.T) {
 	// Default destination: beside the container, under the folder's own
 	// name - which exists, so -y restores under a suffix, never into it.
 	out, code := run(t, dir, "Album.fd-sec", "unsecure", "p:"+secret)
-	if code != 2 || !strings.Contains(out, "already exists") {
+	if code != 10 || !strings.Contains(out, "already exists") {
 		t.Fatalf("an existing destination folder did not stop the restore off a terminal: exit %d\n%s", code, out)
 	}
 	if out, code := run(t, dir, "Album.fd-sec", "unsecure", "-y", "p:"+secret); code != 0 {
@@ -208,8 +208,8 @@ func TestFdsecFolderDelOnlyAfterTheReadBack(t *testing.T) {
 	t.Run("without -y off a terminal the tree is kept and not proven", func(t *testing.T) {
 		dir, items := folderWorkdir(t)
 		out, code := run(t, dir, "Album", "secure", "del", "p:pw")
-		if code != 2 {
-			t.Fatalf("secure del with a closed stdin exited %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Fatalf("secure del with a closed stdin exited %d, want 10 (usage)\n%s", code, out)
 		}
 		if !strings.Contains(out, "Original folder kept") {
 			t.Errorf("the kept original was not reported\n%s", out)
@@ -233,8 +233,8 @@ func TestFdsecFolderDelOnlyAfterTheReadBack(t *testing.T) {
 	t.Run("the container is never written inside the folder it packs", func(t *testing.T) {
 		dir, items := folderWorkdir(t)
 		out, code := run(t, dir, "Album", "secure", "del", "-y", "p:pw", "to", filepath.Join("Album", "inside.fd-sec"))
-		if code != 2 {
-			t.Fatalf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Fatalf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 		assertFolder(t, filepath.Join(dir, "Album"), items)
 	})
@@ -247,7 +247,7 @@ func TestFdsecFolderRefusals(t *testing.T) {
 			t.Fatalf("secure exited %d\n%s", code, out)
 		}
 		out, code := run(t, dir, "Album.fd-sec", "reveal", "p:pw")
-		if code != 2 || !strings.Contains(out, "unsecure") {
+		if code != 10 || !strings.Contains(out, "unsecure") {
 			t.Fatalf("reveal of a folder container: exit %d\n%s", code, out)
 		}
 		// Nothing was left in the sandbox root.
@@ -259,23 +259,23 @@ func TestFdsecFolderRefusals(t *testing.T) {
 		dir, _ := folderWorkdir(t)
 		run(t, dir, "Album", "secure", "p:pw")
 		out, code := run(t, dir, "Album.fd-sec", "unsecure", "start", "p:pw")
-		if code != 2 || !strings.Contains(out, "holds a folder") {
+		if code != 10 || !strings.Contains(out, "holds a folder") {
 			t.Fatalf("unsecure start of a folder container: exit %d\n%s", code, out)
 		}
 	})
-	t.Run("a wrong password is 3 and writes nothing", func(t *testing.T) {
+	t.Run("a wrong password is 20 and writes nothing", func(t *testing.T) {
 		dir, _ := folderWorkdir(t)
 		run(t, dir, "Album", "secure", "p:pw")
 		out, code := run(t, dir, "Album.fd-sec", "unsecure", "p:not-it", "to", "Out")
-		if code != 3 {
-			t.Fatalf("exit %d, want 3\n%s", code, out)
+		if code != 20 {
+			t.Fatalf("exit %d, want 20\n%s", code, out)
 		}
 		if exists(filepath.Join(dir, "Out")) {
 			t.Fatal("a wrong password left a restored folder")
 		}
 		assertNoPartials(t, dir)
 	})
-	t.Run("a tampered folder container is 3 and leaves no partial tree", func(t *testing.T) {
+	t.Run("a tampered folder container is 20 and leaves no partial tree", func(t *testing.T) {
 		dir, _ := folderWorkdir(t)
 		run(t, dir, "Album", "secure", "p:pw")
 		p := filepath.Join(dir, "Album.fd-sec")
@@ -283,8 +283,8 @@ func TestFdsecFolderRefusals(t *testing.T) {
 		b[len(b)-5000] ^= 0xff // inside the last file stream
 		os.WriteFile(p, b, 0o644)
 		out, code := run(t, dir, "Album.fd-sec", "unsecure", "p:pw", "to", "Out")
-		if code != 3 {
-			t.Fatalf("exit %d, want 3\n%s", code, out)
+		if code != 20 {
+			t.Fatalf("exit %d, want 20\n%s", code, out)
 		}
 		if exists(filepath.Join(dir, "Out")) {
 			t.Fatal("a tampered container left a restored folder")
@@ -391,8 +391,8 @@ func TestFdsecFolderPackRefusesAContainerInsideItThroughAJunction(t *testing.T) 
 		t.Skipf("cannot create a junction here: %v %s", err, out)
 	}
 	out, code := run(t, dir, "Album", "secure", "-y", "p:pw", "to", filepath.Join("J", "Album.fd-sec"))
-	if code != 2 {
-		t.Fatalf("exit %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Fatalf("exit %d, want 10 (usage)\n%s", code, out)
 	}
 	if exists(filepath.Join(dir, "Album", "Album.fd-sec")) {
 		t.Fatal("the container was written inside the folder it packs")

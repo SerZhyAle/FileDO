@@ -3,10 +3,10 @@
 # Prose style: ".." statt Auslassungspunkten, einfacher Bindestrich statt Gedankenstrich.
 
 @@ShortDescription
-Prüfen Sie Kapazität und Tempo von USB-Sticks und SD-Karten, erkennen Sie gefälschte Medien, finden Sie doppelte Dateien, löschen Sie freien Speicher, damit eine Wiederherstellung schwerer wird, und schützen Sie Dateien per Passwort - im Fenster oder per Befehlszeile.
+All-in-one-Speicherwerkzeug: Prüfen Sie Kapazität und Tempo von USB-Sticks und SD-Karten, erkennen Sie gefälschte Medien, finden Sie doppelte Dateien, löschen Sie freien Speicher, damit eine Wiederherstellung schwerer wird, schützen Sie Dateien per Passwort und automatisieren Sie Aufgaben per JSON-CLI - im Fenster oder per Befehlszeile.
 
 @@Description
-Ist Ihr USB-Stick oder Ihre SD-Karte wirklich so groß, wie das Etikett verspricht? FileDO schreibt echte Daten darauf und liest sie zurück, sodass eine Fälschung auffällt, bevor sie Ihre Dateien verschluckt. Der Test füllt den freien Speicher, daher dauert er auf großen Medien eine Weile. Außerdem hilft FileDO, sich um die Daten auf jedem Laufwerk zu kümmern: Es findet doppelte Dateien, vergleicht und kopiert Ordner, löscht freien Speicherplatz, damit eine Wiederherstellung schwerer wird, und schützt eine Datei mit einem Passwort.
+Ist Ihr USB-Stick oder Ihre SD-Karte wirklich so groß, wie das Etikett verspricht? FileDO ist ein All-in-one-Speicherwerkzeug, das echte Daten darauf schreibt und zurückliest, sodass eine Fälschung auffällt, bevor sie Ihre Dateien verschluckt. Der Test füllt den freien Speicher, daher dauert er auf großen Medien eine Weile. Außerdem hilft FileDO bei der Datenpflege und Automatisierung: Es findet doppelte Dateien, vergleicht und kopiert Ordner, löscht freien Speicherplatz, damit eine Wiederherstellung schwerer wird, schützt eine Datei mit einem Passwort und bietet deterministische JSON-CLI-Befehle.
 
 Öffnen Sie es über das Startmenü oder tippen Sie filedo in einem beliebigen Terminal - dahinter arbeitet dieselbe Engine.
 
@@ -28,6 +28,9 @@ SCHÜTZEN
 VIRTUELLE DATENTRÄGER
 - Ein .fdd-Container enthält ein ganzes Volume in einer Datei. In dieser Edition können Sie ihn anlegen, seine Eckdaten lesen, ihn vollständig auf Schäden lesen, ihn als Rohabbild oder als VHD exportieren, die Windows selbst öffnet, ihn vergrößern oder verkleinern, kopieren, sein Passwort ändern oder ihn entfernen - ohne Administratorrechte. Ohne Passwort ist ein Container verschleiert, nicht verschlüsselt: Jeder mit der Datei und FileDO kann ihn lesen. Einen Container als Laufwerksbuchstaben einbinden kann diese Edition nicht (siehe unten).
 
+SKRIPTE UND AGENTEN
+- Deterministische CLI-Operationen für Skripte und KI-Agenten: einzeilige --json-Antworten, strukturierte --events, feste Exitcodes, list und sizes, SHA-256-Prüfsummen, exaktes replace-text und text-info, rückgängig machbares delete und move, wait, archive und filedo query für System-, Laufwerks-, Prozess- und Git-Fakten.
+
 PRIVATSPHÄRE
 FileDO läuft vollständig auf Ihrem Gerät. Es verbindet sich weder mit dem Internet noch mit einem anderen Computer, und es hat keine Telemetrie, keine Werbung und keine Konten. Der Quellcode ist offen: https://github.com/SerZhyAle/FileDO
 
@@ -35,6 +38,7 @@ GUT ZU WISSEN
 - Dies ist die Microsoft-Store-Edition. Sie fügt keine Einträge zum Explorer-Kontextmenü hinzu; diese gehören zum MSI-Installer. Sie beansprucht den Dateityp .fd-sec, daher öffnet ein Doppelklick auf einen Container FileDO. Dieselben Vorgänge stehen im Fenster und mit dem Befehl filedo zur Verfügung.
 - FileDO braucht den Full-Trust-Zugriff einer Desktop-App auf rohe Laufwerks- und Gerätedaten: Kapazitätstest, Geschwindigkeitsmessung und das Überschreiben von Daten funktionieren ohne ihn nicht. Überschreiben und Füllen zerstören Daten bestimmungsgemäß und fragen vor Laufwerkswurzeln und Systemordnern immer nach.
 - Das Einbinden virtueller .fdd-Datenträger ist in der Microsoft-Store-Edition nicht verfügbar: Eine paketierte App kann den iSCSI-Initiator von Windows weder konfigurieren noch Administratorrechte anfordern. Ein Doppelklick auf eine .fdd öffnet FileDO auf diesem Container, der sich hier vollständig auf Schäden lesen und exportieren lässt; zum Einbinden nehmen Sie das Setup oder die portable Version von GitHub.
+- Im Terminal zeigt filedo query den Windows-Arbeitsspeicher, die Prozessorauslastung, laufende Prozesse, lokale Laufwerke, vorhandene Geräte und den lokalen Commit-Verlauf einer Datei. Für den Verlauf wird Git für Windows benötigt.
 - Windows 10 Version 1903 oder neuer.
 
 @@Feature1

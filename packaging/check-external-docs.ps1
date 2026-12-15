@@ -4,7 +4,7 @@
   Holds the published site and the five READMEs to DOC-EXTERNAL-QUALITY (SP-0062).
 
 .DESCRIPTION
-  The external corpus is what docs/DOCUMENT_REGISTRY.jsonl marks corpus "external": the pages under
+  The external corpus is what dev/DOCUMENT_REGISTRY.jsonl marks corpus "external": the pages under
   docs/ (a page that only redirects - http-equiv="refresh" - is a stub, not a public page) and the
   root READMEs. Links, anchors and images across it are packaging/check-internal-docs.ps1's walk;
   this script holds the rest, in one run so that one run names every defect:
@@ -13,7 +13,7 @@
                links every guide; the glossary carries an entry (id="term-<id>") for every term
                in the termbase.
     sitemap    rule 2. docs/sitemap.xml lists every public page exactly once, at the URL its path
-               gives, and nothing else - no stub, no docs/contracts/, no page that is not on disk.
+               gives, and nothing else - no stub, no page that is not on disk.
                The file is a render target of packaging/write-sitemap.ps1, which maps the page set the
                same way and sets each lastmod to the page file's last commit date; this step needs no
                git, so it holds the file to the page set and the dates to a calendar (a yyyy-mm-dd
@@ -102,7 +102,7 @@
                drifting apart. "Unreleased" is not a release and never appears on the page. Each section's
                <time datetime> is the date its stamp's YYMMDD names (SITE-EXPERIENCE 0.5 item D, rule 13).
                The history is held to the public release record (SP-0166 F16): every live github row of the
-               release ledger docs/releases/history.jsonl has its own entry, and an entry GitHub does not carry
+               release ledger dev/releases/history.jsonl has its own entry, and an entry GitHub does not carry
                is only the release being cut (newer than every GitHub release) or history from before the
                first GitHub release.
     releasemanifest PAGE-STYLE 3.10 and SITE-EXPERIENCE 0.6 item E (SP-0225). packaging/release-manifest.json
@@ -112,8 +112,8 @@
                on #releaseLink beside them, and every release asset name in a copy command (a
                <div class="copybox">) of the install guide and its de and fr pages names that release
                (SP-0166 F8; both rendered by packaging/render-site-release.ps1).
-    analytics SP-0166 criterion 9, no analytics and no tracker. Every docs/**/*.html and docs/**/*.js outside
-               docs/contracts/ carries none of the analytics or tag-manager hosts and calls (googletagmanager,
+    analytics SP-0166 criterion 9, no analytics and no tracker. Every docs/**/*.html and docs/**/*.js
+               carries none of the analytics or tag-manager hosts and calls (googletagmanager,
                google-analytics, gtag, plausible, umami), no utm_ parameter, and no <script src> or <iframe src>
                that leaves serzhyale.github.io. Stylesheet links to the disclosed font hosts are not looked at.
     hygiene    rule 7 and the house style: no http:// link, no en or em dash and no three-dot
@@ -154,7 +154,7 @@ $siteBase = 'https://serzhyale.github.io/FileDO/'
 $siteLangs = @('ru', 'en', 'ua')
 $allLangs = @('ru', 'en', 'ua', 'de', 'fr')
 $readmeLangs = [ordered]@{ 'README.ru.md' = 'ru'; 'README.ua.md' = 'ua'; 'README.de.md' = 'de'; 'README.fr.md' = 'fr' }
-$registryPath = Join-Path $root 'docs\DOCUMENT_REGISTRY.jsonl'
+$registryPath = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl'
 $sitemapPath = Join-Path $root 'docs\sitemap.xml'
 $termbasePath = Join-Path $root 'docs\termbase.json'
 $printsPath = Join-Path $root 'docs\translation-fingerprints.json'
@@ -471,7 +471,7 @@ Add-Section 'sitemap' {
         $mod = $u.SelectSingleNode('s:lastmod', $ns)
         if (-not $seen.Add($loc)) { $failures.Add("docs/sitemap.xml lists $loc twice"); continue }
         if ($u.SelectSingleNode('s:changefreq', $ns) -or $u.SelectSingleNode('s:priority', $ns)) { $failures.Add("docs/sitemap.xml entry $loc carries changefreq/priority, which the generator leaves out") }
-        if (-not $want.ContainsKey($loc)) { $failures.Add("docs/sitemap.xml lists $loc, which is not a listed public page (a stub, a noindex page, docs/contracts/, or not on disk)") }
+        if (-not $want.ContainsKey($loc)) { $failures.Add("docs/sitemap.xml lists $loc, which is not a listed public page (a stub, a noindex page, or not on disk)") }
         if (-not $mod -or $mod.InnerText -notmatch '^\d{4}-\d{2}-\d{2}$') { $failures.Add("docs/sitemap.xml entry $loc has no yyyy-mm-dd lastmod") }
         else {
             $day = [DateTime]::MinValue
@@ -1290,32 +1290,32 @@ Add-Section 'releasenotes' {
         if (($shared -join ',') -ne ((@($want | Where-Object { $_ -in $have })) -join ',')) { $failures.Add("$rel lists the releases in a different order than README.md (newest first)") }
     }
     # The public release record (SP-0166 F16): every release GitHub carries - a live github row of the release ledger
-    # docs/releases/history.jsonl, which release.ps1 writes - has its own entry. An entry with no GitHub release is the
+    # dev/releases/history.jsonl, which release.ps1 writes - has its own entry. An entry with no GitHub release is the
     # release being cut (newer than every GitHub release) or history from before the first GitHub release, which the
     # page's lead names; anything between two GitHub releases is an entry no release carries.
-    $ledgerPath = Join-Path $root 'docs\releases\history.jsonl'
+    $ledgerPath = Join-Path $root 'dev\releases\history.jsonl'
     if (-not (Test-Path -LiteralPath $ledgerPath -PathType Leaf)) {
-        Write-Host '  [note] docs/releases/history.jsonl absent (local-only); skipping release-notes vs ledger check.' -ForegroundColor Yellow
+        Write-Host '  [note] dev/releases/history.jsonl absent (local-only); skipping release-notes vs ledger check.' -ForegroundColor Yellow
         return
     }
     $published = [System.Collections.Generic.List[string]]::new()
     foreach ($line in [IO.File]::ReadAllLines($ledgerPath)) {
         if (-not $line.Trim()) { continue }
         $row = $null
-        try { $row = $line | ConvertFrom-Json } catch { $failures.Add("docs/releases/history.jsonl has a line that does not parse: $($_.Exception.Message)"); continue }
+        try { $row = $line | ConvertFrom-Json } catch { $failures.Add("dev/releases/history.jsonl has a line that does not parse: $($_.Exception.Message)"); continue }
         if (-not $row -or -not $row.PSObject.Properties['key'] -or -not $row.PSObject.Properties['state'] -or -not $row.PSObject.Properties['version']) { continue }
         if ([string]$row.key -ne 'github' -or [string]$row.state -ne 'live' -or [string]$row.version -notmatch '^\d{10}$') { continue }
         $pv = 'v' + [string]$row.version
         if ($pv -notin $published) { $published.Add($pv) }
     }
-    if (-not $published.Count) { $failures.Add('docs/releases/history.jsonl records no live GitHub release'); return }
+    if (-not $published.Count) { $failures.Add('dev/releases/history.jsonl records no live GitHub release'); return }
     $byStamp = @($published | Sort-Object)
-    foreach ($pv in $published) { if ($pv -notin $want) { $failures.Add("README.md Version History has no entry for $pv, a release GitHub carries (docs/releases/history.jsonl)") } }
+    foreach ($pv in $published) { if ($pv -notin $want) { $failures.Add("README.md Version History has no entry for $pv, a release GitHub carries (dev/releases/history.jsonl)") } }
     foreach ($v in $want) {
         if ($v -in $published) { continue }
         # A 10-digit stamp sorts as text in time order.
         if ([string]::CompareOrdinal($v, $byStamp[-1]) -gt 0 -or [string]::CompareOrdinal($v, $byStamp[0]) -lt 0) { continue }
-        $failures.Add("README.md Version History lists $v, which falls between two GitHub releases but is not one itself (docs/releases/history.jsonl)")
+        $failures.Add("README.md Version History lists $v, which falls between two GitHub releases but is not one itself (dev/releases/history.jsonl)")
     }
 }
 
@@ -1429,17 +1429,15 @@ Add-Section 'releasemanifest' {
     }
 }
 # ---- analytics (SP-0166 criterion 9: no analytics, no tracker, no redirector) --------------------------
-# The site promises no telemetry. Every docs/**/*.html and docs/**/*.js (docs/contracts/ holds catalogue prose, not
-# served pages) is read for the analytics and tag-manager hosts and calls, for a utm_ tracking parameter, and for a
-# <script src> or <iframe src> that leaves the site. Stylesheet links to the font hosts the privacy page discloses are
-# not scripts and are not looked at. The patterns are host-anchored on purpose: the bare words "plausible" and "umami"
-# would hit prose.
+# The site promises no telemetry. Every docs/**/*.html and docs/**/*.js is read for the analytics and tag-manager
+# hosts and calls, for a utm_ tracking parameter, and for a <script src> or <iframe src> that leaves the site.
+# Stylesheet links to the font hosts the privacy page discloses are not scripts and are not looked at. The patterns are
+# host-anchored on purpose: the bare words "plausible" and "umami" would hit prose.
 $analyticsFiles = 0
 Add-Section 'analytics' {
     $trackerRe = [regex]::new('googletagmanager\.com|google-analytics\.com|gtag\(|/gtag/|plausible\.io|umami\.is|[?&;]utm_[a-z]+=', 'IgnoreCase')
     $embedRe = [regex]::new('(?is)<(script|iframe)\b[^>]*?\bsrc\s*=\s*["'']?((?:https?:)?//[^"''\s>]+)')
-    $contracts = (Join-Path $root 'docs\contracts') + [IO.Path]::DirectorySeparatorChar
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Recurse -File -Include '*.html', '*.js' | Where-Object { -not $_.FullName.StartsWith($contracts, [StringComparison]::OrdinalIgnoreCase) })
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Recurse -File -Include '*.html', '*.js')
     foreach ($f in $files) {
         $script:analyticsFiles++
         $rel = [IO.Path]::GetRelativePath($root, $f.FullName) -replace '\\', '/'

@@ -8,7 +8,7 @@
   "sha256": "519cff69eea2fc648ef2aad9639efa2268ab83bd0b91510d3bf052ad1e748888",
   "expected": {
     "outcome": "damaged",
-    "exit_class": 4,
+    "exit_class": 21,
     "header_source": "primary",
     "missing_bytes": 2624759,
     "note": "the header opens and names the missing bytes; the map references clusters past the end; damaged, not a crash"

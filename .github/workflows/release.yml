@@ -131,7 +131,7 @@ jobs:
 
       # AUD-68-F1 / REL-01 (FILEDO-0271): the tag is bound to a gate verdict. release.ps1 tags
       # only after `build.ps1 -Test -Version <stamp>` (plus full fdsec, govulncheck, operations
-      # run and help freshness) passed, and commits exe_to_download\release-binaries.sha256
+      # run and help freshness) passed, and commits packaging\release-binaries.sha256
       # recording that stamp, its PE version and the SHA-256 of the six freshly built outputs
       # (the binaries themselves stay local-only via .gitignore). A tag pushed by hand on a commit
       # no release gate stamped carries an older stamp or no manifest and stops here, before
@@ -146,9 +146,9 @@ jobs:
             -Mode Verify `
             -Version $env:VERSION `
             -PeVersion $env:PE_VERSION `
-            -ManifestPath (Join-Path $env:GITHUB_WORKSPACE 'exe_to_download\release-binaries.sha256')
+            -ManifestPath (Join-Path $env:GITHUB_WORKSPACE 'packaging\release-binaries.sha256')
           if ($LASTEXITCODE -ne 0) {
-            throw "the tagged exe_to_download\release-binaries.sha256 does not bind $env:VERSION (PE $env:PE_VERSION) - release.ps1's gate did not commit this stamp at this commit. Nothing is built or published."
+            throw "the tagged packaging\release-binaries.sha256 does not bind $env:VERSION (PE $env:PE_VERSION) - release.ps1's gate did not commit this stamp at this commit. Nothing is built or published."
           }
 
       - name: Check the toolchain pin
@@ -277,7 +277,7 @@ jobs:
             }
           }
 
-          Copy-Item exe_to_download\*.bat $stage -Force
+          Copy-Item scripts\bat\*.bat $stage -Force
           Copy-Item LICENSE  $stage -Force
           Copy-Item THIRD-PARTY-NOTICES.txt $stage -Force
           Copy-Item README.md $stage -Force

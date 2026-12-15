@@ -256,8 +256,8 @@ func TestFdsecBareContainerNameUnsecures(t *testing.T) {
 	}
 
 	out, code := run(t, dir, "plain.fd-sec")
-	if code != 2 {
-		t.Errorf("a bare container with no credential off a terminal exited %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Errorf("a bare container with no credential off a terminal exited %d, want 10 (usage)\n%s", code, out)
 	}
 	if exists(filepath.Join(dir, "plain.txt")) {
 		t.Fatal("a restore happened with no credential")
@@ -402,8 +402,8 @@ func assertNoSecretInHistory(t *testing.T, dir, secret string) {
 func TestFdsecNoPromptWhenStdinIsNotATerminal(t *testing.T) {
 	dir, _ := workdir(t)
 	out, code := run(t, dir, "plain.txt", "secure")
-	if code != 2 {
-		t.Errorf("a missing credential off a terminal exited %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Errorf("a missing credential off a terminal exited %d, want 10 (usage)\n%s", code, out)
 	}
 	for _, form := range []string{"p:", "pf:", "pe:", "k:"} {
 		if !strings.Contains(out, form) {
@@ -499,8 +499,8 @@ func TestFdsecWipeWithNobodyToAskIsNotASuccess(t *testing.T) {
 	const secret = "pw-wipe-unconfirmed"
 
 	out, code := run(t, dir, "plain.txt", "secure", "wipe", "p:"+secret)
-	if code != 2 {
-		t.Fatalf("secure wipe with a closed stdin exited %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Fatalf("secure wipe with a closed stdin exited %d, want 10 (usage)\n%s", code, out)
 	}
 	if !exists(filepath.Join(dir, "plain.txt")) {
 		t.Fatal("the original was wiped although nobody could confirm it")
@@ -529,8 +529,8 @@ func TestFdsecUnsecureDelKeepsTheContainerOnAWrongCredential(t *testing.T) {
 	before := mustRead(t, filepath.Join(dir, "plain.fd-sec"))
 
 	out, code := run(t, dir, "plain.fd-sec", "unsecure", "del", "-y", "p:definitely-wrong")
-	if code != 3 {
-		t.Errorf("a wrong credential exited %d, want 3\n%s", code, out)
+	if code != 20 {
+		t.Errorf("a wrong credential exited %d, want 20\n%s", code, out)
 	}
 	if !exists(filepath.Join(dir, "plain.fd-sec")) {
 		t.Fatal("the container was deleted after a failed restore")
@@ -594,8 +594,8 @@ func TestFdsecStartOptionRejectedOutsideUnsecure(t *testing.T) {
 	const secret = "pw-start-elsewhere"
 
 	out, code := run(t, dir, "plain.txt", "secure", "start", "p:"+secret)
-	if code != 2 {
-		t.Errorf("secure start exited %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Errorf("secure start exited %d, want 10 (usage)\n%s", code, out)
 	}
 	if !strings.Contains(out, "start is an unsecure option") {
 		t.Errorf("the refusal does not name why start was rejected\n%s", out)
@@ -694,18 +694,18 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 		return dir, secret
 	}
 
-	t.Run("wrong credential is 3, never damage", func(t *testing.T) {
+	t.Run("wrong credential is 20, never damage", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "plain.fd-sec", "unsecure", "p:not-it")
-		if code != 3 {
-			t.Errorf("exit %d, want 3\n%s", code, out)
+		if code != 20 {
+			t.Errorf("exit %d, want 20\n%s", code, out)
 		}
 		if strings.Contains(strings.ToLower(out), "damaged") {
 			t.Errorf("a wrong credential was reported as damage\n%s", out)
 		}
 	})
 
-	t.Run("an unsupported suite-4 container is 6 naming FDSEC and update", func(t *testing.T) {
+	t.Run("an unsupported suite-4 container is 22 naming FDSEC and update", func(t *testing.T) {
 		dir, secret := setup(t)
 		path := filepath.Join(dir, "plain.fd-sec")
 		origBytes := mustRead(t, path)
@@ -718,15 +718,15 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, code := run(t, dir, "suite4.fd-sec", "unsecure", "p:"+secret)
-		if code != 6 {
-			t.Errorf("exit %d, want 6 (unsupported)\n%s", code, out)
+		if code != 22 {
+			t.Errorf("exit %d, want 22 (unsupported)\n%s", code, out)
 		}
 		if !strings.Contains(out, "FDSEC") || !strings.Contains(out, "update") {
 			t.Errorf("unsupported output %q does not contain FDSEC and update", out)
 		}
 	})
 
-	t.Run("a container with forged path-traversing name is 4, does not escape", func(t *testing.T) {
+	t.Run("a container with forged path-traversing name is 21, does not escape", func(t *testing.T) {
 		dir, secret := setup(t)
 		path := filepath.Join(dir, "plain.fd-sec")
 		origBytes := mustRead(t, path)
@@ -743,8 +743,8 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 		defer os.Remove(escapedTarget)
 
 		out, code := run(t, dir, "forged.fd-sec", "unsecure", "p:"+secret)
-		if code != 4 {
-			t.Errorf("exit %d, want 4 (damaged)\n%s", code, out)
+		if code != 21 {
+			t.Errorf("exit %d, want 21 (damaged)\n%s", code, out)
 		}
 		if exists(escapedTarget) {
 			t.Errorf("forged sealed name escaped to parent directory: %s", escapedTarget)
@@ -752,7 +752,7 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 		assertNoPartials(t, dir)
 	})
 
-	t.Run("a tampered container is 3", func(t *testing.T) {
+	t.Run("a tampered container is 20", func(t *testing.T) {
 		dir, secret := setup(t)
 		path := filepath.Join(dir, "plain.fd-sec")
 		b := mustRead(t, path)
@@ -761,12 +761,12 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, code := run(t, dir, "plain.fd-sec", "unsecure", "p:"+secret)
-		if code != 3 {
-			t.Errorf("exit %d, want 3 (credential-or-tamper)\n%s", code, out)
+		if code != 20 {
+			t.Errorf("exit %d, want 20 (credential-or-tamper)\n%s", code, out)
 		}
 	})
 
-	t.Run("a truncated container is 4", func(t *testing.T) {
+	t.Run("a truncated container is 21", func(t *testing.T) {
 		dir, secret := setup(t)
 		path := filepath.Join(dir, "plain.fd-sec")
 		b := mustRead(t, path)
@@ -774,26 +774,26 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, code := run(t, dir, "plain.fd-sec", "unsecure", "p:"+secret)
-		if code != 4 {
-			t.Errorf("exit %d, want 4 (damaged)\n%s", code, out)
+		if code != 21 {
+			t.Errorf("exit %d, want 21 (damaged)\n%s", code, out)
 		}
 	})
 
 	// A container carries no marker, so "this is not one of ours" can only be
 	// said from the length - and only when the length makes it impossible.
-	t.Run("a file that cannot be a container by length is 4", func(t *testing.T) {
+	t.Run("a file that cannot be a container by length is 21", func(t *testing.T) {
 		dir, _ := setup(t)
 		path := filepath.Join(dir, "stranger.fd-sec")
 		if err := os.WriteFile(path, []byte("this is not a container at all"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		out, code := run(t, dir, "stranger.fd-sec", "unsecure", "p:whatever")
-		if code != 4 {
-			t.Errorf("exit %d, want 4 (damaged: impossible length)\n%s", code, out)
+		if code != 21 {
+			t.Errorf("exit %d, want 21 (damaged: impossible length)\n%s", code, out)
 		}
 	})
 
-	t.Run("a stranger of a plausible length is 3, and claims nothing", func(t *testing.T) {
+	t.Run("a stranger of a plausible length is 20, and claims nothing", func(t *testing.T) {
 		dir, _ := setup(t)
 		path := filepath.Join(dir, "plausible.fd-sec")
 		blob := make([]byte, 12288) // a whole number of clusters, big enough
@@ -804,19 +804,19 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 			t.Fatal(err)
 		}
 		out, code := run(t, dir, "plausible.fd-sec", "unsecure", "p:whatever")
-		if code != 3 {
-			t.Errorf("exit %d, want 3 (credential, not a container, or tampering - one outcome)\n%s", code, out)
+		if code != 20 {
+			t.Errorf("exit %d, want 20 (credential, not a container, or tampering - one outcome)\n%s", code, out)
 		}
 		if !strings.Contains(out, "not a container") {
 			t.Errorf("the message does not offer the reading that it never was a container\n%s", out)
 		}
 	})
 
-	t.Run("reveal with a wrong credential is 3, not damage", func(t *testing.T) {
+	t.Run("reveal with a wrong credential is 20, not damage", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "plain.fd-sec", "reveal", "p:not-the-password")
-		if code != 3 {
-			t.Errorf("exit %d, want 3 (credential or tamper)\n%s", code, out)
+		if code != 20 {
+			t.Errorf("exit %d, want 20 (credential or tamper)\n%s", code, out)
 		}
 		if n := countRevealSandboxes(t, dir); n != 0 {
 			t.Errorf("a failed reveal left %d sandbox(es) behind\n%s", n, out)
@@ -855,16 +855,16 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 	t.Run("rename and to do not combine", func(t *testing.T) {
 		dir, secret := setup(t)
 		out, code := run(t, dir, "plain.txt", "secure", "rename", "to", "x.fd-sec", "p:"+secret)
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 	})
 
 	t.Run("a bare password beside an option is a usage error", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "plain.txt", "secure", "rename", "some-password")
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 		if !strings.Contains(out, "p:<password>") {
 			t.Errorf("the refusal does not name the p: form\n%s", out)
@@ -874,8 +874,8 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 	t.Run("a verb with no target is a usage error, not silence", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "secure")
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 		if !strings.Contains(out, "needs a target") {
 			t.Errorf("the refusal does not say what is missing\n%s", out)
@@ -887,8 +887,8 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 		// plain.txt is still there, so restoring onto the true name collides
 		// - and there is no terminal to ask.
 		out, code := run(t, dir, "plain.fd-sec", "unsecure", "p:"+secret)
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 		if !strings.Contains(out, "-y") {
 			t.Errorf("the refusal does not name the flag that resolves it\n%s", out)
@@ -899,16 +899,16 @@ func TestFdsecRefusalsAndExitCodes(t *testing.T) {
 	t.Run("an unknown fdsec sub-verb is a usage error", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "fdsec", "frobnicate", "plain.fd-sec")
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 	})
 
 	t.Run("register refuses an option it does not have", func(t *testing.T) {
 		dir, _ := setup(t)
 		out, code := run(t, dir, "fdsec", "register", "-everywhere")
-		if code != 2 {
-			t.Errorf("exit %d, want 2 (usage)\n%s", code, out)
+		if code != 10 {
+			t.Errorf("exit %d, want 10 (usage)\n%s", code, out)
 		}
 		if !strings.Contains(out, "-all-users") {
 			t.Errorf("the refusal does not name the option the command does have\n%s", out)

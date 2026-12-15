@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé" />
+    <meta property="og:image:alt" content="Logo et nom FileDO sur fond sombre" />
     <meta property="og:title" content="Fichiers secrets avec FileDO" />
     <meta property="og:description" content="Conteneurs .fd-sec de FileDO : empaqueter un fichier derrière un mot de passe, le récupérer, l’ouvrir sans le déballer, et ce que chaque choix promet." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -260,6 +260,15 @@
             data-copy="filedo restore Photos-2611101530.fd-sec to D:\"
           ><span data-l="fr">Copier</span></button>
         </div>
+        <div class="copybox">
+          filedo backup verify Photos-2611101530.zip<button
+            class="copy"
+            data-copy="filedo backup verify Photos-2611101530.zip"
+          ><span data-l="fr">Copier</span></button>
+        </div>
+        <p>
+          <span data-l="fr"><code>backup verify</code> vérifie une sauvegarde enregistrée à la demande - un <code>.zip</code> ordinaire ou une sauvegarde <code>.fd-sec</code> scellée (avec demande du mot de passe) - sans rien décompresser ni rien écrire à côté de l’archive. Elle lit chaque entrée du début à la fin, vérifie la somme de contrôle de chaque fichier ainsi que chaque chemin de restauration et renvoie <strong>Réussi</strong>, <strong>Échoué</strong> si l’archive est endommagée ou <strong>Non prouvé</strong> lorsqu’un lecteur débranché, une coupure réseau, des droits insuffisants ou un verrou ont empêché la lecture. Dans la fenêtre, <strong>Vérifier une sauvegarde</strong> se trouve à côté de la restauration dans le groupe « Protéger ».</span>
+        </p>
         <p>
           <span data-l="fr"><code>gen</code> garde un jeu numéroté au lieu d’un nouveau fichier daté : <code>gen 7</code> indique combien de sauvegardes garder (de 1 à 999), et <code>to</code> désigne alors le dossier où se trouve le jeu. Les fichiers s’appellent <code>Photos_001.zip</code> à <code>Photos_007.zip</code> - en <code>.fd-sec</code> avec <code>sec</code> - et <code>stem</code> nomme le jeu quand deux dossiers portent le même nom. Chaque exécution écrit le numéro qui suit le fichier le plus récent du jeu, <code>001</code> après le dernier numéro, lu dans le seul dossier. Quand le jeu est plein, le nouveau fichier est d’abord écrit sous un nom provisoire puis relu ; seulement ensuite le plus ancien est remplacé - un fichier au plus par exécution, et une exécution échouée ou arrêtée ne supprime rien. Le dossier doit avoir de la place pour un fichier de plus que ce que le jeu contient pendant que l’exécution travaille. <code>keep-zip</code> ne va pas avec <code>gen</code>.</span>
         </p>

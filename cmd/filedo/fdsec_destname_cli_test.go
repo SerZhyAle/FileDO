@@ -152,8 +152,8 @@ func destFindingReasons(t *testing.T, events string) []string {
 func assertDestinationRefusal(t *testing.T, dir, out string, code int, events string, before map[string]bool, container []byte) {
 	t.Helper()
 	t.Logf("exit %d, console: %s", code, strings.TrimSpace(out))
-	if code != 5 {
-		t.Errorf("exit %d, want 5 (the I/O and destination class)\n%s", code, out)
+	if code != 14 {
+		t.Errorf("exit %d, want 14 (the I/O and destination class)\n%s", code, out)
 	}
 	if !strings.Contains(out, fdsecDestinationNameMarker) {
 		t.Errorf("the console does not carry the destination-name sentence\n%s", out)
@@ -493,8 +493,8 @@ func TestDestName_FormatRefusalsStayDamage(t *testing.T) {
 			before := destNames(t, dir)
 			for _, verb := range [][]string{{"unsecure"}, {"reveal"}, {"unsecure", "start"}} {
 				out, code, events := destRun(t, dir, verb...)
-				if code != 4 {
-					t.Errorf("%v: exit %d, want 4 (damaged)\n%s", verb, code, out)
+				if code != 21 {
+					t.Errorf("%v: exit %d, want 21 (damaged)\n%s", verb, code, out)
 				}
 				if strings.Contains(out, fdsecDestinationNameMarker) {
 					t.Errorf("%v: a format refusal is worded as a destination failure\n%s", verb, out)

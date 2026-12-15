@@ -1,33 +1,1818 @@
 {
-  "$comment": "The command manifest of FileDO (APP-COMMANDS 0.3 rule 18). filedo.exe is the front of every user verb; the running filedo_win.exe (main window, Disk Manager, tray) is the first instance that answers over its command pipe. filedo.exe and filedo_win.exe each embed this exact file and a test holds them equal (APP-COMMANDS case C1). Aliases are objects naming spelling, exe, legacy and (for fire-and-forget start spellings) answers: false. Non-forwarded console grammars (target-first, fdsec, vd) are listed in families[] and keep their own exit and event contracts (APP-COMMANDS rule 11, item B). Verbs with forward: never run in the receiving process without touching the pipe or first instance; developer tooling verbs carry audience: developer and exe: filedo_win.exe.",
+  "$comment": "The command manifest of FileDO (APP-COMMANDS 0.6 rule 18). filedo.exe is the front of every user verb; the running filedo_win.exe (main window, Disk Manager, tray) is the first instance that answers over its command pipe. filedo.exe and filedo_win.exe each embed this exact file and a test holds them equal (APP-COMMANDS case C1). Every operation across commands[] and families[] shares the unified exit-code vocabulary (0, 1, 2, 10-16, 20-24) and answers --json in one JSON shape carrying command, verdict, exitCode, status, reason and message. Aliases are objects naming spelling, exe, legacy and (for fire-and-forget start spellings) answers: false. Verbs with forward: never run in the receiving process without touching the pipe or first instance; developer tooling verbs carry audience: developer and exe: filedo_win.exe.",
   "schemaVersion": 1,
   "product": "FileDO",
   "exe": "filedo.exe",
-  "cliVersion": "1.0",
+  "cliVersion": "1.1",
   "families": [
     {
       "name": "target-first",
-      "summary": "Target-first device, folder, file, share and batch operations (info, speed, test, fill, clean, cd, copy, compare, check, wipe, backup, restore, rehash, from, hist).",
+      "summary": "Target-first and read-only console operations (info, list, sizes, hash, replace-text, text-info, wait, speed, test, fill, clean, cd, copy, compare, check, mkdir, delete, move, undo, wipe, backup, archive, offload, mirror, restore, rehash, select, chain, apply, receipt verify, from, hist). Every operation accepts --json for a single machine-readable answer line, and applicable operations accept run-mode modifiers --turbo/--fastest, --background/--bg and --verified/--verify-write.",
       "exe": "filedo.exe",
       "help": "filedo help",
       "exitContract": "CLI-EVENT-STREAM",
-      "eventContract": "CLI-EVENT-STREAM"
+      "eventContract": "CLI-EVENT-STREAM",
+      "operations": [
+        {
+          "name": "info",
+          "aliases": [
+            "i",
+            "short",
+            "s"
+          ],
+          "summary": "Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files).",
+          "synopsis": "filedo <target> [info|short] [--hash[=<algo>]] [--text] [--json]",
+          "options": [
+            "--hash",
+            "--checksum",
+            "--text",
+            "--text-info",
+            "--json",
+            "short",
+            "json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "copy",
+          "aliases": [
+            "cp"
+          ],
+          "summary": "Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin).",
+          "synopsis": "filedo copy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fastcopy",
+          "aliases": [
+            "fcopy",
+            "fc"
+          ],
+          "summary": "Copy files or folders using the fast multi-threaded strategy.",
+          "synopsis": "filedo fastcopy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "synccopy",
+          "aliases": [
+            "scopy",
+            "sc"
+          ],
+          "summary": "Copy files or folders with synchronized I/O.",
+          "synopsis": "filedo synccopy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "balanced",
+          "aliases": [
+            "bcopy",
+            "bc"
+          ],
+          "summary": "Copy files or folders with balanced HDD-to-HDD I/O.",
+          "synopsis": "filedo balanced <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "maxcopy",
+          "aliases": [
+            "mcopy",
+            "max",
+            "turbo"
+          ],
+          "summary": "Copy files or folders with maximum parallel workers.",
+          "synopsis": "filedo maxcopy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "smartcopy",
+          "aliases": [
+            "smart",
+            "auto"
+          ],
+          "summary": "Analyze source and target drives and run the selected copy strategy.",
+          "synopsis": "filedo smartcopy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "safecopy",
+          "aliases": [
+            "safe",
+            "rescue",
+            "damaged"
+          ],
+          "summary": "Copy from failing or damaged media with stalled-file skipping and retry.",
+          "synopsis": "filedo safecopy <src> <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--exclude-dir <name>] [--exclude-file <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "replace",
+            "--replace",
+            "--keep-empty-dirs",
+            "--no-keep-empty-dirs",
+            "--exclude-dir",
+            "--exclude-file",
+            "--permanent",
+            "--precount",
+            "--resume",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "compare",
+          "aliases": [
+            "cmp"
+          ],
+          "summary": "Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file.",
+          "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--strict",
+            "--by-hash",
+            "del",
+            "--allow-mismatch",
+            "--yes",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "check",
+          "aliases": [],
+          "summary": "Read-sweep files to detect slow or unreadable media sectors.",
+          "synopsis": "filedo check <path> [--resume] [--reset] [--dry-run] [--max-files <N>] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--resume",
+            "--reset",
+            "--dry-run",
+            "--max-files",
+            "--max-duration",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "check-duplicates",
+          "aliases": [
+            "cd",
+            "duplicate"
+          ],
+          "summary": "Find duplicate files and optionally delete or move them.",
+          "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "delete",
+            "move",
+            "-y",
+            "from list",
+            "from plan",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "backup",
+          "aliases": [
+            "-backup"
+          ],
+          "summary": "Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup.",
+          "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "level",
+            "sec",
+            "root",
+            "--include-root",
+            "skip-links",
+            "gen",
+            "keep-days",
+            "keep-monthly",
+            "verify",
+            "y",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "backup verify",
+          "aliases": [],
+          "summary": "Verifies a saved backup zip or sealed backup on demand without unpacking or changing it.",
+          "synopsis": "filedo backup verify <backup.zip|backup.fd-sec> [pe:<VAR>|pf:<file>|k:<keyfile>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "k:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "archive",
+          "aliases": [
+            "pack"
+          ],
+          "summary": "Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof.",
+          "synopsis": "filedo archive <source>.. [to <dir-or-file>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "level",
+            "sec",
+            "keep-zip",
+            "gen",
+            "keep-days",
+            "keep-monthly",
+            "stem",
+            "verify",
+            "del",
+            "wipe",
+            "skip-links",
+            "--permanent",
+            "--yes",
+            "pe:",
+            "pf:",
+            "k:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "archive list",
+          "aliases": [],
+          "summary": "Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed.",
+          "synopsis": "filedo archive list <zip> [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "archive extract",
+          "aliases": [],
+          "summary": "Extracts one entry of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) to a file and verifies its CRC-32.",
+          "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--dry-run] [--json]",
+          "options": [
+            "--entry",
+            "--out",
+            "--replace",
+            "--dry-run",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "archive add",
+          "aliases": [],
+          "summary": "Adds files to an existing zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) in the order given; every other entry keeps its stored bytes.",
+          "synopsis": "filedo archive add <zip> <file>.. [--name-in-archive <path>] [--replace] [--dry-run] [--json]",
+          "options": [
+            "--name-in-archive",
+            "--replace",
+            "--dry-run",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "offload",
+          "aliases": [],
+          "summary": "Copy or merge a file or folder into a destination, verify SHA-256 read-back, and recycle verified sources.",
+          "synopsis": "filedo offload <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--reclaim] [--keep-empty-dirs] [--permanent] [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "--strategy",
+            "--reclaim",
+            "--per-file",
+            "--keep-empty-dirs",
+            "--permanent",
+            "--yes",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "mirror",
+          "aliases": [],
+          "summary": "Mirror a source folder to a destination with empty-source protection, optional SHA-256 verification and undoable pruning.",
+          "synopsis": "filedo mirror <source> [to] <destination> [--strategy <auto|balanced|fast|sync|max|safe|rescue>] [--prune|--no-prune] [--verify] [--by-hash] [--allow-empty-source] [--keep-empty-dirs] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "--strategy",
+            "--prune",
+            "--no-prune",
+            "--verify",
+            "--by-hash",
+            "--allow-empty-source",
+            "--keep-empty-dirs",
+            "--permanent",
+            "--yes",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "restore",
+          "aliases": [
+            "-restore"
+          ],
+          "summary": "Unpack a backup zip or sealed backup into a fresh folder without overwriting existing files.",
+          "synopsis": "filedo restore <archive> [to <dst>] [suffix] [del] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "suffix",
+            "del",
+            "y",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "wipe",
+          "aliases": [
+            "w"
+          ],
+          "summary": "Empty a folder or overwrite and remove one file; dangerous targets always require interactive console confirmation.",
+          "synopsis": "filedo <target> wipe [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--yes",
+            "--force",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "delete",
+          "aliases": [
+            "del",
+            "rm"
+          ],
+          "summary": "Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run.",
+          "synopsis": "filedo delete <target>.. [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--yes",
+            "--force",
+            "--permanent",
+            "--no-undo",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "mkdir",
+          "aliases": [
+            "md"
+          ],
+          "summary": "Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets.",
+          "synopsis": "filedo mkdir <path>.. [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
+          "options": [
+            "--dry-run",
+            "--plan-out",
+            "--atomic",
+            "--permanent",
+            "--no-undo",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "move",
+          "aliases": [
+            "mv"
+          ],
+          "summary": "Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin.",
+          "synopsis": "filedo move <src>.. [to] <dst> [--replace] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--replace",
+            "replace",
+            "--yes",
+            "--force",
+            "--permanent",
+            "--no-undo",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "undo",
+          "aliases": [],
+          "summary": "List recent undoable runs or restore a run by its number without overwriting newer conflicting files.",
+          "synopsis": "filedo undo [list [--limit <N>] [--all] | <run-id>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "list",
+            "--limit",
+            "--all",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "rehash",
+          "aliases": [
+            "re-hash"
+          ],
+          "summary": "Rewrite eligible files in place with a new SHA-256 and bounded size delta (to compute or verify checksums without modifying files, use hash).",
+          "synopsis": "filedo rehash <path> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "list",
+          "aliases": [
+            "ls"
+          ],
+          "summary": "List files by name pattern, modification age and size with sorting, limits and full totals.",
+          "synopsis": "filedo list <path> [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--name",
+            "--newer",
+            "--older",
+            "--min-size",
+            "--max-size",
+            "--sort",
+            "--asc",
+            "--desc",
+            "--limit",
+            "--depth",
+            "--type",
+            "--dirs",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "select",
+          "aliases": [],
+          "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text).",
+          "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text> [<action-args..>]",
+          "options": [
+            "--name",
+            "--newer",
+            "--older",
+            "--min-size",
+            "--max-size",
+            "--sort",
+            "--asc",
+            "--desc",
+            "--limit",
+            "--depth",
+            "--strict",
+            "--detail-file",
+            "--overwrite",
+            "--yes",
+            "--then",
+            "--dry-run",
+            "--atomic",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "sizes",
+          "aliases": [
+            "size",
+            "du"
+          ],
+          "summary": "Sum subfolder sizes and file counts, sorted largest first, with grand totals.",
+          "synopsis": "filedo sizes <path> [--depth <N>] [--limit <N>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--depth",
+            "--limit",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "hash",
+          "aliases": [
+            "checksum"
+          ],
+          "summary": "Compute SHA-256, SHA-1 or MD5 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash).",
+          "synopsis": "filedo hash <path> [--algo <sha256|sha1|md5>] [--sha256|--sha1|--md5] [--expect <hex> | --write <file> [--force] [--verified] | --check <file>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--algo",
+            "--sha256",
+            "--sha1",
+            "--md5",
+            "--expect",
+            "--write",
+            "--check",
+            "--force",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "replace-text",
+          "aliases": [
+            "text-replace",
+            "treplace"
+          ],
+          "summary": "Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes.",
+          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--allow-shrink] [--allow-empty] [--encoding <name>] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--old-file",
+            "--new-file",
+            "--pairs",
+            "--regex",
+            "--insert-after",
+            "--insert-before",
+            "--append",
+            "--delete-lines",
+            "--expect",
+            "--all",
+            "--dry-run",
+            "--allow-shrink",
+            "--max-shrink",
+            "--allow-empty",
+            "--encoding",
+            "--no-undo",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "text-info",
+          "aliases": [
+            "textinfo",
+            "tinfo"
+          ],
+          "summary": "Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only).",
+          "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "--name",
+            "--depth",
+            "--only-mixed",
+            "--only-issues",
+            "--include-binary",
+            "--include-git",
+            "--limit",
+            "--encoding",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "read-text",
+          "aliases": [
+            "readtext",
+            "rtext"
+          ],
+          "summary": "Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only).",
+          "synopsis": "filedo read-text <file> [--lines <from>-<to>] [--head <N>] [--tail <N>] [--max-bytes <size>] [--encoding <name>] [--json]",
+          "options": [
+            "--lines",
+            "--head",
+            "--tail",
+            "--max-bytes",
+            "--encoding",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "wait",
+          "aliases": [
+            "wait-for",
+            "waitfor"
+          ],
+          "summary": "Wait until a file, folder, log line or process meets a condition, with a mandatory timeout and last-state reporting (read-only).",
+          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>) --timeout <dur> [--poll <dur>] [--json]",
+          "options": [
+            "--exists",
+            "--absent",
+            "--stable",
+            "--stable-for",
+            "--unlocked",
+            "--contains",
+            "--from-start",
+            "--pid",
+            "--timeout",
+            "--poll",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "speed",
+          "aliases": [],
+          "summary": "Measure sequential write and read speed on a drive, folder or share.",
+          "synopsis": "filedo <target> speed [size|max] [nodel] [short] [--json]",
+          "options": [
+            "size",
+            "max",
+            "nodel",
+            "short",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fill",
+          "aliases": [
+            "f"
+          ],
+          "summary": "Fill free space with verifiable FileDO test files.",
+          "synopsis": "filedo <target> fill [size] [del] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "size",
+            "del",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fill verify",
+          "aliases": [
+            "f v"
+          ],
+          "summary": "Verify FileDO fill test files on a target.",
+          "synopsis": "filedo <target> fill verify [--background|--bg] [--json]",
+          "options": [
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "clean",
+          "aliases": [
+            "cln",
+            "c"
+          ],
+          "summary": "Delete FileDO test files (FILL_*.tmp, speedtest_*.txt) verified by name and content.",
+          "synopsis": "filedo <target> clean [--yes] [--background|--bg] [--json]",
+          "options": [
+            "--yes",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "test",
+          "aliases": [],
+          "summary": "Run the fake-capacity detection test on a drive, folder or share.",
+          "synopsis": "filedo <target> test [count] [del] [--background|--bg] [--json]",
+          "options": [
+            "count",
+            "del",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "probe",
+          "aliases": [],
+          "summary": "Fast raw-sector fake-capacity probe on a local drive (requires administrator).",
+          "synopsis": "filedo <drive> probe [yes] [fix] [--json]",
+          "options": [
+            "yes",
+            "fix",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "recover",
+          "aliases": [
+            "repair"
+          ],
+          "summary": "Attempt chkdsk and optional quick format recovery on a local drive (requires administrator).",
+          "synopsis": "filedo <drive> recover [yes] [format] [--json]",
+          "options": [
+            "yes",
+            "format",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "from",
+          "aliases": [
+            "batch",
+            "script"
+          ],
+          "summary": "Run a .lst batch file of FileDO commands in sequence.",
+          "synopsis": "filedo from <list.lst> [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "chain",
+          "aliases": [],
+          "summary": "Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates.",
+          "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path>) [--detail-file <path> [--overwrite]] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--step",
+            "--as",
+            "--require",
+            "--stdin",
+            "--file",
+            "--detail-file",
+            "--overwrite",
+            "--continue-on-error",
+            "--stop-on-error",
+            "--no-undo",
+            "--dry-run",
+            "--atomic",
+            "--max-duration",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "apply",
+          "aliases": [
+            "apply-plan"
+          ],
+          "summary": "Apply a previously saved --plan-out JSON plan after verifying pre-apply file identity snapshots match disk.",
+          "synopsis": "filedo apply <plan.json> [--on-conflict <keep|replace|newer|rename|fail>] [--yes] [--permanent] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "--on-conflict",
+            "del",
+            "move",
+            "--yes",
+            "--permanent",
+            "--dry-run",
+            "--atomic",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "receipt verify",
+          "aliases": [],
+          "summary": "Validate a --receipt JSON integrity seal and optionally verify recorded output file sizes and SHA-256 digests on disk.",
+          "synopsis": "filedo receipt verify <proof.json> [--check-files] [--background|--bg] [--json]",
+          "options": [
+            "--check-files",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "hist",
+          "aliases": [
+            "history"
+          ],
+          "summary": "Show recent FileDO command history entries.",
+          "synopsis": "filedo hist [count] [--json]",
+          "options": [
+            "count",
+            "--json"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vm start",
+          "aliases": [],
+          "summary": "Start one Hyper-V guest by name and wait for it to run.",
+          "synopsis": "filedo vm start <guest> [--wait <dur>] [--json]",
+          "options": [
+            "--wait",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vm stop",
+          "aliases": [],
+          "summary": "Shut one Hyper-V guest down through its own shutdown and wait for it to be off.",
+          "synopsis": "filedo vm stop <guest> [--wait <dur>] [--json]",
+          "options": [
+            "--wait",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        }
+      ]
     },
     {
       "name": "fdsec",
-      "summary": "Password-protected .fd-sec secure containers (secure, unsecure, reveal).",
+      "summary": "Password-protected .fd-sec secure containers (secure, unsecure, reveal, fdsec info/verify/register/unregister). Every verb accepts --json for a single machine-readable answer line.",
       "exe": "filedo.exe",
       "help": "filedo help",
       "exitContract": "FDSEC-BEHAVIOUR",
-      "eventContract": "CLI-EVENT-STREAM"
+      "eventContract": "CLI-EVENT-STREAM",
+      "operations": [
+        {
+          "name": "secure",
+          "aliases": [],
+          "summary": "Pack a file, mask or folder into a password-protected .fd-sec container.",
+          "synopsis": "filedo <target> secure [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "to",
+            "rename",
+            "suite2",
+            "del",
+            "wipe",
+            "-y",
+            "pe:",
+            "pf:",
+            "k:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "unsecure",
+          "aliases": [],
+          "summary": "Restore the original file or folder from a .fd-sec container.",
+          "synopsis": "filedo <container> unsecure [here|to <dst>] [rename] [start] [del] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "here",
+            "to",
+            "rename",
+            "start",
+            "del",
+            "-y",
+            "pe:",
+            "pf:",
+            "k:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "reveal",
+          "aliases": [],
+          "summary": "Open one .fd-sec container in its app inside a swept sandbox (requires --stop-file with --json).",
+          "synopsis": "filedo <container> reveal [-rw] [--stop-file <path>] [pe:<VAR>|pf:<file>|k:<key>] [--background|--bg] [--json]",
+          "options": [
+            "-rw",
+            "--stop-file",
+            "pe:",
+            "pf:",
+            "k:",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fdsec info",
+          "aliases": [
+            "fds info"
+          ],
+          "summary": "Read authenticated container suite, format version and size metadata.",
+          "synopsis": "filedo fdsec info <container> [pe:<VAR>|pf:<file>|k:<key>] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "k:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fdsec verify",
+          "aliases": [
+            "fds verify"
+          ],
+          "summary": "Verify every chunk and digest of a .fd-sec container without writing plaintext.",
+          "synopsis": "filedo fdsec verify <container> [pe:<VAR>|pf:<file>|k:<key>] [--background|--bg] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "k:",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fdsec register",
+          "aliases": [
+            "fds register"
+          ],
+          "summary": "Register the File DO.. Explorer menu and .fd-sec file type.",
+          "synopsis": "filedo fdsec register [-all-users] [--json]",
+          "options": [
+            "-all-users",
+            "--json"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "fdsec unregister",
+          "aliases": [
+            "fds unregister"
+          ],
+          "summary": "Remove FileDO-marked Explorer menu entries and .fd-sec file association.",
+          "synopsis": "filedo fdsec unregister [-all-users] [--json]",
+          "options": [
+            "-all-users",
+            "--json"
+          ],
+          "supportsJson": true
+        }
+      ]
     },
     {
       "name": "vd",
-      "summary": "Virtual disks (.fdd containers and FileDO GPT partitions, 31 verbs).",
+      "summary": "Virtual disks (.fdd containers and FileDO GPT partitions, 32 verbs). Every verb accepts --json for a single machine-readable answer line.",
       "exe": "filedo.exe",
       "help": "filedo help",
       "exitContract": "FDD-BEHAVIOUR",
-      "eventContract": "CLI-EVENT-STREAM"
+      "eventContract": "CLI-EVENT-STREAM",
+      "operations": [
+        {
+          "name": "vd new",
+          "aliases": [
+            "create"
+          ],
+          "summary": "Create a new .fdd virtual disk container or partition disk.",
+          "synopsis": "filedo vd new <file.fdd|part> <size> [profile] [fs] [pe:<VAR>|pf:<file>] [force] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "part",
+            "profile",
+            "fs",
+            "pe:",
+            "pf:",
+            "force",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd mount",
+          "aliases": [
+            "mnt",
+            "attach"
+          ],
+          "summary": "Mount a .fdd container or registered disk as a drive letter.",
+          "synopsis": "filedo vd mount <container|name> [letter] [ro] [pe:<VAR>|pf:<file>] [--json]",
+          "options": [
+            "letter",
+            "ro",
+            "pe:",
+            "pf:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd run",
+          "aliases": [],
+          "summary": "Mount a .fdd virtual disk container, run one FileDO command or chain with {root}/{drive} placeholders, save on success and unmount.",
+          "synopsis": "filedo vd run <container|name> (<step-cmd>.. | --step <cmd> | - | --file <path>) [letter] [ro|rw] [nosave] [verify] [--unmount-retry <dur>] [pe:<VAR>|pf:<file>] [--dry-run] [--atomic] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "letter",
+            "ro",
+            "rw",
+            "nosave",
+            "verify",
+            "--unmount-retry",
+            "--dry-run",
+            "--atomic",
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd unmount",
+          "aliases": [
+            "umount",
+            "detach"
+          ],
+          "summary": "Unmount a mounted virtual disk.",
+          "synopsis": "filedo vd unmount <container|name|letter> [nosave] [force] [--json]",
+          "options": [
+            "nosave",
+            "force",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd info",
+          "aliases": [
+            "i"
+          ],
+          "summary": "Show header metadata for a .fdd container or partition disk.",
+          "synopsis": "filedo vd info <container|name> [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd verify",
+          "aliases": [
+            "vfy"
+          ],
+          "summary": "Verify container structure and data integrity.",
+          "synopsis": "filedo vd verify <container|name> [pe:<VAR>|pf:<file>] [--background|--bg] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd export",
+          "aliases": [
+            "extract",
+            "ext"
+          ],
+          "summary": "Export a virtual disk's raw volume image.",
+          "synopsis": "filedo vd export <container|name> <out.img> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd save",
+          "aliases": [],
+          "summary": "Flush and save dirty RAM-profile disk blocks to its container.",
+          "synopsis": "filedo vd save <container|name|letter> [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd compact",
+          "aliases": [
+            "shrink"
+          ],
+          "summary": "Reclaim unused space inside a .fdd container.",
+          "synopsis": "filedo vd compact <container|name> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd grow",
+          "aliases": [
+            "resize"
+          ],
+          "summary": "Increase the logical size of a .fdd container.",
+          "synopsis": "filedo vd grow <container|name> <size> [pe:<VAR>|pf:<file>] [--background|--bg] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--background",
+            "--bg",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd format",
+          "aliases": [],
+          "summary": "Format the volume inside a virtual disk container.",
+          "synopsis": "filedo vd format <container|name> [fs] [force] [pe:<VAR>|pf:<file>] [--json]",
+          "options": [
+            "fs",
+            "force",
+            "pe:",
+            "pf:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd chkdsk",
+          "aliases": [],
+          "summary": "Check or repair the filesystem inside a virtual disk.",
+          "synopsis": "filedo vd chkdsk <container|name> [fix] [force] [pe:<VAR>|pf:<file>] [--json]",
+          "options": [
+            "fix",
+            "force",
+            "pe:",
+            "pf:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd seal",
+          "aliases": [],
+          "summary": "Seal a virtual disk into an encrypted copy.",
+          "synopsis": "filedo vd seal <container|name> <out.fdd> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd clone",
+          "aliases": [],
+          "summary": "Clone a virtual disk into a new container with a fresh id.",
+          "synopsis": "filedo vd clone <container|name> <out.fdd> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd pass",
+          "aliases": [],
+          "summary": "Change the password or key of a virtual disk.",
+          "synopsis": "filedo vd pass <container|name> [pe:<VAR>|pf:<file>] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd destroy",
+          "aliases": [
+            "erase"
+          ],
+          "summary": "Permanently destroy a virtual disk container or partition.",
+          "synopsis": "filedo vd destroy <container|name> [force] [--json]",
+          "options": [
+            "force",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd list",
+          "aliases": [
+            "ls"
+          ],
+          "summary": "List registered virtual disk containers.",
+          "synopsis": "filedo vd list [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd status",
+          "aliases": [],
+          "summary": "Show mounted virtual disks, transport state and shutdown guard status.",
+          "synopsis": "filedo vd status [json|--json]",
+          "options": [
+            "json",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd add",
+          "aliases": [],
+          "summary": "Register an existing .fdd container by name.",
+          "synopsis": "filedo vd add <file.fdd> [name] [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd forget",
+          "aliases": [],
+          "summary": "Remove a container from the registry without deleting its file.",
+          "synopsis": "filedo vd forget <name|file.fdd> [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd auto",
+          "aliases": [],
+          "summary": "Enable or disable automatic mount at logon for a registered disk.",
+          "synopsis": "filedo vd auto <name> <on|off> [--json]",
+          "options": [
+            "on",
+            "off",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd share",
+          "aliases": [],
+          "summary": "Configure sharing of a virtual disk through FMS for Windows.",
+          "synopsis": "filedo vd share <name> [options] [--json]",
+          "options": [
+            "on",
+            "off",
+            "ro",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd open",
+          "aliases": [],
+          "summary": "Open a shared virtual disk in FMS for Windows.",
+          "synopsis": "filedo vd open <name> [pe:<VAR>|pf:<file>] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd close",
+          "aliases": [],
+          "summary": "Close a shared virtual disk in FMS for Windows.",
+          "synopsis": "filedo vd close <name> [force] [--json]",
+          "options": [
+            "force",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd autostart",
+          "aliases": [],
+          "summary": "Toggle shared-disk autostart in FMS for Windows.",
+          "synopsis": "filedo vd autostart <name> <on|off> [--json]",
+          "options": [
+            "on",
+            "off",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd stop",
+          "aliases": [],
+          "summary": "Stop idle virtual disk block servers when nothing is mounted.",
+          "synopsis": "filedo vd stop [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd disks",
+          "aliases": [],
+          "summary": "List physical disks and free GPT space for partition containers.",
+          "synopsis": "filedo vd disks [json|--json]",
+          "options": [
+            "json",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd image",
+          "aliases": [],
+          "summary": "Export a raw image of a partition virtual disk.",
+          "synopsis": "filedo vd image <container|name> <out.img> [pe:<VAR>|pf:<file>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "options": [
+            "pe:",
+            "pf:",
+            "--turbo",
+            "--fastest",
+            "--background",
+            "--bg",
+            "--verified",
+            "--verify-write",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd adopt",
+          "aliases": [],
+          "summary": "Adopt an existing FileDO GPT partition into the registry.",
+          "synopsis": "filedo vd adopt <locator> [name] [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd guard",
+          "aliases": [],
+          "summary": "Inspect, install or remove the shutdown save guard.",
+          "synopsis": "filedo vd guard <status|install|remove> [--json]",
+          "options": [
+            "status",
+            "install",
+            "remove",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd register",
+          "aliases": [],
+          "summary": "Register the .fdd file association and Explorer verbs.",
+          "synopsis": "filedo vd register [-all-users] [--json]",
+          "options": [
+            "-all-users",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        },
+        {
+          "name": "vd unregister",
+          "aliases": [],
+          "summary": "Remove the .fdd file association and Explorer verbs.",
+          "synopsis": "filedo vd unregister [-all-users] [--json]",
+          "options": [
+            "-all-users",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true
+        }
+      ]
+    },
+    {
+      "name": "query",
+      "summary": "Read live Windows facts and local file history without opening the FileDO window.",
+      "exe": "filedo.exe",
+      "help": "filedo query help",
+      "exitContract": "CLI-EVENT-STREAM",
+      "eventContract": "CLI-EVENT-STREAM",
+      "operations": [
+        {
+          "name": "query system",
+          "aliases": [],
+          "summary": "Show the Windows build, native architecture, uptime, logical processor count and physical memory.",
+          "synopsis": "filedo query system [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query cpu",
+          "aliases": [],
+          "summary": "Sample overall Windows CPU utilization over a short interval.",
+          "synopsis": "filedo query cpu [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query processes",
+          "aliases": [],
+          "summary": "List running executables with PID, parent PID, path, working-set memory and start time, or filter by exact executable name.",
+          "synopsis": "filedo query processes [--name <exe>] [--json]",
+          "options": [
+            "--name",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query drives",
+          "aliases": [],
+          "summary": "List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage.",
+          "synopsis": "filedo query drives [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query devices",
+          "aliases": [],
+          "summary": "List present Windows devices or filter by setup class.",
+          "synopsis": "filedo query devices [--class <name>] [--json]",
+          "options": [
+            "--class",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query git",
+          "aliases": [],
+          "summary": "Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames.",
+          "synopsis": "filedo query git [--limit <N>] [--json] [--] <file>",
+          "options": [
+            "--limit",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        },
+        {
+          "name": "query vm",
+          "aliases": [],
+          "summary": "List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name.",
+          "synopsis": "filedo query vm [--name <guest>] [--json]",
+          "options": [
+            "--name",
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "since": "1.1"
+        }
+      ]
     }
   ],
   "commands": [
@@ -37,8 +1822,20 @@
       "summary": "Print the list of commands this product accepts.",
       "synopsis": "filedo commands [--developer] [--json]",
       "args": [
-        { "name": "developer", "kind": "bool", "required": false, "default": false, "description": "Include developer tooling verbs in the readable list." },
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the manifest itself as JSON." }
+        {
+          "name": "developer",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Include developer tooling verbs in the readable list."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the manifest itself as JSON."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -49,13 +1846,31 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "printed" },
-        { "code": 10, "meaning": "an unknown option" }
+        {
+          "code": 0,
+          "meaning": "printed"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "filedo commands --json | ConvertFrom-Json", "expect": "exit 0; an object with a commands array; no window opens" },
-        { "shell": "cmd", "line": "filedo commands", "expect": "exit 0; one line per user command with its summary and the console families" },
-        { "shell": "cmd", "line": "filedo commands --developer", "expect": "exit 0; user commands, developer tools and the console families" }
+        {
+          "shell": "powershell",
+          "line": "filedo commands --json | ConvertFrom-Json",
+          "expect": "exit 0; an object with a commands array; no window opens"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo commands",
+          "expect": "exit 0; one line per user command with its summary and the console families"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo commands --developer",
+          "expect": "exit 0; user commands, developer tools and the console families"
+        }
       ],
       "since": "1.0"
     },
@@ -65,12 +1880,30 @@
       "summary": "Print the product name, its version and the version of its command set.",
       "synopsis": "filedo version [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the answer as one JSON line." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the answer as one JSON line."
+        }
       ],
       "returns": [
-        { "name": "product", "kind": "string", "description": "FileDO" },
-        { "name": "version", "kind": "string", "description": "the version of this filedo.exe" },
-        { "name": "cliVersion", "kind": "string", "description": "the version of the command set" }
+        {
+          "name": "product",
+          "kind": "string",
+          "description": "FileDO"
+        },
+        {
+          "name": "version",
+          "kind": "string",
+          "description": "the version of this filedo.exe"
+        },
+        {
+          "name": "cliVersion",
+          "kind": "string",
+          "description": "the version of the command set"
+        }
       ],
       "risk": "safe",
       "forward": "never",
@@ -80,11 +1913,21 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "printed" },
-        { "code": 10, "meaning": "an unknown option" }
+        {
+          "code": 0,
+          "meaning": "printed"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo version", "expect": "exit 0; one line with FileDO, its version and its cliVersion" }
+        {
+          "shell": "cmd",
+          "line": "filedo version",
+          "expect": "exit 0; one line with FileDO, its version and its cliVersion"
+        }
       ],
       "since": "1.0"
     },
@@ -94,16 +1937,50 @@
       "summary": "Say whether the FileDO window program is running and ready to take commands.",
       "synopsis": "filedo status [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [
-        { "name": "version", "kind": "string", "description": "the running copy's version" },
-        { "name": "pid", "kind": "int", "description": "its process id" },
-        { "name": "shellOpen", "kind": "bool", "description": "whether the main window exists" },
-        { "name": "managerOpen", "kind": "bool", "description": "whether the Disk Manager window is open" },
-        { "name": "trayHeld", "kind": "bool", "description": "whether the program stays alive for its tray icon with no window shown" },
-        { "name": "runningJobs", "kind": "int", "description": "runs in progress now, in the main window and the Disk Manager together" },
-        { "name": "acceptsRestrictedCommands", "kind": "bool", "description": "whether the Settings switch that lets other programs ask FileDO to work with files, the screen, the clipboard or the network is on" }
+        {
+          "name": "version",
+          "kind": "string",
+          "description": "the running copy's version"
+        },
+        {
+          "name": "pid",
+          "kind": "int",
+          "description": "its process id"
+        },
+        {
+          "name": "shellOpen",
+          "kind": "bool",
+          "description": "whether the main window exists"
+        },
+        {
+          "name": "managerOpen",
+          "kind": "bool",
+          "description": "whether the Disk Manager window is open"
+        },
+        {
+          "name": "trayHeld",
+          "kind": "bool",
+          "description": "whether the program stays alive for its tray icon with no window shown"
+        },
+        {
+          "name": "runningJobs",
+          "kind": "int",
+          "description": "runs in progress now, in the main window and the Disk Manager together"
+        },
+        {
+          "name": "acceptsRestrictedCommands",
+          "kind": "bool",
+          "description": "whether the Settings switch that lets other programs ask FileDO to work with files, the screen, the clipboard or the network is on"
+        }
       ],
       "risk": "safe",
       "coldStart": "refuse",
@@ -112,33 +1989,97 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "running and ready" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "not running, or busy" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "running and ready"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, or busy"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo status", "expect": "exit 0 while the window program runs and is ready, 11 otherwise" },
-        { "shell": "powershell", "line": "filedo status --json | ConvertFrom-Json", "expect": "exit 0 and an object whose data holds version, pid and runningJobs, or exit 11 and reason not-running" }
+        {
+          "shell": "cmd",
+          "line": "filedo status",
+          "expect": "exit 0 while the window program runs and is ready, 11 otherwise"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo status --json | ConvertFrom-Json",
+          "expect": "exit 0 and an object whose data holds version, pid and runningJobs, or exit 11 and reason not-running"
+        }
       ],
       "since": "1.0"
     },
     {
       "name": "show",
       "aliases": [
-        { "spelling": "ui", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "gui", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "-ui", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "", "exe": "filedo_win.exe", "legacy": true, "answers": false },
-        { "spelling": "--startup", "exe": "filedo_win.exe", "legacy": true, "answers": false },
-        { "spelling": "--legacy-builder", "exe": "filedo_win.exe", "legacy": true, "answers": false }
+        {
+          "spelling": "ui",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "gui",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "-ui",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--startup",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--legacy-builder",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        }
       ],
       "summary": "Bring the main window forward, opening it when the program runs without one.",
       "synopsis": "filedo show [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -148,14 +2089,33 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "the main window is forward" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "busy, or filedo_win.exe is not beside filedo.exe" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "the main window is forward"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "busy, or filedo_win.exe is not beside filedo.exe"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo show", "expect": "exit 0; one main window, the same program that was running" }
+        {
+          "shell": "cmd",
+          "line": "filedo show",
+          "expect": "exit 0; one main window, the same program that was running"
+        }
       ],
       "since": "1.0"
     },
@@ -165,8 +2125,20 @@
       "summary": "Close the running window program cleanly; with none running there is nothing to do. A run in progress makes it refuse, unless --stop-jobs stops the runs first.",
       "synopsis": "filedo quit [--stop-jobs] [--json]",
       "args": [
-        { "name": "stop-jobs", "kind": "bool", "required": false, "default": false, "description": "Stop the runs in progress gracefully, as the Stop button does, wait for them to end and then close. Without it a run in progress makes quit refuse, because the window's own Exit would ask the person." },
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "stop-jobs",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Stop the runs in progress gracefully, as the Stop button does, wait for them to end and then close. Without it a run in progress makes quit refuse, because the window's own Exit would ask the person."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -176,32 +2148,88 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "closed, or was not running" },
-        { "code": 1, "meaning": "a window did not close" },
-        { "code": 2, "meaning": "no answer within the bound, or with --stop-jobs a run did not end within it; the program is left open and the runs keep the stop that was asked" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "a run is in progress and --stop-jobs was not given, or the window program is busy" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "closed, or was not running"
+        },
+        {
+          "code": 1,
+          "meaning": "a window did not close"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound, or with --stop-jobs a run did not end within it; the program is left open and the runs keep the stop that was asked"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "a run is in progress and --stop-jobs was not given, or the window program is busy"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo quit", "expect": "exit 0 (errorlevel 0) when nothing runs" },
-        { "shell": "powershell", "line": "filedo quit; $LASTEXITCODE", "expect": "0 once the program closed, 11 while a run is in progress" },
-        { "shell": "powershell", "line": "filedo quit --stop-jobs; $LASTEXITCODE", "expect": "0 after the runs stopped and the program closed" }
+        {
+          "shell": "cmd",
+          "line": "filedo quit",
+          "expect": "exit 0 (errorlevel 0) when nothing runs"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo quit; $LASTEXITCODE",
+          "expect": "0 once the program closed, 11 while a run is in progress"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo quit --stop-jobs; $LASTEXITCODE",
+          "expect": "0 after the runs stopped and the program closed"
+        }
       ],
       "since": "1.0"
     },
     {
       "name": "disk-manager show",
       "aliases": [
-        { "spelling": "dm", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "-dm", "exe": "filedo.exe", "legacy": true, "answers": false },
-        { "spelling": "--disks", "exe": "filedo_win.exe", "legacy": true, "answers": false },
-        { "spelling": "--startup --disks", "exe": "filedo_win.exe", "legacy": true, "answers": false }
+        {
+          "spelling": "dm",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "-dm",
+          "exe": "filedo.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--disks",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--startup --disks",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        }
       ],
       "summary": "Bring the Disk Manager window forward, opening it (alone, without the main window) when the program has none.",
       "synopsis": "filedo disk-manager show [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -211,15 +2239,38 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "the Disk Manager is forward" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "busy, or filedo_win.exe is not beside filedo.exe" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "the Disk Manager is forward"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "busy, or filedo_win.exe is not beside filedo.exe"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo disk-manager show", "expect": "exit 0; the Disk Manager is in front; with no program running it is the only window that opens" },
-        { "shell": "powershell", "line": "filedo disk-manager show; $LASTEXITCODE", "expect": "0 once the Disk Manager is forward" }
+        {
+          "shell": "cmd",
+          "line": "filedo disk-manager show",
+          "expect": "exit 0; the Disk Manager is in front; with no program running it is the only window that opens"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo disk-manager show; $LASTEXITCODE",
+          "expect": "0 once the Disk Manager is forward"
+        }
       ],
       "since": "1.0"
     },
@@ -229,7 +2280,13 @@
       "summary": "Open the Settings page of the main window, on the screen the person is using.",
       "synopsis": "filedo settings show [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -239,27 +2296,61 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "the Settings page is forward" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "busy, or filedo_win.exe is not beside filedo.exe" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "the Settings page is forward"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "busy, or filedo_win.exe is not beside filedo.exe"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo settings show", "expect": "exit 0; the main window shows Settings, also when the program runs only as a tray icon" },
-        { "shell": "powershell", "line": "filedo settings show; $LASTEXITCODE", "expect": "0 once the Settings page is forward" }
+        {
+          "shell": "cmd",
+          "line": "filedo settings show",
+          "expect": "exit 0; the main window shows Settings, also when the program runs only as a tray icon"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo settings show; $LASTEXITCODE",
+          "expect": "0 once the Settings page is forward"
+        }
       ],
       "since": "1.0"
     },
     {
       "name": "tray start",
       "aliases": [
-        { "spelling": "--startup --tray", "exe": "filedo_win.exe", "legacy": true, "answers": false }
+        {
+          "spelling": "--startup --tray",
+          "exe": "filedo_win.exe",
+          "legacy": true,
+          "answers": false
+        }
       ],
       "summary": "Start the window program hidden, with its tray icon and no window; with a copy already running nothing changes.",
       "synopsis": "filedo tray start [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -269,15 +2360,38 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "the program runs with its tray icon; a copy that was already running is left as it is" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "busy, or filedo_win.exe is not beside filedo.exe" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "the program runs with its tray icon; a copy that was already running is left as it is"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "busy, or filedo_win.exe is not beside filedo.exe"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo tray start", "expect": "exit 0; no window opens; the tray icon is the way back" },
-        { "shell": "powershell", "line": "filedo tray start; $LASTEXITCODE", "expect": "0 with the tray icon present and no window" }
+        {
+          "shell": "cmd",
+          "line": "filedo tray start",
+          "expect": "exit 0; no window opens; the tray icon is the way back"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo tray start; $LASTEXITCODE",
+          "expect": "0 with the tray icon present and no window"
+        }
       ],
       "since": "1.0"
     },
@@ -287,10 +2401,20 @@
       "summary": "List the runs in progress in the main window and the Disk Manager, and the operations waiting in the Disk Manager's queue.",
       "synopsis": "filedo job list [--json]",
       "args": [
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [
-        { "name": "jobs", "kind": "array", "description": "one object per run: where (shell or manager), verb (the console verb of the run), state (running or queued), step (the name of the run's current step, empty when it has not named one) and percent (a whole number, null when the run has not said how much there is to do); no path and no name of the person's files; an empty array when nothing runs" }
+        {
+          "name": "jobs",
+          "kind": "array",
+          "description": "one object per run: where (shell or manager), verb (the console verb of the run), state (running or queued), step (the name of the run's current step, empty when it has not named one) and percent (a whole number, null when the run has not said how much there is to do); no path and no name of the person's files; an empty array when nothing runs"
+        }
       ],
       "risk": "safe",
       "coldStart": "refuse",
@@ -299,15 +2423,38 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "listed (the array may be empty)" },
-        { "code": 2, "meaning": "no answer within the bound" },
-        { "code": 10, "meaning": "an unknown option" },
-        { "code": 11, "meaning": "not running, or busy" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "listed (the array may be empty)"
+        },
+        {
+          "code": 2,
+          "meaning": "no answer within the bound"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, or busy"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(filedo job list --json | ConvertFrom-Json).data.jobs.Count", "expect": "the number of runs and queued operations; exit 11 when the window program is not running" },
-        { "shell": "cmd", "line": "filedo job list", "expect": "exit 0; one line per run with where, verb, state, step and percent, or a sentence saying nothing runs" }
+        {
+          "shell": "powershell",
+          "line": "(filedo job list --json | ConvertFrom-Json).data.jobs.Count",
+          "expect": "the number of runs and queued operations; exit 11 when the window program is not running"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo job list",
+          "expect": "exit 0; one line per run with where, verb, state, step and percent, or a sentence saying nothing runs"
+        }
       ],
       "since": "1.0"
     },
@@ -317,12 +2464,37 @@
       "summary": "Ask the runs in progress to stop gracefully, as the Stop button does, empty the Disk Manager's queue and wait until no run of that window is left.",
       "synopsis": "filedo job stop [--where <all|shell|manager>] [--json]",
       "args": [
-        { "name": "where", "kind": "enum", "required": false, "default": "all", "values": [ "all", "shell", "manager" ], "description": "Which window's runs to stop and wait for: shell is the main window (the Job page and the Command page), manager is the Disk Manager." },
-        { "name": "json", "kind": "bool", "required": false, "default": false, "description": "Print the response line itself." }
+        {
+          "name": "where",
+          "kind": "enum",
+          "required": false,
+          "default": "all",
+          "values": [
+            "all",
+            "shell",
+            "manager"
+          ],
+          "description": "Which window's runs to stop and wait for: shell is the main window (the Job page and the Command page), manager is the Disk Manager."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        }
       ],
       "returns": [
-        { "name": "stopped", "kind": "int", "description": "runs that were asked to stop; 0 when nothing ran" },
-        { "name": "cleared", "kind": "int", "description": "queued operations taken out of the Disk Manager's queue; 0 when the queue was empty" }
+        {
+          "name": "stopped",
+          "kind": "int",
+          "description": "runs that were asked to stop; 0 when nothing ran"
+        },
+        {
+          "name": "cleared",
+          "kind": "int",
+          "description": "queued operations taken out of the Disk Manager's queue; 0 when the queue was empty"
+        }
       ],
       "risk": "safe",
       "coldStart": "oneshot",
@@ -331,31 +2503,111 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "no run of that window is left, or none was running" },
-        { "code": 2, "meaning": "a run did not end within the bound; the stop it was asked for stays requested and no run is ended by force" },
-        { "code": 10, "meaning": "an unknown option or value" },
-        { "code": 11, "meaning": "the window program is busy" },
-        { "code": 12, "meaning": "the running copy is elevated and this caller is not" }
+        {
+          "code": 0,
+          "meaning": "no run of that window is left, or none was running"
+        },
+        {
+          "code": 2,
+          "meaning": "a run did not end within the bound; the stop it was asked for stays requested and no run is ended by force"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option or value"
+        },
+        {
+          "code": 11,
+          "meaning": "the window program is busy"
+        },
+        {
+          "code": 12,
+          "meaning": "the running copy is elevated and this caller is not"
+        }
       ],
       "examples": [
-        { "shell": "cmd", "line": "filedo job stop", "expect": "exit 0 once no run is left" },
-        { "shell": "powershell", "line": "(filedo job stop --where manager --json | ConvertFrom-Json).data.stopped", "expect": "the number of runs of the Disk Manager that were asked to stop" }
+        {
+          "shell": "cmd",
+          "line": "filedo job stop",
+          "expect": "exit 0 once no run is left"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo job stop --where manager --json | ConvertFrom-Json).data.stopped",
+          "expect": "the number of runs of the Disk Manager that were asked to stop"
+        }
       ],
       "since": "1.0"
     },
     {
       "name": "open",
       "aliases": [
-        { "spelling": "{path}", "exe": "filedo_win.exe", "maps": { "path": "path" }, "legacy": true, "answers": false },
-        { "spelling": "--mount {path}", "exe": "filedo_win.exe", "maps": { "path": "path" }, "implies": ["--mode=mount"], "legacy": true, "answers": false },
-        { "spelling": "--mount-ro {path}", "exe": "filedo_win.exe", "maps": { "path": "path" }, "implies": ["--mode=mount-ro"], "legacy": true, "answers": false },
-        { "spelling": "--unmount {path}", "exe": "filedo_win.exe", "maps": { "path": "path" }, "implies": ["--mode=unmount"], "legacy": true, "answers": false }
+        {
+          "spelling": "{path}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "path": "path"
+          },
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--mount {path}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "path": "path"
+          },
+          "implies": [
+            "--mode=mount"
+          ],
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--mount-ro {path}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "path": "path"
+          },
+          "implies": [
+            "--mode=mount-ro"
+          ],
+          "legacy": true,
+          "answers": false
+        },
+        {
+          "spelling": "--unmount {path}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "path": "path"
+          },
+          "implies": [
+            "--mode=unmount"
+          ],
+          "legacy": true,
+          "answers": false
+        }
       ],
       "summary": "Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.",
       "synopsis": "filedo_win.exe open --path <file> [--mode <mount|mount-ro|unmount>]",
       "args": [
-        { "name": "path", "kind": "path", "required": true, "description": "The .fdd disk container, .fd-sec secure container, or file to open in its own window." },
-        { "name": "mode", "kind": "enum", "required": false, "default": "mount", "values": [ "mount", "mount-ro", "unmount" ], "description": "For a .fdd virtual disk container: mount normally (or open its drive if already mounted), mount read-only, or unmount." }
+        {
+          "name": "path",
+          "kind": "path",
+          "required": true,
+          "description": "The .fdd disk container, .fd-sec secure container, or file to open in its own window."
+        },
+        {
+          "name": "mode",
+          "kind": "enum",
+          "required": false,
+          "default": "mount",
+          "values": [
+            "mount",
+            "mount-ro",
+            "unmount"
+          ],
+          "description": "For a .fdd virtual disk container: mount normally (or open its drive if already mounted), mount read-only, or unmount."
+        }
       ],
       "returns": [],
       "risk": "safe",
@@ -367,13 +2619,30 @@
       "interactive": false,
       "idempotent": false,
       "exitCodes": [
-        { "code": 0, "meaning": "the container window opened and closed, or the already-mounted drive opened in Explorer" },
-        { "code": 10, "meaning": "missing --path, an unknown option or mode, or an extra argument" },
-        { "code": 11, "meaning": "the named file does not exist" }
+        {
+          "code": 0,
+          "meaning": "the container window opened and closed, or the already-mounted drive opened in Explorer"
+        },
+        {
+          "code": 10,
+          "meaning": "missing --path, an unknown option or mode, or an extra argument"
+        },
+        {
+          "code": 11,
+          "meaning": "the named file does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'open --path C:\\v\\work.fdd --mode mount-ro' -Wait -PassThru).ExitCode", "expect": "0 after the read-only mount window closes (or Explorer opens if already mounted); 11 when the file does not exist" },
-        { "shell": "cmd", "line": "filedo_win.exe open --path C:\\a\\secret.fd-sec", "expect": "opens its own window on the Reveal page without handing over to a running FileDO" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'open --path C:\\v\\work.fdd --mode mount-ro' -Wait -PassThru).ExitCode",
+          "expect": "0 after the read-only mount window closes (or Explorer opens if already mounted); 11 when the file does not exist"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo_win.exe open --path C:\\a\\secret.fd-sec",
+          "expect": "opens its own window on the Reveal page without handing over to a running FileDO"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -381,7 +2650,11 @@
     {
       "name": "selftest run",
       "aliases": [
-        { "spelling": "--selftest", "exe": "filedo_win.exe", "legacy": true }
+        {
+          "spelling": "--selftest",
+          "exe": "filedo_win.exe",
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: run the window program's own gate and exit with its verdict, showing no window of its own.",
       "synopsis": "filedo_win.exe selftest run",
@@ -396,12 +2669,25 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "every row passed" },
-        { "code": 1, "meaning": "a row failed, or the gate crashed" },
-        { "code": 10, "meaning": "an unknown option" }
+        {
+          "code": 0,
+          "meaning": "every row passed"
+        },
+        {
+          "code": 1,
+          "meaning": "a row failed, or the gate crashed"
+        },
+        {
+          "code": 10,
+          "meaning": "an unknown option"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode", "expect": "0 when the gate passes (about 61 to 74 s)" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'selftest run' -Wait -PassThru).ExitCode",
+          "expect": "0 when the gate passes (about 61 to 74 s)"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -409,12 +2695,24 @@
     {
       "name": "help-pages build",
       "aliases": [
-        { "spelling": "--build-help {out}", "exe": "filedo_win.exe", "maps": { "out": "out" }, "legacy": true }
+        {
+          "spelling": "--build-help {out}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "out": "out"
+          },
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: write the in-app help pages and their pictures, in every language and both themes, into a folder.",
       "synopsis": "filedo_win.exe help-pages build --out <folder>",
       "args": [
-        { "name": "out", "kind": "path", "required": true, "description": "The existing folder to write. The frozen spelling --build-help takes it as the next argument." }
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "The existing folder to write. The frozen spelling --build-help takes it as the next argument."
+        }
       ],
       "returns": [],
       "risk": "writes-user-data",
@@ -426,13 +2724,29 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "every file was written" },
-        { "code": 1, "meaning": "a file could not be written" },
-        { "code": 10, "meaning": "no folder given, or an unknown option" },
-        { "code": 11, "meaning": "the named folder does not exist" }
+        {
+          "code": 0,
+          "meaning": "every file was written"
+        },
+        {
+          "code": 1,
+          "meaning": "a file could not be written"
+        },
+        {
+          "code": 10,
+          "meaning": "no folder given, or an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "the named folder does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'help-pages build --out docs\\help' -Wait -PassThru).ExitCode", "expect": "0 and the pages under docs\\help" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'help-pages build --out docs\\help' -Wait -PassThru).ExitCode",
+          "expect": "0 and the pages under docs\\help"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -440,12 +2754,24 @@
     {
       "name": "screens capture",
       "aliases": [
-        { "spelling": "--capture-screens {out}", "exe": "filedo_win.exe", "maps": { "out": "out" }, "legacy": true }
+        {
+          "spelling": "--capture-screens {out}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "out": "out"
+          },
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: render the guide screenshots from the real windows into a folder.",
       "synopsis": "filedo_win.exe screens capture --out <folder>",
       "args": [
-        { "name": "out", "kind": "path", "required": true, "description": "The existing folder to write. The frozen spelling --capture-screens takes it as the next argument." }
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "The existing folder to write. The frozen spelling --capture-screens takes it as the next argument."
+        }
       ],
       "returns": [],
       "risk": "writes-user-data",
@@ -457,13 +2783,29 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "every file was written" },
-        { "code": 1, "meaning": "a file could not be written" },
-        { "code": 10, "meaning": "no folder given, or an unknown option" },
-        { "code": 11, "meaning": "the named folder does not exist" }
+        {
+          "code": 0,
+          "meaning": "every file was written"
+        },
+        {
+          "code": 1,
+          "meaning": "a file could not be written"
+        },
+        {
+          "code": 10,
+          "meaning": "no folder given, or an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "the named folder does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'screens capture --out temp\\shots' -Wait -PassThru).ExitCode", "expect": "0 and the pictures under temp\\shots" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'screens capture --out temp\\shots' -Wait -PassThru).ExitCode",
+          "expect": "0 and the pictures under temp\\shots"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -471,12 +2813,24 @@
     {
       "name": "menu-icons write",
       "aliases": [
-        { "spelling": "--write-menu-icons {out}", "exe": "filedo_win.exe", "maps": { "out": "out" }, "legacy": true }
+        {
+          "spelling": "--write-menu-icons {out}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "out": "out"
+          },
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: write the Explorer menu icons into a folder and print each file written.",
       "synopsis": "filedo_win.exe menu-icons write --out <folder>",
       "args": [
-        { "name": "out", "kind": "path", "required": true, "description": "The existing folder to write. The frozen spelling --write-menu-icons takes it as the next argument." }
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "The existing folder to write. The frozen spelling --write-menu-icons takes it as the next argument."
+        }
       ],
       "returns": [],
       "risk": "writes-user-data",
@@ -488,13 +2842,29 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "every file was written" },
-        { "code": 1, "meaning": "a file could not be written, or the glyph catalog has a problem" },
-        { "code": 10, "meaning": "no folder given, or an unknown option" },
-        { "code": 11, "meaning": "the named folder does not exist" }
+        {
+          "code": 0,
+          "meaning": "every file was written"
+        },
+        {
+          "code": 1,
+          "meaning": "a file could not be written, or the glyph catalog has a problem"
+        },
+        {
+          "code": 10,
+          "meaning": "no folder given, or an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "the named folder does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'menu-icons write --out assets\\menu-icons' -Wait -PassThru).ExitCode", "expect": "0 and the .ico files under assets\\menu-icons" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'menu-icons write --out assets\\menu-icons' -Wait -PassThru).ExitCode",
+          "expect": "0 and the .ico files under assets\\menu-icons"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -502,12 +2872,24 @@
     {
       "name": "ui-drive run",
       "aliases": [
-        { "spelling": "--ui-drive {out}", "exe": "filedo_win.exe", "maps": { "out": "out" }, "legacy": true }
+        {
+          "spelling": "--ui-drive {out}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "out": "out"
+          },
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: drive the real windows on the screen for the visual acceptance run and write its evidence into a folder; the person's own settings are restored afterwards.",
       "synopsis": "filedo_win.exe ui-drive run --out <folder>",
       "args": [
-        { "name": "out", "kind": "path", "required": true, "description": "The existing folder to write. The frozen spelling --ui-drive takes it as the next argument." }
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "The existing folder to write. The frozen spelling --ui-drive takes it as the next argument."
+        }
       ],
       "returns": [],
       "risk": "writes-user-data",
@@ -519,13 +2901,29 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "the run passed" },
-        { "code": 1, "meaning": "the run failed" },
-        { "code": 10, "meaning": "no folder given, or an unknown option" },
-        { "code": 11, "meaning": "the named folder does not exist" }
+        {
+          "code": 0,
+          "meaning": "the run passed"
+        },
+        {
+          "code": 1,
+          "meaning": "the run failed"
+        },
+        {
+          "code": 10,
+          "meaning": "no folder given, or an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "the named folder does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'ui-drive run --out temp\\evidence\\run1' -Wait -PassThru).ExitCode", "expect": "0 when the driven run passes; it uses the screen while it runs" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'ui-drive run --out temp\\evidence\\run1' -Wait -PassThru).ExitCode",
+          "expect": "0 when the driven run passes; it uses the screen while it runs"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"
@@ -533,12 +2931,24 @@
     {
       "name": "ui-showcase capture",
       "aliases": [
-        { "spelling": "--capture-ui-showcase {out}", "exe": "filedo_win.exe", "maps": { "out": "out" }, "legacy": true }
+        {
+          "spelling": "--capture-ui-showcase {out}",
+          "exe": "filedo_win.exe",
+          "maps": {
+            "out": "out"
+          },
+          "legacy": true
+        }
       ],
       "summary": "Developer tooling: render the showcase of the shared buttons, options, groups, navigation rows and a dialog at several sizes, palettes, languages and widths into a folder, with a geometry and contrast table.",
       "synopsis": "filedo_win.exe ui-showcase capture --out <folder>",
       "args": [
-        { "name": "out", "kind": "path", "required": true, "description": "The existing folder to write. The frozen spelling --capture-ui-showcase takes it as the next argument." }
+        {
+          "name": "out",
+          "kind": "path",
+          "required": true,
+          "description": "The existing folder to write. The frozen spelling --capture-ui-showcase takes it as the next argument."
+        }
       ],
       "returns": [],
       "risk": "writes-user-data",
@@ -550,13 +2960,29 @@
       "interactive": false,
       "idempotent": true,
       "exitCodes": [
-        { "code": 0, "meaning": "every file was written and every measurement passed" },
-        { "code": 1, "meaning": "a file could not be written or a measurement failed" },
-        { "code": 10, "meaning": "no folder given, or an unknown option" },
-        { "code": 11, "meaning": "the named folder does not exist" }
+        {
+          "code": 0,
+          "meaning": "every file was written and every measurement passed"
+        },
+        {
+          "code": 1,
+          "meaning": "a file could not be written or a measurement failed"
+        },
+        {
+          "code": 10,
+          "meaning": "no folder given, or an unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "the named folder does not exist"
+        }
       ],
       "examples": [
-        { "shell": "powershell", "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\\evidence\\showcase' -Wait -PassThru).ExitCode", "expect": "0, the pictures, geometry.csv and summary.txt under temp\\evidence\\showcase" }
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\filedo_win.exe -ArgumentList 'ui-showcase capture --out temp\\evidence\\showcase' -Wait -PassThru).ExitCode",
+          "expect": "0, the pictures, geometry.csv and summary.txt under temp\\evidence\\showcase"
+        }
       ],
       "since": "1.0",
       "exe": "filedo_win.exe"

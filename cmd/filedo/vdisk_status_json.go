@@ -246,13 +246,14 @@ func vdMachineOutput(argv []string) bool {
 		case (a == "--events" || a == "--stop-file") && i+1 < len(argv):
 			i++
 		case strings.HasPrefix(a, "--events="), strings.HasPrefix(a, "--stop-file="),
-			a == "--no-ui", a == "--pause", a == "-pause", a == "/pause", a == "--no-history", a == "--logon-task":
+			a == "--no-ui", a == "--pause", a == "-pause", a == "/pause", a == "--no-history", a == "--logon-task",
+			isNoHistToken(a):
 		default:
 			words = append(words, a)
 		}
 	}
 	return len(words) == 3 && contains(list_of_flags_for_vd, strings.ToLower(words[0])) &&
-		strings.EqualFold(words[1], "status") && strings.EqualFold(words[2], "json")
+		(strings.EqualFold(words[1], "status") || strings.EqualFold(words[1], "disks")) && strings.EqualFold(words[2], "json")
 }
 
 // vdStatusJSON prints the snapshot as one line of JSON on stdout. A path is

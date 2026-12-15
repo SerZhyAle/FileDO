@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="Secret files with FileDO" />
     <meta property="og:description" content="A FileDO guide to .fd-sec containers: pack a file behind a password, get it back, open it without unpacking, and what each choice promises." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -645,6 +645,39 @@
             data-copy="filedo restore Photos-2611101530.fd-sec to D:\"
           ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
         </div>
+        <div class="copybox">
+          filedo backup verify Photos-2611101530.zip<button
+            class="copy"
+            data-copy="filedo backup verify Photos-2611101530.zip"
+          ><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></button>
+        </div>
+        <p>
+          <span data-l="en"
+            ><code>backup verify</code> checks a saved backup on demand - either a plain <code>.zip</code> or a
+            sealed <code>.fd-sec</code> backup (asking for its password) - without unpacking any files or writing
+            anything beside the archive. It reads every entry from start to finish, verifies every file checksum,
+            and screens every restore path for unsafe names, reporting <strong>Passed</strong>,
+            <strong>Failed</strong> when the archive is damaged, or <strong>Not proven</strong> when a
+            disconnected drive, share drop, permission error or file lock prevented reading. In the window,
+            <strong>Verify a backup</strong> sits beside Restore in the Protect group.</span
+          ><span data-l="ru"
+            ><code>backup verify</code> проверяет сохранённую копию по требованию - обычный <code>.zip</code> или
+            запечатанную <code>.fd-sec</code> (с запросом пароля) - ничего не распаковывая и ничего не записывая
+            рядом с архивом. Команда читает каждый элемент от начала до конца, сверяет контрольную сумму каждого
+            файла и проверяет все пути восстановления на безопасные имена, сообщая <strong>Успешно</strong>,
+            <strong>Ошибка / Дефект</strong> при повреждении архива или <strong>Не подтверждено</strong>, если
+            чтению помешали отключённый диск, обрыв сети, права доступа или блокировка файла. В окне страница
+            <strong>Проверить копию</strong> находится рядом с восстановлением в группе «Защита».</span
+          ><span data-l="ua"
+            ><code>backup verify</code> перевіряє збережену копію на вимогу - звичайний <code>.zip</code> або
+            запечатану <code>.fd-sec</code> (із запитом пароля) - нічого не розпаковуючи й нічого не записуючи
+            поруч з архівом. Команда читає кожен елемент від початку до кінця, звіряє контрольну суму кожного
+            файлу та перевіряє всі шляхи відновлення на безпечні імена, повідомляючи <strong>Успішно</strong>,
+            <strong>Помилка / Дефект</strong> у разі пошкодження архіву або <strong>Не підтверджено</strong>,
+            якщо читанню завадили від'єднаний диск, обрив мережі, права доступу чи блокування файлу. У вікні
+            сторінка <strong>Перевірити копію</strong> розміщена поруч із відновленням у групі «Захист».</span
+          >
+        </p>
         <p>
           <span data-l="en"
             ><code>gen</code> keeps a numbered set instead of a new dated file: <code>gen 7</code> names the keep-count

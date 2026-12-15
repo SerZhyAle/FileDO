@@ -22,17 +22,17 @@
     <meta property="og:image:height" content="630" />
         <meta
       property="og:image:alt"
-      content="Логотип і назва FileDO з англійським гаслом Know your storage before you trust it на темно-зеленому тлі"
+      content="Логотип і назва FileDO на темному тлі"
     />
     <meta name="twitter:card" content="summary_large_image" />
-        <title>FileDO - дізнайтеся про носій, перш ніж довірити йому дані</title>
+        <title>FileDO - перевірка USB-флешок і SD-карток для Windows</title>
         <meta
       name="description"
       content="Дізнайтеся реальну ємність, швидкість і читання носія, знайдіть дублікати та відмінності папок до дій із даними."
     />
         <meta
       property="og:title"
-      content="FileDO - дізнайтеся про носій, перш ніж довірити йому дані"
+      content="FileDO - перевірка USB-флешок і SD-карток для Windows"
     />
         <meta
       property="og:description"
@@ -1095,11 +1095,6 @@
       .install-panel {
         gap: 0.65rem;
       }
-      .install-panel > .quickstart,
-      .install-panel > .install-example,
-      .install-panel > .note {
-        display: none;
-      }
       .section {
         padding: 1.45rem 20px;
       }
@@ -1118,6 +1113,14 @@
       @media (max-width: 820px) {
         .get {
           grid-template-columns: 1fr;
+        }
+      }
+      section[id] {
+        scroll-margin-top: 84px;
+      }
+      @media (max-width: 640px) {
+        section[id] {
+          scroll-margin-top: 132px;
         }
       }
       @media (max-width: 560px) {
@@ -1241,9 +1244,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="uk">Перевірка флешок і SD-карток на підроблену ємність</span>
             </h1>
             <p class="lead">
-              <span data-l="uk">Дізнайтеся про носій, перш ніж довірити йому дані. Перевірка носіїв і операції з файлами для Windows, коли перед
-                даними треба зрозуміти, чи можна довіряти USB, SD, HDD або
-                теці.</span>
+              <span data-l="uk">Дізнайтеся про носій, перш ніж довірити йому дані. Універсальний набір для накопичувачів і файлів у Windows: перевіряйте USB, SD, HDD і теки, впорядковуйте файли, запечатуйте контейнери та автоматизуйте завдання у вікні або з командного рядка.</span>
             </p>
             <div class="hero-actions">
               <a
@@ -1487,8 +1488,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   розпакуйте ZIP з Releases.</span>
               </li>
               <li>
-                <span data-l="uk">Відкрийте PowerShell або cmd і спочатку перегляньте відомості
-                  про носій.</span>
+                <span data-l="uk">Відкрийте «Пуск» &gt; FileDO &gt; Перевірка &gt; Тест ємності (підроблені диски), виберіть диск і натисніть «Запуск»; або відкрийте PowerShell чи cmd і спочатку перегляньте відомості про носій.</span>
               </li>
               <li>
                 <span data-l="uk">Лише потім виберіть тест, перевірку швидкості, копіювання або
@@ -1505,25 +1505,6 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <p>
                 <span data-l="uk">Замініть <code>E:</code> на потрібний шлях. Ця команда
                   показує відомості й не видаляє файли.</span>
-              </p>
-            </div>
-            <div class="note">
-              <span class="tag"
-                ><span data-l="uk">Інсталятор</span></span
-              >
-              <p>
-                <span data-l="uk">Файл <code>-setup.exe</code> з Releases
-                  встановлює FileDO як звичайну програму Windows: <code>filedo</code> у <code>PATH</code>, пункти в меню
-                  «Пуск» (FileDO і FileDO Disk Manager) і піктограму на
-                  робочому столі, а також - окремим
-                  компонентом, який можна зняти, - групу
-                  <code>File DO..</code> у контекстному меню будь-якого
-                  файлу і тип документа <code>.fd-sec</code>. winget, Scoop і ZIP не
-                  реєструють нічого: пункти додає команда
-                  <code>filedo fdsec register</code>.
-                  <a href="../guides/install-and-explorer.html"
-                    >Докладний посібник</a
-                  >.</span>
               </p>
             </div>
           </div>
@@ -1621,6 +1602,14 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 зашифрований. Лише Windows; підключення потребує прав
                 адміністратора, а збірка з Microsoft Store не може підключати
                 диски.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="uk">Скрипти й агенти</span>
+            </h3>
+            <p>
+              <span data-l="uk">Передбачувані CLI-операції для скриптів та ШІ-агентів: однорядкові відповіді <code>--json</code>, потік <code>--events</code>, чіткі коди завершення, <code>list</code>, <code>sizes</code> та <code>hash</code>, точний <code>replace-text</code> і <code>text-info</code>, скасовні <code>delete</code> й <code>move</code>, <code>wait</code>, <code>archive</code> та <code>query</code>. <a href="../guides/commands.html">Команди для скриптів і агентів</a>.</span>
             </p>
           </article>
           <article class="card cap-coda">
@@ -1990,7 +1979,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             ><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="uk">Набір для походів на Android і Wear OS</span></a
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="uk">Заповнювач накопичувача на Android і Wear OS</span></a
-          ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="uk">Покрокова головоломка на виживання</span></a
+          ><a href="https://knc.sza.od.ua/uk/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="uk">Покрокова головоломка на виживання</span></a
+          ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="uk">Каталог і встановлювач програм для Windows</span></a
           ><a href="https://sza.od.ua/uk/"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">

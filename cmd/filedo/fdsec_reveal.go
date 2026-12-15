@@ -196,18 +196,37 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-
-	// -rw is not a writable sandbox - there is no such thing (spec 8.4, Q7).
-	// It is the ordinary restore to a place the user owns, which `unsecure`
-	// already implements in full, down to the collision rule and the
-	// timestamp restore. Delegating is the whole of it: a second
-	// implementation of a restore is exactly what this repo's "reuse, never
-	// rewrite" rule exists to prevent.
 	if o.rw {
 		fmt.Printf("-rw is not a writable sandbox: the sandbox copy is always read-only.\n")
 		fmt.Printf("Restoring to an ordinary file you own instead (the same thing `unsecure` does).\n\n")
 		// Both spellings, which the parser accepts alike (FDSEC-13).
 		return fdsecUnsecure(path, fdsecArgsWithout(fdsecArgsWithout(args, "-rw"), "rw"), hl)
+	}
+
+	if isDryRun() {
+		if err := fdsecScreenContainer(path, "reveal"); err != nil {
+			return err
+		}
+		fi, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		runNumber("plannedFiles", int64(1))
+		runNumber("containerBytes", fi.Size())
+		runSetData(map[string]interface{}{
+			"dryRun":       true,
+			"container":    path,
+			"keep":         o.keep,
+			"undoFeasible": false,
+			"undoStorage":  "none",
+		})
+		fmt.Printf("Dry run (reveal): would open %s (%s) in temporary sandbox; nothing created.\n",
+			path, formatBytes(uint64(fi.Size())))
+		return nil
+	}
+
+	if jsonOutputMode && !o.rw && !machineStopChannel && os.Getenv("FILEDO_FDSEC_NO_LAUNCH") != "1" {
+		return wrapInteractiveRefusal(usagef("reveal waits for an interactive session; pass --stop-file <path> to control when the revealed copy is removed"))
 	}
 
 	if err := fdsecScreenContainer(path, "reveal"); err != nil {
@@ -365,6 +384,17 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 	// container exists to hide - and it would outlive the reveal that showed
 	// it on screen for a minute. The screen is the user asking; the log file
 	// is not.
+	runArtifact("sandbox", dir)
+	runNumber("containerBytes", fi.Size())
+	runNumber("revealedBytes", meta.Size)
+	runSetData(map[string]interface{}{
+		"sandboxPath":    dir,
+		"sandboxStatus":  "open",
+		"launched":       false,
+		"keep":           o.keep,
+		"containerBytes": fi.Size(),
+		"revealedBytes":  meta.Size,
+	})
 	hl.SetResult("revealed", dir)
 
 	ext := strings.ToLower(filepath.Ext(name))
@@ -376,6 +406,11 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 		fmt.Printf("\n%s is an executable or script type. It is NOT launched (safety invariant 7).\n", ext)
 		fmt.Printf("It is here, read-only, for you to inspect:\n  %s\n", copyPath)
 		fmt.Printf("The next FileDO start removes it.\n")
+		runSetData(map[string]interface{}{
+			"sandboxStatus": "refused-executable",
+			"launched":      false,
+			"keep":          true,
+		})
 		hl.SetResult("launched", "refused-executable")
 		return nil
 	}
@@ -385,6 +420,11 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 		fmt.Printf("\nThe copy could not be marked as untrusted-origin, so it is NOT launched.\n")
 		fmt.Printf("It is here, read-only, for you to open yourself:\n  %s\n", copyPath)
 		fmt.Printf("The next FileDO start removes it.\n")
+		runSetData(map[string]interface{}{
+			"sandboxStatus": "refused-unmarked",
+			"launched":      false,
+			"keep":          true,
+		})
 		hl.SetResult("launched", "refused-unmarked")
 		return nil
 	}
@@ -392,6 +432,10 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 	// Nothing is launched after a stop (FDSEC-02).
 	if runStopRequested() {
 		fmt.Printf("Stopped: the copy was not handed to any program.\n")
+		runSetData(map[string]interface{}{
+			"sandboxStatus": "closed",
+			"launched":      false,
+		})
 		return errFdsecStopped
 	}
 
@@ -412,17 +456,28 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 			keep = true
 			fmt.Printf("The next FileDO start removes it.\n")
 		}
+		runSetData(map[string]interface{}{
+			"sandboxStatus": "launch-failed",
+			"launched":      false,
+			"keep":          true,
+		})
 		return nil
 	}
 	// Whether a launch happened, not what was launched: the extension is part
 	// of the sealed true name and belongs on screen, not in a permanent log.
+	runData("launched", true)
 	hl.SetResult("launched", true)
 
 	if o.keep {
+		runData("sandboxStatus", "kept")
 		return nil
 	}
 	reason := fdsecAwaitDone(copyPath)
 	fdsecCloseReveal(dir, copyPath)
+	runSetData(map[string]interface{}{
+		"sandboxStatus": "closed",
+		"closeReason":   reason,
+	})
 	if runStopRequested() {
 		currentRun.mu.Lock()
 		currentRun.revealClosed = true

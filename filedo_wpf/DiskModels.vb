@@ -511,7 +511,7 @@ Public Module DiskStateProbe
                     text = sb.ToString()
                 End SyncLock
                 If p.ExitCode <> 0 Then
-                    problem = If(p.ExitCode = 2 AndAlso Not text.Contains("""schema"""), "vd_mgr_stale_old_cli", "vd_mgr_stale_failed")
+                    problem = If((p.ExitCode = 2 OrElse p.ExitCode = 10) AndAlso Not text.Contains("""schema"""), "vd_mgr_stale_old_cli", "vd_mgr_stale_failed")
                     ShellLog.Info("vd status json ended with " & p.ExitCode.ToString(CultureInfo.InvariantCulture))
                     Return Nothing
                 End If
@@ -716,15 +716,21 @@ Public Module DiskCommands
 
     Public Function ExitKey(code As Integer) As String
         Select Case code
-            Case 2, 3, 4, 5, 6, 7, 8 : Return "vd_exit_" & code.ToString(CultureInfo.InvariantCulture)
+            Case 10 : Return "vd_exit_2"
+            Case 20 : Return "vd_exit_3"
+            Case 21 : Return "vd_exit_4"
+            Case 11, 12, 13, 14, 15 : Return "vd_exit_5"
+            Case 22 : Return "vd_exit_6"
+            Case 23 : Return "vd_exit_7"
+            Case 24 : Return "vd_exit_8"
         End Select
         Return ""
     End Function
 
     Public Function ExitKeyFor(verb As String, code As Integer, output As String) As String
-        If code = 2 AndAlso (verb = "grow" OrElse verb = "compact") AndAlso
+        If code = 10 AndAlso (verb = "grow" OrElse verb = "compact") AndAlso
            If(output, "").IndexOf(OfflineWriterRefusal, StringComparison.Ordinal) >= 0 Then Return "vd_exit_2_writer"
-        If code = 4 AndAlso verb = "chkdsk" Then Return "vd_exit_4_chkdsk"
+        If code = 21 AndAlso verb = "chkdsk" Then Return "vd_exit_4_chkdsk"
         Return ExitKey(code)
     End Function
 
@@ -1096,6 +1102,45 @@ Public Module DiskStates
                         out.Add(Localization.Format(T(dict, "vd_mgr_detail_rec_reconnect_recovered_fmt"), ts))
                 End Select
         End Select
+        Return out
+    End Function
+
+    Public Function VerifyGuidance(r As DiskRecord, state As DiskRowState, verifyOutcome As String, dict As Dictionary(Of String, String)) As List(Of String)
+        Dim out As New List(Of String)()
+        If r Is Nothing OrElse r.IsImage Then Return out
+        Dim checkedKey As String
+        Dim nextKey As String
+        Select Case state
+            Case DiskRowState.Missing, DiskRowState.Unreadable, DiskRowState.Different
+                checkedKey = "vd_mgr_guide_inaccessible_checked"
+                nextKey = "vd_mgr_guide_inaccessible_next"
+            Case DiskRowState.Unclean, DiskRowState.ServerGone
+                checkedKey = "vd_mgr_guide_unclean_checked"
+                nextKey = "vd_mgr_guide_unclean_next"
+            Case DiskRowState.Busy
+                checkedKey = "vd_mgr_guide_busy_checked"
+                nextKey = "vd_mgr_guide_busy_next"
+            Case Else
+                Select Case If(verifyOutcome, "")
+                    Case "passed"
+                        checkedKey = "vd_mgr_guide_clean_verified_checked"
+                    Case "failed"
+                        checkedKey = "vd_mgr_guide_verify_failed_checked"
+                    Case "stopped"
+                        checkedKey = "vd_mgr_guide_verify_stopped_checked"
+                    Case Else
+                        checkedKey = "vd_mgr_guide_clean_checked"
+                End Select
+                If String.Equals(verifyOutcome, "failed", StringComparison.Ordinal) Then
+                    nextKey = "vd_mgr_guide_verify_failed_next"
+                ElseIf state = DiskRowState.Unsaved Then
+                    nextKey = "vd_mgr_guide_unsaved_next"
+                Else
+                    nextKey = "vd_mgr_guide_clean_next"
+                End If
+        End Select
+        out.Add(T(dict, checkedKey))
+        out.Add(T(dict, nextKey))
         Return out
     End Function
 

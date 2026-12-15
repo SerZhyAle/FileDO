@@ -69,20 +69,21 @@ func (e *vdClassed) Unwrap() error        { return e.err }
 func (e *vdClassed) Is(target error) bool { return target == e.class }
 
 // vdClassSentinel is the sentinel of a worker-reported outcome class; ok is
-// false for a number that is not an FDD-BEHAVIOUR section 4 class.
+// false for a number that is not a container outcome class (accepts both
+// unified 10/11-15/20-24 codes and legacy fms-share-worker 2-6/8 codes).
 func vdClassSentinel(class int) (error, bool) {
 	switch class {
-	case vdisk.ExitUsage:
+	case vdisk.ExitUsage, 2:
 		return vdisk.ErrUsage, true
-	case vdisk.ExitCredential:
+	case vdisk.ExitCredential, 3:
 		return vdisk.ErrCredential, true
-	case vdisk.ExitDamaged:
+	case vdisk.ExitDamaged, 4:
 		return vdisk.ErrDamaged, true
-	case vdisk.ExitIO:
+	case vdisk.ExitTargetMissing, vdisk.ExitPermission, vdisk.ExitNoSpace, vdisk.ExitIO, vdisk.ExitNetwork, 5:
 		return vdisk.ErrIO, true
-	case vdisk.ExitUnsupported:
+	case vdisk.ExitUnsupported, 6:
 		return vdisk.ErrUnsupported, true
-	case vdisk.ExitBusy:
+	case vdisk.ExitBusy, 8:
 		return vdisk.ErrBusy, true
 	}
 	return nil, false
@@ -192,6 +193,11 @@ func vdShareRun(args []string, batch bool) error {
 			vdSnapshotWarn("unshared", e)
 		}
 		vdLogf("share: off %s", path)
+		runSetData(map[string]interface{}{
+			"path":            path,
+			"shared":          false,
+			"alreadyUnshared": already,
+		})
 		if already {
 			fmt.Printf("%s is not shared with FMS for Windows; its local record was cleared.\n", path)
 		} else {
@@ -240,6 +246,13 @@ func vdShareRun(args []string, batch bool) error {
 		vdSnapshotWarn("shared", e)
 	}
 	vdLogf("share: on %s as %s ro=%t", path, name, ro)
+	runSetData(map[string]interface{}{
+		"path":        path,
+		"containerId": info.ContainerID,
+		"shared":      true,
+		"rootName":    name,
+		"readOnly":    ro,
+	})
 	fmt.Printf("Shared %s as FMS root '%s' (read-only: %t).\n", path, name, ro)
 	vdSayHolderMode(client.WorkerMode())
 	fmt.Println("Open FMS Share Manager to obtain the QR code for paired devices.")

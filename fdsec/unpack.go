@@ -15,11 +15,12 @@ import (
 // Only now is its suite known, so this is where a caller learns whether it
 // holds one file (suite 1 or 2) or one directory tree (suite 3).
 type Container struct {
-	h       *header // suites 1 and 3
-	fileKey []byte
-	aead    cipher.AEAD
-	s2      *suite2State // suite 2; h is nil
-	src     io.ReadSeeker
+	h              *header // suites 1 and 3
+	fileKey        []byte
+	aead           cipher.AEAD
+	s2             *suite2State // suite 2; h is nil
+	src            io.ReadSeeker
+	verifiedChunks int64
 }
 
 // Open opens a container of any suite. Nothing on disk names the suite, so
@@ -68,6 +69,20 @@ func (c *Container) Suite() uint8 {
 	return c.h.Suite
 }
 
+// FormatVersion is the authenticated format version.
+func (c *Container) FormatVersion() uint8 {
+	if c.s2 != nil {
+		return FormatVersion
+	}
+	return c.h.Version
+}
+
+// VerifiedChunks returns the number of chunks or frames authenticated during
+// the most recent Unpack, UnpackTree, or VerifyTree call on this container.
+func (c *Container) VerifiedChunks() int64 {
+	return c.verifiedChunks
+}
+
 // IsTree reports whether the container holds a directory tree (suite 3).
 func (c *Container) IsTree() bool { return c.s2 == nil && c.h.Suite == SuiteID3 }
 
@@ -92,6 +107,7 @@ func (c *Container) Unpack(dst io.Writer, opts ...StreamOption) (Metadata, error
 	if c.IsTree() {
 		return meta, ErrTreeContainer
 	}
+	c.verifiedChunks = 0
 	so := newStreamOpts(opts)
 	if c.s2 != nil {
 		meta, _, err := c.unpackSuite2(dst, so)
@@ -187,6 +203,7 @@ func (c *Container) Unpack(dst io.Writer, opts ...StreamOption) (Metadata, error
 		if fail != nil {
 			return meta, fmt.Errorf("%w: chunk %d does not authenticate", ErrCredentialOrTamper, i)
 		}
+		c.verifiedChunks++
 		if _, err := dst.Write(pt); err != nil {
 			return meta, fmt.Errorf("fdsec: write output: %w", err)
 		}

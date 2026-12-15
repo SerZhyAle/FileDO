@@ -1,11 +1,11 @@
 {
   "_about": "The ONE positioning source of FileDO (SITE-REPRESENTATION rules 1 and 2, SP-0157). Every external surface that lists what the product does - the landing and its two standalone locale pages, the guides hub, the five READMEs, the Store listing source, the winget manifest - is written from this list and names the pillars in this order; a surface too short for all of them names the first ones. No surface is written from another surface; where two disagree this file decides which is wrong. Read by packaging/check-external-docs.ps1, step 'positioning'. Each 'surfaces' entry names a file, the region of it that lists the pillars ('scopes', regular expressions, one region each) and, per pillar, a regular expression that finds that pillar's words in that file's language. The step fails when a region is not found, when a pillar the surface must name (the first 'names' pillars, less 'allowMissing') is not found in a region, or when the last word of one pillar comes after the first word of the next. A change of the order is a change of this file first, then of every surface.",
   "lead": "Know your storage before you trust it.",
-  "tagline": "Test USB sticks and SD cards for fake capacity",
+  "tagline": "All-in-one storage toolkit: test USB sticks and SD cards for fake capacity",
   "localized": {
     "_about": "The lead and the tagline as the READMEs word them in the other languages (SP-0166 P4). The English pair is 'lead' and 'tagline' above: the lead is the promise (the H1 of every README, 'FileDO - <lead>'), the tagline is the category phrase under it (the opening of the italic summary of README.md, README.ru.md and README.ua.md, and of the winget ShortDescription). Step 'lead' of packaging/check-external-docs.ps1 compares letters and digits only, case ignored. A wording change is a change of this file first, then of every surface that carries it; the translations are still read against the English by step 'locales'.",
-    "ru": { "lead": "Узнайте носитель, прежде чем доверить ему данные", "tagline": "Проверка флешек и SD-карт на поддельную ёмкость" },
-    "ua": { "lead": "Дізнайтеся про носій, перш ніж довірити йому дані", "tagline": "Перевірка флешок і SD-карток на підроблену ємність" },
+    "ru": { "lead": "Узнайте носитель, прежде чем доверить ему данные", "tagline": "Универсальный набор для накопителей: проверка флешек и SD-карт на поддельную ёмкость" },
+    "ua": { "lead": "Дізнайтеся про носій, перш ніж довірити йому дані", "tagline": "Універсальний набір для накопичувачів: перевірка флешок і SD-карток на підроблену ємність" },
     "de": { "lead": "Prüfen Sie Ihren Speicher, bevor Sie ihm vertrauen" },
     "fr": { "lead": "Connaissez votre stockage avant de lui faire confiance" }
   },
@@ -15,7 +15,8 @@
     { "id": "tidy",    "title": "Tidy and move",     "says": "Find duplicates, compare two folders, copy large trees with progress and care for slow or damaged disks." },
     { "id": "erase",   "title": "Erase",             "says": "Wipe free space and single files by overwriting them, to make recovery harder, and empty folders (a plain delete) - a file or folder wipe asks for a typed confirmation unless you pass --yes." },
     { "id": "protect", "title": "Protect",           "says": "Pack a file or a folder into a password-protected .fd-sec container and open it again; one-file backup, plain or sealed: a folder, a drive or a network share into one .zip any zip tool opens, or sealed into .fd-sec, restored beside the archive or at a new address." },
-    { "id": "virtual", "title": "Virtual disks",     "says": "A whole volume in one .fdd file, mounted as a drive letter or read without mounting." }
+    { "id": "virtual", "title": "Virtual disks",     "says": "A whole volume in one .fdd file, mounted as a drive letter or read without mounting." },
+    { "id": "scripts", "title": "Scripts and agents", "says": "Deterministic CLI operations for scripts and agents: one-line JSON answers, structured events, exact text replacement, undoable delete and move, checksums, waits, archives and system queries." }
   ],
   "tagDenyList": {
     "_about": "Words that must never appear in a tag or a search term the build owns (SP-0166 P4, PROMOTION section 4 item 5): the Tags of every winget locale manifest, every @@SearchTerm of msix/listing/*.txt, and the tags of a Scoop manifest or a Chocolatey nuspec the caller names on the command line. Owned by the feature-to-site flow: a word is added when a channel's tag would over-claim or contradict a decision. A competitor's name is NEVER added - this file is tracked and public, so listing a name here would publish it. An entry denies every tag word that starts with it; case is ignored and a hyphen, an underscore or a space count as one separator, so 'file-manager' and 'file manager' are the same entry. 'words' applies to the tags and search terms of every locale, 'locale' adds to the words of its own language (ru, ua, de, fr; the Store file uk.txt is ua). The docs/termbase.json 'forbidden' fragments are held against the same fields by the same step and are not repeated here. Read by packaging/check-external-docs.ps1, step 'tags'.",
@@ -166,7 +167,7 @@
       "anchors": { "check": "Check storage|Check reading", "tidy": "Find duplicates|Copy and compare" }
     },
     {
-      "file": "docs/index.html", "names": 5,
+      "file": "docs/index.html", "names": 6,
       "why": "landing, main capabilities",
       "scopes": ["(?s)id=\"capabilities\".*?id=\"guides\""],
       "anchors": {
@@ -174,7 +175,8 @@
         "tidy": "<h3>Duplicates</h3>|Copy &amp; compare",
         "erase": "Wipe &amp; fill",
         "protect": "Secret files",
-        "virtual": "Virtual disks"
+        "virtual": "Virtual disks",
+        "scripts": "Scripts &amp; agents"
       }
     },
     {
@@ -190,7 +192,7 @@
       "anchors": { "check": "Проверить накопитель|Проверить чтение", "tidy": "Найти дубликаты|Копировать и сравнить" }
     },
     {
-      "file": "docs/ru/index.html", "names": 5,
+      "file": "docs/ru/index.html", "names": 6,
       "why": "landing, main capabilities",
       "scopes": ["(?s)id=\"capabilities\".*?id=\"guides\""],
       "anchors": {
@@ -198,7 +200,8 @@
         "tidy": "<h3>Дубликаты</h3>|Копирование и сравнение",
         "erase": "Затирание и заполнение",
         "protect": "Секретные файлы",
-        "virtual": "Виртуальные диски"
+        "virtual": "Виртуальные диски",
+        "scripts": "Скрипты и агенты"
       }
     },
     {
@@ -214,7 +217,7 @@
       "anchors": { "check": "Перевірити носій|Перевірити читання", "tidy": "Знайти дублікати|Копіювати й порівняти" }
     },
     {
-      "file": "docs/uk/index.html", "names": 5,
+      "file": "docs/uk/index.html", "names": 6,
       "why": "landing, main capabilities",
       "scopes": ["(?s)id=\"capabilities\".*?id=\"guides\""],
       "anchors": {
@@ -222,7 +225,8 @@
         "tidy": "<h3>Дублікати</h3>|Копіювання та порівняння",
         "erase": "Затирання та заповнення",
         "protect": "Секретні файли",
-        "virtual": "Віртуальні диски"
+        "virtual": "Віртуальні диски",
+        "scripts": "Скрипти й агенти"
       }
     },
     {
@@ -238,7 +242,7 @@
       "anchors": { "check": "Speicher prüfen|Lesen prüfen", "tidy": "Duplikate finden|Kopieren und vergleichen" }
     },
     {
-      "file": "docs/de/index.html", "names": 5,
+      "file": "docs/de/index.html", "names": 6,
       "why": "landing, main capabilities",
       "scopes": ["(?s)id=\"capabilities\".*?id=\"guides\""],
       "anchors": {
@@ -246,7 +250,8 @@
         "tidy": "<h3>Duplikate</h3>|Kopieren &amp; Vergleichen",
         "erase": "Löschen &amp; Füllen",
         "protect": "Geheime Dateien",
-        "virtual": "Virtuelle Datenträger"
+        "virtual": "Virtuelle Datenträger",
+        "scripts": "Skripte &amp; Agenten"
       }
     },
     {
@@ -262,7 +267,7 @@
       "anchors": { "check": "Vérifier le stockage|Vérifier la lecture", "tidy": "Trouver les doublons|Copier et comparer" }
     },
     {
-      "file": "docs/fr/index.html", "names": 5,
+      "file": "docs/fr/index.html", "names": 6,
       "why": "landing, main capabilities",
       "scopes": ["(?s)id=\"capabilities\".*?id=\"guides\""],
       "anchors": {
@@ -270,26 +275,27 @@
         "tidy": "<h3>Doublons</h3>|Copie &amp; comparaison",
         "erase": "Effacer &amp; remplir",
         "protect": "Fichiers secrets",
-        "virtual": "Disques virtuels"
+        "virtual": "Disques virtuels",
+        "scripts": "Scripts &amp; agents"
       }
     },
     {
-      "file": "docs/guides/index.html", "names": 5,
+      "file": "docs/guides/index.html", "names": 6,
       "why": "guides hub: one card per pillar guide",
       "scopes": ["(?s)class=\"grid guide-grid\".*?</nav>"],
-      "anchors": { "check": "Check storage", "tidy": "Duplicates, copy", "erase": "Erase and wipe", "protect": "Secret files", "virtual": "Virtual disks" }
+      "anchors": { "check": "Check storage", "tidy": "Duplicates, copy", "erase": "Erase and wipe", "protect": "Secret files", "virtual": "Virtual disks", "scripts": "Commands for scripts and agents" }
     },
     {
-      "file": "docs/de/guides/index.html", "names": 5,
+      "file": "docs/de/guides/index.html", "names": 6,
       "why": "guides hub: one card per pillar guide",
       "scopes": ["(?s)class=\"grid guide-grid\".*?</nav>"],
-      "anchors": { "check": "Speicher prüfen", "tidy": "Duplikate, Kopieren", "erase": "Löschen und Überschreiben", "protect": "Geheime Dateien", "virtual": "Virtuelle Datenträger" }
+      "anchors": { "check": "Speicher prüfen", "tidy": "Duplikate, Kopieren", "erase": "Löschen und Überschreiben", "protect": "Geheime Dateien", "virtual": "Virtuelle Datenträger", "scripts": "Befehle für Skripte und Agenten" }
     },
     {
-      "file": "docs/fr/guides/index.html", "names": 5,
+      "file": "docs/fr/guides/index.html", "names": 6,
       "why": "guides hub: one card per pillar guide",
       "scopes": ["(?s)class=\"grid guide-grid\".*?</nav>"],
-      "anchors": { "check": "Vérifier le stockage", "tidy": "Doublons, copie", "erase": "Effacer et écraser", "protect": "Fichiers secrets", "virtual": "Disques virtuels" }
+      "anchors": { "check": "Vérifier le stockage", "tidy": "Doublons, copie", "erase": "Effacer et écraser", "protect": "Fichiers secrets", "virtual": "Disques virtuels", "scripts": "Commandes pour scripts et agents" }
     },
     {
       "file": "README.md", "names": 3,
@@ -328,10 +334,10 @@
       "anchors": { "check": "(?i)capacity|speed|fake", "tidy": "(?i)duplicate", "erase": "(?i)wipe", "protect": "(?i)password" }
     },
     {
-      "file": "msix/listing/en.txt", "names": 5,
+      "file": "msix/listing/en.txt", "names": 6,
       "why": "Store listing: the section headings of the long description",
       "scopes": ["(?s)@@Description\\s*\\r?\\n.*?(?=\\r?\\n@@)"],
-      "anchors": { "check": "(?m)^CHECK[ \\t\\r]*$", "tidy": "(?m)^TIDY AND MOVE[ \\t\\r]*$", "erase": "(?m)^ERASE[ \\t\\r]*$", "protect": "(?m)^PROTECT[ \\t\\r]*$", "virtual": "(?m)^VIRTUAL DISKS[ \\t\\r]*$" }
+      "anchors": { "check": "(?m)^CHECK[ \\t\\r]*$", "tidy": "(?m)^TIDY AND MOVE[ \\t\\r]*$", "erase": "(?m)^ERASE[ \\t\\r]*$", "protect": "(?m)^PROTECT[ \\t\\r]*$", "virtual": "(?m)^VIRTUAL DISKS[ \\t\\r]*$", "scripts": "(?m)^SCRIPTS AND AGENTS[ \\t\\r]*$" }
     },
     {
       "file": "msix/listing/ru.txt", "names": 4,
@@ -340,10 +346,10 @@
       "anchors": { "check": "(?i)ёмкост|скорост|подделк", "tidy": "(?i)дубликат", "erase": "(?i)стирайт|затир", "protect": "(?i)парол" }
     },
     {
-      "file": "msix/listing/ru.txt", "names": 5,
+      "file": "msix/listing/ru.txt", "names": 6,
       "why": "Store listing: the section headings of the long description",
       "scopes": ["(?s)@@Description\\s*\\r?\\n.*?(?=\\r?\\n@@)"],
-      "anchors": { "check": "(?m)^ПРОВЕРКА[ \\t\\r]*$", "tidy": "(?m)^ПОРЯДОК И ПЕРЕНОС[ \\t\\r]*$", "erase": "(?m)^СТИРАНИЕ[ \\t\\r]*$", "protect": "(?m)^ЗАЩИТА[ \\t\\r]*$", "virtual": "(?m)^ВИРТУАЛЬНЫЕ ДИСКИ[ \\t\\r]*$" }
+      "anchors": { "check": "(?m)^ПРОВЕРКА[ \\t\\r]*$", "tidy": "(?m)^ПОРЯДОК И ПЕРЕНОС[ \\t\\r]*$", "erase": "(?m)^СТИРАНИЕ[ \\t\\r]*$", "protect": "(?m)^ЗАЩИТА[ \\t\\r]*$", "virtual": "(?m)^ВИРТУАЛЬНЫЕ ДИСКИ[ \\t\\r]*$", "scripts": "(?m)^СКРИПТЫ И АГЕНТЫ[ \\t\\r]*$" }
     },
     {
       "file": "msix/listing/uk.txt", "names": 4,
@@ -352,10 +358,10 @@
       "anchors": { "check": "(?i)ємніст|швидкіст|підробк", "tidy": "(?i)дублікат", "erase": "(?i)стирайт|затир", "protect": "(?i)парол" }
     },
     {
-      "file": "msix/listing/uk.txt", "names": 5,
+      "file": "msix/listing/uk.txt", "names": 6,
       "why": "Store listing: the section headings of the long description",
       "scopes": ["(?s)@@Description\\s*\\r?\\n.*?(?=\\r?\\n@@)"],
-      "anchors": { "check": "(?m)^ПЕРЕВІРКА[ \\t\\r]*$", "tidy": "(?m)^ПОРЯДОК І ПЕРЕНЕСЕННЯ[ \\t\\r]*$", "erase": "(?m)^СТИРАННЯ[ \\t\\r]*$", "protect": "(?m)^ЗАХИСТ[ \\t\\r]*$", "virtual": "(?m)^ВІРТУАЛЬНІ ДИСКИ[ \\t\\r]*$" }
+      "anchors": { "check": "(?m)^ПЕРЕВІРКА[ \\t\\r]*$", "tidy": "(?m)^ПОРЯДОК І ПЕРЕНЕСЕННЯ[ \\t\\r]*$", "erase": "(?m)^СТИРАННЯ[ \\t\\r]*$", "protect": "(?m)^ЗАХИСТ[ \\t\\r]*$", "virtual": "(?m)^ВІРТУАЛЬНІ ДИСКИ[ \\t\\r]*$", "scripts": "(?m)^СКРИПТИ Й АГЕНТИ[ \\t\\r]*$" }
     },
     {
       "file": "msix/listing/de.txt", "names": 4,
@@ -364,10 +370,10 @@
       "anchors": { "check": "(?i)kapazität|geschwindigkeit|gefälscht", "tidy": "(?i)doppelte", "erase": "(?i)löschen sie", "protect": "(?i)passwort" }
     },
     {
-      "file": "msix/listing/de.txt", "names": 5,
+      "file": "msix/listing/de.txt", "names": 6,
       "why": "Store listing: the section headings of the long description",
       "scopes": ["(?s)@@Description\\s*\\r?\\n.*?(?=\\r?\\n@@)"],
-      "anchors": { "check": "(?m)^PRÜFEN[ \\t\\r]*$", "tidy": "(?m)^AUFRÄUMEN UND VERSCHIEBEN[ \\t\\r]*$", "erase": "(?m)^LÖSCHEN[ \\t\\r]*$", "protect": "(?m)^SCHÜTZEN[ \\t\\r]*$", "virtual": "(?m)^VIRTUELLE DATENTRÄGER[ \\t\\r]*$" }
+      "anchors": { "check": "(?m)^PRÜFEN[ \\t\\r]*$", "tidy": "(?m)^AUFRÄUMEN UND VERSCHIEBEN[ \\t\\r]*$", "erase": "(?m)^LÖSCHEN[ \\t\\r]*$", "protect": "(?m)^SCHÜTZEN[ \\t\\r]*$", "virtual": "(?m)^VIRTUELLE DATENTRÄGER[ \\t\\r]*$", "scripts": "(?m)^SKRIPTE UND AGENTEN[ \\t\\r]*$" }
     },
     {
       "file": "msix/listing/fr.txt", "names": 4,
@@ -376,10 +382,10 @@
       "anchors": { "check": "(?i)capacité|vitesse|faux", "tidy": "(?i)en double", "erase": "(?i)effacez", "protect": "(?i)mot de passe" }
     },
     {
-      "file": "msix/listing/fr.txt", "names": 5,
+      "file": "msix/listing/fr.txt", "names": 6,
       "why": "Store listing: the section headings of the long description",
       "scopes": ["(?s)@@Description\\s*\\r?\\n.*?(?=\\r?\\n@@)"],
-      "anchors": { "check": "(?m)^VÉRIFIER[ \\t\\r]*$", "tidy": "(?m)^RANGER ET DÉPLACER[ \\t\\r]*$", "erase": "(?m)^EFFACER[ \\t\\r]*$", "protect": "(?m)^PROTÉGER[ \\t\\r]*$", "virtual": "(?m)^DISQUES VIRTUELS[ \\t\\r]*$" }
+      "anchors": { "check": "(?m)^VÉRIFIER[ \\t\\r]*$", "tidy": "(?m)^RANGER ET DÉPLACER[ \\t\\r]*$", "erase": "(?m)^EFFACER[ \\t\\r]*$", "protect": "(?m)^PROTÉGER[ \\t\\r]*$", "virtual": "(?m)^DISQUES VIRTUELS[ \\t\\r]*$", "scripts": "(?m)^SCRIPTS ET AGENTS[ \\t\\r]*$" }
     },
     {
       "file": "winget/SerZhyAle.FileDO.locale.en-US.yaml", "names": 3,
@@ -388,10 +394,10 @@
       "anchors": { "check": "(?i)testing|fake", "tidy": "(?i)duplicate", "erase": "(?i)wipe" }
     },
     {
-      "file": "winget/SerZhyAle.FileDO.locale.en-US.yaml", "names": 5,
+      "file": "winget/SerZhyAle.FileDO.locale.en-US.yaml", "names": 6,
       "why": "winget manifest: the long description",
       "scopes": ["(?ms)^Description: \\|-.*?(?=^Moniker)"],
-      "anchors": { "check": "fake USB/SD|benchmarks", "tidy": "duplicate files|copies\\s+large trees", "erase": "wipes", "protect": "password-protected", "virtual": "Virtual disks" }
+      "anchors": { "check": "fake USB/SD|benchmarks", "tidy": "duplicate files|copies\\s+large trees", "erase": "wipes", "protect": "password-protected", "virtual": "Virtual disks", "scripts": "Scripts and agents" }
     }
   ]
 }

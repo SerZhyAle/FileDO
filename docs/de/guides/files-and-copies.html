@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="Duplikate, Kopieren, Vergleichen - FileDO" />
     <meta property="og:description" content="Praktische FileDO-Anleitung: Duplikate finden, Dateien mit Fortschritt kopieren und Ordner vergleichen, bevor Sie etwas löschen." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -135,7 +135,7 @@
               <span data-l="de">Eine Kopie anlegen, die Sie mitnehmen können</span>
             </h3>
             <p>
-              <span data-l="de">Kopieren Sie den Quellordner mit sichtbarem Fortschritt an einen Sicherungsort oder auf ein anderes Laufwerk. Das Kopieren beginnt mit der ersten gefundenen Datei; mit <code>--precount</code> wird zuerst der ganze Baum gezählt, damit Sie eine genaue Restzeit sehen.</span>
+              <span data-l="de">Kopieren Sie den Quellordner mit sichtbarem Fortschritt an einen Sicherungsort oder auf ein anderes Laufwerk. Das Kopieren beginnt mit der ersten gefundenen Datei; mit <code>--precount</code> wird zuerst der ganze Baum gezählt, damit Sie eine genaue Restzeit sehen. Mit <code>--resume</code> bleiben lokale Prüfpunkte für große Dateien (ab 16 MB) 7 Tage erhalten, sodass unterbrochene Übertragungen ohne halbfertige Zieldatei fortgesetzt werden.</span>
             </p>
             <div class="copybox">
               filedo C:\Source copy D:\Backup<button
@@ -195,6 +195,75 @@
           <span data-l="de">Für eine automatisierte Prüfung nutzen Sie <code>filedo compare D:\Data E:\Backup --strict</code>: Übereinstimmende relative Pfade, Größen und Änderungszeiten ergeben Exit 0 (<code>Passed</code>), ein Unterschied ergibt Exit 1 (<code>Failed</code>), und ein unvollständiger Vergleich ergibt Exit 2 (<code>Not proven</code>). Mit <code>--by-hash</code> werden gleich große Paare nach Inhalt statt nach Zeit verglichen. Ein einfaches <code>compare</code> bleibt ein Bericht mit Exit 0 (<code>Done</code>); <code>--strict</code> lässt sich nicht mit dem Löschen kombinieren.</span>
         </p>
       </section>
+      <section class="section" id="inspect">
+        <h2>
+          <span data-l="de">Dateien auflisten, Ordnergrößen und Prüfsummen</span>
+        </h2>
+        <p class="intro">
+          <span data-l="de"><code>list</code> filtert Dateien nach Namensmuster, Alter (<code>--newer</code>/<code>--older</code>), Größe (<code>--min-size</code>/<code>--max-size</code>), Sortierung und <code>--limit</code> und nennt zugleich die Gesamtsummen aller Treffer. <code>sizes</code> listet Unterordner absteigend mit Dateizahlen und Gesamtsummen. <code>hash</code> berechnet SHA-256 (Standard), SHA-1 oder MD5, prüft <code>--expect &lt;hex&gt;</code> oder schreibt (<code>--write</code>) und prüft (<code>--check</code>) Prüfsummenlisten ohne Änderung an den Zieldateien (zum Neuschreiben mit neuem SHA-256 dient <code>rehash</code> unten).</span>
+        </p>
+        <div class="copybox">
+          filedo list D:\Work --newer 2h --sort size --limit 20<button
+            class="copy"
+            data-copy="filedo list D:\Work --newer 2h --sort size --limit 20"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <div class="copybox">
+          filedo hash D:\Release\app.zip --expect &lt;sha256&gt;<button
+            class="copy"
+            data-copy="filedo hash D:\Release\app.zip --expect &lt;sha256&gt;"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <p>
+          <span data-l="de">Unlesbare Unterordner werden in der Antwort genannt (<code>incomplete: true</code>) und enden mit einem Exit-Code ungleich 0 statt einer scheinbar vollständigen Summe. Bei <code>list</code>, <code>sizes</code>, <code>hash</code>, <code>text-info</code> und <code>wait</code> steht ein einzelner Buchstabe (<code>D</code>) für ein Laufwerk (<code>D:\</code>), während <code>copy</code> und <code>compare</code> ihn als Ordnernamen lesen.</span>
+        </p>
+      </section>
+      <section class="section" id="undoable">
+        <h2>
+          <span data-l="de">Löschen, Verschieben und Ersetzen mit Rückgängigmachen</span>
+        </h2>
+        <p class="intro">
+          <span data-l="de"><code>copy .. replace</code> (oder <code>--replace</code>), <code>move</code> (mit optionalem <code>--replace</code>) und <code>delete</code> verschieben verdrängte Dateien in den Windows-Papierkorb und geben eine nummerierte Undo-ID mit absturzsicherem Journal zurück. Mit <code>filedo undo list</code> sehen Sie letzte Läufe, und <code>filedo undo &lt;run-id&gt;</code> stellt Dateien wieder her, ohne neuere Konfliktdateien zu überschreiben, und meldet aus dem Papierkorb geleerte Einträge.</span>
+        </p>
+        <div class="copybox">
+          filedo copy D:\Src E:\Dst replace<button
+            class="copy"
+            data-copy="filedo copy D:\Src E:\Dst replace"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <div class="copybox">
+          filedo undo list<button
+            class="copy"
+            data-copy="filedo undo list"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <p>
+          <span data-l="de">Aufbewahrung und Größe richten sich nach den Windows-Papierkorbeinstellungen. Kann der Papierkorb einen Lauf nicht aufnehmen (Netzwerkfreigabe, deaktivierter Papierkorb oder über dem Limit), bricht FileDO vor Änderungen ab, sofern nicht <code>--permanent</code> angegeben wird. Laufwerkswurzeln, Freigabewurzeln, Windows, Program Files und das Benutzerprofil bleiben geschützt; <code>wipe</code> bleibt endgültig (siehe <a href="erase.html">Löschen und Überschreiben</a>).</span>
+        </p>
+      </section>
+      <section class="section" id="text-tools">
+        <h2>
+          <span data-l="de">Exakte Textersetzung und Textprüfung</span>
+        </h2>
+        <p class="intro">
+          <span data-l="de"><code>text-info</code> prüft Dateien oder Ordner nur lesend auf Kodierung, BOM, Zeilenenden, gemischte Zeilenenden (<code>--only-mixed</code>) und defekte Zeichen (<code>--only-issues</code>). <code>replace-text</code> liest exakten Klartext aus <code>--old-file</code>/<code>--new-file</code> oder <code>--pairs &lt;json&gt;</code>, bewahrt Kodierung, BOM, Zeilenenden und abschließenden Zeilenumbruch, verlangt eine genaue Trefferzahl (<code>--expect 1</code> als Standard, oder <code>--expect &lt;N|all&gt;</code>) und unterstützt <code>--dry-run</code>.</span>
+        </p>
+        <div class="copybox">
+          filedo text-info D:\Repo --only-mixed<button
+            class="copy"
+            data-copy="filedo text-info D:\Repo --only-mixed"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <div class="copybox">
+          filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run<button
+            class="copy"
+            data-copy="filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <p>
+          <span data-l="de">Binärdateien, abweichende Trefferzahlen, das Leeren nichtleerer Dateien (ohne <code>--allow-empty</code>) und >50% Verkleinerung bei Dateien >= 32 B (ohne <code>--allow-shrink</code>/<code>--max-shrink</code>) werden abgelehnt. Mehrdatei-Änderungen werden atomar alles-oder-nichts mit Papierkorb-Undo geschrieben, sofern nicht <code>--no-undo</code> gesetzt ist.</span>
+        </p>
+      </section>
       <section class="section" id="rehash">
         <h2>
           <span data-l="de">Dateien mit neuem Datei-Hash</span>
@@ -211,6 +280,20 @@
         <p>
           <span data-l="de">Der neue Inhalt wird in eine <code>.filedo-partial</code>-Datei geschrieben, streng auf Formatgültigkeit geprüft und tritt erst dann an die Stelle des Originals, wobei Zeitstempel, Attribute, Berechtigungen und benannte Datenströme erhalten bleiben. Geprüfte Formate und genauer Zuwachs: PNG (<code>+42</code> B), JPEG (<code>+34</code> B), GIF89a (<code>+34</code> B), HEIC/HEIF/AVIF (<code>+38</code> B), WebP (<code>+38..57</code> B), BMP (<code>+30</code> B), TIFF/DNG/RAW (<code>+30</code> B), PDF (<code>+100..1024</code> B), ZIP/DOCX/XLSX/PPTX/ODT/ODS/ODP/EPUB (<code>+30..31</code> B), RTF (<code>+48</code> B), TXT/LOG (<code>+1..4</code> B), Markdown/HTML (<code>+40..86</code> B), CSS/JS (<code>+37..80</code> B), INI (<code>+33..72</code> B), WAV (<code>+38</code> B), FLAC (<code>+20</code> B), MP3 (<code>+42..52</code> B), AIFF (<code>+42..43</code> B), MP4/M4A/M4V/MOV/3GP/CR3 (<code>+38</code> B), MKV/WebM (<code>+32</code> B), AVI (<code>+38..39</code> B), MPEG-TS/M2TS (<code>+188..192</code> B), MPG/VOB (<code>+36..2048</code> B), JSON (<code>+1</code> B) und XML/SVG (<code>+37</code> B). Ein Handy-JPEG behält seine Gain-Map, das Motion-Photo-Video und die Herstellerdaten nach dem Bild. Unbekannte, beschädigte, schreibgeschützte, digital signierte Dateien und Verknüpfungen werden mit Begründung übersprungen; Windows, Program Files und das Systemlaufwerk werden abgelehnt.</span>
         </p>
+      </section>
+      <section class="section" id="run-modes">
+        <h2>
+          <span data-l="de">Ausführungsmodi: maximal schnell, im Hintergrund und geprüft</span>
+        </h2>
+        <p class="intro">
+          <span data-l="de">Mit <code>--turbo</code> (oder <code>--fastest</code>) nutzt FileDO mehr Worker und Speicherpuffer für maximalen Durchsatz, mit <code>--background</code> (oder <code>--bg</code>) senkt es CPU-, E/A- und Speicherpriorität für ungestörtes Weiterarbeiten, und mit <code>--verified</code> (oder <code>--verify-write</code>) leert es geschriebene Daten auf das Medium und liest sie am Windows-Cache vorbei (<code>FILE_FLAG_NO_BUFFERING</code>) zur SHA-256-Prüfung vor dem Abschließen zurück. <code>--verified</code> kollidiert nicht mit <code>hash --verify &lt;list&gt;</code>; die Kombination aus <code>--turbo</code> und <code>--background</code> oder ein unpassender Modus wird mit Exit-Code 10 abgelehnt.</span>
+        </p>
+        <div class="copybox">
+          filedo copy D:\Source E:\Target --turbo --verified<button
+            class="copy"
+            data-copy="filedo copy D:\Source E:\Target --turbo --verified"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
       </section>
     </main>
     <footer class="site-footer">

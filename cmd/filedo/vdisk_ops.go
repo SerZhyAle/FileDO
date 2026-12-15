@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"filedo/fdsec"
+	"filedo/fsx"
 	"filedo/vdisk"
 )
 
@@ -120,7 +122,12 @@ func vdVerify(args []string) error {
 	var keyErr error
 	resolved := false
 	defer func() { clear(key) }()
-	return vdEach(targets, "verify", func(p string) error {
+	single := len(targets) == 1
+	var multi []map[string]interface{}
+	if !single {
+		multi = make([]map[string]interface{}, 0, len(targets))
+	}
+	err = vdEach(targets, "verify", func(p string) error {
 		info, err := vdisk.Inspect(p)
 		if err != nil {
 			return err
@@ -140,28 +147,157 @@ func vdVerify(args []string) error {
 			}
 			c = key
 		}
-		return vdVerifyOne(p, info, c, cred, len(targets) == 1)
+		return vdVerifyOne(p, info, c, cred, single, &multi)
 	})
+	if !single {
+		runNumber("count", len(multi))
+		runSetData(map[string]interface{}{
+			"count": len(multi),
+			"disks": multi,
+		})
+	}
+	return err
 }
 
-func vdVerifyOne(path string, info vdisk.Info, cred fdsec.Credential, a credArg, single bool) error {
+func vdVerifyOne(path string, info vdisk.Info, cred fdsec.Credential, a credArg, single bool, collect *[]map[string]interface{}) error {
 	c, err := vdisk.Open(vdContext(), path, cred, vdisk.OpenRead)
 	if err != nil {
 		return vdCredentialErr(err, a)
 	}
 	defer c.Close()
-	return vdVerifyOpened(path, info, c, single)
+	return vdVerifyOpened(path, info, c, single, collect)
+}
+
+// vdRunVerifyResult holds the container verification summary for `vd run`.
+type vdRunVerifyResult struct {
+	Verified          bool     `json:"verified"`
+	Clean             bool     `json:"clean"`
+	FromBackup        bool     `json:"fromBackup"`
+	BackupStatus      string   `json:"backupStatus"`
+	ClustersAllocated int64    `json:"clustersAllocated"`
+	ClustersRead      int64    `json:"clustersRead"`
+	Problems          []string `json:"problems"`
+	Notes             []string `json:"notes"`
+}
+
+// vdVerifySession verifies container path read-only without overwriting the
+// outer command's `runSetData`/`runNumber` payload.
+func vdVerifySession(path string, cred fdsec.Credential, credSrc credArg) (vdRunVerifyResult, error) {
+	if _, err := vdisk.Inspect(path); err != nil {
+		return vdRunVerifyResult{}, err
+	}
+	c, err := vdisk.Open(vdContext(), path, cred, vdisk.OpenRead)
+	if err != nil {
+		return vdRunVerifyResult{}, vdCredentialErr(err, credSrc)
+	}
+	defer c.Close()
+	line := vdPercent("Reading")
+	r, verr := c.VerifyFrom(vdContext(), 0, line, nil)
+	line.end()
+	problems := r.Problems
+	if problems == nil {
+		problems = []string{}
+	}
+	notes := r.Notes
+	if notes == nil {
+		notes = []string{}
+	}
+	return vdRunVerifyResult{
+		Verified:          verr == nil,
+		Clean:             r.Clean,
+		FromBackup:        r.FromBackup,
+		BackupStatus:      r.Backup,
+		ClustersAllocated: r.AllocatedClusters,
+		ClustersRead:      r.ClustersRead,
+		Problems:          problems,
+		Notes:             notes,
+	}, verr
 }
 
 // vdVerifyOpened is verify on a container already open for reading - a file,
 // or a partition disk through its brokered handle (SP-0148 8.4).
-func vdVerifyOpened(path string, info vdisk.Info, c *vdisk.Container, single bool) error {
+func vdVerifyOpened(path string, info vdisk.Info, c *vdisk.Container, single bool, collect *[]map[string]interface{}) error {
+	type vdVerifyCheckpointState struct {
+		Schema            string          `json:"schema"`
+		Version           int             `json:"version"`
+		ContainerID       string          `json:"containerId"`
+		MapGeneration     uint64          `json:"mapGeneration"`
+		AllocatedClusters int64           `json:"allocatedClusters"`
+		SourceFingerprint fileFingerprint `json:"sourceFingerprint"`
+		HasSourceFP       bool            `json:"hasSourceFp,omitempty"`
+		ClustersRead      int64           `json:"clustersRead"`
+		UpdatedAt         time.Time       `json:"updatedAt"`
+	}
+	const (
+		vdVerifyCheckpointSchema  = "filedo.vd-verify-checkpoint"
+		vdVerifyCheckpointVersion = 1
+	)
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
+	}
+	verifyCPPath, _ := checkpointPath("vd-verify", strings.ToLower(canonicalResumePath(path))+"\x00"+info.ContainerID)
+	if resetMode {
+		removeCheckpoint(verifyCPPath)
+	}
+	var startAllocated int64
+	if resumeMode && !resetMode && verifyCPPath != "" {
+		var st vdVerifyCheckpointState
+		if lerr := loadCheckpointJSON(verifyCPPath, &st); lerr == nil &&
+			st.Schema == vdVerifyCheckpointSchema &&
+			st.Version == vdVerifyCheckpointVersion &&
+			st.ContainerID == info.ContainerID &&
+			st.MapGeneration == info.MapGeneration &&
+			st.AllocatedClusters == info.AllocatedClusters &&
+			st.ClustersRead > 0 &&
+			!st.UpdatedAt.IsZero() &&
+			checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention {
+			fpOK := true
+			if st.HasSourceFP {
+				if fi, serr := os.Stat(path); serr == nil && fi.Mode().IsRegular() {
+					fpOK = verifyFileFingerprint(path, fi, st.SourceFingerprint) == ""
+				}
+			}
+			if fpOK {
+				startAllocated = st.ClustersRead
+			} else {
+				removeCheckpoint(verifyCPPath)
+			}
+		} else if !errors.Is(lerr, os.ErrNotExist) {
+			removeCheckpoint(verifyCPPath)
+		}
+	}
+
+	var lastDone int64
 	line := vdPercent("Reading")
-	r, verr := c.Verify(vdContext(), line)
+	r, verr := c.VerifyFrom(vdContext(), startAllocated, line, func(done int64) {
+		lastDone = done
+	})
 	line.end()
 	if errors.Is(verr, vdisk.ErrStopped) {
+		if lastDone > 0 && verifyCPPath != "" {
+			cp := vdVerifyCheckpointState{
+				Schema:            vdVerifyCheckpointSchema,
+				Version:           vdVerifyCheckpointVersion,
+				ContainerID:       info.ContainerID,
+				MapGeneration:     info.MapGeneration,
+				AllocatedClusters: info.AllocatedClusters,
+				ClustersRead:      lastDone,
+				UpdatedAt:         checkpointNow().UTC(),
+			}
+			if fi, serr := os.Stat(path); serr == nil && fi.Mode().IsRegular() {
+				if fp, ferr := computeFileFingerprint(path, fi); ferr == nil {
+					cp.SourceFingerprint = fp
+					cp.HasSourceFP = true
+				}
+			}
+			_ = saveCheckpointJSON(verifyCPPath, cp)
+			recordResumeNext(fmt.Sprintf("Re-run vd verify with --resume to continue from cluster %d.", lastDone))
+		}
 		return verr
 	}
+	removeCheckpoint(verifyCPPath)
 	headers := "the primary opens; the backup is " + r.Backup
 	if r.FromBackup {
 		headers = "the primary does NOT open; the backup carried the container"
@@ -184,10 +320,48 @@ func vdVerifyOpened(path string, info vdisk.Info, c *vdisk.Container, single boo
 	for _, p := range r.Problems {
 		fmt.Printf("PROBLEM:       %s\n", p)
 	}
+	problems := r.Problems
+	if problems == nil {
+		problems = []string{}
+	}
+	notes := r.Notes
+	if notes == nil {
+		notes = []string{}
+	}
+	doc := map[string]interface{}{
+		"path":              path,
+		"containerId":       info.ContainerID,
+		"verified":          verr == nil,
+		"profile":           info.Profile.String(),
+		"protection":        info.Protection(),
+		"clean":             r.Clean,
+		"dirty":             !r.Clean,
+		"fromBackup":        r.FromBackup,
+		"backupStatus":      r.Backup,
+		"saveInProgress":    info.SaveInProgress,
+		"clustersAllocated": r.AllocatedClusters,
+		"clustersRead":      r.ClustersRead,
+		"logicalBytes":      info.LogicalSize,
+		"fileBytes":         info.FileSize,
+		"problems":          problems,
+		"notes":             notes,
+	}
+	if startAllocated > 0 {
+		doc["resumed"] = true
+		doc["resumedClusters"] = startAllocated
+	}
 	if single {
-		runNumber("clusters_allocated", r.AllocatedClusters)
-		runNumber("clusters_read", r.ClustersRead)
+		runNumber("clustersAllocated", r.AllocatedClusters)
+		runNumber("clustersRead", r.ClustersRead)
+		if startAllocated > 0 {
+			runNumber("resumedClusters", startAllocated)
+		}
 		runNumber("problems", len(r.Problems))
+		runNumber("logicalBytes", info.LogicalSize)
+		runNumber("fileBytes", info.FileSize)
+		runSetData(doc)
+	} else if collect != nil {
+		*collect = append(*collect, doc)
 	}
 	if verr != nil {
 		fmt.Printf("Result:        DAMAGED - %d problem(s) in the container's structure.\n", len(r.Problems))
@@ -235,26 +409,205 @@ func vdExport(args []string) error {
 	return vdExportOpened(src, dest, form, info, c)
 }
 
+func vdVerifyWrittenOutput(path string) error {
+	if !isVerifiedMode() {
+		return nil
+	}
+	ctx := vdContext()
+	expected, size, err := hashFileBufferedSHA256(ctx, path)
+	if err != nil {
+		return err
+	}
+	return verifyWrittenFile(ctx, path, expected, size)
+}
+
 // vdExportOpened is export from a container already open for reading.
 func vdExportOpened(src, dest string, form int, info vdisk.Info, c *vdisk.Container) error {
+	type vdExportCheckpointState struct {
+		Schema            string          `json:"schema"`
+		Version           int             `json:"version"`
+		ContainerID       string          `json:"containerId"`
+		MapGeneration     uint64          `json:"mapGeneration"`
+		LogicalSize       int64           `json:"logicalSize"`
+		Form              int             `json:"form"`
+		SourceFingerprint fileFingerprint `json:"sourceFingerprint"`
+		HasSourceFP       bool            `json:"hasSourceFp,omitempty"`
+		PartialPath       string          `json:"partialPath"`
+		ConfirmedBytes    int64           `json:"confirmedBytes"`
+		HeadSampleLen     int             `json:"headSampleLen"`
+		HeadSHA256        string          `json:"headSha256"`
+		TailOffset        int64           `json:"tailOffset"`
+		TailLen           int             `json:"tailLen"`
+		TailSHA256        string          `json:"tailSha256"`
+		UpdatedAt         time.Time       `json:"updatedAt"`
+	}
+	const (
+		vdExportCheckpointSchema  = "filedo.vd-export-checkpoint"
+		vdExportCheckpointVersion = 1
+	)
+	resumeMode := isResumeMode()
+	resetMode := isResetMode()
+	if resumeMode || resetMode {
+		sweepExpiredCheckpoints()
+	}
+	partial := dest + fsx.PartialSuffix
+	exportCPPath, _ := checkpointPath("vd-export", strings.ToLower(canonicalResumePath(src))+"\x00"+strings.ToLower(canonicalResumePath(dest))+"\x00"+fmt.Sprint(form))
+	if resetMode {
+		_ = os.Remove(partial)
+		removeCheckpoint(exportCPPath)
+	}
+
+	var resumeOffset int64
+	if resumeMode && !resetMode && exportCPPath != "" {
+		var st vdExportCheckpointState
+		if lerr := loadCheckpointJSON(exportCPPath, &st); lerr == nil &&
+			st.Schema == vdExportCheckpointSchema &&
+			st.Version == vdExportCheckpointVersion &&
+			st.ContainerID == info.ContainerID &&
+			st.MapGeneration == info.MapGeneration &&
+			st.LogicalSize == info.LogicalSize &&
+			st.Form == form &&
+			st.ConfirmedBytes > 0 &&
+			st.ConfirmedBytes <= info.LogicalSize &&
+			!st.UpdatedAt.IsZero() &&
+			checkpointNow().Sub(st.UpdatedAt) <= checkpointRetention {
+			valid := true
+			if st.HasSourceFP {
+				if fi, serr := os.Stat(src); serr == nil && fi.Mode().IsRegular() {
+					if verifyFileFingerprint(src, fi, st.SourceFingerprint) != "" {
+						valid = false
+					}
+				}
+			}
+			if valid {
+				pinfo, perr := os.Lstat(partial)
+				if perr != nil || !pinfo.Mode().IsRegular() || pinfo.Size() < st.ConfirmedBytes {
+					valid = false
+				}
+			}
+			if valid && st.HeadSampleLen > 0 && st.TailLen > 0 {
+				h1, e1 := hashFileRange(partial, 0, st.HeadSampleLen)
+				t1, e2 := hashFileRange(partial, st.TailOffset, st.TailLen)
+				if e1 != nil || e2 != nil || h1 != st.HeadSHA256 || t1 != st.TailSHA256 {
+					valid = false
+				}
+			}
+			if valid {
+				resumeOffset = st.ConfirmedBytes
+			} else {
+				_ = os.Remove(partial)
+				removeCheckpoint(exportCPPath)
+			}
+		} else if !errors.Is(lerr, os.ErrNotExist) {
+			_ = os.Remove(partial)
+			removeCheckpoint(exportCPPath)
+		}
+	}
+
 	line := vdPercent("Exporting")
-	err := c.ExportRaw(vdContext(), dest, vdisk.RawForm(form), line)
+	confirmed, err := c.ExportRawResumable(vdContext(), dest, vdisk.RawForm(form), vdisk.ExportRawOptions{
+		Progress:          line,
+		ResumeOffset:      resumeOffset,
+		KeepPartialOnStop: true,
+	})
 	line.end()
 	if err != nil {
+		savedCP := false
+		if confirmed > 0 && exportCPPath != "" {
+			if pinfo, serr := os.Lstat(partial); serr == nil && pinfo.Mode().IsRegular() && pinfo.Size() >= confirmed {
+				headLen := resumeSampleSize
+				if confirmed < int64(headLen) {
+					headLen = int(confirmed)
+				}
+				tailLen := resumeSampleSize
+				if confirmed < int64(tailLen) {
+					tailLen = int(confirmed)
+				}
+				tailOff := confirmed - int64(tailLen)
+				hSum, e1 := hashFileRange(partial, 0, headLen)
+				tSum, e2 := hashFileRange(partial, tailOff, tailLen)
+				if e1 == nil && e2 == nil {
+					cp := vdExportCheckpointState{
+						Schema:         vdExportCheckpointSchema,
+						Version:        vdExportCheckpointVersion,
+						ContainerID:    info.ContainerID,
+						MapGeneration:  info.MapGeneration,
+						LogicalSize:    info.LogicalSize,
+						Form:           form,
+						PartialPath:    partial,
+						ConfirmedBytes: confirmed,
+						HeadSampleLen:  headLen,
+						HeadSHA256:     hSum,
+						TailOffset:     tailOff,
+						TailLen:        tailLen,
+						TailSHA256:     tSum,
+						UpdatedAt:      checkpointNow().UTC(),
+					}
+					if fi, sErr := os.Stat(src); sErr == nil && fi.Mode().IsRegular() {
+						if fp, ferr := computeFileFingerprint(src, fi); ferr == nil {
+							cp.SourceFingerprint = fp
+							cp.HasSourceFP = true
+						}
+					}
+					if serr := saveCheckpointJSON(exportCPPath, cp); serr == nil {
+						savedCP = true
+						recordResumeNext("Re-run vd export with --resume to continue from the saved partial image.")
+					}
+				}
+			}
+		}
 		if errors.Is(err, vdisk.ErrStopped) {
+			if savedCP {
+				return fmt.Errorf("%w; partial image saved at %s (re-run with --resume)", err, partial)
+			}
 			return fmt.Errorf("%w; the partial image was removed", err)
 		}
 		return err
 	}
+	removeCheckpoint(exportCPPath)
+	if verr := vdVerifyWrittenOutput(dest); verr != nil {
+		_ = os.Remove(dest)
+		return verr
+	}
+	formatName := "raw"
 	what := "a raw image of the volume's bytes"
 	if vdisk.RawForm(form) == vdisk.RawFormVHD {
+		formatName = "vhd"
 		what = "a fixed VHD (the volume's bytes and a 512-byte footer), which Windows attaches with Disk Management or Mount-DiskImage"
 	}
 	fmt.Printf("Exported the %s volume of %s to %s as %s. %s is unchanged.\n", vdSize(info.LogicalSize), src, dest, what, src)
 	if !info.Obfuscated {
 		fmt.Println("The image is not encrypted: anyone who has it reads the volume without any credential.")
 	}
-	runNumber("bytes_written", info.LogicalSize)
+	artDest := dest
+	if abs, aerr := absPath(dest); aerr == nil {
+		artDest = abs
+	}
+	bytesWritten := info.LogicalSize
+	if fi, serr := os.Stat(artDest); serr == nil {
+		bytesWritten = fi.Size()
+	}
+	runArtifact("image", artDest)
+	recordReceiptFileFromDisk("exported", "", artDest, isVerifiedMode())
+	runNumber("logicalBytes", info.LogicalSize)
+	runNumber("bytesWritten", bytesWritten)
+	if resumeOffset > 0 {
+		runNumber("resumedBytes", resumeOffset)
+	}
+	exportData := map[string]interface{}{
+		"source":          src,
+		"output":          artDest,
+		"format":          formatName,
+		"logicalBytes":    info.LogicalSize,
+		"bytesWritten":    bytesWritten,
+		"encrypted":       false,
+		"sourceEncrypted": !info.Obfuscated,
+	}
+	if resumeOffset > 0 {
+		exportData["resumed"] = true
+		exportData["resumedBytes"] = resumeOffset
+	}
+	runSetData(exportData)
 	vdLogf("export %s to %s (form %d)", src, dest, form)
 	return nil
 }
@@ -368,10 +721,22 @@ func vdCompact(args []string, batch bool) error {
 	if fi, err := os.Stat(path); err == nil {
 		after = fi.Size()
 	}
+	freed := before - after
+	if freed < 0 {
+		freed = 0
+	}
 	fmt.Printf("Compacted %s: the file was %s and is %s now. The volume inside is unchanged.\n",
 		path, formatBytes(uint64(before)), formatBytes(uint64(after)))
-	runNumber("bytes_before", before)
-	runNumber("bytes_after", after)
+	runNumber("bytesBefore", before)
+	runNumber("bytesAfter", after)
+	runNumber("freedBytes", freed)
+	runSetData(map[string]interface{}{
+		"path":        path,
+		"containerId": info.ContainerID,
+		"bytesBefore": before,
+		"bytesAfter":  after,
+		"freedBytes":  freed,
+	})
 	vdLogf("compact %s: %d -> %d bytes", path, before, after)
 	return nil
 }
@@ -428,7 +793,14 @@ func vdGrow(args []string, batch bool) error {
 	}
 	fmt.Printf("Grew the volume of %s from %s to %s.\n", path, vdSize(info.LogicalSize), vdSize(newSize))
 	fmt.Println("Windows sees the larger disk at the next mount. The volume inside keeps its old size until it is extended there: \"Extend Volume\" in Disk Management, or Resize-Partition in PowerShell.")
-	runNumber("volume_bytes", newSize)
+	runNumber("previousVolumeBytes", info.LogicalSize)
+	runNumber("volumeBytes", newSize)
+	runSetData(map[string]interface{}{
+		"path":                path,
+		"containerId":         info.ContainerID,
+		"previousVolumeBytes": info.LogicalSize,
+		"volumeBytes":         newSize,
+	})
 	vdLogf("grow %s: %d -> %d bytes", path, info.LogicalSize, newSize)
 	return nil
 }
@@ -523,6 +895,12 @@ func vdPass(args []string) error {
 	if next.keyfile() {
 		fmt.Printf("The new credential is the keyfile %s: losing that file loses the data.\n", next.val)
 	}
+	runSetData(map[string]interface{}{
+		"path":              path,
+		"containerId":       info.ContainerID,
+		"credentialChanged": true,
+		"keyfile":           next.keyfile(),
+	})
 	vdLogf("pass %s: credential changed (keyfile=%v)", path, next.keyfile())
 	return nil
 }

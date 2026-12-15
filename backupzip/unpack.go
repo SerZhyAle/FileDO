@@ -3,14 +3,18 @@ package backupzip
 import (
 	"archive/zip"
 	"compress/flate"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 
 	"filedo/fsx"
@@ -159,6 +163,42 @@ func ScreenEntries(files []*zip.File) ([]Screened, error) {
 	return out, nil
 }
 
+// StripRootPrefix removes one leading "<name>/" directory prefix (and the
+// matching "<name>" directory entry itself) from entries when every entry
+// belongs to that single root folder. If name is empty or any entry lies
+// outside "<name>/", entries is returned unchanged.
+func StripRootPrefix(entries []Screened, name string) []Screened {
+	if name == "" || len(entries) == 0 {
+		return entries
+	}
+	for _, e := range entries {
+		head, tail, hasSlash := strings.Cut(e.Rel, "/")
+		if !strings.EqualFold(head, name) {
+			return entries
+		}
+		if !hasSlash {
+			if !e.Dir {
+				return entries
+			}
+			continue
+		}
+		if tail == "" {
+			return entries
+		}
+	}
+	out := make([]Screened, 0, len(entries))
+	for _, e := range entries {
+		_, tail, hasSlash := strings.Cut(e.Rel, "/")
+		if !hasSlash {
+			continue
+		}
+		stripped := e
+		stripped.Rel = tail
+		out = append(out, stripped)
+	}
+	return out
+}
+
 // TotalSize is the uncompressed size the screened files declare - what the
 // destination volume must hold.
 func TotalSize(s []Screened) (files int64, bytes uint64) {
@@ -173,8 +213,36 @@ func TotalSize(s []Screened) (files int64, bytes uint64) {
 
 // UnpackOptions tunes Unpack.
 type UnpackOptions struct {
-	Stop     func() bool
-	Progress func(files int64, bytes int64)
+	Stop           func() bool
+	Progress       func(files int64, bytes int64)
+	Workers        int
+	BufferSize     int
+	VerifyFile     func(path string, sha256Sum [32]byte, size int64) error
+	Resume         bool
+	OnEntryResumed func(rel string, size int64)
+}
+
+func entryMatchesOnDisk(path string, f *zip.File) bool {
+	if f == nil {
+		return false
+	}
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	if uint64(fi.Size()) != f.UncompressedSize64 {
+		return false
+	}
+	in, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	h := crc32.NewIEEE()
+	if _, err := io.Copy(h, in); err != nil {
+		return false
+	}
+	return h.Sum32() == f.CRC32
 }
 
 // ErrChecksum marks an entry whose bytes do not match the checksum the zip
@@ -187,37 +255,137 @@ var ErrChecksum = errors.New("the archive is damaged")
 // ErrStopped; the caller removes root on every failure.
 func Unpack(root string, entries []Screened, o UnpackOptions) (files, bytes int64, err error) {
 	base := filepath.Clean(root)
-	buf := make([]byte, 1<<20)
+	bufSize := o.BufferSize
+	if bufSize <= 0 {
+		bufSize = 1 << 20
+	}
 	type dirTime struct {
 		path string
 		f    *zip.File
 	}
+	type fileJob struct {
+		rel  string
+		path string
+		f    *zip.File
+	}
 	var dirs []dirTime
+	var jobs []fileJob
 	for _, e := range entries {
 		if o.Stop != nil && o.Stop() {
-			return files, bytes, ErrStopped
+			return 0, 0, ErrStopped
 		}
 		target := filepath.Join(base, filepath.FromSlash(e.Rel))
 		if !strings.HasPrefix(target, base+string(filepath.Separator)) {
-			return files, bytes, fmt.Errorf("%w: the entry %q resolves outside the destination; nothing more was written", ErrHostileEntry, e.Rel)
+			return 0, 0, fmt.Errorf("%w: the entry %q resolves outside the destination; nothing more was written", ErrHostileEntry, e.Rel)
 		}
 		long := fsx.LongPath(target)
 		if e.Dir {
 			if err := os.MkdirAll(long, 0o755); err != nil {
-				return files, bytes, err
+				return 0, 0, err
 			}
 			if e.File != nil {
 				dirs = append(dirs, dirTime{long, e.File})
 			}
 			continue
 		}
-		n, err := writeEntry(long, e.File, buf, o, files, bytes)
-		bytes += n
-		if err != nil {
-			return files, bytes, err
+		if o.Workers <= 1 {
+			if len(jobs) == 0 {
+				// Lazy allocation for single-worker sequential loop handled below.
+			}
 		}
-		files++
+		jobs = append(jobs, fileJob{rel: e.Rel, path: long, f: e.File})
 	}
+
+	var filesDone, bytesDone atomic.Int64
+	runOneJob := func(job fileJob, buf []byte, isAborted func() bool) error {
+		if o.Resume && entryMatchesOnDisk(job.path, job.f) {
+			sz := int64(job.f.UncompressedSize64)
+			fd := filesDone.Add(1)
+			bd := bytesDone.Add(sz)
+			if o.OnEntryResumed != nil {
+				o.OnEntryResumed(job.rel, sz)
+			}
+			if o.Progress != nil {
+				o.Progress(fd, bd)
+			}
+			return nil
+		}
+		if o.Resume {
+			_ = os.Remove(job.path)
+		}
+		_, werr := writeEntry(job.path, job.f, buf, o, &filesDone, &bytesDone, isAborted)
+		return werr
+	}
+	if o.Workers <= 1 || len(jobs) <= 1 {
+		buf := make([]byte, bufSize)
+		for _, job := range jobs {
+			if o.Stop != nil && o.Stop() {
+				return filesDone.Load(), bytesDone.Load(), ErrStopped
+			}
+			if werr := runOneJob(job, buf, nil); werr != nil {
+				return filesDone.Load(), bytesDone.Load(), werr
+			}
+		}
+		files = filesDone.Load()
+		bytes = bytesDone.Load()
+	} else {
+		workerCount := o.Workers
+		if workerCount > len(jobs) {
+			workerCount = len(jobs)
+		}
+		var aborted atomic.Bool
+		var errMu sync.Mutex
+		var firstErr error
+		setErr := func(e error) {
+			if e == nil {
+				return
+			}
+			aborted.Store(true)
+			errMu.Lock()
+			if firstErr == nil {
+				firstErr = e
+			}
+			errMu.Unlock()
+		}
+		jobCh := make(chan fileJob, workerCount*2)
+		var wg sync.WaitGroup
+		wg.Add(workerCount)
+		for w := 0; w < workerCount; w++ {
+			go func() {
+				defer wg.Done()
+				buf := make([]byte, bufSize)
+				for job := range jobCh {
+					if aborted.Load() || (o.Stop != nil && o.Stop()) {
+						if o.Stop != nil && o.Stop() {
+							setErr(ErrStopped)
+						}
+						continue
+					}
+					if werr := runOneJob(job, buf, aborted.Load); werr != nil {
+						setErr(werr)
+					}
+				}
+			}()
+		}
+	feedLoop:
+		for _, job := range jobs {
+			if aborted.Load() || (o.Stop != nil && o.Stop()) {
+				if o.Stop != nil && o.Stop() {
+					setErr(ErrStopped)
+				}
+				break feedLoop
+			}
+			jobCh <- job
+		}
+		close(jobCh)
+		wg.Wait()
+		files = filesDone.Load()
+		bytes = bytesDone.Load()
+		if firstErr != nil {
+			return files, bytes, firstErr
+		}
+	}
+
 	// A folder's time is set after everything inside it was written, deepest
 	// first, or writing its children would move it again.
 	for i := len(dirs) - 1; i >= 0; i-- {
@@ -232,7 +400,7 @@ func Unpack(root string, entries []Screened, o UnpackOptions) (files, bytes int6
 	return files, bytes, nil
 }
 
-func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone, bytesDone int64) (int64, error) {
+func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone, bytesDone *atomic.Int64, isAborted func() bool) (int64, error) {
 	r, err := f.Open()
 	if err != nil {
 		if errors.Is(err, zip.ErrAlgorithm) {
@@ -245,21 +413,34 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 	if err != nil {
 		return 0, err
 	}
+	var sink io.Writer = out
+	var hasher interface {
+		io.Writer
+		Sum([]byte) []byte
+	}
+	if o.VerifyFile != nil {
+		h := sha256.New()
+		hasher = h
+		sink = io.MultiWriter(out, h)
+	}
 	var n int64
 	for {
-		if o.Stop != nil && o.Stop() {
+		if (isAborted != nil && isAborted()) || (o.Stop != nil && o.Stop()) {
 			out.Close()
+			_ = os.Remove(path)
 			return n, ErrStopped
 		}
 		k, rerr := r.Read(buf)
 		if k > 0 {
-			if _, werr := out.Write(buf[:k]); werr != nil {
+			if _, werr := sink.Write(buf[:k]); werr != nil {
 				out.Close()
+				_ = os.Remove(path)
 				return n, werr
 			}
 			n += int64(k)
+			totB := bytesDone.Add(int64(k))
 			if o.Progress != nil {
-				o.Progress(filesDone, bytesDone+n)
+				o.Progress(filesDone.Load(), totB)
 			}
 		}
 		if rerr == io.EOF {
@@ -267,6 +448,7 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 		}
 		if rerr != nil {
 			out.Close()
+			_ = os.Remove(path)
 			var corrupt flate.CorruptInputError
 			if errors.Is(rerr, zip.ErrChecksum) || errors.Is(rerr, zip.ErrFormat) || errors.Is(rerr, io.ErrUnexpectedEOF) || errors.As(rerr, &corrupt) {
 				return n, fmt.Errorf("%w: the entry %q does not match its stored checksum", ErrChecksum, f.Name)
@@ -274,11 +456,28 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 			return n, rerr
 		}
 	}
+	if o.VerifyFile != nil {
+		if err := out.Sync(); err != nil {
+			out.Close()
+			os.Remove(path)
+			return n, err
+		}
+	}
 	if err := out.Close(); err != nil {
+		_ = os.Remove(path)
 		return n, err
 	}
 	if t := f.Modified; !t.IsZero() {
 		_ = os.Chtimes(path, t, t)
 	}
+	if o.VerifyFile != nil {
+		var sum [sha256.Size]byte
+		copy(sum[:], hasher.Sum(nil))
+		if verr := o.VerifyFile(path, sum, n); verr != nil {
+			os.Remove(path)
+			return n, verr
+		}
+	}
+	filesDone.Add(1)
 	return n, nil
 }

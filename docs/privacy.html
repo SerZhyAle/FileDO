@@ -20,7 +20,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background"
+      content="FileDO logo and name on a dark background"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <title>FileDO privacy - local-only processing without analytics</title>
@@ -394,7 +394,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 ><span data-l="ru">Дата вступления в силу:</span
                 ><span data-l="ua">Дата набрання чинності:</span></b
               >
-              2026-12-07</span
+              2026-12-13</span
             >
             <span
               ><b
@@ -1003,6 +1003,57 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   </td>
                 </tr>
                 <tr>
+                  <td><code>filedo_win.session-*.log</code>, <code>filedo_wpf.session-*.log</code></td>
+                  <td>
+                    <span data-l="en">In <code>%LOCALAPPDATA%\FileDO\</code>.</span>
+                    <span data-l="ru">В <code>%LOCALAPPDATA%\FileDO\</code>.</span>
+                    <span data-l="ua">У <code>%LOCALAPPDATA%\FileDO\</code>.</span>
+                  </td>
+                  <td>
+                    <span data-l="en"
+                      >Window error logs, one file per session (the shipped WinForms build keeps the 10 most recent closed sessions up to 16 MB each plus any open session; the WPF window writes one file per process id). Packed, redacted, when you press Send logs to the author.</span
+                    >
+                    <span data-l="ru"
+                      >Журналы ошибок окна, по одному файлу на сеанс (текущая сборка WinForms хранит до 10 последних закрытых сеансов объёмом до 16 МБ каждый и открытые сеансы; окно WPF пишет по одному файлу на ID процесса). Упаковываются и очищаются от личных данных при нажатии кнопки «Отправить логи автору».</span
+                    >
+                    <span data-l="ua"
+                      >Журнали помилок вікна, по одному файлу на сеанс (поточна збірка WinForms зберігає до 10 останніх закритих сеансів обсягом до 16 МБ кожен і відкриті сеанси; вікно WPF записує по одному файлу на ID процесу). Пакуються й очищуються від особистих даних під час натискання кнопки «Надіслати логи автору».</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>compare_report_*.log</code>, <code>delete_report_*.log</code></td>
+                  <td>
+                    <span data-l="en">In the folder the <code>compare</code> command was started from.</span>
+                    <span data-l="ru">В папке, из которой была запущена команда <code>compare</code>.</span>
+                    <span data-l="ua">У теці, з якої було запущено команду <code>compare</code>.</span>
+                  </td>
+                  <td>
+                    <span data-l="en"
+                      >The two folders compared, the counts, and the names of files that differ or were deleted. No file contents.</span
+                    >
+                    <span data-l="ru"
+                      >Две сравниваемые папки, счётчики и имена файлов, которые отличаются или были удалены. Без содержимого файлов.</span
+                    >
+                    <span data-l="ua"
+                      >Дві порівнювані теки, лічильники та імена файлів, що відрізняються або були видалені. Без вмісту файлів.</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</code> (<code>FileDO</code>)</td>
+                  <td>
+                    <span data-l="en">Not a file: a value under your own user key. Written only when you choose a start at Windows logon in Settings.</span>
+                    <span data-l="ru">Не файл: параметр в вашем разделе реестра пользователя. Записывается только при выборе автозапуска при входе в Windows в Настройках.</span>
+                    <span data-l="ua">Не файл: параметр у вашому розділі реєстру користувача. Записується лише тоді, коли ви обираєте запуск під час входу у Windows у Налаштуваннях.</span>
+                  </td>
+                  <td>
+                    <span data-l="en">The command that starts FileDO at logon.</span>
+                    <span data-l="ru">Команда, которая запускает FileDO при входе в систему.</span>
+                    <span data-l="ua">Команда, що запускає FileDO під час входу в систему.</span>
+                  </td>
+                </tr>
+                <tr>
                   <td><code>vdisk-state.json</code>, <code>vdisk.log</code></td>
                   <td>
                     <span data-l="en">In <code>%LOCALAPPDATA%\FileDO\state\</code>.</span>
@@ -1037,6 +1088,31 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                     >
                     <span data-l="ua"
                       >Диски, до яких ви відкрили спільний доступ через Fast Media Sorter for Windows: шлях до контейнера, ім'я теки, під яким він доступний, позначки «лише читання» й «автозапуск». Пароль сюди ніколи не пишеться.</span
+                    >
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>undo\</code></td>
+                  <td>
+                    <span data-l="en"
+                      >In <code>%LOCALAPPDATA%\FileDO\state\undo\</code> (and displaced files in the Windows Recycle Bin on the file's own drive).</span
+                    >
+                    <span data-l="ru"
+                      >В <code>%LOCALAPPDATA%\FileDO\state\undo\</code> (а вытесненные файлы - в Корзине Windows на диске этого файла).</span
+                    >
+                    <span data-l="ua"
+                      >У <code>%LOCALAPPDATA%\FileDO\state\undo\</code> (а витіснені файли - у Кошику Windows на диску цього файлу).</span
+                    >
+                  </td>
+                  <td>
+                    <span data-l="en"
+                      >Undo journals for <code>delete</code>, <code>move</code> and <code>copy .. replace</code>: run numbers, file paths, sizes, modification times and Recycle Bin entry paths - no file contents. Displaced files sit in the Windows Recycle Bin under your Recycle Bin settings and remain readable to the same Windows user until the Recycle Bin is emptied.</span
+                    >
+                    <span data-l="ru"
+                      >Журналы отмены для <code>delete</code>, <code>move</code> и <code>copy .. replace</code>: номера запусков, пути к файлам, размеры, даты изменения и ссылки на записи в Корзине Windows - без содержимого файлов. Вытесненные файлы хранятся в Корзине Windows по вашим настройкам Корзины и остаются читаемыми для того же пользователя Windows, пока Корзина не очищена.</span
+                    >
+                    <span data-l="ua"
+                      >Журнали скасування для <code>delete</code>, <code>move</code> і <code>copy .. replace</code>: номери запусків, шляхи до файлів, розміри, дати зміни та посилання на записи в Кошику Windows - без вмісту файлів. Витіснені файли зберігаються в Кошику Windows за вашими налаштуваннями Кошика й лишаються читабельними для того самого користувача Windows, доки Кошик не очищено.</span
                     >
                   </td>
                 </tr>
@@ -1299,6 +1375,11 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="ua"><b>Інші програми можуть просити запущене вікно FileDO щось зробити.</b> Скрипт, завдання планувальника або інструмент розробника можуть вводити команди на кшталт <code>filedo status</code>, <code>filedo show</code> чи <code>filedo job stop</code>; віконна програма відповідає локальним каналом, до якого може дістатися лише ваш обліковий запис Windows у вашому сеансі, - ніколи мережею. Кожна команда має один клас ризику: <code>safe</code> змінює лише вікна й запуски самого FileDO; <code>reads-user-data</code> поміщає у відповідь вміст екрана, буфер обміну або вміст та імена файлів; <code>writes-user-data</code> створює, змінює чи видаляє ваші файли або налаштування чи діє всередині іншої програми; <code>leaves-machine</code> надсилає щось із цього комп’ютера. Кожна команда, на яку відповідає запущене вікно, належить до класу <code>safe</code>. П’ять перемикачів розробника в <code>filedo_win.exe</code>, що пишуть у названу вами теку (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), належать до класу <code>writes-user-data</code> і виконуються у власному процесі, коли ви їх запускаєте. Команда будь-якого класу, крім <code>safe</code>, відхиляється, доки ви не ввімкнете на сторінці <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Налаштування» один пункт - <b>Дозволити іншим програмам просити FileDO працювати з моїми файлами, екраном, буфером обміну або мережею</b>; він вимкнений, доки ви його не ввімкнете, і жодна команда його не змінює.</span>
             </li>
             <li>
+              <span data-l="en"><code>filedo query</code> returns the Windows facts or local Git history you request in your terminal. It reads process names and IDs, device names and classes, and commit details when you ask for them. The queries do not send those answers anywhere.</span>
+              <span data-l="ru"><code>filedo query</code> выводит в ваш терминал запрошенные сведения о Windows или локальную историю Git. По запросу команда читает имена и идентификаторы процессов, имена и классы устройств и сведения о коммитах. Результаты никуда не отправляются.</span>
+              <span data-l="ua"><code>filedo query</code> виводить у ваш термінал запитані відомості про Windows або локальну історію Git. За запитом команда читає назви й ідентифікатори процесів, назви та класи пристроїв і відомості про коміти. Результати нікуди не надсилаються.</span>
+            </li>
+            <li>
               <span data-l="en"
                 ><b
                   >The <code>wipe</code> and <code>fill</code> commands destroy
@@ -1330,6 +1411,40 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 системною текою TEMP. Записи на диск <code>C:</code> типово
                 перенаправляються до <code>%TEMP%\FileDO_Operations</code> -
                 теж із вашим підтвердженням.</span
+              >
+            </li>
+            <li>
+              <span data-l="en"
+                ><b>Undoable <code>delete</code>, <code>move</code> and <code>copy .. replace</code> use the Windows Recycle Bin.</b>
+                Displaced files are moved to the Windows Recycle Bin under its
+                own space and retention settings, and can be restored with
+                <code>undo</code> while they remain there. Displaced private
+                files remain readable to the same Windows user until the
+                Recycle Bin is emptied; protected places (drive roots, Windows,
+                Program Files and the user profile folder) are refused, and
+                <code>wipe</code> remains final and keeps nothing.</span
+              >
+              <span data-l="ru"
+                ><b>Отменяемые <code>delete</code>, <code>move</code> и <code>copy .. replace</code> используют Корзину Windows.</b>
+                Вытесненные файлы перемещаются в Корзину Windows по её
+                собственным настройкам места и хранения и могут быть
+                восстановлены командой <code>undo</code>, пока лежат там.
+                Вытесненные личные файлы остаются читаемыми для того же
+                пользователя Windows, пока Корзина не очищена; защищённые места
+                (корни дисков, Windows, Program Files и папка профиля
+                пользователя) отклоняются, а <code>wipe</code> остаётся
+                окончательным и ничего не сохраняет.</span
+              >
+              <span data-l="ua"
+                ><b>Команди <code>delete</code>, <code>move</code> та <code>copy .. replace</code> зі скасуванням використовують Кошик Windows.</b>
+                Витіснені файли переміщуються до Кошика Windows за його власними
+                налаштуваннями місця та зберігання й можуть бути відновлені
+                командою <code>undo</code>, доки вони там лежать. Витіснені
+                приватні файли залишаються читабельними для того самого
+                користувача Windows, доки Кошик не очищено; захищені місця
+                (корені дисків, Windows, Program Files і тека профілю
+                користувача) відхиляються, а <code>wipe</code> залишається
+                остаточним і нічого не зберігає.</span
               >
             </li>
             <li>
@@ -1576,6 +1691,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="en">Android and Wear OS hiking kit</span><span data-l="ru">Набор для походов на Android и Wear OS</span><span data-l="ua">Набір для походів на Android і Wear OS</span></a
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="en">Android and Wear OS storage filler</span><span data-l="ru">Заполнитель накопителя на Android и Wear OS</span><span data-l="ua">Заповнювач накопичувача на Android і Wear OS</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="en">Turn-based survival puzzle</span><span data-l="ru">Пошаговая головоломка на выживание</span><span data-l="ua">Покрокова головоломка на виживання</span></a
+          ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="en">Windows application catalog and installer</span><span data-l="ru">Каталог и установщик приложений для Windows</span><span data-l="ua">Каталог і встановлювач програм для Windows</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -1678,6 +1794,10 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
             if (/^https:\/\/sza\.od\.ua(?:\/(?:ru|uk)\/?|\/)?$/.test(a.getAttribute("href"))) {
               a.setAttribute("href", hubHref);
             }
+          });
+          var kncHref = "https://knc.sza.od.ua/" + (l === "ru" ? "ru/" : l === "ua" ? "uk/" : "");
+          document.querySelectorAll('a[href^="https://knc.sza.od.ua/"]').forEach(function (a) {
+            a.setAttribute("href", kncHref);
           });
           document.title = meta[l].t;
           document.querySelector('meta[name="description"]').content =

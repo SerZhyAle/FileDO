@@ -159,7 +159,7 @@ func TestVD_Vault(t *testing.T) {
 	rc.Close()
 	for _, wrong := range []string{"Test", "", "test ", " test"} {
 		if _, err := openMemCred(&memBacking{data: img}, wrong, OpenRead); ExitClass(err) != ExitCredential {
-			t.Fatalf("credential %q: class %d (%v), want 3", wrong, ExitClass(err), err)
+			t.Fatalf("credential %q: class %d (%v), want 20", wrong, ExitClass(err), err)
 		}
 	}
 	// Written again under its credential, it stays a vault.

@@ -31,6 +31,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $manifestPath = Join-Path $root 'docs\cli-commands.json'
 $embeddedPath = Join-Path $root 'cmd\filedo\cli-commands.json'
 $outPath = Join-Path $root 'docs\CLI.md'
@@ -66,8 +67,8 @@ foreach ($c in $commands) {
         if (-not $c.PSObject.Properties[$m]) { $failures.Add("command '$($c.name)' has no '$m' member (APP-COMMANDS rule 18)") }
     }
 }
-$manifestHash = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash
-$embeddedHash = (Get-FileHash -LiteralPath $embeddedPath -Algorithm SHA256).Hash
+$manifestHash = Get-FileDoSha256 -Path $manifestPath -Upper
+$embeddedHash = Get-FileDoSha256 -Path $embeddedPath -Upper
 if ($manifestHash -ne $embeddedHash) { $failures.Add('docs/cli-commands.json and cmd/filedo/cli-commands.json differ (filedo.exe embeds the second; copy the first over it)') }
 if ($failures.Count) { $failures | ForEach-Object { Write-Host "  FAIL  $_" -ForegroundColor Red }; Write-Host "cli-docs: FAIL ($($failures.Count) problems)" -ForegroundColor Red; exit 1 }
 
@@ -117,12 +118,21 @@ $riskText = [ordered]@{
 }
 # String keys on purpose: an ordered dictionary indexed by an integer reads a position, not a key.
 $exitText = [ordered]@{
-    '0'  = 'done'
-    '1'  = 'the command ran and the operation failed'
-    '2'  = 'not proven: the time bound passed with no answer, or the answer was not understood'
-    '10' = 'usage: an unknown command, option or value, a missing required option, or a request that is too large'
-    '11' = 'not ready: no window program is running, it is busy (a dialog is open, it is closing, or another command is being answered), or the named target or folder does not exist'
-    '12' = 'permission: the command''s risk class is switched off in Settings, or the running FileDO is elevated and this caller is not'
+    '0'  = 'passed or done (also reveal clean sandbox removal on stop)'
+    '1'  = 'the command ran and found a defect or failed'
+    '2'  = 'not proven (unclassified failure, time bound passed, or panic)'
+    '10' = 'usage, declined confirmation, unknown command or option, missing required option, or request too large'
+    '11' = 'target missing or not ready, no window program running, or busy'
+    '12' = 'permission denied, running FileDO elevated vs non-elevated caller, risk setting switched off, or dangerous target needing console confirmation'
+    '13' = 'not enough space or resources'
+    '14' = 'hardware I/O failure or uncreatable destination name'
+    '15' = 'network or share failure'
+    '16' = 'stopped by the caller before completion'
+    '20' = 'wrong password/credential or tampered container'
+    '21' = 'damaged or truncated container'
+    '22' = 'unsupported container format or feature on this build'
+    '23' = 'virtual disk transport unavailable (Microsoft iSCSI Initiator unavailable)'
+    '24' = 'virtual disk container busy (mounted, open, or locked)'
 }
 
 $userCommands = @($commands | Where-Object { -not (IsDeveloper $_) })
@@ -219,10 +229,10 @@ Line '## How a command is answered'
 Line
 Line '- `filedo.exe` carries the command to the FileDO window program (`filedo_win.exe`: the main window, the Disk Manager and the tray icon) when it is running. The carrying is a local pipe that only your own Windows account, in your own session, can reach - never the network. The running copy does the work and answers; `filedo` prints the answer and exits with its exit code.'
 Line '- With no window program running, each command''s own rule decides, as the table says: start it and ask it, do the work on the spot, or refuse with exit 11.'
-Line '- Add `--json` to a command that offers it to get the answer as one JSON line with `status`, `exitCode`, `reason`, `message` and, when the command returns something, `data`.'
+Line '- Add `--json` to get the answer as one JSON line with `command`, `verdict`, `exitCode`, `status`, `reason`, `message` and operation-specific `data` (plus `numbers`, `items`, `filesLeft`, `reports` on console operations). In text mode, console operations end with `Result: <command> | <Verdict> (exit <N>[, reason: <r>])`.'
 Line '- A command waits for the answer for at most its time bound. If the bound passes, `filedo` exits 2 and the running copy may still be working; it never reports a command done that it did not see end.'
 Line '- One command is answered at a time. A second caller meets exit 11 (busy) when the first has not finished.'
-Line '- FileDO''s console verbs - `filedo C: info`, `filedo copy`, `filedo vd mount` and the rest of `filedo -?` - are listed under Command families below with their own exit and event contracts.'
+Line '- FileDO''s console verbs - `filedo C: info`, `filedo copy`, `filedo vd mount` and the rest of `filedo -?` - are listed under Command families below and share this same unified exit-code table, `--json` shape and `history.json` outcome fields (`command`, `exitCode`, `verdict`, `reason`, `targetKind`, `success`).'
 Line
 Line '## Commands'
 Line
@@ -261,7 +271,7 @@ if ($devCommands.Count) {
 if ($families.Count) {
     Line '## Command families'
     Line
-    Line 'These grammars are not forwarded through the running window program; each runs in `filedo.exe` and keeps its own usage and exit contract.'
+    Line 'These grammars are not forwarded through the running window program; each runs in `filedo.exe` and shares the unified exit-code vocabulary, `--json` answer shape and `history.json` outcome schema.'
     Line
     foreach ($f in $families) {
         Line "### ``$($f.name)``"
@@ -273,6 +283,15 @@ if ($families.Count) {
         Line "- **Exit contract:** $($f.exitContract)"
         Line "- **Event contract:** $($f.eventContract)"
         Line
+        if ($f.PSObject.Properties['operations'] -and @($f.operations).Count) {
+            Line '| Operation | Synopsis | Options | What it does |'
+            Line '| --- | --- | --- | --- |'
+            foreach ($op in @($f.operations)) {
+                $opts = if ($op.PSObject.Properties['options'] -and @($op.options).Count) { (@($op.options) | ForEach-Object { "``$_``" }) -join ', ' } else { '-' }
+                Line "| ``$(Cell $op.name)`` | ``$(Cell $op.synopsis)`` | $opts | $(Cell $op.summary) |"
+            }
+            Line
+        }
     }
 }
 
@@ -280,12 +299,11 @@ if ($families.Count) {
 
 Line '## Exit codes'
 Line
-Line 'The codes are the portfolio vocabulary; each command lists the subset it can return.'
+Line 'Every FileDO command - forwarded window commands, target-first operations, `fdsec` and `vd` - returns a code from one unified vocabulary:'
 Line
 Line '| Code | Meaning here |'
 Line '| --- | --- |'
-$used = @($commands | ForEach-Object { @($_.exitCodes) | ForEach-Object { [int]$_.code } } | Sort-Object -Unique)
-foreach ($k in $exitText.Keys) { if ([int]$k -in $used) { Line "| $k | $($exitText[[string]$k]) |" } }
+foreach ($k in $exitText.Keys) { Line "| $k | $($exitText[[string]$k]) |" }
 Line
 Line '## Risk classes and the one setting'
 Line

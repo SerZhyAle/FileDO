@@ -20,7 +20,7 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="Logo et nom FileDO avec la devise anglaise Know your storage before you trust it, sur fond vert foncé"
+      content="Logo et nom FileDO sur fond sombre"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <title>Confidentialité FileDO - sans réseau, sans télémétrie</title>
@@ -341,7 +341,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               ><b
                 ><span data-l="fr">Date d’entrée en vigueur :</span></b
               >
-              2026-12-07</span
+              2026-12-13</span
             >
             <span
               ><b
@@ -514,6 +514,33 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   </td>
                 </tr>
                 <tr>
+                  <td><code>filedo_win.session-*.log</code>, <code>filedo_wpf.session-*.log</code></td>
+                  <td>
+                    <span data-l="fr">Dans <code>%LOCALAPPDATA%\FileDO\</code>.</span>
+                  </td>
+                  <td>
+                    <span data-l="fr">Journaux d’erreurs de la fenêtre, un fichier par session (la version WinForms actuelle conserve les 10 dernières sessions fermées jusqu’à 16 Mo chacune ainsi que les sessions ouvertes ; la fenêtre WPF écrit un fichier par ID de processus). Empaquetés et expurgés lorsque vous cliquez sur « Envoyer les journaux à l’auteur ».</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>compare_report_*.log</code>, <code>delete_report_*.log</code></td>
+                  <td>
+                    <span data-l="fr">Dans le dossier d’où la commande <code>compare</code> a été lancée.</span>
+                  </td>
+                  <td>
+                    <span data-l="fr">Les deux dossiers comparés, les compteurs et les noms des fichiers qui diffèrent ou ont été supprimés. Aucun contenu de fichier.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>HKCU\Software\Microsoft\Windows\CurrentVersion\Run</code> (<code>FileDO</code>)</td>
+                  <td>
+                    <span data-l="fr">Pas un fichier : une valeur sous votre propre clé utilisateur. Écrite uniquement lorsque vous choisissez un démarrage à l’ouverture de session Windows dans les Paramètres.</span>
+                  </td>
+                  <td>
+                    <span data-l="fr">La commande qui lance FileDO à l’ouverture de session.</span>
+                  </td>
+                </tr>
+                <tr>
                   <td><code>vdisk-state.json</code>, <code>vdisk.log</code></td>
                   <td>
                     <span data-l="fr">Dans <code>%LOCALAPPDATA%\FileDO\state\</code>.</span>
@@ -529,6 +556,15 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   </td>
                   <td>
                     <span data-l="fr">Les disques que vous avez partagés avec Fast Media Sorter pour Windows : le chemin du conteneur, le nom de dossier sous lequel il est partagé, les indicateurs lecture seule et démarrage automatique. Un mot de passe n’est jamais écrit ici.</span>
+                  </td>
+                </tr>
+                <tr>
+                  <td><code>undo\</code></td>
+                  <td>
+                    <span data-l="fr">Dans <code>%LOCALAPPDATA%\FileDO\state\undo\</code> (et les fichiers déplacés dans la Corbeille Windows sur le lecteur du fichier concerné).</span>
+                  </td>
+                  <td>
+                    <span data-l="fr">Journaux d’annulation pour <code>delete</code>, <code>move</code> et <code>copy .. replace</code> : numéros d’exécution, chemins de fichiers, tailles, dates de modification et chemins des entrées de la Corbeille - aucun contenu de fichier. Les fichiers déplacés restent dans la Corbeille Windows selon vos réglages de Corbeille et demeurent lisibles par le même utilisateur Windows tant que la Corbeille n’est pas vidée.</span>
                   </td>
                 </tr>
                 <tr>
@@ -602,7 +638,13 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="fr"><b>D’autres programmes peuvent demander des choses à la fenêtre FileDO en cours.</b> Un script, une tâche planifiée ou un outil de développement peut taper des commandes comme <code>filedo status</code>, <code>filedo show</code> ou <code>filedo job stop</code> ; le programme à fenêtre répond par un canal local que seul votre propre compte Windows, dans votre propre session, peut atteindre - jamais par le réseau. Chaque commande a une classe de risque : <code>safe</code> ne modifie que les fenêtres et les exécutions propres de FileDO ; <code>reads-user-data</code> place dans une réponse le contenu de l’écran, le presse-papiers, ou le contenu et les noms de fichiers ; <code>writes-user-data</code> crée, modifie ou supprime vos fichiers ou réglages, ou agit dans un autre programme ; <code>leaves-machine</code> envoie quoi que ce soit hors de cet ordinateur. Chaque commande à laquelle la fenêtre en cours répond est <code>safe</code>. Les cinq commutateurs de développement de <code>filedo_win.exe</code> qui écrivent dans un dossier que vous nommez (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>) sont de la classe <code>writes-user-data</code> et s’exécutent dans leur propre processus quand vous les lancez. Une commande de toute classe autre que <code>safe</code> est refusée tant que vous n’activez pas, dans <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>Réglages, l’option <b>Permettre à d’autres programmes de demander à FileDO de travailler avec mes fichiers, l’écran, le presse-papiers ou le réseau</b> ; elle est désactivée tant que vous ne l’activez pas, et aucune commande ne la modifie.</span>
             </li>
             <li>
+              <span data-l="fr"><code>filedo query</code> affiche dans votre terminal les informations Windows ou l’historique Git local que vous demandez. Sur demande, la commande lit les noms et identifiants des processus, les noms et classes des périphériques et les détails des commits. FileDO ne transmet pas les résultats.</span>
+            </li>
+            <li>
               <span data-l="fr"><b >Les commandes <code>wipe</code> et <code>fill</code> détruisent des données - c’est leur rôle.</b > Elles demandent toujours confirmation et ne s’exécutent jamais en silence sur la racine d’un lecteur, un point d’analyse (jonction, lien symbolique) ou le dossier TEMP du système. Les écritures visant <code>C:</code> sont par défaut redirigées vers <code>%TEMP%\FileDO_Operations</code> - là encore, seulement après votre confirmation.</span>
+            </li>
+            <li>
+              <span data-l="fr"><b>Les commandes annulables <code>delete</code>, <code>move</code> et <code>copy .. replace</code> utilisent la Corbeille Windows.</b> Les fichiers déplacés vont dans la Corbeille Windows selon ses propres réglages d’espace et de conservation, et peuvent être restaurés avec <code>undo</code> tant qu’ils s’y trouvent. Les fichiers privés déplacés restent lisibles par le même utilisateur Windows jusqu’à ce que la Corbeille soit vidée ; les emplacements protégés (racines de lecteur, Windows, Program Files et dossier du profil utilisateur) sont refusés, tandis que <code>wipe</code> reste définitif et ne conserve rien.</span>
             </li>
             <li>
               <span data-l="fr"><b>FileDO lance parfois des programmes Windows intégrés.</b> Lors de la récupération d’un disque (<code>probe</code>), il peut appeler <code>chkdsk</code>, <code>format</code> ou <code>Format-Volume</code> de PowerShell sur le disque que vous avez nommé. Et si vous donnez à la commande <code>from</code> un fichier listant des commandes, FileDO exécute ces lignes - y compris celles qui démarrent d’autres programmes. Ce qui s’exécute est exactement ce que vous avez écrit. Dans la fenêtre <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>À propos, les liens s’ouvrent dans votre navigateur, et le bouton d’envoi des logs ouvre l’Explorateur et votre programme de messagerie - seulement une fois que vous l’avez pressé.</span>
@@ -696,9 +738,10 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/OneClickRunner/"><b>OneClickRunner</b><span>Windows tray launcher</span></a
           ><a href="https://serzhyale.github.io/universal-agent-kit/"><b>Universal Agent Kit</b><span>AI-dev methodology</span></a
           ><a href="https://serzhyale.github.io/DeviceInfo_Android/"><b>DeviceInfo</b><span>Android and Wear OS device information</span></a
-          ><a href="https://serzhyale.github.io/Tourist_Android/"><b>Tourist</b><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a
-          ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="fr">Outil de remplissage de stockage pour Android et Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Tourist_Android/fr/"><b>Tourist</b><span data-l="fr">Kit de randonnée pour Android et Wear OS</span></a
+          ><a href="https://serzhyale.github.io/Filler_Android/index-fr.html"><b>Filler</b><span data-l="fr">Outil de remplissage de stockage pour Android et Wear OS</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="fr">Puzzle de survie au tour par tour</span></a
+          ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="fr">Catalogue et installateur d'applications Windows</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">

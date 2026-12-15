@@ -165,6 +165,13 @@ func vdAuto(args []string, batch bool) error {
 	}
 	_ = res
 	vdLogf("auto: created task %s for %s (%s), command %s --no-history vd mount %s keep --logon-task", vdTaskName(e.Name), e.Name, e.Path, exe, e.Name)
+	runSetData(map[string]interface{}{
+		"name":      e.Name,
+		"path":      e.Path,
+		"autoMount": true,
+		"trigger":   trigger,
+		"taskName":  vdTaskName(e.Name),
+	})
 	fmt.Printf("Created. %s will mount at your next logon.\n", e.Name)
 	return nil
 }
@@ -197,6 +204,12 @@ func vdAutoOffRun(name string, hasTask bool, remove func() error) error {
 		}
 	}
 	vdKeepRequestStop(name) // a watcher already running ends too; the mounted disk stays as it is
+	runSetData(map[string]interface{}{
+		"name":        name,
+		"autoMount":   false,
+		"taskRemoved": hasTask,
+		"taskName":    vdTaskName(name),
+	})
 	if !hasTask {
 		vdLogf("auto: %s had no task %s; a running watcher was asked to end", name, vdTaskName(name))
 		fmt.Printf("%s had no automatic mount any more (its task was removed already); a watcher still running for it was asked to end. The container and its registration are unchanged.\n", name)

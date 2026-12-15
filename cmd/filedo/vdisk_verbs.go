@@ -38,6 +38,7 @@ var (
 	vdDisksWords     = []string{"disks"}
 	vdImageWords     = []string{"image"}
 	vdAdoptWords     = []string{"adopt"}
+	vdRunWords       = []string{"run"}
 )
 
 // vdVerb is one verb of the table. container: it acts on an existing
@@ -55,6 +56,7 @@ type vdVerb struct {
 var vdVerbs = []vdVerb{
 	{name: "new", words: vdNewWords},
 	{name: "mount", words: vdMountWords, container: true, transport: true},
+	{name: "run", words: vdRunWords, container: true, transport: true},
 	{name: "unmount", words: vdUnmountWords, container: true, transport: true},
 	{name: "info", words: vdInfoWords, container: true, judges: true},
 	{name: "verify", words: vdVerifyWords, container: true, judges: true},
@@ -82,7 +84,7 @@ var vdVerbs = []vdVerb{
 	{name: "adopt", words: vdAdoptWords},
 	{name: "add", words: []string{"add"}},
 	{name: "forget", words: []string{"forget"}},
-	{name: "list", words: []string{"list", "ls"}, judges: true},
+	{name: "list", words: []string{"list", "ls"}},
 	{name: "auto", words: []string{"auto"}, transport: true},
 	// The shutdown guard (SP-0080): the task, the watcher and its state. It
 	// unmounts, which the packaged build refuses, so it is a transport verb.

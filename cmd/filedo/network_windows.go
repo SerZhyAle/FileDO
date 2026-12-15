@@ -6,10 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -176,43 +176,59 @@ func scanNetworkPathRoot(path string) (uint64, int64, int64, bool) {
 // scanNetworkPath walks the share for `info`. Its error is only the stop
 // (errRunStopped); every other walk error is folded into accessErrors.
 func scanNetworkPath(path string) (uint64, int64, int64, bool, error) {
-	var totalSize uint64
-	var fileCount, folderCount int64
-	var accessErrors bool
+	var (
+		totalSize    atomic.Uint64
+		fileCount    atomic.Int64
+		folderCount  atomic.Int64
+		accessErrors atomic.Bool
+	)
 
-	walkErr := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
-		if infoWalkStopped() {
-			return errRunStopped
+	workers := workersForPaths(WorkloadMetadataWalk, path)
+	walkErr := walkDirParallel(workers, walkDirTask{dir: path}, infoWalkStopped, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+		if rerr != nil {
+			accessErrors.Store(true)
+			return nil, nil
 		}
-		if err != nil {
-			if os.IsPermission(err) || isNetworkError(err) {
-				accessErrors = true
-				return nil // Continue scanning
+		var (
+			subs       []walkDirTask
+			dirFiles   int64
+			dirFolders int64
+			dirSize    uint64
+		)
+		for _, de := range des {
+			if infoWalkStopped() {
+				return nil, errRunStopped
 			}
-			return err
+			if de.IsDir() {
+				dirFolders++
+				subs = append(subs, walkDirTask{dir: filepath.Join(task.dir, de.Name())})
+			} else {
+				dirFiles++
+				if info, ierr := de.Info(); ierr == nil {
+					dirSize += uint64(info.Size())
+				}
+			}
 		}
-
-		if d.IsDir() {
-			if p != path {
-				folderCount++
-			}
-		} else {
-			fileCount++
-			if info, err := d.Info(); err == nil {
-				totalSize += uint64(info.Size())
-			}
+		if dirSize > 0 {
+			totalSize.Add(dirSize)
 		}
-		return nil
+		if dirFolders > 0 {
+			folderCount.Add(dirFolders)
+		}
+		if dirFiles > 0 {
+			fileCount.Add(dirFiles)
+		}
+		return subs, nil
 	})
 
 	if errors.Is(walkErr, errRunStopped) {
 		return 0, 0, 0, false, walkErr
 	}
 	if walkErr != nil {
-		accessErrors = true
+		accessErrors.Store(true)
 	}
 
-	return totalSize, fileCount, folderCount, accessErrors, nil
+	return totalSize.Load(), fileCount.Load(), folderCount.Load(), accessErrors.Load(), nil
 }
 
 func isNetworkError(err error) bool {

@@ -28,6 +28,10 @@ func renameReplace(src, dst string) error { return fsx.RenameReplace(src, dst) }
 
 func createPartial(dst string) (*partialFile, error) { return fsx.CreatePartial(dst) }
 
+func openPartialForResume(dst string, confirmedBytes int64) (*partialFile, error) {
+	return fsx.OpenPartialForResume(dst, confirmedBytes)
+}
+
 func atomicCopyFile(ctx context.Context, src, dst string, opt atomicCopyOptions) error {
 	return fsx.CopyFile(ctx, src, dst, opt)
 }

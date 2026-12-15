@@ -345,11 +345,21 @@ func vdDisks(args []string) error {
 			return nil
 		}
 		fmt.Println(vdPartStoreSentence)
+		runNumber("count", 0)
+		runSetData(map[string]interface{}{
+			"available": false,
+			"reason":    "store-build",
+			"count":     0,
+			"disks":     []vdDisk{},
+		})
 		return nil
 	}
 	disks, err := vdDiscoverDisks()
 	if err != nil {
 		return err
+	}
+	if disks == nil {
+		disks = []vdDisk{}
 	}
 	if asJSON {
 		b, err := json.Marshal(vdDisksWire{Schema: vdDisksSchema, Version: vdDisksVersion, Available: true, Disks: disks})
@@ -360,6 +370,12 @@ func vdDisks(args []string) error {
 		return nil
 	}
 	vdPrintDisks(os.Stdout, disks)
+	runNumber("count", len(disks))
+	runSetData(map[string]interface{}{
+		"available": true,
+		"count":     len(disks),
+		"disks":     disks,
+	})
 	return nil
 }
 

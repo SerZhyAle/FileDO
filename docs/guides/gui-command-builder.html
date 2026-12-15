@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO logo and name with the slogan Know your storage before you trust it, on a dark green background" />
+    <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="Use the FileDO window (GUI)" />
     <meta property="og:description" content="A guide to the FileDO window: a rail of jobs with one page each, the Command page for any operation, and the Protect pages for secret files." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -256,28 +256,19 @@
             <p>
               <span data-l="en"
                 >The <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>About page shows the build, the links, and a <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>Send logs to
-                the author button (in the older window, the About button in the
-                top right): the logs are
-                packed into one zip, the folder opens with it selected, the path
-                goes to the clipboard, and your mail program opens with the
-                author's address and a subject. Attaching the archive and sending
-                the mail is your step - FileDO itself transmits nothing.</span
+                the author button. It packs the logs into one zip and shows it in
+                a review window before any mail program opens. Where your mail
+                program supports Simple MAPI, the zip is attached to a new
+                message; otherwise the zip goes to the clipboard and Explorer
+                opens with it selected. You press Send yourself - FileDO itself
+                transmits nothing. <a href="support.html#logs">What is in the
+                zip</a>.</span
               ><span data-l="ru"
                 >Страница <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«О программе» показывает версию, ссылки и кнопку
-                <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Отправить логи автору» (в старом окне это кнопка «О программе»
-                справа сверху): логи собираются в
-                один zip, папка с ним открывается, путь копируется в буфер
-                обмена, а ваша почтовая программа открывается с адресом автора и
-                темой. Приложить архив и отправить письмо - ваш шаг: сам FileDO
-                ничего никуда не передаёт.</span
+                <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Отправить логи автору». Она собирает логи в один zip и показывает его в окне проверки до открытия почтовой программы. Если ваша почтовая программа поддерживает Simple MAPI, zip прикладывается к новому письму; иначе архив помещается в буфер обмена и открывается Проводник с выделенным файлом. Нажимаете «Отправить» вы сами - сам FileDO ничего не передаёт. <a href="support.html#logs">Что внутри архива</a>.</span
               ><span data-l="ua"
                 >Сторінка <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«Про програму» показує версію, посилання та кнопку
-                <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Надіслати логи автору» (у старому вікні це кнопка «Про
-                програму» праворуч угорі): логи збираються в
-                один zip, тека з ним відкривається, шлях копіюється в буфер
-                обміну, а ваша поштова програма відкривається з адресою автора та
-                темою. Прикласти архів і надіслати лист - ваш крок: сам FileDO
-                нічого нікуди не передає.</span
+                <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Надіслати логи автору». Вона збирає логи в один zip і показує його у вікні перевірки до відкриття поштової програми. Якщо ваша поштова програма підтримує Simple MAPI, zip прикладається до нового листа; інакше архів потрапляє до буфера обміну й відкривається Провідник із виділеним файлом. Натискаєте «Надіслати» ви самі - сам FileDO нічого не передає. <a href="support.html#logs">Що всередині архіву</a>.</span
               >
             </p>
           </article>
@@ -712,20 +703,25 @@
             </h3>
             <p>
               <span data-l="en"
-                >A double-click on a <code>.fd-sec</code> file opens the window
-                on that container. From a command line, the same thing is
-                <code>filedo_win.exe C:\a\secret.fd-sec</code>. Each container
-                gets its own window.</span
+                ><code>filedo_win.exe C:\a\secret.fd-sec</code> opens the window
+                on that container, and each container gets its own window. In the
+                Microsoft Store build a double-click does the same. In the other
+                builds a double-click runs <b>Unsecure and start</b> in a console:
+                see <a href="fd-sec-containers.html">secret files</a>.</span
               ><span data-l="ru"
-                >Двойной щелчок по файлу <code>.fd-sec</code> открывает окно
-                прямо на этом контейнере. Из командной строки то же самое даёт
-                <code>filedo_win.exe C:\a\secret.fd-sec</code>. Каждый
-                контейнер получает своё окно.</span
+                ><code>filedo_win.exe C:\a\secret.fd-sec</code> открывает окно
+                на этом контейнере, и каждый контейнер получает своё окно. В
+                сборке Microsoft Store двойной щелчок делает то же самое. В
+                остальных сборках двойной щелчок запускает <b>Снять защиту и
+                открыть</b> в консоли: см. <a href="fd-sec-containers.html"
+                >секретные файлы</a>.</span
               ><span data-l="ua"
-                >Подвійний клік по файлу <code>.fd-sec</code> відкриває вікно
-                прямо на цьому контейнері. З командного рядка те саме дає
-                <code>filedo_win.exe C:\a\secret.fd-sec</code>. Кожен контейнер
-                отримує своє вікно.</span
+                ><code>filedo_win.exe C:\a\secret.fd-sec</code> відкриває вікно
+                на цьому контейнері, і кожен контейнер отримує своє вікно. У
+                збірці Microsoft Store подвійний клік робить те саме. В інших
+                збірках подвійний клік запускає <b>Зняти захист і відкрити</b>
+                в консолі: див. <a href="fd-sec-containers.html">секретні
+                файли</a>.</span
               >
             </p>
           </article>

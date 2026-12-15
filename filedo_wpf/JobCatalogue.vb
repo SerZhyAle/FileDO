@@ -57,6 +57,16 @@ Public Module JobCatalogue
         })
 
         Register(New JobDefinition With {
+            .Id = "rail_job_inspect",
+            .GroupKey = "rail_group_check",
+            .LabelKey = "rail_job_inspect",
+            .PurposeKey = "purpose_job_inspect",
+            .TargetKind = JobDefinition.TargetType.Folder,
+            .DefaultVerb = "list",
+            .Reversibility = "reversible"
+        })
+
+        Register(New JobDefinition With {
             .Id = "rail_job_damaged",
             .GroupKey = "rail_group_check",
             .LabelKey = "rail_job_damaged",
@@ -233,6 +243,16 @@ Public Module JobCatalogue
             .Reversibility = "reversible"
         })
 
+        Register(New JobDefinition With {
+            .Id = "rail_job_backup_verify",
+            .GroupKey = "rail_group_protect",
+            .LabelKey = "rail_job_backup_verify",
+            .PurposeKey = "purpose_job_backup_verify",
+            .TargetKind = JobDefinition.TargetType.File,
+            .DefaultVerb = "backup verify",
+            .Reversibility = "reversible"
+        })
+
         ' Disks group - the .fdd containers of SP-0004 (P6, spec 7.1), one job per verb that makes
         ' sense in a window. The verb is the console's (the P6 brief's grammar); DiskCommands writes
         ' the line. Elevation is the badge of the verbs that attach or detach a disk or create a
@@ -280,7 +300,15 @@ Public Module JobCatalogue
         })
     End Sub
 
+    ' A job takes the command database's elevation for its rail id (FILEDO-0343): Administrator is
+    ' asked for when either side says so. Destructiveness and reversibility stay the page's: the
+    ' database gives a command's worst case (compare "partly reversible" because a delete rule exists,
+    ' unmount destructive because nosave exists), and the pages turn the badge, the accent and the
+    ' typed word on for exactly the answer that makes it so. The Phase 2 self-test row
+    ' "catalog:jobs-agree" holds the two sides together.
     Private Sub Register(job As JobDefinition)
+        Dim cmd = CommandCatalog.ForRailJob(job.Id)
+        If cmd IsNot Nothing Then job.NeedsElevation = job.NeedsElevation OrElse cmd.NeedsElevation
         jobs(job.Id) = job
     End Sub
 
@@ -345,7 +373,7 @@ Public Module FdsecResults
     ' The sentence key for a run of unsecure or reveal that ended in that refusal, or "" for none.
     ' Class 5 alone is every I/O failure; the marker is what says which one this was.
     Public Function ExitKeyFor(verb As String, code As Integer, output As String) As String
-        If code = 5 AndAlso (verb = "unsecure" OrElse verb = "reveal") AndAlso
+        If code = 14 AndAlso (verb = "unsecure" OrElse verb = "reveal") AndAlso
            If(output, "").IndexOf(DestinationNameRefusal, StringComparison.Ordinal) >= 0 Then Return "shell_fdsec_dest_name"
         Return ""
     End Function

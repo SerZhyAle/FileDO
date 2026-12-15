@@ -4,9 +4,9 @@
 *.so
 *.dylib
 
-# Local build output in exe_to_download\ stays local-only (FILEDO-0271, REL-01):
-# *.exe above ignores all five compiled binaries. Only the .bat helpers (CI/WiX inputs) and
-# exe_to_download/release-binaries.sha256 (the release-gate manifest) are tracked.
+# Local build output in dist\bin\ stays local-only (FILEDO-0271, REL-01, REPO-LAYOUT 0.13):
+# *.exe above ignores all five compiled binaries. The .bat helpers live in scripts\bat\ and
+# packaging\release-binaries.sha256 is the tracked release-gate manifest.
 
 # Go build artifacts
 /filedo
@@ -175,6 +175,7 @@ shellext/out/
 /docs/contracts/
 /docs/DOCUMENT_REGISTRY.jsonl
 /docs/releases/
+/exe_to_download/
 /r[0-3].ps1
 /r[0-3].cmd
 /rs.ps1
@@ -184,3 +185,4 @@ shellext/out/
 /rw.ps1
 /rw.cmd
 /tools/harness.ps1
+/scripts/harness.ps1

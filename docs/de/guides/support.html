@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="Hilfe und Support für FileDO" />
     <meta property="og:description" content="So bekommen Sie Hilfe zu FileDO: wo Sie ein Problem melden, was hineingehört, welche Seiten Fragen beantworten und was ein einzelner Autor zusagen kann." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -168,7 +168,7 @@
             <span data-l="de"><b>Was Sie genau getan haben.</b> Der Befehl, so wie Sie ihn eingegeben haben (die Seite <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>„Befehl“ im Fenster zeigt ihn an und kann ihn kopieren), oder die Seite und die Schaltflächen, die Sie benutzt haben. Lassen Sie jedes Passwort weg.</span>
           </li>
           <li>
-            <span data-l="de"><b>Was passiert ist und was Sie erwartet haben.</b> Geben Sie Meldungen wörtlich wieder. Nennen Sie den Exit-Code: Nach dem Ende eines Befehls zeigt ihn <code>echo %ERRORLEVEL%</code> in der Eingabeaufforderung oder <code>$LASTEXITCODE</code> in PowerShell. 0 heißt bestanden oder erledigt, 1 heißt Defekt gefunden, 2 heißt nicht prüfbar, und 10 bis 16 nennen den Grund (10 Aufruf falsch, 11 Ziel nicht gefunden oder nicht bereit, 12 Zugriff verweigert, 13 zu wenig Platz, 14 Hardware- oder E/A-Fehler, 15 Netzwerkfehler, 16 gestoppt). Die Container-Befehle (<code>secure</code>, <code>unsecure</code>, <code>reveal</code>, <code>vd</code>) verwenden einen größeren Satz von Codes, der in der <a href="https://github.com/SerZhyAle/FileDO#readme" target="_blank" rel="noopener">README</a> steht.</span>
+            <span data-l="de"><b>Was passiert ist und was Sie erwartet haben.</b> Geben Sie Meldungen wörtlich wieder. Nennen Sie den Exit-Code: Nach dem Ende eines Befehls zeigt ihn <code>echo %ERRORLEVEL%</code> in der Eingabeaufforderung oder <code>$LASTEXITCODE</code> in PowerShell. Alle Befehle nutzen dieselbe Tabelle: 0 heißt bestanden oder erledigt, 1 heißt Defekt gefunden, 2 heißt nicht prüfbar, 10 bis 16 nennen den Grund (10 Aufruf falsch oder Bestätigung verweigert, 11 Ziel fehlt oder nicht bereit, 12 Zugriff verweigert, 13 zu wenig Platz, 14 Hardware- oder E/A-Fehler, 15 Netzwerkfehler, 16 gestoppt), und 20 bis 24 bezeichnen Container-Ausgänge (20 falsches Passwort/Manipulation, 21 beschädigt, 22 nicht unterstützt, 23 Transport nicht verfügbar, 24 belegt), wie in der <a href="https://github.com/SerZhyAle/FileDO#readme" target="_blank" rel="noopener">README</a>.</span>
           </li>
           <li>
             <span data-l="de"><b>Logs, wenn möglich.</b> Abschnitt 3 zeigt, wie Sie sie bekommen, ohne nach Dateien zu suchen.</span>

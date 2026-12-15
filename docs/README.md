@@ -1,6 +1,6 @@
 # docs/ - index of this tree
 
-This tree contains the public site, developer documentation and the release ledger. The Pages workflow
+This tree contains the public site and user-facing guides. The Pages workflow
 stages the public site from this tree and applies the exclusions listed below.
 
 ## The published site
@@ -49,21 +49,21 @@ the IndexNow key file `ac596e568e538e6f5b1d5a60660ae226.txt` (its name is the ke
 
 ## Repository documentation and release ledger
 
-The Pages workflow (`.github/workflows/pages.yml`) excludes `contracts/`, this `README.md`,
-`DOCUMENT_REGISTRY.jsonl`, [`translation-fingerprints.json`](translation-fingerprints.json),
+The Pages workflow (`.github/workflows/pages.yml`) excludes this `README.md`,
+[`translation-fingerprints.json`](translation-fingerprints.json),
 `help/help-baseline.txt`, and the non-runtime `kit/uikit/{gallery.html,README.md,COVERAGE.md}` files when it stages the site artifact.
 
-`contracts/` (local-only and gitignored on maintainer checkouts; omitted from public clones) holds one pointer file per shared contract this product produces or
+`dev/contracts/` (local-only and gitignored on maintainer checkouts; omitted from public clones) holds one pointer file per shared contract this product produces or
 consumes - id, version, the catalog folder it lives in, this repo's role, and what we must keep doing to
 stay conformant. The contract catalog and its rules are described in `AGENTS.md`, "External contracts".
 
-`releases/` (local-only and gitignored per `RELEASE-LEDGER` 0.3) is the release ledger: `channels.json` declares the
+`dev/releases/` (local-only and gitignored per `RELEASE-LEDGER` 0.5) is the release ledger: `channels.json` declares the
 packages and the channels each ships to, `builds.json` keeps the last build of each package, `history.jsonl`
 every publication, and `RELEASES.md` renders the three. The scripts write them on disk (`packaging/release-ledger.ps1`,
 see `RELEASE.md`, "The release ledger"); only `channels.json` is edited by hand. The ledger sits outside the site's
 sitemap and navigation.
 
-`DOCUMENT_REGISTRY.jsonl` (local-only and gitignored per `DOC-INTERNAL-QUALITY` 0.14 AA) declares every maintained public document in the repository -
+`dev/DOCUMENT_REGISTRY.jsonl` (local-only and gitignored per `DOC-INTERNAL-QUALITY` 0.14 AA) declares every maintained public document in the repository -
 this tree, the READMEs, `AGENTS.md`, `RELEASE.md`, the per-folder READMEs and the winget manifests - with
 its topic, product area, update triggers, role (`source` or `render`) and corpus (`internal` or
 `external`), plus ignore records for what is deliberately not a document. `packaging/check-internal-docs.ps1`

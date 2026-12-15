@@ -1,11 +1,11 @@
 #requires -Version 7.0
 <#
 .SYNOPSIS
-    FileDO's one door to the release ledger writer (RELEASE-LEDGER 0.1; the ledger is docs/releases/).
+    FileDO's one door to the release ledger writer (RELEASE-LEDGER 0.5; the ledger is dev/releases/).
 
 .DESCRIPTION
     The writer is the canon's harness script releases/release-ledger, shipped in the sza plugin. FileDO has no
-    tools/harness.ps1 forwarder, so this file is the forwarder: it finds the writer the way the canon's own
+    tools/harness.ps1 forwarder (its harness forwarder is scripts/harness.ps1), so this file is the ledger forwarder: it finds the writer the way the canon's own
     forwarder does and hands the call over for this repository (-RepoRoot is added unless the caller names one).
     Everything after it is passed through untouched; the script declares no parameters on purpose, so a declared
     name never swallows a prefix of the writer's own parameters.

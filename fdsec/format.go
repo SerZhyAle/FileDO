@@ -4,7 +4,7 @@
 // with no head at all (section 18; suite2.go). The on-disk contract is
 // FDSEC-FORMAT.md, which lives outside this
 // repository in the shared contracts catalog - see AGENTS.md "External
-// contracts" for where that is, and docs/contracts/FDSEC-FORMAT.md for what
+// contracts" for where that is, and dev/contracts/FDSEC-FORMAT.md for what
 // this package owes it. Every offset, width and rule below cites the section of
 // that document it implements. A container built under a non-empty credential
 // is encryption; the empty credential is accepted and is obfuscation with no

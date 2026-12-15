@@ -10,7 +10,7 @@ Imports Sza.UiKit.Model
 Public Module AboutPageSpec
 
     Public Function Build(host As FileDoKitHost) As SettingsPage
-        Dim overviewGroup As New SettingGroup("about-overview", Localization.T("rail_job_about")) With {
+        Dim overviewGroup As New SettingGroup("about-overview", "") With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
@@ -32,6 +32,9 @@ Public Module AboutPageSpec
                     .IsData = True,
                     .Value = Function() Links.AuthorName
                 },
+                New InfoSetting("about-license", "") With {
+                    .Value = Function() Localization.T("about_license")
+                },
                 New ActionSetting("about-author-site", Links.Portfolio) With {
                     .Commands = {
                         New KitCommand("open-portfolio", Links.Portfolio,
@@ -40,6 +43,7 @@ Public Module AboutPageSpec
                                            Return Task.CompletedTask
                                        End Function) With {
                             .Glyph = "nav.open-external",
+                            .HideCaption = True,
                             .Hint = Links.Portfolio
                         }
                     }
@@ -58,7 +62,7 @@ Public Module AboutPageSpec
                                        Function(ctx)
                                            host.OpenHelp("index", "")
                                            Return Task.CompletedTask
-                                       End Function) With {.Glyph = "app.help"}
+                                       End Function) With {.Glyph = "app.help", .HideCaption = True}
                     }
                 },
                 UrlActionRow("about-topics", "about_topics", Links.Topics),
@@ -87,6 +91,7 @@ Public Module AboutPageSpec
                                        Return Task.CompletedTask
                                    End Function) With {
                         .Glyph = "nav.open-external",
+                        .HideCaption = True,
                         .Hint = url
                     }
                 }
@@ -100,21 +105,15 @@ Public Module AboutPageSpec
             .Rows = relatedRows.ToArray()
         }
 
-        Dim licenseAndLogsGroup As New SettingGroup("about-license-logs", Localization.T("about_license")) With {
+        Dim logsGroup As New SettingGroup("about-license-logs", Localization.T("about_logs")) With {
             .Collapsible = False,
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
             .Rows = {
-                New InfoSetting("about-license", "") With {
-                    .Value = Function() Localization.T("about_license")
-                },
-                New InfoSetting("about-logs-hint", "") With {
-                    .Value = Function() Localization.Multiline(Localization.T("about_logs_hint"))
-                },
                 New ActionSetting("about-send-logs", Localization.T("ui_send_logs")) With {
-                    .Description = Localization.Multiline(Localization.T("logs_tip")),
+                    .Description = Localization.Multiline(Localization.T("about_logs_hint")),
                     .Commands = {
-                        New KitCommand("send-logs", Localization.T("ui_send_logs"),
+                        New KitCommand("send-logs", Localization.T("about_send"),
                                        Function(ctx)
                                            LogSender.Run(ctx.Session.OwnerHandle)
                                            Return Task.CompletedTask
@@ -128,7 +127,7 @@ Public Module AboutPageSpec
         }
 
         Return New SettingsPage With {
-            .Groups = {overviewGroup, linksGroup, relatedGroup, licenseAndLogsGroup}
+            .Groups = {overviewGroup, linksGroup, relatedGroup, logsGroup}
         }
     End Function
 
@@ -141,6 +140,7 @@ Public Module AboutPageSpec
                                    Return Task.CompletedTask
                                End Function) With {
                     .Glyph = "nav.open-external",
+                    .HideCaption = True,
                     .Hint = url
                 }
             }

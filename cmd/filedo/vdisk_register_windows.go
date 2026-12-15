@@ -143,6 +143,7 @@ func vdAllUsersFlag(allUsers bool) string {
 
 // vdShellRegister writes the table above into one scope.
 func vdShellRegister(allUsers bool) error {
+	scopeTok := fdsecScopeToken(allUsers)
 	exe, err := fdsecRegisteredExe()
 	if err != nil {
 		return fmt.Errorf("cannot resolve this executable's own path: %w", err)
@@ -166,6 +167,15 @@ func vdShellRegister(allUsers bool) error {
 			fmt.Println("A classic copy beside it would give .fdd two owners. Register again after")
 			fmt.Println("uninstalling the package if you want the classic type with its mount verbs.")
 			vdLogf("register %s: stood down, package %s holds .fdd", "HKCU", fam)
+			runNumber("entriesAffected", 0)
+			runSetData(map[string]interface{}{
+				"scope":           scopeTok,
+				"entriesAffected": 0,
+				"progId":          vdProgID,
+				"extension":       vdExtension,
+				"stoodDown":       true,
+				"stoodDownReason": "packaged-menu-installed",
+			})
 			return nil
 		}
 		fmt.Println("Note: the FileDO package is installed for this user (" + fam + "), so this")
@@ -181,6 +191,15 @@ func vdShellRegister(allUsers bool) error {
 			fmt.Println("first (uninstall FileDO or deselect its disk container feature, or run an")
 			fmt.Println("elevated `filedo vd unregister -all-users`) if you want a per-user copy.")
 			vdLogf("register %s: stood down, HKLM holds .fdd", "HKCU")
+			runNumber("entriesAffected", 0)
+			runSetData(map[string]interface{}{
+				"scope":           scopeTok,
+				"entriesAffected": 0,
+				"progId":          vdProgID,
+				"extension":       vdExtension,
+				"stoodDown":       true,
+				"stoodDownReason": "all-users-registered",
+			})
 			return nil
 		}
 	}
@@ -230,6 +249,17 @@ func vdShellRegister(allUsers bool) error {
 	}
 
 	fdsecNotifyAssociationsChanged()
+	entriesAffected := len(vdShellVerbs) + 2 // verbs + .fdd extension + ProgID
+	runNumber("entriesAffected", entriesAffected)
+	runNumber("verbCount", len(vdShellVerbs))
+	runSetData(map[string]interface{}{
+		"scope":           scopeTok,
+		"entriesAffected": entriesAffected,
+		"verbCount":       len(vdShellVerbs),
+		"progId":          vdProgID,
+		"extension":       vdExtension,
+		"stoodDown":       false,
+	})
 	vdLogf("register %s: %s -> %s, verbs %s, exe %s", scope.name, vdExtension, vdProgID, vdVerbKeys(), exe)
 	vdRegisterReport(allUsers, gui, icon)
 	if allUsers {
@@ -324,6 +354,13 @@ func vdShellUnregister(allUsers bool) error {
 	}
 
 	fdsecNotifyAssociationsChanged()
+	runNumber("entriesAffected", removed)
+	runSetData(map[string]interface{}{
+		"scope":           fdsecScopeToken(allUsers),
+		"entriesAffected": removed,
+		"progId":          vdProgID,
+		"extension":       vdExtension,
+	})
 	if allUsers {
 		defer vdWarnPerUserCopy()
 	}

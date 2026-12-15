@@ -40,11 +40,17 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+$savedCheck = [bool]$Check
+. (Join-Path $PSScriptRoot 'write-site-commands.ps1') -Check:$savedCheck
+$Check = $savedCheck
 
 function Stop-Unverified([string]$why) {
     Write-Host "cli-reference: COULD NOT VERIFY ($why)" -ForegroundColor Yellow
     exit 2
 }
+
+try { $siteCatalog = Get-SiteCommandCatalog $root }
+catch { Stop-Unverified $_.Exception.Message }
 
 function Read-Input([string]$rel) {
     $full = Join-Path $root ($rel -replace '/', '\')
@@ -234,6 +240,7 @@ function ConvertTo-BlockHtml([string]$md, [int]$shift, [string]$indent) {
             continue
         }
         if (-not $line.Trim()) { & $flush; $i++; continue }
+        if ($line -match '^\s*<!--.*-->\s*$') { & $flush; $i++; continue }
         if ($line -match '^(#{2,6})[ \t]+(.+?)[ \t]*#*[ \t]*$') {
             & $flush
             $level = [Math]::Min(6, [Math]::Max(2, $Matches[1].Length - $shift))
@@ -277,6 +284,59 @@ function ConvertTo-BlockHtml([string]$md, [int]$shift, [string]$indent) {
     return , $out
 }
 
+function Split-HeadingChunks([string]$md, [int]$shift) {
+    $lines = @(($md.TrimEnd("`n")) -split "`n")
+    $chunks = [System.Collections.Generic.List[object]]::new()
+    $curLevel = 0
+    $curHeading = ''
+    $body = [System.Collections.Generic.List[string]]::new()
+    $fence = $null
+    foreach ($line in $lines) {
+        if (-not $fence -and $line -match '^\s{0,3}(```+|~~~+)') { $fence = $Matches[1] }
+        elseif ($fence -and $line -match "^\s{0,3}$([regex]::Escape($fence))") { $fence = $null }
+        elseif (-not $fence -and $line -match '^(#{2,6})[ \t]+(.+?)[ \t]*#*[ \t]*$') {
+            if ($curLevel -gt 0) {
+                $chunks.Add([pscustomobject]@{ Level = $curLevel; Heading = $curHeading; Body = ($body -join "`n") })
+                $body.Clear()
+            }
+            $curLevel = [Math]::Min(6, [Math]::Max(2, $Matches[1].Length - $shift))
+            $curHeading = $Matches[2]
+            continue
+        }
+        if ($curLevel -gt 0) { $body.Add($line) }
+        elseif ($line.Trim()) { throw "content precedes the first heading" }
+    }
+    if ($curLevel -gt 0) {
+        $chunks.Add([pscustomobject]@{ Level = $curLevel; Heading = $curHeading; Body = ($body -join "`n") })
+    }
+    return , $chunks
+}
+
+$partChunks = @{}
+foreach ($l in $readmes.Keys) { $partChunks[$l] = @{} }
+foreach ($part in $parts) {
+    $enChunks = $null
+    foreach ($l in $readmes.Keys) {
+        $md = & $part.Read $l
+        if (-not $md.Trim()) { Stop-Unverified "$($readmes[$l]) gives no text for the part '$($part.Id)' (for read-check: no '### ' heading of its Quick Start section names the check)" }
+        try { $c = Split-HeadingChunks $md $part.Shift }
+        catch { Stop-Unverified "$($readmes[$l]), part '$($part.Id)': $($_.Exception.Message)" }
+        if (-not $c.Count) { Stop-Unverified "$($readmes[$l]), part '$($part.Id)' has no headings" }
+        if ($null -eq $enChunks) { $enChunks = $c }
+        else {
+            if ($c.Count -ne $enChunks.Count) {
+                Stop-Unverified "$($readmes[$l]), part '$($part.Id)' has $($c.Count) headings, expected $($enChunks.Count) like README.md"
+            }
+            for ($k = 0; $k -lt $enChunks.Count; $k++) {
+                if ($c[$k].Level -ne $enChunks[$k].Level) {
+                    Stop-Unverified "$($readmes[$l]), part '$($part.Id)' heading $($k + 1) is h$($c[$k].Level), expected h$($enChunks[$k].Level) like README.md"
+                }
+            }
+        }
+        $partChunks[$l][$part.Id] = $c
+    }
+}
+
 # ---- Pages ---------------------------------------------------------------------------------------
 $pages = [ordered]@{
     'docs/guides/cli-reference.html'    = @('en', 'ru', 'ua')
@@ -285,18 +345,31 @@ $pages = [ordered]@{
 }
 function Format-Region([string[]]$langs, [bool]$runtime) {
     $sb = [System.Text.StringBuilder]::new()
-    [void]$sb.Append("<!-- cli-reference:begin - written by packaging/write-cli-reference.ps1 from the Command Reference, the read check of the Quick Start and the Advanced Features of README.md and its translations; never edit by hand -->`n")
+    [void]$sb.Append("<!-- cli-reference:begin - written by packaging/write-cli-reference.ps1 from catalog/commands.json + catalog/i18n (Operations) and the Command Reference, read check and Advanced Features of README.md and its translations; never edit by hand -->`n")
     foreach ($part in $parts) {
         [void]$sb.Append("      <section class=`"section`" id=`"$($part.Id)`">`n")
-        foreach ($l in $langs) {
-            $md = & $part.Read $l
-            if (-not $md.Trim()) { Stop-Unverified "$($readmes[$l]) gives no text for the part '$($part.Id)' (for read-check: no '### ' heading of its Quick Start section names the check)" }
-            $langAttr = if ($runtime) { " lang=`"$(if ($l -eq 'ua') { 'uk' } else { $l })`"" } else { '' }
-            [void]$sb.Append("        <div class=`"readme-render`" data-l=`"$l`"$langAttr>`n")
-            try { $html = ConvertTo-BlockHtml $md $part.Shift '          ' }
-            catch { Stop-Unverified "$($readmes[$l]), part '$($part.Id)': $($_.Exception.Message)" }
-            foreach ($h in $html) { [void]$sb.Append($h).Append("`n") }
-            [void]$sb.Append("        </div>`n")
+        $enList = $partChunks['en'][$part.Id]
+        for ($idx = 0; $idx -lt $enList.Count; $idx++) {
+            $lvl = $enList[$idx].Level
+            $spans = foreach ($l in $langs) {
+                $hHtml = ConvertTo-InlineHtml $partChunks[$l][$part.Id][$idx].Heading
+                "<span data-l=`"$l`">$hHtml</span>"
+            }
+            [void]$sb.Append("        <h$lvl>$($spans -join '')</h$lvl>`n")
+            if ($part.Id -eq 'reference' -and $enList[$idx].Heading -ceq 'Operations') {
+                [void]$sb.Append((Format-SiteOperationsHtml $siteCatalog $langs $runtime '        '))
+                continue
+            }
+            foreach ($l in $langs) {
+                $bodyMd = $partChunks[$l][$part.Id][$idx].Body
+                if (-not $bodyMd.Trim()) { continue }
+                $langAttr = if ($runtime) { " lang=`"$(if ($l -eq 'ua') { 'uk' } else { $l })`"" } else { '' }
+                [void]$sb.Append("        <div class=`"readme-render`" data-l=`"$l`"$langAttr>`n")
+                try { $html = ConvertTo-BlockHtml $bodyMd $part.Shift '          ' }
+                catch { Stop-Unverified "$($readmes[$l]), part '$($part.Id)': $($_.Exception.Message)" }
+                foreach ($h in $html) { [void]$sb.Append($h).Append("`n") }
+                [void]$sb.Append("        </div>`n")
+            }
         }
         [void]$sb.Append("      </section>`n")
     }

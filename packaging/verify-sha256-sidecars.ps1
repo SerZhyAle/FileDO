@@ -34,6 +34,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 if (-not (Test-Path $Path)) { Write-Host "sha256-sidecars: COULD NOT VERIFY ($Path does not exist)" -ForegroundColor Yellow; exit 2 }
 
 $bad      = @()
@@ -46,6 +47,7 @@ if ($sidecars.Count -eq 0) {
     exit 2
 }
 
+$dirHashes = Get-FileDoDirSha256Map -Path $Path -Upper
 foreach ($s in $sidecars) {
     $asset = Join-Path $s.DirectoryName $s.BaseName
     $parts = (Get-Content $s.FullName -Raw).Trim() -split '\s+'
@@ -53,7 +55,8 @@ foreach ($s in $sidecars) {
     if ($parts.Count -ne 2) { $bad += "$($s.Name): expected '<hash>  <name>', got '$($parts -join ' ')'"; continue }
     if ($parts[1] -cne $s.BaseName) { $here += "$($s.Name): names '$($parts[1])' but sits beside '$($s.BaseName)'" }
     if (-not (Test-Path $asset))    { $bad += $here + "$($s.Name): $($s.BaseName) is not there"; continue }
-    $real = (Get-FileHash $asset -Algorithm SHA256).Hash.ToUpper()
+    $real = $dirHashes[$s.BaseName]
+    if (-not $real) { $real = Get-FileDoSha256 -Path $asset -Upper }
     if ($parts[0].ToUpper() -cne $real) { $here += "$($s.Name): says $($parts[0]), the asset hashes to $real" }
     # One line per sidecar: a file with a problem is never also reported as OK.
     if ($here.Count) { $bad += $here } else { Write-Host "  OK  $($s.Name)  $real" -ForegroundColor Green }

@@ -60,6 +60,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 if (-not $Path) { $Path = Join-Path (Split-Path $PSScriptRoot -Parent) "winget" }
 if (-not (Test-Path $Path)) {
     Write-Host "winget-manifests: COULD NOT VERIFY (manifest directory does not exist: $Path)" -ForegroundColor Yellow
@@ -180,13 +181,13 @@ if ($NoNetwork) {
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("fd-winget-" + [guid]::NewGuid().ToString('N').Substring(0, 8) + ".zip")
     try {
         Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
-        $real = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToUpper()
+        $real = Get-FileDoSha256 -Path $tmp -Upper
         Check "InstallerSha256 is the hash of the downloaded artifact" ($sha -ceq $real) "the asset hashes to $real"
     } catch {
         $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { $null }
         if ($status -eq 404) { Check "the artifact at InstallerUrl can be downloaded" $false "status 404 - $($_.Exception.Message)" }
         else { CannotVerify "the artifact at InstallerUrl could not be reached: $($_.Exception.Message)" }
-    } finally { Remove-Item $tmp -ErrorAction SilentlyContinue }
+    } finally { Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors }
 } else {
     try {
         # GitHub serves release assets as application/octet-stream, so .Content comes back as

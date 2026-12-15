@@ -1,0 +1,895 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"filedo/fileduplicates"
+)
+
+// Shared helpers for universal undo tracking across copy, restore, compare,
+// duplicate cleanup, rehash, and sealed containers (FILEDO-0321).
+
+const undoCreateHashLimit int64 = 16 << 20
+
+func hashFileHexIfSmall(path string, size int64) string {
+	if size < 0 || size > undoCreateHashLimit {
+		return ""
+	}
+	sum, err := hashFileSHA256(path)
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(sum)
+}
+
+func undoPreflightRefusal(reason, permanentHint string) error {
+	return &jsonRefusalError{
+		code:        10,
+		reason:      reasonCannotUndo,
+		allowOption: "--permanent",
+		err:         fmt.Errorf("%s; %s", reason, permanentHint),
+	}
+}
+
+func missingDirsTopDown(dir string) []string {
+	clean := filepath.Clean(dir)
+	if abs, err := filepath.Abs(clean); err == nil {
+		clean = abs
+	}
+	var missing []string
+	cur := clean
+	for {
+		if _, err := os.Lstat(cur); err == nil {
+			break
+		} else if !errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		missing = append(missing, cur)
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	for i, j := 0, len(missing)-1; i < j; i, j = i+1, j-1 {
+		missing[i], missing[j] = missing[j], missing[i]
+	}
+	return missing
+}
+
+// copyUndoRecorder records newly created files and directories for plain copy
+// commands so `filedo undo <runId>` removes only what that run created.
+type copyUndoRecorder struct {
+	mu          sync.Mutex
+	verb        string
+	summary     string
+	disabled    bool
+	journal     *undoJournalWriter
+	seq         int
+	pendingDirs []string
+	seenDirs    map[string]bool
+	copiedFiles int64
+	copiedBytes int64
+	finished    bool
+}
+
+func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder {
+	return &copyUndoRecorder{
+		verb:     verb,
+		summary:  fmt.Sprintf("%s -> %s", src, dst),
+		disabled: disabled,
+		seenDirs: make(map[string]bool),
+	}
+}
+
+func (r *copyUndoRecorder) createdDirCount() int {
+	if r == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.seenDirs)
+}
+
+func (r *copyUndoRecorder) mkdirAll(dir string) error {
+	if r == nil {
+		return os.MkdirAll(dir, 0o755)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var created []string
+	if !r.disabled {
+		created = missingDirsTopDown(dir)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, d := range created {
+		key := strings.ToLower(filepath.Clean(d))
+		if r.seenDirs[key] {
+			continue
+		}
+		r.seenDirs[key] = true
+		r.pendingDirs = append(r.pendingDirs, d)
+	}
+	return nil
+}
+
+func (r *copyUndoRecorder) recordCreatedFile(src, dst string, size int64, modTime time.Time) {
+	if r == nil || r.disabled {
+		return
+	}
+	absSrc := filepath.Clean(src)
+	if a, err := filepath.Abs(absSrc); err == nil {
+		absSrc = a
+	}
+	absDst := filepath.Clean(dst)
+	if a, err := filepath.Abs(absDst); err == nil {
+		absDst = a
+	}
+	actualSize := size
+	actualMtime := modTime
+	if info, err := os.Lstat(absDst); err == nil {
+		actualSize = info.Size()
+		actualMtime = info.ModTime()
+	}
+	shaHex := hashFileHexIfSmall(absDst, actualSize)
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.journal == nil {
+		j, err := openUndoJournal(undoRunHeader{
+			Operation: r.verb,
+			Summary:   r.summary,
+			Undoable:  true,
+			Storage:   "in-place",
+		})
+		if err != nil {
+			return
+		}
+		r.journal = j
+	}
+	lines := make([]undoJournalLine, 0, len(r.pendingDirs)+1)
+	for _, d := range r.pendingDirs {
+		r.seq++
+		lines = append(lines, undoJournalLine{
+			Kind:  undoJournalEntry,
+			Seq:   r.seq,
+			Op:    undoOpCreateDir,
+			Phase: undoPhaseDone,
+			Dst:   d,
+			IsDir: true,
+		})
+	}
+	r.pendingDirs = nil
+	r.seq++
+	lines = append(lines, undoJournalLine{
+		Kind:      undoJournalEntry,
+		Seq:       r.seq,
+		Op:        undoOpCreate,
+		Phase:     undoPhaseDone,
+		Src:       absSrc,
+		Dst:       absDst,
+		Size:      actualSize,
+		FileCount: 1,
+		NewSize:   actualSize,
+		NewMtime:  formatUndoTime(actualMtime),
+		NewSha256: shaHex,
+	})
+	_ = r.journal.recordEntries(lines)
+	r.copiedFiles++
+	r.copiedBytes += actualSize
+}
+
+func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	if r.finished {
+		r.mu.Unlock()
+		return
+	}
+	r.finished = true
+	j := r.journal
+	disabled := r.disabled
+	copiedFiles := r.copiedFiles
+	copiedBytes := r.copiedBytes
+	pendingDirs := append([]string(nil), r.pendingDirs...)
+	r.pendingDirs = nil
+	r.mu.Unlock()
+
+	if isAtomicMode() && (status == "stopped" || status == "partial" || status == "failed") {
+		if j != nil {
+			if len(pendingDirs) > 0 {
+				lines := make([]undoJournalLine, 0, len(pendingDirs))
+				r.mu.Lock()
+				for _, d := range pendingDirs {
+					r.seq++
+					lines = append(lines, undoJournalLine{
+						Kind:  undoJournalEntry,
+						Seq:   r.seq,
+						Op:    undoOpCreateDir,
+						Phase: undoPhaseDone,
+						Dst:   d,
+						IsDir: true,
+					})
+				}
+				r.mu.Unlock()
+				_ = j.recordEntries(lines)
+			}
+			_ = j.closeFinish(status, copiedFiles, copiedBytes, 0)
+			report := performAtomicRollback(j.runID)
+			recordAtomicRollbackOutcome(report, j.runID, "in-place")
+			runNumber("runId", j.runID)
+			runData("runId", j.runID)
+			if report.RollbackClean {
+				runNumber("copiedFiles", int64(0))
+				runNumber("copiedBytes", int64(0))
+				runData("undoable", false)
+				runData("storage", "none")
+			} else {
+				runData("undoable", true)
+				runData("storage", "in-place")
+			}
+			return
+		}
+
+		var unreverted []atomicUnrevertedItem
+		revertedDirs := 0
+		for i := len(pendingDirs) - 1; i >= 0; i-- {
+			d := pendingDirs[i]
+			if info, serr := os.Lstat(d); serr == nil && info.IsDir() && dirIsEmpty(d) {
+				if rerr := removeWithLockRetry(nil, d); rerr != nil {
+					unreverted = append(unreverted, atomicUnrevertedItem{Path: d, Status: "failed", Reason: rerr.Error()})
+					runItem("rollback-failed", d, rerr.Error())
+				} else {
+					revertedDirs++
+				}
+			}
+		}
+		report := atomicRollbackReport{
+			Enabled:         true,
+			RolledBack:      len(pendingDirs) > 0,
+			RollbackClean:   len(unreverted) == 0,
+			RevertedItems:   revertedDirs,
+			UnrevertedCount: len(unreverted),
+			Unreverted:      unreverted,
+		}
+		recordAtomicRollbackOutcome(report, 0, "none")
+		return
+	}
+
+	if disabled {
+		if copiedTotal > 0 {
+			runData("undoable", false)
+			runData("storage", "none")
+			runUndo(false, "none", 0)
+			fmt.Println("Copied without undo (--no-undo/--permanent).")
+		}
+		return
+	}
+	if j == nil {
+		if len(pendingDirs) > 0 && status == "completed" {
+			opened, oerr := openUndoJournal(undoRunHeader{
+				Operation: r.verb,
+				Summary:   r.summary,
+				Undoable:  true,
+				Storage:   "in-place",
+			})
+			if oerr == nil {
+				j = opened
+			}
+		}
+		if j == nil {
+			if isAtomicMode() && status == "completed" {
+				recordAtomicSuccess()
+			}
+			return
+		}
+	}
+	if len(pendingDirs) > 0 {
+		lines := make([]undoJournalLine, 0, len(pendingDirs))
+		r.mu.Lock()
+		for _, d := range pendingDirs {
+			r.seq++
+			lines = append(lines, undoJournalLine{
+				Kind:  undoJournalEntry,
+				Seq:   r.seq,
+				Op:    undoOpCreateDir,
+				Phase: undoPhaseDone,
+				Dst:   d,
+				IsDir: true,
+			})
+		}
+		r.mu.Unlock()
+		_ = j.recordEntries(lines)
+	}
+	_ = j.closeFinish(status, copiedFiles, copiedBytes, 0)
+	runNumber("runId", j.runID)
+	runData("runId", j.runID)
+	runData("undoable", true)
+	runData("storage", "in-place")
+	runUndo(true, "in-place", j.runID)
+	if isAtomicMode() && status == "completed" {
+		recordAtomicSuccess()
+	}
+	if copiedFiles > 0 {
+		fmt.Printf("run %d: %d file(s) copied (%s), can be undone with: filedo undo %d\n",
+			j.runID, copiedFiles, formatBytesInt64(copiedBytes), j.runID)
+	} else {
+		fmt.Printf("run %d: %d folder(s) created, can be undone with: filedo undo %d\n",
+			j.runID, len(pendingDirs), j.runID)
+	}
+}
+
+// dupUndoSession wires FileDO's undo journal and Recycle Bin into duplicate
+// cleanup (`cd del`, `cd move`, `cd from list`, `cd from plan`).
+type dupUndoSession struct {
+	mu             sync.Mutex
+	action         fileduplicates.DuplicateAction
+	targetDir      string
+	conflictPolicy fileduplicates.ConflictPolicy
+	summary        string
+	permanent      bool
+	journal        *undoJournalWriter
+	seq            int
+	storage        string
+	actedFiles     int64
+	actedBytes     int64
+	displacedBytes int64
+}
+
+func newDupUndoSession(opts fileduplicates.DuplicateOptions, summary string) *dupUndoSession {
+	storage := "in-place"
+	if opts.Action == fileduplicates.DeleteAction || opts.Action == fileduplicates.ArchiveDeleteAction {
+		storage = "recycle-bin"
+	}
+	if opts.Permanent {
+		storage = "none"
+	}
+	return &dupUndoSession{
+		action:         opts.Action,
+		targetDir:      opts.TargetDir,
+		conflictPolicy: opts.ConflictPolicy,
+		summary:        summary,
+		permanent:      opts.Permanent,
+		storage:        storage,
+	}
+}
+
+func (s *dupUndoSession) preflight(victims []fileduplicates.DuplicateFileInfo) error {
+	if s == nil || s.action == fileduplicates.NoAction || len(victims) == 0 {
+		return nil
+	}
+	mayReplaceDst := s.action == fileduplicates.MoveAction &&
+		(s.conflictPolicy == fileduplicates.ConflictReplace || s.conflictPolicy == fileduplicates.ConflictNewer)
+	if isAtomicMode() && !atomicSkipPreflightProbe {
+		destSpace := make(map[string]int64)
+		for _, v := range victims {
+			if lerr := probeAtomicFileLock(v.Path, true); lerr != nil {
+				recordAtomicPreflightFailure(v.Path, lerr)
+				return lerr
+			}
+			if mayReplaceDst && s.targetDir != "" {
+				dst := filepath.Join(s.targetDir, filepath.Base(v.Path))
+				if di, derr := os.Lstat(dst); derr == nil && !di.IsDir() {
+					if same, _ := sameFilePaths(v.Path, dst); !same {
+						if lerr := probeAtomicFileLock(dst, true); lerr != nil {
+							recordAtomicPreflightFailure(dst, lerr)
+							return lerr
+						}
+					}
+				}
+			}
+			if s.action == fileduplicates.MoveAction && !sameVolumePath(v.Path, s.targetDir) {
+				destSpace[s.targetDir] += v.Size
+			}
+		}
+		if serr := checkAtomicDestSpace(destSpace); serr != nil {
+			recordAtomicPreflightFailure(s.targetDir, serr)
+			return serr
+		}
+	}
+	if s.permanent {
+		return nil
+	}
+	byVol := make(map[string]int64)
+	for _, v := range victims {
+		if mayReplaceDst && s.targetDir != "" {
+			dst := filepath.Join(s.targetDir, filepath.Base(v.Path))
+			if di, derr := os.Lstat(dst); derr == nil && !di.IsDir() {
+				if same, _ := sameFilePaths(v.Path, dst); !same {
+					dstVol, _ := volumeRootForUndoPath(dst)
+					byVol[dstVol] += di.Size()
+				}
+			}
+		}
+		if s.action == fileduplicates.MoveAction && sameVolumePath(v.Path, s.targetDir) {
+			continue
+		}
+		volRoot, _ := volumeRootForUndoPath(v.Path)
+		byVol[volRoot] += v.Size
+	}
+	if len(byVol) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	s.storage = "recycle-bin"
+	s.mu.Unlock()
+	ok, reason, err := checkRecyclePreflight(byVol)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return undoPreflightRefusal(reason, "pass --permanent to proceed permanently without undo")
+	}
+	return nil
+}
+
+func (s *dupUndoSession) ensureJournalLocked(op, storage string) (*undoJournalWriter, error) {
+	if s.journal != nil {
+		return s.journal, nil
+	}
+	if storage == "" {
+		storage = s.storage
+	}
+	j, err := openUndoJournal(undoRunHeader{
+		Operation: op,
+		Summary:   s.summary,
+		Undoable:  true,
+		Storage:   storage,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.journal = j
+	s.storage = storage
+	return j, nil
+}
+
+func (s *dupUndoSession) deleteFile(path string, size int64) error {
+	if s == nil || s.permanent {
+		clearReadOnlyIfNeeded(path)
+		return removeWithLockRetry(nil, path)
+	}
+	absPath := filepath.Clean(path)
+	if a, err := filepath.Abs(absPath); err == nil {
+		absPath = a
+	}
+	var mtime time.Time
+	var mode uint32
+	actualSize := size
+	if info, err := os.Lstat(absPath); err == nil {
+		actualSize = info.Size()
+		mtime = info.ModTime()
+		mode = uint32(info.Mode().Perm())
+	}
+	volRoot, _ := volumeRootForUndoPath(absPath)
+
+	opName := "duplicates-delete"
+	if s.action == fileduplicates.ArchiveDeleteAction {
+		opName = "duplicates-archive-delete"
+	}
+	s.mu.Lock()
+	j, err := s.ensureJournalLocked(opName, "recycle-bin")
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
+	s.seq++
+	seq := s.seq
+	s.mu.Unlock()
+
+	if werr := j.recordEntry(undoJournalLine{
+		Seq:        seq,
+		Op:         undoOpDelete,
+		Phase:      undoPhaseIntent,
+		Src:        absPath,
+		Size:       actualSize,
+		Mtime:      formatUndoTime(mtime),
+		Mode:       mode,
+		FileCount:  1,
+		VolumeRoot: volRoot,
+	}); werr != nil {
+		return werr
+	}
+
+	rec, rerr := recycleWithLockRetry(nil, absPath)
+	if rerr != nil {
+		_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+		return rerr
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:         seq,
+		Op:          undoOpDelete,
+		Phase:       undoPhaseDone,
+		VolumeRoot:  rec.VolumeRoot,
+		RecycleInfo: rec.InfoPath,
+		RecycleData: rec.DataPath,
+	})
+
+	s.mu.Lock()
+	s.actedFiles++
+	s.actedBytes += actualSize
+	s.displacedBytes += actualSize
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int64) error {
+	if s == nil || s.permanent {
+		if sameVolumePath(src, dst) {
+			return renameNoReplaceWithLockRetry(ctx, src, dst)
+		}
+		info, err := os.Stat(src)
+		if err != nil {
+			return err
+		}
+		partial, _, sterr := copyFileStageVerified(src, dst, info)
+		if sterr != nil {
+			return sterr
+		}
+		if cerr := commitPartialWithLockRetry(ctx, partial, dst, info.ModTime(), false, nil); cerr != nil {
+			partial.Abort()
+			return cerr
+		}
+		clearReadOnlyIfNeeded(src)
+		if rerr := removeWithLockRetry(ctx, src); rerr != nil {
+			_ = os.Remove(dst)
+			return rerr
+		}
+		return nil
+	}
+
+	absSrc := filepath.Clean(src)
+	if a, err := filepath.Abs(absSrc); err == nil {
+		absSrc = a
+	}
+	absDst := filepath.Clean(dst)
+	if a, err := filepath.Abs(absDst); err == nil {
+		absDst = a
+	}
+	info, err := os.Lstat(absSrc)
+	if err != nil {
+		return err
+	}
+	actualSize := info.Size()
+	if actualSize == 0 && size > 0 {
+		actualSize = size
+	}
+	sameVol := sameVolumePath(absSrc, absDst)
+
+	if sameVol {
+		s.mu.Lock()
+		j, jerr := s.ensureJournalLocked("duplicates-move", "")
+		if jerr != nil {
+			s.mu.Unlock()
+			return jerr
+		}
+		s.seq++
+		seq := s.seq
+		s.mu.Unlock()
+
+		if werr := j.recordEntry(undoJournalLine{
+			Seq:       seq,
+			Op:        undoOpMove,
+			Phase:     undoPhaseIntent,
+			Src:       absSrc,
+			Dst:       absDst,
+			Size:      actualSize,
+			Mtime:     formatUndoTime(info.ModTime()),
+			Mode:      uint32(info.Mode().Perm()),
+			FileCount: 1,
+		}); werr != nil {
+			return werr
+		}
+		if rerr := renameNoReplaceWithLockRetry(ctx, absSrc, absDst); rerr != nil {
+			_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMove, Phase: undoPhaseAborted})
+			return rerr
+		}
+		_ = j.recordEntry(undoJournalLine{
+			Seq:      seq,
+			Op:       undoOpMove,
+			Phase:    undoPhaseDone,
+			NewSize:  actualSize,
+			NewMtime: formatUndoTime(info.ModTime()),
+		})
+		s.mu.Lock()
+		s.actedFiles++
+		s.actedBytes += actualSize
+		s.mu.Unlock()
+		return nil
+	}
+
+	partial, shaHex, sterr := copyFileStageVerified(absSrc, absDst, info)
+	if sterr != nil {
+		return sterr
+	}
+
+	s.mu.Lock()
+	j, jerr := s.ensureJournalLocked("duplicates-move", "recycle-bin")
+	if jerr != nil {
+		s.mu.Unlock()
+		partial.Abort()
+		return jerr
+	}
+	s.seq++
+	seq := s.seq
+	s.mu.Unlock()
+
+	srcVolRoot, _ := volumeRootForUndoPath(absSrc)
+	if werr := j.recordEntry(undoJournalLine{
+		Seq:        seq,
+		Op:         undoOpMoveCross,
+		Phase:      undoPhaseIntent,
+		Src:        absSrc,
+		Dst:        absDst,
+		Size:       actualSize,
+		Mtime:      formatUndoTime(info.ModTime()),
+		Mode:       uint32(info.Mode().Perm()),
+		FileCount:  1,
+		VolumeRoot: srcVolRoot,
+	}); werr != nil {
+		partial.Abort()
+		return werr
+	}
+
+	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, info.ModTime(), false, nil); cerr != nil {
+		partial.Abort()
+		_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+		return cerr
+	}
+	if info.Mode().Perm()&0o200 == 0 {
+		_ = os.Chmod(absDst, info.Mode().Perm())
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:       seq,
+		Op:        undoOpMoveCross,
+		Phase:     undoPhaseCopied,
+		NewSize:   actualSize,
+		NewMtime:  formatUndoTime(info.ModTime()),
+		NewSha256: shaHex,
+	})
+
+	rec, rerr := recycleWithLockRetry(ctx, absSrc)
+	if rerr != nil {
+		clearReadOnlyIfNeeded(absDst)
+		_ = removeWithLockRetry(ctx, absDst)
+		_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+		return rerr
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:         seq,
+		Op:          undoOpMoveCross,
+		Phase:       undoPhaseDone,
+		VolumeRoot:  rec.VolumeRoot,
+		RecycleInfo: rec.InfoPath,
+		RecycleData: rec.DataPath,
+	})
+
+	s.mu.Lock()
+	s.actedFiles++
+	s.actedBytes += actualSize
+	s.displacedBytes += actualSize
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *dupUndoSession) replaceMoveFile(ctx context.Context, src, dst string, size int64) error {
+	if s == nil || s.permanent {
+		clearReadOnlyIfNeeded(dst)
+		if rerr := removeWithLockRetry(ctx, dst); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			return rerr
+		}
+		return s.moveFile(ctx, src, dst, size)
+	}
+
+	absSrc := filepath.Clean(src)
+	if a, err := filepath.Abs(absSrc); err == nil {
+		absSrc = a
+	}
+	absDst := filepath.Clean(dst)
+	if a, err := filepath.Abs(absDst); err == nil {
+		absDst = a
+	}
+	srcInfo, err := os.Lstat(absSrc)
+	if err != nil {
+		return err
+	}
+	dstInfo, derr := os.Lstat(absDst)
+	if errors.Is(derr, os.ErrNotExist) {
+		return s.moveFile(ctx, absSrc, absDst, size)
+	}
+	if derr != nil {
+		return derr
+	}
+	actualSize := srcInfo.Size()
+	if actualSize == 0 && size > 0 {
+		actualSize = size
+	}
+	dstSize := dstInfo.Size()
+	dstVolRoot, _ := volumeRootForUndoPath(absDst)
+	sameVol := sameVolumePath(absSrc, absDst)
+
+	if sameVol {
+		s.mu.Lock()
+		j, jerr := s.ensureJournalLocked("duplicates-move", "recycle-bin")
+		if jerr != nil {
+			s.mu.Unlock()
+			return jerr
+		}
+		s.storage = "recycle-bin"
+		s.seq++
+		seq := s.seq
+		s.mu.Unlock()
+
+		if werr := j.recordEntry(undoJournalLine{
+			Seq:           seq,
+			Op:            undoOpMoveReplace,
+			Phase:         undoPhaseIntent,
+			Src:           absSrc,
+			Dst:           absDst,
+			Size:          actualSize,
+			Mtime:         formatUndoTime(srcInfo.ModTime()),
+			Mode:          uint32(srcInfo.Mode().Perm()),
+			FileCount:     1,
+			DstVolumeRoot: dstVolRoot,
+		}); werr != nil {
+			return werr
+		}
+		dstRec, rerr := recycleWithLockRetry(ctx, absDst)
+		if rerr != nil {
+			_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+			return rerr
+		}
+		_ = j.recordEntry(undoJournalLine{
+			Seq:            seq,
+			Op:             undoOpMoveReplace,
+			Phase:          undoPhaseRecycled,
+			DstVolumeRoot:  dstRec.VolumeRoot,
+			DstRecycleInfo: dstRec.InfoPath,
+			DstRecycleData: dstRec.DataPath,
+		})
+		if renErr := renameNoReplaceWithLockRetry(ctx, absSrc, absDst); renErr != nil {
+			return renErr
+		}
+		_ = j.recordEntry(undoJournalLine{
+			Seq:      seq,
+			Op:       undoOpMoveReplace,
+			Phase:    undoPhaseDone,
+			NewSize:  actualSize,
+			NewMtime: formatUndoTime(srcInfo.ModTime()),
+		})
+		s.mu.Lock()
+		s.actedFiles++
+		s.actedBytes += actualSize
+		s.displacedBytes += dstSize
+		s.mu.Unlock()
+		return nil
+	}
+
+	partial, shaHex, sterr := copyFileStageVerified(absSrc, absDst, srcInfo)
+	if sterr != nil {
+		return sterr
+	}
+	s.mu.Lock()
+	j, jerr := s.ensureJournalLocked("duplicates-move", "recycle-bin")
+	if jerr != nil {
+		s.mu.Unlock()
+		partial.Abort()
+		return jerr
+	}
+	s.storage = "recycle-bin"
+	s.seq++
+	seq := s.seq
+	s.mu.Unlock()
+
+	srcVolRoot, _ := volumeRootForUndoPath(absSrc)
+	if werr := j.recordEntry(undoJournalLine{
+		Seq:           seq,
+		Op:            undoOpMoveCross,
+		Phase:         undoPhaseIntent,
+		Src:           absSrc,
+		Dst:           absDst,
+		Size:          actualSize,
+		Mtime:         formatUndoTime(srcInfo.ModTime()),
+		Mode:          uint32(srcInfo.Mode().Perm()),
+		FileCount:     1,
+		VolumeRoot:    srcVolRoot,
+		DstVolumeRoot: dstVolRoot,
+	}); werr != nil {
+		partial.Abort()
+		return werr
+	}
+	dstRec, derr := recycleWithLockRetry(ctx, absDst)
+	if derr != nil {
+		partial.Abort()
+		_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+		return derr
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:            seq,
+		Op:             undoOpMoveCross,
+		Phase:          undoPhaseRecycled,
+		DstVolumeRoot:  dstRec.VolumeRoot,
+		DstRecycleInfo: dstRec.InfoPath,
+		DstRecycleData: dstRec.DataPath,
+	})
+	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, srcInfo.ModTime(), false, nil); cerr != nil {
+		partial.Abort()
+		return cerr
+	}
+	if srcInfo.Mode().Perm()&0o200 == 0 {
+		_ = os.Chmod(absDst, srcInfo.Mode().Perm())
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:       seq,
+		Op:        undoOpMoveCross,
+		Phase:     undoPhaseCopied,
+		NewSize:   actualSize,
+		NewMtime:  formatUndoTime(srcInfo.ModTime()),
+		NewSha256: shaHex,
+	})
+	srcRec, rerr := recycleWithLockRetry(ctx, absSrc)
+	if rerr != nil {
+		return rerr
+	}
+	_ = j.recordEntry(undoJournalLine{
+		Seq:         seq,
+		Op:          undoOpMoveCross,
+		Phase:       undoPhaseDone,
+		VolumeRoot:  srcRec.VolumeRoot,
+		RecycleInfo: srcRec.InfoPath,
+		RecycleData: srcRec.DataPath,
+	})
+	s.mu.Lock()
+	s.actedFiles++
+	s.actedBytes += actualSize
+	s.displacedBytes += actualSize + dstSize
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *dupUndoSession) finish(result *fileduplicates.DuplicateResult, runErr error) (runID int64, undoable bool, storage string) {
+	if s == nil {
+		return 0, false, "none"
+	}
+	s.mu.Lock()
+	j := s.journal
+	actedFiles := s.actedFiles
+	actedBytes := s.actedBytes
+	displacedBytes := s.displacedBytes
+	storage = s.storage
+	s.mu.Unlock()
+
+	if j == nil {
+		return 0, false, "none"
+	}
+	status := "completed"
+	if result != nil && result.Actions.Stopped {
+		status = "stopped"
+	} else if runErr != nil {
+		if actedFiles > 0 {
+			status = "partial"
+		} else {
+			status = "failed"
+		}
+	}
+	_ = j.closeFinish(status, actedFiles, actedBytes, displacedBytes)
+	if actedFiles == 0 {
+		return 0, false, "none"
+	}
+	return j.runID, true, storage
+}

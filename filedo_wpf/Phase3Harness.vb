@@ -97,6 +97,7 @@ Public Module Phase3Harness
         Dim savedLang = ShellSettings.LanguageOverride
         Dim savedDriveReads = WpfJobPageView.DriveReadsEnabled
         Dim savedDiskProbe = DiskProbe.Enabled
+        Dim savedDriveHealth = DriveHealthProbe.Enabled
         Dim savedPkg = PackagingInfo.OverrideForTest
         Dim tempDir = Path.Combine(Path.GetTempPath(), "filedo_wpf_phase3_" & Guid.NewGuid().ToString("N"))
 
@@ -108,20 +109,21 @@ Public Module Phase3Harness
             ShellSettings.ValuesForTest = New Dictionary(Of String, Object)()
             WpfJobPageView.DriveReadsEnabled = False
             DiskProbe.Enabled = False
+            DriveHealthProbe.Enabled = False
             PackagingInfo.OverrideForTest = False
 
             Dim catalog = FileDoKitHost.EnsureKitSession(host, ownsHost)
             controller = New JobSessionController()
             Dim shellWin = catalog.Windows(0)
 
-            ' Group A: All 35 Phase 3 pages wired as CustomPage (0 stubs) + 5-language completeness.
+            ' Group A: All 37 Phase 3 pages wired as CustomPage (0 stubs) + 5-language completeness.
             Dim tree = ShellWindowSpec.BuildNavTree(host, controller)
             Dim pageNodes = tree.Sections.Where(Function(s) s.Entries IsNot Nothing).
                 SelectMany(Function(s) s.Entries).OfType(Of PageNode)().ToList()
-            Dim all34JobIds = JobCatalogue.GetAllJobs().Select(Function(j) j.Id).ToList()
+            Dim allJobIds = JobCatalogue.GetAllJobs().Select(Function(j) j.Id).ToList()
             Dim customOk = True
             Dim missingJobs As New List(Of String)()
-            For Each jid In all34JobIds
+            For Each jid In allJobIds
                 Dim pn = pageNodes.FirstOrDefault(Function(n) String.Equals(n.Id, jid, StringComparison.Ordinal))
                 If pn Is Nothing OrElse pn.Content Is Nothing OrElse Not TypeOf pn.Content.Invoke() Is CustomPage Then
                     customOk = False
@@ -130,9 +132,9 @@ Public Module Phase3Harness
             Next
             Dim cmdNode = pageNodes.FirstOrDefault(Function(n) String.Equals(n.Id, "rail_job_command", StringComparison.Ordinal))
             Dim cmdCustom = cmdNode IsNot Nothing AndAlso cmdNode.Content IsNot Nothing AndAlso TypeOf cmdNode.Content.Invoke() Is CustomPage
-            check("nav:35-custom-pages-no-stubs",
-                  all34JobIds.Count = 34 AndAlso customOk AndAlso cmdCustom,
-                  $"jobs={all34JobIds.Count}, missing={missingJobs.Count}, command={cmdCustom}")
+            check("nav:37-custom-pages-no-stubs",
+                  allJobIds.Count = 36 AndAlso customOk AndAlso cmdCustom,
+                  $"jobs={allJobIds.Count}, missing={missingJobs.Count}, command={cmdCustom}")
 
             Dim phase3Keys As New List(Of String) From {
                 "shell_step1", "shell_step2", "shell_step3", "shell_step4",
@@ -141,6 +143,25 @@ Public Module Phase3Harness
                 "shell_btn_end_run_now", "shell_btn_remove_copy", "shell_btn_run_again",
                 "shell_wipe_needs_console", "shell_wipe_needs_y", "shell_wipe_confirm_hint",
                 "shell_dup_delete_confirm", "shell_dup_move_confirm", "shell_cmp_delete_confirm",
+                "shell_dup_preview_plan_note", "shell_dup_preview_title", "shell_dup_preview_subtitle_del",
+                "shell_dup_preview_subtitle_move_fmt", "shell_dup_preview_rule_fmt",
+                "shell_dup_preview_stats_del_fmt", "shell_dup_preview_stats_move_fmt",
+                "shell_dup_preview_unreadable_fmt", "shell_dup_preview_none_title", "shell_dup_preview_none_fmt",
+                "shell_dup_preview_group_fmt", "shell_dup_preview_tag_keep", "shell_dup_preview_tag_delete",
+                "shell_dup_preview_tag_move", "shell_dup_preview_more_fmt", "shell_dup_preview_open_list",
+                "shell_dup_preview_apply", "shell_dup_preview_stale_hdr_fmt", "shell_dup_preview_stale_changed",
+                "shell_dup_preview_stale_missing", "shell_dup_preview_stale_keeper_changed",
+                "shell_dup_preview_stale_keeper_missing", "shell_dup_preview_apply_err_hdr_fmt",
+                "shell_dup_preview_stale_more_fmt", "shell_file_open_failed",
+                "shell_drive_health_title", "shell_drive_health_loading",
+                "shell_drive_health_not_reported", "shell_drive_health_requires_admin",
+                "shell_drive_health_unavailable", "shell_drive_health_field_unavail",
+                "shell_drive_health_lbl_temp", "shell_drive_health_lbl_wear",
+                "shell_drive_health_lbl_read_err", "shell_drive_health_lbl_write_err",
+                "shell_drive_health_lbl_media_err", "shell_drive_health_lbl_hours",
+                "shell_drive_health_temp_fmt", "shell_drive_health_wear_fmt",
+                "shell_drive_health_hours_fmt", "shell_drive_health_err_uncorr_fmt",
+                "shell_drive_health_note",
                 "shell_probe_confirm_hint", "shell_cmd_wipe_confirm", "shell_cmd_clean_confirm",
                 "shell_cmd_probe_write_confirm", "shell_cmd_probe_fix_confirm", "shell_cmd_recover_confirm",
                 "vd_confirm_format", "vd_confirm_destroy", "vd_confirm_nosave",
@@ -148,7 +169,7 @@ Public Module Phase3Harness
                 "shell_busy_fmt", "shell_close_running_title", "shell_close_running"
             }
             phase3Keys.AddRange(RunExplanation.TableKeys)
-            For Each jid In all34JobIds
+            For Each jid In allJobIds
                 phase3Keys.Add(jid)
             Next
             For Each lang In Localization.Languages
@@ -181,6 +202,87 @@ Public Module Phase3Harness
             Dim jInf = makeJob("rail_job_info")
             jInf.SetTargetForTest("D:")
             check("job:03-info", jInf.CurrentCommand().Contains("D: info") AndAlso jInf.RunEnabledNow, jInf.CurrentCommand())
+
+            ' 3b. drive health counters card (FILEDO-0295): ok partial (nil != 0), not_reported, requires_admin, unavailable, non-drive collapse
+            Dim parsedHealthOk = DriveHealthReport.ParseJson("{""schema"":""filedo.drive-info"",""version"":1,""path"":""D:"",""diskModel"":""Test NVMe"",""diskInterface"":""nvme"",""health"":{""status"":""ok"",""temperatureC"":47,""wearPercent"":0,""mediaErrors"":0,""powerOnHours"":4465}}")
+            jInf.SetDriveHealthForTest(parsedHealthOk)
+            Dim hp = jInf.DriveHealthPanelForTest
+            Dim healthRowText = hp.RowSummaryForTest()
+            Dim healthOkState = parsedHealthOk IsNot Nothing AndAlso
+                                parsedHealthOk.Health.WearPercent.HasValue AndAlso parsedHealthOk.Health.WearPercent.Value = 0 AndAlso
+                                Not parsedHealthOk.Health.ReadErrorsTotal.HasValue AndAlso
+                                hp.Visibility = Visibility.Visible AndAlso
+                                hp.RowsCountForTest = 6 AndAlso
+                                healthRowText.Contains("47 °C") AndAlso
+                                healthRowText.Contains("0%") AndAlso
+                                healthRowText.Contains("Unavailable") AndAlso
+                                healthRowText.Contains("4 465 h") AndAlso
+                                hp.NoteTextForTest.Contains("Windows")
+
+            Dim parsedNotRep = DriveHealthReport.ParseJson("{""schema"":""filedo.drive-info"",""version"":1,""path"":""E:"",""health"":{""status"":""not_reported""}}")
+            jInf.SetDriveHealthForTest(parsedNotRep)
+            Dim notRepOk = parsedNotRep IsNot Nothing AndAlso hp.RowsCountForTest = 0 AndAlso
+                           hp.StatusTextForTest.Contains("Not reported by this drive or adapter")
+
+            Dim parsedAdmin = DriveHealthReport.ParseJson("{""schema"":""filedo.drive-info"",""version"":1,""path"":""F:"",""health"":{""status"":""requires_admin""}}")
+            jInf.SetDriveHealthForTest(parsedAdmin)
+            Dim adminOk = parsedAdmin IsNot Nothing AndAlso hp.RowsCountForTest = 0 AndAlso
+                          hp.StatusTextForTest.Contains("Unavailable without administrator rights")
+
+            Dim parsedTimeout = DriveHealthReport.ParseJson("{""schema"":""filedo.drive-info"",""version"":1,""path"":""G:"",""health"":{""status"":""timeout""}}")
+            jInf.SetDriveHealthForTest(parsedTimeout)
+            Dim timeoutOk = parsedTimeout IsNot Nothing AndAlso hp.RowsCountForTest = 0 AndAlso
+                            hp.StatusTextForTest.Contains("Unavailable")
+
+            Dim badVerNull = DriveHealthReport.ParseJson("{""schema"":""filedo.drive-info"",""version"":2,""path"":""C:""}") Is Nothing
+            jInf.SetTargetForTest("D:\Photos")
+            Dim folderCollapsed = hp.Visibility = Visibility.Collapsed
+            check("job:03b-drive-health",
+                  healthOkState AndAlso notRepOk AndAlso adminOk AndAlso timeoutOk AndAlso badVerNull AndAlso folderCollapsed,
+                  $"ok={healthOkState}, notRep={notRepOk}, admin={adminOk}, timeout={timeoutOk}, badVer={badVerNull}, collapse={folderCollapsed}")
+
+            ' 3c. inspect (list / sizes / hash + bare one-letter path refusal)
+            Dim jIns = makeJob("rail_job_inspect")
+            jIns.SetTargetForTest("a")
+            Dim bareLetterRefused = Not jIns.RunEnabledNow AndAlso jIns.RunBlockedReason <> ""
+            jIns.SetTargetForTest("D:\Photos")
+            jIns.SetInspectForTest("list", namePattern:="*.log", newer:="2h", minSize:="10MB", sortBy:="size", order:="desc", limit:="25", depth:="3")
+            Dim insListCmd = jIns.CurrentCommand()
+            Dim insListOk = jIns.RunEnabledNow AndAlso
+                            insListCmd.Contains("list D:\Photos") AndAlso insListCmd.Contains("--name *.log") AndAlso
+                            insListCmd.Contains("--newer 2h") AndAlso insListCmd.Contains("--min-size 10MB") AndAlso
+                            insListCmd.Contains("--sort size") AndAlso insListCmd.Contains("--desc") AndAlso
+                            insListCmd.Contains("--limit 25") AndAlso insListCmd.Contains("--depth 3")
+
+            jIns.SetInspectForTest("sizes", depth:="0")
+            Dim insSizesBadDepth = Not jIns.RunEnabledNow
+            jIns.SetInspectForTest("sizes", depth:="2", limit:="10")
+            Dim insSizesCmd = jIns.CurrentCommand()
+            Dim insSizesOk = jIns.RunEnabledNow AndAlso insSizesCmd.Contains("sizes D:\Photos") AndAlso
+                             insSizesCmd.Contains("--depth 2") AndAlso insSizesCmd.Contains("--limit 10")
+
+            jIns.SetTargetForTest("D:\Archive.zip")
+            jIns.SetInspectForTest("hash", algo:="sha1", hashAction:="compute")
+            Dim insHashComputeOk = jIns.RunEnabledNow AndAlso jIns.CurrentCommand().Contains("hash D:\Archive.zip --algo sha1")
+            jIns.SetInspectForTest("hash", algo:="md5", hashAction:="expect", expectHex:="deadbeef")
+            Dim insHashBadExp = Not jIns.RunEnabledNow
+            jIns.SetInspectForTest("hash", algo:="md5", hashAction:="expect", expectHex:="d41d8cd98f00b204e9800998ecf8427e")
+            Dim insHashExpOk = jIns.RunEnabledNow AndAlso jIns.CurrentCommand().Contains("--algo md5 --expect d41d8cd98f00b204e9800998ecf8427e")
+            jIns.SetInspectForTest("hash", hashAction:="check", listFile:="a")
+            Dim insHashCheckBareBlocked = Not jIns.RunEnabledNow
+            jIns.SetInspectForTest("hash", hashAction:="check", listFile:="D:\sums.sha256")
+            Dim insHashCheckOk = jIns.RunEnabledNow AndAlso jIns.CurrentCommand().Contains("--check D:\sums.sha256")
+            jIns.SetInspectForTest("hash", hashAction:="write", listFile:="b", forceWrite:=True)
+            Dim insHashWriteBareBlocked = Not jIns.RunEnabledNow
+            jIns.SetInspectForTest("hash", hashAction:="write", listFile:="D:\out.sha256", forceWrite:=True)
+            Dim insHashWriteOk = jIns.RunEnabledNow AndAlso jIns.CurrentCommand().Contains("--write D:\out.sha256 --force")
+
+            check("job:03c-inspect-list-sizes-hash",
+                  bareLetterRefused AndAlso insListOk AndAlso insSizesBadDepth AndAlso insSizesOk AndAlso
+                  insHashComputeOk AndAlso insHashBadExp AndAlso insHashExpOk AndAlso
+                  insHashCheckBareBlocked AndAlso insHashCheckOk AndAlso
+                  insHashWriteBareBlocked AndAlso insHashWriteOk,
+                  $"bare={bareLetterRefused}, list={insListOk}, sizes={insSizesOk}/{insSizesBadDepth}, hash={insHashComputeOk}/{insHashExpOk}/{insHashCheckOk}/{insHashWriteOk}")
 
             ' 4. damaged (check + 29 flags + invalid leading zero rejected)
             Dim jChk = makeJob("rail_job_damaged")
@@ -225,6 +327,37 @@ Public Module Phase3Harness
                   dupRepOk AndAlso dupDelBlocked AndAlso dupDelOk AndAlso dupMoveBlocked AndAlso jDup.RunEnabledNow AndAlso jDup.CurrentCommand().Contains("move D:\Trash -y"),
                   jDup.CurrentCommand())
 
+            ' 7b. duplicates preview card (FILEDO-0293): non-empty Cancel-default, empty no-apply, large-set cap
+            Dim enDict = Localization.GetDict("en")
+            Dim previewPanel As New WpfDuplicatePreviewPanel(enDict)
+            Dim parsedEmpty = DuplicatePreviewPlan.ParseJson("{""schemaVersion"":1,""rootPath"":""D:\\Empty"",""selectionMode"":"""",""totalFiles"":5,""unreadable"":0,""duplicateGroups"":0,""duplicateFiles"":0,""duplicateSize"":0,""groups"":[]}")
+            previewPanel.ShowPreview(New PendingDuplicateCleanup With {.Action = "del", .Plan = parsedEmpty})
+            Dim emptyOk = parsedEmpty IsNot Nothing AndAlso previewPanel.EmptyStateVisibleForTest AndAlso Not previewPanel.ApplyButtonVisibleForTest AndAlso previewPanel.CancelIsDefaultForTest
+
+            Dim bigPlan As New DuplicatePreviewPlan With {
+                .RootPath = "D:\Big",
+                .SelectionMode = "old",
+                .TotalFiles = 250,
+                .DuplicateGroups = 120,
+                .DuplicateFiles = 120,
+                .DuplicateSize = 120L * 4096L
+            }
+            For gi = 1 To 120
+                Dim grp As New DuplicatePreviewGroup With {
+                    .Size = 4096,
+                    .Keeper = New DuplicatePreviewFile With {.Path = $"D:\Big\k{gi}.bin", .Size = 4096}
+                }
+                grp.Victims.Add(New DuplicatePreviewFile With {.Path = $"D:\Big\v{gi}.bin", .Size = 4096})
+                bigPlan.Groups.Add(grp)
+            Next
+            previewPanel.ShowPreview(New PendingDuplicateCleanup With {.Action = "move", .MoveDir = "D:\Trash", .ReportPath = "D:\Big\list.lst", .Plan = bigPlan})
+            Dim bigOk = previewPanel.ApplyButtonVisibleForTest AndAlso previewPanel.CancelIsDefaultForTest AndAlso
+                        Not previewPanel.EmptyStateVisibleForTest AndAlso
+                        previewPanel.ShownGroupCountForTest = DuplicatePreviewPlan.MaxPreviewGroupsShown AndAlso
+                        previewPanel.MoreNoticeVisibleForTest
+            check("job:07b-duplicates-preview", emptyOk AndAlso bigOk,
+                  $"empty={emptyOk}, big={bigOk}, shown={previewPanel.ShownGroupCountForTest}")
+
             ' 8. compare
             Dim jCmp = makeJob("rail_job_compare")
             jCmp.SetTargetForTest("D:\Src")
@@ -253,6 +386,13 @@ Public Module Phase3Harness
                 End If
             Next
             check("job:10-copy-7-strategies", copyOk, "all 7 copy verbs built and enabled")
+
+            Dim copyDefaultNoResume = Not jCopy.CurrentCommand().Contains("--resume")
+            jCopy.SetCopyResumeForTest(True)
+            Dim copyWithResume = jCopy.CurrentCommand().Contains("--resume") AndAlso jCopy.RunEnabledNow
+            jCopy.SetCopyResumeForTest(False)
+            Dim copyClearedResume = Not jCopy.CurrentCommand().Contains("--resume")
+            check("job:10b-copy-resume", copyDefaultNoResume AndAlso copyWithResume AndAlso copyClearedResume, jCopy.CurrentCommand())
 
             ' 11. fill (default del)
             Dim jFill = makeJob("rail_job_fill")
@@ -297,7 +437,7 @@ Public Module Phase3Harness
             Dim jUns = makeJob("rail_job_unsecure")
             jUns.SetTargetForTest("D:\Doc.fd-sec")
             jUns.SetCredentialPairForTest("Secret123", "")
-            Dim unsDestKey = FdsecResults.ExitKeyFor("unsecure", 5, "target cannot be created on this PC")
+            Dim unsDestKey = FdsecResults.ExitKeyFor("unsecure", 14, "target cannot be created on this PC")
             check("job:14-unsecure",
                   jUns.RunEnabledNow AndAlso jUns.CurrentCommand().Contains("pe:FILEDO_SHELL_CRED") AndAlso
                   Not jUns.CurrentCommand().Contains("Secret123") AndAlso unsDestKey = "shell_fdsec_dest_name",
@@ -333,6 +473,23 @@ Public Module Phase3Harness
                   jRs.RunEnabledNow AndAlso jRs.CurrentCommand().Contains("del y") AndAlso
                   jRs.CurrentCommand().Contains("pe:FILEDO_SHELL_CRED") AndAlso Not jRs.CurrentCommand().Contains("BackupPass123"),
                   jRs.CurrentCommand())
+
+            ' 17b. backup verify
+            Dim jBv = makeJob("rail_job_backup_verify")
+            jBv.SetTargetForTest("D:\Backups\notes.txt")
+            Dim bvBlocked = Not jBv.RunEnabledNow
+            jBv.SetTargetForTest("D:\Backups\Photos.zip")
+            Dim bvPlainOk = jBv.RunEnabledNow AndAlso jBv.CurrentCommand().Contains("backup verify") AndAlso
+                            Not jBv.CurrentCommand().Contains("pe:FILEDO_SHELL_CRED") AndAlso
+                            Not jBv.CurrentCommand().Contains(" to ")
+            jBv.SetTargetForTest("D:\Backups\Photos.fd-sec")
+            jBv.SetCredentialPairForTest("BackupPass123", "")
+            check("job:17b-backup-verify",
+                  bvBlocked AndAlso bvPlainOk AndAlso jBv.RunEnabledNow AndAlso
+                  jBv.CurrentCommand().Contains("backup verify") AndAlso
+                  jBv.CurrentCommand().Contains("pe:FILEDO_SHELL_CRED") AndAlso
+                  Not jBv.CurrentCommand().Contains("BackupPass123"),
+                  jBv.CurrentCommand())
 
             ' 18..34. All 17 Disks job pages
             Dim mountedFacts = New ContainerFacts With {.Path = "D:\Vault.fdd", .Read = True, .Protection = DiskProtection.Encrypted, .MountedLetter = "V:", .Clean = True}
@@ -592,6 +749,17 @@ Public Module Phase3Harness
             Dim j3 = CliRunner.Judge(16, New CliResultInfo With {.Verdict = "Stopped"}, True, 0, judgeReason) = "Stopped"
             Dim j4 = CliRunner.Judge(0, New CliResultInfo With {.Verdict = "Failed"}, False, 0, judgeReason) = "Not proven" AndAlso judgeReason = "shell_verdict_mismatch"
             Dim j5 = CliRunner.Judge(0, New CliResultInfo With {.Verdict = "Passed"}, False, 99, judgeReason) = "Not proven" AndAlso judgeReason = "shell_channel_unsupported"
+            Dim j6 = CliRunner.Judge(20, New CliResultInfo With {.Verdict = "Failed"}, False, 0, judgeReason) = "Failed"
+            Dim j7 = CliRunner.Judge(22, New CliResultInfo With {.Verdict = "Not proven"}, False, 0, judgeReason) = "Not proven"
+            Dim j8 = CliRunner.Judge(3, New CliResultInfo With {.Verdict = "Failed"}, False, 0, judgeReason) = "Not proven" AndAlso judgeReason = "shell_verdict_mismatch"
+            Dim diskKeysOk = DiskCommands.ExitKey(10) = "vd_exit_2" AndAlso
+                             DiskCommands.ExitKey(20) = "vd_exit_3" AndAlso
+                             DiskCommands.ExitKey(21) = "vd_exit_4" AndAlso
+                             DiskCommands.ExitKey(14) = "vd_exit_5" AndAlso
+                             DiskCommands.ExitKey(22) = "vd_exit_6" AndAlso
+                             DiskCommands.ExitKey(23) = "vd_exit_7" AndAlso
+                             DiskCommands.ExitKey(24) = "vd_exit_8"
+            j4 = j4 AndAlso j6 AndAlso j7 AndAlso j8 AndAlso diskKeysOk
 
             Dim red1 = CliRunner.RedactCommandArgs({"D:\a.txt", "secure", "p:hunter2", "pe:FILEDO_SHELL_CRED"})
             Dim redOk = red1.SequenceEqual({"D:\a.txt", "secure", "p:***", "pe:FILEDO_SHELL_CRED"})
@@ -668,7 +836,7 @@ Public Module Phase3Harness
 
             ' Group G: LayoutProbe.Check (0 faults) across Light/Dark and EN/RU on representative job pages + Command page.
             Dim probePages = {
-                "rail_job_capacity", "rail_job_wipe", "rail_job_secure", "rail_job_duplicates",
+                "rail_job_capacity", "rail_job_inspect", "rail_job_wipe", "rail_job_secure", "rail_job_duplicates",
                 "rail_job_damaged", "rail_job_backup", "rail_job_vd_new", "rail_job_vd_format",
                 "rail_job_command"
             }
@@ -702,6 +870,7 @@ Public Module Phase3Harness
             Localization.ResetShellDict()
             WpfJobPageView.DriveReadsEnabled = savedDriveReads
             DiskProbe.Enabled = savedDiskProbe
+            DriveHealthProbe.Enabled = savedDriveHealth
             PackagingInfo.OverrideForTest = savedPkg
             Try
                 If Directory.Exists(tempDir) Then Directory.Delete(tempDir, True)

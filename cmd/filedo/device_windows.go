@@ -122,7 +122,32 @@ func getWMIPhysicalDiskInfo(logicalDiskID string) (model, serial, iface string) 
 	return
 }
 
+func deviceInfoContext() context.Context {
+	if globalInterruptHandler != nil {
+		return globalInterruptHandler.Context()
+	}
+	return context.Background()
+}
+
 func getDeviceInfo(path string, fullScan bool) (DeviceInfo, error) {
+	return getDeviceInfoCore(path, fullScan, true, true)
+}
+
+// getDeviceInfoShort returns basic volume metrics without running a health query.
+func getDeviceInfoShort(path string) (DeviceInfo, error) {
+	return getDeviceInfoCore(path, false, false, true)
+}
+
+// getDeviceInfoReadOnly returns drive details, fast IOCTL physical disk facts,
+// and bounded Windows health counters without writing a temporary probe file
+// or walking subdirectories. Used by `filedo <drive> info json` and the GUI.
+func getDeviceInfoReadOnly(path string) (DeviceInfo, error) {
+	return getDeviceInfoCore(path, false, true, false)
+}
+
+func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrite bool) (DeviceInfo, error) {
+	const fileReadOnlyVolume = 0x00080000
+
 	pathWithSlash := path
 	if len(pathWithSlash) == 1 && unicode.IsLetter(rune(pathWithSlash[0])) {
 		pathWithSlash += ":"
@@ -161,28 +186,42 @@ func getDeviceInfo(path string, fullScan bool) (DeviceInfo, error) {
 	if err != nil {
 		return DeviceInfo{}, fmt.Errorf("GetVolumeInformation failed for '%s': %w", rootPath, err)
 	}
+	readOnlyVol := (fsFlags & fileReadOnlyVolume) != 0
 
 	var diskModel, diskSerialNumber, diskInterface string
 	if fullScan {
 		// rootPath is like "C:\"
 		diskModel, diskSerialNumber, diskInterface = getWMIPhysicalDiskInfo(rootPath)
+	} else if !probeWrite {
+		// Read-only JSON path: fast zero-access IOCTL physical disk facts.
+		diskModel, diskSerialNumber, diskInterface = readPhysicalDiskFactsFast(rootPath)
+	}
+
+	var health *DriveHealthCounters
+	if includeHealth {
+		health = queryDriveHealth(deviceInfoContext(), rootPath)
 	}
 
 	// Test read access
 	canRead := false
-	_, readErr := os.ReadDir(rootPath)
+	var rootEntries []os.DirEntry
+	rootEntries, readErr := os.ReadDir(rootPath)
 	if readErr == nil {
 		canRead = true
 	}
 
-	// Test write access
+	// Test write access (skipped on strictly read-only JSON queries)
 	canWrite := false
-	testFileName := fmt.Sprintf("__filedo_access_test_%d.tmp", time.Now().UnixNano())
-	testFilePath := filepath.Join(rootPath, testFileName)
-	if testFile, writeErr := os.Create(testFilePath); writeErr == nil {
-		testFile.Close()
-		os.Remove(testFilePath) // Clean up test file
-		canWrite = true
+	if probeWrite {
+		testFileName := fmt.Sprintf("__filedo_access_test_%d.tmp", time.Now().UnixNano())
+		testFilePath := filepath.Join(rootPath, testFileName)
+		if testFile, writeErr := os.Create(testFilePath); writeErr == nil {
+			testFile.Close()
+			os.Remove(testFilePath) // Clean up test file
+			canWrite = true
+		}
+	} else {
+		canWrite = canRead && !readOnlyVol
 	}
 
 	var fileCount, folderCount int64
@@ -193,9 +232,9 @@ func getDeviceInfo(path string, fullScan bool) (DeviceInfo, error) {
 		quickInfo := DeviceInfo{
 			Path: path, VolumeName: windows.UTF16ToString(volName[:]), SerialNumber: serialNumber, FileSystem: windows.UTF16ToString(fsName[:]),
 			TotalBytes: totalBytes, FreeBytes: totalFreeBytes, AvailableBytes: freeBytesAvailable,
-			FullScan: fullScan,
+			FullScan:  fullScan,
 			DiskModel: diskModel, DiskSerialNumber: diskSerialNumber, DiskInterface: diskInterface,
-			CanRead: canRead, CanWrite: canWrite,
+			CanRead: canRead, CanWrite: canWrite, ReadOnlyVolume: readOnlyVol, Health: health,
 		}
 		fmt.Print(quickInfo.StringQuickFacts())
 
@@ -224,11 +263,10 @@ func getDeviceInfo(path string, fullScan bool) (DeviceInfo, error) {
 			fmt.Print("         Run as administrator for a complete scan.\n")
 		}
 	} else {
-		entries, err := os.ReadDir(rootPath)
-		if err != nil {
-			return DeviceInfo{}, fmt.Errorf("failed to read root directory '%s': %w", rootPath, err)
+		if readErr != nil {
+			return DeviceInfo{}, fmt.Errorf("failed to read root directory '%s': %w", rootPath, readErr)
 		}
-		for _, entry := range entries {
+		for _, entry := range rootEntries {
 			if entry.IsDir() {
 				folderCount++
 			} else {
@@ -242,7 +280,7 @@ func getDeviceInfo(path string, fullScan bool) (DeviceInfo, error) {
 		TotalBytes: totalBytes, FreeBytes: totalFreeBytes, AvailableBytes: freeBytesAvailable,
 		FileCount: fileCount, FolderCount: folderCount, FullScan: fullScan, AccessErrors: accessErrors,
 		DiskModel: diskModel, DiskSerialNumber: diskSerialNumber, DiskInterface: diskInterface,
-		CanRead: canRead, CanWrite: canWrite,
+		CanRead: canRead, CanWrite: canWrite, ReadOnlyVolume: readOnlyVol, Health: health,
 	}, nil
 }
 

@@ -15,7 +15,7 @@
     <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/social-card.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="FileDO-Logo und Name mit dem englischen Leitsatz Know your storage before you trust it auf dunkelgrünem Grund" />
+    <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="Schnellstart-Matrix: Fenster und CLI - FileDO" />
     <meta property="og:description" content="Ordnen Sie typische Speicheraufgaben der passenden Seite im FileDO-Fenster und dem Befehl von filedo.exe zu, gruppiert nach Datensicherheit." />
     <meta name="twitter:card" content="summary_large_image" />
@@ -159,6 +159,30 @@
                 <td><code>filedo vd status</code></td>
                 <td><span data-l="de">Nur lesen; liest Container-Zustand oder Header ohne Einbinden. <a href="virtual-disks.html">Virtuelle Datenträger</a></span></td>
               </tr>
+              <tr>
+                <td><span data-l="de">Dateien nach Name, Alter oder Größe auflisten oder Unterordner summieren</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo list D:\Work --newer 2h</code> / <code>filedo sizes D:\Work</code></td>
+                <td><span data-l="de">Nur lesen; meldet unlesbare Ordner als unvollständig. <a href="files-and-copies.html#inspect">Dubletten &amp; Kopien</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Dateiprüfsummen berechnen oder prüfen</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo hash D:\Release\app.zip --expect &lt;sha256&gt;</code></td>
+                <td><span data-l="de">Nur lesen; unterstützt SHA-256, SHA-1, MD5, <code>--write</code> und <code>--check</code>. <a href="files-and-copies.html#inspect">Dubletten &amp; Kopien</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Textkodierung und Zeilenenden prüfen</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo text-info D:\Repo --only-mixed</code></td>
+                <td><span data-l="de">Nur lesen; meldet BOM, CRLF/LF, gemischte Zeilenenden und defekte Zeichen. <a href="files-and-copies.html#text-tools">Dubletten &amp; Kopien</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Auf eine Datei, Protokollzeile oder einen Prozess warten</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo wait D:\Out\build.log --contains DONE --timeout 5m</code></td>
+                <td><span data-l="de">Nur lesen; verlangt <code>--timeout</code> und liefert bei Ablauf Exit 2 mit letztem Zustand. <a href="commands.html#console-automation">Befehle für Skripte</a></span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -267,6 +291,18 @@
                 <td><span data-l="de">Prüfen - Direkte Kapazitätsprüfung</span></td>
                 <td><code>filedo E: probe</code></td>
                 <td><span data-l="de">Verlangt Administratorrechte und die Bestätigung des Laufwerksbuchstabens; schreibt Rohsektoren und kann danach <code>recover</code> erfordern. <a href="check-storage.html">Speicher prüfen</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Dateien mit Papierkorb-Undo löschen, verschieben oder ersetzen</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
+                <td><span data-l="de">Verschiebt verdrängte Dateien mit nummerierter Undo-ID in den Windows-Papierkorb; bricht ohne Papierkorb ab, außer bei <code>--permanent</code>. <a href="files-and-copies.html#undoable">Dubletten &amp; Kopien</a></span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Exakten Klartext in Dateien ersetzen</span></td>
+                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><code>filedo replace-text D:\Cfg\app.ini --old-file old.txt --new-file new.txt --dry-run</code></td>
+                <td><span data-l="de">Bewahrt Kodierung und Zeilenenden; lehnt falsche Trefferzahlen, Schrumpfung, Leeren und Binärdateien ab; atomar mit Papierkorb-Undo. <a href="files-and-copies.html#text-tools">Dubletten &amp; Kopien</a></span></td>
               </tr>
             </tbody>
           </table>

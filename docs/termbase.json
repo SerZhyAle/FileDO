@@ -104,6 +104,17 @@
         "ru": ["фейков"],
         "ua": ["фейков"]
       }
+    },
+    {
+      "id": "storage-toolkit",
+      "concept": "An all-in-one storage toolkit covering drive checks, file management, wiping, containers, virtual disks, and script/agent CLI operations.",
+      "forms": {
+        "en": "all-in-one storage toolkit",
+        "ru": "универсальный набор для накопителей",
+        "ua": "універсальний набір для накопичувачів",
+        "de": "All-in-one-Speicherwerkzeug",
+        "fr": "boîte à outils tout-en-un pour le stockage"
+      }
     }
   ]
 }

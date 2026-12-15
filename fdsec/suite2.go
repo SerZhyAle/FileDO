@@ -506,6 +506,7 @@ func (c *Container) unpackSuite2(dst io.Writer, so streamOpts) (Metadata, [diges
 				return meta, digest, fmt.Errorf("%w: frame %d does not authenticate", ErrCredentialOrTamper, i)
 			}
 		}
+		c.verifiedChunks++
 		// The part of this frame's plaintext that is payload.
 		start := i * s2FramePlain
 		lo := max(int64(s2BodyHead)-start, 0)

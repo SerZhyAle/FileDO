@@ -1,0 +1,2426 @@
+{
+  "schemaVersion": 1,
+  "locale": "fr",
+  "targetKinds": {
+    "device": {
+      "label": "Lecteur",
+      "description": "Une lettre de lecteur telle que D: ou une racine de volume."
+    },
+    "folder": {
+      "label": "Dossier",
+      "description": "Un dossier local existant."
+    },
+    "file": {
+      "label": "Fichier",
+      "description": "Un fichier ordinaire existant."
+    },
+    "network": {
+      "label": "Partage réseau",
+      "description": "Un chemin de partage réseau UNC (\\\\server\\share)."
+    },
+    "mask": {
+      "label": "Masque de fichiers",
+      "description": "Un motif avec jokers (* ou ?) pour sélectionner des fichiers."
+    },
+    "fdd-container": {
+      "label": "Disque virtuel (.fdd)",
+      "description": "Un fichier conteneur .fdd ou un nom de disque enregistré."
+    },
+    "fdsec-container": {
+      "label": "Conteneur sécurisé (.fd-sec)",
+      "description": "Un fichier conteneur .fd-sec protégé par mot de passe."
+    },
+    "partition": {
+      "label": "Partition GPT",
+      "description": "Un identifiant de partition GPT FileDO sur un disque physique."
+    },
+    "list-file": {
+      "label": "Fichier de liste ou de plan",
+      "description": "Un fichier de commandes .lst, un plan JSON ou un reçu JSON."
+    },
+    "none": {
+      "label": "Aucune cible",
+      "description": "Agit sur les paramètres, les fenêtres ou les informations système."
+    }
+  },
+  "safetyBadges": {
+    "read-only": "Lecture seule",
+    "reversible": "Réversible",
+    "partly-reversible": "Partiellement réversible",
+    "permanent": "Définitif",
+    "needs-elevation": "Droits administrateur requis",
+    "destructive": "Confirmation requise"
+  },
+  "groups": {
+    "check": "Vérifier et inspecter",
+    "tidy": "Ranger et nettoyer",
+    "copy": "Copier et déplacer",
+    "erase": "Remplir et effacer",
+    "protect": "Protéger et sauvegarder",
+    "disks": "Disques virtuels",
+    "tools": "Outils et automatisation"
+  },
+  "exitCodes": {
+    "0": "Réussi ou terminé",
+    "1": "La commande a trouvé un défaut ou a échoué",
+    "2": "Non prouvé (échec non classé ou délai dépassé)",
+    "10": "Erreur de syntaxe, refus ou option inconnue",
+    "11": "Cible absente, non prête ou occupée",
+    "12": "Accès refusé ou élévation requise",
+    "13": "Espace ou ressources insuffisants",
+    "14": "Erreur matérielle d'E/S ou nom invalide",
+    "15": "Échec réseau ou partage inaccessible",
+    "16": "Arrêté par l'appelant avant la fin",
+    "20": "Mot de passe incorrect ou conteneur altéré",
+    "21": "Conteneur endommagé ou tronqué",
+    "22": "Format ou fonctionnalité de conteneur non pris en charge",
+    "23": "Transport de disque virtuel indisponible",
+    "24": "Conteneur de disque virtuel monté ou verrouillé"
+  },
+  "families": {
+    "target-first": {
+      "summary": "Opérations console orientées cible et automatisation (info, list, sizes, hash, replace-text, text-info, wait, speed, test, fill, clean, cd, copy, compare, check, mkdir, delete, move, undo, wipe, backup, archive, offload, mirror, restore, rehash, select, chain, apply, receipt verify, from, hist). Chaque opération accepte --json."
+    },
+    "fdsec": {
+      "summary": "Conteneurs sécurisés .fd-sec protégés par mot de passe (secure, unsecure, reveal, fdsec info/verify/register/unregister). Chaque commande accepte --json."
+    },
+    "vd": {
+      "summary": "Disques virtuels (conteneurs .fdd et partitions GPT FileDO, 32 commandes). Chaque commande accepte --json."
+    },
+    "query": {
+      "summary": "Lire les données système Windows et l'historique Git local sans ouvrir la fenêtre FileDO."
+    }
+  },
+  "sharedOptions": {
+    "json": {
+      "label": "Sortie JSON (--json)",
+      "tooltip": "Affiche le résultat sur une seule ligne JSON.",
+      "help": "Affiche un objet JSON structuré avec verdict, code de sortie, statut et données."
+    },
+    "nohist": {
+      "label": "Sans historique (nohist)",
+      "tooltip": "Ne pas enregistrer cette exécution dans history.json.",
+      "help": "Évite d'ajouter une entrée au journal d'historique des commandes."
+    },
+    "turbo": {
+      "label": "Mode turbo (--turbo)",
+      "tooltip": "Maximise les tampons et threads (incompatible avec --background).",
+      "help": "Utilise de grands tampons d'E/S et un parallélisme maximal."
+    },
+    "background": {
+      "label": "Mode arrière-plan (--background)",
+      "tooltip": "Réduit la priorité CPU, E/S et mémoire (incompatible avec --turbo).",
+      "help": "Limite les threads et baisse la priorité d'E/S Windows."
+    },
+    "verified": {
+      "label": "Vérifier l'écriture (--verified)",
+      "tooltip": "Vide le cache et relit les octets écrits par SHA-256 (incompatible avec --dry-run).",
+      "help": "Effectue une relecture non mise en cache avec contrôle SHA-256 après écriture."
+    },
+    "dry-run": {
+      "label": "Simulation (--dry-run)",
+      "tooltip": "Simule l'opération sans modifier de fichiers (incompatible avec --verified).",
+      "help": "Calcule le plan prévu et laisse les fichiers intacts."
+    },
+    "plan-out": {
+      "label": "Enregistrer le plan (--plan-out)",
+      "tooltip": "Enregistre un fichier plan JSON pour filedo apply.",
+      "help": "Exporte les actions prévues avec empreintes pour une application contrôlée."
+    },
+    "record-history": {
+      "label": "Journaliser la simulation (--record-history)",
+      "tooltip": "Enregistre aussi une simulation dans history.json (requiert --dry-run).",
+      "help": "Active l'écriture dans l'historique malgré --dry-run."
+    },
+    "max-files": {
+      "label": "Nb max de fichiers (--max-files)",
+      "tooltip": "Limite ou refuse si plus de N fichiers correspondent (>= 1).",
+      "help": "Garde-fou: les écritures refusent avant d'agir; les lectures s'arrêtent à N."
+    },
+    "max-bytes": {
+      "label": "Taille max (--max-bytes)",
+      "tooltip": "Limite ou refuse au-delà d'une taille donnée (ex. 50MB, 2GB).",
+      "help": "Garde-fou: refuse les opérations avant écriture si le volume total dépasse la limite."
+    },
+    "max-duration": {
+      "label": "Durée max (--max-duration)",
+      "tooltip": "Arrête proprement après la durée fixée (ex. 30s, 5m; >= 1ms).",
+      "help": "Définit un budget de temps, arrête proprement et quitte avec le code 2."
+    },
+    "retry-locked": {
+      "label": "Réessayer si verrouillé (--retry-locked)",
+      "tooltip": "Réessaie l'accès aux fichiers verrouillés pendant une durée (0s ou ex. 5s).",
+      "help": "Attend brièvement en cas de verrouillage et indique le processus responsable."
+    },
+    "atomic": {
+      "label": "Atomique (--atomic)",
+      "tooltip": "Annule toutes les modifications en cas d'échec (incompatible avec --permanent).",
+      "help": "Vérifie verrous et espace au préalable et annule les changements en cas d'échec."
+    },
+    "on-conflict": {
+      "label": "En cas de conflit (--on-conflict)",
+      "tooltip": "Action en cas de fichier existant: keep, replace, newer, rename ou fail.",
+      "help": "Définit la conduite à tenir si la destination existe déjà."
+    },
+    "receipt": {
+      "label": "Reçu de preuve (--receipt)",
+      "tooltip": "Écrit un reçu JSON scellé par SHA-256 au chemin indiqué.",
+      "help": "Enregistre arguments, horaires, verdict, fichiers et sceau SHA-256."
+    },
+    "yes": {
+      "label": "Sans confirmation (--yes)",
+      "tooltip": "Ignore l'invite de confirmation (les contrôles de sécurité restent actifs).",
+      "help": "Ignore la confirmation interactive sans désactiver les garde-fous."
+    },
+    "permanent": {
+      "label": "Suppression définitive (--permanent)",
+      "tooltip": "Supprimer directement sans Corbeille (incompatible avec --atomic).",
+      "help": "Contourne la Corbeille Windows; non annulable par undo."
+    },
+    "resume": {
+      "label": "Reprendre (--resume)",
+      "tooltip": "Reprend depuis le dernier point de contrôle ou copie partielle.",
+      "help": "Reprend les copies ou vérifications longues depuis l'état enregistré."
+    },
+    "credential": {
+      "label": "Source du mot de passe (pe:/pf:/k:)",
+      "tooltip": "Lit le mot de passe depuis variable (pe:), fichier (pf:) ou fichier clé (k:).",
+      "help": "Fournit les identifiants sans exposer le mot de passe en clair."
+    },
+    "stop-file": {
+      "label": "Fichier d'arrêt (--stop-file)",
+      "tooltip": "Chemin d'un fichier signal pour arrêt propre.",
+      "help": "Permet à un script externe d'arrêter proprement la commande."
+    }
+  },
+  "commands": {
+    "info": {
+      "short": "Affiche la taille, l'espace libre et le système de fichiers d'un lecteur, d'un dossier ou d'un fichier. Ne change rien.",
+      "summary": "Affiche la taille, l'espace libre et le système de fichiers d'un lecteur, d'un dossier ou d'un fichier. Ne change rien.",
+      "whatItDoes": "Montre ce qu'est un lecteur, un dossier, un fichier ou un partage réseau : sa taille, son espace libre et son système de fichiers. Sur un lecteur, elle peut aussi compter tous les fichiers et dossiers.",
+      "whenToUse": "À utiliser dès que vous branchez un nouveau support, ou quand vous voulez seulement savoir combien de place il reste.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
+      "params": {
+        "hash": {
+          "label": "Calculer le hachage (--hash)",
+          "tooltip": "Calculer le hachage (--hash) (valeurs: `sha256, sha1, md5`).",
+          "help": "Paramètre --hash (enum) (valeurs: `sha256, sha1, md5`)."
+        },
+        "text": {
+          "label": "Inspecter le texte (--text)",
+          "tooltip": "Inspecter le texte (--text).",
+          "help": "Paramètre --text (bool)."
+        },
+        "short": {
+          "label": "Sortie compacte (short)",
+          "tooltip": "Sortie compacte (short).",
+          "help": "Paramètre short (bool)."
+        }
+      }
+    },
+    "copy": {
+      "short": "Copie fichiers et dossiers. Règle la vitesse seul et passe en mode doux si un lecteur donne des erreurs.",
+      "summary": "Copie fichiers et dossiers. Règle la vitesse seul et passe en mode doux si un lecteur donne des erreurs.",
+      "whatItDoes": "Copie un dossier, un lecteur entier ou un seul fichier vers un nouvel endroit. Elle regarde les lecteurs concernés, choisit seule le nombre de threads et la taille des tampons, et passe d'elle-même à un mode plus doux si un lecteur commence à signaler des erreurs.",
+      "whenToUse": "Pour la copie de tous les jours, quand vous ne voulez pas penser aux réglages. Ajoutez --resume (ou cochez l'option de reprise dans la fenêtre) pour garder des points de reprise locaux pendant 7 jours sur les gros fichiers et continuer après une coupure.",
+      "whatItChanges": "La source n'est jamais modifiée. Chaque fichier est écrit sous un nom temporaire et renommé seulement quand il est complet ; un fichier différent déjà présent à la destination n'est jamais écrasé, et un fichier déjà là avec la même taille et la même date est ignoré.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "fastcopy": {
+      "short": "Copie rapidement de grandes quantités de données, beaucoup de fichiers à la fois.",
+      "summary": "Copie rapidement de grandes quantités de données, beaucoup de fichiers à la fois.",
+      "whatItDoes": "Une copie réglée pour la vitesse sur de grandes quantités de données : elle copie de nombreux fichiers en même temps et adapte ses tampons en cours de route.",
+      "whenToUse": "Pour de gros dossiers entre lecteurs rapides, ou depuis un partage réseau, là où la copie ordinaire laisserait les lecteurs inactifs.",
+      "whatItChanges": "La source n'est jamais modifiée et les règles de sécurité de copy s'appliquent : noms temporaires, rien d'écrasé, fichiers identiques ignorés. Les fichiers qui se bloquent ou échouent sont retentés en mode sûr.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "synccopy": {
+      "short": "Une copie lente et soignée, sans cache : elle montre la vraie vitesse des lecteurs.",
+      "summary": "Une copie lente et soignée, sans cache : elle montre la vraie vitesse des lecteurs.",
+      "whatItDoes": "Une copie lente et soigneuse, avec un seul thread, qui évite le cache du système. Elle ne cherche pas la vitesse : son rôle est de montrer la vraie vitesse de lecture et d'écriture des lecteurs, sans que le cache la masque.",
+      "whenToUse": "Pour comprendre pourquoi un lecteur est lent ou pour comparer honnêtement deux lecteurs.",
+      "whatItChanges": "La source n'est jamais modifiée et les mêmes règles de sécurité que pour toute copie s'appliquent.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "balanced": {
+      "short": "Copie entre disques durs avec quatre threads et de grands tampons.",
+      "summary": "Copie entre disques durs avec quatre threads et de grands tampons.",
+      "whatItDoes": "Une copie pour les disques durs à plateaux : quatre threads et de grands tampons de 64 Mo, pour que le disque mécanique lise par longues séquences au lieu de sauter.",
+      "whenToUse": "Pour copier d'un disque dur vers un autre, ou d'un partage réseau vers un disque dur.",
+      "whatItChanges": "La source n'est jamais modifiée et les mêmes règles de sécurité que pour toute copie s'appliquent.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "maxcopy": {
+      "short": "La copie la plus rapide et la plus gourmande : 16 threads, tampons de 128 Mo.",
+      "summary": "La copie la plus rapide et la plus gourmande : 16 threads, tampons de 128 Mo.",
+      "whatItDoes": "La copie la plus énergique : seize threads et des tampons de 128 Mo, qui utilise l'ordinateur autant que possible pour finir au plus vite.",
+      "whenToUse": "Pour de grandes quantités de données entre lecteurs rapides, quand l'ordinateur n'a rien d'autre à faire. D'autres programmes peuvent ralentir pendant l'exécution.",
+      "whatItChanges": "La source n'est jamais modifiée et les mêmes règles de sécurité que pour toute copie s'appliquent.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "smartcopy": {
+      "short": "Examine d'abord les lecteurs, puis choisit la meilleure façon de copier.",
+      "summary": "Examine d'abord les lecteurs, puis choisit la meilleure façon de copier.",
+      "whatItDoes": "Examine d'abord les lecteurs - SSD, disque dur ou USB, et organisation du système de fichiers - puis choisit seule la meilleure façon de copier.",
+      "whenToUse": "Pour le meilleur résultat quand vous ne savez pas de quels lecteurs il s'agit.",
+      "whatItChanges": "La source n'est jamais modifiée et les mêmes règles de sécurité que pour toute copie s'appliquent.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "safecopy": {
+      "short": "Une copie douce pour les lecteurs endommagés. Ignore les fichiers illisibles et les consigne dans une liste.",
+      "summary": "Une copie douce pour les lecteurs endommagés. Ignore les fichiers illisibles et les consigne dans une liste.",
+      "whatItDoes": "Une copie très douce depuis un lecteur endommagé ou mourant. Elle travaille avec un seul thread et de petits tampons pour ménager le lecteur, abandonne un fichier qui ne progresse plus depuis dix secondes, l'ignore et l'inscrit dans une liste pour que vous sachiez exactement ce qui n'a pas été copié.",
+      "whenToUse": "Pour sauver ce qui peut encore être lu sur un lecteur auquel vous ne faites pas confiance. Copiez d'abord, pensez aux réparations ensuite.",
+      "whatItChanges": "La source n'est jamais modifiée. Un fichier ignoré est retenté au passage suivant s'il a changé.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre replace (bool)."
+        },
+        "precount": {
+          "label": "Précomptage (--precount)",
+          "tooltip": "Précomptage (--precount).",
+          "help": "Paramètre --precount (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder les sous-dossiers vides par défaut ; passez --no-keep-empty-dirs pour les ignorer.",
+          "help": "Paramètre --keep-empty-dirs (bool, défaut true ; --no-keep-empty-dirs ignore les sous-dossiers vides)."
+        },
+        "exclude-dir": {
+          "label": "Exclure un dossier (--exclude-dir)",
+          "tooltip": "Omettre les sous-dossiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-dir <name> (glob, répétable)."
+        },
+        "exclude-file": {
+          "label": "Exclure un fichier (--exclude-file)",
+          "tooltip": "Omettre les fichiers par nom ou motif glob (répétable).",
+          "help": "Paramètre --exclude-file <glob> (glob, répétable)."
+        }
+      }
+    },
+    "compare": {
+      "short": "Compare deux dossiers et montre ce qui manque ou diffère. Une règle facultative supprime les fichiers identiques.",
+      "summary": "Compare deux dossiers et montre ce qui manque ou diffère. Une règle facultative supprime les fichiers identiques.",
+      "whatItDoes": "Compare deux dossiers et signale ce qui diffère : les fichiers manquants d'un côté et les fichiers différents. Les fichiers sont associés par leur chemin à l'intérieur de chaque dossier.",
+      "whenToUse": "Utile pour vérifier qu'une copie ou une sauvegarde est complète. Vous pouvez aussi donner une règle, par exemple supprimer le plus ancien fichier de chaque paire, ou les fichiers de la source qui existent aussi dans la cible.",
+      "whatItChanges": "Sans règle de suppression, rien ne change. Une règle de suppression indique combien de fichiers elle va retirer et demande d'abord. Les fichiers supprimés sont perdus pour de bon.",
+      "params": {
+        "strict": {
+          "label": "Mode strict (--strict)",
+          "tooltip": "Mode strict (--strict).",
+          "help": "Paramètre --strict (bool)."
+        },
+        "by-hash": {
+          "label": "Comparer par SHA-256 (--by-hash)",
+          "tooltip": "Comparer par SHA-256 (--by-hash).",
+          "help": "Paramètre --by-hash (bool)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del) (valeurs: `same, diff, only`).",
+          "help": "Paramètre del (enum) (valeurs: `same, diff, only`)."
+        },
+        "side": {
+          "label": "Côté (source|target)",
+          "tooltip": "Côté (source|target) (valeurs: `source, target`).",
+          "help": "Paramètre side (enum) (valeurs: `source, target`)."
+        },
+        "allow-mismatch": {
+          "label": "Autoriser les écarts (--allow-mismatch)",
+          "tooltip": "Autoriser les écarts (--allow-mismatch).",
+          "help": "Paramètre --allow-mismatch (bool)."
+        }
+      }
+    },
+    "check": {
+      "short": "Lit chaque fichier pour trouver ceux qui sont illisibles ou anormalement lents. Les marque comme endommagés.",
+      "summary": "Lit chaque fichier pour trouver ceux qui sont illisibles ou anormalement lents. Les marque comme endommagés.",
+      "whatItDoes": "Lit chaque fichier d'un dossier ou d'un lecteur, du début à la fin, pour trouver ceux qui ne peuvent pas être lus ou qui sont lus anormalement lentement. Un fichier qui échoue est marqué comme endommagé. Vous pouvez l'arrêter et reprendre plus tard.",
+      "whenToUse": "À utiliser sur un vieux disque, une carte d'appareil photo ou une sauvegarde sur laquelle vous allez compter.",
+      "whatItChanges": "Elle ne fait que lire et garde ses notes dans son propre dossier, jamais à côté de vos fichiers. Un fichier impossible à ouvrir est signalé comme non vérifiable, jamais comme endommagé.",
+      "params": {
+        "mode": {
+          "label": "Mode (--mode)",
+          "tooltip": "Mode (--mode) (valeurs: `quick, balanced, deep`).",
+          "help": "Paramètre --mode (enum) (valeurs: `quick, balanced, deep`)."
+        },
+        "threshold": {
+          "label": "Seuil de latence (--threshold)",
+          "tooltip": "Seuil de latence (--threshold) (min. 1).",
+          "help": "Paramètre --threshold (int) (min. 1)."
+        },
+        "max-seconds": {
+          "label": "Secondes max (--max-seconds)",
+          "tooltip": "Secondes max (--max-seconds) (min. 1).",
+          "help": "Paramètre --max-seconds (int) (min. 1)."
+        },
+        "workers": {
+          "label": "Nombre de threads (--workers)",
+          "tooltip": "Nombre de threads (--workers) (plage 1..64).",
+          "help": "Paramètre --workers (int) (plage 1..64)."
+        },
+        "buf-kb": {
+          "label": "Tampon en Ko (--buf-kb)",
+          "tooltip": "Tampon en Ko (--buf-kb) (plage 4..65536).",
+          "help": "Paramètre --buf-kb (int) (plage 4..65536)."
+        },
+        "reset": {
+          "label": "Réinitialiser l'état (--reset)",
+          "tooltip": "Réinitialiser l'état (--reset).",
+          "help": "Paramètre --reset (bool)."
+        },
+        "report": {
+          "label": "Format du rapport (--report)",
+          "tooltip": "Format du rapport (--report) (valeurs: `csv, json`).",
+          "help": "Paramètre --report (enum) (valeurs: `csv, json`)."
+        },
+        "report-file": {
+          "label": "Fichier du rapport (--report-file)",
+          "tooltip": "Fichier du rapport (--report-file).",
+          "help": "Paramètre --report-file (path)."
+        }
+      }
+    },
+    "check-duplicates": {
+      "short": "Trouve les copies identiques de fichiers d'après leur contenu. Peut en garder une et supprimer ou déplacer les autres.",
+      "summary": "Trouve les copies identiques de fichiers d'après leur contenu. Peut en garder une et supprimer ou déplacer les autres.",
+      "whatItDoes": "Trouve les fichiers qui sont des copies exactes les uns des autres. Elle compare le contenu, pas seulement les noms. Par défaut, elle se contente de les signaler.",
+      "whenToUse": "Pour faire le ménage, vous choisissez quelle copie est l'originale - la plus récente, la plus ancienne, ou le premier ou le dernier nom par ordre alphabétique - et si les autres sont supprimées ou déplacées dans un dossier de votre choix. Elle demande avant chaque fichier et compare chaque copie octet par octet avec celle qu'elle garde juste avant de l'enlever.",
+      "whatItChanges": "Tant que vous ne demandez pas de supprimer ou de déplacer les autres copies, rien ne change. La racine d'un lecteur et les dossiers système exigent toujours une confirmation tapée.",
+      "params": {
+        "action": {
+          "label": "Action",
+          "tooltip": "Action (valeurs: `list, delete, move, archive-del`).",
+          "help": "Paramètre action (enum) (valeurs: `list, delete, move, archive-del`)."
+        },
+        "move-dir": {
+          "label": "Dossier de déplacement",
+          "tooltip": "Dossier de déplacement.",
+          "help": "Paramètre move-dir (path)."
+        },
+        "from-list": {
+          "label": "Depuis fichier liste",
+          "tooltip": "Depuis fichier liste.",
+          "help": "Paramètre from list (path)."
+        },
+        "from-plan": {
+          "label": "Depuis plan JSON",
+          "tooltip": "Depuis plan JSON.",
+          "help": "Paramètre from plan (path)."
+        },
+        "rule": {
+          "label": "Règle de sélection (old|new|abc|xyz)",
+          "tooltip": "Copies à supprimer (valeurs: `old, new, abc, xyz`; défaut `old`).",
+          "help": "Règle de sélection: old garde la plus récente, new la plus ancienne, abc la dernière alphabétiquement, xyz la première."
+        }
+      }
+    },
+    "backup": {
+      "short": "Range un dossier, un lecteur ou un partage dans un zip nommé source-date-heure, par exemple Photos-2611171652.zip.",
+      "summary": "Range un dossier, un lecteur ou un partage dans un zip nommé source-date-heure, par exemple Photos-2611171652.zip ; le zip peut aussi s'appeler .apk, .apks, .aab, .jar, .msix ou .appx.",
+      "whatItDoes": "Range un dossier, un lecteur ou un partage réseau dans un seul fichier zip ordinaire que tout logiciel de compression sait ouvrir. FileDO regarde d'abord un échantillon de vos données pour choisir le niveau de compression. Un zip ordinaire peut aussi porter, via to, le nom d'un fichier .apk, .apks, .aab, .jar, .msix ou .appx ; la réponse indique alors ZIP format (avec --json, data.format = zip). Une sauvegarde scellée est toujours .fd-sec.",
+      "whenToUse": "Pour obtenir une copie restaurable en un seul fichier. Le nom du fichier se compose de la source, puis de la date et de l'heure : Photos-2611171652.zip est une sauvegarde du dossier Photos faite le 17 novembre 2026 à 16 h 52. Par défaut, le zip est écrit à côté du dossier ; vous pouvez indiquer un autre dossier, et le zip y reçoit le même type de nom.",
+      "whatItChanges": "Elle ne fait que lire le dossier et écrire le zip. Pour un lecteur entier, elle montre d'abord la taille et demande, et le lecteur Windows lui-même est refusé.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "level": {
+          "label": "Niveau de compression (0..9)",
+          "tooltip": "Niveau de compression (0..9) (plage 0..9).",
+          "help": "Paramètre level (int) (plage 0..9)."
+        },
+        "sec": {
+          "label": "Protéger en .fd-sec (sec)",
+          "tooltip": "Protéger en .fd-sec (sec).",
+          "help": "Paramètre sec (bool)."
+        },
+        "root": {
+          "label": "Inclure le dossier racine (root)",
+          "tooltip": "Inclure le dossier racine (root).",
+          "help": "Paramètre root (bool)."
+        },
+        "skip-links": {
+          "label": "Ignorer les liens (skip-links)",
+          "tooltip": "Ignorer les liens (skip-links).",
+          "help": "Paramètre skip-links (bool)."
+        },
+        "gen": {
+          "label": "Conserver générations (1..999)",
+          "tooltip": "Conserver générations (1..999) (plage 1..999).",
+          "help": "Paramètre gen (int) (plage 1..999)."
+        },
+        "keep-days": {
+          "label": "Conserver jours (1..999)",
+          "tooltip": "Conserver jours (1..999) (plage 1..999).",
+          "help": "Paramètre keep-days (int) (plage 1..999)."
+        },
+        "keep-monthly": {
+          "label": "Conserver mensuelles (keep-monthly)",
+          "tooltip": "Conserver mensuelles (keep-monthly).",
+          "help": "Paramètre keep-monthly (bool)."
+        },
+        "stem": {
+          "label": "Préfixe du nom (stem)",
+          "tooltip": "Préfixe du nom (stem).",
+          "help": "Paramètre stem (string)."
+        }
+      }
+    },
+    "backup.verify": {
+      "short": "Vérifie une sauvegarde enregistrée (zip ou scellée) à la demande sans la décompresser ni la modifier.",
+      "summary": "Vérifie une sauvegarde enregistrée (zip ou scellée) à la demande sans la décompresser ni la modifier.",
+      "whatItDoes": "Lit une archive de sauvegarde enregistrée - un zip (.zip, .apk, .apks, .aab, .jar, .msix ou .appx) ou une sauvegarde .fd-sec scellée - du début à la fin, contrôle chaque chemin de restauration et vérifie la somme de contrôle de chaque fichier. Pour une sauvegarde scellée, elle demande le mot de passe et authentifie d'abord le conteneur.",
+      "whenToUse": "Utilisez cette commande pour vérifier à l'avance d'anciennes sauvegardes sur disques externes, clés USB ou partages réseau. Les erreurs de lecture dues à un lecteur débranché ou un partage coupé sont signalées comme Non prouvé et non comme archive endommagée.",
+      "whatItChanges": "Elle ne fait que lire l'archive. Rien n'est décompressé, rien n'est écrit à côté de l'archive, et l'annulation s'arrête proprement sans laisser de fichier temporaire.",
+      "params": {}
+    },
+    "archive": {
+      "short": "Archive des fichiers avec protection optionnelle, rétention et suppression.",
+      "summary": "Crée une archive zip (.zip, .apk, .apks, .aab, .jar, .msix ou .appx) ou .fd-sec vérifiée et supprime les sources après contrôle.",
+      "whatItDoes": "Empaquette fichiers, dossiers ou masques en zip ou .fd-sec, vérifie l'archive et ne supprime les originaux qu'après preuve. Un zip ordinaire peut s'appeler .zip, .apk, .apks, .aab, .jar, .msix ou .appx ; la réponse indique alors ZIP format (avec --json, data.format = zip). Une archive scellée est toujours .fd-sec. Les mots list, extract et add après archive sont des commandes à part entière (archive list, archive extract, archive add) ; une source portant l'un de ces noms s'écrit .\\list.",
+      "whenToUse": "Utile pour libérer de l'espace avec règles de rétention (gen ou keep-days) et nettoyage vérifié.",
+      "whatItChanges": "Écrit d'abord l'archive de façon atomique; les sources ne sont touchées qu'avec del ou wipe après vérification.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "level": {
+          "label": "Niveau de compression (0..9)",
+          "tooltip": "Niveau de compression (0..9) (plage 0..9).",
+          "help": "Paramètre level (int) (plage 0..9)."
+        },
+        "gen": {
+          "label": "Conserver générations (1..999)",
+          "tooltip": "Conserver générations (1..999) (plage 1..999).",
+          "help": "Paramètre gen (int) (plage 1..999)."
+        },
+        "keep-days": {
+          "label": "Conserver jours (1..999)",
+          "tooltip": "Conserver jours (1..999) (plage 1..999).",
+          "help": "Paramètre keep-days (int) (plage 1..999)."
+        },
+        "keep-monthly": {
+          "label": "Conserver mensuelles (keep-monthly)",
+          "tooltip": "Conserver mensuelles (keep-monthly).",
+          "help": "Paramètre keep-monthly (bool)."
+        },
+        "stem": {
+          "label": "Préfixe du nom (stem)",
+          "tooltip": "Préfixe du nom (stem).",
+          "help": "Paramètre stem (string)."
+        },
+        "sec": {
+          "label": "Protéger en .fd-sec (sec)",
+          "tooltip": "Protéger en .fd-sec (sec).",
+          "help": "Paramètre sec (bool)."
+        },
+        "keep-zip": {
+          "label": "Conserver le zip (keep-zip)",
+          "tooltip": "Conserver le zip (keep-zip).",
+          "help": "Paramètre keep-zip (bool)."
+        },
+        "verify": {
+          "label": "Vérifier après écriture (verify)",
+          "tooltip": "Vérifier après écriture (verify).",
+          "help": "Paramètre verify (bool)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        },
+        "wipe": {
+          "label": "Effacer définitivement les sources (wipe)",
+          "tooltip": "Effacer définitivement les sources (wipe).",
+          "help": "Paramètre wipe (bool)."
+        },
+        "skip-links": {
+          "label": "Ignorer les liens (skip-links)",
+          "tooltip": "Ignorer les liens (skip-links).",
+          "help": "Paramètre skip-links (bool)."
+        }
+      }
+    },
+    "archive.list": {
+      "short": "Liste toutes les entrées d'une archive zip avec leurs tailles et leur somme de contrôle CRC-32, sans rien modifier.",
+      "summary": "Liste les entrées d'une archive zip (aussi .apk, .apks, .aab, .jar, .msix, .appx) avec leurs tailles et leur CRC-32 ; l'archive n'est pas modifiée.",
+      "whatItDoes": "Lit une archive zip - un .zip ordinaire ou un fichier de paquet .apk, .apks, .aab, .jar, .msix ou .appx - et affiche une ligne par entrée : taille non compressée, taille compressée, somme de contrôle CRC-32 et chemin. Avec --json, la réponse porte entryCount et une liste entries avec le chemin, l'indicateur de dossier, les deux tailles, la somme de contrôle et la date de modification de chaque entrée.",
+      "whenToUse": "Utilisez-la pour voir ce que contient le résultat d'une compilation ou une sauvegarde, et pour trouver le nom exact de l'entrée dont archive extract a besoin, sans rien décompresser.",
+      "whatItChanges": "Elle ne fait que lire l'archive. Rien n'est décompressé ni écrit. Un conteneur .fd-sec scellé n'est pas un zip : la commande répond alors que l'archive n'est pas lisible.",
+      "params": {}
+    },
+    "archive.extract": {
+      "short": "Extrait une entrée d'une archive zip dans un fichier et vérifie son CRC-32.",
+      "summary": "Extrait une entrée d'une archive zip (aussi .apk, .apks, .aab, .jar, .msix, .appx) dans un fichier et vérifie son CRC-32.",
+      "whatItDoes": "Trouve dans l'archive zip l'entrée nommée par --entry et l'écrit dans le fichier nommé par --out. Les données vont d'abord dans un fichier partiel et ne prennent leur nom que lorsque la taille et le CRC-32 correspondent à l'archive. Une entrée de dossier est refusée. Avec --dry-run, la commande dit ce qu'elle écrirait et n'écrit rien.",
+      "whenToUse": "Utilisez-la pour sortir un seul fichier d'une grande archive - par exemple le base.apk d'un paquet .apks - sans décompresser le reste. archive list montre les noms des entrées.",
+      "whatItChanges": "Elle crée le fichier nommé par --out, avec son dossier si nécessaire. Un fichier existant reste intact et la commande refuse (code 10) tant que --replace n'est pas donné ; avec --replace, l'ancien fichier est supprimé, sans passer par la Corbeille. L'archive n'est que lue.",
+      "params": {
+        "entry": {
+          "label": "Chemin de l'entrée dans l'archive (--entry)",
+          "tooltip": "Chemin de l'entrée dans l'archive (--entry).",
+          "help": "Paramètre --entry (string)."
+        },
+        "out": {
+          "label": "Fichier à écrire (--out)",
+          "tooltip": "Fichier à écrire (--out).",
+          "help": "Paramètre --out (path)."
+        },
+        "replace": {
+          "label": "Remplacer le fichier existant (--replace)",
+          "tooltip": "Remplacer le fichier existant (--replace).",
+          "help": "Paramètre --replace (bool)."
+        }
+      }
+    },
+    "archive.add": {
+      "short": "Ajoute des fichiers à une archive zip existante dans l'ordre donné ; toutes les autres entrées restent identiques octet pour octet.",
+      "summary": "Ajoute des fichiers à une archive zip existante (aussi .apk, .apks, .aab, .jar, .msix, .appx) dans l'ordre donné ; les autres entrées gardent leurs octets stockés.",
+      "whatItDoes": "Ajoute les fichiers nommés à une archive zip existante - chacun sous son propre nom ou, pour un seul fichier, sous le chemin de --name-in-archive. Les entrées suivent les anciennes dans l'ordre saisi. Un nom déjà présent dans l'archive est refusé, sauf si --replace met le nouveau fichier à la place de cette entrée. La nouvelle archive est écrite à côté de l'ancienne sous un nom partiel, relue et comparée au plan ; ce n'est qu'ensuite qu'elle prend la place de l'ancienne. Avec --dry-run, la commande montre le plan et n'écrit rien.",
+      "whenToUse": "Utilisez-la dans les scripts de compilation et de publication qui placent des fichiers isolés dans une archive dans un ordre fixe : un fichier dans un paquet .apks, un jar ou un zip ordinaire.",
+      "whatItChanges": "Elle remplace l'archive par sa nouvelle version une fois celle-ci relue ; chaque ancienne entrée garde son en-tête et ses octets stockés. Un arrêt ou une relecture échouée laisse l'ancienne archive telle quelle, sans fichier partiel. Un conteneur .fd-sec scellé est refusé. L'ajout à un .apk signé supprime son bloc de signature APK, comme avec tout outil zip : signez le paquet ensuite.",
+      "params": {
+        "name-in-archive": {
+          "label": "Nom de l'entrée dans l'archive (--name-in-archive)",
+          "tooltip": "Nom de l'entrée dans l'archive (--name-in-archive).",
+          "help": "Paramètre --name-in-archive (string)."
+        },
+        "replace": {
+          "label": "Remplacer l'entrée existante (--replace)",
+          "tooltip": "Remplacer l'entrée existante (--replace).",
+          "help": "Paramètre --replace (bool)."
+        }
+      }
+    },
+    "offload": {
+      "short": "Copie les fichiers, vérifie le SHA-256 et place les sources vérifiées dans la Corbeille.",
+      "summary": "Copie ou fusionne une source, vérifie le SHA-256 par relecture et recycle les sources.",
+      "whatItDoes": "Copie ou fusionne une arborescence, relit chaque fichier en SHA-256 et envoie les sources confirmées à la Corbeille.",
+      "whenToUse": "À utiliser pour décharger vers un disque externe ou NAS avec preuve d'intégrité avant suppression.",
+      "whatItChanges": "Écrit les cibles de manière atomique et recycle les sources sous un numéro d'annulation.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "strategy": {
+          "label": "Stratégie de copie (--strategy)",
+          "tooltip": "Stratégie de copie (--strategy) (valeurs: `auto, balanced, fast, sync, max, safe, rescue`).",
+          "help": "Paramètre --strategy (enum) (valeurs: `auto, balanced, fast, sync, max, safe, rescue`)."
+        },
+        "reclaim": {
+          "label": "Recycler par fichier (--reclaim)",
+          "tooltip": "Recycler par fichier (--reclaim).",
+          "help": "Paramètre --reclaim (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder dossiers vides (--keep-empty-dirs).",
+          "help": "Paramètre --keep-empty-dirs (bool)."
+        }
+      }
+    },
+    "mirror": {
+      "short": "Synchronisation unidirectionnelle avec élagage et vérification optionnels.",
+      "summary": "Synchronise un dossier vers la destination avec protection source vide et annulation.",
+      "whatItDoes": "Aligne un dossier cible sur la source en copiant les nouveautés et en élaguant le surplus si demandé.",
+      "whenToUse": "Idéal pour maintenir un miroir à jour; la garde source vide évite tout effacement accidentel.",
+      "whatItChanges": "Copie les fichiers modifiés et envoie les éléments retirés à la Corbeille sauf --no-prune ou --permanent.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "strategy": {
+          "label": "Stratégie de copie (--strategy)",
+          "tooltip": "Stratégie de copie (--strategy) (valeurs: `auto, balanced, fast, sync, max, safe, rescue`).",
+          "help": "Paramètre --strategy (enum) (valeurs: `auto, balanced, fast, sync, max, safe, rescue`)."
+        },
+        "prune": {
+          "label": "Élaguer les fichiers en trop (--prune)",
+          "tooltip": "Élaguer les fichiers en trop (--prune).",
+          "help": "Paramètre --prune (bool)."
+        },
+        "verify": {
+          "label": "Vérifier après écriture (verify)",
+          "tooltip": "Vérifier après écriture (verify).",
+          "help": "Paramètre --verify (bool)."
+        },
+        "by-hash": {
+          "label": "Comparer par SHA-256 (--by-hash)",
+          "tooltip": "Comparer par SHA-256 (--by-hash).",
+          "help": "Paramètre --by-hash (bool)."
+        },
+        "allow-empty-source": {
+          "label": "Autoriser source vide (--allow-empty-source)",
+          "tooltip": "Autoriser source vide (--allow-empty-source).",
+          "help": "Paramètre --allow-empty-source (bool)."
+        },
+        "keep-empty-dirs": {
+          "label": "Garder dossiers vides (--keep-empty-dirs)",
+          "tooltip": "Garder dossiers vides (--keep-empty-dirs).",
+          "help": "Paramètre --keep-empty-dirs (bool)."
+        }
+      }
+    },
+    "restore": {
+      "short": "Décompresse une sauvegarde FileDO (zip ou scellée) et reconstruit le dossier.",
+      "summary": "Décompresse une sauvegarde FileDO (zip ou scellée) et reconstruit le dossier.",
+      "whatItDoes": "Décompresse une sauvegarde faite par FileDO - un zip ou une sauvegarde .fd-sec scellée - et reconstruit le dossier. Pour une sauvegarde scellée, elle demande le mot de passe.",
+      "whenToUse": "Par défaut, le dossier est reconstruit à côté de l'archive. Vous pouvez indiquer un autre endroit.",
+      "whatItChanges": "Un dossier existant n'est jamais fusionné ni remplacé : elle propose d'écrire à côté sous un nouveau nom. Une sauvegarde dont les noms de fichiers sortiraient de la destination est refusée en entier, avant que quoi que ce soit soit écrit.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "suffix": {
+          "label": "Ajouter un suffixe horodaté (suffix)",
+          "tooltip": "Ajouter un suffixe horodaté (suffix).",
+          "help": "Paramètre suffix (bool)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        }
+      }
+    },
+    "wipe": {
+      "short": "Supprime tout le contenu d'un dossier, le dossier reste. Il faut d'abord taper WIPE.",
+      "summary": "Supprime tout le contenu d'un dossier, le dossier reste. Il faut d'abord taper WIPE.",
+      "whatItDoes": "Supprime rapidement tout le contenu d'un dossier ou d'un lecteur entier. Le dossier lui-même reste, avec ses autorisations et ses attributs.",
+      "whenToUse": "Pour vider un dossier temporaire ou un lecteur que vous réutilisez. Ce qui est supprimé est perdu pour de bon : ce n'est pas la Corbeille, et le contenu n'est pas écrasé, de sorte que des outils de récupération spécialisés peuvent encore le retrouver tant que la place n'est pas réutilisée.",
+      "whatItChanges": "Elle demande toujours d'abord de taper WIPE. La racine d'un lecteur ou d'un partage, ainsi que votre dossier de profil, Windows et Program Files, exigent toujours cette confirmation, même avec une option qui évite la question.",
+      "params": {}
+    },
+    "delete": {
+      "short": "Envoie des fichiers, dossiers ou motifs vers la Corbeille avec un numéro d'annulation.",
+      "summary": "Envoie des fichiers, dossiers ou motifs vers la Corbeille avec un numéro d'annulation.",
+      "whatItDoes": "Envoie des fichiers, dossiers ou motifs vers la Corbeille Windows et renvoie un numéro d'opération pour l'annulation. Les racines de lecteurs et dossiers système sont refusés.",
+      "whenToUse": "Utile à la place d'une suppression définitive pour un nettoyage sûr et réversible depuis un script ou la console. N'ajoutez --permanent que pour contourner la Corbeille.",
+      "whatItChanges": "Les éléments déplacés vont dans la Corbeille et dans le journal d'annulation, sauf avec --no-undo ou --permanent.",
+      "params": {}
+    },
+    "mkdir": {
+      "short": "Crée un ou plusieurs dossiers avec leurs parents manquants et enregistre un numéro d'annulation.",
+      "summary": "Crée un ou plusieurs dossiers avec leurs parents; renvoie 0 s'ils existent déjà, refuse les fichiers et cibles protégées.",
+      "whatItDoes": "Crée un ou plusieurs chemins de dossiers ainsi que tous leurs dossiers parents manquants et indique sur une ligne ce qui a été créé et ce qui existait déjà. Les fichiers existants sur le chemin, racines de lecteurs ou partages, points d'analyse et dossiers système protégés sont refusés avant toute modification.",
+      "whenToUse": "Utile dans les scripts, chaînes et plans pour préparer des dossiers de sortie ou de travail avec la réponse --json uniforme, les garde-fous et undo.",
+      "whatItChanges": "Crée uniquement les dossiers manquants sur le disque et enregistre une opération d'annulation qui retire les dossiers créés tant qu'ils restent vides, sauf avec --no-undo ou --permanent.",
+      "params": {}
+    },
+    "move": {
+      "short": "Déplace des fichiers ou dossiers avec un numéro d'annulation et remplacement sûr en option.",
+      "summary": "Déplace des fichiers ou dossiers avec un numéro d'annulation et remplacement sûr en option.",
+      "whatItDoes": "Déplace des fichiers ou dossiers vers un dossier de destination ou un nouveau chemin et enregistre un numéro d'annulation. Les fichiers déjà présents ne sont jamais écrasés sans --replace, auquel cas la version remplacée part à la Corbeille.",
+      "whenToUse": "Utile pour déplacer des fichiers en toute sécurité depuis un script ou la console avec retour arrière via undo.",
+      "whatItChanges": "Les éléments sources sont déplacés vers la destination et l'opération est enregistrée afin qu'undo puisse les remettre sans écraser de fichier plus récent.",
+      "params": {
+        "replace": {
+          "label": "Remplacer l'existant",
+          "tooltip": "Remplacer l'existant.",
+          "help": "Paramètre --replace (bool)."
+        }
+      }
+    },
+    "undo": {
+      "short": "Liste les opérations annulables ou restaure une opération sans écraser de fichiers plus récents.",
+      "summary": "Liste les opérations annulables ou restaure une opération sans écraser de fichiers plus récents.",
+      "whatItDoes": "Liste les opérations récentes annulables (undo list) ou annule une opération précédente delete, move, copy avec remplacement ou replace-text par son numéro.",
+      "whenToUse": "Utile lorsqu'une commande a supprimé, déplacé ou modifié des fichiers que vous souhaitez récupérer. Avant restauration, elle vérifie qu'aucun fichier plus récent ne se trouve au même chemin.",
+      "whatItChanges": "Elle ne restaure que les éléments de cette opération et refuse d'écraser un fichier plus récent en conflit.",
+      "params": {
+        "list": {
+          "label": "Lister les annulations (list)",
+          "tooltip": "Lister les annulations (list).",
+          "help": "Paramètre list (bool)."
+        },
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        },
+        "all": {
+          "label": "Tout afficher (--all)",
+          "tooltip": "Tout afficher (--all).",
+          "help": "Paramètre --all (bool)."
+        },
+        "run-id": {
+          "label": "Numéro d'exécution (run-id)",
+          "tooltip": "Numéro d'exécution (run-id) (min. 1).",
+          "help": "Paramètre run-id (int) (min. 1)."
+        }
+      }
+    },
+    "rehash": {
+      "short": "Réécrit les fichiers sur place avec un nouveau SHA-256 et une petite variation de taille.",
+      "summary": "Réécrit les fichiers sur place avec un nouveau SHA-256 et une petite variation de taille.",
+      "whatItDoes": "Réécrit chaque fichier pris en charge sur place : il reçoit un nouveau SHA-256 et une petite variation de taille conforme au format, le contenu décodé et les métadonnées sont conservés. Prend en charge PNG, JPEG, HEIC, AVIF, WebP, GIF89a, BMP, TIFF, DNG/RAW, PDF, ZIP, Office, ODF, EPUB, RTF, TXT, Markdown, HTML, CSS, JS, INI, JSON, XML, SVG, WAV, FLAC, MP3, AIFF, MP4, MOV, 3GP, MKV, WebM, AVI, MPEG-TS, MPG et VOB.",
+      "whenToUse": "À utiliser sur un fichier, un dossier avec sous-dossiers ou un volume de données monté lorsque les fichiers doivent avoir un nouveau hachage tout en s'ouvrant dans leurs applications habituelles. Relançable autant de fois que voulu.",
+      "whatItChanges": "L'original n'est remplacé par le fichier modifié qu'après une validation stricte, et aucun autre fichier n'est conservé. Les fichiers non pris en charge, corrompus, en lecture seule ou signés sont ignorés avec un motif ; Windows et Program Files sont refusés.",
+      "params": {}
+    },
+    "list": {
+      "short": "Liste les fichiers par motif, âge et taille avec le total complet. Ne modifie rien.",
+      "summary": "Liste les fichiers par motif, âge et taille avec le total complet. Ne modifie rien.",
+      "whatItDoes": "Liste les fichiers d'un dossier, d'un lecteur ou d'un partage réseau avec filtres par motif de nom, âge de modification et taille, plus tri, profondeur et limite. Indique toujours le nombre total et la taille totale de tous les fichiers correspondants, même si seuls les premiers sont affichés.",
+      "whenToUse": "Utile pour trouver les fichiers modifiés récemment, volumineux ou correspondant à un motif ; --json renvoie une seule ligne lisible par machine.",
+      "whatItChanges": "Elle ne fait que lire. Les dossiers impossibles à ouvrir sont nommés et le total est marqué incomplet.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre --name (glob)."
+        },
+        "newer": {
+          "label": "Plus récent que (--newer)",
+          "tooltip": "Plus récent que (--newer).",
+          "help": "Paramètre --newer (string)."
+        },
+        "older": {
+          "label": "Plus ancien que (--older)",
+          "tooltip": "Plus ancien que (--older).",
+          "help": "Paramètre --older (string)."
+        },
+        "min-size": {
+          "label": "Taille min (--min-size)",
+          "tooltip": "Taille min (--min-size) (min. 0B).",
+          "help": "Paramètre --min-size (size) (min. 0B)."
+        },
+        "max-size": {
+          "label": "Taille max (--max-size)",
+          "tooltip": "Taille max (--max-size) (min. 1B).",
+          "help": "Paramètre --max-size (size) (min. 1B)."
+        },
+        "sort": {
+          "label": "Tri (--sort)",
+          "tooltip": "Tri (--sort) (valeurs: `name, size, mtime`).",
+          "help": "Paramètre --sort (enum) (valeurs: `name, size, mtime`)."
+        },
+        "asc": {
+          "label": "Croissant (--asc)",
+          "tooltip": "Croissant (--asc).",
+          "help": "Paramètre --asc (bool)."
+        },
+        "desc": {
+          "label": "Décroissant (--desc)",
+          "tooltip": "Décroissant (--desc).",
+          "help": "Paramètre --desc (bool)."
+        },
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        },
+        "depth": {
+          "label": "Profondeur max (--depth)",
+          "tooltip": "Profondeur max (--depth) (min. 1).",
+          "help": "Paramètre --depth (int) (min. 1)."
+        },
+        "type": {
+          "label": "Type d'entrée (--type)",
+          "tooltip": "Type d'entrée (--type) (valeurs: `file, dir, all`).",
+          "help": "Paramètre --type (enum) (valeurs: `file, dir, all`)."
+        },
+        "dirs": {
+          "label": "Dossiers uniquement (--dirs)",
+          "tooltip": "Dossiers uniquement (--dirs).",
+          "help": "Paramètre --dirs (bool)."
+        }
+      }
+    },
+    "select": {
+      "short": "Filtre des fichiers selon des critères et exécute une action.",
+      "summary": "Filtre les fichiers par motif, âge, taille et profondeur puis applique --then.",
+      "whatItDoes": "Sélectionne des fichiers via filtres et les transmet à l'action --then choisie.",
+      "whenToUse": "Pratique pour des traitements ciblés, comme archiver d'anciens journaux.",
+      "whatItChanges": "Dépend de l'action --then; avec --dry-run, seul l'aperçu est affiché.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre --name (glob)."
+        },
+        "newer": {
+          "label": "Plus récent que (--newer)",
+          "tooltip": "Plus récent que (--newer).",
+          "help": "Paramètre --newer (string)."
+        },
+        "older": {
+          "label": "Plus ancien que (--older)",
+          "tooltip": "Plus ancien que (--older).",
+          "help": "Paramètre --older (string)."
+        },
+        "min-size": {
+          "label": "Taille min (--min-size)",
+          "tooltip": "Taille min (--min-size) (min. 0B).",
+          "help": "Paramètre --min-size (size) (min. 0B)."
+        },
+        "max-size": {
+          "label": "Taille max (--max-size)",
+          "tooltip": "Taille max (--max-size) (min. 1B).",
+          "help": "Paramètre --max-size (size) (min. 1B)."
+        },
+        "sort": {
+          "label": "Tri (--sort)",
+          "tooltip": "Tri (--sort) (valeurs: `name, size, mtime`).",
+          "help": "Paramètre --sort (enum) (valeurs: `name, size, mtime`)."
+        },
+        "asc": {
+          "label": "Croissant (--asc)",
+          "tooltip": "Croissant (--asc).",
+          "help": "Paramètre --asc (bool)."
+        },
+        "desc": {
+          "label": "Décroissant (--desc)",
+          "tooltip": "Décroissant (--desc).",
+          "help": "Paramètre --desc (bool)."
+        },
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        },
+        "depth": {
+          "label": "Profondeur max (--depth)",
+          "tooltip": "Profondeur max (--depth) (min. 1).",
+          "help": "Paramètre --depth (int) (min. 1)."
+        },
+        "strict": {
+          "label": "Mode strict (--strict)",
+          "tooltip": "Mode strict (--strict).",
+          "help": "Paramètre --strict (bool)."
+        },
+        "detail-file": {
+          "label": "Fichier détail JSON (--detail-file)",
+          "tooltip": "Fichier détail JSON (--detail-file).",
+          "help": "Paramètre --detail-file (path)."
+        },
+        "overwrite": {
+          "label": "Écraser le fichier (--overwrite)",
+          "tooltip": "Écraser le fichier (--overwrite).",
+          "help": "Paramètre --overwrite (bool)."
+        },
+        "then": {
+          "label": "Action à exécuter (--then)",
+          "tooltip": "Action à exécuter (--then) (valeurs: `archive, copy, move, delete, hash, replace-text`).",
+          "help": "Paramètre --then (enum) (valeurs: `archive, copy, move, delete, hash, replace-text`)."
+        }
+      }
+    },
+    "sizes": {
+      "short": "Additionne les tailles et nombres de fichiers des sous-dossiers, du plus grand au plus petit. Ne modifie rien.",
+      "summary": "Additionne les tailles et nombres de fichiers des sous-dossiers, du plus grand au plus petit. Ne modifie rien.",
+      "whatItDoes": "Additionne la taille et le nombre de fichiers de chaque sous-dossier d'un dossier, lecteur ou partage réseau et les affiche du plus grand au plus petit, avec les fichiers à la racine et le total général.",
+      "whenToUse": "Utile pour voir ce qui occupe l'espace sur un disque ou dans un dossier de projet, avec --depth et --limit pour limiter la profondeur ou le nombre de lignes.",
+      "whatItChanges": "Elle ne fait que lire. Les sous-dossiers illisibles sont listés et les totaux sont marqués incomplets.",
+      "params": {
+        "depth": {
+          "label": "Profondeur max (--depth)",
+          "tooltip": "Profondeur max (--depth) (min. 1).",
+          "help": "Paramètre --depth (int) (min. 1)."
+        },
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        }
+      }
+    },
+    "hash": {
+      "short": "Calcule des sommes SHA-256, SHA-1 ou MD5, compare à une valeur ou une liste, ou écrit une liste.",
+      "summary": "Calcule des sommes SHA-256, SHA-1 ou MD5, compare à une valeur ou une liste, ou écrit une liste.",
+      "whatItDoes": "Calcule les sommes de contrôle SHA-256, SHA-1 ou MD5 d'un fichier ou d'un dossier complet, compare un fichier à une valeur attendue (--expect), vérifie un dossier par rapport à une liste enregistrée (--check) ou écrit cette liste (--write).",
+      "whenToUse": "Utile pour vérifier un téléchargement face à une somme publiée ou détecter les fichiers modifiés, manquants ou ajoutés. Pour réécrire des fichiers sur place avec un nouveau SHA-256, utilisez rehash.",
+      "whatItChanges": "Elle ne fait que lire vos fichiers. Seule l'option --write crée un fichier de liste et refuse d'écraser un fichier existant sans --force.",
+      "params": {
+        "algo": {
+          "label": "Algorithme (--algo)",
+          "tooltip": "Algorithme (--algo) (valeurs: `sha256, sha1, md5`).",
+          "help": "Paramètre --algo (enum) (valeurs: `sha256, sha1, md5`)."
+        },
+        "expect": {
+          "label": "Valeur attendue (--expect)",
+          "tooltip": "Valeur attendue (--expect).",
+          "help": "Paramètre --expect (string)."
+        },
+        "write": {
+          "label": "Écrire fichier de sommes (--write)",
+          "tooltip": "Écrire fichier de sommes (--write).",
+          "help": "Paramètre --write (path)."
+        },
+        "check": {
+          "label": "Vérifier le fichier (--check)",
+          "tooltip": "Vérifier le fichier (--check).",
+          "help": "Paramètre --check (path)."
+        }
+      }
+    },
+    "replace-text": {
+      "short": "Remplace du texte brut ou des motifs .NET, insère, ajoute et supprime des lignes atomiquement.",
+      "summary": "Remplace du texte brut ou des motifs regex .NET (--regex) et insère, ajoute ou supprime des lignes, de façon atomique en gardant encodage et fins de ligne.",
+      "whatItDoes": "Remplace du texte brut exact ou des expressions régulières .NET (--regex avec groupes $1/${name}) et exécute des opérations de ligne (--insert-after, --insert-before, --append, --delete-lines) depuis des fichiers ou une liste JSON (--pairs), en conservant l'encodage, le BOM, les fins de ligne et le retour final.",
+      "whenToUse": "Utile pour des modifications sûres par script sans altération par le shell. Vérifie le nombre d'occurrences attendu, refuse les binaires, les réductions inattendues ou les résultats vides, et écrit atomiquement pour toutes les cibles ou aucune.",
+      "whatItChanges": "Les fichiers modifiés sont mis à jour atomiquement et inscrits au journal d'annulation, sauf avec --dry-run ou --no-undo.",
+      "params": {
+        "old-file": {
+          "label": "Fichier ancien texte (--old-file)",
+          "tooltip": "Fichier ancien texte ou motif (--old-file).",
+          "help": "Paramètre --old-file (path)."
+        },
+        "new-file": {
+          "label": "Fichier nouveau texte (--new-file)",
+          "tooltip": "Fichier nouveau texte ou texte à insérer (--new-file).",
+          "help": "Paramètre --new-file (path)."
+        },
+        "pairs": {
+          "label": "Fichier JSON de paires (--pairs)",
+          "tooltip": "Fichier JSON de paires avec mode optionnel par paire (--pairs).",
+          "help": "Paramètre --pairs (path)."
+        },
+        "regex": {
+          "label": "Motif regex .NET (--regex)",
+          "tooltip": "Traiter l'ancien texte ou l'ancre comme une expression régulière .NET (--regex).",
+          "help": "Paramètre --regex (bool)."
+        },
+        "insert-after": {
+          "label": "Insérer après une ligne ou ancre (--insert-after)",
+          "tooltip": "Insérer le texte de --new-file après un numéro de ligne (base 1) ou une ancre (--insert-after).",
+          "help": "Paramètre --insert-after (string)."
+        },
+        "insert-before": {
+          "label": "Insérer avant une ligne ou ancre (--insert-before)",
+          "tooltip": "Insérer le texte de --new-file avant un numéro de ligne (base 1) ou une ancre (--insert-before).",
+          "help": "Paramètre --insert-before (string)."
+        },
+        "append": {
+          "label": "Ajouter à la fin (--append)",
+          "tooltip": "Ajouter le texte de --new-file à la fin de chaque fichier cible (--append).",
+          "help": "Paramètre --append (bool)."
+        },
+        "delete-lines": {
+          "label": "Supprimer une plage de lignes (--delete-lines)",
+          "tooltip": "Supprimer les lignes N, from-to ou from-$ en base 1 (--delete-lines).",
+          "help": "Paramètre --delete-lines (string)."
+        },
+        "expect": {
+          "label": "Valeur attendue (--expect)",
+          "tooltip": "Valeur attendue (--expect).",
+          "help": "Paramètre --expect (string)."
+        },
+        "allow-shrink": {
+          "label": "Autoriser réduction (--allow-shrink)",
+          "tooltip": "Autoriser réduction (--allow-shrink).",
+          "help": "Paramètre --allow-shrink (bool)."
+        },
+        "max-shrink": {
+          "label": "Réduction max % (--max-shrink)",
+          "tooltip": "Réduction max % (--max-shrink) (plage 1..99).",
+          "help": "Paramètre --max-shrink (int) (plage 1..99)."
+        },
+        "allow-empty": {
+          "label": "Autoriser fichier vide (--allow-empty)",
+          "tooltip": "Autoriser fichier vide (--allow-empty).",
+          "help": "Paramètre --allow-empty (bool)."
+        },
+        "encoding": {
+          "label": "Encodage texte (--encoding)",
+          "tooltip": "Encodage texte (--encoding).",
+          "help": "Paramètre --encoding (string)."
+        }
+      }
+    },
+    "text-info": {
+      "short": "Indique l'encodage, le BOM, les fins de ligne et les caractères cassés. Ne modifie rien.",
+      "summary": "Indique l'encodage, le BOM, les fins de ligne et les caractères cassés. Ne modifie rien.",
+      "whatItDoes": "Inspecte un ou plusieurs fichiers ou dossiers et indique pour chaque fichier texte son encodage, la présence d'un BOM, le style de fin de ligne (LF, CRLF ou mixte) et les caractères cassés ou inattendus.",
+      "whenToUse": "Utile avec --only-mixed ou --only-issues pour contrôler le code source, les traductions ou les manifestes avant un commit ou une version.",
+      "whatItChanges": "Elle ne fait que lire. Rien n'est modifié sur le disque.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre --name (glob)."
+        },
+        "depth": {
+          "label": "Profondeur max (--depth)",
+          "tooltip": "Profondeur max (--depth) (min. 1).",
+          "help": "Paramètre --depth (int) (min. 1)."
+        },
+        "only-mixed": {
+          "label": "Fins de ligne mixtes (--only-mixed)",
+          "tooltip": "Fins de ligne mixtes (--only-mixed).",
+          "help": "Paramètre --only-mixed (bool)."
+        },
+        "only-issues": {
+          "label": "Uniquement avec problèmes (--only-issues)",
+          "tooltip": "Uniquement avec problèmes (--only-issues).",
+          "help": "Paramètre --only-issues (bool)."
+        },
+        "include-binary": {
+          "label": "Inclure binaires (--include-binary)",
+          "tooltip": "Inclure binaires (--include-binary).",
+          "help": "Paramètre --include-binary (bool)."
+        },
+        "include-git": {
+          "label": "Inclure dossier .git (--include-git)",
+          "tooltip": "Inclure dossier .git (--include-git).",
+          "help": "Paramètre --include-git (bool)."
+        },
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        },
+        "encoding": {
+          "label": "Encodage texte (--encoding)",
+          "tooltip": "Encodage texte (--encoding).",
+          "help": "Paramètre --encoding (string)."
+        }
+      }
+    },
+    "read-text": {
+      "short": "Affiche un fichier texte ou une plage de lignes en UTF-8 avec son encodage, son BOM et ses fins de ligne. Ne modifie rien.",
+      "summary": "Lit un fichier texte ou une plage de lignes en UTF-8, indique son encodage, son BOM et ses fins de ligne et refuse les fichiers binaires ou trop volumineux (lecture seule).",
+      "whatItDoes": "Lit un fichier texte, détecte ou applique son encodage (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R ou ISO-8859-1), indique l'encodage, la présence d'un BOM et le style de fin de ligne, puis renvoie le texte ou les lignes choisies en UTF-8. Les fichiers binaires et ceux dépassant la limite d'octets sont refusés.",
+      "whenToUse": "Utile dans les scripts et les agents en ligne de commande pour lire proprement un fichier cyrillique ou non UTF-8 ou n'extraire qu'une plage de lignes.",
+      "whatItChanges": "Elle ne fait que lire. Rien n'est modifié sur le disque.",
+      "params": {
+        "lines": {
+          "label": "Plage de lignes (--lines)",
+          "tooltip": "Plage de lignes incluse à partir de 1 (--lines <début>-<fin>, <N> ou <début>-).",
+          "help": "Sélectionne une plage de lignes à partir de 1, par exemple 10-20, 5 ou 10-. Incompatible avec --head et --tail."
+        },
+        "head": {
+          "label": "Premières lignes (--head)",
+          "tooltip": "Afficher les N premières lignes (--head <N>, min. 1).",
+          "help": "Sélectionne les N premières lignes du fichier (min. 1). Incompatible avec --lines et --tail."
+        },
+        "tail": {
+          "label": "Dernières lignes (--tail)",
+          "tooltip": "Afficher les N dernières lignes (--tail <N>, min. 1).",
+          "help": "Sélectionne les N dernières lignes du fichier (min. 1). Incompatible avec --lines et --head."
+        },
+        "encoding": {
+          "label": "Encodage texte (--encoding)",
+          "tooltip": "Encodage d'entrée explicite (--encoding <nom>).",
+          "help": "Force l'encodage de lecture (utf-8, utf-16le, utf-16be, windows-1251, windows-1252, iso-8859-1, cp866, koi8-r) au lieu de la détection automatique."
+        }
+      }
+    },
+    "wait": {
+      "short": "Attend qu'un fichier, dossier, journal ou processus remplisse une condition dans un délai donné.",
+      "summary": "Attend qu'un fichier, dossier, journal ou processus remplisse une condition dans un délai donné.",
+      "whatItDoes": "Attend qu'un fichier, un dossier, une ligne de journal ou un processus remplisse une condition - --exists, --absent, --stable, --unlocked, --contains ou --pid - dans la limite obligatoire --timeout.",
+      "whenToUse": "Utile dans les scripts et l'automatisation à la place d'attentes fixes : observe localement les notifications Windows, nomme les programmes qui verrouillent le fichier avec --unlocked et indique le dernier état au dépassement.",
+      "whatItChanges": "Elle ne fait que lire et observer. Rien n'est créé ni modifié.",
+      "params": {
+        "exists": {
+          "label": "Attendre l'existence (--exists)",
+          "tooltip": "Attendre l'existence (--exists).",
+          "help": "Paramètre --exists (bool)."
+        },
+        "absent": {
+          "label": "Attendre la disparition (--absent)",
+          "tooltip": "Attendre la disparition (--absent).",
+          "help": "Paramètre --absent (bool)."
+        },
+        "stable": {
+          "label": "Attendre la stabilité (--stable)",
+          "tooltip": "Attendre la stabilité (--stable) (min. 1ms).",
+          "help": "Paramètre --stable (duration) (min. 1ms)."
+        },
+        "unlocked": {
+          "label": "Attendre le déverrouillage (--unlocked)",
+          "tooltip": "Attendre le déverrouillage (--unlocked).",
+          "help": "Paramètre --unlocked (bool)."
+        },
+        "contains": {
+          "label": "Attendre le texte (--contains)",
+          "tooltip": "Attendre le texte (--contains).",
+          "help": "Paramètre --contains (string)."
+        },
+        "from-start": {
+          "label": "Lire depuis le début (--from-start)",
+          "tooltip": "Lire depuis le début (--from-start).",
+          "help": "Paramètre --from-start (bool)."
+        },
+        "pid": {
+          "label": "Attendre la fin du PID (--pid)",
+          "tooltip": "Attendre la fin du PID (--pid) (min. 1).",
+          "help": "Paramètre --pid (int) (min. 1)."
+        },
+        "timeout": {
+          "label": "Délai maximal (--timeout)",
+          "tooltip": "Délai maximal (--timeout) (min. 1ms).",
+          "help": "Paramètre --timeout (duration) (min. 1ms)."
+        },
+        "poll": {
+          "label": "Intervalle de sonde (--poll)",
+          "tooltip": "Intervalle de sonde (--poll) (min. 10ms).",
+          "help": "Paramètre --poll (duration) (min. 10ms)."
+        }
+      }
+    },
+    "speed": {
+      "short": "Mesure la vitesse d'écriture et de lecture d'un lecteur ou d'un dossier avec un fichier temporaire, supprimé ensuite.",
+      "summary": "Mesure la vitesse d'écriture et de lecture d'un lecteur ou d'un dossier avec un fichier temporaire, supprimé ensuite.",
+      "whatItDoes": "Mesure la vitesse réelle d'écriture et de lecture d'un lecteur ou d'un dossier, avec un fichier de test temporaire. Vous pouvez indiquer la taille de ce fichier en mégaoctets, ou prendre le maximum.",
+      "whenToUse": "Utile pour comparer des lecteurs ou voir si une carte ou une clé est aussi rapide que l'indique son emballage.",
+      "whatItChanges": "Elle écrit un fichier temporaire et le supprime aussitôt. Vos propres fichiers ne sont pas touchés.",
+      "params": {
+        "size": {
+          "label": "Taille (1MB..10GB)",
+          "tooltip": "Taille (1MB..10GB) (plage 1MB..10GB).",
+          "help": "Paramètre size (size) (plage 1MB..10GB)."
+        },
+        "max": {
+          "label": "Maximum 10 Go (max)",
+          "tooltip": "Maximum 10 Go (max).",
+          "help": "Paramètre max (bool)."
+        },
+        "nodel": {
+          "label": "Garder le fichier test (nodel)",
+          "tooltip": "Garder le fichier test (nodel).",
+          "help": "Paramètre nodel (bool)."
+        },
+        "short": {
+          "label": "Sortie compacte (short)",
+          "tooltip": "Sortie compacte (short).",
+          "help": "Paramètre short (bool)."
+        }
+      }
+    },
+    "fill": {
+      "short": "Remplit l'espace libre de fichiers de test jusqu'au bout. Avec del, les supprime ensuite, ce qui écrase l'espace libre.",
+      "summary": "Remplit l'espace libre de fichiers de test jusqu'au bout. Avec del, les supprime ensuite, ce qui écrase l'espace libre.",
+      "whatItDoes": "Remplit l'espace libre d'un lecteur ou d'un dossier de fichiers de test, jusqu'à ce qu'il soit plein. Vous pouvez fixer la taille de chaque fichier. Avec del, les fichiers sont supprimés ensuite, ce qui écrase l'espace libre et rend les données effacées plus difficiles à récupérer. Avec verify, elle relit ce qu'un remplissage précédent a écrit.",
+      "whenToUse": "Utile pour tester un lecteur jusqu'au dernier octet, ou pour écraser l'espace libre avant de donner un lecteur.",
+      "whatItChanges": "Pendant l'exécution, l'espace est plein : d'autres programmes peuvent se plaindre que le disque est plein. Seuls les fichiers de test de FileDO sont écrits. Sur un SSD, l'écrasement ne promet rien.",
+      "params": {
+        "size": {
+          "label": "Taille (1MB..10GB)",
+          "tooltip": "Taille (1MB..10GB) (plage 1MB..10GB).",
+          "help": "Paramètre size (size) (plage 1MB..10GB)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        }
+      }
+    },
+    "fill.verify": {
+      "short": "Vérifie les fichiers de test de remplissage FileDO.",
+      "summary": "Vérifie les fichiers de test de remplissage FileDO.",
+      "whatItDoes": "Relit les fichiers FILL_*.tmp sans mise en cache et contrôle les signatures.",
+      "whenToUse": "Après un remplissage ou reconnexion d'un disque pour vérifier les blocs écrits.",
+      "whatItChanges": "Lecture seule: vérifie les fichiers existants sans rien écrire.",
+      "params": {}
+    },
+    "clean": {
+      "short": "Supprime les fichiers de test laissés par FileDO (FILL_ et speedtest_). Demande d'abord.",
+      "summary": "Supprime les fichiers de test laissés par FileDO (FILL_ et speedtest_). Demande d'abord.",
+      "whatItDoes": "Supprime les fichiers de test que FileDO a lui-même laissés sur un lecteur ou dans un dossier : ceux dont le nom commence par FILL_ ou speedtest_. Elle les liste d'abord et demande avant de supprimer quoi que ce soit.",
+      "whenToUse": "À lancer après un remplissage ou un test dont vous avez choisi de garder les fichiers.",
+      "whatItChanges": "Seuls les fichiers de test de FileDO sont supprimés, rien d'autre.",
+      "params": {}
+    },
+    "test": {
+      "short": "Vérifie qu'un lecteur contient vraiment ce qu'il annonce, pour repérer les fausses clés USB et cartes. Avec del, nettoie ensuite.",
+      "summary": "Vérifie qu'un lecteur contient vraiment ce qu'il annonce, pour repérer les fausses clés USB et cartes. Avec del, nettoie ensuite.",
+      "whatItDoes": "Vérifie qu'un lecteur contient vraiment ce qu'il annonce. Une fausse clé ou une fausse carte indique une grande capacité, mais perd des données dès que la vraie place est épuisée. La commande écrit une centaine de fichiers sur la plus grande part de l'espace libre, relit chacun d'eux et vous dit si les données sont intactes.",
+      "whenToUse": "À lancer sur toute clé USB ou carte mémoire neuve ou inconnue avant de lui confier photos ou sauvegardes.",
+      "whatItChanges": "Elle n'écrit que les fichiers de test de FileDO. Vos fichiers ne sont pas touchés. Ajoutez del pour supprimer les fichiers de test à la fin.",
+      "params": {
+        "count": {
+          "label": "Nombre de fichiers / entrées",
+          "tooltip": "Nombre de fichiers / entrées (plage 1..1000000).",
+          "help": "Paramètre count (int) (plage 1..1000000)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        }
+      }
+    },
+    "probe": {
+      "short": "Un contrôle d'une minute de la vraie taille d'un disque, directement sur le disque. Nécessite l'administrateur.",
+      "summary": "Un contrôle d'une minute de la vraie taille d'un disque, directement sur le disque. Nécessite l'administrateur.",
+      "whatItDoes": "Un contrôle rapide de la vraie taille d'un lecteur, sans copier de fichiers. La commande écrit de petits repères directement sur le disque, les relit et remet en place ce qui s'y trouvait. Cela prend environ une minute.",
+      "whenToUse": "À utiliser quand vous voulez une réponse rapide plutôt que le test complet. Elle nécessite les droits d'administrateur et vous demande de confirmer avant de commencer.",
+      "whatItChanges": "Elle travaille sur le disque lui-même, sous les fichiers : choisissez donc un lecteur dont vous pouvez vous passer une minute. Si un passage est un jour interrompu, la commande Recover peut réparer le lecteur.",
+      "params": {
+        "fix": {
+          "label": "Tenter la réparation (fix)",
+          "tooltip": "Tenter la réparation (fix).",
+          "help": "Paramètre fix (bool)."
+        }
+      }
+    },
+    "recover": {
+      "short": "Répare un lecteur que Windows ne lit plus correctement (chkdsk, puis formatage rapide si besoin). Nécessite l'administrateur.",
+      "summary": "Répare un lecteur que Windows ne lit plus correctement (chkdsk, puis formatage rapide si besoin). Nécessite l'administrateur.",
+      "whatItDoes": "Répare un lecteur que Windows ne parvient plus à lire correctement, par exemple après un probe interrompu. Elle lance d'abord la vérification de disque de Windows (chkdsk). Seulement si le lecteur reste illisible, elle propose un formatage rapide et demande avant de le faire.",
+      "whenToUse": "Elle nécessite les droits d'administrateur et vous demande de taper la lettre du lecteur avant de faire quoi que ce soit.",
+      "whatItChanges": "Un formatage rapide efface tout ce qui est sur le lecteur : ne le choisissez que si les fichiers ne sont plus accessibles autrement.",
+      "params": {
+        "format": {
+          "label": "Formatage rapide (format)",
+          "tooltip": "Formatage rapide (format).",
+          "help": "Paramètre format (bool)."
+        }
+      }
+    },
+    "from": {
+      "short": "Exécute une liste de commandes FileDO tirée d'un fichier texte, une par ligne.",
+      "summary": "Exécute une liste de commandes FileDO tirée d'un fichier texte, une par ligne.",
+      "whatItDoes": "Exécute une liste de commandes FileDO tirée d'un fichier texte, une commande par ligne. Les lignes vides et celles qui commencent par # sont ignorées.",
+      "whenToUse": "Pour refaire les mêmes contrôles sur plusieurs lecteurs ou dossiers d'un seul coup.",
+      "whatItChanges": "Chaque ligne fait ce que fait sa propre commande. Un lot ne répond jamais oui à une question : une ligne qui supprimerait ou formaterait a donc besoin de son option qui évite la question.",
+      "params": {
+        "reset": {
+          "label": "Réinitialiser l'état (--reset)",
+          "tooltip": "Réinitialiser l'état (--reset).",
+          "help": "Paramètre --reset (bool)."
+        },
+        "stop-on-error": {
+          "label": "Arrêter sur erreur (--stop-on-error)",
+          "tooltip": "Arrêter sur erreur (--stop-on-error).",
+          "help": "Paramètre --stop-on-error (bool)."
+        }
+      }
+    },
+    "chain": {
+      "short": "Exécute un enchaînement de commandes avec portes de contrôle.",
+      "summary": "Exécute des étapes FileDO en ligne, stdin ou fichier avec pré-contrôles et portes.",
+      "whatItDoes": "Valide la séquence d'étapes à l'avance, lie les sorties (--as) et contrôle les portes --require.",
+      "whenToUse": "Utile pour automatiser des workflows complets en une seule commande.",
+      "whatItChanges": "Exécute les étapes dans l'ordre; avec --atomic, les étapes réversibles sont annulées si une étape échoue.",
+      "params": {
+        "step": {
+          "label": "Étape en ligne (--step)",
+          "tooltip": "Étape en ligne (--step).",
+          "help": "Paramètre --step (string)."
+        },
+        "as": {
+          "label": "Nom de l'étape (--as)",
+          "tooltip": "Nom de l'étape (--as).",
+          "help": "Paramètre --as (string)."
+        },
+        "require": {
+          "label": "Condition de porte (--require)",
+          "tooltip": "Condition de porte (--require).",
+          "help": "Paramètre --require (string)."
+        },
+        "stdin": {
+          "label": "Lire depuis stdin (--stdin)",
+          "tooltip": "Lire depuis stdin (--stdin).",
+          "help": "Paramètre --stdin (bool)."
+        },
+        "file": {
+          "label": "Lire depuis fichier (--file)",
+          "tooltip": "Lire depuis fichier (--file).",
+          "help": "Paramètre --file (path)."
+        },
+        "detail-file": {
+          "label": "Fichier détail JSON (--detail-file)",
+          "tooltip": "Fichier détail JSON (--detail-file).",
+          "help": "Paramètre --detail-file (path)."
+        },
+        "overwrite": {
+          "label": "Écraser le fichier (--overwrite)",
+          "tooltip": "Écraser le fichier (--overwrite).",
+          "help": "Paramètre --overwrite (bool)."
+        },
+        "continue-on-error": {
+          "label": "Continuer malgré erreur (--continue-on-error)",
+          "tooltip": "Continuer malgré erreur (--continue-on-error).",
+          "help": "Paramètre --continue-on-error (bool)."
+        },
+        "stop-on-error": {
+          "label": "Arrêter sur erreur (--stop-on-error)",
+          "tooltip": "Arrêter sur erreur (--stop-on-error).",
+          "help": "Paramètre --stop-on-error (bool)."
+        }
+      }
+    },
+    "apply": {
+      "short": "Exécute un plan JSON enregistré après vérification de l'état des fichiers.",
+      "summary": "Applique un plan --plan-out après avoir vérifié que les fichiers sur disque n'ont pas changé.",
+      "whatItDoes": "Lit un fichier plan --dry-run --plan-out, contrôle les identités de fichiers et exécute les actions prévues.",
+      "whenToUse": "Idéal pour valider un plan d'abord puis l'appliquer en toute sécurité.",
+      "whatItChanges": "Exécute les actions prévues du plan; prend en charge --atomic et --dry-run.",
+      "params": {
+        "dup-action": {
+          "label": "Action doublons (del|move)",
+          "tooltip": "Action doublons (del|move) (valeurs: `del, move`).",
+          "help": "Paramètre del (enum) (valeurs: `del, move`)."
+        },
+        "move-dir": {
+          "label": "Dossier de déplacement",
+          "tooltip": "Dossier de déplacement.",
+          "help": "Paramètre move-dir (path)."
+        }
+      }
+    },
+    "receipt.verify": {
+      "short": "Vérifie le sceau d'un reçu JSON et optionnellement les fichiers sur disque.",
+      "summary": "Valide le sceau SHA-256 d'un reçu et vérifie optionnellement les fichiers sur disque (--check-files).",
+      "whatItDoes": "Recalcule le sceau SHA-256 d'un reçu et contrôle avec --check-files les fichiers sur disque.",
+      "whenToUse": "Utile pour auditer un reçu de preuve ou vérifier l'intégrité des sorties.",
+      "whatItChanges": "Lecture seule: lit le reçu et les fichiers sans rien modifier.",
+      "params": {
+        "check-files": {
+          "label": "Vérifier les fichiers sur disque (--check-files)",
+          "tooltip": "Vérifier les fichiers sur disque (--check-files).",
+          "help": "Paramètre --check-files (bool)."
+        }
+      }
+    },
+    "hist": {
+      "short": "Montre ce que FileDO a fait récemment.",
+      "summary": "Montre ce que FileDO a fait récemment.",
+      "whatItDoes": "Montre ce que FileDO a fait récemment : les dernières opérations, quand elles ont eu lieu et comment elles se sont terminées. Les mots de passe n'y sont jamais enregistrés.",
+      "whenToUse": "Pour savoir ce qu'un lancement a fait, ou pour refaire une commande qui a marché.",
+      "whatItChanges": "Elle ne fait que lire.",
+      "params": {
+        "count": {
+          "label": "Nombre de fichiers / entrées",
+          "tooltip": "Nombre de fichiers / entrées (min. 1).",
+          "help": "Paramètre count (int) (min. 1)."
+        }
+      }
+    },
+    "secure": {
+      "short": "Range un fichier ou un dossier dans un conteneur .fd-sec protégé par mot de passe.",
+      "summary": "Range un fichier ou un dossier dans un conteneur .fd-sec protégé par mot de passe.",
+      "whatItDoes": "Range un fichier ou un dossier entier dans un conteneur protégé portant l'extension .fd-sec, verrouillé par un mot de passe. Le vrai nom, la vraie taille et les dates y sont scellés : sans le mot de passe, seule la taille du conteneur est visible.",
+      "whenToUse": "Pour garder des documents ou des photos privés sur un disque, une clé ou dans le cloud.",
+      "whatItChanges": "Elle écrit un nouveau conteneur et laisse l'original en place, sauf si vous demandez de le supprimer ou de l'écraser. Si vous oubliez le mot de passe, il n'y a aucun moyen de récupérer le contenu. Un mot de passe vide n'apporte aucun secret.",
+      "params": {
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "rename": {
+          "label": "Renommer (rename)",
+          "tooltip": "Renommer (rename).",
+          "help": "Paramètre rename (bool)."
+        },
+        "suite2": {
+          "label": "Format silencieux sans en-tête (suite2)",
+          "tooltip": "Format silencieux sans en-tête (suite2).",
+          "help": "Paramètre suite2 (bool)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        },
+        "wipe": {
+          "label": "Effacer définitivement les sources (wipe)",
+          "tooltip": "Effacer définitivement les sources (wipe).",
+          "help": "Paramètre wipe (bool)."
+        }
+      }
+    },
+    "unsecure": {
+      "short": "Sort un fichier ou un dossier d'un conteneur .fd-sec, avec le mot de passe.",
+      "summary": "Sort un fichier ou un dossier d'un conteneur .fd-sec, avec le mot de passe.",
+      "whatItDoes": "Sort un fichier ou un dossier d'un conteneur .fd-sec et le remet sous son vrai nom, une fois le mot de passe donné.",
+      "whenToUse": "Pour récupérer définitivement le fichier, afin de le modifier ou de le déplacer.",
+      "whatItChanges": "Le conteneur reste, sauf si vous demandez de le supprimer. Un dossier existant n'est jamais fusionné ni remplacé. Un mot de passe erroné et un conteneur endommagé se ressemblent : la commande indique qu'elle n'a pas pu ouvrir le conteneur.",
+      "params": {
+        "here": {
+          "label": "Extraire ici (here)",
+          "tooltip": "Extraire ici (here).",
+          "help": "Paramètre here (bool)."
+        },
+        "to": {
+          "label": "Destination (to)",
+          "tooltip": "Destination (to).",
+          "help": "Paramètre to (path)."
+        },
+        "rename": {
+          "label": "Renommer (rename)",
+          "tooltip": "Renommer (rename).",
+          "help": "Paramètre rename (bool)."
+        },
+        "start": {
+          "label": "Ouvrir après extraction (start)",
+          "tooltip": "Ouvrir après extraction (start).",
+          "help": "Paramètre start (bool)."
+        },
+        "del": {
+          "label": "Suppression (del)",
+          "tooltip": "Suppression (del).",
+          "help": "Paramètre del (bool)."
+        }
+      }
+    },
+    "reveal": {
+      "short": "Ouvre un fichier d'un conteneur .fd-sec dans son programme, depuis une copie temporaire en lecture seule supprimée ensuite.",
+      "summary": "Ouvre un fichier d'un conteneur .fd-sec dans son programme, depuis une copie temporaire en lecture seule supprimée ensuite.",
+      "whatItDoes": "Ouvre un fichier d'un conteneur .fd-sec dans son programme habituel, sans le décompresser pour de bon. La copie vit dans un dossier privé que vous seul pouvez lire, en lecture seule, et elle est supprimée dès que le programme la relâche.",
+      "whenToUse": "Pour regarder vite un document ou une photo protégés sans rien laisser derrière. Si le courant est coupé entre-temps, la copie est supprimée au prochain démarrage de FileDO. Les programmes et les scripts ne sont jamais lancés : ils sont seulement extraits, et c'est vous qui décidez.",
+      "whatItChanges": "Le conteneur n'est pas modifié.",
+      "params": {
+        "rw": {
+          "label": "Lecture-écriture (-rw)",
+          "tooltip": "Lecture-écriture (-rw).",
+          "help": "Paramètre -rw (bool)."
+        }
+      }
+    },
+    "fdsec.info": {
+      "short": "Montre les caractéristiques d'un conteneur .fd-sec. Le mot de passe est nécessaire.",
+      "summary": "Montre les caractéristiques d'un conteneur .fd-sec. Le mot de passe est nécessaire.",
+      "whatItDoes": "Montre les caractéristiques d'un conteneur .fd-sec - sa structure et ses réglages - sans rien décompresser. Le mot de passe est nécessaire, car rien dans le fichier ne dit que c'est bien un conteneur.",
+      "whenToUse": "Pour savoir de quel genre de conteneur il s'agit.",
+      "whatItChanges": "Elle ne fait que lire. Elle ne change rien.",
+      "params": {}
+    },
+    "fdsec.verify": {
+      "short": "Vérifie qu'un conteneur .fd-sec est complet et inchangé. Le mot de passe est nécessaire.",
+      "summary": "Vérifie qu'un conteneur .fd-sec est complet et inchangé. Le mot de passe est nécessaire.",
+      "whatItDoes": "Vérifie qu'un conteneur .fd-sec est complet : elle lit chacune de ses parties et prouve que tout concorde. Le mot de passe est nécessaire.",
+      "whenToUse": "À lancer avant de vous fier à un conteneur, ou après l'avoir copié ailleurs.",
+      "whatItChanges": "Elle ne fait que lire. Un mot de passe erroné et un conteneur endommagé donnent la même réponse : il n'a pas pu être ouvert.",
+      "params": {}
+    },
+    "fdsec.register": {
+      "short": "Ajoute à l'Explorateur le menu File DO.. et le type de fichier .fd-sec.",
+      "summary": "Ajoute à l'Explorateur le menu File DO.. et le type de fichier .fd-sec.",
+      "whatItDoes": "Ajoute au menu contextuel de l'Explorateur un groupe File DO.. pour protéger, restaurer, effacer, vérifier et examiner des fichiers directement depuis l'Explorateur, et fait qu'un double-clic sur un conteneur .fd-sec l'ouvre dans FileDO. C'est pour votre propre compte Windows ; avec -all-users, pour tous, ce qui demande une console avec les droits d'administrateur.",
+      "whenToUse": "Le programme d'installation le fait déjà si vous choisissez cette fonctionnalité. Utilisez la commande pour une copie portable, ou pour remettre les entrées en place.",
+      "whatItChanges": "Elle ne modifie que les entrées écrites par FileDO, et Unregister retire exactement celles-ci.",
+      "params": {
+        "all-users": {
+          "label": "Tous les utilisateurs (-all-users)",
+          "tooltip": "Tous les utilisateurs (-all-users).",
+          "help": "Paramètre -all-users (bool)."
+        }
+      }
+    },
+    "fdsec.unregister": {
+      "short": "Retire de l'Explorateur exactement ce que Register a ajouté.",
+      "summary": "Retire de l'Explorateur exactement ce que Register a ajouté.",
+      "whatItDoes": "Retire le menu File DO.. et le type de fichier .fd-sec que Register a ajoutés.",
+      "whenToUse": "À utiliser avant de supprimer une copie portable de FileDO, ou pour remettre le menu de l'Explorateur comme avant.",
+      "whatItChanges": "Elle retire exactement ce que FileDO a écrit et rien d'autre. Vos fichiers ne sont pas touchés.",
+      "params": {
+        "all-users": {
+          "label": "Tous les utilisateurs (-all-users)",
+          "tooltip": "Tous les utilisateurs (-all-users).",
+          "help": "Paramètre -all-users (bool)."
+        }
+      }
+    },
+    "vd.new": {
+      "short": "Crée un nouveau conteneur .fdd ou une partition.",
+      "summary": "Crée un nouveau conteneur .fdd ou une partition.",
+      "whatItDoes": "Crée un nouveau conteneur .fdd ou une partition.",
+      "whenToUse": "Utilisez filedo vd new pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "size": {
+          "label": "Taille (1MB..10GB)",
+          "tooltip": "Taille (1MB..10GB) (min. 16MB).",
+          "help": "Paramètre size (size) (min. 16MB)."
+        },
+        "profile": {
+          "label": "Profil du conteneur",
+          "tooltip": "Profil du conteneur (valeurs: `plain, fast, ram, vault`).",
+          "help": "Paramètre profile (enum) (valeurs: `plain, fast, ram, vault`)."
+        },
+        "part": {
+          "label": "Utiliser partition GPT (part)",
+          "tooltip": "Utiliser partition GPT (part).",
+          "help": "Paramètre part (bool)."
+        },
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.mount": {
+      "short": "Monte un conteneur .fdd comme lettre de lecteur.",
+      "summary": "Monte un conteneur .fdd comme lettre de lecteur.",
+      "whatItDoes": "Monte un conteneur .fdd comme lettre de lecteur.",
+      "whenToUse": "Utilisez filedo vd mount pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "letter": {
+          "label": "Lettre de lecteur (D:..Z:)",
+          "tooltip": "Lettre de lecteur (D:..Z:).",
+          "help": "Paramètre letter (string)."
+        },
+        "ro": {
+          "label": "Montage lecture seule (ro)",
+          "tooltip": "Montage lecture seule (ro).",
+          "help": "Paramètre ro (bool)."
+        }
+      }
+    },
+    "vd.run": {
+      "short": "Monte un disque .fdd, exécute les étapes, enregistre et démonte.",
+      "summary": "Monte un conteneur .fdd, exécute des commandes avec {root}/{drive}, sauvegarde et démonte.",
+      "whatItDoes": "Monte le disque .fdd, exécute les étapes avec {root}/{drive}, sauvegarde en cas de succès et démonte.",
+      "whenToUse": "Pratique pour exécuter des tâches scriptées dans un conteneur .fdd en une session.",
+      "whatItChanges": "Monte temporairement le disque, applique les étapes (sauf ro) puis le démonte.",
+      "params": {
+        "letter": {
+          "label": "Lettre de lecteur (D:..Z:)",
+          "tooltip": "Lettre de lecteur (D:..Z:).",
+          "help": "Paramètre letter (string)."
+        },
+        "ro": {
+          "label": "Montage lecture seule (ro)",
+          "tooltip": "Montage lecture seule (ro).",
+          "help": "Paramètre ro (bool)."
+        },
+        "rw": {
+          "label": "Lecture-écriture (-rw)",
+          "tooltip": "Lecture-écriture (-rw).",
+          "help": "Paramètre rw (bool)."
+        },
+        "nosave": {
+          "label": "Abandonner les écritures RAM (nosave)",
+          "tooltip": "Abandonner les écritures RAM (nosave).",
+          "help": "Paramètre nosave (bool)."
+        },
+        "verify": {
+          "label": "Vérifier après écriture (verify)",
+          "tooltip": "Vérifier après écriture (verify).",
+          "help": "Paramètre verify (bool)."
+        },
+        "unmount-retry": {
+          "label": "Nouvel essai de démontage (--unmount-retry)",
+          "tooltip": "Nouvel essai de démontage (--unmount-retry) (min. 0s).",
+          "help": "Paramètre --unmount-retry (duration) (min. 0s)."
+        }
+      }
+    },
+    "vd.unmount": {
+      "short": "Démonte un disque virtuel monté.",
+      "summary": "Démonte un disque virtuel monté.",
+      "whatItDoes": "Démonte un disque virtuel monté.",
+      "whenToUse": "Utilisez filedo vd unmount pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "nosave": {
+          "label": "Abandonner les écritures RAM (nosave)",
+          "tooltip": "Abandonner les écritures RAM (nosave).",
+          "help": "Paramètre nosave (bool)."
+        },
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.info": {
+      "short": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
+      "summary": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
+      "whatItDoes": "Affiche les métadonnées d'en-tête d'un conteneur .fdd.",
+      "whenToUse": "Utilisez filedo vd info pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "params": {}
+    },
+    "vd.verify": {
+      "short": "Vérifie la structure et l'intégrité du conteneur.",
+      "summary": "Vérifie la structure et l'intégrité du conteneur.",
+      "whatItDoes": "Vérifie la structure et l'intégrité du conteneur.",
+      "whenToUse": "Utilisez filedo vd verify pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "params": {}
+    },
+    "vd.export": {
+      "short": "Exporte l'image brute du volume d'un disque virtuel.",
+      "summary": "Exporte l'image brute du volume d'un disque virtuel.",
+      "whatItDoes": "Exporte l'image brute du volume d'un disque virtuel.",
+      "whenToUse": "Utilisez filedo vd export pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.save": {
+      "short": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
+      "summary": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
+      "whatItDoes": "Enregistre les blocs modifiés d'un disque RAM dans son conteneur.",
+      "whenToUse": "Utilisez filedo vd save pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.compact": {
+      "short": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
+      "summary": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
+      "whatItDoes": "Compacte un conteneur .fdd pour libérer l'espace inutilisé.",
+      "whenToUse": "Utilisez filedo vd compact pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.grow": {
+      "short": "Augmente la taille logique d'un conteneur .fdd.",
+      "summary": "Augmente la taille logique d'un conteneur .fdd.",
+      "whatItDoes": "Augmente la taille logique d'un conteneur .fdd.",
+      "whenToUse": "Utilisez filedo vd grow pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "size": {
+          "label": "Taille (1MB..10GB)",
+          "tooltip": "Taille (1MB..10GB) (min. 16MB).",
+          "help": "Paramètre size (size) (min. 16MB)."
+        }
+      }
+    },
+    "vd.format": {
+      "short": "Formate le volume à l'intérieur d'un conteneur virtuel.",
+      "summary": "Formate le volume à l'intérieur d'un conteneur virtuel.",
+      "whatItDoes": "Formate le volume à l'intérieur d'un conteneur virtuel.",
+      "whenToUse": "Utilisez filedo vd format pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Action définitive sur le conteneur ou le volume.",
+      "params": {
+        "fs": {
+          "label": "Système de fichiers (ntfs|exfat)",
+          "tooltip": "Système de fichiers (ntfs|exfat) (valeurs: `ntfs, exfat`).",
+          "help": "Paramètre fs (enum) (valeurs: `ntfs, exfat`)."
+        },
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.chkdsk": {
+      "short": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
+      "summary": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
+      "whatItDoes": "Vérifie ou répare le système de fichiers d'un disque virtuel.",
+      "whenToUse": "Utilisez filedo vd chkdsk pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "fix": {
+          "label": "Tenter la réparation (fix)",
+          "tooltip": "Tenter la réparation (fix).",
+          "help": "Paramètre fix (bool)."
+        },
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.seal": {
+      "short": "Scelle un disque virtuel dans une copie protégée.",
+      "summary": "Scelle un disque virtuel dans une copie protégée.",
+      "whatItDoes": "Scelle un disque virtuel dans une copie protégée.",
+      "whenToUse": "Utilisez filedo vd seal pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.clone": {
+      "short": "Clone un disque virtuel avec un nouvel identifiant.",
+      "summary": "Clone un disque virtuel avec un nouvel identifiant.",
+      "whatItDoes": "Clone un disque virtuel avec un nouvel identifiant.",
+      "whenToUse": "Utilisez filedo vd clone pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.pass": {
+      "short": "Modifie le mot de passe ou la clé d'un disque virtuel.",
+      "summary": "Modifie le mot de passe ou la clé d'un disque virtuel.",
+      "whatItDoes": "Modifie le mot de passe ou la clé d'un disque virtuel.",
+      "whenToUse": "Utilisez filedo vd pass pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.destroy": {
+      "short": "Détruit définitivement un conteneur ou une partition.",
+      "summary": "Détruit définitivement un conteneur ou une partition.",
+      "whatItDoes": "Détruit définitivement un conteneur ou une partition.",
+      "whenToUse": "Utilisez filedo vd destroy pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Action définitive sur le conteneur ou le volume.",
+      "params": {
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.list": {
+      "short": "Liste les conteneurs de disques virtuels enregistrés.",
+      "summary": "Liste les conteneurs de disques virtuels enregistrés.",
+      "whatItDoes": "Liste les conteneurs de disques virtuels enregistrés.",
+      "whenToUse": "Utilisez filedo vd list pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "params": {}
+    },
+    "vd.status": {
+      "short": "Affiche les disques montés, l'état du transport et de la garde.",
+      "summary": "Affiche les disques montés, l'état du transport et de la garde.",
+      "whatItDoes": "Affiche les disques montés, l'état du transport et de la garde.",
+      "whenToUse": "Utilisez filedo vd status pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "params": {}
+    },
+    "vd.add": {
+      "short": "Enregistre un conteneur .fdd existant sous un nom.",
+      "summary": "Enregistre un conteneur .fdd existant sous un nom.",
+      "whatItDoes": "Enregistre un conteneur .fdd existant sous un nom.",
+      "whenToUse": "Utilisez filedo vd add pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre name (string)."
+        }
+      }
+    },
+    "vd.forget": {
+      "short": "Retire un conteneur du registre sans supprimer le fichier.",
+      "summary": "Retire un conteneur du registre sans supprimer le fichier.",
+      "whatItDoes": "Retire un conteneur du registre sans supprimer le fichier.",
+      "whenToUse": "Utilisez filedo vd forget pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.auto": {
+      "short": "Active ou désactive le montage automatique à l'ouverture de session.",
+      "summary": "Active ou désactive le montage automatique à l'ouverture de session.",
+      "whatItDoes": "Active ou désactive le montage automatique à l'ouverture de session.",
+      "whenToUse": "Utilisez filedo vd auto pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "state": {
+          "label": "État (on|off)",
+          "tooltip": "État (on|off) (valeurs: `on, off`).",
+          "help": "Paramètre state (enum) (valeurs: `on, off`)."
+        }
+      }
+    },
+    "vd.share": {
+      "short": "Configure le partage d'un disque virtuel via FMS pour Windows.",
+      "summary": "Configure le partage d'un disque virtuel via FMS pour Windows.",
+      "whatItDoes": "Configure le partage d'un disque virtuel via FMS pour Windows.",
+      "whenToUse": "Utilisez filedo vd share pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "state": {
+          "label": "État (on|off)",
+          "tooltip": "État (on|off) (valeurs: `on, off`).",
+          "help": "Paramètre state (enum) (valeurs: `on, off`)."
+        },
+        "ro": {
+          "label": "Montage lecture seule (ro)",
+          "tooltip": "Montage lecture seule (ro).",
+          "help": "Paramètre ro (bool)."
+        }
+      }
+    },
+    "vd.open": {
+      "short": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
+      "summary": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
+      "whatItDoes": "Ouvre un disque virtuel partagé dans FMS pour Windows.",
+      "whenToUse": "Utilisez filedo vd open pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.close": {
+      "short": "Ferme un disque virtuel partagé dans FMS pour Windows.",
+      "summary": "Ferme un disque virtuel partagé dans FMS pour Windows.",
+      "whatItDoes": "Ferme un disque virtuel partagé dans FMS pour Windows.",
+      "whenToUse": "Utilisez filedo vd close pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "force": {
+          "label": "Forcer (force)",
+          "tooltip": "Forcer (force).",
+          "help": "Paramètre force (bool)."
+        }
+      }
+    },
+    "vd.autostart": {
+      "short": "Bascule le démarrage automatique du disque partagé dans FMS.",
+      "summary": "Bascule le démarrage automatique du disque partagé dans FMS.",
+      "whatItDoes": "Bascule le démarrage automatique du disque partagé dans FMS.",
+      "whenToUse": "Utilisez filedo vd autostart pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "state": {
+          "label": "État (on|off)",
+          "tooltip": "État (on|off) (valeurs: `on, off`).",
+          "help": "Paramètre state (enum) (valeurs: `on, off`)."
+        }
+      }
+    },
+    "vd.stop": {
+      "short": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
+      "summary": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
+      "whatItDoes": "Arrête les serveurs de blocs inactifs lorsqu'aucun disque n'est monté.",
+      "whenToUse": "Utilisez filedo vd stop pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.disks": {
+      "short": "Liste les disques physiques et l'espace GPT libre.",
+      "summary": "Liste les disques physiques et l'espace GPT libre.",
+      "whatItDoes": "Liste les disques physiques et l'espace GPT libre.",
+      "whenToUse": "Utilisez filedo vd disks pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Lecture seule: inspecte l'état sans modification.",
+      "params": {}
+    },
+    "vd.image": {
+      "short": "Exporte une image brute d'un disque virtuel sur partition.",
+      "summary": "Exporte une image brute d'un disque virtuel sur partition.",
+      "whatItDoes": "Exporte une image brute d'un disque virtuel sur partition.",
+      "whenToUse": "Utilisez filedo vd image pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {}
+    },
+    "vd.adopt": {
+      "short": "Ajoute une partition GPT FileDO existante au registre.",
+      "summary": "Ajoute une partition GPT FileDO existante au registre.",
+      "whatItDoes": "Ajoute une partition GPT FileDO existante au registre.",
+      "whenToUse": "Utilisez filedo vd adopt pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre name (string)."
+        }
+      }
+    },
+    "vd.guard": {
+      "short": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
+      "summary": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
+      "whatItDoes": "Inspecte, installe ou retire la garde de sauvegarde à l'arrêt.",
+      "whenToUse": "Utilisez filedo vd guard pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "action": {
+          "label": "Action",
+          "tooltip": "Action (valeurs: `status, install, remove`).",
+          "help": "Paramètre action (enum) (valeurs: `status, install, remove`)."
+        }
+      }
+    },
+    "vd.register": {
+      "short": "Enregistre l'association .fdd et les menus de l'Explorateur.",
+      "summary": "Enregistre l'association .fdd et les menus de l'Explorateur.",
+      "whatItDoes": "Enregistre l'association .fdd et les menus de l'Explorateur.",
+      "whenToUse": "Utilisez filedo vd register pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "all-users": {
+          "label": "Tous les utilisateurs (-all-users)",
+          "tooltip": "Tous les utilisateurs (-all-users).",
+          "help": "Paramètre -all-users (bool)."
+        }
+      }
+    },
+    "vd.unregister": {
+      "short": "Supprime l'association .fdd et les menus de l'Explorateur.",
+      "summary": "Supprime l'association .fdd et les menus de l'Explorateur.",
+      "whatItDoes": "Supprime l'association .fdd et les menus de l'Explorateur.",
+      "whenToUse": "Utilisez filedo vd unregister pour gérer les disques virtuels .fdd et partitions GPT.",
+      "whatItChanges": "Met à jour le conteneur, le montage ou le registre.",
+      "params": {
+        "all-users": {
+          "label": "Tous les utilisateurs (-all-users)",
+          "tooltip": "Tous les utilisateurs (-all-users).",
+          "help": "Paramètre -all-users (bool)."
+        }
+      }
+    },
+    "query.system": {
+      "short": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
+      "summary": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
+      "whatItDoes": "Affiche la version de Windows, l'architecture, le temps actif, les cœurs et la RAM.",
+      "whenToUse": "Utilisez filedo query system dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {}
+    },
+    "query.cpu": {
+      "short": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
+      "summary": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
+      "whatItDoes": "Mesure l'utilisation globale du processeur Windows sur un court intervalle.",
+      "whenToUse": "Utilisez filedo query cpu dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {}
+    },
+    "query.processes": {
+      "short": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
+      "summary": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
+      "whatItDoes": "Liste les processus actifs avec PID, chemin, mémoire et heure de démarrage.",
+      "whenToUse": "Utilisez filedo query processes dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {
+        "name": {
+          "label": "Motif de nom (--name)",
+          "tooltip": "Motif de nom (--name).",
+          "help": "Paramètre --name (string)."
+        }
+      }
+    },
+    "query.drives": {
+      "short": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
+      "summary": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
+      "whatItDoes": "Liste les lecteurs locaux avec nom, système de fichiers et espace libre.",
+      "whenToUse": "Utilisez filedo query drives dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {}
+    },
+    "query.devices": {
+      "short": "Liste les périphériques Windows présents ou filtre par classe.",
+      "summary": "Liste les périphériques Windows présents ou filtre par classe.",
+      "whatItDoes": "Liste les périphériques Windows présents ou filtre par classe.",
+      "whenToUse": "Utilisez filedo query devices dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {
+        "class": {
+          "label": "Classe de périphérique (--class)",
+          "tooltip": "Classe de périphérique (--class).",
+          "help": "Paramètre --class (string)."
+        }
+      }
+    },
+    "query.git": {
+      "short": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
+      "summary": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
+      "whatItDoes": "Lit la racine du dépôt, la branche, l'état et les commits Git d'un fichier.",
+      "whenToUse": "Utilisez filedo query git dans les scripts pour lire les informations système.",
+      "whatItChanges": "Lecture seule: interroge Windows ou Git local sans modifier aucun fichier.",
+      "params": {
+        "limit": {
+          "label": "Limite d'éléments (--limit)",
+          "tooltip": "Limite d'éléments (--limit) (min. 1).",
+          "help": "Paramètre --limit (int) (min. 1)."
+        }
+      }
+    },
+    "query.vm": {
+      "short": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
+      "summary": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
+      "whatItDoes": "Liste les invités Hyper-V de cet ordinateur avec état, durée de fonctionnement, mémoire, processeurs, adresses réseau et fichiers de disque, ou un invité par son nom exact.",
+      "whenToUse": "Utilisez filedo query vm dans les scripts pour voir quels invités existent et à quelles adresses les joindre.",
+      "whatItChanges": "Lecture seule: interroge Hyper-V sans modifier aucun invité ni fichier. Exige le droit de gérer Hyper-V.",
+      "params": {
+        "name": {
+          "label": "Nom de l'invité (--name)",
+          "tooltip": "Nom de l'invité (--name).",
+          "help": "Paramètre --name (string)."
+        }
+      }
+    },
+    "vm.start": {
+      "short": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
+      "summary": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
+      "whatItDoes": "Démarre un invité Hyper-V par son nom et attend qu'il fonctionne.",
+      "whenToUse": "Utilisez filedo vm start dans les scripts pour monter une machine de test. Fonctionne seulement tant que l'interrupteur des paramètres FileDO qui permet à d'autres programmes de lui demander du travail est activé.",
+      "whatItChanges": "Démarre un invité Hyper-V; un invité déjà en marche reste tel quel.",
+      "params": {
+        "guest": {
+          "label": "Nom de l'invité",
+          "tooltip": "Nom de l'invité.",
+          "help": "Le nom de l'invité Hyper-V (exact, la casse n'importe pas)."
+        },
+        "wait": {
+          "label": "Attente (--wait)",
+          "tooltip": "Attente (--wait) (min. 1ms).",
+          "help": "Paramètre --wait (duration) (min. 1ms)."
+        }
+      }
+    },
+    "vm.stop": {
+      "short": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
+      "summary": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
+      "whatItDoes": "Arrête un invité Hyper-V par son propre arrêt et attend qu'il soit éteint.",
+      "whenToUse": "Utilisez filedo vm stop dans les scripts pour arrêter une machine de test. Fonctionne seulement tant que l'interrupteur des paramètres FileDO qui permet à d'autres programmes de lui demander du travail est activé.",
+      "whatItChanges": "Demande à un invité Hyper-V en marche de s'arrêter; l'alimentation n'est jamais coupée. Un invité déjà éteint reste tel quel.",
+      "params": {
+        "guest": {
+          "label": "Nom de l'invité",
+          "tooltip": "Nom de l'invité.",
+          "help": "Le nom de l'invité Hyper-V (exact, la casse n'importe pas)."
+        },
+        "wait": {
+          "label": "Attente (--wait)",
+          "tooltip": "Attente (--wait) (min. 1ms).",
+          "help": "Paramètre --wait (duration) (min. 1ms)."
+        }
+      }
+    },
+    "app.commands": {
+      "short": "Affiche la liste des commandes acceptées par le programme.",
+      "summary": "Affiche la liste des commandes acceptées par le programme.",
+      "whatItDoes": "Affiche la liste des commandes acceptées par le programme.",
+      "whenToUse": "Exécutez filedo commands [--developer] [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {
+        "developer": {
+          "label": "Inclure outils développeur (--developer)",
+          "tooltip": "Inclure outils développeur (--developer).",
+          "help": "Paramètre --developer (bool)."
+        }
+      }
+    },
+    "app.version": {
+      "short": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
+      "summary": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
+      "whatItDoes": "Affiche le nom du produit, sa version et la version du jeu de commandes.",
+      "whenToUse": "Exécutez filedo version [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.status": {
+      "short": "Indique si l'application fenêtrée FileDO est active et prête.",
+      "summary": "Indique si l'application fenêtrée FileDO est active et prête.",
+      "whatItDoes": "Indique si l'application fenêtrée FileDO est active et prête.",
+      "whenToUse": "Exécutez filedo status [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.show": {
+      "short": "Met la fenêtre principale au premier plan ou l'ouvre.",
+      "summary": "Met la fenêtre principale au premier plan ou l'ouvre.",
+      "whatItDoes": "Met la fenêtre principale au premier plan ou l'ouvre.",
+      "whenToUse": "Exécutez filedo show [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.quit": {
+      "short": "Ferme proprement l'application fenêtrée FileDO en cours.",
+      "summary": "Ferme proprement l'application fenêtrée FileDO en cours.",
+      "whatItDoes": "Ferme proprement l'application fenêtrée FileDO en cours.",
+      "whenToUse": "Exécutez filedo quit [--stop-jobs] [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {
+        "stop-jobs": {
+          "label": "Arrêter les tâches actives (--stop-jobs)",
+          "tooltip": "Arrêter les tâches actives (--stop-jobs).",
+          "help": "Paramètre --stop-jobs (bool)."
+        }
+      }
+    },
+    "app.disk-manager_show": {
+      "short": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
+      "summary": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
+      "whatItDoes": "Ouvre ou met au premier plan la fenêtre Gestionnaire de disques.",
+      "whenToUse": "Exécutez filedo disk-manager show [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.settings_show": {
+      "short": "Ouvre la page Paramètres de la fenêtre principale.",
+      "summary": "Ouvre la page Paramètres de la fenêtre principale.",
+      "whatItDoes": "Ouvre la page Paramètres de la fenêtre principale.",
+      "whenToUse": "Exécutez filedo settings show [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.tray_start": {
+      "short": "Démarre l'application masquée dans la zone de notification.",
+      "summary": "Démarre l'application masquée dans la zone de notification.",
+      "whatItDoes": "Démarre l'application masquée dans la zone de notification.",
+      "whenToUse": "Exécutez filedo tray start [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.job_list": {
+      "short": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
+      "summary": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
+      "whatItDoes": "Liste les tâches en cours dans la fenêtre principale et le Gestionnaire.",
+      "whenToUse": "Exécutez filedo job list [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "app.job_stop": {
+      "short": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
+      "summary": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
+      "whatItDoes": "Demande l'arrêt propre des tâches en cours et attend leur fin.",
+      "whenToUse": "Exécutez filedo job stop [--where <all|shell|manager>] [--json] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {
+        "where": {
+          "label": "Fenêtre cible (--where)",
+          "tooltip": "Fenêtre cible (--where) (valeurs: `all, shell, manager`).",
+          "help": "Paramètre --where (enum) (valeurs: `all, shell, manager`)."
+        }
+      }
+    },
+    "app.open": {
+      "short": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
+      "summary": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
+      "whatItDoes": "Ouvre un conteneur .fdd ou .fd-sec dans sa propre fenêtre.",
+      "whenToUse": "Exécutez filedo_win.exe open --path <file> [--mode <mount|mount-ro|unmount>] depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {
+        "path": {
+          "label": "Chemin du fichier (--path)",
+          "tooltip": "Chemin du fichier (--path).",
+          "help": "Paramètre --path (path)."
+        },
+        "mode": {
+          "label": "Mode (--mode)",
+          "tooltip": "Mode (--mode) (valeurs: `mount, mount-ro, unmount`).",
+          "help": "Paramètre --mode (enum) (valeurs: `mount, mount-ro, unmount`)."
+        }
+      }
+    },
+    "dev.selftest_run": {
+      "short": "Outil développeur: exécute l'autotest du programme fenêtré.",
+      "summary": "Outil développeur: exécute l'autotest du programme fenêtré.",
+      "whatItDoes": "Outil développeur: exécute l'autotest du programme fenêtré.",
+      "whenToUse": "Exécutez filedo_win.exe selftest run depuis des scripts ou outils.",
+      "whatItChanges": "Modifie uniquement l'état des fenêtres FileDO sans toucher aux fichiers utilisateur.",
+      "params": {}
+    },
+    "dev.help-pages_build": {
+      "short": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
+      "summary": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
+      "whatItDoes": "Outil développeur: génère les pages d'aide intégrées et leurs images.",
+      "whenToUse": "Exécutez filedo_win.exe help-pages build --out <folder> depuis des scripts ou outils.",
+      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "params": {
+        "out": {
+          "label": "Dossier de sortie (--out)",
+          "tooltip": "Dossier de sortie (--out).",
+          "help": "Paramètre --out (path)."
+        }
+      }
+    },
+    "dev.screens_capture": {
+      "short": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
+      "summary": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
+      "whatItDoes": "Outil développeur: capture les captures d'écran du guide depuis les fenêtres.",
+      "whenToUse": "Exécutez filedo_win.exe screens capture --out <folder> depuis des scripts ou outils.",
+      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "params": {
+        "out": {
+          "label": "Dossier de sortie (--out)",
+          "tooltip": "Dossier de sortie (--out).",
+          "help": "Paramètre --out (path)."
+        }
+      }
+    },
+    "dev.menu-icons_write": {
+      "short": "Outil développeur: écrit les icônes .ico du menu contextuel.",
+      "summary": "Outil développeur: écrit les icônes .ico du menu contextuel.",
+      "whatItDoes": "Outil développeur: écrit les icônes .ico du menu contextuel.",
+      "whenToUse": "Exécutez filedo_win.exe menu-icons write --out <folder> depuis des scripts ou outils.",
+      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "params": {
+        "out": {
+          "label": "Dossier de sortie (--out)",
+          "tooltip": "Dossier de sortie (--out).",
+          "help": "Paramètre --out (path)."
+        }
+      }
+    },
+    "dev.ui-drive_run": {
+      "short": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
+      "summary": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
+      "whatItDoes": "Outil développeur: exécute le parcours d'acceptation visuelle de l'interface.",
+      "whenToUse": "Exécutez filedo_win.exe ui-drive run --out <folder> depuis des scripts ou outils.",
+      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "params": {
+        "out": {
+          "label": "Dossier de sortie (--out)",
+          "tooltip": "Dossier de sortie (--out).",
+          "help": "Paramètre --out (path)."
+        }
+      }
+    },
+    "dev.ui-showcase_capture": {
+      "short": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
+      "summary": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
+      "whatItDoes": "Outil développeur: génère la vitrine des contrôles UI et le rapport géométrique.",
+      "whenToUse": "Exécutez filedo_win.exe ui-showcase capture --out <folder> depuis des scripts ou outils.",
+      "whatItChanges": "Écrit l'aide, les captures ou les icônes dans le dossier cible.",
+      "params": {
+        "out": {
+          "label": "Dossier de sortie (--out)",
+          "tooltip": "Dossier de sortie (--out).",
+          "help": "Paramètre --out (path)."
+        }
+      }
+    }
+  }
+}

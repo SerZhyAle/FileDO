@@ -1,0 +1,641 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Read-only text encoding, line-ending and broken-character inspection command (FILEDO-0300):
+//
+//	filedo text-info <file|folder|share>... [--name <glob>] [--depth <N>]
+//	                 [--only-mixed] [--only-issues] [--include-binary]
+//	                 [--include-git] [--limit <N>] [--encoding <name>] [--json] [nohist]
+
+type textInfoOpts struct {
+	targets       []string
+	names         []string
+	maxDepth      int
+	onlyMixed     bool
+	onlyIssues    bool
+	includeBinary bool
+	includeGit    bool
+	limit         int
+	encoding      string
+}
+
+func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
+	o := &textInfoOpts{}
+	endOpts := false
+
+	for i := 0; i < len(args); i++ {
+		tok := args[i]
+		if !endOpts && tok == "--" {
+			endOpts = true
+			continue
+		}
+		if !endOpts {
+			low := strings.ToLower(tok)
+			if low == "nohist" || low == "no_history" {
+				continue
+			}
+			key, inlineVal, hasEq := splitFlagToken(tok)
+			switch key {
+			case "--name", "-name":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if strings.TrimSpace(v) == "" {
+					return nil, exitClassf(10, "%s pattern cannot be empty", key)
+				}
+				normPat := strings.ToLower(strings.ReplaceAll(v, `\`, `/`))
+				if _, err := filepath.Match(normPat, "test"); err != nil {
+					return nil, exitClassf(10, "invalid %s pattern %q: %v", key, v, err)
+				}
+				o.names = append(o.names, normPat)
+				continue
+
+			case "--depth", "-depth", "--max-depth", "-max-depth":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil || n < 0 {
+					return nil, exitClassf(10, "%s expects a non-negative integer, not %q", key, v)
+				}
+				o.maxDepth = n
+				continue
+
+			case "--limit", "-limit", "--top", "-top":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := strconv.Atoi(strings.TrimSpace(v))
+				if err != nil || n < 0 {
+					return nil, exitClassf(10, "%s expects a non-negative integer, not %q", key, v)
+				}
+				o.limit = n
+				continue
+
+			case "--only-mixed", "-only-mixed", "--mixed", "-mixed":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.onlyMixed = true
+				continue
+
+			case "--only-issues", "-only-issues", "--issues", "-issues":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.onlyIssues = true
+				continue
+
+			case "--include-binary", "-include-binary":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.includeBinary = true
+				continue
+
+			case "--include-git", "-include-git":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.includeGit = true
+				continue
+
+			case "--encoding", "-encoding":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				canon, _, err := resolveExplicitEncoding(v)
+				if err != nil {
+					return nil, err
+				}
+				if canon == "" {
+					return nil, exitClassf(10, "--encoding value cannot be empty")
+				}
+				o.encoding = canon
+				continue
+			}
+
+			if strings.HasPrefix(tok, "-") {
+				return nil, exitClassf(10, "text-info: unknown option %q", tok)
+			}
+		}
+		o.targets = append(o.targets, tok)
+	}
+
+	if len(o.targets) == 0 {
+		return nil, exitClassf(10, "text-info requires a file, folder or share path: filedo text-info <path>... [--only-mixed] [--only-issues] [--name <glob>] [--json]")
+	}
+	return o, nil
+}
+
+func readFileHeadProbe(path string, maxBytes int) ([]byte, error) {
+	f, err := inspectOpen(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	buf := make([]byte, maxBytes)
+	n, rerr := io.ReadFull(f, buf)
+	if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
+		return nil, rerr
+	}
+	return buf[:n], nil
+}
+
+func inspectOneTextFile(path string, size int64, explicitEnc string) (textFileAnalysis, error) {
+	if size > maxTextInfoFileBytes {
+		return textFileAnalysis{
+			Path:         path,
+			SizeBytes:    size,
+			Binary:       true,
+			BinaryReason: fmt.Sprintf("exceeds %s text inspection limit", formatBytesInt64(maxTextInfoFileBytes)),
+			Encoding:     textEncoding{Name: "binary"},
+			LineEndings:  "binary",
+		}, nil
+	}
+
+	head, herr := readFileHeadProbe(path, binaryHeadProbeBytes)
+	if herr != nil {
+		return textFileAnalysis{}, herr
+	}
+	if bin, reason := detectBinaryReason(path, head, nil); bin {
+		return textFileAnalysis{
+			Path:         path,
+			SizeBytes:    size,
+			Binary:       true,
+			BinaryReason: reason,
+			Encoding:     textEncoding{Name: "binary"},
+			LineEndings:  "binary",
+		}, nil
+	}
+
+	raw, rerr := os.ReadFile(path)
+	if rerr != nil {
+		return textFileAnalysis{}, rerr
+	}
+	res, _, derr := analyzeTextBytes(path, raw, explicitEnc)
+	if derr != nil {
+		return textFileAnalysis{}, derr
+	}
+	res.SizeBytes = size
+	return res, nil
+}
+
+func handleTextInfoCommand(args []string, hl *HistoryLogger) error {
+	o, err := parseTextInfoArgs(args)
+	targetSummary := ""
+	if o != nil {
+		targetSummary = summarizeTargetList(o.targets)
+	}
+	hl.SetCommand("text-info", targetSummary, "text-info")
+	beginRun(runActs, "text-info", targetSummary, append([]string{"text-info"}, args...))
+	if isDryRun() {
+		return refuseDryRunOnReadOnly("text-info", "inspecting text encoding and line endings is read-only")
+	}
+	if perr := refusePlanOutUnsupported("text-info"); perr != nil {
+		return perr
+	}
+	restoreModes, rmErr := applyPendingRunModes("text-info")
+	if rmErr != nil {
+		return rmErr
+	}
+	defer restoreModes()
+	if err != nil {
+		return err
+	}
+	return runTextInfo(o, hl)
+}
+
+func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
+	if inspectStopped() {
+		fmt.Println("Stopped before starting.")
+		return nil
+	}
+
+	type resolvedTarget struct {
+		path  string
+		isDir bool
+		size  int64
+	}
+
+	var targets []resolvedTarget
+	anyDir := false
+	for _, raw := range o.targets {
+		norm, err := normalizeInspectTarget(raw)
+		if err != nil {
+			return err
+		}
+		info, serr := inspectStat(norm)
+		if serr != nil {
+			return preRunError(fmt.Errorf("text-info: %q cannot be opened: %w", norm, serr))
+		}
+		if info.IsDir() {
+			anyDir = true
+		}
+		targets = append(targets, resolvedTarget{
+			path:  norm,
+			isDir: info.IsDir(),
+			size:  info.Size(),
+		})
+	}
+
+	singleFileMode := len(targets) == 1 && !targets[0].isDir
+	runStep("scan", fmt.Sprintf("Inspecting text files in %s", summarizeTargetList(o.targets)))
+
+	type rawUnreadable struct {
+		path string
+		err  error
+	}
+	var (
+		mu             sync.Mutex
+		allShown       []textFileAnalysis
+		mixedPaths     []string
+		brokenPaths    []string
+		rawUnreadables []rawUnreadable
+		unreadable     []unreadableEntry
+		causes         causeKeeper
+		scannedFiles   int
+		textFiles      int
+		binaryFiles    int
+		mixedFiles     int
+		brokenFiles    int
+		issueFiles     int
+		crlfFiles      int
+		lfFiles        int
+		crFiles        int
+		noneEolFiles   int
+		bomFiles       int
+	)
+	encCounts := make(map[string]int)
+
+	recordResult := func(displayPath string, res textFileAnalysis, ferr error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if ferr != nil {
+			rawUnreadables = append(rawUnreadables, rawUnreadable{path: displayPath, err: ferr})
+			return
+		}
+		res.Path = displayPath
+		scannedFiles++
+
+		if res.Binary {
+			binaryFiles++
+			encCounts["binary"]++
+			if singleFileMode || (!o.onlyMixed && !o.onlyIssues && o.includeBinary) {
+				allShown = append(allShown, res)
+			}
+			return
+		}
+
+		textFiles++
+		encCounts[res.Encoding.Name]++
+		if res.Encoding.BOM {
+			bomFiles++
+		}
+		switch res.LineEndings {
+		case "crlf":
+			crlfFiles++
+		case "lf":
+			lfFiles++
+		case "cr":
+			crFiles++
+		case "mixed":
+			mixedFiles++
+			mixedPaths = append(mixedPaths, displayPath)
+		case "none":
+			noneEolFiles++
+		}
+		if res.HasBroken {
+			brokenFiles++
+			brokenPaths = append(brokenPaths, displayPath)
+		}
+		if res.Mixed || res.HasBroken {
+			issueFiles++
+		}
+
+		include := singleFileMode
+		if !singleFileMode {
+			switch {
+			case o.onlyMixed:
+				include = res.Mixed
+			case o.onlyIssues:
+				include = res.Mixed || res.HasBroken
+			default:
+				include = true
+			}
+		}
+		if include {
+			allShown = append(allShown, res)
+		}
+	}
+
+	targetPaths := make([]string, len(targets))
+	for i, t := range targets {
+		targetPaths[i] = t.path
+	}
+	walkWorkers := workersForPaths(WorkloadMetadataWalk, targetPaths...)
+	readWorkers := workersForPaths(WorkloadCPURead, targetPaths...)
+	if singleFileMode {
+		walkWorkers = 1
+		readWorkers = 1
+	}
+
+	type textInfoJob struct {
+		fullPath    string
+		displayPath string
+		size        int64
+	}
+
+	var (
+		jobs   chan textInfoJob
+		memSem *byteSemaphore
+		wg     sync.WaitGroup
+	)
+	if readWorkers > 1 {
+		qCap := readWorkers * 4
+		if qCap < 16 {
+			qCap = 16
+		}
+		jobs = make(chan textInfoJob, qCap)
+		memSem = newByteSemaphore(scaledByteLimit(64<<20, 256<<20, 16<<20))
+		wg.Add(readWorkers)
+		for w := 0; w < readWorkers; w++ {
+			go func() {
+				defer wg.Done()
+				for job := range jobs {
+					if inspectStopped() {
+						continue
+					}
+					budget := job.size
+					if budget > maxTextInfoFileBytes {
+						budget = maxTextInfoFileBytes
+					}
+					if !memSem.acquire(budget, inspectStopped) {
+						continue
+					}
+					res, ferr := inspectOneTextFile(job.fullPath, job.size, o.encoding)
+					memSem.release(budget)
+					if inspectStopped() {
+						continue
+					}
+					recordResult(job.displayPath, res, ferr)
+				}
+			}()
+		}
+	}
+
+	var walkErr error
+	for _, t := range targets {
+		if inspectStopped() {
+			walkErr = errRunStopped
+			break
+		}
+		if !t.isDir {
+			if jobs != nil {
+				jobs <- textInfoJob{fullPath: t.path, displayPath: t.path, size: t.size}
+			} else {
+				res, ferr := inspectOneTextFile(t.path, t.size, o.encoding)
+				recordResult(t.path, res, ferr)
+			}
+			continue
+		}
+
+		werr := walkDirParallel(walkWorkers, walkDirTask{dir: t.path, rel: "", depth: 1}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+			if rerr != nil {
+				p := task.dir
+				if task.rel != "" {
+					p = slashRel(task.rel)
+				}
+				mu.Lock()
+				rawUnreadables = append(rawUnreadables, rawUnreadable{path: p, err: rerr})
+				mu.Unlock()
+				return nil, nil
+			}
+
+			var (
+				subs      []walkDirTask
+				localUnr  []rawUnreadable
+				localJobs []textInfoJob
+			)
+			for _, de := range des {
+				if inspectStopped() {
+					return nil, errRunStopped
+				}
+				name := de.Name()
+				full := filepath.Join(task.dir, name)
+				itemRel := name
+				if task.rel != "" {
+					itemRel = filepath.Join(task.rel, name)
+				}
+				relS := slashRel(itemRel)
+
+				fi, lerr := inspectLstat(full)
+				if lerr != nil {
+					localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
+					continue
+				}
+				if fi.IsDir() {
+					if !o.includeGit && strings.EqualFold(name, ".git") {
+						continue
+					}
+					if isInspectReparseLink(full, fi) {
+						continue
+					}
+					if o.maxDepth > 0 && task.depth >= o.maxDepth {
+						continue
+					}
+					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1})
+					continue
+				}
+				if !fi.Mode().IsRegular() || isPartialName(name) {
+					continue
+				}
+				if !matchListNamePatterns(o.names, name, relS) {
+					continue
+				}
+				display := relS
+				if len(targets) > 1 {
+					display = full
+				}
+				localJobs = append(localJobs, textInfoJob{fullPath: full, displayPath: display, size: fi.Size()})
+			}
+
+			if len(localUnr) > 0 {
+				mu.Lock()
+				rawUnreadables = append(rawUnreadables, localUnr...)
+				mu.Unlock()
+			}
+			for _, job := range localJobs {
+				if inspectStopped() {
+					return nil, errRunStopped
+				}
+				if jobs != nil {
+					jobs <- job
+				} else {
+					res, ferr := inspectOneTextFile(job.fullPath, job.size, o.encoding)
+					recordResult(job.displayPath, res, ferr)
+				}
+			}
+			return subs, nil
+		})
+		if werr != nil {
+			walkErr = werr
+			break
+		}
+	}
+
+	if jobs != nil {
+		close(jobs)
+		if inspectStopped() && memSem != nil {
+			memSem.cancel()
+		}
+		wg.Wait()
+	}
+
+	if walkErr != nil {
+		return walkErr
+	}
+	if inspectStopped() {
+		return errRunStopped
+	}
+
+	sort.Slice(rawUnreadables, func(i, j int) bool {
+		li, lj := strings.ToLower(rawUnreadables[i].path), strings.ToLower(rawUnreadables[j].path)
+		if li != lj {
+			return li < lj
+		}
+		return rawUnreadables[i].path < rawUnreadables[j].path
+	})
+	for _, u := range rawUnreadables {
+		reason := u.err.Error()
+		unreadable = append(unreadable, unreadableEntry{Path: u.path, Reason: reason})
+		runItem("unreadable", u.path, reason)
+		causes.keep(u.err)
+	}
+
+	sort.Strings(mixedPaths)
+	sort.Strings(brokenPaths)
+	sort.Slice(allShown, func(i, j int) bool {
+		return strings.ToLower(allShown[i].Path) < strings.ToLower(allShown[j].Path)
+	})
+
+	totalShown := len(allShown)
+	truncated := false
+	shown := allShown
+	if o.limit > 0 && len(shown) > o.limit {
+		shown = shown[:o.limit]
+		truncated = true
+	}
+
+	incomplete := len(unreadable) > 0
+	runNumber("scannedFiles", scannedFiles)
+	runNumber("textFiles", textFiles)
+	runNumber("binaryFiles", binaryFiles)
+	runNumber("mixedFiles", mixedFiles)
+	runNumber("brokenFiles", brokenFiles)
+	runNumber("issueFiles", issueFiles)
+	runNumber("crlfFiles", crlfFiles)
+	runNumber("lfFiles", lfFiles)
+	runNumber("crFiles", crFiles)
+	runNumber("noneEolFiles", noneEolFiles)
+	runNumber("bomFiles", bomFiles)
+	runNumber("unreadableCount", len(unreadable))
+
+	runData("target", summarizeTargetList(o.targets))
+	runData("isDir", anyDir)
+	runData("incomplete", incomplete)
+	runData("encodings", encCounts)
+	runData("files", shown)
+	runData("totalListed", totalShown)
+	runData("truncated", truncated)
+	if len(mixedPaths) > 0 {
+		runData("mixedPaths", mixedPaths)
+	}
+	if len(brokenPaths) > 0 {
+		runData("brokenPaths", brokenPaths)
+	}
+	if len(unreadable) > 0 {
+		runData("unreadable", unreadable)
+	}
+
+	if singleFileMode && len(shown) == 1 {
+		r := shown[0]
+		fmt.Printf("Text info: %s\n", r.Path)
+		fmt.Printf("  Size: %s (%d B)\n", formatBytesInt64(r.SizeBytes), r.SizeBytes)
+		if r.Binary {
+			fmt.Printf("  Type: binary (%s)\n", r.BinaryReason)
+		} else {
+			fmt.Printf("  Encoding: %s (BOM: %v)\n", r.Encoding.Name, r.Encoding.BOM)
+			fmt.Printf("  Line endings: %s (mixed: %v, trailing: %s, lines: %d; CRLF=%d, LF=%d, CR=%d)\n",
+				r.LineEndings, r.Mixed, r.TrailingNewline, r.LineCount, r.CRLFCount, r.LFCount, r.CRCount)
+			if r.HasBroken {
+				fmt.Printf("  Broken characters: %s\n", r.Broken.Describe())
+			} else {
+				fmt.Println("  Broken characters: none")
+			}
+		}
+	} else {
+		fmt.Printf("Text info for %s: %d file(s) scanned (%d text, %d binary)\n",
+			summarizeTargetList(o.targets), scannedFiles, textFiles, binaryFiles)
+		fmt.Printf("  Line endings: CRLF=%d, LF=%d, CR=%d, mixed=%d, none=%d | BOM=%d | broken=%d\n",
+			crlfFiles, lfFiles, crFiles, mixedFiles, noneEolFiles, bomFiles, brokenFiles)
+		if len(mixedPaths) > 0 {
+			fmt.Printf("  Mixed line endings (%d):\n", len(mixedPaths))
+			for _, mp := range mixedPaths {
+				fmt.Printf("    %s\n", mp)
+			}
+		}
+		if len(brokenPaths) > 0 {
+			fmt.Printf("  Broken/unexpected characters (%d):\n", len(brokenPaths))
+			for _, bp := range brokenPaths {
+				fmt.Printf("    %s\n", bp)
+			}
+		}
+		if len(shown) > 0 {
+			fmt.Println("  Files:")
+			for _, r := range shown {
+				if r.Binary {
+					fmt.Printf("    [binary] %s (%s)\n", r.Path, r.BinaryReason)
+					continue
+				}
+				bomTag := ""
+				if r.Encoding.BOM {
+					bomTag = "+bom"
+				}
+				issueTag := ""
+				if r.HasBroken {
+					issueTag = " broken=" + r.Broken.Describe()
+				}
+				fmt.Printf("    %-14s %-6s lines=%d %s%s\n", r.Encoding.Name+bomTag, r.LineEndings, r.LineCount, r.Path, issueTag)
+			}
+			if truncated {
+				fmt.Printf("  .. showing %d of %d matching file(s) (increase --limit to see more)\n", len(shown), totalShown)
+			}
+		}
+	}
+
+	if incomplete {
+		fmt.Printf("\nINCOMPLETE: %d path(s) could not be opened or read:\n", len(unreadable))
+		for _, u := range unreadable {
+			fmt.Printf("  %s: %s\n", u.Path, u.Reason)
+		}
+		return causes.classify(fmt.Errorf("text-info incomplete: %d path(s) could not be read", len(unreadable)))
+	}
+	return nil
+}

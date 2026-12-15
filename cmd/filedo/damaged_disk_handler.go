@@ -204,6 +204,9 @@ func (h *DamagedDiskHandler) CopyFileWithDamageHandling(ctx context.Context, sou
 			OnBytes:    onBytes,
 			Handler:    handler,
 			Release:    put,
+			Resume:     copyResume,
+			Reset:      copyReset,
+			Verify:     isVerifiedMode(),
 		})
 		if err == nil {
 			return nil

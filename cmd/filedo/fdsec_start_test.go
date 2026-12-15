@@ -167,8 +167,8 @@ func TestUnsecureStart_RefusesToDeleteTheContainerItOnlyBorrowed(t *testing.T) {
 	secret := secureOne(t, dir, "plain.txt")
 
 	out, code := run(t, dir, "plain.fd-sec", "unsecure", "start", "del", "-y", "p:"+secret)
-	if code != 2 {
-		t.Fatalf("unsecure start del exited %d, want 2 (usage)\n%s", code, out)
+	if code != 10 {
+		t.Fatalf("unsecure start del exited %d, want 10 (usage)\n%s", code, out)
 	}
 	if !exists(filepath.Join(dir, "plain.fd-sec")) {
 		t.Error("the refused command removed the container anyway")
