@@ -41,6 +41,8 @@ func TestUnknownOperationWordIsUsageError(t *testing.T) {
 		{sub, "i"},
 		{sub, "short"},
 		{sub, "s"},
+		{sub, "info", "short"},
+		{sub, "i", "s"},
 		{sub, "nohist"},
 		{sub, "no_history"},
 		{sub, "INFO"},

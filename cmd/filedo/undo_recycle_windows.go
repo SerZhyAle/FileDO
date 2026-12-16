@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf16"
@@ -64,7 +65,6 @@ type recycleVolumeInfo struct {
 	Reason           string
 	VolumeRoot       string
 	MaxCapacityBytes int64
-	UsedBytes        int64
 	RecycleBinDir    string
 }
 
@@ -149,6 +149,40 @@ func defaultRecycleMaxBytes(volRoot string) int64 {
 	return int64(fortyGiB/10 + (totalBytes-fortyGiB)/20)
 }
 
+// recycleShellMu serialises the shell calls of this file. The verbs recycle from
+// several workers at once, and concurrent SHFileOperationW calls crash the
+// process with an access violation inside the shell.
+var recycleShellMu sync.Mutex
+
+func shellFileOperation(op *shFileOpStructW) (uintptr, error) {
+	recycleShellMu.Lock()
+	defer recycleShellMu.Unlock()
+	ret, _, callErr := procSHFileOperationW.Call(uintptr(unsafe.Pointer(op)))
+	return ret, callErr
+}
+
+// recycleBinSeen holds the volume roots whose Recycle Bin has answered in this
+// process. SHQueryRecycleBinW sizes the whole bin on every call (hundreds of
+// milliseconds with a few thousand items in it), and Recycle runs CheckVolume
+// once per file, so only the first file of a volume asks. A failure is not
+// kept, and the settings that can change mid-run are still read every time.
+var recycleBinSeen sync.Map
+
+func recycleBinAnswers(root string, rootPtr *uint16) bool {
+	recycleShellMu.Lock()
+	defer recycleShellMu.Unlock()
+	if _, ok := recycleBinSeen.Load(root); ok {
+		return true
+	}
+	var rb shQueryRBInfo
+	rb.cbSize = uint32(unsafe.Sizeof(rb))
+	if hr, _, _ := procSHQueryRecycleBinW.Call(uintptr(unsafe.Pointer(rootPtr)), uintptr(unsafe.Pointer(&rb))); hr != 0 {
+		return false
+	}
+	recycleBinSeen.Store(root, struct{}{})
+	return true
+}
+
 func (windowsRecycleBackend) CheckVolume(volRoot string) (recycleVolumeInfo, error) {
 	info := recycleVolumeInfo{VolumeRoot: volRoot}
 	if strings.TrimSpace(volRoot) == "" || strings.HasPrefix(volRoot, `\\`) || strings.HasPrefix(volRoot, "//") {
@@ -170,14 +204,10 @@ func (windowsRecycleBackend) CheckVolume(volRoot string) (recycleVolumeInfo, err
 		return info, nil
 	}
 
-	var rb shQueryRBInfo
-	rb.cbSize = uint32(unsafe.Sizeof(rb))
-	hr, _, _ := procSHQueryRecycleBinW.Call(uintptr(unsafe.Pointer(rootPtr)), uintptr(unsafe.Pointer(&rb)))
-	if hr != 0 {
+	if !recycleBinAnswers(root, rootPtr) {
 		info.Reason = fmt.Sprintf("Windows Recycle Bin is unavailable on %s", root)
 		return info, nil
 	}
-	info.UsedBytes = rb.i64Size
 
 	sid, err := currentUserSIDString()
 	if err != nil {
@@ -260,7 +290,7 @@ func (b windowsRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 		pFrom:  &u16[0],
 		fFlags: fofAllowUndo | fofNoConfirmation | fofNoErrorUI | fofSilent,
 	}
-	ret, _, callErr := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
+	ret, callErr := shellFileOperation(&op)
 	if ret != 0 || op.fAnyOperationsAborted != 0 {
 		return recycleRecord{}, wrapShellOpError(fmt.Sprintf("cannot move %q to the Recycle Bin", winPath), ret, op.fAnyOperationsAborted, callErr)
 	}
@@ -362,7 +392,7 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 			pFrom:  &pFrom[0],
 			fFlags: fofAllowUndo | fofNoConfirmation | fofNoErrorUI | fofSilent,
 		}
-		ret, _, callErr := procSHFileOperationW.Call(uintptr(unsafe.Pointer(&op)))
+		ret, callErr := shellFileOperation(&op)
 		var batchErr error
 		if ret != 0 || op.fAnyOperationsAborted != 0 {
 			batchErr = wrapShellOpError("cannot move items to the Recycle Bin", ret, op.fAnyOperationsAborted, callErr)

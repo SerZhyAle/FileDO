@@ -395,7 +395,11 @@ function Remove-Scratch([string]$path) {
     $temp = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
     $full = [IO.Path]::GetFullPath($path)
     if (-not $full.StartsWith($temp, [StringComparison]::OrdinalIgnoreCase) -or -not $full.StartsWith($script:Work, [StringComparison]::OrdinalIgnoreCase)) { return }
-    if (Test-Path -LiteralPath $full -PathType Container) { [IO.Directory]::Delete($full, $true) }
+    if (Test-Path -LiteralPath $full -PathType Container) {
+        # git writes its objects read-only, and .NET refuses to delete a read-only file.
+        foreach ($f in Get-ChildItem -LiteralPath $full -Recurse -File -Force) { if ($f.IsReadOnly) { $f.IsReadOnly = $false } }
+        [IO.Directory]::Delete($full, $true)
+    }
     elseif (Test-Path -LiteralPath $full) { [IO.File]::Delete($full) }
 }
 function Count-Files([string]$dir) { if (Test-Path -LiteralPath $dir) { @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force).Count } else { 0 } }
@@ -691,7 +695,7 @@ function Invoke-Tier1 {
         if (-not (Test-Path $oneOut)) { 'nothing restored' } elseif ((Get-FileSha256 $oneOut) -ne $oneHash) { 'the restored file differs' }
     })
     $badOut = Join-Path $Work 'bad-out.bin'
-    [void](Op 'unsecure: wrong password refused' @($oneC, 'unsecure', 'to', $badOut, 'p:not-the-password') -Code @(3) -Verdict @('Failed') -Verify {
+    [void](Op 'unsecure: wrong password refused' @($oneC, 'unsecure', 'to', $badOut, 'p:not-the-password') -Code @(20) -Verdict @('Failed') -Verify {
         param($r) if (Test-Path $badOut) { 'a file was written for a wrong password' }
     })
     $big = Join-Path $Work 'tamper.bin'; Copy-Item (Join-Path $src 'big.bin') $big
@@ -701,8 +705,8 @@ function Invoke-Tier1 {
     $flip = $bytes.Clone(); $flip[[int]($flip.Length / 2)] = $flip[[int]($flip.Length / 2)] -bxor 0xFF
     [IO.File]::WriteAllBytes((Join-Path $Work 'flipped.fd-sec'), $flip)
     [IO.File]::WriteAllBytes((Join-Path $Work 'cut.fd-sec'), $bytes[0..([int]($bytes.Length / 2))])
-    [void](Op 'fdsec: verify, a flipped byte refused' @('fdsec', 'verify', (Join-Path $Work 'flipped.fd-sec'), $pw) -Code @(3, 4) -Verdict @('Failed'))
-    [void](Op 'fdsec: verify, a cut container refused' @('fdsec', 'verify', (Join-Path $Work 'cut.fd-sec'), $pw) -Code @(4) -Verdict @('Failed'))
+    [void](Op 'fdsec: verify, a flipped byte refused' @('fdsec', 'verify', (Join-Path $Work 'flipped.fd-sec'), $pw) -Code @(20, 21) -Verdict @('Failed'))
+    [void](Op 'fdsec: verify, a cut container refused' @('fdsec', 'verify', (Join-Path $Work 'cut.fd-sec'), $pw) -Code @(21) -Verdict @('Failed'))
     $s2 = Join-Path $Work 's2.bin'; Copy-Item (Join-Path $src 'a\f12.bin') $s2
     $s2Hash = Get-FileSha256 $s2
     [void](Op 'secure: file, suite 2' @($s2, 'secure', $pw, 'suite2') -Bytes (Get-Item $s2).Length)
@@ -729,7 +733,7 @@ function Invoke-Tier1 {
     # SP-0126: a del nobody can answer is the usage class - the original and the verified container both stay.
     $kept = Join-Path $Work 'kept.bin'; Copy-Item (Join-Path $src 'a\f09.bin') $kept
     $keptHash = Get-FileSha256 $kept
-    [void](Op 'secure: del, nobody to ask' @($kept, 'secure', $pw, 'del') -Code @(2) -Verdict @('Not proven') -Verify {
+    [void](Op 'secure: del, nobody to ask' @($kept, 'secure', $pw, 'del') -Code @(10) -Verdict @('Not proven') -Verify {
         param($r)
         if (-not (Test-Path $kept)) { 'the original is gone although nobody confirmed the delete' }
         elseif ((Get-FileSha256 $kept) -ne $keptHash) { 'the original changed although nobody confirmed the delete' }
@@ -749,7 +753,7 @@ function Invoke-Tier1 {
     $wipeDir = Join-Path $Work 'wipe-me'
     foreach ($i in 1..3) { New-Item -ItemType Directory -Force (Join-Path $wipeDir "sub$i") | Out-Null; Set-Content (Join-Path $wipeDir "sub$i\f.txt") "x$i" }
     Set-Content (Join-Path $wipeDir 'top.txt') 'top'
-    [void](Op 'wipe: refused without the typed word' @('folder', $wipeDir, 'wipe') -Code @(2) -Verdict @('Not proven', 'Failed') -Verify {
+    [void](Op 'wipe: refused without the typed word' @('folder', $wipeDir, 'wipe') -Code @(10) -Verdict @('Not proven', 'Failed') -Verify {
         param($r) $left = Count-Files $wipeDir; if ($left -ne 4) { "$left of 4 files left - a wipe that was not confirmed deleted data" }
     })
     [void](Op 'wipe: --force on a plain folder' @('folder', $wipeDir, 'wipe', '--force') -Verify {
@@ -797,9 +801,9 @@ function Invoke-Tier1 {
     $bakSec = @(Get-ChildItem -LiteralPath $bakDir -Filter '*.fd-sec' -File)
     if ($bakSec.Count -eq 1) {
         [void](Op 'backup: verify sealed' @('backup', 'verify', $bakSec[0].FullName, $pw) -Bytes $nBytes -Verdict @('Passed'))
-        [void](Op 'backup: verify sealed, wrong password refused' @('backup', 'verify', $bakSec[0].FullName, 'p:not-the-password') -Code @(3) -Verdict @('Failed'))
+        [void](Op 'backup: verify sealed, wrong password refused' @('backup', 'verify', $bakSec[0].FullName, 'p:not-the-password') -Code @(20) -Verdict @('Failed'))
         $badBack = Join-Path $Work 'bak-bad'
-        [void](Op 'restore: sealed, wrong password refused' @('restore', $bakSec[0].FullName, 'to', $badBack, 'p:not-the-password') -Code @(3) -Verdict @('Failed') -Verify {
+        [void](Op 'restore: sealed, wrong password refused' @('restore', $bakSec[0].FullName, 'to', $badBack, 'p:not-the-password') -Code @(20) -Verdict @('Failed') -Verify {
             param($r) if (Test-Path -LiteralPath $badBack) { 'a folder was written for a wrong password' }
         })
         [void](Op 'restore: sealed' @('restore', $bakSec[0].FullName, 'to', $bakBack, $pw) -Bytes $nBytes -Verify {
@@ -959,13 +963,14 @@ function Invoke-Tier1 {
     Remove-Item -LiteralPath $sumFile -Force -ErrorAction SilentlyContinue
 
     # -- local Windows queries and Git history
-    [void](Op 'query: discover six topics' @('commands', '--json') -Bare -Verify {
+    [void](Op 'query: discover the topics' @('commands', '--json') -Bare -Verify {
         param($r)
-        $manifest = Read-QueryAnswer $r
+        # The shipped manifest as it is written, many lines - not the one-line answer of a query.
+        $manifest = try { ConvertFrom-Json -InputObject $r.Text -AsHashtable -ErrorAction Stop } catch { $null }
         if ($manifest -isnot [System.Collections.IDictionary] -or -not $manifest['families']) { 'shipped manifest is missing command families'; return }
         $family = @($manifest.families | Where-Object name -eq 'query')
-        $topics = @('system', 'cpu', 'processes', 'drives', 'devices', 'git' | ForEach-Object { "query $_" })
-        if ($family.Count -ne 1 -or $family[0].operations.Count -ne 6 -or
+        $topics = @('system', 'cpu', 'processes', 'drives', 'devices', 'git', 'vm' | ForEach-Object { "query $_" })
+        if ($family.Count -ne 1 -or $family[0].operations.Count -ne $topics.Count -or
             @($topics | Where-Object { $_ -notin $family[0].operations.name }).Count) { 'shipped manifest is missing query topics' }
     })
     foreach ($sample in 1..3) {
@@ -1415,15 +1420,14 @@ function Invoke-Tier1 {
     $dstConflict = Join-Path $Work 'dst-mode-conflict'
     [void](Op 'run-mode: --turbo --background refused' @('copy', $src, $dstConflict, '--turbo', '--background') -Code @(10) -Verdict @('Not proven') -Verify {
         param($r)
-        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+        if ($r.Text -notmatch 'cannot be combined') { 'the refusal does not say the two modes cannot be combined' }
+        if (Test-Path -LiteralPath $dstConflict) { 'something was written for a refused combination' }
     })
     [void](Op 'run-mode: list --verified refused' @('list', $src, '--verified') -Code @(10) -Verdict @('Not proven') -Verify {
-        param($r)
-        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+        param($r) if ($r.Text -notmatch 'writes no target data to verify') { 'the refusal does not say why --verified does not apply to list' }
     })
-    [void](Op 'run-mode: wait --turbo refused' @('wait', $waitLog, '--exists', '--turbo') -Code @(10) -Verdict @('Not proven') -Verify {
-        param($r)
-        if ((Get-EventReason $r) -ne 'bad-argument') { "reason = '$(Get-EventReason $r)', want bad-argument" }
+    [void](Op 'run-mode: wait --turbo refused' @('wait', $waitLog, '--exists', '--timeout', '5s', '--turbo') -Code @(10) -Verdict @('Not proven') -Verify {
+        param($r) if ($r.Text -notmatch 'do not apply to wait') { 'the refusal does not say run modes do not apply to wait' }
     })
     Remove-Scratch $waitDir
 
@@ -1495,17 +1499,17 @@ function Invoke-Tier1 {
     })
     Remove-Scratch $img
     [void](Op 'vd: add a name' @('vd', 'add', $fdd, 'as', 'opsv') -Verify { param($r) if ($r.Text -notmatch 'Registered') { 'no "Registered" message' } })
-    [void](Op 'vd: list shows it' @('vd', 'list') -Verdict @('Passed') -Verify { param($r) if ($r.Text -notmatch 'opsv') { 'the name is not listed' } })
+    [void](Op 'vd: list shows it' @('vd', 'list') -Verdict @('Done') -Verify { param($r) if ($r.Text -notmatch 'opsv') { 'the name is not listed' } })
     [void](Op 'vd: forget the name' @('vd', 'forget', 'opsv') -Verify {
         param($r) if (-not (Test-Path $fdd)) { 'forget removed the container file (it must not)' }
     })
-    [void](Op 'vd: list without it' @('vd', 'list') -Verdict @('Passed') -Verify { param($r) if ($r.Text -match 'opsv') { 'the forgotten name is still listed' } })
+    [void](Op 'vd: list without it' @('vd', 'list') -Verdict @('Done') -Verify { param($r) if ($r.Text -match 'opsv') { 'the forgotten name is still listed' } })
     [void](Op 'vd: status' @('vd', 'status') -Verdict @('Passed', 'Done'))
     # SP-0148: the disk list reads every disk with access 0 and changes nothing.
     [void](Op 'vd: disks' @('vd', 'disks') -Verdict @('Passed', 'Done') -Verify { param($r) if ($r.Text -notmatch '(?m)^Disk \d+ ') { 'no disk was listed' } })
     $vault = Join-Path $Work 'vault1.fdd'
     [void](Op 'vd: new, a vault' @('vd', 'new', $vault, '32M', 'vault', 'p:Right-Pass1') -Verify { param($r) if ($r.Text -notmatch 'encrypted') { 'the vault is not said to be encrypted' } })
-    [void](Op 'vd: verify, a wrong password refused' @($vault, 'verify', 'p:wrong-pass') -Code @(3) -Verdict @('Failed'))
+    [void](Op 'vd: verify, a wrong password refused' @($vault, 'verify', 'p:wrong-pass') -Code @(20) -Verdict @('Failed'))
     [void](Op 'vd: verify, the right password' @($vault, 'verify', 'p:Right-Pass1') -Verdict @('Passed') -Verify {
         param($r) if ((N $r 'problems') -ne 0) { "problems = $(N $r 'problems'), want 0" }
     })
@@ -1827,7 +1831,7 @@ function Invoke-Tier2 {
         Remove-Scratch $bakRoot
 
         # probe writes raw sectors and restores them; recover runs chkdsk. Neither may touch the data.
-        [void](Op 'probe: refused without the typed word' @('device', $letter, 'probe') -Code @(2) -Verdict @('Not proven') -Verify {
+        [void](Op 'probe: refused without the typed word' @('device', $letter, 'probe') -Code @(10) -Verdict @('Not proven') -Verify {
             param($r) Compare-Manifest $want (Get-Manifest $data)
         })
         [void](Op 'probe: yes, the sectors are restored' @('device', $letter, 'probe', 'yes') -Budget 300 -Verdict @('Passed') -Verify {
@@ -1864,7 +1868,7 @@ function Invoke-Tier2 {
             param($r) if (Count-Files $scrap) { 'files left in the wiped folder' }; if (-not (Test-Path -LiteralPath $scrap)) { 'the folder itself is gone' }
         })
         Set-Content -LiteralPath "$letter\canary.txt" -Value 'must survive an unconfirmed wipe'
-        [void](Op 'wipe: a drive root is refused, --force or not' @('device', $letter, 'wipe', '--force') -Code @(1, 2) -Verdict @('Not proven', 'Failed') -Verify {
+        [void](Op 'wipe: a drive root is refused, --force or not' @('device', $letter, 'wipe', '--force') -Code @(10) -Verdict @('Not proven', 'Failed') -Verify {
             param($r) if (-not (Test-Path -LiteralPath "$letter\canary.txt")) { 'the root wipe ran without the typed confirmation' }
         })
         Remove-Item -LiteralPath "$letter\canary.txt" -Force
@@ -1930,7 +1934,7 @@ function Invoke-Tier2 {
         })
         Dismount-Own $letter $fddVault 'vault'
         $letter = $null
-        [void](Op 'vault: mount refused under a wrong password' @($fddVault, 'mount', 'p:wrong-pass') -Code @(3) -Verdict @('Failed') -RealState -Verify {
+        [void](Op 'vault: mount refused under a wrong password' @($fddVault, 'mount', 'p:wrong-pass') -Code @(20) -Verdict @('Failed') -RealState -Verify {
             param($r) if (Get-MountLetter $fddVault) { 'the vault got a drive letter under a wrong password' }
         })
         $letter = Mount-Own $fddVault 'vault again' @('p:Right-Pass1')
@@ -1998,7 +2002,7 @@ $Inventory = @(
     E 'backup' '^backup: '; E 'restore' '^restore: '; E 'rehash' '^rehash: '
     E 'list' '^list: '; E 'sizes' '^sizes: '; E 'hash' '^hash: '
     E 'replace-text' '^replace-text: '; E 'text-info' '^text-info: '; E 'read-text' '^read-text: '; E 'wait' '^wait: '
-    E 'query' '^query: discover six topics$'
+    E 'query' '^query: discover the topics$'
     E 'query:system' '^query system: '; E 'query:cpu' '^query cpu: '; E 'query:processes' '^query processes: '
     E 'query:drives' '^query drives: '; E 'query:devices' '^query devices: '; E 'query:git' '^query git: '
     E 'query:vm' '^query vm: '; E 'vm' '^vm stop: '

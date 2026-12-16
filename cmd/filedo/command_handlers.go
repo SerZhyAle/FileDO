@@ -1056,6 +1056,12 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		if jsonFormat && i == 2 && arg == "json" {
 			continue
 		}
+		// `info short` is a form in use: the Command page's "short" box appends
+		// the word after the operation.
+		if arg == "short" || arg == "s" {
+			shortFormat = true
+			continue
+		}
 		key, inlineVal, hasEq := splitFlagToken(raw)
 		switch key {
 		case "--hash", "-hash", "--checksum", "-checksum":

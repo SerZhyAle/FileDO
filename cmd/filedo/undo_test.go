@@ -726,6 +726,48 @@ func TestUndo_RealWindowsRecycleBinRoundTrip(t *testing.T) {
 	}
 }
 
+// The verbs recycle from several workers at once; unserialised shell calls
+// crashed the process with an access violation (cmp .. del).
+func TestUndo_RealRecycleBinConcurrentCalls(t *testing.T) {
+	work := t.TempDir()
+	vol, err := volumeRootForUndoPath(work)
+	if err != nil || vol == "" {
+		t.Skip("no local volume root for temp dir")
+	}
+	rb := windowsRecycleBackend{}
+	vinfo, err := rb.CheckVolume(vol)
+	if err != nil || !vinfo.Supported {
+		t.Skipf("Windows Recycle Bin unavailable on %s: %s (%v)", vol, vinfo.Reason, err)
+	}
+
+	const workers, perWorker = 8, 8
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < perWorker; i++ {
+				target := filepath.Join(work, fmt.Sprintf("w%d-%d.txt", w, i))
+				if err := os.WriteFile(target, []byte(target), 0o644); err != nil {
+					t.Error(err)
+					return
+				}
+				rec, err := rb.Recycle(target)
+				if err != nil {
+					t.Errorf("Recycle: %v", err)
+					return
+				}
+				// Back out of the bin, so a test run leaves nothing in it.
+				if err := rb.RestoreFile(rec, target); err != nil {
+					t.Errorf("RestoreFile: %v", err)
+					return
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+}
+
 func TestUndo_MoveNoUndoSkipsJournal(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
 
