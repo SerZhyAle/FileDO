@@ -452,6 +452,10 @@ func applyRunModeProcess(m RunModes) func() {
 	return func() {
 		if enteredBg {
 			_, _, _ = procRMSetPriorityClass.Call(uintptr(h), uintptr(winModeBackgroundEnd))
+			// Leaving background mode can land on NORMAL, whatever the class was.
+			if prevClass != 0 {
+				_, _, _ = procRMSetPriorityClass.Call(uintptr(h), prevClass)
+			}
 		}
 		if setMemPrio {
 			setProcessMemoryPriority(h, winMemoryPriorityNormal)
