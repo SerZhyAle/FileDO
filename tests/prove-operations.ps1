@@ -159,10 +159,13 @@ function Get-FileSha256([string]$path) {
 }
 
 # The behaviour of one run, as far as it is the same on every run: exit code, verdict and the counts of
-# the result event. Speeds and times are left out - they are what the speed comparison is for.
+# the result event. Speeds and times are left out - they are what the speed comparison is for. So is the
+# size of a suite 2 container: its tail is random by design (8-32 KiB), so it differs on every run.
 function Get-Sig($r) {
+    $suite = N $r 'suite'
     $parts = foreach ($p in $r.Numbers.PSObject.Properties) {
         if (($p.Name -cmatch 'Ms$') -or ($p.Name -imatch 'mbps|speed|second|elapsed|duration|^eta')) { continue }
+        if ($p.Name -ceq 'containerBytes' -and "$suite" -eq '2') { continue }
         $v = if ($p.Value -is [string] -or $p.Value -is [ValueType]) { [string]::Format([Globalization.CultureInfo]::InvariantCulture, '{0}', $p.Value) } else { ConvertTo-Json $p.Value -Compress -Depth 4 }
         '{0}={1}' -f $p.Name, $v
     }
