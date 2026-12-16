@@ -1603,7 +1603,9 @@ function Invoke-Load {
         [IO.File]::Copy($f.FullName, (Join-Path $cmpA $f.Name)); [IO.File]::Copy($f.FullName, (Join-Path $cmpB $f.Name)); $made++
     }
     $wantCmp = Get-Manifest $cmpB; [void](Get-Manifest $cmpA)
-    [void](Op 'load: cmp .. del source' @('cmp', $cmpA, $cmpB, 'del', 'source', '-y') -Files $made -Verify {
+    # The undoable delete lists the whole Recycle Bin for every file (FILEDO-0374), so this step's time grows with
+    # what the bin already holds; the budget is a guard against a hang, the speed gate judges the speed.
+    [void](Op 'load: cmp .. del source' @('cmp', $cmpA, $cmpB, 'del', 'source', '-y') -Files $made -Budget 300 -Verify {
         param($r)
         if (Count-Files $cmpA) { "$(Count-Files $cmpA) file(s) still in the source of the pair" }
         Compare-Manifest $wantCmp (Get-Manifest $cmpB)
