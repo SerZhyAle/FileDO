@@ -1199,7 +1199,7 @@ FileDO/
 
 ## Historique des Versions
 
-**v2612152335** (Actuelle)
+**v2612161400** (Actuelle)
 - **Nouvelle fenêtre**: le programme à fenêtre, toujours `filedo_win.exe`, est réécrit en WPF, et une mise à jour conserve vos réglages, votre historique et les associations de fichiers. Il embarque son propre runtime .NET 10 : il n'y a rien d'autre à installer et les téléchargements sont sensiblement plus lourds. Tirez le bord de la liste des sections pour régler sa largeur ; la fenêtre la retient.
 - **Nouvelles pages de la fenêtre**: **Fichiers, tailles et sommes de contrôle** liste les fichiers par nom, âge et taille, additionne la taille des dossiers et calcule ou vérifie les sommes de contrôle ; **Vérifier une sauvegarde** lit entièrement une sauvegarde enregistrée, zip ou scellée, sans la décompresser ni la modifier.
 - **Nettoyage, copie et état du disque dans la fenêtre**: **Fichiers en double** montre, avant que vous appuyiez sur **Appliquer le nettoyage**, les fichiers qui seront gardés et ceux qui partiront, et ignore un fichier modifié entre-temps ; **Copier des fichiers** peut reprendre les grands transferts interrompus ; les pages proposent, là où cela a un sens, les modes d'exécution **Vitesse maximale**, **En arrière-plan** et **Écriture vérifiée** ; **Infos sur la cible** affiche les compteurs d'état du disque tels que Windows les rapporte.
@@ -1354,7 +1354,7 @@ Avant les publications sur GitHub :
 
 <div align="center">
 
-**FileDO v2612152335** - Outil Avancé pour Fichiers et Stockage
+**FileDO v2612161400** - Outil Avancé pour Fichiers et Stockage
 
 Créé par **sza@ukr.net** | [Licence MIT](LICENSE) | [Dépôt GitHub](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

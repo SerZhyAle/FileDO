@@ -1243,7 +1243,7 @@ FileDO/
 
 ## Version History
 
-**v2612152335** (Current)
+**v2612161400** (Current)
 - **New window**: the window program, still `filedo_win.exe`, is rewritten in WPF, and an update keeps your settings, history and file associations. It carries its own .NET 10 runtime, so there is nothing else to install and the downloads are noticeably larger. Drag the edge of the section list to set its width; the window remembers it.
 - **New pages in the window**: **Files, sizes & checksums** lists files by name, age and size, adds up folder sizes and computes or checks checksums; **Verify a backup** reads a saved zip or sealed backup through without unpacking or changing it.
 - **Cleanup, copy and drive facts in the window**: **Duplicate files** shows which files will be kept and which will go before you press **Apply cleanup**, and skips a file that changed in between; **Copy files** can resume interrupted large transfers; pages offer the **Fastest**, **Background** and **Verified write** run modes where they apply; **Target info** shows a drive's health counters as Windows reports them.
@@ -1398,7 +1398,7 @@ Before the releases on GitHub:
 
 <div align="center">
 
-**FileDO v2612152335** - Advanced File & Storage Operations Tool
+**FileDO v2612161400** - Advanced File & Storage Operations Tool
 
 Created by **sza@ukr.net** | [MIT License](LICENSE) | [GitHub Repository](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 

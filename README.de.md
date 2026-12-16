@@ -1202,7 +1202,7 @@ FileDO/
 
 ## Versionshistorie
 
-**v2612152335** (Aktuell)
+**v2612161400** (Aktuell)
 - **Neues Fenster**: das Fensterprogramm, weiterhin `filedo_win.exe`, ist in WPF neu geschrieben, und ein Update behält Ihre Einstellungen, den Verlauf und die Dateizuordnungen. Es bringt seine eigene .NET-10-Laufzeit mit, sodass nichts weiter zu installieren ist, und die Downloads sind spürbar größer. Die Breite der Abschnittsliste stellen Sie ein, indem Sie ihren Rand ziehen; das Fenster merkt sie sich.
 - **Neue Seiten im Fenster**: **Dateien, Größen und Prüfsummen** listet Dateien nach Name, Alter und Größe auf, summiert Ordnergrößen und berechnet oder prüft Prüfsummen; **Sicherung prüfen** liest eine gespeicherte Sicherung, ob Zip oder versiegelt, vollständig durch, ohne sie zu entpacken oder zu ändern.
 - **Bereinigen, Kopieren und Laufwerksdaten im Fenster**: **Doppelte Dateien** zeigt, bevor Sie **Bereinigung anwenden** drücken, welche Dateien bleiben und welche verschwinden, und überspringt eine Datei, die sich inzwischen geändert hat; **Dateien kopieren** kann unterbrochene große Übertragungen fortsetzen; wo sie passen, bieten die Seiten die Laufarten **Maximal schnell**, **Im Hintergrund** und **Geprüftes Schreiben**; **Ziel-Informationen** zeigt die Zustandszähler eines Laufwerks, wie Windows sie meldet.
@@ -1357,7 +1357,7 @@ Vor den Veröffentlichungen auf GitHub:
 
 <div align="center">
 
-**FileDO v2612152335** - Erweiterte Datei- und Speicher-Tools
+**FileDO v2612161400** - Erweiterte Datei- und Speicher-Tools
 
 Erstellt von **sza@ukr.net** | [MIT-Lizenz](LICENSE) | [GitHub-Repository](https://github.com/SerZhyAle/FileDO) | [Universal Agent Kit](https://serzhyale.github.io/universal-agent-kit/)
 
