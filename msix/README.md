@@ -236,48 +236,63 @@ import, and the re-export compared byte for byte.
 
 ## 5. Screenshots
 
+Run screenshot captures on the **stage machine** through `windows-stage.ps1 run` (skill `windows-stage`),
+not on the owner's desktop. Push the staged/built folder (`msix\stage` or `dist\bin`),
+`msix\make-screenshots.ps1`, `scripts\filedo-cli.ps1` and `filedo_wpf\Localization.vb`:
+
 ```powershell
-.\msix\build-msix.ps1 -Register               # stages the exes (any mode does)
-.\msix\make-screenshots.ps1                   # 5 pages x 5 languages, dark, about 3.5 minutes
-.\msix\make-screenshots.ps1 -Theme light -OutDir <folder>  # the light set of the same 25
-.\msix\make-screenshots.ps1 -Language en -Page capacity    # one shot
+.\msix\build-msix.ps1 -Register                            # stages the exes locally
+pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+    -Push "msix\stage,msix\make-screenshots.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
+    -Command "& .\msix\make-screenshots.ps1 -OutDir out" `
+    -Pull "out" -Out "msix\screenshots"                    # 5 pages x 5 languages, dark, about 3.5 minutes
+
+# Light set or one shot (replace -Command above):
+#   & .\msix\make-screenshots.ps1 -Theme light -OutDir out
+#   & .\msix\make-screenshots.ps1 -Language en -Page capacity -OutDir out
 ```
 
 The script chooses each page's rail row through **UI Automation** - every row is named `rail:<key>` and
 has a default action (APP-BEHAVIOUR rule 9) - so it clicks nothing, but it does bring the window to the
-top for a few seconds per shot and parks the mouse pointer in a corner: run it when the machine is idle. It
-snapshots and restores the developer's `HKCU\Software\FileDO` settings, kills the window instead of closing
-it (a graceful close writes the window placement), sizes the client area in design pixels scaled by the
-window's DPI, and never saves a shot in which a control painted as a WinForms red-cross placeholder. **Dark
-is the default** and is the Store set; `-Theme light` makes the other half of the APP-STYLE light/dark pair.
-(The light theme used to paint the selected rail row as exactly that placeholder - an `OverflowException` in
-the palette's colour mix, fixed in `Theme.vb`.) Before each shot the target box's drive row ("C:\ (label, NTFS, ..)") is rewritten to the bare
-root, so the volume label of the machine that takes the shot never reaches the listing (AUD-61-F5).
-`-Live` grabs the real screen instead of `PrintWindow`, to
-tell a real defect from an artefact. Store rule: PNG, 1366x768 up to 3840x2160.
+top for a few seconds per shot and parks the mouse pointer in a corner: running on the stage keeps the
+owner's desktop undisturbed. It snapshots and restores `HKCU\Software\FileDO` settings, kills the window
+instead of closing it (a graceful close writes the window placement), sizes the client area in design pixels
+scaled by the window's DPI, and never saves a shot in which a control painted as a WinForms red-cross
+placeholder. **Dark is the default** and is the Store set; `-Theme light` makes the other half of the
+APP-STYLE light/dark pair. (The light theme used to paint the selected rail row as exactly that placeholder -
+an `OverflowException` in the palette's colour mix, fixed in `Theme.vb`.) Before each shot the target box's
+drive row ("C:\ (label, NTFS, ..)") is rewritten to the bare root, so the volume label of the machine that
+takes the shot never reaches the listing (AUD-61-F5). `-Live` grabs the real screen instead of `PrintWindow`,
+to tell a real defect from an artefact. Store rule: PNG, 1366x768 up to 3840x2160.
 
 ## 5a. Demo recording
 
+Run demo recording on the **stage machine** via `windows-stage.ps1 run`. Make sure `ffmpeg` is present on
+stage first (`windows-stage.ps1 setup -Package Gyan.FFmpeg`):
+
 ```powershell
-.\msix\make-demo.ps1                                  # the installed program, primary display, about a minute
-.\msix\make-demo.ps1 -Exe <folder>\filedo_win.exe     # a release zip extracted to a folder
+pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" setup -Package Gyan.FFmpeg
+pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+    -Push "dist\bin,msix\make-demo.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
+    -Command "& .\msix\make-demo.ps1 -Exe .\dist\bin\filedo_win.exe -OutDir out" `
+    -Pull "out" -Out "docs\assets"
 ```
 
 The demo is one silent run through the window: the speed test of a drive, then the duplicate files of a photo
-folder, about half a minute. Unlike the screenshots it needs neither an idle machine nor the foreground: rows
-and buttons are pressed through their accessible default action, paths are typed as `WM_CHAR` messages to the
-box's edit control (so the page updates its target and its command line as for real typing), the page is
-scrolled with wheel messages, and the frames are the window's own `PrintWindow` image, so nothing else on the
-screen is recorded. The mouse pointer and the click rings are drawn onto the frames afterwards from the log of
-what was pressed where; ffmpeg (on `PATH`) writes the H.264 MP4 without an audio track and the GIF, and the
-poster is the frame before the speed test starts.
+folder, about half a minute. Rows and buttons are pressed through their accessible default action, paths are
+typed as `WM_CHAR` messages to the box's edit control (so the page updates its target and its command line
+as for real typing), the page is scrolled with wheel messages, and the frames are the window's own
+`PrintWindow` image, so nothing else on the screen is recorded. The mouse pointer and the click rings are
+drawn onto the frames afterwards from the log of what was pressed where; ffmpeg writes the H.264 MP4 without
+an audio track and the GIF, and the poster is the frame before the speed test starts.
 
 The demo drive is a `subst` letter (`-Drive`, default `T:`) over generated files, so no real disk or folder
 name appears; `HKCU\Software\FileDO` is snapshotted and restored, the state directory is a scratch one, run
 reports are off for the run (with them on, the result names a folder inside the user's profile), the target
 box's volume label is rewritten to the bare root before the first frame, and the session log and the event
-files the window writes during the run are deleted afterwards. Record on the primary display: on a display
-whose scaling differs from the system's the window draws its boxes with a smaller font.
+files the window writes during the run are deleted afterwards. Record on the primary display (stage has a
+single 1920x1080 display): on a display whose scaling differs from the system's the window draws its boxes with a
+smaller font.
 ## 6. Submission click path (manual)
 
 **First submission**: Apps and games > FileDO >

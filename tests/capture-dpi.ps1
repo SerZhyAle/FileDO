@@ -14,15 +14,17 @@
   (a graceful close would save the placement). Close any open FileDO window first: a second start
   of the shell hands over to the first.
 
-  Runs under Windows PowerShell 5.1 (the GUI is a .NET Framework exe).
+  Runs under Windows PowerShell 5.1 for WinForms/Screen; started from PowerShell 7 it re-launches
+  itself. Single-display 100 % captures run on the stage machine via `windows-stage.ps1 run` (omit
+  `-Monitor` to target the primary display; omit `-Exe` to pick the pushed `dist\bin\filedo_win.exe`).
 
 .EXAMPLE
   .\tests\capture-dpi.ps1 -Exe filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe -Monitor \\.\DISPLAY5 -Path launch -OutDir $env:TEMP\dpi
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$Exe,
-    [Parameter(Mandatory)][string]$Monitor,
+    [string]$Exe = '',
+    [string]$Monitor = '',
     [ValidateSet('launch', 'drag')][string]$Path = 'launch',
     [ValidateSet('shell', 'disks')][string]$Window = 'shell',
     [ValidateSet('light', 'dark')][string]$Theme = 'light',
@@ -41,7 +43,24 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
     & powershell.exe @fwd
     exit $LASTEXITCODE
 }
-$Exe = (Resolve-Path $Exe).Path
+function Resolve-CallerPath([string]$p, [string]$base) {
+    if ([IO.Path]::IsPathRooted($p)) { return [IO.Path]::GetFullPath($p) }
+    return [IO.Path]::GetFullPath((Join-Path $base $p))
+}
+$basePwd = (Get-Location).ProviderPath
+$repo = Split-Path $PSScriptRoot -Parent
+if (-not $Exe) {
+    $candidates = @(
+        (Join-Path $repo 'dist\bin\filedo_win.exe'),
+        (Join-Path $repo 'filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe')
+    )
+    $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $Exe) { throw "no filedo_win.exe found (pass -Exe)" }
+} else {
+    $Exe = Resolve-CallerPath $Exe $basePwd
+}
+$Exe = (Resolve-Path -LiteralPath $Exe).Path
+$OutDir = Resolve-CallerPath $OutDir $basePwd
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
@@ -92,7 +111,11 @@ function Set-Gui([string]$n, $v, [string]$kind = 'String') {
 }
 
 if (Get-Process filedo_win -ErrorAction SilentlyContinue) { throw 'a filedo_win window is already open; close it first' }
-$target = [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $Monitor } | Select-Object -First 1
+$target = if ($Monitor) {
+    [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $Monitor } | Select-Object -First 1
+} else {
+    [System.Windows.Forms.Screen]::PrimaryScreen
+}
 if (-not $target) { throw "no display named '$Monitor'" }
 $primary = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 $wa = $target.WorkingArea

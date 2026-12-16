@@ -15,7 +15,9 @@
                                locale, which makes this capture language-neutral.
 
   Run it after a GUI page, a rail label or the installer's feature tree changes, then look at the
-  pictures before committing them. It opens windows on the desktop for a few seconds.
+  pictures before committing them. It opens windows, so run it on the stage machine via
+  `windows-stage.ps1 run` with the built program and MSI pushed (pass `-OutDir` or pull
+  `docs\assets\guides`), not on the owner's desktop.
 
   Exit: 0 = every picture written, 1 = one failed, 2 = a prerequisite is missing.
 #>
@@ -23,16 +25,31 @@
 param(
     [string]$Gui,
     [string]$Msi,
+    [string]$OutDir,
     [switch]$SkipMsi
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+function Resolve-CallerPath([string]$p, [string]$base) {
+    if ([IO.Path]::IsPathRooted($p)) { return [IO.Path]::GetFullPath($p) }
+    return [IO.Path]::GetFullPath((Join-Path $base $p))
+}
 $root = Split-Path $PSScriptRoot -Parent
-$out = Join-Path $root 'docs\assets\guides'
+$basePwd = (Get-Location).ProviderPath
+$out = if ($OutDir) { Resolve-CallerPath $OutDir $basePwd } else { Join-Path $root 'docs\assets\guides' }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-if (-not $Gui) { $Gui = Join-Path $root 'filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe' }
+if (-not $Gui) {
+    $candidates = @(
+        (Join-Path $root 'filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe'),
+        (Join-Path $root 'dist\bin\filedo_win.exe')
+    )
+    $Gui = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $Gui) { $Gui = $candidates[0] }
+} else {
+    $Gui = Resolve-CallerPath $Gui $basePwd
+}
 if (-not (Test-Path -LiteralPath $Gui)) { Write-Host "capture: COULD NOT VERIFY (no GUI build at $Gui - run build.ps1 first)" -ForegroundColor Yellow; exit 2 }
 
 $failed = $false
@@ -41,7 +58,8 @@ if ($p.ExitCode -ne 0) { Write-Host "  FAIL  filedo_win.exe --capture-screens ex
 else { Write-Host "  gui   pages written to $out" }
 
 if (-not $SkipMsi) {
-    if (-not $Msi) { $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter '*-windows-x64.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName }
+    if ($Msi) { $Msi = Resolve-CallerPath $Msi $basePwd }
+    else { $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter '*-windows-x64.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName }
     if (-not $Msi) { Write-Host "capture: COULD NOT VERIFY (no MSI in dist\ - build.ps1 without -SkipInstaller, or pass -Msi)" -ForegroundColor Yellow; exit 2 }
 
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing

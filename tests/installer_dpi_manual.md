@@ -22,7 +22,9 @@ After the fix, per scale (100 %, 150 %, and 175 % as the control):
 2. `.\msix\make-screenshots.ps1 -Language en -Page capacity -Theme light -ClientWidth 1400 -ClientHeight 900 -Live
    -CollapsedGroups rail_group_tidy,rail_group_erase -Monitor <\\.\DISPLAYn> -OutDir <evidence dir>\<scale>\light`
    and the same with `-Theme dark`. The script kills the exe itself, so no placement is saved.
-3. Also launch straight onto the display (no drag) and once drag from a display at another scale.
+3. Single-display captures run on the stage machine via `windows-stage.ps1 run` (`tests/capture-dpi.ps1`
+   with `-Monitor` omitted, or `msix/make-screenshots.ps1`). Multi-monitor mixed-DPI drag proofs across
+   displays are an explicit desktop exception because the stage has a single display.
 4. PASS when, in every shot: rail rows and group headers are 44 design px (77 device px at 175 %, 44 at 100 %, 66 at
    150 %); labels, headings and body text are the size of the scale, not of the previous display; nothing wraps or
    clips in the rail; the chevron is down on folded groups and up on open ones; no red-cross paint error.
@@ -32,7 +34,7 @@ Displays on this machine: DISPLAY2 175 %, DISPLAY1 225 %, DISPLAY5 100 %. No 150
 
 ## Item 32 - SP-0030 PKG-01: MSI on a clean VM
 
-Use a clean VM. Windows Sandbox is present on this host and is a clean machine per start; no Hyper-V VM exists.
+Use a clean VM or the stage machine (`windows-stage.ps1 run -Elevated`, which handles installer elevation cleanly). Windows Sandbox is present on this host and is a clean machine per start.
 A Sandbox forgets everything on close, so one session = one scenario. Map `dist\` (and, for step 4, a folder with
 the previous release's MSI) read-only:
 

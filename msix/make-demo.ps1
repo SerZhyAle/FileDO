@@ -28,14 +28,17 @@
     - the window is killed, never closed, because a graceful close writes the window placement.
 
   Runs under Windows PowerShell 5.1 (UI Automation is a .NET Framework assembly); started from PowerShell 7 it
-  re-launches itself. Needs ffmpeg on PATH. A run takes about a minute; the encode a few seconds more.
+  re-launches itself. Needs ffmpeg on PATH (`windows-stage.ps1 setup -Package Gyan.FFmpeg` on the stage
+  machine). Run it on the stage machine via `windows-stage.ps1 run`, not on the owner's desktop. A run takes
+  about a minute; the encode a few seconds more.
 
   Exit codes: 0 = the three files are written; 1 = the run failed (the reason is printed; nothing in OutDir is
   replaced, since the files are copied there only at the end); 2 = could not start (no exe, no ffmpeg, the window already open, the drive letter taken).
 
 .PARAMETER Exe
   filedo_win.exe to record, with filedo.exe beside it. Default: the installed program,
-  %ProgramFiles%\FileDO\filedo_win.exe. A release zip extracted to a folder works the same.
+  %ProgramFiles%\FileDO\filedo_win.exe, falling back to dist\bin\filedo_win.exe or
+  msix\stage\filedo_win.exe (for a pushed stage run). A release zip extracted to a folder works the same.
 
 .PARAMETER Monitor
   Display to open the window on, by device name (\\.\DISPLAY2). Default: the primary display. The window opens
@@ -57,7 +60,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Exe = (Join-Path $env:ProgramFiles 'FileDO\filedo_win.exe'),
+    [string]$Exe = '',
     [string]$Monitor,
     [int]$DesignWidth = 1024,
     [int]$DesignHeight = 640,
@@ -82,10 +85,28 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
     exit $LASTEXITCODE
 }
 
+function Resolve-CallerPath([string]$p, [string]$base) {
+    if ([IO.Path]::IsPathRooted($p)) { return [IO.Path]::GetFullPath($p) }
+    return [IO.Path]::GetFullPath((Join-Path $base $p))
+}
 $repo = Split-Path $PSScriptRoot -Parent
 . (Join-Path $repo 'scripts\filedo-cli.ps1')
+$basePwd = (Get-Location).ProviderPath
+if (-not $Exe) {
+    $candidates = @(
+        (Join-Path $env:ProgramFiles 'FileDO\filedo_win.exe'),
+        (Join-Path $repo 'dist\bin\filedo_win.exe'),
+        (Join-Path $repo 'msix\stage\filedo_win.exe')
+    )
+    $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $Exe) { $Exe = $candidates[0] }
+} else {
+    $Exe = Resolve-CallerPath $Exe $basePwd
+}
 if (-not $OutDir) { $OutDir = Join-Path $repo 'docs\assets' }
+else { $OutDir = Resolve-CallerPath $OutDir $basePwd }
 if (-not $WorkDir) { $WorkDir = Join-Path $repo 'temp\make-demo' }
+else { $WorkDir = Resolve-CallerPath $WorkDir $basePwd }
 function Stop-Demo([int]$code, [string]$msg) {
     if ($code -eq 2) { Write-Host "make-demo: COULD NOT START ($msg)" -ForegroundColor Yellow } else { Write-Host "make-demo: FAIL ($msg)" -ForegroundColor Red }
     exit $code
@@ -96,7 +117,11 @@ foreach ($need in @('filedo.exe')) {
 }
 if (Test-FileDoProcessRunning -Name 'filedo_win.exe') { Stop-Demo 2 'a filedo_win window is already open; a second launch hands over to it (single instance)' }
 $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
-if (-not $ffmpeg) { Stop-Demo 2 'ffmpeg is not on PATH' }
+if (-not $ffmpeg) {
+    $wingetFfmpeg = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe'
+    if (Test-Path -LiteralPath $wingetFfmpeg) { $ffmpeg = $wingetFfmpeg }
+}
+if (-not $ffmpeg) { Stop-Demo 2 'ffmpeg is not on PATH (on the stage run: windows-stage.ps1 setup -Package Gyan.FFmpeg)' }
 if ($Drive -notmatch '^[A-Za-z]:$') { Stop-Demo 2 "-Drive '$Drive' is not a drive letter like T:" }
 if (Test-Path "$Drive\") { Stop-Demo 2 "$Drive is in use; pass a free letter with -Drive" }
 $version = (& (Join-Path (Split-Path $Exe -Parent) 'filedo.exe') version 2>&1 | Select-Object -First 1)

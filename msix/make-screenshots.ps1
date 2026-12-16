@@ -10,7 +10,9 @@
   PrintWindow.
 
   It takes the foreground for a few seconds per shot and parks the mouse pointer in a corner so
-  no row is drawn hovered: run it when the machine is not in use.
+  no row is drawn hovered: run it on the stage machine via `windows-stage.ps1 run` (pushing the
+  built program folder, `msix\make-screenshots.ps1`, `scripts\filedo-cli.ps1`, and
+  `filedo_wpf\Localization.vb`), not on the owner's desktop.
 
   Everything it changes is put back: the developer's HKCU\Software\FileDO values (language,
   theme, placement, folded rail groups) are snapshotted first and restored in a finally block,
@@ -25,8 +27,8 @@
   PowerShell 7 it re-launches itself.
 
 .PARAMETER Exe
-  filedo_win.exe to run. Default: msix\stage\filedo_win.exe (build-msix.ps1 stages it beside
-  filedo.exe and the self-contained .NET runtime).
+  filedo_win.exe to run. Default: msix\stage\filedo_win.exe, falling back to dist\bin\filedo_win.exe
+  when msix\stage\ is not present (for example on a pushed stage run).
 
 .PARAMETER Language
   Interface languages (comma separated). Default: en,ru,uk,de,fr - the five the GUI ships.
@@ -78,10 +80,26 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') {
     exit $LASTEXITCODE
 }
 
+function Resolve-CallerPath([string]$p, [string]$base) {
+    if ([IO.Path]::IsPathRooted($p)) { return [IO.Path]::GetFullPath($p) }
+    return [IO.Path]::GetFullPath((Join-Path $base $p))
+}
 $msix = $PSScriptRoot
-. (Join-Path (Split-Path $msix -Parent) 'scripts\filedo-cli.ps1')
-if (-not $Exe)    { $Exe = Join-Path $msix "stage\filedo_win.exe" }
-if (-not $OutDir) { $OutDir = Join-Path $msix "screenshots" }
+$repo = Split-Path $msix -Parent
+. (Join-Path $repo 'scripts\filedo-cli.ps1')
+$basePwd = (Get-Location).ProviderPath
+if (-not $Exe) {
+    $candidates = @(
+        (Join-Path $msix 'stage\filedo_win.exe'),
+        (Join-Path $repo 'dist\bin\filedo_win.exe')
+    )
+    $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $Exe) { $Exe = $candidates[0] }
+} else {
+    $Exe = Resolve-CallerPath $Exe $basePwd
+}
+if (-not $OutDir) { $OutDir = Join-Path $msix 'screenshots' }
+else { $OutDir = Resolve-CallerPath $OutDir $basePwd }
 $Languages = @($Language -split '[,; ]+' | Where-Object { $_ })
 $Pages     = @($Page -split '[,; ]+' | Where-Object { $_ })
 

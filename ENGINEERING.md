@@ -511,16 +511,16 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   packed Store file has no `AppxSignature.p7x`; the committed export fixture is `-text`. That Partner Center
   accepted a built file is shown only by re-exporting the draft and comparing bytes with the uploaded file, which
   needs the owner's session and which nothing in `msix/` does.
-- **`msix/make-screenshots.ps1` takes the foreground**: run it on an idle machine. It chooses rail rows
-  through UI Automation (each row is named `rail:<key>` and has a default action; the rail is an accordion, so
-  it first folds every group but the page's own), captures either theme
-  (`-Theme light|dark`), and refuses to save a shot in which a control painted as a WinForms red-cross
-  placeholder rather than ship it.
-- **`msix/make-demo.ps1` leaves the foreground alone**: it presses rows and buttons through their default
-  action, types into a box with `WM_CHAR` to its edit control and scrolls with wheel messages, and records only
-  the window's own `PrintWindow` image, so it runs beside other work. It restores `HKCU\Software\FileDO` and
-  deletes what the run wrote under `%LOCALAPPDATA%\FileDO`; record on the primary display (section 5a of
-  `msix/README.md`).
+- **`msix/make-screenshots.ps1` runs on the stage machine** via `windows-stage.ps1 run` (never on the
+  owner's desktop), because it takes the foreground per shot. It chooses rail rows through UI Automation
+  (each row is named `rail:<key>` and has a default action; the rail is an accordion, so it first folds every
+  group but the page's own), captures either theme (`-Theme light|dark`), and refuses to save a shot in which
+  a control painted as a WinForms red-cross placeholder rather than ship it.
+- **`msix/make-demo.ps1` also runs on the stage machine** via `windows-stage.ps1 run` (needs `Gyan.FFmpeg`
+  on stage: `windows-stage.ps1 setup -Package Gyan.FFmpeg`). It presses rows and buttons through their default
+  action, types into a box with `WM_CHAR` to its edit control and scrolls with wheel messages, and records the
+  window's own `PrintWindow` image. It restores `HKCU\Software\FileDO` and deletes what the run wrote under
+  `%LOCALAPPDATA%\FileDO`; record on the primary display (section 5a of `msix/README.md`).
 - **Nothing in `msix/` publishes.** The upload, the listing import and the submission are the owner's.
 
 ### The Store rule in short (moved from `AGENTS.md`)
@@ -654,6 +654,48 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
   `build.ps1 -Test` (all twelve steps) plus the full fdsec run, `govulncheck` and the operations run. A slower
   check skipped during a ticket is a `RELEASE` item in its audit naming that command, and the report says
   "not built, not tested until the release".
+
+### Visual checks on the stage machine
+Anything that opens a FileDO window, injects input or takes a screenshot runs in the stage machine's console
+session through `tools/harness/devices/windows-stage.ps1` of the `sza` plugin (canon `TESTING_AND_QA` section 4,
+skill `windows-stage`), never on the owner's desktop. Builds, unit tests, `--selftest` and pure offscreen
+rendering stay on the development PC; the built program and scripts are pushed keeping repository layout. If the
+stage is busy or unreachable, defer the visual check rather than moving it to the owner's desktop (desktop runs
+are reserved for explicit exceptions the stage cannot satisfy, such as multi-monitor mixed-DPI drag proofs).
+
+- **Extra stage runtimes** (beyond Windows 11, PowerShell 7, Windows PowerShell 5.1 and .NET Framework 4.8):
+  ```powershell
+  pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" setup -Package Microsoft.DotNet.DesktopRuntime.10,Gyan.FFmpeg
+  ```
+  `Microsoft.DotNet.DesktopRuntime.10` runs framework-dependent builds (`filedo_wpf\bin\Release\net10.0-windows`)
+  and PowerShell 7 UI Automation (self-contained `dist\bin\filedo_win.exe` and `msix\stage\filedo_win.exe`
+  bundle `.NET 10`). `Gyan.FFmpeg` is required by `msix/make-demo.ps1`.
+- **Stage commands** (build locally first, push layout from repo root, pull outputs back):
+  ```powershell
+  # Guide screenshots (pass -SkipMsi if no MSI is built; pull docs\assets\guides)
+  pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+      -Push "dist\bin,packaging\capture-guide-screens.ps1" `
+      -Command "& .\packaging\capture-guide-screens.ps1 -Gui .\dist\bin\filedo_win.exe -SkipMsi -OutDir out" `
+      -Pull "out" -Out "temp\evidence\guide-screens"
+
+  # Store screenshots (needs filedo.exe beside filedo_win.exe, filedo-cli.ps1 and Localization.vb)
+  pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+      -Push "dist\bin,msix\make-screenshots.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
+      -Command "& .\msix\make-screenshots.ps1 -Exe .\dist\bin\filedo_win.exe -Language en -Page capacity -OutDir out" `
+      -Pull "out" -Out "msix\screenshots"
+
+  # Demo video/GIF (needs Gyan.FFmpeg on stage)
+  pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+      -Push "dist\bin,msix\make-demo.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
+      -Command "& .\msix\make-demo.ps1 -Exe .\dist\bin\filedo_win.exe -OutDir out" `
+      -Pull "out" -Out "docs\assets"
+
+  # Single-display DPI screenshot (omit -Monitor on single-display stage)
+  pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
+      -Push "dist\bin\filedo_win.exe,tests\capture-dpi.ps1" `
+      -Command "& .\tests\capture-dpi.ps1 -Exe .\dist\bin\filedo_win.exe -Theme dark -OutDir out" `
+      -Pull "out" -Out "temp\evidence\dpi-stage"
+  ```
 
 ### The measured list
 - **The measured list** (one direct call each on 2026-10-29 by SP-0173 unless another record is named; a check
@@ -1251,7 +1293,7 @@ one-off capture scripts are local working material. Store them in this project's
 Never create or accumulate them in `tests/evidence/`,
 `tests/`, the repository root, or another tracked directory. `tests/` is for reusable tests,
 fixtures and checklists. Pass the project's temporary output directory explicitly to capture tools;
-for example, `msix/make-screenshots.ps1 -Live -OutDir temp/evidence/<run-id>` for manual proof.
+for example, `windows-stage.ps1 run -Base . -Push "dist\bin,msix\make-screenshots.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" -Command "& .\msix\make-screenshots.ps1 -Live -OutDir out" -Pull "out" -Out temp/evidence/<run-id>` for manual proof.
 
 Raw evidence stays private: never stage it, force-add an ignored artifact, attach it to a PR/issue,
 or upload it as a release asset. A tracked verification summary may record the build, commands,
