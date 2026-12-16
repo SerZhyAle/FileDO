@@ -18,6 +18,12 @@ func TestSmallFilesScaling_CompareDelete(t *testing.T) {
 	// files into the person's own bin, and this one measures FileDO's per-file
 	// work, not the shell's.
 	_ = newFakeRecycleBackend(t)
+	// The undo journal flushes to disk twice per file. That cost is the disk's,
+	// it moves with whatever else is writing, and it hides the scaling measured
+	// here, so this test leaves the flush out.
+	flush := flushUndoJournal
+	flushUndoJournal = func(*os.File) error { return nil }
+	t.Cleanup(func() { flushUndoJournal = flush })
 	runBench := func(n int) time.Duration {
 		src := filepath.Join(t.TempDir(), "src")
 		dst := filepath.Join(t.TempDir(), "dst")

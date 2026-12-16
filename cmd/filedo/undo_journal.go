@@ -337,6 +337,11 @@ func openUndoJournal(header undoRunHeader) (*undoJournalWriter, error) {
 	return w, nil
 }
 
+// flushUndoJournal makes a journal line durable before the file it describes is
+// touched. It is a variable so the delete scaling test can measure FileDO's own
+// per-file work instead of the disk's flush latency.
+var flushUndoJournal = (*os.File).Sync
+
 func (w *undoJournalWriter) appendLinesLocked(lines []undoJournalLine) error {
 	if w == nil || w.file == nil {
 		return errors.New("undo journal is closed")
@@ -356,7 +361,7 @@ func (w *undoJournalWriter) appendLinesLocked(lines []undoJournalLine) error {
 	if _, err := w.file.Write(buf); err != nil {
 		return err
 	}
-	return w.file.Sync()
+	return flushUndoJournal(w.file)
 }
 
 func (w *undoJournalWriter) appendLine(line undoJournalLine) error {
