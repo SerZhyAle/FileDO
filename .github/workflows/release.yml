@@ -311,7 +311,8 @@ jobs:
       - name: Build GUI
         shell: pwsh
         env:
-          VERSION: ${{ steps.ver.outputs.version }}
+          # Not VERSION: dotnet reads that variable as the package Version, and a stamp does not fit one.
+          BUILD_STAMP: ${{ steps.ver.outputs.version }}
           PE_VERSION: ${{ steps.ver.outputs.peVersion }}
         run: |
           $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
@@ -331,7 +332,7 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
             -p:DebugType=None -p:DebugSymbols=false `
-            "-p:BuildStamp=$env:VERSION" "-p:AssemblyVersion=$env:PE_VERSION" `
+            "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
             -o $singleOut
           if ($LASTEXITCODE -ne 0) { throw "GUI single-file publish failed" }
           Copy-Item (Join-Path $singleOut 'filedo_win.exe') $stage -Force
@@ -344,7 +345,7 @@ jobs:
             -p:PublishSingleFile=false `
             "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
             -p:DebugType=None -p:DebugSymbols=false `
-            "-p:BuildStamp=$env:VERSION" "-p:AssemblyVersion=$env:PE_VERSION" `
+            "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
             -o $looseOut
           if ($LASTEXITCODE -ne 0) { throw "GUI loose publish failed" }
           Get-ChildItem $looseOut -Recurse -File -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
