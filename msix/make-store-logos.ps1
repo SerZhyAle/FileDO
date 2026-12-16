@@ -32,7 +32,7 @@
   This writes files only. It uploads nothing and touches no manifest.
 
 .PARAMETER Locale
-  Partner Center locale codes to render (comma separated). Default: en-us, ru, uk.
+  Partner Center locale codes to render (comma separated). Default: en-us, ru, uk, de, fr.
 
 .PARAMETER Svg
   The mark to render. Default: assets\identity\master\filedo-mark.svg (assets\make-product-icons.ps1
@@ -45,7 +45,7 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$Locale = 'en-us,ru,uk',
+    [string]$Locale = 'en-us,ru,uk,de,fr',
     [string]$OutDir,
     # Path to msedge.exe. Default: the standard Windows install locations.
     [string]$Edge,
@@ -69,7 +69,7 @@ if (-not $Background) {
     $Background = $identity.master.background
 }
 if ($Background -notmatch '^#[0-9A-Fa-f]{6}$') { throw 'The master background must be #RRGGBB.' }
-$locales = @('en-us', 'ru', 'uk')
+$locales = @('en-us', 'ru', 'uk', 'de', 'fr')
 $wanted = @($Locale -split '[,\s]+' | Where-Object { $_ })
 foreach ($c in $wanted) { if ($c -notin $locales) { throw "unknown locale '$c'; known: $($locales -join ', ')." } }
 

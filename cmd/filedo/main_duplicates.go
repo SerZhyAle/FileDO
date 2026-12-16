@@ -566,6 +566,7 @@ func findDuplicatesUsingPackageRoots(roots []string, args []string) error {
 		}
 		options.PreflightFunc = wrapDuplicatePreflight(basePreflight)
 		options.DeleteFunc = session.deleteFile
+		options.DeleteBatchFunc = session.deleteFilesBatch
 		options.MoveFunc = session.moveFile
 		options.ReplaceMoveFunc = session.replaceMoveFile
 		wireDuplicateArchiveHook(&options, allRoots)

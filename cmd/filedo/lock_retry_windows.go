@@ -414,6 +414,25 @@ func recycleBatchWithLockRetry(ctx context.Context, br batchRecycleBackend, path
 	return recs, errs
 }
 
+func recyclePathsWithLockRetry(ctx context.Context, paths []string) ([]recycleRecord, []error) {
+	recs := make([]recycleRecord, len(paths))
+	errs := make([]error, len(paths))
+	if len(paths) == 0 {
+		return recs, errs
+	}
+	if len(paths) == 1 {
+		recs[0], errs[0] = recycleWithLockRetry(ctx, paths[0])
+		return recs, errs
+	}
+	if br, ok := undoRecycle.(batchRecycleBackend); ok {
+		return recycleBatchWithLockRetry(ctx, br, paths)
+	}
+	for i, p := range paths {
+		recs[i], errs[i] = recycleWithLockRetry(ctx, p)
+	}
+	return recs, errs
+}
+
 func restoreRecycleWithLockRetry(ctx context.Context, rec recycleRecord, origPath string) error {
 	return withLockRetryPaths(ctx, []string{origPath, rec.DataPath}, func() error {
 		return undoRecycle.RestoreFile(rec, origPath)

@@ -463,9 +463,17 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		}
 	}
 
+	wantHash := r.undo.wantInlineHash(info.Size())
+	copiedSize := info.Size()
+	var copiedHash string
+	onHash := func(written int64, shaHex string) {
+		copiedSize = written
+		copiedHash = shaHex
+	}
+
 	var err error
 	if r.damaged != nil {
-		err = r.damaged.CopyFileWithDamageHandling(r.ctx, path, target, info, v == copyReplaceEmpty, nil, r.handler)
+		err = r.damaged.CopyFileWithDamageHandlingHash(r.ctx, path, target, info, v == copyReplaceEmpty, nil, wantHash, onHash, r.handler)
 	} else {
 		buf, put := takeCopyBuffer(scaledBufferSize(1<<20, 16<<20, 256<<10))
 		err = copyOneFile(r.ctx, path, info, target, fileCopyOptions{
@@ -481,6 +489,8 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 			Reset:      copyReset,
 			OnResumed:  func(int64) { r.stats.recordResumed() },
 			Verify:     isVerifiedMode(),
+			WantHash:   wantHash,
+			OnHash:     onHash,
 		})
 	}
 	switch {
@@ -491,7 +501,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		if isVerifiedMode() {
 			r.stats.recordVerified()
 		}
-		r.undo.recordCreatedFile(path, target, info.Size(), info.ModTime())
+		r.undo.recordCreatedFileWithHash(path, target, copiedSize, info.ModTime(), copiedHash)
 		showProgress(progress)
 	case isStopError(err):
 		// A stop is not this file's failure.

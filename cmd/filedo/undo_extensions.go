@@ -67,20 +67,23 @@ func missingDirsTopDown(dir string) []string {
 	return missing
 }
 
+const copyUndoFlushBatch = 256
+
 // copyUndoRecorder records newly created files and directories for plain copy
 // commands so `filedo undo <runId>` removes only what that run created.
 type copyUndoRecorder struct {
-	mu          sync.Mutex
-	verb        string
-	summary     string
-	disabled    bool
-	journal     *undoJournalWriter
-	seq         int
-	pendingDirs []string
-	seenDirs    map[string]bool
-	copiedFiles int64
-	copiedBytes int64
-	finished    bool
+	mu           sync.Mutex
+	verb         string
+	summary      string
+	disabled     bool
+	journal      *undoJournalWriter
+	seq          int
+	pendingDirs  []string
+	pendingLines []undoJournalLine
+	seenDirs     map[string]bool
+	copiedFiles  int64
+	copiedBytes  int64
+	finished     bool
 }
 
 func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder {
@@ -90,6 +93,10 @@ func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder
 		disabled: disabled,
 		seenDirs: make(map[string]bool),
 	}
+}
+
+func (r *copyUndoRecorder) wantInlineHash(size int64) bool {
+	return r != nil && !r.disabled && size >= 0 && size <= undoCreateHashLimit
 }
 
 func (r *copyUndoRecorder) createdDirCount() int {
@@ -126,44 +133,10 @@ func (r *copyUndoRecorder) mkdirAll(dir string) error {
 	return nil
 }
 
-func (r *copyUndoRecorder) recordCreatedFile(src, dst string, size int64, modTime time.Time) {
-	if r == nil || r.disabled {
-		return
-	}
-	absSrc := filepath.Clean(src)
-	if a, err := filepath.Abs(absSrc); err == nil {
-		absSrc = a
-	}
-	absDst := filepath.Clean(dst)
-	if a, err := filepath.Abs(absDst); err == nil {
-		absDst = a
-	}
-	actualSize := size
-	actualMtime := modTime
-	if info, err := os.Lstat(absDst); err == nil {
-		actualSize = info.Size()
-		actualMtime = info.ModTime()
-	}
-	shaHex := hashFileHexIfSmall(absDst, actualSize)
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.journal == nil {
-		j, err := openUndoJournal(undoRunHeader{
-			Operation: r.verb,
-			Summary:   r.summary,
-			Undoable:  true,
-			Storage:   "in-place",
-		})
-		if err != nil {
-			return
-		}
-		r.journal = j
-	}
-	lines := make([]undoJournalLine, 0, len(r.pendingDirs)+1)
+func (r *copyUndoRecorder) drainPendingDirsLocked() {
 	for _, d := range r.pendingDirs {
 		r.seq++
-		lines = append(lines, undoJournalLine{
+		r.pendingLines = append(r.pendingLines, undoJournalLine{
 			Kind:  undoJournalEntry,
 			Seq:   r.seq,
 			Op:    undoOpCreateDir,
@@ -173,8 +146,64 @@ func (r *copyUndoRecorder) recordCreatedFile(src, dst string, size int64, modTim
 		})
 	}
 	r.pendingDirs = nil
+}
+
+func (r *copyUndoRecorder) flushLocked() error {
+	if len(r.pendingLines) == 0 {
+		return nil
+	}
+	lines := r.pendingLines
+	r.pendingLines = r.pendingLines[:0]
+	if r.journal == nil {
+		j, err := openUndoJournal(undoRunHeader{
+			Operation: r.verb,
+			Summary:   r.summary,
+			Undoable:  true,
+			Storage:   "in-place",
+		})
+		if err != nil {
+			return err
+		}
+		r.journal = j
+	}
+	return r.journal.recordEntries(lines)
+}
+
+func (r *copyUndoRecorder) recordCreatedFile(src, dst string, size int64, modTime time.Time) {
+	r.recordCreatedFileWithHash(src, dst, size, modTime, "")
+}
+
+func (r *copyUndoRecorder) recordCreatedFileWithHash(src, dst string, size int64, modTime time.Time, shaHex string) {
+	if r == nil || r.disabled {
+		return
+	}
+	absSrc := filepath.Clean(src)
+	if !filepath.IsAbs(absSrc) {
+		if a, err := filepath.Abs(absSrc); err == nil {
+			absSrc = a
+		}
+	}
+	absDst := filepath.Clean(dst)
+	if !filepath.IsAbs(absDst) {
+		if a, err := filepath.Abs(absDst); err == nil {
+			absDst = a
+		}
+	}
+	actualSize := size
+	actualMtime := modTime
+	if shaHex == "" && actualSize >= 0 && actualSize <= undoCreateHashLimit {
+		if info, err := os.Lstat(absDst); err == nil {
+			actualSize = info.Size()
+			actualMtime = info.ModTime()
+		}
+		shaHex = hashFileHexIfSmall(absDst, actualSize)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.drainPendingDirsLocked()
 	r.seq++
-	lines = append(lines, undoJournalLine{
+	r.pendingLines = append(r.pendingLines, undoJournalLine{
 		Kind:      undoJournalEntry,
 		Seq:       r.seq,
 		Op:        undoOpCreate,
@@ -187,9 +216,11 @@ func (r *copyUndoRecorder) recordCreatedFile(src, dst string, size int64, modTim
 		NewMtime:  formatUndoTime(actualMtime),
 		NewSha256: shaHex,
 	})
-	_ = r.journal.recordEntries(lines)
 	r.copiedFiles++
 	r.copiedBytes += actualSize
+	if len(r.pendingLines) >= copyUndoFlushBatch {
+		_ = r.flushLocked()
+	}
 }
 
 func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
@@ -202,6 +233,12 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 		return
 	}
 	r.finished = true
+	if !r.disabled && (len(r.pendingLines) > 0 || r.journal != nil) {
+		r.drainPendingDirsLocked()
+		if len(r.pendingLines) > 0 {
+			_ = r.flushLocked()
+		}
+	}
 	j := r.journal
 	disabled := r.disabled
 	copiedFiles := r.copiedFiles
@@ -526,6 +563,137 @@ func (s *dupUndoSession) deleteFile(path string, size int64) error {
 	s.displacedBytes += actualSize
 	s.mu.Unlock()
 	return nil
+}
+
+func (s *dupUndoSession) deleteFilesBatch(items []fileduplicates.DuplicateFileInfo) []error {
+	if len(items) == 0 {
+		return nil
+	}
+	errs := make([]error, len(items))
+	if s == nil || s.permanent {
+		for i, it := range items {
+			clearReadOnlyIfNeeded(it.Path)
+			errs[i] = removeWithLockRetry(nil, it.Path)
+		}
+		return errs
+	}
+
+	opName := "duplicates-delete"
+	if s.action == fileduplicates.ArchiveDeleteAction {
+		opName = "duplicates-archive-delete"
+	}
+	type stagedDupDel struct {
+		idx        int
+		absPath    string
+		actualSize int64
+		mtime      time.Time
+		mode       uint32
+		volRoot    string
+	}
+	for start := 0; start < len(items); start += recycleBatchWaveSize {
+		end := start + recycleBatchWaveSize
+		if end > len(items) {
+			end = len(items)
+		}
+		wave := items[start:end]
+		staged := make([]stagedDupDel, len(wave))
+		for wi, it := range wave {
+			absPath := filepath.Clean(it.Path)
+			if !filepath.IsAbs(absPath) {
+				if a, err := filepath.Abs(absPath); err == nil {
+					absPath = a
+				}
+			}
+			actualSize := it.Size
+			var mtime time.Time
+			var mode uint32
+			if info, err := os.Lstat(absPath); err == nil {
+				actualSize = info.Size()
+				mtime = info.ModTime()
+				mode = uint32(info.Mode().Perm())
+			}
+			volRoot, _ := volumeRootForUndoPath(absPath)
+			staged[wi] = stagedDupDel{
+				idx:        start + wi,
+				absPath:    absPath,
+				actualSize: actualSize,
+				mtime:      mtime,
+				mode:       mode,
+				volRoot:    volRoot,
+			}
+		}
+
+		s.mu.Lock()
+		j, err := s.ensureJournalLocked(opName, "recycle-bin")
+		seqs := make([]int, len(wave))
+		if err == nil {
+			for wi := range wave {
+				s.seq++
+				seqs[wi] = s.seq
+			}
+		}
+		s.mu.Unlock()
+		if err != nil {
+			for wi := range wave {
+				errs[start+wi] = err
+			}
+			continue
+		}
+
+		intents := make([]undoJournalLine, len(wave))
+		paths := make([]string, len(wave))
+		for wi, st := range staged {
+			intents[wi] = undoJournalLine{
+				Seq:        seqs[wi],
+				Op:         undoOpDelete,
+				Phase:      undoPhaseIntent,
+				Src:        st.absPath,
+				Size:       st.actualSize,
+				Mtime:      formatUndoTime(st.mtime),
+				Mode:       st.mode,
+				FileCount:  1,
+				VolumeRoot: st.volRoot,
+			}
+			paths[wi] = st.absPath
+		}
+		if werr := j.recordEntries(intents); werr != nil {
+			for wi := range wave {
+				errs[start+wi] = werr
+			}
+			continue
+		}
+
+		recs, rerrs := recyclePathsWithLockRetry(nil, paths)
+		completions := make([]undoJournalLine, 0, len(wave))
+		var actedFiles, actedBytes, displacedBytes int64
+		for wi, st := range staged {
+			if rerrs[wi] != nil {
+				errs[st.idx] = rerrs[wi]
+				completions = append(completions, undoJournalLine{Seq: seqs[wi], Op: undoOpDelete, Phase: undoPhaseAborted})
+				continue
+			}
+			completions = append(completions, undoJournalLine{
+				Seq:         seqs[wi],
+				Op:          undoOpDelete,
+				Phase:       undoPhaseDone,
+				VolumeRoot:  recs[wi].VolumeRoot,
+				RecycleInfo: recs[wi].InfoPath,
+				RecycleData: recs[wi].DataPath,
+			})
+			actedFiles++
+			actedBytes += st.actualSize
+			displacedBytes += st.actualSize
+		}
+		_ = j.recordEntries(completions)
+		if actedFiles > 0 {
+			s.mu.Lock()
+			s.actedFiles += actedFiles
+			s.actedBytes += actedBytes
+			s.displacedBytes += displacedBytes
+			s.mu.Unlock()
+		}
+	}
+	return errs
 }
 
 func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int64) error {

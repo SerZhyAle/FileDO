@@ -23,11 +23,14 @@ import (
 // fakeRecycleBackend stores recycled items in an isolated test folder so unit
 // tests run deterministically without polluting the user's real Recycle Bin.
 type fakeRecycleBackend struct {
-	mu      sync.Mutex
-	binDir  string
-	volumes map[string]recycleVolumeInfo
-	counter int
-	items   map[string]recycleRecord // lowercase origPath -> latest record
+	mu          sync.Mutex
+	binDir      string
+	volumes     map[string]recycleVolumeInfo
+	counter     int
+	items       map[string]recycleRecord // lowercase origPath -> latest record
+	batchCalls  int
+	singleCalls int
+	failPaths   map[string]error
 }
 
 func newFakeRecycleBackend(t *testing.T) *fakeRecycleBackend {
@@ -72,8 +75,27 @@ func (f *fakeRecycleBackend) CheckVolume(volRoot string) (recycleVolumeInfo, err
 	}, nil
 }
 
-func (f *fakeRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
+func (f *fakeRecycleBackend) setFailPath(absPath string, err error) {
 	winPath := filepath.Clean(stripWin32PrefixForShell(absPath))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failPaths == nil {
+		f.failPaths = make(map[string]error)
+	}
+	f.failPaths[strings.ToLower(winPath)] = err
+}
+
+func (f *fakeRecycleBackend) recycleOne(absPath string) (recycleRecord, error) {
+	winPath := filepath.Clean(stripWin32PrefixForShell(absPath))
+	f.mu.Lock()
+	if f.failPaths != nil {
+		if ferr := f.failPaths[strings.ToLower(winPath)]; ferr != nil {
+			f.mu.Unlock()
+			return recycleRecord{}, ferr
+		}
+	}
+	f.mu.Unlock()
+
 	volRoot, _ := volumeRootForUndoPath(winPath)
 	vinfo, err := f.CheckVolume(volRoot)
 	if err != nil {
@@ -107,6 +129,25 @@ func (f *fakeRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 	f.items[strings.ToLower(winPath)] = rec
 	f.mu.Unlock()
 	return rec, nil
+}
+
+func (f *fakeRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
+	f.mu.Lock()
+	f.singleCalls++
+	f.mu.Unlock()
+	return f.recycleOne(absPath)
+}
+
+func (f *fakeRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord, []error) {
+	f.mu.Lock()
+	f.batchCalls++
+	f.mu.Unlock()
+	recs := make([]recycleRecord, len(absPaths))
+	errs := make([]error, len(absPaths))
+	for i, p := range absPaths {
+		recs[i], errs[i] = f.recycleOne(p)
+	}
+	return recs, errs
 }
 
 func (f *fakeRecycleBackend) FindRecycled(absPath string, since time.Time) (recycleRecord, bool) {
@@ -830,5 +871,195 @@ func TestUndo_MoveNoUndoSkipsJournal(t *testing.T) {
 	}
 	if runs, _ := listAns.Numbers["runs"].(float64); runs != 0 {
 		t.Fatalf("expected 0 undo runs after --no-undo moves, got %v raw=%s", runs, listRaw)
+	}
+}
+
+func TestRecycleBatch_CompareDeleteUsesBatchAndRestores(t *testing.T) {
+	work, fb := setupUndoTestEnv(t)
+	src := filepath.Join(work, "src")
+	dst := filepath.Join(work, "dst")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Date(2025, 7, 1, 12, 0, 0, 0, time.UTC)
+	const total = 20
+	for i := 0; i < total; i++ {
+		name := fmt.Sprintf("f%02d.txt", i)
+		body := []byte(fmt.Sprintf("payload-%02d", i))
+		sp := filepath.Join(src, name)
+		dp := filepath.Join(dst, name)
+		if err := os.WriteFile(sp, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dp, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(sp, stamp, stamp)
+		_ = os.Chtimes(dp, stamp, stamp)
+	}
+
+	ans, raw, code := runJSONDispatch(t, "compare", src, dst, "del", "source", "--yes", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("compare del failed: code=%d raw=%s", code, raw)
+	}
+	fb.mu.Lock()
+	batchCalls, singleCalls := fb.batchCalls, fb.singleCalls
+	fb.mu.Unlock()
+	if batchCalls < 1 || singleCalls != 0 {
+		t.Fatalf("expected RecycleBatch without per-file Recycle: batchCalls=%d singleCalls=%d", batchCalls, singleCalls)
+	}
+	if ans.Undo == nil || !ans.Undo.Available || ans.Undo.RunID <= 0 {
+		t.Fatalf("expected undo metadata: %+v raw=%s", ans.Undo, raw)
+	}
+	for i := 0; i < total; i++ {
+		p := filepath.Join(src, fmt.Sprintf("f%02d.txt", i))
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("expected %s deleted, stat err=%v", p, err)
+		}
+	}
+
+	uAns, uRaw, uCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ans.Undo.RunID), "--json")
+	if uCode != 0 || uAns.Status != "done" {
+		t.Fatalf("undo failed: code=%d raw=%s", uCode, uRaw)
+	}
+	for i := 0; i < total; i++ {
+		p := filepath.Join(src, fmt.Sprintf("f%02d.txt", i))
+		want := fmt.Sprintf("payload-%02d", i)
+		if got, err := os.ReadFile(p); err != nil || string(got) != want {
+			t.Fatalf("restored %s = %q err=%v, want %q", p, got, err, want)
+		}
+	}
+}
+
+func TestRecycleBatch_CompareDeletePartialFailureIsolatesError(t *testing.T) {
+	work, fb := setupUndoTestEnv(t)
+	src := filepath.Join(work, "src")
+	dst := filepath.Join(work, "dst")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Date(2025, 7, 1, 12, 0, 0, 0, time.UTC)
+	const total = 6
+	for i := 0; i < total; i++ {
+		name := fmt.Sprintf("p%02d.txt", i)
+		body := []byte(fmt.Sprintf("item-%02d", i))
+		sp := filepath.Join(src, name)
+		dp := filepath.Join(dst, name)
+		if err := os.WriteFile(sp, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dp, body, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(sp, stamp, stamp)
+		_ = os.Chtimes(dp, stamp, stamp)
+	}
+	failPath := filepath.Join(src, "p02.txt")
+	fb.setFailPath(failPath, errors.New("simulated locked file"))
+
+	ans, raw, code := runJSONDispatch(t, "compare", src, dst, "del", "source", "--yes", "--json")
+	if code == 0 {
+		t.Fatalf("expected non-zero exit on partial failure, got 0 raw=%s", raw)
+	}
+	if _, err := os.Stat(failPath); err != nil {
+		t.Fatalf("failing file should remain on disk: %v", err)
+	}
+	for i := 0; i < total; i++ {
+		if i == 2 {
+			continue
+		}
+		p := filepath.Join(src, fmt.Sprintf("p%02d.txt", i))
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("expected %s deleted despite sibling error, stat err=%v", p, err)
+		}
+	}
+	if ans.Undo == nil || !ans.Undo.Available || ans.Undo.RunID <= 0 {
+		t.Fatalf("expected undoable run for partial deletes: %+v raw=%s", ans.Undo, raw)
+	}
+
+	uAns, uRaw, uCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ans.Undo.RunID), "--json")
+	if uCode != 0 || uAns.Status != "done" {
+		t.Fatalf("undo partial run failed: code=%d raw=%s", uCode, uRaw)
+	}
+	for i := 0; i < total; i++ {
+		p := filepath.Join(src, fmt.Sprintf("p%02d.txt", i))
+		want := fmt.Sprintf("item-%02d", i)
+		if got, err := os.ReadFile(p); err != nil || string(got) != want {
+			t.Fatalf("restored %s = %q err=%v, want %q", p, got, err, want)
+		}
+	}
+}
+
+func TestCopyUndoRecorder_BatchedFlushAndInlineHash(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	var syncCount int
+	origFlush := flushUndoJournal
+	flushUndoJournal = func(f *os.File) error {
+		syncCount++
+		return origFlush(f)
+	}
+	t.Cleanup(func() { flushUndoJournal = origFlush })
+
+	src := filepath.Join(work, "copy_src")
+	dst := filepath.Join(work, "copy_dst")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const total = 270
+	for i := 0; i < total; i++ {
+		p := filepath.Join(src, fmt.Sprintf("f%03d.txt", i))
+		if err := os.WriteFile(p, []byte(fmt.Sprintf("payload-%03d", i)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ans, raw, code := runJSONDispatch(t, "copy", src, dst, "--json")
+	if code != 0 || ans.Undo == nil || !ans.Undo.Available || ans.Undo.RunID <= 0 {
+		t.Fatalf("copy failed: code=%d undo=%+v raw=%s", code, ans.Undo, raw)
+	}
+	if syncCount > 10 {
+		t.Fatalf("expected batched journal flushes (<= 10 syncs for %d files), got %d", total, syncCount)
+	}
+
+	st, err := loadUndoRun(ans.Undo.RunID)
+	if err != nil {
+		t.Fatalf("loadUndoRun(%d): %v", ans.Undo.RunID, err)
+	}
+	createCount := 0
+	for _, e := range st.Entries {
+		if e.Op != undoOpCreate {
+			continue
+		}
+		createCount++
+		if e.NewSha256 == "" {
+			t.Fatalf("entry %d (%s) missing inline NewSha256", e.Seq, e.Dst)
+		}
+	}
+	if createCount != total {
+		t.Fatalf("expected %d create entries in undo journal, got %d", total, createCount)
+	}
+
+	modified := filepath.Join(dst, "f005.txt")
+	if err := os.WriteFile(modified, []byte("user-modified"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uAns, uRaw, uCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ans.Undo.RunID), "--json")
+	if uCode == 0 || int(uAns.Numbers["conflictCount"].(float64)) != 1 {
+		t.Fatalf("expected conflict on modified file: code=%d raw=%s", uCode, uRaw)
+	}
+	if got, err := os.ReadFile(modified); err != nil || string(got) != "user-modified" {
+		t.Fatalf("modified file was not preserved: %q err=%v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "f000.txt")); !os.IsNotExist(err) {
+		t.Fatalf("expected unmodified copied file f000.txt removed on undo")
 	}
 }

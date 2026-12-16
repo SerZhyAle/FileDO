@@ -184,6 +184,12 @@ func (e *damagedSourceError) Unwrap() error { return e.err }
 // the source proved unreadable (and was recorded), and any other error as it
 // came - a locked source, a full target, a stop.
 func (h *DamagedDiskHandler) CopyFileWithDamageHandling(ctx context.Context, sourcePath, targetPath string, sourceInfo os.FileInfo, replace bool, onBytes func(int64), handler *InterruptHandler) error {
+	return h.CopyFileWithDamageHandlingHash(ctx, sourcePath, targetPath, sourceInfo, replace, onBytes, false, nil, handler)
+}
+
+// CopyFileWithDamageHandlingHash copies one file with the damaged-disk watchdog
+// and optionally passes inline SHA-256 hashing hooks to copyOneFile.
+func (h *DamagedDiskHandler) CopyFileWithDamageHandlingHash(ctx context.Context, sourcePath, targetPath string, sourceInfo os.FileInfo, replace bool, onBytes func(int64), wantHash bool, onHash func(int64, string), handler *InterruptHandler) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -207,6 +213,8 @@ func (h *DamagedDiskHandler) CopyFileWithDamageHandling(ctx context.Context, sou
 			Resume:     copyResume,
 			Reset:      copyReset,
 			Verify:     isVerifiedMode(),
+			WantHash:   wantHash,
+			OnHash:     onHash,
 		})
 		if err == nil {
 			return nil

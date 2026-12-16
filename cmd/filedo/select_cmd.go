@@ -1319,11 +1319,11 @@ func runSelectDelete(o *selectOpts, scan *selectScanResult, detailPath string, h
 	var firstErr error
 	status := "completed"
 	stopped := false
-	for i, it := range items {
+	for start := 0; start < len(items); start += recycleBatchWaveSize {
 		if guardBudgetStop()() {
 			stopped = true
 			status = "stopped"
-			for k := i; k < len(items); k++ {
+			for k := start; k < len(items); k++ {
 				detailDoc.Items = append(detailDoc.Items, selectDetailItem{
 					Path: items[k].Path, RelativePath: scan.matched[k].Path, SizeBytes: items[k].Size, ModTime: scan.matched[k].ModTime,
 					Status: "skipped", Reason: "stopped",
@@ -1331,76 +1331,95 @@ func runSelectDelete(o *selectOpts, scan *selectScanResult, detailPath string, h
 			}
 			break
 		}
-		seq := i + 1
-		if werr := j.recordEntry(undoJournalLine{
-			Seq:        seq,
-			Op:         undoOpDelete,
-			Phase:      undoPhaseIntent,
-			Src:        it.Path,
-			IsDir:      false,
-			Size:       it.Size,
-			Mtime:      formatUndoTime(it.Mtime),
-			Mode:       it.Mode,
-			FileCount:  1,
-			VolumeRoot: it.VolumeRoot,
-		}); werr != nil {
+		end := start + recycleBatchWaveSize
+		if end > len(items) {
+			end = len(items)
+		}
+		wave := items[start:end]
+		intents := make([]undoJournalLine, len(wave))
+		paths := make([]string, len(wave))
+		for wi, it := range wave {
+			intents[wi] = undoJournalLine{
+				Seq:        start + wi + 1,
+				Op:         undoOpDelete,
+				Phase:      undoPhaseIntent,
+				Src:        it.Path,
+				IsDir:      false,
+				Size:       it.Size,
+				Mtime:      formatUndoTime(it.Mtime),
+				Mode:       it.Mode,
+				FileCount:  1,
+				VolumeRoot: it.VolumeRoot,
+			}
+			paths[wi] = it.Path
+		}
+		if werr := j.recordEntries(intents); werr != nil {
 			failedFiles++
 			if firstErr == nil {
 				firstErr = werr
 			}
 			actionCauses.keep(werr)
 			detailDoc.Items = append(detailDoc.Items, selectDetailItem{
-				Path: it.Path, RelativePath: scan.matched[i].Path, SizeBytes: it.Size, ModTime: scan.matched[i].ModTime,
+				Path: items[start].Path, RelativePath: scan.matched[start].Path, SizeBytes: items[start].Size, ModTime: scan.matched[start].ModTime,
 				Status: "failed", Reason: werr.Error(),
 			})
 			status = moveStatusOnErr(deletedFiles)
 			break
 		}
 
-		rec, rerr := recycleWithLockRetry(nil, it.Path)
-		if rerr != nil {
-			_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
-			failedFiles++
-			runItem("failed", it.Path, rerr.Error())
-			actionCauses.keep(rerr)
-			if firstErr == nil {
-				firstErr = rerr
-			}
-			detailDoc.Items = append(detailDoc.Items, selectDetailItem{
-				Path: it.Path, RelativePath: scan.matched[i].Path, SizeBytes: it.Size, ModTime: scan.matched[i].ModTime,
-				Status: "failed", Reason: rerr.Error(),
-			})
-			if isAtomicMode() {
-				status = moveStatusOnErr(deletedFiles)
-				for k := i + 1; k < len(items); k++ {
-					detailDoc.Items = append(detailDoc.Items, selectDetailItem{
-						Path: items[k].Path, RelativePath: scan.matched[k].Path, SizeBytes: items[k].Size, ModTime: scan.matched[k].ModTime,
-						Status: "skipped", Reason: "aborted (--atomic)",
-					})
+		recs, rerrs := recyclePathsWithLockRetry(nil, paths)
+		completions := make([]undoJournalLine, 0, len(wave))
+		var waveAtomicFailed bool
+		for wi, it := range wave {
+			idx := start + wi
+			seq := idx + 1
+			if rerrs[wi] != nil {
+				completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+				failedFiles++
+				runItem("failed", it.Path, rerrs[wi].Error())
+				actionCauses.keep(rerrs[wi])
+				if firstErr == nil {
+					firstErr = rerrs[wi]
 				}
-				break
+				detailDoc.Items = append(detailDoc.Items, selectDetailItem{
+					Path: it.Path, RelativePath: scan.matched[idx].Path, SizeBytes: it.Size, ModTime: scan.matched[idx].ModTime,
+					Status: "failed", Reason: rerrs[wi].Error(),
+				})
+				if isAtomicMode() {
+					waveAtomicFailed = true
+				}
+				continue
 			}
-			continue
+			completions = append(completions, undoJournalLine{
+				Seq:         seq,
+				Op:          undoOpDelete,
+				Phase:       undoPhaseDone,
+				VolumeRoot:  recs[wi].VolumeRoot,
+				RecycleInfo: recs[wi].InfoPath,
+				RecycleData: recs[wi].DataPath,
+			})
+			deletedFiles++
+			deletedBytes += it.Size
+			recordReceiptDeleted("deleted", it.Path, it.Size)
+			detailDoc.Items = append(detailDoc.Items, selectDetailItem{
+				Path: it.Path, RelativePath: scan.matched[idx].Path, SizeBytes: it.Size, ModTime: scan.matched[idx].ModTime,
+				Status: "deleted",
+			})
 		}
-
-		if werr := j.recordEntry(undoJournalLine{
-			Seq:         seq,
-			Op:          undoOpDelete,
-			Phase:       undoPhaseDone,
-			VolumeRoot:  rec.VolumeRoot,
-			RecycleInfo: rec.InfoPath,
-			RecycleData: rec.DataPath,
-		}); werr != nil && firstErr == nil {
+		if werr := j.recordEntries(completions); werr != nil && firstErr == nil {
 			firstErr = werr
 			actionCauses.keep(werr)
 		}
-		deletedFiles++
-		deletedBytes += it.Size
-		recordReceiptDeleted("deleted", it.Path, it.Size)
-		detailDoc.Items = append(detailDoc.Items, selectDetailItem{
-			Path: it.Path, RelativePath: scan.matched[i].Path, SizeBytes: it.Size, ModTime: scan.matched[i].ModTime,
-			Status: "deleted",
-		})
+		if waveAtomicFailed {
+			status = moveStatusOnErr(deletedFiles)
+			for k := end; k < len(items); k++ {
+				detailDoc.Items = append(detailDoc.Items, selectDetailItem{
+					Path: items[k].Path, RelativePath: scan.matched[k].Path, SizeBytes: items[k].Size, ModTime: scan.matched[k].ModTime,
+					Status: "skipped", Reason: "aborted (--atomic)",
+				})
+			}
+			break
+		}
 	}
 
 	if !stopped && failedFiles > 0 && status == "completed" {

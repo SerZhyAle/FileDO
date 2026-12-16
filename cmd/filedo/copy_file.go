@@ -103,6 +103,12 @@ type fileCopyOptions struct {
 	// OnVerified, when set together with Verify, is called with the verified
 	// SHA-256 digest after read-back verification and commit succeed.
 	OnVerified func(sum [sha256.Size]byte)
+	// WantHash computes SHA-256 while streaming even when Verify and receipts are
+	// off, so the copy undo journal does not re-open and re-read destination files.
+	WantHash bool
+	// OnHash, when set and a digest was computed inline, receives the exact bytes
+	// written and lowercase hex SHA-256 digest after commit succeeds.
+	OnHash func(written int64, shaHex string)
 }
 
 // copyDiscardWait is how long a failed or stopped copy waits for its handles to
@@ -236,12 +242,13 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		Sum([]byte) []byte
 	}
 	wantReceipt := isReceiptEnabled()
-	if opt.Verify || wantReceipt {
+	if opt.Verify || wantReceipt || opt.WantHash {
 		h := sha256.New()
 		srcHasher = h
 		dstWriter = io.MultiWriter(out, h)
 	}
-	if _, err := copyStreamWatched(ctx, dstWriter, in, buf, opt.NoProgress, opt.OnBytes, unblock, release); err != nil {
+	written, err := copyStreamWatched(ctx, dstWriter, in, buf, opt.NoProgress, opt.OnBytes, unblock, release)
+	if err != nil {
 		// Not out.Abort(): it closes the partial on this goroutine, which waits
 		// for a write that is still in flight. discard removes the partial after
 		// the handles really close, and waits for that only briefly.
@@ -273,11 +280,18 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 	if info.Mode().Perm()&0o200 == 0 {
 		_ = os.Chmod(dst, info.Mode().Perm())
 	}
+	var hashHex string
+	if srcHasher != nil && (opt.OnHash != nil || wantReceipt) {
+		hashHex = hex.EncodeToString(expected[:])
+	}
 	if opt.Verify && opt.OnVerified != nil {
 		opt.OnVerified(expected)
 	}
+	if opt.OnHash != nil && hashHex != "" {
+		opt.OnHash(written, hashHex)
+	}
 	if wantReceipt {
-		recordReceiptFile("copied", src, dst, info.Size(), hex.EncodeToString(expected[:]), opt.Verify)
+		recordReceiptFile("copied", src, dst, info.Size(), hashHex, opt.Verify)
 	}
 	return nil
 }

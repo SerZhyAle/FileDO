@@ -416,6 +416,132 @@
       "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
     },
     {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/poster-720x1080.png",
+      "format": "png",
+      "width": 720,
+      "height": 1080,
+      "sha256": "d4286f412c1e6a5f5a32adbdc41b4796d27b05319f24f2ece38d5aa38e3cf7f5",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/poster-1440x2160.png",
+      "format": "png",
+      "width": 1440,
+      "height": 2160,
+      "sha256": "af6a9c2e90852bdffa06891b30d1a04063fa5c13e01d684eb9d485842d423b72",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/box-1080x1080.png",
+      "format": "png",
+      "width": 1080,
+      "height": 1080,
+      "sha256": "9dacfa2dcd4b4c0d68900d1599145a508e5f863980226d5de71ee270d201dce4",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/box-2160x2160.png",
+      "format": "png",
+      "width": 2160,
+      "height": 2160,
+      "sha256": "837cd15d2941115281abd970fc3dc7fea6b111c5e992b3c3def1b4e17aa2686c",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/tile-300x300.png",
+      "format": "png",
+      "width": 300,
+      "height": 300,
+      "sha256": "db32412335919db09f0c244384373c6cc2f0ec90f81e3113b57672d4e6f215a6",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/tile-150x150.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "8d9fd08f025ad3137a65bdd429fce133405630a9b5f094a6a16a8d14069d74ad",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/de/tile-71x71.png",
+      "format": "png",
+      "width": 71,
+      "height": 71,
+      "sha256": "36747e7c1b09f9e954de2add5a853f0b4c09ea42a725eb88592d3856c66abc4f",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/poster-720x1080.png",
+      "format": "png",
+      "width": 720,
+      "height": 1080,
+      "sha256": "d4286f412c1e6a5f5a32adbdc41b4796d27b05319f24f2ece38d5aa38e3cf7f5",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/poster-1440x2160.png",
+      "format": "png",
+      "width": 1440,
+      "height": 2160,
+      "sha256": "af6a9c2e90852bdffa06891b30d1a04063fa5c13e01d684eb9d485842d423b72",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/box-1080x1080.png",
+      "format": "png",
+      "width": 1080,
+      "height": 1080,
+      "sha256": "9dacfa2dcd4b4c0d68900d1599145a508e5f863980226d5de71ee270d201dce4",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/box-2160x2160.png",
+      "format": "png",
+      "width": 2160,
+      "height": 2160,
+      "sha256": "837cd15d2941115281abd970fc3dc7fea6b111c5e992b3c3def1b4e17aa2686c",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/tile-300x300.png",
+      "format": "png",
+      "width": 300,
+      "height": 300,
+      "sha256": "db32412335919db09f0c244384373c6cc2f0ec90f81e3113b57672d4e6f215a6",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/tile-150x150.png",
+      "format": "png",
+      "width": 150,
+      "height": 150,
+      "sha256": "8d9fd08f025ad3137a65bdd429fce133405630a9b5f094a6a16a8d14069d74ad",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
+      "surface": "store.ms.logo",
+      "path": "msix/store-logos/fr/tile-71x71.png",
+      "format": "png",
+      "width": 71,
+      "height": 71,
+      "sha256": "36747e7c1b09f9e954de2add5a853f0b4c09ea42a725eb88592d3856c66abc4f",
+      "renderedFrom": "bb1a09bc3e5c3fb23bd1d0b77a8bf15b7bcb53854a584c80857198111b53f59a"
+    },
+    {
       "surface": "readme.head",
       "path": "assets/icon.png",
       "format": "png",

@@ -1106,7 +1106,6 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	if opts.byHash {
 		workerCount = workersForPaths(WorkloadCPURead, srcRoot, dstRoot)
 	}
-	tasksCh := make(chan delTask, 256)
 	var deleted []delTask
 	var errs []string
 	var stats delStats
@@ -1122,119 +1121,240 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 		}
 	}
 
-	var wg sync.WaitGroup
-	for i := 0; i < workerCount; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for t := range tasksCh {
-				// After a stop the rest of the queue is drained unread so the
-				// sender below is never left on a full channel (AUD-54-F2).
-				if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
-					continue
-				}
+	if undoJournal != nil {
+		type readyCompareDel struct {
+			task      delTask
+			seq       int
+			absTarget string
+			volRoot   string
+		}
+		for start := 0; start < len(tasks); start += recycleBatchWaveSize {
+			if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
+				break
+			}
+			end := start + recycleBatchWaveSize
+			if end > len(tasks) {
+				end = len(tasks)
+			}
+			wave := tasks[start:end]
+			valOK := make([]bool, len(wave))
+			valErrs := make([]string, len(wave))
+
+			parallelForEach(workerCount, wave, func() bool {
+				return runStopRequested() || (isAtomicMode() && atomicFailed.Load())
+			}, func(i int, t delTask) {
 				// The two names of a pair must be two files.
 				if t.selfID.vol == t.otherID.vol && t.selfID.idx == t.otherID.idx {
-					fail(t, "both sides are one file - not deleted")
-					continue
+					valErrs[i] = "both sides are one file - not deleted"
+					if isAtomicMode() {
+						atomicFailed.Store(true)
+					}
+					return
 				}
 				if t.hash {
 					if runStopRequested() {
-						continue
+						return
 					}
 					eq, err := sameContent(t.abs, t.other)
 					if runStopRequested() {
-						continue
+						return
 					}
 					if err != nil {
-						fail(t, "cannot hash the pair: %v", err)
-						continue
+						valErrs[i] = fmt.Sprintf("cannot hash the pair: %v", err)
+						if isAtomicMode() {
+							atomicFailed.Store(true)
+						}
+						return
 					}
 					if !eq {
-						fail(t, "content differs - not deleted")
-						continue
+						valErrs[i] = "content differs - not deleted"
+						if isAtomicMode() {
+							atomicFailed.Store(true)
+						}
+						return
 					}
 				}
 				if runStopRequested() {
-					continue
+					return
 				}
 				if err := unchangedCompareFile(t.abs, t.selfMeta, t.selfID); err != nil {
-					fail(t, "delete candidate changed: %v", err)
-					continue
+					valErrs[i] = fmt.Sprintf("delete candidate changed: %v", err)
+					if isAtomicMode() {
+						atomicFailed.Store(true)
+					}
+					return
 				}
 				if err := unchangedCompareFile(t.other, t.otherMeta, t.otherID); err != nil {
-					fail(t, "other file changed: %v", err)
+					valErrs[i] = fmt.Sprintf("other file changed: %v", err)
+					if isAtomicMode() {
+						atomicFailed.Store(true)
+					}
+					return
+				}
+				valOK[i] = true
+			})
+
+			ready := make([]readyCompareDel, 0, len(wave))
+			for i, t := range wave {
+				if valErrs[i] != "" {
+					fail(t, "%s", valErrs[i])
 					continue
 				}
-				if runStopRequested() {
+				if !valOK[i] {
 					continue
 				}
-				if undoJournal != nil {
-					absTarget := filepath.Clean(t.abs)
+				absTarget := filepath.Clean(t.abs)
+				if !filepath.IsAbs(absTarget) {
 					if a, aerr := filepath.Abs(absTarget); aerr == nil {
 						absTarget = a
 					}
-					volRoot, _ := volumeRootForUndoPath(absTarget)
-					mu.Lock()
-					nextSeq++
-					seq := nextSeq
-					mu.Unlock()
-					if werr := undoJournal.recordEntry(undoJournalLine{
-						Seq:        seq,
-						Op:         undoOpDelete,
-						Phase:      undoPhaseIntent,
-						Src:        absTarget,
-						Size:       t.size,
-						Mtime:      formatUndoTime(t.selfMeta.mod),
-						FileCount:  1,
-						VolumeRoot: volRoot,
-					}); werr != nil {
-						fail(t, "undo journal: %v", werr)
-						continue
-					}
-					rec, rerr := recycleWithLockRetry(nil, absTarget)
-					if rerr != nil {
-						_ = undoJournal.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
-						fail(t, "%v", rerr)
-						continue
-					}
-					_ = undoJournal.recordEntry(undoJournalLine{
-						Seq:         seq,
-						Op:          undoOpDelete,
-						Phase:       undoPhaseDone,
-						VolumeRoot:  rec.VolumeRoot,
-						RecycleInfo: rec.InfoPath,
-						RecycleData: rec.DataPath,
-					})
+				}
+				volRoot, _ := volumeRootForUndoPath(absTarget)
+				nextSeq++
+				ready = append(ready, readyCompareDel{
+					task:      t,
+					seq:       nextSeq,
+					absTarget: absTarget,
+					volRoot:   volRoot,
+				})
+			}
+			if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
+				break
+			}
+			if len(ready) == 0 {
+				continue
+			}
+
+			intents := make([]undoJournalLine, len(ready))
+			absPaths := make([]string, len(ready))
+			for ri, r := range ready {
+				intents[ri] = undoJournalLine{
+					Seq:        r.seq,
+					Op:         undoOpDelete,
+					Phase:      undoPhaseIntent,
+					Src:        r.absTarget,
+					Size:       r.task.size,
+					Mtime:      formatUndoTime(r.task.selfMeta.mod),
+					FileCount:  1,
+					VolumeRoot: r.volRoot,
+				}
+				absPaths[ri] = r.absTarget
+			}
+			if werr := undoJournal.recordEntries(intents); werr != nil {
+				for _, r := range ready {
+					fail(r.task, "undo journal: %v", werr)
+				}
+				if isAtomicMode() {
+					break
+				}
+				continue
+			}
+
+			recs, rerrs := recyclePathsWithLockRetry(nil, absPaths)
+			completions := make([]undoJournalLine, 0, len(ready))
+			for ri, r := range ready {
+				if rerrs[ri] != nil {
+					completions = append(completions, undoJournalLine{Seq: r.seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+					fail(r.task, "%v", rerrs[ri])
+					continue
+				}
+				completions = append(completions, undoJournalLine{
+					Seq:         r.seq,
+					Op:          undoOpDelete,
+					Phase:       undoPhaseDone,
+					VolumeRoot:  recs[ri].VolumeRoot,
+					RecycleInfo: recs[ri].InfoPath,
+					RecycleData: recs[ri].DataPath,
+				})
+				deleted = append(deleted, r.task)
+				recordReceiptDeleted("deleted", r.task.abs, r.task.size)
+				if r.task.side == "source" {
+					stats.srcCount++
+					stats.srcBytes += r.task.size
 				} else {
+					stats.dstCount++
+					stats.dstBytes += r.task.size
+				}
+			}
+			_ = undoJournal.recordEntries(completions)
+		}
+	} else {
+		tasksCh := make(chan delTask, 256)
+		var wg sync.WaitGroup
+		for i := 0; i < workerCount; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for t := range tasksCh {
+					// After a stop the rest of the queue is drained unread so the
+					// sender below is never left on a full channel (AUD-54-F2).
+					if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
+						continue
+					}
+					// The two names of a pair must be two files.
+					if t.selfID.vol == t.otherID.vol && t.selfID.idx == t.otherID.idx {
+						fail(t, "both sides are one file - not deleted")
+						continue
+					}
+					if t.hash {
+						if runStopRequested() {
+							continue
+						}
+						eq, err := sameContent(t.abs, t.other)
+						if runStopRequested() {
+							continue
+						}
+						if err != nil {
+							fail(t, "cannot hash the pair: %v", err)
+							continue
+						}
+						if !eq {
+							fail(t, "content differs - not deleted")
+							continue
+						}
+					}
+					if runStopRequested() {
+						continue
+					}
+					if err := unchangedCompareFile(t.abs, t.selfMeta, t.selfID); err != nil {
+						fail(t, "delete candidate changed: %v", err)
+						continue
+					}
+					if err := unchangedCompareFile(t.other, t.otherMeta, t.otherID); err != nil {
+						fail(t, "other file changed: %v", err)
+						continue
+					}
+					if runStopRequested() {
+						continue
+					}
 					if err := removeWithLockRetry(nil, t.abs); err != nil {
 						fail(t, "%v", err)
 						continue
 					}
+					mu.Lock()
+					deleted = append(deleted, t)
+					recordReceiptDeleted("deleted", t.abs, t.size)
+					if t.side == "source" {
+						stats.srcCount++
+						stats.srcBytes += t.size
+					} else {
+						stats.dstCount++
+						stats.dstBytes += t.size
+					}
+					mu.Unlock()
 				}
-				mu.Lock()
-				deleted = append(deleted, t)
-				recordReceiptDeleted("deleted", t.abs, t.size)
-				if t.side == "source" {
-					stats.srcCount++
-					stats.srcBytes += t.size
-				} else {
-					stats.dstCount++
-					stats.dstBytes += t.size
-				}
-				mu.Unlock()
-			}
-		}()
-	}
-
-	for _, t := range tasks {
-		if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
-			break
+			}()
 		}
-		tasksCh <- t
+
+		for _, t := range tasks {
+			if runStopRequested() || (isAtomicMode() && atomicFailed.Load()) {
+				break
+			}
+			tasksCh <- t
+		}
+		close(tasksCh)
+		wg.Wait()
 	}
-	close(tasksCh)
-	wg.Wait()
 
 	deletedTotal := stats.srcCount + stats.dstCount
 	deletedBytesTotal := stats.srcBytes + stats.dstBytes

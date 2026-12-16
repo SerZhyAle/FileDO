@@ -646,6 +646,30 @@ func (rs *runState) process(duplicateGroups [][]DuplicateFileInfo) (ActionSummar
 	}
 
 	var conflictErr error
+	var pendingDel []DuplicateFileInfo
+	flushPendingDel := func() {
+		if len(pendingDel) == 0 {
+			return
+		}
+		batchErrs := opts.DeleteBatchFunc(pendingDel)
+		for i, victim := range pendingDel {
+			var delErr error
+			if i < len(batchErrs) {
+				delErr = batchErrs[i]
+			}
+			if delErr != nil {
+				sum.Failed++
+				sum.FailedItems = append(sum.FailedItems, PlanErrorItem{Path: victim.Path, Message: delErr.Error()})
+				fmt.Fprintf(os.Stderr, "Error deleting file %s: %v\n", victim.Path, delErr)
+				continue
+			}
+			sum.Deleted++
+			sum.FreedBytes += victim.Size
+			sum.ActedItems = append(sum.ActedItems, ActionItem{Action: "deleted", Path: victim.Path, Size: victim.Size})
+			fmt.Printf("Deleted: %s\n", victim.Path)
+		}
+		pendingDel = pendingDel[:0]
+	}
 
 groups:
 	for gi, group := range duplicateGroups {
@@ -711,6 +735,13 @@ groups:
 
 			switch opts.Action {
 			case DeleteAction:
+				if opts.BatchMode && opts.DeleteBatchFunc != nil && !opts.StopOnError {
+					pendingDel = append(pendingDel, victim)
+					if len(pendingDel) >= 256 {
+						flushPendingDel()
+					}
+					continue
+				}
 				var delErr error
 				if opts.DeleteFunc != nil {
 					delErr = opts.DeleteFunc(victim.Path, victim.Size)
@@ -789,6 +820,7 @@ groups:
 			}
 		}
 	}
+	flushPendingDel()
 
 	if opts.PruneEmptyDirs && !sum.Stopped && len(sum.ActedItems) > 0 {
 		stopDirs := append([]string(nil), rs.roots...)

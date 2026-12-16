@@ -966,52 +966,88 @@ func deleteArchiveSources(o *archiveOpts, sources []archiveSourceTarget, totalFi
 
 		status := "completed"
 		deletedItems := 0
-		for idx, s := range sources {
+		for start := 0; start < len(sources); start += recycleBatchWaveSize {
 			if guardBudgetStop()() {
 				res.stopped = true
 				status = "stopped"
-				for k := idx; k < len(sources); k++ {
+				for k := start; k < len(sources); k++ {
 					res.remaining = append(res.remaining, sources[k].Abs)
 					runItem("kept", sources[k].Abs, "stopped before removal")
 				}
 				break
 			}
-			opName := undoOpDelete
-			if s.IsDir {
-				opName = undoOpDeleteDir
+			end := start + recycleBatchWaveSize
+			if end > len(sources) {
+				end = len(sources)
 			}
-			seq := idx + 1
-			if werr := j.recordEntry(undoJournalLine{
-				Seq:        seq,
-				Op:         opName,
-				Phase:      undoPhaseIntent,
-				Src:        s.Abs,
-				IsDir:      s.IsDir,
-				Size:       s.Size,
-				Mtime:      formatUndoTime(s.ModTime),
-				Mode:       s.Mode,
-				FileCount:  s.FileCount,
-				VolumeRoot: s.VolumeRoot,
-			}); werr != nil {
+			wave := sources[start:end]
+			intents := make([]undoJournalLine, len(wave))
+			paths := make([]string, len(wave))
+			for wi, s := range wave {
+				opName := undoOpDelete
+				if s.IsDir {
+					opName = undoOpDeleteDir
+				}
+				intents[wi] = undoJournalLine{
+					Seq:        start + wi + 1,
+					Op:         opName,
+					Phase:      undoPhaseIntent,
+					Src:        s.Abs,
+					IsDir:      s.IsDir,
+					Size:       s.Size,
+					Mtime:      formatUndoTime(s.ModTime),
+					Mode:       s.Mode,
+					FileCount:  s.FileCount,
+					VolumeRoot: s.VolumeRoot,
+				}
+				paths[wi] = s.Abs
+			}
+			if werr := j.recordEntries(intents); werr != nil {
 				if deletedItems > 0 {
 					status = "partial"
 				} else {
 					status = "failed"
 				}
 				res.err = werr
-				for k := idx; k < len(sources); k++ {
+				for k := start; k < len(sources); k++ {
 					res.remaining = append(res.remaining, sources[k].Abs)
 					runItem("kept", sources[k].Abs, werr.Error())
 				}
 				break
 			}
 
-			rec, rerr := recycleWithLockRetry(nil, s.Abs)
-			if rerr != nil {
-				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: opName, Phase: undoPhaseAborted})
-				runItem("failed", s.Abs, rerr.Error())
-				res.remaining = append(res.remaining, s.Abs)
-				for k := idx + 1; k < len(sources); k++ {
+			recs, rerrs := recyclePathsWithLockRetry(nil, paths)
+			completions := make([]undoJournalLine, 0, len(wave))
+			var firstWaveErr error
+			for wi, s := range wave {
+				seq := start + wi + 1
+				opName := intents[wi].Op
+				if rerrs[wi] != nil {
+					completions = append(completions, undoJournalLine{Seq: seq, Op: opName, Phase: undoPhaseAborted})
+					runItem("failed", s.Abs, rerrs[wi].Error())
+					res.remaining = append(res.remaining, s.Abs)
+					if firstWaveErr == nil {
+						firstWaveErr = rerrs[wi]
+					}
+					continue
+				}
+				completions = append(completions, undoJournalLine{
+					Seq:         seq,
+					Op:          opName,
+					Phase:       undoPhaseDone,
+					VolumeRoot:  recs[wi].VolumeRoot,
+					RecycleInfo: recs[wi].InfoPath,
+					RecycleData: recs[wi].DataPath,
+				})
+				res.deletedFiles += s.FileCount
+				res.freedBytes += s.Size
+				deletedItems++
+				res.removedSources = append(res.removedSources, s.Abs)
+				recordReceiptDeleted("deleted", s.Abs, s.Size)
+			}
+			_ = j.recordEntries(completions)
+			if firstWaveErr != nil {
+				for k := end; k < len(sources); k++ {
 					res.remaining = append(res.remaining, sources[k].Abs)
 					runItem("kept", sources[k].Abs, "not removed after earlier deletion error")
 				}
@@ -1020,22 +1056,9 @@ func deleteArchiveSources(o *archiveOpts, sources []archiveSourceTarget, totalFi
 				} else {
 					status = "failed"
 				}
-				res.err = rerr
+				res.err = firstWaveErr
 				break
 			}
-			_ = j.recordEntry(undoJournalLine{
-				Seq:         seq,
-				Op:          opName,
-				Phase:       undoPhaseDone,
-				VolumeRoot:  rec.VolumeRoot,
-				RecycleInfo: rec.InfoPath,
-				RecycleData: rec.DataPath,
-			})
-			res.deletedFiles += s.FileCount
-			res.freedBytes += s.Size
-			deletedItems++
-			res.removedSources = append(res.removedSources, s.Abs)
-			recordReceiptDeleted("deleted", s.Abs, s.Size)
 		}
 
 		_ = j.closeFinish(status, res.deletedFiles, res.freedBytes, res.freedBytes)

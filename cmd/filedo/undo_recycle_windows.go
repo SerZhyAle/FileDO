@@ -87,6 +87,11 @@ type recycleBackend interface {
 	NotifyChange(path string)
 }
 
+// recycleBatchWaveSize caps one batched Recycle Bin move / undo journal wave
+// so 1000+ file deletes run in a handful of SHFileOperationW + bin-scan calls
+// while keeping stop-file checks and crash-recovery windows responsive.
+const recycleBatchWaveSize = 256
+
 // batchRecycleBackend is an optional batch optimization implemented by the Windows Recycle Bin backend.
 type batchRecycleBackend interface {
 	RecycleBatch(absPaths []string) ([]recycleRecord, []error)
@@ -96,7 +101,17 @@ var undoRecycle recycleBackend = windowsRecycleBackend{}
 
 type windowsRecycleBackend struct{}
 
+var (
+	cachedUserSIDMu sync.Mutex
+	cachedUserSID   string
+)
+
 func currentUserSIDString() (string, error) {
+	cachedUserSIDMu.Lock()
+	defer cachedUserSIDMu.Unlock()
+	if cachedUserSID != "" {
+		return cachedUserSID, nil
+	}
 	var tok windows.Token
 	err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &tok)
 	if err != nil {
@@ -107,7 +122,9 @@ func currentUserSIDString() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return tu.User.Sid.String(), nil
+	sid := tu.User.Sid.String()
+	cachedUserSID = sid
+	return sid, nil
 }
 
 func stripWin32PrefixForShell(p string) string {
@@ -305,6 +322,12 @@ func (b windowsRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 	return rec, nil
 }
 
+type recycleBatchItem struct {
+	idx     int
+	winPath string
+	key     string
+}
+
 func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord, []error) {
 	recs := make([]recycleRecord, len(absPaths))
 	errs := make([]error, len(absPaths))
@@ -318,12 +341,7 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 		return recs, errs
 	}
 
-	type batchItem struct {
-		idx     int
-		winPath string
-		key     string
-	}
-	byVol := make(map[string][]batchItem)
+	byVol := make(map[string][]recycleBatchItem)
 	var volOrder []string
 	for i, absPath := range absPaths {
 		winPath := stripWin32PrefixForShell(absPath)
@@ -336,7 +354,7 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 		if _, ok := byVol[vkey]; !ok {
 			volOrder = append(volOrder, vkey)
 		}
-		byVol[vkey] = append(byVol[vkey], batchItem{
+		byVol[vkey] = append(byVol[vkey], recycleBatchItem{
 			idx:     i,
 			winPath: winPath,
 			key:     strings.ToLower(filepath.Clean(winPath)),
@@ -360,29 +378,40 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 			continue
 		}
 
-		beforeSet := snapshotRecycleInfoNames(volInfo.RecycleBinDir)
-		beforeTime := time.Now()
+		for start := 0; start < len(group); start += recycleBatchWaveSize {
+			end := start + recycleBatchWaveSize
+			if end > len(group) {
+				end = len(group)
+			}
+			b.recycleVolumeChunk(volInfo, group[start:end], absPaths, recs, errs)
+		}
+	}
+	return recs, errs
+}
 
+func (b windowsRecycleBackend) recycleVolumeChunk(volInfo recycleVolumeInfo, chunk []recycleBatchItem, absPaths []string, recs []recycleRecord, errs []error) {
+	beforeSet := snapshotRecycleInfoNames(volInfo.RecycleBinDir)
+	beforeTime := time.Now()
+
+	pending := chunk
+	allRemoved := make([]recycleBatchItem, 0, len(chunk))
+	wants := make(map[string]struct{}, len(chunk))
+	zeroProgressFails := 0
+
+	for len(pending) > 0 {
 		var pFrom []uint16
-		encodeOK := true
-		for _, it := range group {
+		encodable := make([]recycleBatchItem, 0, len(pending))
+		for _, it := range pending {
 			u16, uerr := windows.UTF16FromString(it.winPath)
 			if uerr != nil {
 				errs[it.idx] = uerr
-				encodeOK = false
 				continue
 			}
 			pFrom = append(pFrom, u16...)
+			encodable = append(encodable, it)
 		}
-		if !encodeOK || len(pFrom) == 0 {
-			for _, it := range group {
-				if errs[it.idx] == nil {
-					rec, rerr := b.Recycle(absPaths[it.idx])
-					recs[it.idx] = rec
-					errs[it.idx] = rerr
-				}
-			}
-			continue
+		if len(encodable) == 0 {
+			break
 		}
 		// SHFileOperationW requires a double-NUL terminated buffer across the whole list.
 		pFrom = append(pFrom, 0)
@@ -398,34 +427,63 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 			batchErr = wrapShellOpError("cannot move items to the Recycle Bin", ret, op.fAnyOperationsAborted, callErr)
 		}
 
-		wants := make(map[string]struct{}, len(group))
-		removed := make([]bool, len(group))
-		for gi, it := range group {
+		var still []recycleBatchItem
+		removedThisIter := 0
+		for _, it := range encodable {
 			if _, serr := os.Lstat(it.winPath); errors.Is(serr, os.ErrNotExist) {
-				removed[gi] = true
+				allRemoved = append(allRemoved, it)
 				wants[it.key] = struct{}{}
-			} else if batchErr != nil {
-				errs[it.idx] = batchErr
+				removedThisIter++
 			} else {
-				errs[it.idx] = fmt.Errorf("path %q still exists after Recycle Bin move", it.winPath)
+				still = append(still, it)
 			}
 		}
+		if len(still) == 0 {
+			break
+		}
+		if batchErr == nil {
+			for _, it := range still {
+				errs[it.idx] = fmt.Errorf("path %q still exists after Recycle Bin move", it.winPath)
+			}
+			break
+		}
+		if len(still) == 1 {
+			errs[still[0].idx] = batchErr
+			break
+		}
 
-		if len(wants) > 0 {
-			matched := findRecycleMatchesBatch(volInfo.RecycleBinDir, volInfo.VolumeRoot, wants, beforeSet, beforeTime.Add(-5*time.Second))
-			for gi, it := range group {
-				if !removed[gi] {
-					continue
+		// SHFileOperationW processes pFrom in order and stops on the failing item;
+		// isolate still[0] individually and continue with the remaining suffix.
+		rec, rerr := b.Recycle(absPaths[still[0].idx])
+		if rerr != nil {
+			errs[still[0].idx] = rerr
+		} else {
+			recs[still[0].idx] = rec
+		}
+		if removedThisIter == 0 && rerr != nil {
+			zeroProgressFails++
+			if zeroProgressFails >= 8 {
+				for _, it := range still[1:] {
+					errs[it.idx] = batchErr
 				}
-				if rec, ok := matched[it.key]; ok {
-					recs[it.idx] = rec
-				} else {
-					errs[it.idx] = fmt.Errorf("moved %q to the Recycle Bin, but could not verify its Recycle Bin entry in %s", it.winPath, volInfo.RecycleBinDir)
-				}
+				break
+			}
+		} else {
+			zeroProgressFails = 0
+		}
+		pending = still[1:]
+	}
+
+	if len(wants) > 0 {
+		matched := findRecycleMatchesBatch(volInfo.RecycleBinDir, volInfo.VolumeRoot, wants, beforeSet, beforeTime.Add(-5*time.Second))
+		for _, it := range allRemoved {
+			if rec, ok := matched[it.key]; ok {
+				recs[it.idx] = rec
+			} else {
+				errs[it.idx] = fmt.Errorf("moved %q to the Recycle Bin, but could not verify its Recycle Bin entry in %s", it.winPath, volInfo.RecycleBinDir)
 			}
 		}
 	}
-	return recs, errs
 }
 
 func (b windowsRecycleBackend) FindRecycled(absPath string, since time.Time) (recycleRecord, bool) {
@@ -494,15 +552,27 @@ func (windowsRecycleBackend) NotifyChange(path string) {
 	_, _, _ = procSHChangeNotify.Call(uintptr(shcneUpdateDir), uintptr(shcnfPathW), uintptr(unsafe.Pointer(ptr)), 0)
 }
 
+func isRecycleInfoName(name string) bool {
+	return len(name) >= 3 && name[0] == '$' && (name[1] == 'I' || name[1] == 'i')
+}
+
+func readDirNames(dir string) ([]string, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.Readdirnames(-1)
+}
+
 func snapshotRecycleInfoNames(rbDir string) map[string]struct{} {
-	entries, err := os.ReadDir(rbDir)
+	names, err := readDirNames(rbDir)
 	if err != nil {
 		return nil
 	}
-	seen := make(map[string]struct{}, len(entries))
-	for _, e := range entries {
-		name := e.Name()
-		if strings.HasPrefix(strings.ToUpper(name), "$I") {
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if isRecycleInfoName(name) {
 			seen[strings.ToLower(name)] = struct{}{}
 		}
 	}
@@ -522,15 +592,14 @@ func findRecycleMatchesBatch(rbDir, volRoot string, wants map[string]struct{}, b
 	if len(wants) == 0 {
 		return out
 	}
-	entries, err := os.ReadDir(rbDir)
+	names, err := readDirNames(rbDir)
 	if err != nil {
 		return out
 	}
 
 	scan := func(onlyNew bool) {
-		for _, e := range entries {
-			name := e.Name()
-			if len(name) < 3 || !strings.HasPrefix(strings.ToUpper(name), "$I") {
+		for _, name := range names {
+			if !isRecycleInfoName(name) {
 				continue
 			}
 			if onlyNew && beforeSet != nil {

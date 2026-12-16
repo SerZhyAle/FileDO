@@ -18,10 +18,10 @@ preflight runs before the tag (`release.ps1`, see [`RELEASE.md`](../RELEASE.md) 
 | `build-store-listing-csv.ps1` | Patches a fresh Partner Center export with `listing/*.txt`, keeping the export's own style. |
 | `make-screenshots.ps1` | Captures the window per page and language into `screenshots/`. |
 | `make-demo.ps1` | Records the demo for the site and the READMEs - a speed test of a drive, then duplicate files in a photo folder - into `docs/assets/demo.mp4`, `demo.gif` and `demo-poster.jpg` (section 5a). |
-| `screenshots/` | `<page>-<locale>.png`, 1920x1200, dark theme. Order = `DesktopScreenshot1..5`. |
+| `screenshots/` | `<page>-<locale>.png`, 1600x1000 at 100% DPI (up to 1920 px wide), dark theme. Order = `DesktopScreenshot1..5`. |
 | `make-store-logos.ps1` | Renders the optional Partner Center "Store logos" set from the product's master SVG `assets/identity/master/filedo-mark.svg` (headless Edge) into `store-logos/<locale>/`, reading every size and corner alpha back, and records the hash of the drawing it read in `store-logos/master-sha256.txt` (the identity manifest's `renderedFrom`). Writes files only. Run it through `assets/make-product-icons.ps1 -StoreLogos` at a release. The poster and box art compose the master and the canonical product name `FileDO` on `master.background` (`#0A100C`, `PRODUCT-IDENTITY` rule 6); a new language is one code in the script's `$locales`. |
 | `../assets/identity/renditions/msix/` | The 19 package logos (`Square44x44Logo` with its target-size and unplated forms, `Square71x71Logo`, `Square150x150Logo`, `StoreLogo`), written by `assets/make-product-icons.ps1` and listed with their SHA-256 in `assets/identity/identity-manifest.json` (PRODUCT-IDENTITY). `build-msix.ps1` copies them into the package byte for byte and draws none. |
-| `store-logos/<locale>/` | One complete set per listing language (`en-us ru uk`): `poster-720x1080/1440x2160` (9:16), `box-1080x1080/2160x2160` (1:1), `tile-300x300/150x150/71x71`. The tiles carry no words and are identical everywhere. Upload by hand in the listing's Store logos section: the larger of each pair. |
+| `store-logos/<locale>/` | One complete set per listing language (`en-us ru uk de fr`): `poster-720x1080/1440x2160` (9:16), `box-1080x1080/2160x2160` (1:1), `tile-300x300/150x150/71x71`. The tiles carry no words and are identical everywhere. Upload by hand in the listing's Store logos section: the larger of each pair. |
 | `store-listing.md` | What the CSV does **not** carry: the `runFullTrust` justification, the export-compliance answer, the privacy declaration. |
 | `test-store-tools.ps1`, `testdata/` | Self-test of the listing sources, the manifest template (including the default-off Explorer command) and the CSV builder, with a negative case for each refusal (no Partner Center session, no build). |
 | `stage/`, `out/` | Generated, git-ignored. `out/FileDO_<ver>.msix` is what you upload. |
@@ -223,16 +223,32 @@ deck file: fix the deck, never the console.
    (ours ends with the GitHub link in all five languages - the designated place is the support website
    field on Properties), and product features are capped at 200 characters and 20 items.
 
-**Where the listing stands (2026-09-22).** `en-us`, `ru`, `uk`: complete - copy, features, search terms,
-release notes and five screenshots each, the screenshot cells now holding `developer.microsoft.com` asset
-URLs. `de`, `fr`: empty, refused by the import with no reason given; the field that refuses them has not
-been identified yet, and the four `-Only` files above are how to find it.
+**Where the listing stands (2026-12-16).** Submission 11 (`26.1216.1400`, WPF window release) was sent to
+certification on 2026-12-16 with updated copy for `en-us`, `ru` and `uk` (patched into the 3-language export
+by hand because `de` and `fr` are still marked Removed in Partner Center), while `en-us`, `ru` and `uk` still
+show the five 2026-10-01 WinForms screenshots. Do not cancel or edit Submission 11. Local repository assets are
+now ready for the next submission once Submission 11 reaches `Published`: all 25 WPF screenshots in
+`msix/screenshots/` were captured on the stage machine (`en-us`, `ru`, `uk`, `de`, `fr`, 1600x1000, dark),
+`msix/listing/*.txt` carries current copy within the 21-word search-term cap in all five locales, and
+`msix/store-logos/{en-us,ru,uk,de,fr}/` holds the rendered Store logo sets.
 
-**Since 2026-10-21 (not an import).** The search terms were trimmed to the 21-word cap in every language (the
-sources of 2026-09-22 held 21, 21, 22, 23 and 25 words for en, ru, uk, de and fr, which fits a cap of 21 or 22; the
-sources of that day are not proven to be the files imported). The trimmed listing has not been imported, so
-nothing about its acceptance is verified: the next step is the owner's fresh export with `de` and `fr`, the
-import, and the re-export compared byte for byte.
+**Replacing existing screenshots and re-adding `de` and `fr` (next submission after Submission 11 is Published).**
+`build-store-listing-csv.ps1` never overwrites an existing screenshot asset URL cell (`WINDOWS-STORE` 0.3 item A)
+and refuses an export that lacks a shipped language column (`WINDOWS-STORE` rule 7). Run these steps in order:
+
+1. In Partner Center, open the new submission > **Store listings > Manage additional languages** and add
+   German (`de`) and French (`fr`).
+2. In the existing `en-us`, `ru` and `uk` listing pages, remove the five old WinForms desktop screenshots so
+   their `DesktopScreenshot1..5` cells export empty.
+3. Export the listing to `msix\out\listingData.export.csv` and verify the round trip:
+   `.\msix\build-store-listing-csv.ps1 -FillNothing` (must print `byte-identical` and exit 0).
+4. Build the 5-language import folder with all 25 WPF screenshots:
+   `.\msix\build-store-listing-csv.ps1 -Screenshots` (add `-Refresh ReleaseNotes` if updating version copy).
+5. Import `msix\out\store-import\` in Partner Center, verify every language (`en-us`, `ru`, `uk`, `de`, `fr`)
+   shows Complete with its description and five WPF screenshots, and upload `msix\store-logos\de\` and
+   `msix\store-logos\fr\` (the larger of each pair plus the three tiles).
+6. Re-export the draft and compare its bytes with the imported file (`WINDOWS-STORE` 0.2), then record the
+   date and outcome here.
 
 ## 5. Screenshots
 
@@ -244,12 +260,12 @@ not on the owner's desktop. Push the staged/built folder (`msix\stage` or `dist\
 .\msix\build-msix.ps1 -Register                            # stages the exes locally
 pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
     -Push "msix\stage,msix\make-screenshots.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
-    -Command "& .\msix\make-screenshots.ps1 -OutDir out" `
-    -Pull "out" -Out "msix\screenshots"                    # 5 pages x 5 languages, dark, about 3.5 minutes
+    -Command "& .\msix\make-screenshots.ps1 -OutDir msix\screenshots" `
+    -Pull "msix\screenshots" -Out "."                      # 5 pages x 5 languages, dark, about 3.5 minutes
 
 # Light set or one shot (replace -Command above):
-#   & .\msix\make-screenshots.ps1 -Theme light -OutDir out
-#   & .\msix\make-screenshots.ps1 -Language en -Page capacity -OutDir out
+#   & .\msix\make-screenshots.ps1 -Theme light -OutDir msix\screenshots
+#   & .\msix\make-screenshots.ps1 -Language en -Page capacity -OutDir msix\screenshots
 ```
 
 The script chooses each page's rail row through **UI Automation** - every row is named `rail:<key>` and

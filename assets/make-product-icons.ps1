@@ -740,7 +740,7 @@ if (Test-Path -LiteralPath $storeStamp) {
     if ($first) { $renderedFrom = ($first -split '\s+')[0].ToLowerInvariant() }
 }
 $storeFiles = @()
-foreach ($locale in 'en-us', 'ru', 'uk') {
+foreach ($locale in 'en-us', 'ru', 'uk', 'de', 'fr') {
     foreach ($name in 'poster-720x1080', 'poster-1440x2160', 'box-1080x1080', 'box-2160x2160', 'tile-300x300', 'tile-150x150', 'tile-71x71') {
         $r = "$($rel.StoreLogos)/$locale/$name.png"
         if (-not (Test-Path -LiteralPath (Get-RepoPath $r))) { continue }

@@ -340,50 +340,72 @@ func applyDeletePlan(plan *OperationPlan, planPath string, yesFlag, permanentFla
 			if err != nil {
 				return fmt.Errorf("cannot open undo journal: %w", err)
 			}
-			for idx, it := range valid {
+			for start := 0; start < len(valid); start += recycleBatchWaveSize {
 				if runStopRequested() {
 					break
 				}
-				opName := undoOpDelete
-				if it.IsDir {
-					opName = undoOpDeleteDir
+				end := start + recycleBatchWaveSize
+				if end > len(valid) {
+					end = len(valid)
 				}
-				_ = j.recordEntry(undoJournalLine{
-					Seq:        idx + 1,
-					Op:         opName,
-					Phase:      undoPhaseIntent,
-					Src:        it.Path,
-					IsDir:      it.IsDir,
-					Size:       it.Size,
-					Mtime:      formatUndoTime(it.Mtime),
-					Mode:       it.Mode,
-					FileCount:  it.FileCount,
-					VolumeRoot: it.VolumeRoot,
-				})
-				rec, rerr := undoRecycle.Recycle(it.Path)
-				if rerr != nil {
-					_ = j.recordEntry(undoJournalLine{Seq: idx + 1, Op: opName, Phase: undoPhaseAborted})
-					failed++
-					if firstFail == nil {
-						firstFail = rerr
+				wave := valid[start:end]
+				intents := make([]undoJournalLine, len(wave))
+				paths := make([]string, len(wave))
+				for wi, it := range wave {
+					opName := undoOpDelete
+					if it.IsDir {
+						opName = undoOpDeleteDir
 					}
-					runItem("failed", it.Path, rerr.Error())
-					if isAtomicMode() {
-						break
+					intents[wi] = undoJournalLine{
+						Seq:        start + wi + 1,
+						Op:         opName,
+						Phase:      undoPhaseIntent,
+						Src:        it.Path,
+						IsDir:      it.IsDir,
+						Size:       it.Size,
+						Mtime:      formatUndoTime(it.Mtime),
+						Mode:       it.Mode,
+						FileCount:  it.FileCount,
+						VolumeRoot: it.VolumeRoot,
 					}
-					continue
+					paths[wi] = it.Path
 				}
-				_ = j.recordEntry(undoJournalLine{
-					Seq:         idx + 1,
-					Op:          opName,
-					Phase:       undoPhaseDone,
-					VolumeRoot:  rec.VolumeRoot,
-					RecycleInfo: rec.InfoPath,
-					RecycleData: rec.DataPath,
-				})
-				deletedFiles += it.FileCount
-				deletedBytes += it.Size
-				actedItems = append(actedItems, fileduplicates.ActionItem{Action: "deleted", Path: it.Path, Size: it.Size})
+				_ = j.recordEntries(intents)
+
+				recs, rerrs := recyclePathsWithLockRetry(nil, paths)
+				completions := make([]undoJournalLine, 0, len(wave))
+				var atomicStop bool
+				for wi, it := range wave {
+					seq := start + wi + 1
+					opName := intents[wi].Op
+					if rerrs[wi] != nil {
+						completions = append(completions, undoJournalLine{Seq: seq, Op: opName, Phase: undoPhaseAborted})
+						failed++
+						if firstFail == nil {
+							firstFail = rerrs[wi]
+						}
+						runItem("failed", it.Path, rerrs[wi].Error())
+						if isAtomicMode() {
+							atomicStop = true
+						}
+						continue
+					}
+					completions = append(completions, undoJournalLine{
+						Seq:         seq,
+						Op:          opName,
+						Phase:       undoPhaseDone,
+						VolumeRoot:  recs[wi].VolumeRoot,
+						RecycleInfo: recs[wi].InfoPath,
+						RecycleData: recs[wi].DataPath,
+					})
+					deletedFiles += it.FileCount
+					deletedBytes += it.Size
+					actedItems = append(actedItems, fileduplicates.ActionItem{Action: "deleted", Path: it.Path, Size: it.Size})
+				}
+				_ = j.recordEntries(completions)
+				if atomicStop {
+					break
+				}
 			}
 			status := "completed"
 			if runStopRequested() {
@@ -1319,58 +1341,81 @@ func applyCompareDeletePlan(plan *OperationPlan, planPath string, yesFlag, perma
 			if jerr != nil {
 				return fmt.Errorf("cannot open undo journal: %w", jerr)
 			}
-			for idx, item := range valid {
+			for start := 0; start < len(valid); start += recycleBatchWaveSize {
 				if runStopRequested() {
 					break
 				}
-				absTarget := filepath.Clean(item.Source.Path)
-				if a, aerr := filepath.Abs(absTarget); aerr == nil {
-					absTarget = a
+				end := start + recycleBatchWaveSize
+				if end > len(valid) {
+					end = len(valid)
 				}
-				volRoot, _ := volumeRootForUndoPath(absTarget)
-				_ = j.recordEntry(undoJournalLine{
-					Seq:        idx + 1,
-					Op:         undoOpDelete,
-					Phase:      undoPhaseIntent,
-					Src:        absTarget,
-					Size:       item.Source.Size,
-					FileCount:  1,
-					VolumeRoot: volRoot,
-				})
-				rec, rerr := recycleWithLockRetry(nil, absTarget)
-				if rerr != nil {
-					_ = j.recordEntry(undoJournalLine{Seq: idx + 1, Op: undoOpDelete, Phase: undoPhaseAborted})
-					if errors.Is(rerr, fs.ErrNotExist) {
-						staleSkipped++
-						recordApplySkipped(&skippedItems, item.Source.Path, "missing")
+				wave := valid[start:end]
+				intents := make([]undoJournalLine, len(wave))
+				paths := make([]string, len(wave))
+				for wi, item := range wave {
+					absTarget := filepath.Clean(item.Source.Path)
+					if !filepath.IsAbs(absTarget) {
+						if a, aerr := filepath.Abs(absTarget); aerr == nil {
+							absTarget = a
+						}
+					}
+					volRoot, _ := volumeRootForUndoPath(absTarget)
+					intents[wi] = undoJournalLine{
+						Seq:        start + wi + 1,
+						Op:         undoOpDelete,
+						Phase:      undoPhaseIntent,
+						Src:        absTarget,
+						Size:       item.Source.Size,
+						FileCount:  1,
+						VolumeRoot: volRoot,
+					}
+					paths[wi] = absTarget
+				}
+				_ = j.recordEntries(intents)
+
+				recs, rerrs := recyclePathsWithLockRetry(nil, paths)
+				completions := make([]undoJournalLine, 0, len(wave))
+				var atomicStop bool
+				for wi, item := range wave {
+					seq := start + wi + 1
+					if rerrs[wi] != nil {
+						completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+						if errors.Is(rerrs[wi], fs.ErrNotExist) {
+							staleSkipped++
+							recordApplySkipped(&skippedItems, item.Source.Path, "missing")
+							continue
+						}
+						failed++
+						if firstFail == nil {
+							firstFail = rerrs[wi]
+						}
+						runItem("failed", item.Source.Path, rerrs[wi].Error())
+						if isAtomicMode() {
+							atomicStop = true
+						}
 						continue
 					}
-					failed++
-					if firstFail == nil {
-						firstFail = rerr
-					}
-					runItem("failed", item.Source.Path, rerr.Error())
-					if isAtomicMode() {
-						break
-					}
-					continue
+					completions = append(completions, undoJournalLine{
+						Seq:         seq,
+						Op:          undoOpDelete,
+						Phase:       undoPhaseDone,
+						VolumeRoot:  recs[wi].VolumeRoot,
+						RecycleInfo: recs[wi].InfoPath,
+						RecycleData: recs[wi].DataPath,
+					})
+					deletedFiles++
+					freedBytes += item.Source.Size
+					recordReceiptDeleted("deleted", item.Source.Path, item.Source.Size)
+					actedItems = append(actedItems, fileduplicates.ActionItem{
+						Action: "deleted",
+						Path:   item.Source.Path,
+						Size:   item.Source.Size,
+					})
 				}
-				_ = j.recordEntry(undoJournalLine{
-					Seq:         idx + 1,
-					Op:          undoOpDelete,
-					Phase:       undoPhaseDone,
-					VolumeRoot:  rec.VolumeRoot,
-					RecycleInfo: rec.InfoPath,
-					RecycleData: rec.DataPath,
-				})
-				deletedFiles++
-				freedBytes += item.Source.Size
-				recordReceiptDeleted("deleted", item.Source.Path, item.Source.Size)
-				actedItems = append(actedItems, fileduplicates.ActionItem{
-					Action: "deleted",
-					Path:   item.Source.Path,
-					Size:   item.Source.Size,
-				})
+				_ = j.recordEntries(completions)
+				if atomicStop {
+					break
+				}
 			}
 			status := "completed"
 			if runStopRequested() {

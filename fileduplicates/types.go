@@ -176,6 +176,7 @@ type DuplicateOptions struct {
 	PreflightFunc   func(victims []DuplicateFileInfo) error
 	ArchiveFunc     func(victims []DuplicateFileInfo, roots []string) (ArchiveSummary, error)
 	DeleteFunc      func(path string, size int64) error
+	DeleteBatchFunc func(items []DuplicateFileInfo) []error
 	MoveFunc        func(ctx context.Context, src, dst string, size int64) error
 	ReplaceMoveFunc func(ctx context.Context, src, dst string, size int64) error
 

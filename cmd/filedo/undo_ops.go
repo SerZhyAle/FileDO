@@ -535,7 +535,9 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 	var opErr error
 	status := "completed"
 	waveSize := 1
-	if workers > 1 {
+	if _, ok := undoRecycle.(batchRecycleBackend); ok {
+		waveSize = recycleBatchWaveSize
+	} else if workers > 1 {
 		waveSize = workers * 4
 		if waveSize > 32 {
 			waveSize = 32

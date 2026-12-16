@@ -1488,84 +1488,142 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 			mirrorBeforePrune(pruneFiles)
 		}
 		var pruneFailed int64
-		for _, pf := range pruneFiles {
-			if guardBudgetStop()() {
-				stopped = true
-				break
-			}
-			fi, serr := os.Lstat(pf.Abs)
-			if errors.Is(serr, os.ErrNotExist) {
-				continue
-			}
-			if serr != nil {
-				failedFiles++
-				pruneFailed++
-				causes.keep(serr)
-				runItem("failed", pf.Abs, serr.Error())
-				break
-			}
-			if fi.IsDir() || isInspectReparseLink(pf.Abs, fi) || !fi.Mode().IsRegular() {
-				runItem("skipped", pf.Abs, "destination entry changed before pruning; kept untouched")
-				continue
-			}
-			if !o.permanent {
-				undoSess.mu.Lock()
-				j, jerr := undoSess.ensureJournalLocked()
-				var seq int
-				if jerr == nil {
-					seq = undoSess.nextSeqLocked()
-				}
-				undoSess.mu.Unlock()
-				if jerr != nil {
-					failedFiles++
-					pruneFailed++
-					causes.keep(jerr)
-					runItem("failed", pf.Abs, jerr.Error())
+		if !o.permanent {
+			for start := 0; start < len(pruneFiles); start += recycleBatchWaveSize {
+				if guardBudgetStop()() {
+					stopped = true
 					break
 				}
-				if werr := j.recordEntry(undoJournalLine{
-					Seq:        seq,
-					Op:         undoOpDelete,
-					Phase:      undoPhaseIntent,
-					Src:        pf.Abs,
-					IsDir:      false,
-					Size:       pf.Size,
-					Mtime:      formatUndoTime(pf.ModTime),
-					Mode:       pf.Mode,
-					FileCount:  1,
-					VolumeRoot: pf.VolumeRoot,
-				}); werr != nil {
-					failedFiles++
-					pruneFailed++
-					causes.keep(werr)
-					runItem("failed", pf.Abs, werr.Error())
+				end := start + recycleBatchWaveSize
+				if end > len(pruneFiles) {
+					end = len(pruneFiles)
+				}
+				var ready []mirrorPruneFile
+				var statFailed bool
+				for _, pf := range pruneFiles[start:end] {
+					fi, serr := os.Lstat(pf.Abs)
+					if errors.Is(serr, os.ErrNotExist) {
+						continue
+					}
+					if serr != nil {
+						failedFiles++
+						pruneFailed++
+						causes.keep(serr)
+						runItem("failed", pf.Abs, serr.Error())
+						statFailed = true
+						break
+					}
+					if fi.IsDir() || isInspectReparseLink(pf.Abs, fi) || !fi.Mode().IsRegular() {
+						runItem("skipped", pf.Abs, "destination entry changed before pruning; kept untouched")
+						continue
+					}
+					ready = append(ready, pf)
+				}
+				if len(ready) > 0 {
+					undoSess.mu.Lock()
+					j, jerr := undoSess.ensureJournalLocked()
+					seqs := make([]int, len(ready))
+					if jerr == nil {
+						for ri := range ready {
+							seqs[ri] = undoSess.nextSeqLocked()
+						}
+					}
+					undoSess.mu.Unlock()
+					if jerr != nil {
+						failedFiles++
+						pruneFailed++
+						causes.keep(jerr)
+						runItem("failed", ready[0].Abs, jerr.Error())
+						break
+					}
+
+					intents := make([]undoJournalLine, len(ready))
+					paths := make([]string, len(ready))
+					for ri, pf := range ready {
+						intents[ri] = undoJournalLine{
+							Seq:        seqs[ri],
+							Op:         undoOpDelete,
+							Phase:      undoPhaseIntent,
+							Src:        pf.Abs,
+							IsDir:      false,
+							Size:       pf.Size,
+							Mtime:      formatUndoTime(pf.ModTime),
+							Mode:       pf.Mode,
+							FileCount:  1,
+							VolumeRoot: pf.VolumeRoot,
+						}
+						paths[ri] = pf.Abs
+					}
+					if werr := j.recordEntries(intents); werr != nil {
+						failedFiles++
+						pruneFailed++
+						causes.keep(werr)
+						runItem("failed", ready[0].Abs, werr.Error())
+						break
+					}
+
+					recs, rerrs := recyclePathsWithLockRetry(ctx, paths)
+					completions := make([]undoJournalLine, 0, len(ready))
+					var waveErr bool
+					for ri, pf := range ready {
+						if rerrs[ri] != nil {
+							completions = append(completions, undoJournalLine{Seq: seqs[ri], Op: undoOpDelete, Phase: undoPhaseAborted})
+							failedFiles++
+							pruneFailed++
+							causes.keep(rerrs[ri])
+							runItem("failed", pf.Abs, rerrs[ri].Error())
+							waveErr = true
+							continue
+						}
+						completions = append(completions, undoJournalLine{
+							Seq:         seqs[ri],
+							Op:          undoOpDelete,
+							Phase:       undoPhaseDone,
+							VolumeRoot:  recs[ri].VolumeRoot,
+							RecycleInfo: recs[ri].InfoPath,
+							RecycleData: recs[ri].DataPath,
+						})
+						displacedBytes += pf.Size
+						prunedFiles++
+						freedBytes += pf.Size
+						recordReceiptDeleted("deleted", pf.Abs, pf.Size)
+					}
+					if werr := j.recordEntries(completions); werr != nil {
+						failedFiles++
+						pruneFailed++
+						causes.keep(werr)
+						runItem("failed", ready[0].Abs, werr.Error())
+						break
+					}
+					if waveErr {
+						break
+					}
+				}
+				if statFailed {
 					break
 				}
-				rec, rerr := recycleWithLockRetry(ctx, pf.Abs)
-				if rerr != nil {
-					_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
-					failedFiles++
-					pruneFailed++
-					causes.keep(rerr)
-					runItem("failed", pf.Abs, rerr.Error())
+			}
+		} else {
+			for _, pf := range pruneFiles {
+				if guardBudgetStop()() {
+					stopped = true
 					break
 				}
-				if werr := j.recordEntry(undoJournalLine{
-					Seq:         seq,
-					Op:          undoOpDelete,
-					Phase:       undoPhaseDone,
-					VolumeRoot:  rec.VolumeRoot,
-					RecycleInfo: rec.InfoPath,
-					RecycleData: rec.DataPath,
-				}); werr != nil {
+				fi, serr := os.Lstat(pf.Abs)
+				if errors.Is(serr, os.ErrNotExist) {
+					continue
+				}
+				if serr != nil {
 					failedFiles++
 					pruneFailed++
-					causes.keep(werr)
-					runItem("failed", pf.Abs, werr.Error())
+					causes.keep(serr)
+					runItem("failed", pf.Abs, serr.Error())
 					break
 				}
-				displacedBytes += pf.Size
-			} else {
+				if fi.IsDir() || isInspectReparseLink(pf.Abs, fi) || !fi.Mode().IsRegular() {
+					runItem("skipped", pf.Abs, "destination entry changed before pruning; kept untouched")
+					continue
+				}
 				if rerr := clearReadOnlyAndRemove(pf.Abs); rerr != nil {
 					failedFiles++
 					pruneFailed++
@@ -1573,10 +1631,10 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 					runItem("failed", pf.Abs, rerr.Error())
 					break
 				}
+				prunedFiles++
+				freedBytes += pf.Size
+				recordReceiptDeleted("deleted", pf.Abs, pf.Size)
 			}
-			prunedFiles++
-			freedBytes += pf.Size
-			recordReceiptDeleted("deleted", pf.Abs, pf.Size)
 		}
 		if !o.keepEmptyDirs && !stopped && pruneFailed == 0 {
 			for _, d := range pruneDirs {

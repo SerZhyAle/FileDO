@@ -82,6 +82,7 @@ func handleCheckDuplicatesCommand(args []string) error {
 			}
 			o.PreflightFunc = wrapDuplicatePreflight(basePreflight)
 			o.DeleteFunc = session.deleteFile
+			o.DeleteBatchFunc = session.deleteFilesBatch
 			o.MoveFunc = session.moveFile
 			o.ReplaceMoveFunc = session.replaceMoveFile
 			wireDuplicateArchiveHook(o, nil)
@@ -151,6 +152,7 @@ func applyDuplicatePlan(planPath string, optArgs []string) error {
 			}
 			options.PreflightFunc = wrapDuplicatePreflight(basePreflight)
 			options.DeleteFunc = session.deleteFile
+			options.DeleteBatchFunc = session.deleteFilesBatch
 			options.MoveFunc = session.moveFile
 			options.ReplaceMoveFunc = session.replaceMoveFile
 			wireDuplicateArchiveHook(&options, nil)

@@ -433,6 +433,33 @@ func ApplyPreviewPlan(planPath string, options DuplicateOptions) (*DuplicateResu
 		}
 	}
 
+	var pendingDel []DuplicateFileInfo
+	flushPendingDel := func() {
+		if len(pendingDel) == 0 {
+			return
+		}
+		batchErrs := options.DeleteBatchFunc(pendingDel)
+		for i, v := range pendingDel {
+			var delErr error
+			if i < len(batchErrs) {
+				delErr = batchErrs[i]
+			}
+			if delErr != nil {
+				if errors.Is(delErr, fs.ErrNotExist) {
+					recordStale(v.Path, "missing", "missing since preview")
+					continue
+				}
+				recordFail(v.Path, delErr)
+				continue
+			}
+			sum.Deleted++
+			sum.FreedBytes += v.Size
+			sum.ActedItems = append(sum.ActedItems, ActionItem{Action: "deleted", Path: v.Path, Size: v.Size})
+			fmt.Printf("Deleted: %s\n", v.Path)
+		}
+		pendingDel = pendingDel[:0]
+	}
+
 groups:
 	for gi, g := range plan.Groups {
 		if rs.stopped() {
@@ -549,6 +576,13 @@ groups:
 
 			switch options.Action {
 			case DeleteAction, ArchiveDeleteAction:
+				if options.Action == DeleteAction && options.DeleteBatchFunc != nil && !options.StopOnError {
+					pendingDel = append(pendingDel, v)
+					if len(pendingDel) >= 256 {
+						flushPendingDel()
+					}
+					continue
+				}
 				var delErr error
 				if options.DeleteFunc != nil {
 					delErr = options.DeleteFunc(v.Path, v.Size)
@@ -643,6 +677,7 @@ groups:
 			}
 		}
 	}
+	flushPendingDel()
 
 	if options.PruneEmptyDirs && !sum.Stopped && len(sum.ActedItems) > 0 {
 		stopDirs := append([]string(nil), result.RootPaths...)

@@ -573,6 +573,14 @@ func (e *copyEngine) copyJob(job FileJob) {
 		p.setCurrentFileProgress(job.SourcePath, size, fileBytes)
 	}
 
+	wantHash := e.undo.wantInlineHash(size)
+	copiedSize := size
+	var copiedHash string
+	onHash := func(written int64, shaHex string) {
+		copiedSize = written
+		copiedHash = shaHex
+	}
+
 	var err error
 	func() {
 		// A panic in one file is that file's failure, not the end of the
@@ -589,7 +597,7 @@ func (e *copyEngine) copyJob(job FileJob) {
 			}
 		}
 		if e.damaged != nil {
-			err = e.damaged.CopyFileWithDamageHandling(e.ctx, job.SourcePath, job.TargetPath, job.Info, job.Replace, onBytes, e.handler)
+			err = e.damaged.CopyFileWithDamageHandlingHash(e.ctx, job.SourcePath, job.TargetPath, job.Info, job.Replace, onBytes, wantHash, onHash, e.handler)
 			return
 		}
 		atomic.AddInt64(&p.BufferPoolHits, 1)
@@ -605,6 +613,8 @@ func (e *copyEngine) copyJob(job FileJob) {
 			Reset:      copyReset,
 			OnResumed:  func(int64) { e.stats.recordResumed() },
 			Verify:     isVerifiedMode(),
+			WantHash:   wantHash,
+			OnHash:     onHash,
 		})
 	}()
 
@@ -614,7 +624,7 @@ func (e *copyEngine) copyJob(job FileJob) {
 		if isVerifiedMode() {
 			e.stats.recordVerified()
 		}
-		e.undo.recordCreatedFile(job.SourcePath, job.TargetPath, size, job.Info.ModTime())
+		e.undo.recordCreatedFileWithHash(job.SourcePath, job.TargetPath, copiedSize, job.Info.ModTime(), copiedHash)
 		atomic.AddInt64(&p.ProcessedFiles, 1)
 	case isStopError(err):
 		// A stop is not this file's failure.

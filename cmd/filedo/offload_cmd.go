@@ -1319,43 +1319,156 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 				}
 				if o.permanent || j != nil {
 					pruneStatus := "completed"
-					for idx, it := range items {
-						if guardBudgetStop()() {
-							stopped = true
-							pruneStatus = "stopped"
-							for k := idx; k < len(items); k++ {
-								runItem("kept", items[k].SrcAbs, "stopped before pruning")
+					if !o.permanent && j != nil {
+						for start := 0; start < len(items); start += recycleBatchWaveSize {
+							if guardBudgetStop()() {
+								stopped = true
+								pruneStatus = "stopped"
+								for k := start; k < len(items); k++ {
+									runItem("kept", items[k].SrcAbs, "stopped before pruning")
+								}
+								break
 							}
-							break
+							end := start + recycleBatchWaveSize
+							if end > len(items) {
+								end = len(items)
+							}
+							wave := items[start:end]
+							changedIdx := -1
+							var changedWhy string
+							for wi, it := range wave {
+								if why := it.Snap.changedSince(it.SrcAbs); why != "" {
+									changedIdx = start + wi
+									changedWhy = why
+									break
+								}
+							}
+							if changedIdx >= 0 {
+								sourceChangedFiles++
+								runItem("kept", items[changedIdx].SrcAbs, fmt.Sprintf("source modified before removal (%s)", changedWhy))
+								if deletedSourceFiles > 0 {
+									pruneStatus = "partial"
+								} else {
+									pruneStatus = "failed"
+								}
+								break
+							}
+
+							intents := make([]undoJournalLine, len(wave))
+							paths := make([]string, len(wave))
+							for wi, it := range wave {
+								intents[wi] = undoJournalLine{
+									Seq:        start + wi + 1,
+									Op:         undoOpDelete,
+									Phase:      undoPhaseIntent,
+									Src:        it.SrcAbs,
+									IsDir:      false,
+									Size:       it.Size,
+									Mtime:      formatUndoTime(it.ModTime),
+									Mode:       it.Mode,
+									FileCount:  1,
+									VolumeRoot: it.VolumeRoot,
+								}
+								paths[wi] = it.SrcAbs
+							}
+							if werr := j.recordEntries(intents); werr != nil {
+								failedFiles++
+								causes.keep(werr)
+								runItem("failed", items[start].SrcAbs, werr.Error())
+								if deletedSourceFiles > 0 {
+									pruneStatus = "partial"
+								} else {
+									pruneStatus = "failed"
+								}
+								for k := start + 1; k < len(items); k++ {
+									runItem("kept", items[k].SrcAbs, "not removed after earlier pruning error")
+								}
+								break
+							}
+
+							recs, rerrs := recyclePathsWithLockRetry(ctx, paths)
+							completions := make([]undoJournalLine, 0, len(wave))
+							var waveFailed bool
+							for wi, it := range wave {
+								idx := start + wi
+								seq := idx + 1
+								if rerrs[wi] != nil {
+									completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpDelete, Phase: undoPhaseAborted})
+									failedFiles++
+									causes.keep(rerrs[wi])
+									runItem("failed", it.SrcAbs, rerrs[wi].Error())
+									waveFailed = true
+									continue
+								}
+								completions = append(completions, undoJournalLine{
+									Seq:         seq,
+									Op:          undoOpDelete,
+									Phase:       undoPhaseDone,
+									VolumeRoot:  recs[wi].VolumeRoot,
+									RecycleInfo: recs[wi].InfoPath,
+									RecycleData: recs[wi].DataPath,
+								})
+								deletedSourceFiles++
+								freedBytes += it.Size
+								recordReceiptDeletedWithHash("deleted", it.SrcAbs, it.Size, outcomes[idx].SHA256)
+							}
+							if werr := j.recordEntries(completions); werr != nil {
+								failedFiles++
+								causes.keep(werr)
+								runItem("failed", items[start].SrcAbs, werr.Error())
+								waveFailed = true
+							}
+							if waveFailed {
+								if deletedSourceFiles > 0 {
+									pruneStatus = "partial"
+								} else {
+									pruneStatus = "failed"
+								}
+								for k := end; k < len(items); k++ {
+									runItem("kept", items[k].SrcAbs, "not removed after earlier pruning error")
+								}
+								break
+							}
 						}
-						srcChanged, perr := pruneOneOffloadItem(ctx, it, o.permanent, j, idx+1)
-						if srcChanged {
-							sourceChangedFiles++
-							runItem("kept", it.SrcAbs, perr.Error())
-							if deletedSourceFiles > 0 {
-								pruneStatus = "partial"
-							} else {
-								pruneStatus = "failed"
+					} else {
+						for idx, it := range items {
+							if guardBudgetStop()() {
+								stopped = true
+								pruneStatus = "stopped"
+								for k := idx; k < len(items); k++ {
+									runItem("kept", items[k].SrcAbs, "stopped before pruning")
+								}
+								break
 							}
-							break
+							srcChanged, perr := pruneOneOffloadItem(ctx, it, o.permanent, j, idx+1)
+							if srcChanged {
+								sourceChangedFiles++
+								runItem("kept", it.SrcAbs, perr.Error())
+								if deletedSourceFiles > 0 {
+									pruneStatus = "partial"
+								} else {
+									pruneStatus = "failed"
+								}
+								break
+							}
+							if perr != nil {
+								failedFiles++
+								causes.keep(perr)
+								runItem("failed", it.SrcAbs, perr.Error())
+								if deletedSourceFiles > 0 {
+									pruneStatus = "partial"
+								} else {
+									pruneStatus = "failed"
+								}
+								for k := idx + 1; k < len(items); k++ {
+									runItem("kept", items[k].SrcAbs, "not removed after earlier pruning error")
+								}
+								break
+							}
+							deletedSourceFiles++
+							freedBytes += it.Size
+							recordReceiptDeletedWithHash("deleted", it.SrcAbs, it.Size, outcomes[idx].SHA256)
 						}
-						if perr != nil {
-							failedFiles++
-							causes.keep(perr)
-							runItem("failed", it.SrcAbs, perr.Error())
-							if deletedSourceFiles > 0 {
-								pruneStatus = "partial"
-							} else {
-								pruneStatus = "failed"
-							}
-							for k := idx + 1; k < len(items); k++ {
-								runItem("kept", items[k].SrcAbs, "not removed after earlier pruning error")
-							}
-							break
-						}
-						deletedSourceFiles++
-						freedBytes += it.Size
-						recordReceiptDeletedWithHash("deleted", it.SrcAbs, it.Size, outcomes[idx].SHA256)
 					}
 					if j != nil {
 						_ = j.closeFinish(pruneStatus, deletedSourceFiles, freedBytes, freedBytes)
