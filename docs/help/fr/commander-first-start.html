@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Bienvenue dans FileDO Commander</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Bienvenue dans FileDO Commander</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>Bienvenue dans FileDO Commander</h1></div>
+    <p class="lead">Cinq questions, chacune peut attendre : Plus tard ne change rien. Tout est aussi dans les paramètres.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-first-start.fr.dark.png" width="744" height="579" alt="Bienvenue dans FileDO Commander : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-first-start.fr.light.png" width="744" height="579" alt="">
+      <a class="pin" style="--x:2.4%;--y:11.4%" href="#e-language" aria-label="1, Langue">1</a>
+      <a class="pin" style="--x:2.4%;--y:19.9%" href="#e-look" aria-label="2, Apparence">2</a>
+      <a class="pin" style="--x:2.4%;--y:63.7%" href="#e-keys" aria-label="3, Disposition des touches">3</a>
+      <a class="pin" style="--x:2.4%;--y:75.6%" href="#e-take" aria-label="4, Reprendre depuis Total Commander">4</a>
+      <a class="pin" style="--x:2.4%;--y:87.6%" href="#e-place" aria-label="5, Où conserver les paramètres">5</a>
+      <a class="pin" style="--x:94.4%;--y:2.8%" href="#e-help" aria-label="6, Aide">6</a>
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Choisissez vos réglages ou sélectionnez Plus tard.</li>
+    <li>Terminez pour appliquer vos choix. La page Général permet de rouvrir cet écran.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-language">
+      <summary><span class="mk">1</span><span><span class="name">Langue</span><span class="one">Choisissez la langue de l’interface.</span></span></summary>
+      <div class="full">
+        <p>Vérifiez la langue ici avant de l’appliquer à FileDO et à Commander.</p>
+      </div>
+    </details>
+    <details class="el" id="e-look">
+      <summary><span class="mk">2</span><span><span class="name">Apparence</span><span class="one">Prévisualisez les couleurs des panneaux.</span></span></summary>
+      <div class="full">
+        <p>Sélectionnez un jeu de couleurs pour le prévisualiser. Plus tard conserve le choix actuel.</p>
+      </div>
+    </details>
+    <details class="el" id="e-keys">
+      <summary><span class="mk">3</span><span><span class="name">Disposition des touches</span><span class="one">Choisissez une disposition de touches familière.</span></span></summary>
+      <div class="full">
+        <p>Choisissez Total Commander ou Norton Commander. Modifiez chaque raccourci sur la page Touches.</p>
+      </div>
+    </details>
+    <details class="el" id="e-take">
+      <summary><span class="mk">4</span><span><span class="name">Reprendre depuis Total Commander</span><span class="one">Ouvrez l’aperçu de la reprise depuis Total Commander.</span></span></summary>
+      <div class="full">
+        <p>L’aperçu s’ouvre à la fin de la configuration. Vérifiez les changements avant de les appliquer.</p>
+      </div>
+    </details>
+    <details class="el" id="e-place">
+      <summary><span class="mk">5</span><span><span class="name">Où conserver les paramètres</span><span class="one">Choisissez le dossier des paramètres de Commander.</span></span></summary>
+      <div class="full">
+        <p>Conservez le dossier actuel ou sélectionnez-en un autre. Modifiez-le ensuite sur la page Fichier de paramètres.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Général</b><span class="pill">Fenêtre</span><small>Langue, clair ou sombre, jeu de couleurs et touches</small></a></li>
+    <li><a href="commander-settings-total-commander.html"><b>Total Commander</b><span class="pill">Fenêtre</span><small>Reprendre les paramètres de Total Commander</small></a></li>
+    <li><a href="commander-settings-settings-file.html"><b>Fichier de paramètres</b><span class="pill">Fenêtre</span><small>Où Commander garde ses paramètres</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

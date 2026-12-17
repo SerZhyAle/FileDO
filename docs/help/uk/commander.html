@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - FileDO Commander</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>FileDO Commander</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>FileDO Commander</h1></div>
+    <p class="lead">Працюйте з файлами й теками у двох панелях.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander.uk.dark.png" width="1164" height="721" alt="FileDO Commander: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander.uk.light.png" width="1164" height="721" alt="">
+      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Панелі">1</a>
+      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, Нова тека">2</a>
+      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Видалити">3</a>
+      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Довідка">5</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <ol class="order">
+    <li>Виберіть джерело та призначення на <a class="ref" href="#e-panels">1</a>.</li>
+  </ol>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-panels">
+      <summary><span class="mk">1</span><span><span class="name">Панелі</span><span class="one">Перемикайтеся між теками.</span></span></summary>
+      <div class="full">
+        <p>Операція бере позначені елементи з активної панелі. Тека другої панелі пропонується як місце для копіювання або переміщення.</p>
+      </div>
+    </details>
+    <details class="el" id="e-new-folder">
+      <summary><span class="mk">2</span><span><span class="name">Нова тека</span><span class="one">Введіть назву теки.</span></span></summary>
+      <div class="full">
+        <p>F7 створює теку в активній панелі. Shift+F7 використовує іншу панель. Esc закриває запит без змін.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F7</kbd></dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el" id="e-delete">
+      <summary><span class="mk">3</span><span><span class="name">Видалити</span><span class="one">Прочитайте запит перед підтвердженням.</span></span></summary>
+      <div class="full">
+        <p>Якщо кошик увімкнено, F8 і Delete зазвичай надсилають елементи до нього. Shift+Delete видаляє їх назавжди. Після відкриття запиту вибрано кнопку скасування.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F8</kbd></dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el" id="e-command-list" data-absent="1">
+      <summary><span class="mk">4</span><span><span class="name">Список команд</span><span class="one">Знайдіть дію за назвою чи сполученням клавіш.</span></span></summary>
+      <div class="full">
+        <p>Список показує дії для поточного виділення. Введіть текст для пошуку, виберіть рядок стрілками й натисніть Enter, щоб виконати дію.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку Commander.</span></span></summary>
+      <div class="full">
+        <p>F1 відкриває або закриває картку над панелями, зберігаючи фокус. Esc закриває картку. Виберіть «Довідка» в меню, щоб прочитати повну сторінку.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-copy-move.html"><b>Копіювання та переміщення</b><span class="pill">Вікно</span><small>Перевірте призначення вибраних файлів і виберіть, коли почати.</small></a></li>
+    <li><a href="commander-attributes.html"><b>Змінити атрибути</b><span class="pill">Вікно</span><small>Змініть потрібні атрибути файлів, зберігши решту.</small></a></li>
+    <li><a href="commander-dates.html"><b>Змінити дати</b><span class="pill">Вікно</span><small>Задайте дату й час для однієї чи кількох позначок файла.</small></a></li>
+    <li><a href="commander-command-line.html"><b>Командний рядок</b><span class="pill">Вікно</span><small>Запустіть команду з теки активної панелі.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612171721, 2026-12-17.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>
