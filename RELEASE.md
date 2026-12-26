@@ -280,7 +280,7 @@ What it does, in order:
    `packaging\release-binary-manifest.ps1 -Mode Write`, recording the stamp, PE
    version and SHA-256 of the six freshly built outputs while keeping the
    binaries themselves gitignored in `dist\bin\`; `dev\releases\` stays local-only per
-   `RELEASE-LEDGER` 0.5) and commits it as `Build v<version>` if it changed. A
+   `RELEASE-LEDGER` 0.6) and commits it as `Build v<version>` if it changed. A
    dry run validates and prints the manifest without touching disk or the index.
 4. **Push** - `git push origin main`, then create + push `v<version>`.
    **This is the point of no return** - it triggers the GitHub release.
@@ -469,7 +469,7 @@ same exit codes as the build gate (0, 1, 2).
 ### The release ledger
 
 `dev\releases\` is the local, gitignored repository ledger of what was built, what each channel carries and what was published
-before (`RELEASE-LEDGER` 0.5, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
+before (`RELEASE-LEDGER` 0.6, canon `RELEASE_AND_DISTRIBUTION` section 10): `channels.json` (declared by hand: the
 packages and the channels), `builds.json` (the last build of each package, flavor and kind), `history.jsonl`
 (every publication event, append-only) and `RELEASES.md` (rendered after every write, never edited). There are
 two packages - `filedo` (the zip, the MSI and the setup installer, one `yyMMddHHmm` stamp) and `filedo-msix` (the
@@ -488,7 +488,7 @@ Who writes what: `build.ps1` and `msix\build-msix.ps1` record the build as their
 the gate build of `release.ps1` and a Store package built with `-Stamp`, which are `release` builds); `release.ps1`
 records each channel step as it happens (step 5 GitHub and the installer `live`, step 7 winget `submitted` - or
 `pending` when the submit failed - and step 8 the MSIX `pending`) locally in `dev\releases\` without
-committing or pushing the ledger (`RELEASE-LEDGER` 0.5). A ledger failure is one yellow line and never fails a build or a release. What no script
+committing or pushing the ledger (`RELEASE-LEDGER` 0.6). A ledger failure is one yellow line and never fails a build or a release. What no script
 sees - the Store submission, a merged winget pull request - is the owner's moment: run `probe` after it, or
 `confirm` it with the page that shows it. Two edges of the writer: its winget probe cannot see an open pull
 request whose version has no dot (a FileDO stamp), so `release.ps1` records the pull request itself (or `publish`

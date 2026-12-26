@@ -693,7 +693,7 @@ Both are PowerShell and both must be invoked through the PowerShell tool, or fro
 ### The build, release and ledger rules in short (moved from `AGENTS.md`)
 - **Build is not release** ("Build / release"): `build.ps1` contains no `git tag`; `release.ps1` is the only
   thing that tags `v*`. Build output is amd64 exactly as CI builds it; `-Resume` never cuts a new version.
-- **Release ledger** ("The release ledger" in `RELEASE.md`): `dev/releases/` (contract `RELEASE-LEDGER` 0.5, SP-0229) is local-only and
+- **Release ledger** ("The release ledger" in `RELEASE.md`): `dev/releases/` (contract `RELEASE-LEDGER` 0.6, SP-0229) is local-only and
   gitignored, written only through `packaging/release-ledger.ps1` (`channels.json` by hand, `builds.json` and
   `history.jsonl` by machine, `RELEASES.md` rendered). Every successful build and every release channel step
   records itself on disk without committing or pushing the folder, and a ledger failure never fails the caller.

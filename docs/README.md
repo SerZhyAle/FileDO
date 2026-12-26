@@ -57,7 +57,7 @@ The Pages workflow (`.github/workflows/pages.yml`) excludes this `README.md`,
 consumes - id, version, the catalog folder it lives in, this repo's role, and what we must keep doing to
 stay conformant. The contract catalog and its rules are described in `AGENTS.md`, "External contracts".
 
-`dev/releases/` (local-only and gitignored per `RELEASE-LEDGER` 0.5) is the release ledger: `channels.json` declares the
+`dev/releases/` (local-only and gitignored per `RELEASE-LEDGER` 0.6) is the release ledger: `channels.json` declares the
 packages and the channels each ships to, `builds.json` keeps the last build of each package, `history.jsonl`
 every publication, and `RELEASES.md` renders the three. The scripts write them on disk (`packaging/release-ledger.ps1`,
 see `RELEASE.md`, "The release ledger"); only `channels.json` is edited by hand. The ledger sits outside the site's
