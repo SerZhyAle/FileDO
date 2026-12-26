@@ -599,7 +599,11 @@ Partial Friend NotInheritable Class HelpCaptureScene
         card("j20260115103200-0000000c", "move", "done", "now", "", {"move", Path.Combine(documents, "Archive"), pictures})
     End Sub
 
+    ' The window is as tall as its content, and the default button has a thicker frame while the window
+    ' holds the keyboard focus: the focus is dropped, so the size never depends on what is active on the
+    ' desktop. The language mark is the page's language, never this computer's keyboard layout.
     Private Async Function DrawFirstStart(window As CommanderWindow) As Task
+        window.CornerLanguage = Function() Globalization.CultureInfo.GetCultureInfo(_lang)
         Dim screen As New FirstStartScreen(window, Nothing)
         Dim w = screen.Window
         w.Owner = window
@@ -611,6 +615,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
         w.Show()
         Try
             Await Idle(window.Dispatcher)
+            Input.Keyboard.ClearFocus()
             Write(Snapshot(w))
         Finally
             w.Close()
