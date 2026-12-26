@@ -58,6 +58,7 @@
 #    .\release.ps1 -SkipOpsMount   # operations run without its mounted-disk tier (no UAC prompt)
 #    .\release.ps1 -OpsRebaseline  # accept this operations run as the new baseline (an intended
 #                                  # change of behaviour or speed that its comparison would fail)
+#    .\release.ps1 -HelpProvenAt <commit>  # owner's word only: the in-app help was proven at that commit
 #    .\release.ps1 -WingetInstallTest   # also install the synced manifest here, then uninstall
 #    .\release.ps1 -Resume -Version 2606271600 [-SkipStore]
 #                                  # the tag is already on origin: skip steps 1-4 and carry
@@ -103,6 +104,9 @@ param(
     # The operations run compares itself with the last passing runs (function and speed); this
     # accepts what it shows as the new baseline instead of failing on an intended change.
     [switch]$OpsRebaseline,
+    # The owner's word that the in-app help was already compared with the build at this commit: the
+    # capture is not repeated. Refused when anything but this script changed since that commit.
+    [string]$HelpProvenAt,
     # Ignore the recorded verdicts of earlier runs (packaging\release-steps.ps1): every pre-tag step runs,
     # and without -Version the stamp is now, not the newest recorded one.
     [switch]$Fresh,
@@ -625,6 +629,15 @@ try {
     } else {
         $gateArgs['HelpFreshness'] = $true
         if ($wixPresent) { $gateArgs['Msi'] = $true }
+    }
+    if ($HelpProvenAt -and $helpRan) {
+        $since = @(git diff --name-only $HelpProvenAt HEAD)
+        if ($LASTEXITCODE -ne 0) { Fail "-HelpProvenAt ${HelpProvenAt}: no such commit. Nothing tagged." 2 }
+        $other = @($since | Where-Object { $_ -ne 'release.ps1' })
+        if ($other.Count) { Fail "-HelpProvenAt ${HelpProvenAt}: changed since then: $($other -join ', '). Nothing tagged." }
+        $gateArgs.Remove('HelpFreshness')
+        $helpRan = $false
+        Write-Host "  help    : capture NOT repeated on the owner's word, proven at $HelpProvenAt (only release.ps1 changed since)" -ForegroundColor Yellow
     }
     if ($helpRan -and -not (Test-InteractiveDesktop)) {
         Fail "in-app help freshness check (packaging\check-help.ps1 -Exe) requires an interactive desktop session. Nothing tagged." 2
