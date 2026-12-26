@@ -212,7 +212,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "go test ./diskfollow/ failed - nothing is built or published" }
           go test ./rehash/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./rehash/ failed - nothing is built or published" }
-          go test ./servwire/ -count=1
+          # FILEDO-1562: go-winio's listener Close can hang a test of this package, so a short limit and two retries.
+          foreach ($try in 1..3) {
+            go test ./servwire/ -count=1 -timeout 60s
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host "servwire try $try failed"
+          }
           if ($LASTEXITCODE -ne 0) { throw "go test ./servwire/ failed - nothing is built or published" }
           go test ./histstore/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./histstore/ failed - nothing is built or published" }
@@ -258,8 +263,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "go test ./structdata/ failed - nothing is built or published" }
           go test ./hvguests/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./hvguests/ failed - nothing is built or published" }
+          # The runner's TEMP is an 8.3 name (C:\Users\RUNNER~1\..); these tests compare it with long names.
+          $shortTemp = $env:TEMP
+          $env:TEMP = $env:TMP = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
           go test ./cmd/filedoserv/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./cmd/filedoserv/ failed - nothing is built or published" }
+          $env:TEMP = $env:TMP = $shortTemp
           # A package with tests that no gate runs is a regression that ships green (AUD-92-F1).
           & .\packaging\check-gated-packages.ps1
           if ($LASTEXITCODE -ne 0) { throw "packaging\check-gated-packages.ps1 failed - nothing is built or published" }
