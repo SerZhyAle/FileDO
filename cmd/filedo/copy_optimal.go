@@ -1,9 +1,5 @@
 package main
 
-import (
-	"fmt"
-)
-
 // FastCopyOptimal performs copy with optimal configuration based on drive
 // analysis. Files that stall or hit device errors are retried in the
 // damaged-disk mode.
@@ -13,8 +9,8 @@ func FastCopyOptimal(sourcePath, targetPath string, optimalConfig *OptimalCopyCo
 	}
 	config := optimalFastCopyConfig(optimalConfig)
 
-	fmt.Printf("Using optimal configuration:\n")
-	fmt.Printf("   Workers: %d | Buffer: up to %s | Small file threshold: %s\n",
+	notef("Using optimal configuration:\n")
+	notef("   Workers: %d | Buffer: up to %s | Small file threshold: %s\n",
 		config.MaxConcurrentFiles,
 		formatSize(uint64(copyBufferLimit(config.MaxConcurrentFiles, config.MaxBufferSize))),
 		formatSize(uint64(config.SmallFileThreshold)))
@@ -54,7 +50,7 @@ func optimalFastCopyConfig(optimalConfig *OptimalCopyConfig) FastCopyConfig {
 		directIO = optimalConfig.SourceInfo.DriveType == DriveTypeHDD || optimalConfig.TargetInfo.DriveType == DriveTypeHDD
 		forceFlush = optimalConfig.TargetInfo.DriveType == DriveTypeUSB
 	}
-	return FastCopyConfig{
+	return applyBenchCopyConfig(FastCopyConfig{
 		MaxConcurrentFiles: threads,
 		MinBufferSize:      minBuffer,
 		MaxBufferSize:      maxBuffer,
@@ -67,5 +63,5 @@ func optimalFastCopyConfig(optimalConfig *OptimalCopyConfig) FastCopyConfig {
 		DirectIO:           directIO,
 		ForceFlush:         forceFlush,
 		SyncReadWrite:      false,
-	}
+	})
 }

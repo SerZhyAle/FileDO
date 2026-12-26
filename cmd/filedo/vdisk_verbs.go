@@ -39,6 +39,7 @@ var (
 	vdImageWords     = []string{"image"}
 	vdAdoptWords     = []string{"adopt"}
 	vdRunWords       = []string{"run"}
+	vdRepairWords    = []string{"autorepair"}
 )
 
 // vdVerb is one verb of the table. container: it acts on an existing
@@ -96,6 +97,8 @@ var vdVerbs = []vdVerb{
 	{name: "register", words: []string{"register"}},
 	{name: "unregister", words: []string{"unregister"}},
 	{name: "stop", words: []string{"stop"}},
+	// The automatic check's two persistent switches (vdisk_auto_repair_run.go).
+	{name: "autorepair", words: vdRepairWords},
 }
 
 // vdVerbOf returns the verb a word names, and false for a word that is none.

@@ -24,24 +24,24 @@ func handleErrorWithUserMessage(err error, path string, historyLogger *HistoryLo
 
 	// Handle common error patterns with user-friendly messages
 	if strings.Contains(errMsg, "device") && strings.Contains(errMsg, "does not exist") {
-		fmt.Printf("Info: Device \"%s\" does not exist.\n", path)
+		fmt.Fprintf(os.Stderr, "Error: Device \"%s\" does not exist.\n", path)
 		return true
 	} else if strings.Contains(errMsg, "file") && strings.Contains(errMsg, "not found") ||
 		strings.Contains(errMsg, "system cannot find the file") {
-		fmt.Printf("Info: File \"%s\" does not exist or is not accessible.\n", path)
+		fmt.Fprintf(os.Stderr, "Error: File \"%s\" does not exist or is not accessible.\n", path)
 		return true
 	} else if strings.Contains(errMsg, "folder") && strings.Contains(errMsg, "not found") ||
 		strings.Contains(errMsg, "directory") && strings.Contains(errMsg, "not found") ||
 		strings.Contains(errMsg, "system cannot find the path") {
-		fmt.Printf("Info: Folder \"%s\" does not exist or is not accessible.\n", path)
+		fmt.Fprintf(os.Stderr, "Error: Folder \"%s\" does not exist or is not accessible.\n", path)
 		return true
 	} else if strings.Contains(errMsg, "network") && strings.Contains(errMsg, "not accessible") {
-		fmt.Printf("Info: Network path \"%s\" is not accessible.\n", path)
+		fmt.Fprintf(os.Stderr, "Error: Network path \"%s\" is not accessible.\n", path)
 		return true
 	}
 
 	// Default error handling
-	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
 	return true
 }
 
@@ -122,7 +122,8 @@ func isInfoOptionToken(word string) bool {
 	key, _, _ := splitFlagToken(word)
 	switch key {
 	case "--hash", "-hash", "--checksum", "-checksum",
-		"--text", "-text", "--text-info", "-text-info":
+		"--text", "-text", "--text-info", "-text-info",
+		"--acl", "-acl", "--also", "-also":
 		return true
 	}
 	return false
@@ -137,7 +138,7 @@ func isOperationWord(word string) bool {
 		"check-duplicates", "cd", "duplicate",
 		"speed", "fill", "f", "test", "probe", "recover", "repair",
 		"copy", "cp", "wipe", "w",
-		"info", "i", "short", "s",
+		"info", "i", "short", "s", "health",
 		"nohist", "no_history":
 		return true
 	}
@@ -158,7 +159,7 @@ func redirectSystemDrive(path string) (string, error) {
 	if isSystemVolumeRoot(path) {
 		// Check if redirection is disabled by environment variable
 		if os.Getenv("FILEDO_DISABLE_REDIRECT") == "1" {
-			fmt.Printf("⚠️  System drive redirection disabled by FILEDO_DISABLE_REDIRECT=1\n")
+			decoratedf("⚠️  System drive redirection disabled by FILEDO_DISABLE_REDIRECT=1\n")
 			fmt.Printf("   WARNING: Writing directly to the system drive - use with caution!\n")
 			return path, nil
 		}
@@ -167,7 +168,7 @@ func redirectSystemDrive(path string) (string, error) {
 		fileDoTempDir := systemDriveRedirectDir()
 
 		// Show warning and ask for confirmation
-		fmt.Printf("⚠️  WARNING: Write operation requested on the system drive (%s)\n", path)
+		decoratedf("⚠️  WARNING: Write operation requested on the system drive (%s)\n", path)
 		fmt.Printf("   For safety, redirecting to temporary directory:\n")
 		fmt.Printf("   %s\n\n", fileDoTempDir)
 		fmt.Printf("   This protects your system from potential issues during testing.\n")
@@ -192,10 +193,10 @@ func redirectSystemDrive(path string) (string, error) {
 			if err := os.MkdirAll(fileDoTempDir, 0755); err != nil {
 				return "", fmt.Errorf("cannot create system-drive redirect %q: %w", fileDoTempDir, err)
 			}
-			fmt.Printf("✓ Using safe location: %s\n", fileDoTempDir)
+			decoratedf("✓ Using safe location: %s\n", fileDoTempDir)
 			return fileDoTempDir, nil
 		} else {
-			fmt.Printf("⚠️  User chose to proceed with the system drive directly.\n")
+			decoratedf("⚠️  User chose to proceed with the system drive directly.\n")
 			fmt.Printf("   WARNING: This may affect system stability or performance.\n")
 			return path, nil
 		}
@@ -475,19 +476,24 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	// First check if the path exists (for folders, files and network paths)
 	var statErr error
-	if cmdType != CommandDevice {
+	// A drive that is there may refuse to open (locked, no medium), so only a
+	// word that cannot be a drive is asked for: `device list` once answered with
+	// the drive of the current folder.
+	if cmdType != CommandDevice || (len(path) > 1 && path[1] != ':' && !strings.HasPrefix(path, `\\`)) {
 		_, statErr = os.Stat(path)
 	}
 	if statErr != nil {
 		resourceType := "Path"
-		if cmdType == CommandFolder {
+		if cmdType == CommandDevice {
+			resourceType = "Drive"
+		} else if cmdType == CommandFolder {
 			resourceType = "Folder"
 		} else if cmdType == CommandFile {
 			resourceType = "File"
 		} else if cmdType == CommandNetwork {
 			resourceType = "Network path"
 		}
-		fmt.Printf("Info: %s \"%s\" does not exist or is not accessible.\n", resourceType, path)
+		fmt.Fprintf(os.Stderr, "Error: %s \"%s\" does not exist or is not accessible.\n", resourceType, path)
 		// Nothing was measured, so nothing is claimed: an unreachable target
 		// is *Not proven* and exit 11, never the zero it used to be.
 		missErr := preRunError(fmt.Errorf("%s %q does not exist or is not accessible: %w", strings.ToLower(resourceType), path, statErr))
@@ -501,7 +507,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	// first word gets, and nothing about the target is printed or recorded.
 	if cmd.NArg() >= 2 && !isOperationWord(cmd.Arg(1)) {
 		err := exitClassf(10, "Unknown command %q", cmd.Arg(1))
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		if v := verbOf(cmd.Arg(1)); v != "" {
+			err = exitClassf(10, "%s goes before its target: filedo %s %s .. (filedo help %s)", v, v, quoteCommandArg(path), v)
+		}
+		fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
 		runFailure(err)
 		return
 	}
@@ -553,7 +562,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		var redirectErr error
 		path, redirectErr = effectiveTarget(cmd.Arg(1), path)
 		if redirectErr != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", redirectErr)
+			fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(redirectErr))
 			runFailure(redirectErr)
 			return
 		}
@@ -654,10 +663,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			case !sizeSet && arg == "max":
 				sizeParam, sizeSet = "10240", true // 10GB
 				historyLogger.SetParameter("actualSize", "10240MB")
-			case !sizeSet:
+			case !sizeSet && !looksLikeOption(arg):
 				sizeParam, sizeSet = cmd.Arg(i), true
 			default:
-				reportOpError(exitClassf(10, "unexpected argument %q - usage: speed [size|max] [nodel] [short]", cmd.Arg(i)), path, historyLogger)
+				reportOpError(refusedWord("speed", cmd.Arg(i), "speed [size|max] [nodel] [short]"), path, historyLogger)
 				return
 			}
 		}
@@ -695,7 +704,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 				if arg == "nohist" || arg == "no_history" {
 					continue
 				}
-				reportOpError(exitClassf(10, "unexpected argument %q for fill verify", cmd.Arg(i)), path, historyLogger)
+				reportOpError(refusedWord("fill verify", cmd.Arg(i), "fill verify"), path, historyLogger)
 				return
 			}
 		}
@@ -734,10 +743,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			switch {
 			case arg == "del" || arg == "delete" || arg == "d":
 				autoDelete = true
-			case !sizeSet:
+			case !sizeSet && !looksLikeOption(arg):
 				sizeParam, sizeSet = cmd.Arg(i), true
 			default:
-				reportOpError(exitClassf(10, "unexpected argument %q - usage: fill [size] [del], or fill verify", cmd.Arg(i)), path, historyLogger)
+				reportOpError(refusedWord("fill", cmd.Arg(i), "fill [size] [del], or fill verify"), path, historyLogger)
 				return
 			}
 		}
@@ -794,7 +803,7 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			}
 			n, err := strconv.Atoi(arg)
 			if countSet || err != nil || n < 1 || n > maxTestFiles {
-				reportOpError(exitClassf(10, "unexpected argument %q - usage: test [number of files, 1..%d] [del]", cmd.Arg(i), maxTestFiles), path, historyLogger)
+				reportOpError(refusedWord("test", cmd.Arg(i), fmt.Sprintf("test [number of files, 1..%d] [del]", maxTestFiles)), path, historyLogger)
 				return
 			}
 			maxFiles, countSet = n, true
@@ -989,7 +998,11 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 				return
 			}
 
-			err := handler.Copy(path, targetPath)
+			folderDatesSource := path
+			if cmdType == CommandDevice {
+				folderDatesSource = deviceRootPath(path)
+			}
+			err := runKeepingFolderDates(folderDatesSource, targetPath, func() error { return handler.Copy(path, targetPath) })
 			if err != nil {
 				reportOpError(err, path, historyLogger)
 				return
@@ -1035,7 +1048,13 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	runStep("info", path)
 	fullScan := cmd.NArg() > 1 && (strings.ToLower(cmd.Arg(1)) == "info" || strings.ToLower(cmd.Arg(1)) == "i")
 	shortFormat := cmd.NArg() > 1 && (strings.ToLower(cmd.Arg(1)) == "short" || strings.ToLower(cmd.Arg(1)) == "s")
-	jsonFormat := !jsonOutputMode && cmdType == CommandDevice && fullScan && cmd.NArg() >= 3 &&
+	// `health` reads the drive health counters only: no walk of the volume.
+	healthOnly := cmd.NArg() > 1 && strings.EqualFold(cmd.Arg(1), "health")
+	if healthOnly && cmdType != CommandDevice {
+		reportOpError(exitClassf(10, "health is only supported for a drive"), path, historyLogger)
+		return
+	}
+	jsonFormat := !jsonOutputMode && cmdType == CommandDevice && (fullScan || healthOnly) && cmd.NArg() >= 3 &&
 		strings.EqualFold(cmd.Arg(2), "json")
 
 	optStart := 2
@@ -1045,6 +1064,8 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 
 	hashAlgo := ""
 	includeText := false
+	wantACL := false
+	var alsoPaths []string
 
 	// Reject unknown trailing options instead of silently ignoring them (FILEDO-0297).
 	for i := optStart; i < cmd.NArg(); i++ {
@@ -1055,6 +1076,10 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		}
 		if jsonFormat && i == 2 && arg == "json" {
 			continue
+		}
+		if healthOnly {
+			reportOpError(exitClassf(10, "unknown option %q for health", raw), path, historyLogger)
+			return
 		}
 		// `info short` is a form in use: the Command page's "short" box appends
 		// the word after the operation.
@@ -1090,6 +1115,24 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			}
 			includeText = true
 			continue
+		case "--acl", "-acl":
+			if hasEq {
+				reportOpError(exitClassf(10, "%s does not take a value", key), path, historyLogger)
+				return
+			}
+			wantACL = true
+			continue
+		case "--also", "-also":
+			if !hasEq && i+1 < cmd.NArg() {
+				i++
+				inlineVal = cmd.Arg(i)
+			}
+			if inlineVal == "" {
+				reportOpError(exitClassf(10, "%s needs a path", key), path, historyLogger)
+				return
+			}
+			alsoPaths = append(alsoPaths, inlineVal)
+			continue
 		}
 		reportOpError(exitClassf(10, "unknown option %q for info", raw), path, historyLogger)
 		return
@@ -1098,6 +1141,18 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	if (hashAlgo != "" || includeText) && cmdType != CommandFile {
 		reportOpError(exitClassf(10, "--hash and --text are only supported for file info"), path, historyLogger)
 		return
+	}
+
+	if len(alsoPaths) > 0 && !wantACL {
+		reportOpError(exitClassf(10, "--also is only used with --acl"), path, historyLogger)
+		return
+	}
+	if wantACL && cmdType == CommandDevice {
+		reportOpError(exitClassf(10, "--acl is only supported for a file or folder"), path, historyLogger)
+		return
+	}
+	if wantACL {
+		historyLogger.SetParameter("acl", true)
 	}
 
 	if fullScan && !jsonFormat {
@@ -1126,6 +1181,18 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 	var result string
 	var err error
 	switch {
+	case healthOnly:
+		var doc DriveHealthJSON
+		if doc, err = getDriveHealthOnly(path); err == nil {
+			switch {
+			case jsonOutputMode:
+				recordDriveHealthOutcome(doc)
+			case jsonFormat:
+				result, err = doc.MarshalJSONLine()
+			default:
+				result = doc.Health.FormatHealthBlock()
+			}
+		}
 	case jsonFormat:
 		var info DeviceInfo
 		if info, err = getDeviceInfoReadOnly(path); err == nil {
@@ -1176,6 +1243,32 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 			recordDeviceInfoOutcome(info)
 			result = info.StringShort()
 		}
+	case cmdType == CommandDevice:
+		var info DeviceInfo
+		if info, err = getDeviceInfo(path, fullScan); err == nil {
+			recordDeviceInfoOutcome(info)
+			if !fullScan {
+				result = info.String()
+			}
+		}
+	case cmdType == CommandFolder:
+		var info FolderInfo
+		if info, err = getFolderInfo(path, fullScan); err == nil {
+			recordFolderInfoOutcome(info)
+			result = info.String()
+		}
+	case cmdType == CommandFile:
+		var info FileInfo
+		if info, err = getFileInfo(path, fullScan); err == nil {
+			recordFileInfoOutcome(info)
+			result = info.String()
+		}
+	case cmdType == CommandNetwork:
+		var info NetworkInfo
+		if info, err = getNetworkInfo(path, fullScan); err == nil {
+			recordNetworkInfoOutcome(info)
+			result = info.String()
+		}
 	default:
 		result, err = handler.Info(path, fullScan)
 	}
@@ -1183,7 +1276,15 @@ func runGenericCommand(cmd *flag.FlagSet, cmdType CommandType, args []string, hi
 		reportOpError(err, path, historyLogger)
 		return
 	}
-	fmt.Print(result)
+	if result != "" {
+		fmt.Println(strings.TrimRight(result, "\n")) // the result line starts a line of its own
+	}
+	if wantACL {
+		if err := recordPermissions(append([]string{path}, alsoPaths...)); err != nil {
+			reportOpError(err, path, historyLogger)
+			return
+		}
+	}
 
 	historyLogger.SetSuccess()
 }

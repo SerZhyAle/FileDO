@@ -112,8 +112,14 @@ func vdServeMain(args []string) error {
 	path, handoffPath := args[0], args[1]
 	ro, withCred := false, false
 	var partHandle windows.Handle
+	var starter *vdStarterWatch
 	for _, w := range args[2:] {
 		switch {
+		case strings.HasPrefix(w, vdServeStarterWord):
+			var err error
+			if starter, err = vdParseStarter(w); err != nil {
+				return err
+			}
 		case w == "ro":
 			ro = true
 		case w == vdServeCredWord:
@@ -214,6 +220,34 @@ func vdServeMain(args []string) error {
 		lastStatus = time.Now()
 	}
 
+	if starter != nil {
+		starter.logf = logf
+		starter.recorded = func() bool {
+			m, ok := vdFindMount(info.ContainerID)
+			return ok && m.ServerPID == os.Getpid()
+		}
+		starter.record = func(res vdResult) error {
+			row := vdMountRow{ContainerID: info.ContainerID, Path: path, Letter: res.Letter, ReadOnly: ro,
+				MountedAt: time.Now(), ServerPID: os.Getpid(), Port: port, IQN: iqn,
+				Serial: vdisk.DiskSerial(info.ContainerID), Session: res.Session, Profile: info.Profile.String(),
+				MountPath: res.MountPath, VolumeGUID: res.VolumeGUID, MountBase: res.MountBase}
+			row.ServerStarted, _ = vdProcessStart(os.Getpid())
+			if isPartLocator(path) {
+				row.Carrier = "partition"
+			}
+			os.Remove(handoffPath) // the secret is not needed any more
+			return vdUpdateState(func(s *vdState) error {
+				s.Mounts = append(s.Mounts, row)
+				return nil
+			})
+		}
+	}
+
+	// A mark left by an earlier server of this container is stale.
+	if err := vdClearKeepUnclean(info.ContainerID); err != nil {
+		logf("auto repair: the old mark could not be removed: %v", err)
+	}
+
 	started := time.Now()
 	var seen bool
 	var lastActive time.Time
@@ -259,6 +293,19 @@ loop:
 				writeStatus()
 			}
 		}
+		if starter != nil {
+			watched, giveUp := starter.check(srv.SessionActive())
+			if giveUp {
+				if srv.SessionActive() {
+					seen, how = true, "unclean"
+				}
+				reason = "the mounting command ended before the disk was mounted"
+				break
+			}
+			if watched {
+				starter = nil
+			}
+		}
 		if srv.SessionActive() {
 			seen, lastActive = true, time.Now()
 		} else if !seen && time.Since(started) > vdAttachGrace {
@@ -275,12 +322,16 @@ loop:
 	var cerr error
 	// Only a volume the initiator actually had can have been pulled away
 	// from its file system; a server nobody logged in to closes cleanly.
+	keepUnclean := !ro && vdKeepsUnclean(info.ContainerID)
+	if keepUnclean && how == "clean" {
+		how = "unclean"
+	}
 	switch {
 	case how == "nosave":
 		s, _ := c.RAMState()
 		logf("ram: unmount nosave drops %d MB written since the save of %s", s.DirtyBytes>>20, vdTime(s.LastGoodSave))
 		cerr = c.Discard()
-	case how == "unclean" && seen:
+	case how == "unclean" && (seen || keepUnclean):
 		cerr = c.Abandon()
 	default:
 		cerr = c.Close()
@@ -337,6 +388,10 @@ type vdRequest struct {
 	// when Fix is set, a read-only scan otherwise - and detach again (vdisk_chkdsk_windows.go).
 	Chkdsk bool `json:"chkdsk,omitempty"`
 	Fix    bool `json:"fix,omitempty"`
+	// AutoRepair asks _attach to run chkdsk /f /x once before the volume is handed over, on a
+	// writable mount of a container not closed cleanly; ContainerID names its keep-unclean mark.
+	AutoRepair  bool   `json:"auto_repair,omitempty"`
+	ContainerID string `json:"container_id,omitempty"`
 	// StateDir is the caller's state root. A process started through the
 	// consent prompt gets a fresh environment, so an overridden root would
 	// otherwise not reach it and its log lines would land elsewhere. The
@@ -371,6 +426,10 @@ type vdResult struct {
 	// decoded and cut to a readable size. The step does not judge the code; the command does.
 	ChkdskExit int    `json:"chkdsk_exit,omitempty"`
 	ChkdskText string `json:"chkdsk_text,omitempty"`
+	// AutoRepairRan: _attach ran the automatic check; ChkdskExit, ChkdskText and
+	// AutoRepairError (chkdsk could not run) say how it went.
+	AutoRepairRan   bool   `json:"auto_repair_ran,omitempty"`
+	AutoRepairError string `json:"auto_repair_error,omitempty"`
 	// CleanupWarning: the detach finished, but the private mount folder of a no-letter mount could not be
 	// removed. The next no-letter mount's sweep removes it; the unmount still succeeded (AUD-84-F2).
 	CleanupWarning string `json:"cleanup_warning,omitempty"`
@@ -546,6 +605,13 @@ func vdAttach(req vdRequest, cancelPath string) (res vdResult, err error) {
 		// AUD-32-F8: usage, before the initiator or any disk is touched.
 		return res, vdUsagef("attach needs the container disk's serial (FDD and 20 hex digits); nothing was touched")
 	}
+	if req.AutoRepair {
+		// Set before anything is touched: an attach that fails before the check passed must not
+		// let the block server close the container as clean.
+		if err = vdSetKeepUnclean(req.ContainerID); err != nil {
+			return res, fmt.Errorf("could not prepare the automatic check: %w", err)
+		}
+	}
 	if err = step("checking the initiator service"); err != nil {
 		return res, err
 	}
@@ -661,6 +727,43 @@ func vdAttach(req vdRequest, cancelPath string) (res vdResult, err error) {
 		// format gives no drive letter: the step that follows detaches.
 		vdLogf("attach %s: formatted %s for format", req.IQN, vol)
 		return res, nil
+	}
+	if req.AutoRepair && !req.ReadOnly && formattedAs == "" {
+		if err = step("automatic check: chkdsk /f /x"); err != nil {
+			return res, err
+		}
+		letter, lerr := assignLetter(vol, "")
+		if lerr != nil {
+			return res, lerr
+		}
+		code, text, rerr := vdChkdskRun(letter, true)
+		res.AutoRepairRan, res.ChkdskExit, res.ChkdskText = true, code, text
+		if rerr != nil {
+			res.AutoRepairError = rerr.Error()
+		}
+		if err = vdisk.DeleteVolumeMountPoint(letter + `\`); err != nil {
+			return res, err
+		}
+		if vdAutoRepairJudge(code, res.AutoRepairError).Writable {
+			if err = vdClearKeepUnclean(req.ContainerID); err != nil {
+				return res, err
+			}
+		} else {
+			// A failed check is never followed by a writable volume: the disk comes back read-only.
+			if err = setDiskOffline(disk); err != nil {
+				return res, err
+			}
+			if err = setDiskOnline(disk, true); err != nil {
+				return res, fmt.Errorf("could not bring disk %d back read-only: %w", disk, err)
+			}
+			if vol, err = waitVolumeOnDisk(disk, 60*time.Second); err != nil {
+				return res, err
+			}
+		}
+	} else if req.AutoRepair {
+		if err = vdClearKeepUnclean(req.ContainerID); err != nil {
+			return res, err
+		}
 	}
 	res.VolumeGUID = vol
 	if req.Chkdsk {
@@ -1119,6 +1222,12 @@ func vdRunElevated(verb string, req vdRequest, batch bool, onStart func(cancel s
 	defer os.Remove(reqPath)
 	defer os.Remove(resPath)
 	defer os.Remove(resPath + ".cancel")
+	// The step reads the request and removes it at once, so its being under way
+	// is said by a file of its own: the block server looks for it (vdisk_orphan_windows.go).
+	running := d + `\` + tag + vdStepRunning
+	if err := os.WriteFile(running, nil, 0o600); err == nil {
+		defer os.Remove(running)
+	}
 	if onStart != nil {
 		onStart(resPath + ".cancel")
 	}
@@ -1136,7 +1245,7 @@ func vdRunElevated(verb string, req vdRequest, batch bool, onStart func(cancel s
 		}
 	} else {
 		if batch {
-			return vdResult{}, errTransport("this step needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+			return vdResult{}, vdNeedsAdmin("this step", "")
 		}
 		exe, err := os.Executable()
 		if err != nil {
@@ -1241,6 +1350,11 @@ func vdStartServer(path, handoff string, ro, encrypted bool, cred []byte, part w
 		argv = append(argv, "ro")
 	}
 	var inherited []windows.Handle
+	if h, word, err := vdStarterHandle(); err == nil {
+		defer windows.CloseHandle(h)
+		argv = append(argv, word)
+		inherited = append(inherited, h)
+	}
 	if part != 0 {
 		// A partition disk's handle (SP-0148 8.3): inherited under the same
 		// handle number, named on the command line, and nothing else with it.
@@ -1292,7 +1406,7 @@ func vdStartServer(path, handoff string, ro, encrypted bool, cred []byte, part w
 		inherited = append(inherited, credRead)
 	}
 	if len(inherited) > 0 {
-		// Inheritance limited to the pipe's read end and a partition handle:
+		// Inheritance limited to this process's own handle, the pipe's read end and a partition handle:
 		// without the handle list the server would also inherit whatever
 		// inheritable handles this process holds - the GUI's output pipes
 		// among them - and keep them open for the life of the mount.
@@ -1413,6 +1527,7 @@ type vdMountOpts struct {
 	ReadOnly bool
 	NoScan   bool
 	NoLetter bool
+	NoRepair bool // this mount runs no automatic check
 	Worker   bool
 	Keep     bool    // stay resident and remount if the block server dies (the logon task's word)
 	Cred     credArg // p:, pf:, pe:, k:, or the bare sole trailing token
@@ -1457,6 +1572,8 @@ func vdParseMountOpts(args []string) (o vdMountOpts, err error) {
 			o.Worker = true
 		case "keep":
 			o.Keep = true
+		case vdAutoRepairOptOutWord:
+			o.NoRepair = true
 		case "nohist", "no_history":
 			// Handled as a history-suppression word; never a bare password.
 		case "stdin":
@@ -1494,7 +1611,7 @@ func vdParseMountOpts(args []string) (o vdMountOpts, err error) {
 // "X:" alone is far likelier a mistyped option than a password.
 func vdMountOptionWord(w string) bool {
 	switch strings.ToLower(w) {
-	case "ro", "readonly", "noscan", "noletter", "worker", "keep", "stdin", "as", "nohist", "no_history":
+	case "ro", "readonly", "noscan", "noletter", "worker", "keep", "stdin", "as", "nohist", "no_history", vdAutoRepairOptOutWord:
 		return true
 	}
 	return driveRootSpelling.MatchString(w)
@@ -1552,7 +1669,7 @@ func vdMount(args []string, batch bool) error {
 		}
 	}
 	if (batch || o.Worker) && !windows.GetCurrentProcessToken().IsElevated() {
-		return errTransport("mounting needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+		return vdNeedsAdmin("mounting", "")
 	}
 	if err := vdClearStaleMount(info.ContainerID, path, batch); err != nil {
 		return err
@@ -1607,6 +1724,8 @@ func vdMount(args []string, batch bool) error {
 		defer clear(cred)
 	}
 
+	ro, repair := vdApplyAutoRepairPlan(info, ro, o.NoRepair)
+
 	var cancelPath string
 	attached := false
 	removeCleanup := func() {}
@@ -1636,7 +1755,8 @@ func vdMount(args []string, batch bool) error {
 		fmt.Println("Connecting the disk needs administrator rights for the Windows iSCSI initiator; Windows will ask for consent now.")
 	}
 	req := vdRequest{Port: h.Port, IQN: h.IQN, Secret: h.Secret, Serial: h.Serial,
-		Label: h.Label, Letter: letter, ReadOnly: ro, NeverHeld: vdNeverHeldData(info), NoLetter: o.NoLetter}
+		Label: h.Label, Letter: letter, ReadOnly: ro, NeverHeld: vdNeverHeldData(info), NoLetter: o.NoLetter,
+		AutoRepair: repair, ContainerID: info.ContainerID}
 	res, err := vdRunElevated("_attach", req, batch, func(c string) { cancelPath = c })
 	os.Remove(handoff) // the secret is not needed any more
 	if err != nil {
@@ -1644,6 +1764,11 @@ func vdMount(args []string, batch bool) error {
 		return err
 	}
 	attached = true
+	autoRepair := ""
+	if res.AutoRepairRan {
+		out := vdFinishAutoRepair(info.ContainerID, path, res.ChkdskExit, res.AutoRepairError, res.ChkdskText)
+		autoRepair, ro = out.Outcome, ro || !out.Writable
+	}
 	row := vdMountRow{ContainerID: info.ContainerID, Path: path, Letter: res.Letter, ReadOnly: ro,
 		MountedAt: time.Now(), ServerPID: pid, ServerStarted: started, Port: h.Port, IQN: h.IQN,
 		Serial: h.Serial, Session: res.Session, Profile: info.Profile.String(), MountPath: res.MountPath, VolumeGUID: res.VolumeGUID, MountBase: res.MountBase}
@@ -1665,7 +1790,7 @@ func vdMount(args []string, batch bool) error {
 	}
 	fmt.Printf("Mounted%s at %s. Unmount with: filedo %s unmount\n", roText, res.MountPath, path)
 	runNumber("logicalBytes", info.LogicalSize)
-	runSetData(map[string]interface{}{
+	data := map[string]interface{}{
 		"path":        path,
 		"containerId": info.ContainerID,
 		"profile":     info.Profile.String(),
@@ -1676,12 +1801,16 @@ func vdMount(args []string, batch bool) error {
 		"formatted":   res.Formatted,
 		"transport":   "iscsi",
 		"ramDirty":    info.Profile == vdisk.ProfileRAM && !ro,
-	})
+	}
+	if autoRepair != "" {
+		data["autoRepair"] = autoRepair
+	}
+	runSetData(data)
 	EmitFindingEvent("info", "Disk mounted", map[string]interface{}{"vdMount": map[string]interface{}{"containerId": info.ContainerID, "mountPath": res.MountPath, "volumeGuid": res.VolumeGUID, "letter": res.Letter, "readOnly": ro}})
 	vdLogf("mount %s at %s%s", path, res.MountPath, vdConsentTag())
 	vdTouchRegistry(info.ContainerID)
 	if info.Clean && !ro {
-		vdClearRecovery(info.ContainerID)
+		vdClearRecoveryKeepFailed(info.ContainerID)
 	}
 	return nil
 }
@@ -1703,6 +1832,7 @@ type vdRunSaveResult struct {
 // _attach, mount state registration, and recovery cleanup) without overwriting
 // the outer command's `runSetData`/`runNumber` payload.
 func vdMountSession(path string, info vdisk.Info, letter string, ro bool, cred []byte, credSrc credArg, batch bool) (vdRunMountResult, error) {
+	ro, repair := vdApplyAutoRepairPlan(info, ro, vdAutoRepairRunOptOut)
 	var cancelPath string
 	attached := false
 	removeCleanup := func() {}
@@ -1734,6 +1864,7 @@ func vdMountSession(path string, info vdisk.Info, letter string, ro bool, cred [
 	req := vdRequest{
 		Port: h.Port, IQN: h.IQN, Secret: h.Secret, Serial: h.Serial,
 		Label: h.Label, Letter: letter, ReadOnly: ro, NeverHeld: vdNeverHeldData(info),
+		AutoRepair: repair, ContainerID: info.ContainerID,
 	}
 	res, err := vdRunElevated("_attach", req, batch, func(c string) { cancelPath = c })
 	os.Remove(handoff)
@@ -1742,6 +1873,10 @@ func vdMountSession(path string, info vdisk.Info, letter string, ro bool, cred [
 		return vdRunMountResult{}, err
 	}
 	attached = true
+	if res.AutoRepairRan {
+		out := vdFinishAutoRepair(info.ContainerID, path, res.ChkdskExit, res.AutoRepairError, res.ChkdskText)
+		ro = ro || !out.Writable
+	}
 	row := vdMountRow{
 		ContainerID: info.ContainerID, Path: path, Letter: res.Letter, ReadOnly: ro,
 		MountedAt: time.Now(), ServerPID: pid, ServerStarted: started, Port: h.Port, IQN: h.IQN,
@@ -1758,7 +1893,7 @@ func vdMountSession(path string, info vdisk.Info, letter string, ro bool, cred [
 	vdLogf("mount %s at %s%s", path, res.MountPath, vdConsentTag())
 	vdTouchRegistry(info.ContainerID)
 	if info.Clean && !ro {
-		vdClearRecovery(info.ContainerID)
+		vdClearRecoveryKeepFailed(info.ContainerID)
 	}
 	return vdRunMountResult{Row: row, Formatted: res.Formatted}, nil
 }
@@ -1971,7 +2106,7 @@ func vdUnmountOne(row vdMountRow, force, nosave, batch bool) (alive bool, how st
 		how = "unclean"
 	case nosave: // unclean as well, and without the save an Abandon would make
 		how = "nosave"
-	case res.Unclean:
+	case res.Unclean, vdKeepsUnclean(row.ContainerID):
 		how = "unclean"
 	}
 	var stopErr error
@@ -1994,7 +2129,7 @@ func vdUnmountOne(row vdMountRow, force, nosave, batch bool) (alive bool, how st
 		return alive, how, res, err
 	}
 	if how == "clean" || !alive {
-		vdClearRecovery(row.ContainerID)
+		vdClearRecoveryKeepFailed(row.ContainerID)
 	}
 	if stopErr != nil {
 		vdLogf("unmount %s from %s: %s, server close failed: %v", row.Path, vdRowPlace(row), how, stopErr)

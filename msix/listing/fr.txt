@@ -3,10 +3,10 @@
 # Prose style: ".." au lieu des points de suspension, trait d'union simple au lieu du tiret.
 
 @@ShortDescription
-Boîte à outils tout-en-un pour le stockage : vérifiez la vraie capacité et la vitesse des clés USB et cartes SD, repérez les faux supports, triez les fichiers en double, effacez l'espace libre pour rendre la récupération plus difficile, protégez un fichier par mot de passe et automatisez vos tâches en CLI JSON - en fenêtre ou en ligne de commande.
+Testez la capacité et la vitesse des clés USB et cartes SD. Parcourez et déplacez vos fichiers avec FileDO Commander, repérez les doublons, effacez l'espace libre pour freiner la récupération, protégez un fichier par mot de passe et automatisez vos tâches en CLI JSON.
 
 @@Description
-Votre clé USB ou votre carte SD a-t-elle vraiment la taille annoncée sur l'étiquette ? FileDO est une boîte à outils tout-en-un pour le stockage qui y écrit de vraies données puis les relit, si bien qu'un faux support est démasqué avant d'avaler vos fichiers. Le test remplit l'espace libre : sur un support de grande taille, il prend du temps. FileDO aide aussi à gérer et automatiser les données sur tout support : il trouve les fichiers en double, compare et copie des dossiers, efface l'espace libre pour rendre la récupération plus difficile, protège un fichier par mot de passe et propose des commandes CLI JSON déterministes.
+Vérifiez la capacité USB et SD, gérez vos fichiers, trouvez les doublons et protégez vos données. Cette boîte à outils tout-en-un pour le stockage écrit de vraies données dans l'espace libre puis les relit, afin qu'un faux support soit démasqué avant d'avaler vos fichiers ; sur un grand support, le test prend du temps. Parcourez vos dossiers dans le gestionnaire à deux volets, comparez et copiez des arborescences, effacez l'espace libre pour rendre la récupération plus difficile, protégez un fichier par mot de passe et automatisez vos tâches en CLI JSON.
 
 Ouvrez-le depuis le menu Démarrer ou tapez filedo dans n'importe quel terminal - le même moteur tourne derrière les deux.
 
@@ -14,7 +14,10 @@ VÉRIFIER
 - Test de capacité : écrit de vraies données dans l'espace libre puis les relit, si bien qu'une clé USB ou une carte SD qui promet plus d'espace qu'elle n'en a est démasquée avant d'avaler vos fichiers. Commencez avec une carte vide : seul l'espace libre est testé, et une grande carte prend du temps.
 - Test de vitesse des disques, des dossiers et des partages réseau, avec des mesures de temps détaillées.
 
-RANGER ET DÉPLACER
+PARCOURIR, RANGER ET DÉPLACER
+- Parcourez les dossiers, rangez et déplacez vos fichiers avec FileDO Commander, le gestionnaire de fichiers à deux volets.
+- Touches de fonction à la manière de Norton Commander ou de Total Commander (F5 copier, F6 déplacer, F7 nouveau dossier, F8 supprimer), une liste de commandes avec Ctrl+Maj+P, des onglets et une liste de dossiers favoris.
+- FileDO exécute la copie, le déplacement et la suppression, avec annulation ; Maj+Suppr supprime définitivement. Commander a sa propre fenêtre de réglages et ses jeux de couleurs, et reprend les réglages de Total Commander après un aperçu, sans rien modifier dans Total Commander.
 - Recherche de doublons : comparaison des fichiers par contenu, avec un cache de hachages réutilisé d'une exécution à l'autre ; un doublon n'est supprimé qu'après une comparaison octet par octet ; suppression ou déplacement des doublons selon le plus ancien, le plus récent ou le nom.
 - Comparer deux dossiers et copier de grandes arborescences avec progression en direct, temps restant estimé et ménagement des disques lents ou endommagés.
 
@@ -32,10 +35,10 @@ SCRIPTS ET AGENTS
 - Opérations CLI déterministes pour scripts et agents IA : réponses --json sur une ligne, flux --events, codes de sortie fixes, list et sizes, sommes SHA-256, replace-text exact et text-info, delete et move annulables, wait, archive et filedo query pour les données système, lecteurs, processus et Git.
 
 VIE PRIVÉE
-FileDO fonctionne entièrement sur votre appareil. Il ne se connecte ni à Internet ni à aucun autre ordinateur, et il n'a ni télémétrie, ni publicité, ni compte. Le code source est ouvert : https://github.com/SerZhyAle/FileDO
+FileDO travaille sur votre appareil, sans télémétrie ni publicité. Il n'utilise le réseau que si vous le demandez : ouvrir un dossier réseau, vérifier ou télécharger une adresse web donnée dans une commande, ou vous connecter, si vous le voulez, à vos propres appareils ou à Google Drive dans FileDO Commander, ce qui reste désactivé tant que vous ne vous connectez pas. Le code source est ouvert : https://github.com/SerZhyAle/FileDO
 
 BON À SAVOIR
-- Voici l'édition Microsoft Store. Elle n'ajoute pas d'entrées au menu contextuel de l'Explorateur ; elles viennent avec l'installateur MSI. Elle prend en charge le type de fichier .fd-sec : un double-clic sur un conteneur ouvre FileDO. Les mêmes opérations sont disponibles dans la fenêtre et avec la commande filedo.
+- Voici l'édition Microsoft Store. Sous Windows 11, elle inclut le menu de premier niveau de l'Explorateur avec des libellés traduits : "File DO.." sur les fichiers et les dossiers (les entrées de restauration n'apparaissent que pour les conteneurs .fd-sec) et "Open in FileDO Commander" sur les dossiers, le fond d'un dossier et les lecteurs ; sur les dossiers, Windows 11 regroupe les deux entrées sous FileDO. Elle prend aussi en charge le type de fichier .fd-sec : un double-clic sur un conteneur ouvre FileDO. Les mêmes opérations sont disponibles dans la fenêtre et avec la commande filedo.
 - FileDO a besoin de l'accès complet (full trust) d'une application de bureau aux données brutes des disques et des périphériques : le test de capacité, la mesure de vitesse et l'effacement ne peuvent pas fonctionner sans lui. L'effacement et le remplissage détruisent des données par conception et demandent toujours confirmation avant de toucher aux racines de disque ou aux dossiers système.
 - Le montage des disques virtuels .fdd n'est pas disponible dans l'édition Microsoft Store : une application empaquetée ne peut ni configurer l'initiateur iSCSI de Windows ni demander des droits d'administrateur. Un double-clic sur un .fdd ouvre FileDO sur ce conteneur, que l'on peut relire entièrement à la recherche de dommages et exporter ici ; pour le monter, prenez le setup ou la version portable sur GitHub.
 - Dans un terminal, filedo query affiche la mémoire Windows, la charge du processeur, les processus actifs, les lecteurs locaux, les périphériques présents et les commits locaux d’un fichier. L’historique nécessite Git pour Windows.
@@ -48,19 +51,19 @@ Test de capacité : écrit de vraies données dans l'espace libre puis les relit
 Tests de vitesse en lecture et en écriture pour les disques, les dossiers et les partages réseau, avec des mesures de temps détaillées
 
 @@Feature3
-Recherche de doublons par contenu avec un cache de hachages réutilisable ; suppression ou déplacement selon le plus ancien, le plus récent ou le nom
+FileDO Commander : gestionnaire à deux volets, touches de Norton ou Total Commander ; FileDO copie, déplace et supprime, avec annulation
 
 @@Feature4
-Comparer deux dossiers et copier de grandes arborescences avec progression en direct, temps restant estimé et ménagement des disques lents ou endommagés
+Recherche de doublons par contenu avec un cache de hachages réutilisable ; suppression ou déplacement selon le plus ancien, le plus récent ou le nom
 
 @@Feature5
-Écraser l'espace libre ou un seul fichier pour rendre la récupération plus difficile ; vider un dossier demande d'abord de taper WIPE
+Comparer deux dossiers et copier de grandes arborescences avec progression en direct, temps restant estimé et ménagement des disques lents ou endommagés
 
 @@Feature6
-Fichiers secrets : placer un fichier dans un conteneur .fd-sec protégé par mot de passe, le récupérer ou l'ouvrir sans le décompresser
+Écraser l'espace libre ou un seul fichier pour rendre la récupération plus difficile ; vider un dossier demande d'abord de taper WIPE
 
 @@Feature7
-La copie d'un conteneur ouvert est en lecture seule, réservée à votre compte et supprimée dès que vous avez terminé
+Fichiers secrets : placer un fichier dans un conteneur .fd-sec avec mot de passe, le récupérer ou ouvrir une copie en lecture seule, supprimée ensuite
 
 @@Feature8
 Une fenêtre pour chaque tâche et la commande filedo pour n'importe quel terminal - un seul moteur derrière les deux
@@ -78,7 +81,7 @@ fausse clé usb
 fausse capacité
 
 @@SearchTerm3
-capacité clé usb
+gestionnaire de fichiers
 
 @@SearchTerm4
 capacité carte sd
@@ -93,4 +96,4 @@ effacer espace libre
 fichier mot de passe
 
 @@ReleaseNotes
-Nouveau : la fenêtre est réécrite et embarque son runtime .NET, le téléchargement est donc plus lourd ; pages pour les fichiers, tailles et sommes de contrôle et pour vérifier une sauvegarde ; le nettoyage des doublons montre d'abord un aperçu. Nouvelles commandes, dont list, sizes, hash, delete, move, undo, replace-text, wait et query, essai à blanc et modes d'exécution. Modifié, vérifiez vos scripts : une table de codes de sortie et une réponse --json pour toutes les commandes ; doublons, suppression à la comparaison, rehash et suppression après opération passent par la Corbeille et, sur clé USB, carte SD ou partage réseau, s'arrêtent sans --permanent en ligne de commande ; copy refuse les options inconnues.
+Nouveau programme : FileDO Commander, un gestionnaire de fichiers à deux volets avec les touches de Total Commander ou de Norton Commander. Il ouvre les archives comme des dossiers, trie, renomme et compare, montre un téléphone Android relié par câble et les ordinateurs du réseau, et copie par tâches avec annulation. Dans la fenêtre : vérification d'un nouveau lecteur avec un seul verdict, jeux de sauvegarde, suppression des fichiers anciens, vue en arbre de JSON, XML et INI. Le menu de l'Explorateur parle la langue de Windows. Nouvelles commandes : run, find-text, write-text, data, exists, fetch, holders et d'autres sujets de query. Copier par-dessus, déplacer et supprimer de nombreux fichiers est plusieurs fois plus rapide, et les chemins très longs vont à la Corbeille. Modifié, vérifiez vos scripts : une lettre de lecteur désigne tout le lecteur, une option de copy mal tapée est refusée et [ ] dans un motif sont des caractères ordinaires.

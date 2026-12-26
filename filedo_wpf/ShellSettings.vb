@@ -12,11 +12,28 @@ Imports Microsoft.Win32
 ' Reads and writes the exact registry keys and defaults of filedo_win_vb/ShellSettings.vb.
 Public Module ShellSettings
 
-    Private Const DefaultKeyPath As String = "Software\FileDO"
     Private Const PlacementVersion As Integer = 3
 
-    Friend KeyPathOverride As String = Nothing
-    Friend ValuesForTest As Dictionary(Of String, Object) = Nothing
+    ' The storage core (key path, test dictionary) is SharedPrefs.vb, shared with filedo_commander
+    ' (FILEDO-0399); these two forward to it so every caller keeps its spelling.
+    Friend Property KeyPathOverride As String
+        Get
+            Return SharedPrefs.KeyPathOverride
+        End Get
+        Set(value As String)
+            SharedPrefs.KeyPathOverride = value
+        End Set
+    End Property
+
+    Friend Property ValuesForTest As Dictionary(Of String, Object)
+        Get
+            Return SharedPrefs.ValuesForTest
+        End Get
+        Set(value As Dictionary(Of String, Object))
+            SharedPrefs.ValuesForTest = value
+        End Set
+    End Property
+
     Friend Event ValuesChanged()
 
     Private ReadOnly resetPrefixes As New HashSet(Of String)(StringComparer.Ordinal)
@@ -24,36 +41,18 @@ Public Module ShellSettings
     Public Const ShellPrefix As String = "Shell"
     Public Const DiskManagerPrefix As String = "DiskManager"
 
-    Private Function ActiveKeyPath() As String
-        Return If(String.IsNullOrEmpty(KeyPathOverride), DefaultKeyPath, KeyPathOverride)
-    End Function
-
     Private Function ReadValue(name As String) As Object
-        If ValuesForTest IsNot Nothing Then
-            Dim value As Object = Nothing
-            ValuesForTest.TryGetValue(name, value)
-            Return value
-        End If
-        Try
-            Using k = Registry.CurrentUser.OpenSubKey(ActiveKeyPath())
-                If k Is Nothing Then Return Nothing
-                Return k.GetValue(name)
-            End Using
-        Catch
-            Return Nothing
-        End Try
+        Return SharedPrefs.ReadValue(name)
     End Function
 
     Private Sub WriteValue(name As String, value As Object)
-        If ValuesForTest IsNot Nothing Then
-            ValuesForTest(name) = value
+        Dim inTest = ValuesForTest IsNot Nothing
+        If Not SharedPrefs.WriteValue(name, value) Then Return
+        If inTest Then
             RaiseEvent ValuesChanged()
             Return
         End If
         Try
-            Using k = Registry.CurrentUser.CreateSubKey(ActiveKeyPath())
-                If k IsNot Nothing Then k.SetValue(name, value)
-            End Using
             RaiseEvent ValuesChanged()
         Catch
         End Try
@@ -134,12 +133,11 @@ Public Module ShellSettings
     End Sub
 
     Public Function FinishNotification() As Boolean
-        Dim v = ReadValue("ShellFinishNotification")
-        Return Not TypeOf v Is Integer OrElse CInt(v) <> 0
+        Return SharedPrefs.FinishNotice()
     End Function
 
     Public Sub SetFinishNotification(value As Boolean)
-        WriteValue("ShellFinishNotification", If(value, 1, 0))
+        WriteValue(SharedPrefs.FinishNoticeValueName, If(value, 1, 0))
     End Sub
 
     Public Function ContextMenuEnabled() As Boolean
@@ -173,25 +171,19 @@ Public Module ShellSettings
         WriteValue(DiskManagerPrefix & "PlacementV", 0)
     End Sub
 
+    ' One value for FileDO's window and Commander (SharedPrefs.vb).
     Public Function ThemeChoice() As String
-        Dim v = TryCast(ReadValue("ShellTheme"), String)
-        If v Is Nothing Then Return "auto"
-        Select Case v.ToLowerInvariant()
-            Case "light", "dark", "auto" : Return v.ToLowerInvariant()
-            Case Else : Return "auto"
-        End Select
+        Return SharedPrefs.ThemeChoice()
     End Function
 
     Public Sub SetThemeChoice(choice As String)
-        Dim norm As String = If(choice, "auto").ToLowerInvariant()
-        If norm <> "light" AndAlso norm <> "dark" Then norm = "auto"
-        WriteValue("ShellTheme", norm)
+        WriteValue(SharedPrefs.ThemeValueName, SharedPrefs.NormalizeThemeChoice(choice))
     End Sub
 
     Public Function LastPage() As String
         Dim key = TryCast(ReadValue("ShellPage"), String)
         If Not String.IsNullOrWhiteSpace(key) Then Return key
-        Return "rail_job_settings"
+        Return "rail_job_capacity"
     End Function
 
     Public Sub SetLastPage(key As String)
@@ -234,6 +226,49 @@ Public Module ShellSettings
 
     Public Sub SetHistoryEnabled(enabled As Boolean)
         WriteValue("ShellHistory", If(enabled, 1, 0))
+    End Sub
+
+    ' FILEDO-0605: per-element switches of the run strip. Every element shows by
+    ' default; an unset value reads as shown. Each WriteValue raises
+    ' ValuesChanged, so the visible strip refreshes on touch.
+    Public Function ProgressShowRemaining() As Boolean
+        Dim v = ReadValue("ShellProgressRemaining")
+        If TypeOf v Is Integer Then Return CInt(v) <> 0
+        Return True
+    End Function
+
+    Public Sub SetProgressShowRemaining(value As Boolean)
+        WriteValue("ShellProgressRemaining", If(value, 1, 0))
+    End Sub
+
+    Public Function ProgressShowSpeed() As Boolean
+        Dim v = ReadValue("ShellProgressSpeed")
+        If TypeOf v Is Integer Then Return CInt(v) <> 0
+        Return True
+    End Function
+
+    Public Sub SetProgressShowSpeed(value As Boolean)
+        WriteValue("ShellProgressSpeed", If(value, 1, 0))
+    End Sub
+
+    Public Function ProgressShowTotals() As Boolean
+        Dim v = ReadValue("ShellProgressTotals")
+        If TypeOf v Is Integer Then Return CInt(v) <> 0
+        Return True
+    End Function
+
+    Public Sub SetProgressShowTotals(value As Boolean)
+        WriteValue("ShellProgressTotals", If(value, 1, 0))
+    End Sub
+
+    Public Function ProgressShowTarget() As Boolean
+        Dim v = ReadValue("ShellProgressTarget")
+        If TypeOf v Is Integer Then Return CInt(v) <> 0
+        Return True
+    End Function
+
+    Public Sub SetProgressShowTarget(value As Boolean)
+        WriteValue("ShellProgressTarget", If(value, 1, 0))
     End Sub
 
     Public Function CollapsedGroups() As HashSet(Of String)
@@ -318,20 +353,23 @@ Public Module ShellSettings
         WriteValue(prefix & "Dpi", dpi)
     End Sub
 
-    Friend LanguageOverride As String = Nothing
+    Friend Property LanguageOverride As String
+        Get
+            Return SharedPrefs.LanguageOverride
+        End Get
+        Set(value As String)
+            SharedPrefs.LanguageOverride = value
+        End Set
+    End Property
 
+    ' One value for FileDO's window and Commander (SharedPrefs.vb).
     Public Function Language() As String
-        If LanguageOverride IsNot Nothing Then Return LanguageOverride
-        Dim v = TryCast(ReadValue("GuiLang"), String)
-        If v IsNot Nothing AndAlso Localization.Languages.Contains(v) Then Return v
-        Dim c = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.ToLowerInvariant()
-        If Localization.Languages.Contains(c) Then Return c
-        Return "en"
+        Return SharedPrefs.Language()
     End Function
 
     Public Sub SetLanguage(lang As String)
         If Not Localization.Languages.Contains(lang) OrElse Language() = lang Then Return
-        WriteValue("GuiLang", lang)
+        WriteValue(SharedPrefs.LanguageValueName, lang)
         Localization.ResetShellDict()
     End Sub
 
@@ -396,6 +434,16 @@ Public Module ShellSettings
 
     Public Sub SetDiskManagerWelcomed(shown As Boolean)
         WriteValue("DiskManagerWelcomed", If(shown, 1, 0))
+    End Sub
+
+    ' FILEDO-0512: the Store build's one-time "FileDO Commander is here" notice was shown.
+    Public Function CommanderNoticeShown() As Boolean
+        Dim v = ReadValue("CommanderNoticeShown")
+        Return TypeOf v Is Integer AndAlso CInt(v) <> 0
+    End Function
+
+    Public Sub SetCommanderNoticeShown(shown As Boolean)
+        WriteValue("CommanderNoticeShown", If(shown, 1, 0))
     End Sub
 
     Friend Const RememberedLimit As Integer = 12
@@ -478,40 +526,54 @@ Public Module ShellSettings
 
 End Module
 
-Public Module PackagingInfo
-
-    <DllImport("kernel32.dll", CharSet:=CharSet.Unicode)>
-    Private Function GetCurrentPackageFullName(ByRef length As Integer, name As System.Text.StringBuilder) As Integer
-    End Function
-
-    Private Const ErrorInsufficientBuffer As Integer = 122
-    Private cached As Boolean? = Nothing
-    Friend OverrideForTest As Boolean? = Nothing
-
-    Public Function IsPackaged() As Boolean
-        If OverrideForTest.HasValue Then Return OverrideForTest.Value
-        If cached.HasValue Then Return cached.Value
-        Dim result = False
-        Try
-            Dim len = 0
-            result = (GetCurrentPackageFullName(len, Nothing) = ErrorInsufficientBuffer)
-        Catch
-            result = False
-        End Try
-        cached = result
-        Return result
-    End Function
-
-End Module
-
 Public Module ShellLog
 
     Friend ReportsDirForTest As String = Nothing
     Private ReadOnly sync As New Object()
+    Private pruned As Boolean = False
+    Private Const MaxKeptOldSessionLogs As Integer = 7
+
+    Private Sub PruneOldSessionLogsLocked()
+        If pruned Then Return
+        pruned = True
+        Try
+            Dim dir = GetAppDataDir()
+            Dim currentName = $"filedo_wpf.session-{Environment.ProcessId}.log"
+            Dim files = New DirectoryInfo(dir).GetFiles("filedo_wpf.session-*.log")
+            If files.Length <= MaxKeptOldSessionLogs Then Return
+            Array.Sort(files, Function(a, b) b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc))
+            Dim kept = 0
+            For Each f In files
+                If String.Equals(f.Name, currentName, StringComparison.OrdinalIgnoreCase) Then Continue For
+                kept += 1
+                If kept <= MaxKeptOldSessionLogs Then Continue For
+                Try
+                    f.Delete()
+                Catch
+                End Try
+            Next
+        Catch
+        End Try
+    End Sub
+
+    Public Const AppDataDirEnvVar As String = "FILEDO_APP_DATA_DIR"
+
+    Friend Function ResolveAppDataDir() As String
+        Dim envDir = Environment.GetEnvironmentVariable(AppDataDirEnvVar)
+        If Not String.IsNullOrWhiteSpace(envDir) Then
+            Dim trimmed = envDir.Trim()
+            Try
+                Return Path.GetFullPath(trimmed)
+            Catch
+                Return trimmed
+            End Try
+        End If
+        Dim appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+        Return Path.Combine(appData, "FileDO")
+    End Function
 
     Public Function GetAppDataDir() As String
-        Dim appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
-        Dim dir = Path.Combine(appData, "FileDO")
+        Dim dir = ResolveAppDataDir()
         If Not Directory.Exists(dir) Then Directory.CreateDirectory(dir)
         Return dir
     End Function
@@ -528,6 +590,7 @@ Public Module ShellLog
             Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
             Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [{context}] {ex?.GetType().Name}: {ex?.Message}{Environment.NewLine}"
             SyncLock sync
+                PruneOldSessionLogsLocked()
                 File.AppendAllText(path, line)
             End SyncLock
         Catch
@@ -539,6 +602,7 @@ Public Module ShellLog
             Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
             Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [info] {If(message, "")}{Environment.NewLine}"
             SyncLock sync
+                PruneOldSessionLogsLocked()
                 File.AppendAllText(path, line)
             End SyncLock
         Catch
@@ -550,6 +614,7 @@ Public Module ShellLog
             Dim path = IO.Path.Combine(GetAppDataDir(), $"filedo_wpf.session-{Environment.ProcessId}.log")
             Dim line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} [debug] {If(message, "")}{Environment.NewLine}"
             SyncLock sync
+                PruneOldSessionLogsLocked()
                 File.AppendAllText(path, line)
             End SyncLock
         Catch

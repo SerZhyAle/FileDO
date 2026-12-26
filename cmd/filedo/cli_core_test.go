@@ -247,6 +247,8 @@ func TestTargetClassification(t *testing.T) {
 	defer os.Chdir(wd)
 	os.WriteFile(filepath.Join(dir, "x.txt"), []byte("x"), 0o644)
 	os.Mkdir(filepath.Join(dir, "sub"), 0o755)
+	os.Mkdir(filepath.Join(dir, "a"), 0o755)
+	os.WriteFile(filepath.Join(dir, "b"), []byte("b"), 0o644)
 
 	cases := []struct{ in, kind string }{
 		{`\\server\share`, "network"},
@@ -257,6 +259,10 @@ func TestTargetClassification(t *testing.T) {
 		{"C:", "device"},
 		{`C:\`, "device"},
 		{"d", "device"},
+		{"a", "folder"},
+		{"a:", "device"},
+		{"b", "file"},
+		{"b:", "device"},
 		{".", "folder"},
 		{"sub", "folder"},
 		{"x.txt", "file"},
@@ -614,6 +620,18 @@ func TestProbeForcedRestoreDuringWritesLeavesNoMarker(t *testing.T) {
 	}
 }
 
+// A completed speed test answers with both measured speeds.
+func TestSpeedTestReturnsSpeeds(t *testing.T) {
+	t.Chdir(t.TempDir())
+	speeds, err := runSpeedTest("Folder", t.TempDir(), "1", false, true, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if speeds.WriteMBps <= 0 || speeds.ReadMBps <= 0 {
+		t.Fatalf("speeds %+v, want both above 0", speeds)
+	}
+}
+
 // TestSpeedStopRemovesFiles is AUD-02-F5: the speed test observes a stop in
 // every loop, ends stopped, and leaves no test file behind.
 func TestSpeedStopRemovesFiles(t *testing.T) {
@@ -633,7 +651,7 @@ func TestSpeedStopRemovesFiles(t *testing.T) {
 	cwd := t.TempDir()
 	target := t.TempDir()
 	t.Chdir(cwd)
-	err = runSpeedTest("Folder", target, "1", false, true, nil)
+	_, err = runSpeedTest("Folder", target, "1", false, true, nil)
 	if !errors.Is(err, errRunStopped) {
 		t.Fatalf("a stopped speed test: %v, want errRunStopped", err)
 	}

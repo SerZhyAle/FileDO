@@ -76,7 +76,7 @@ Public Class HelpMap
                 Return map
             End Using
         Catch ex As Exception
-            ShellLog.Write("help map", ex)
+            Help.LogFailure("help map", ex)
             Return Nothing
         End Try
     End Function
@@ -139,7 +139,7 @@ Public Module Help
                 Next
             Next
         Catch ex As Exception
-            ShellLog.Write("help root", ex)
+            LogFailure("help root", ex)
         End Try
         Return ""
     End Function
@@ -152,7 +152,25 @@ Public Module Help
                 Try
                     mapValue = HelpMap.Parse(File.ReadAllText(Path.Combine(r, MapFile)))
                 Catch ex As Exception
-                    ShellLog.Write("help map read", ex)
+                    LogFailure("help map read", ex)
+                End Try
+            End If
+#If COMMANDER Then
+            Const EmbeddedMapName As String = "FileDOCommander.help-map.json"
+#Else
+            Const EmbeddedMapName As String = "FileDOWpf.help-map.json"
+#End If
+            If mapValue Is Nothing Then
+                Try
+                    Using stream = GetType(HelpMap).Assembly.GetManifestResourceStream(EmbeddedMapName)
+                        If stream IsNot Nothing Then
+                            Using reader As New StreamReader(stream)
+                                mapValue = HelpMap.Parse(reader.ReadToEnd())
+                            End Using
+                        End If
+                    End Using
+                Catch ex As Exception
+                    LogFailure("help map read", ex)
                 End Try
             End If
         End If
@@ -185,11 +203,12 @@ Public Module Help
         Return "shell"
     End Function
 
-    Public Function Resolve(surfaceId As String, Optional elementId As String = Nothing) As HelpTarget
+    Public Function Resolve(surfaceId As String, Optional elementId As String = Nothing, Optional language As String = Nothing) As HelpTarget
         Dim normId = NormalizeSurfaceId(surfaceId)
         If String.Equals(normId, IndexId, StringComparison.OrdinalIgnoreCase) Then
             Return IndexTarget()
         End If
+        If String.IsNullOrEmpty(elementId) Then elementId = CommanderHelpContent.InheritedElement(normId)
         Dim m = Map()
         Dim s As HelpSurface = If(m Is Nothing, Nothing, m.ById(normId))
         Dim hops = 0
@@ -201,7 +220,7 @@ Public Module Help
             Return New HelpTarget() With {.SurfaceId = normId, .HelpId = IndexId}
         End If
         Dim helpId = s.HelpId
-        Dim lang = ShellSettings.Language()
+        Dim lang = If(language, CurrentLanguage())
         If Not PageExists(helpId, lang) AndAlso s.Fallback <> "" Then helpId = s.Fallback
         Dim anchor = ""
         If Not String.IsNullOrEmpty(elementId) AndAlso HelpContent.HasElement(helpId, elementId) Then
@@ -264,19 +283,34 @@ Public Module Help
         Return PageFile(helpId, lang) <> ""
     End Function
 
-    Public Function Address(target As HelpTarget) As String
-        Dim lang = ShellSettings.Language()
-        Dim themeName = If(ThemePalette.ResolveIsDark(), "dark", "light")
+    Public Function Address(target As HelpTarget, Optional language As String = Nothing, Optional dark As Boolean? = Nothing) As String
+        Dim lang = If(language, CurrentLanguage())
+        Dim themeName = If(If(dark, ThemePalette.ResolveIsDark()), "dark", "light")
         Dim found = PageFile(target.HelpId, lang)
         Dim tail = "?theme=" & themeName & If(target.Anchor <> "", "#" & target.Anchor, "")
         If found <> "" Then
             Dim readable = ReadableCopyOf(found)
             Return New Uri(readable).AbsoluteUri & tail
         End If
+#If COMMANDER Then
+        Return CommanderKitHost.HelpBase & lang & "/" & target.HelpId & ".html" & tail
+#Else
         Return Links.Site & "help/" & lang & "/" & target.HelpId & ".html" & tail
+#End If
+    End Function
+
+    Private Function CurrentLanguage() As String
+#If COMMANDER Then
+        Return SharedPrefs.Language()
+#Else
+        Return ShellSettings.Language()
+#End If
     End Function
 
     Private Function ReadableCopyOf(source As String) As String
+#If COMMANDER Then
+        Return source
+#Else
         If RootForTest IsNot Nothing OrElse Not PackagingInfo.IsPackaged() Then Return source
         Try
             Dim r = Help.Root()
@@ -288,9 +322,10 @@ Public Module Help
             End If
             Return Path.Combine(dest, source.Substring(r.Length).TrimStart("\"c))
         Catch ex As Exception
-            ShellLog.Write("help copy", ex)
+            LogFailure("help copy", ex)
             Return source
         End Try
+#End If
     End Function
 
     Private Sub CopyTree(src As String, dest As String)
@@ -303,8 +338,9 @@ Public Module Help
         Next
     End Sub
 
-    Public Sub Open(ownerHandle As IntPtr, surfaceId As String, Optional elementId As String = Nothing)
-        Go(ownerHandle, Address(Resolve(surfaceId, elementId)))
+    Public Sub Open(ownerHandle As IntPtr, surfaceId As String, Optional elementId As String = Nothing,
+                    Optional language As String = Nothing, Optional dark As Boolean? = Nothing)
+        Go(ownerHandle, Address(Resolve(surfaceId, elementId, language), language, dark))
     End Sub
 
     Public Sub OpenIndex(ownerHandle As IntPtr)
@@ -317,7 +353,15 @@ Public Module Help
         ElseIf address.StartsWith("file:", StringComparison.OrdinalIgnoreCase) AndAlso TryDefaultBrowser(address) Then
             Return
         Else
+#If COMMANDER Then
+            Try
+                Process.Start(New ProcessStartInfo(address) With {.UseShellExecute = True})
+            Catch ex As Exception
+                LogFailure("help browser", ex)
+            End Try
+#Else
             Links.Open(ownerHandle, address)
+#End If
         End If
     End Sub
 
@@ -337,7 +381,7 @@ Public Module Help
             Process.Start(New ProcessStartInfo(exe, args) With {.UseShellExecute = False})
             Return True
         Catch ex As Exception
-            ShellLog.Write("help browser", ex)
+            LogFailure("help browser", ex)
             Return False
         End Try
     End Function
@@ -366,6 +410,15 @@ Public Module Help
         Return True
     End Function
 
+    Friend Sub LogFailure(context As String, ex As Exception)
+#If COMMANDER Then
+        Trace.TraceError("{0}: {1}", context, ex.GetType().Name)
+#Else
+        ShellLog.Write(context, ex)
+#End If
+    End Sub
+
+#If Not COMMANDER Then
     Public Function ButtonName() As String
         Return Localization.T("vd_mgr_name_help")
     End Function
@@ -373,5 +426,6 @@ Public Module Help
     Public Function ButtonTip() As String
         Return ButtonName() & " (F1)"
     End Function
+#End If
 
 End Module

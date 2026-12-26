@@ -87,6 +87,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups := setup(t, now, older)
 	sum, err := ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -103,6 +104,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, now, older)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -119,6 +121,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, older, newer)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -131,6 +134,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, now, now)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -143,6 +147,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, newer, older)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -159,6 +164,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, now, older)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,
@@ -179,6 +185,7 @@ func TestProcessDuplicateGroups_MoveConflictPolicies(t *testing.T) {
 	dstDir, vicPath, groups = setup(t, older, newer)
 	sum, err = ProcessDuplicateGroups(groups, DuplicateOptions{
 		Action:         MoveAction,
+		ArchiveLevel:   -1,
 		TargetDir:      dstDir,
 		SelectionMode:  FirstAlphaAsOriginal,
 		BatchMode:      true,

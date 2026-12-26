@@ -4,6 +4,9 @@ Option Infer On
 
 Imports System.Globalization
 Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
+Imports System.Windows.Media
 Imports Sza.UiKit.Model
 
 ' WPF Disk Manager window on Sza.UiKit WindowSpec + ListPage + DetailsPlace.Beside + KitMenus.
@@ -74,8 +77,23 @@ Public Module DiskManagerWindowSpec
         }
     End Function
 
+    Public Sub SplitEmptyStateMessage(message As String, ByRef heading As String, ByRef detail As String)
+        Dim text = If(message, "").Trim()
+        heading = text
+        detail = ""
+        Dim sep = text.IndexOf(". ", StringComparison.Ordinal)
+        If sep > 0 AndAlso sep + 2 < text.Length Then
+            heading = text.Substring(0, sep + 1).Trim()
+            detail = text.Substring(sep + 2).Trim()
+        End If
+    End Sub
+
     Private Function BuildEmptyState(ctrl As DiskManagerController) As EmptyState
-        Dim state As New EmptyState(ctrl.EmptyStateMessage()) With {
+        Dim heading = ""
+        Dim detail = ""
+        SplitEmptyStateMessage(ctrl.EmptyStateMessage(), heading, detail)
+        Dim state As New EmptyState(heading) With {
+            .Detail = detail,
             .Glyph = DiskGlyphs.DiskContainer
         }
         If ctrl.Snapshot IsNot Nothing AndAlso ctrl.Snapshot.Disks.Count = 0 Then
@@ -114,7 +132,7 @@ Public Module DiskManagerWindowSpec
             },
             New ListColumn(Of DiskRecord)("protection", Localization.T("vd_mgr_col_protection"),
                                           Function(r) DiskStates.ProtectionText(r, Localization.GetDict(ShellSettings.Language()))) With {
-                .MinWidth = 90
+                .MinWidth = 120
             },
             New ListColumn(Of DiskRecord)("size", Localization.T("vd_col_size"),
                                           Function(r) If(r.IsImage OrElse r.LogicalSize <= 0, "-", DiskStates.SizeText(r.LogicalSize))) With {
@@ -244,19 +262,8 @@ Public Module DiskManagerWindowSpec
         cmds.Add(ActionCmd(ctrl, DiskAction.Adopt, "vd_mgr_act_adopt", CommandPlace.More, needsSelection:=False, singleSelection:=False))
         cmds.Add(ActionCmd(ctrl, DiskAction.Autostart, "vd_mgr_act_autostart", CommandPlace.More, needsSelection:=False, singleSelection:=False))
 
-        ' Toolbar utility buttons (Refresh, Settings, Main window, Help + Help menu).
-        cmds.Add(New KitCommand("refresh-disks", Localization.T("vd_mgr_btn_refresh"),
-                                Function(ctx)
-                                    ctrl.AttachSession(ctx.Session)
-                                    Return ctx.Session.RefreshAsync()
-                                End Function) With {
-            .Glyph = DiskGlyphs.For(DiskAction.Refresh),
-            .Shortcut = DiskShortcuts.TextFor(DiskAction.Refresh),
-            .Hint = Localization.T("vd_tip_refresh"),
-            .HideCaption = True,
-            .Place = CommandPlace.Bar,
-            .StartsGroup = True
-        })
+        ' Toolbar utility buttons (Settings, Main window; Refresh is provided by ListPage's list-refresh,
+        ' and Help is provided by WindowSpec's header @help plus the More menu entries below).
         cmds.Add(New KitCommand("open-settings", Localization.T("rail_job_settings"),
                                 Function(ctx)
                                     ctrl.AttachSession(ctx.Session)
@@ -264,9 +271,10 @@ Public Module DiskManagerWindowSpec
                                     Return Task.CompletedTask
                                 End Function) With {
             .Glyph = "app.settings",
-            .Hint = Localization.T("settings_startup"),
+            .Hint = Localization.T("vd_mgr_btn_settings_tip"),
             .HideCaption = True,
-            .Place = CommandPlace.Bar
+            .Place = CommandPlace.Bar,
+            .StartsGroup = True
         })
         cmds.Add(New KitCommand("open-main-window", Localization.T("vd_mgr_btn_main"),
                                 Function(ctx)
@@ -277,18 +285,6 @@ Public Module DiskManagerWindowSpec
             .Glyph = "nav.go-to",
             .Shortcut = DiskShortcuts.KeyText(System.Windows.Input.Key.O, System.Windows.Input.ModifierKeys.Control Or System.Windows.Input.ModifierKeys.Shift),
             .Hint = Localization.T("vd_tip_main"),
-            .Place = CommandPlace.Bar
-        })
-        cmds.Add(New KitCommand("open-help-page", Localization.T("vd_mgr_name_help"),
-                                Function(ctx)
-                                    ctrl.AttachSession(ctx.Session)
-                                    ctrl.OpenHelpPage()
-                                    Return Task.CompletedTask
-                                End Function) With {
-            .Glyph = DiskGlyphs.Help,
-            .Shortcut = DiskShortcuts.KeyText(System.Windows.Input.Key.F1, System.Windows.Input.ModifierKeys.None),
-            .Hint = Localization.T("vd_tip_help"),
-            .HideCaption = True,
             .Place = CommandPlace.Bar
         })
         cmds.Add(New KitCommand("help-dialog-more", Localization.T("vd_help_menu_help"),
@@ -358,31 +354,56 @@ Public Module DiskManagerWindowSpec
         }
     End Function
 
+    Private Function VerifyToneOf(outcome As String) As Tone
+        Select Case outcome
+            Case "passed" : Return Tone.Ok
+            Case "failed" : Return Tone.Danger
+            Case "stopped" : Return Tone.Warning
+            Case Else : Return Tone.Neutral
+        End Select
+    End Function
+
     Private Function BuildDetails(ctrl As DiskManagerController, r As DiskRecord) As SettingGroup()
-        Dim where = If(r.IsPartition, If(r.PartitionPlace <> "", r.PartitionPlace, Localization.T("vd_part_carrier_partition")), r.Path)
-        Dim title = ctrl.DisplayName(r) & "  -  " & where
+        Dim title = ctrl.DisplayName(r)
         Dim lines = ctrl.DetailSentences(r)
         lines.AddRange(ctrl.GroupedWhySentences({r}))
 
-        Dim rows As New List(Of SettingBase)()
-        rows.Add(New InfoSetting("disk-summary", "") With {
-            .Value = Function() String.Join(Environment.NewLine, lines)
-        })
+        Dim groups As New List(Of SettingGroup) From {
+            New SettingGroup("disk-detail", title) With {
+                .Collapsible = False,
+                .InitiallyOpen = True,
+                .Flow = GroupFlow.OneColumn,
+                .Rows = {
+                    New InfoSetting("disk-summary", "") With {
+                        .Value = Function() String.Join(Environment.NewLine, lines)
+                    }
+                }
+            }
+        }
 
         Dim guidance = ctrl.VerifyGuidanceLines(r)
         If guidance.Count > 0 Then
-            rows.Add(New InfoSetting("disk-verify-guidance", Localization.T("vd_mgr_guide_title")) With {
-                .Value = Function() String.Join(Environment.NewLine, guidance)
-            })
-            rows.Add(New ActionSetting("disk-verify-help", "") With {
-                .Commands = {
-                    New KitCommand("detail-verify-help", Localization.T("vd_mgr_guide_help_link"),
-                                   Function(ctx)
-                                       ctrl.AttachSession(ctx.Session)
-                                       ctrl.OpenHelpPage()
-                                       Return Task.CompletedTask
-                                   End Function) With {
-                        .Glyph = DiskGlyphs.Help
+            Dim verifyTone = VerifyToneOf(ctrl.VerifyOutcome(r))
+            groups.Add(New SettingGroup("disk-verify", Localization.T("vd_mgr_guide_title")) With {
+                .Collapsible = False,
+                .InitiallyOpen = True,
+                .Flow = GroupFlow.OneColumn,
+                .Rows = {
+                    New InfoSetting("disk-verify-guidance", "") With {
+                        .Value = Function() String.Join(Environment.NewLine, guidance),
+                        .Tone = Function() verifyTone
+                    },
+                    New ActionSetting("disk-verify-help", "") With {
+                        .Commands = {
+                            New KitCommand("detail-verify-help", Localization.T("vd_mgr_guide_help_link"),
+                                           Function(ctx)
+                                               ctrl.AttachSession(ctx.Session)
+                                               ctrl.OpenHelpPage()
+                                               Return Task.CompletedTask
+                                           End Function) With {
+                                .Glyph = DiskGlyphs.Help
+                            }
+                        }
                     }
                 }
             })
@@ -407,19 +428,74 @@ Public Module DiskManagerWindowSpec
             End If
         Next
         If offeredCmds.Count > 0 Then
-            rows.Add(New ActionSetting("disk-actions", Localization.T("vd_mgr_detail_show")) With {
-                .Commands = offeredCmds.ToArray()
-            })
-        End If
-
-        Return {
-            New SettingGroup("disk-detail", title) With {
+            groups.Add(New SettingGroup("disk-actions-group", Localization.T("vd_mgr_detail_show")) With {
                 .Collapsible = False,
                 .InitiallyOpen = True,
                 .Flow = GroupFlow.OneColumn,
-                .Rows = rows.ToArray()
-            }
-        }
+                .Rows = {
+                    New ActionSetting("disk-actions", "") With {
+                        .Commands = offeredCmds.ToArray()
+                    }
+                }
+            })
+        End If
+
+        Dim infoRows = ctrl.InfoRows(r)
+        If infoRows.Count > 0 Then
+            Dim settingRows As New List(Of SettingBase)()
+            For Each row In infoRows
+                Dim capturedVal = row.Value
+                settingRows.Add(New InfoSetting(row.Id, row.Label) With {
+                    .Value = Function() capturedVal,
+                    .Monospace = row.Monospace
+                })
+            Next
+            groups.Add(New SettingGroup("disk-info", Localization.T("vd_mgr_detail_info_title")) With {
+                .Collapsible = True,
+                .InitiallyOpen = True,
+                .Flow = GroupFlow.OneColumn,
+                .Rows = settingRows.ToArray()
+            })
+        End If
+
+        Return groups.ToArray()
+    End Function
+
+    Public Sub SyncEmptyFilterVisibility(root As DependencyObject, hasDisks As Boolean)
+        If root Is Nothing Then Return
+        Dim filterEl = FindByAutomationId(root, "list-filter")
+        If filterEl Is Nothing Then Return
+        Dim target = FindToolRowHost(filterEl)
+        If target Is Nothing Then target = filterEl
+        target.Visibility = If(hasDisks, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Function FindByAutomationId(root As DependencyObject, automationId As String) As FrameworkElement
+        If root Is Nothing Then Return Nothing
+        Dim fe = TryCast(root, FrameworkElement)
+        If fe IsNot Nothing AndAlso String.Equals(AutomationProperties.GetAutomationId(fe), automationId, StringComparison.Ordinal) Then
+            Return fe
+        End If
+        Dim count = VisualTreeHelper.GetChildrenCount(root)
+        For i = 0 To count - 1
+            Dim found = FindByAutomationId(VisualTreeHelper.GetChild(root, i), automationId)
+            If found IsNot Nothing Then Return found
+        Next
+        Return Nothing
+    End Function
+
+    Private Function FindToolRowHost(el As DependencyObject) As FrameworkElement
+        Dim cur = VisualTreeHelper.GetParent(el)
+        Dim fallback As FrameworkElement = Nothing
+        While cur IsNot Nothing
+            Dim fe = TryCast(cur, FrameworkElement)
+            If fe IsNot Nothing Then
+                If fallback Is Nothing Then fallback = fe
+                If String.Equals(fe.GetType().Name, "ListToolRow", StringComparison.Ordinal) Then Return fe
+            End If
+            cur = VisualTreeHelper.GetParent(cur)
+        End While
+        Return fallback
     End Function
 
     Private Function ActionCmd(ctrl As DiskManagerController, act As DiskAction, labelKey As String, place As CommandPlace,

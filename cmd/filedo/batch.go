@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
+
+	"filedo/fsx"
 )
 
 // The `from` batch: a `.lst` file of FileDO command lines, run in order in one
@@ -121,7 +124,7 @@ func parseBatchArgs(rest []string) (string, batchOptions, error) {
 				opts.detailFile = val
 				continue
 			case strings.HasPrefix(arg, "-"):
-				return "", opts, exitClassf(10, "unknown option %q for 'from' command", arg)
+				return "", opts, exitClassf(10, "unknown option %q for from", arg)
 			}
 		}
 		if filePath == "" {
@@ -141,7 +144,7 @@ func parseBatchArgs(rest []string) (string, batchOptions, error) {
 // `--overwrite` and missing parent folders fail fast.
 func validateBatchDetailPath(rawPath string, overwrite bool) (string, error) {
 	cleaned := filepath.Clean(rawPath)
-	if abs, err := filepath.Abs(cleaned); err == nil {
+	if abs, err := fsx.Abs(cleaned); err == nil {
 		cleaned = abs
 	}
 	if info, err := os.Lstat(cleaned); err == nil {
@@ -250,13 +253,18 @@ func preflightAtomicBatchLines(lines []string) error {
 }
 
 func preflightAtomicStepArgs(label string, args []string) error {
+	// The refusal names what the user started: a chain counts steps, a batch lines.
+	whole := "batch"
+	if strings.HasPrefix(label, "step ") {
+		whole = "chain"
+	}
 	for _, a := range args {
 		if a == "--" {
 			break
 		}
 		low := strings.ToLower(a)
 		if low == "--permanent" || low == "--no-undo" {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s uses %s, which cannot be rolled back", label, a))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s uses %s, which cannot be rolled back", label, a))
 		}
 	}
 	if f, _, err := extractDryRunFlags(args); err == nil {
@@ -276,16 +284,19 @@ func preflightAtomicStepArgs(label string, args []string) error {
 	}
 	firstLow := strings.ToLower(args[0])
 	if contains(list_of_flags_for_wipe, firstLow) {
-		return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs wipe, which cannot be rolled back", label))
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs wipe, which cannot be rolled back", label))
 	}
 	if contains(list_of_flags_for_backup, firstLow) {
-		return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs backup, which cannot be rolled back", label))
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs backup, which cannot be rolled back", label))
 	}
 	if contains(list_of_flags_for_archive, firstLow) {
-		return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs archive, which cannot be rolled back", label))
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs archive, which cannot be rolled back", label))
+	}
+	if name := atomicUnsupportedVerb(firstLow, args[1:]); name != "" {
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs %s, which cannot be rolled back with --atomic", label, name))
 	}
 	if contains(list_of_flags_for_offload, firstLow) {
-		return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs offload, which cannot be rolled back", label))
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs offload, which cannot be rolled back", label))
 	}
 	if contains(list_of_flags_for_duplicates, firstLow) ||
 		(len(args) >= 2 && contains(list_of_flags_for_duplicates, strings.ToLower(args[1]))) ||
@@ -295,41 +306,41 @@ func preflightAtomicStepArgs(label string, args []string) error {
 			if al == "archive-del" || al == "--archive-del" || al == "archive-delete" || al == "--archive-delete" ||
 				strings.HasPrefix(al, "archive-del=") || strings.HasPrefix(al, "--archive-del=") ||
 				strings.HasPrefix(al, "archive-delete=") || strings.HasPrefix(al, "--archive-delete=") {
-				return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs check-duplicates archive-del, which cannot be rolled back with --atomic", label))
+				return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs check-duplicates archive-del, which cannot be rolled back with --atomic", label))
 			}
 		}
 	}
 	if contains(list_of_flags_for_mirror, firstLow) {
-		return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs mirror, which cannot be rolled back with --atomic", label))
+		return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs mirror, which cannot be rolled back with --atomic", label))
 	}
 	if contains(list_of_flags_for_select, firstLow) {
 		so, serr := parseSelectArgs(args[1:], time.Now())
 		if serr != nil {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs select with invalid flags (%v)", label, serr))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs select with invalid flags (%v)", label, serr))
 		}
 		if aerr := selectCheckAtomicCompatibility(so); aerr != nil {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs select %s, which cannot be rolled back (%v)", label, so.action, aerr))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs select %s, which cannot be rolled back (%v)", label, so.action, aerr))
 		}
 		if so.action == "archive" || so.action == "hash" {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs select %s, which is not a transactional atomic mutation", label, so.action))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs select %s, which is not a transactional atomic mutation", label, so.action))
 		}
 	}
 	if firstLow == "chain" {
 		opts, perr := parseChainArgs(args[1:])
 		if perr != nil {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs chain with invalid flags (%v)", label, perr))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs chain with invalid flags (%v)", label, perr))
 		}
 		if opts.inputMode != "inline" {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs nested %s chain, whose steps cannot be verified up front", label, opts.inputMode))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs nested %s chain, whose steps cannot be verified up front", label, opts.inputMode))
 		}
 		for sIdx, sb := range opts.inlineStepBuilders {
 			toks, serr := splitChainLine(sb.rawLine)
 			if serr != nil {
-				return refuseAtomicIrreversible("batch", fmt.Sprintf("%s nested chain step %d syntax error: %v", label, sIdx+1, serr))
+				return refuseAtomicIrreversible(whole, fmt.Sprintf("%s nested chain step %d syntax error: %v", label, sIdx+1, serr))
 			}
 			_, _, cmdArgs, derr := extractStepDirectives(toks)
 			if derr != nil {
-				return refuseAtomicIrreversible("batch", fmt.Sprintf("%s nested chain step %d directive error: %v", label, sIdx+1, derr))
+				return refuseAtomicIrreversible(whole, fmt.Sprintf("%s nested chain step %d directive error: %v", label, sIdx+1, derr))
 			}
 			if aerr := preflightAtomicStepArgs(fmt.Sprintf("%s chain step %d", label, sIdx+1), cmdArgs); aerr != nil {
 				return aerr
@@ -341,7 +352,7 @@ func preflightAtomicStepArgs(label string, args []string) error {
 		if len(args) >= 2 {
 			sub := strings.ToLower(args[1])
 			if sub == "register" || sub == "unregister" {
-				return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs fdsec %s, which cannot be rolled back", label, sub))
+				return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs fdsec %s, which cannot be rolled back", label, sub))
 			}
 		}
 	}
@@ -358,34 +369,66 @@ func preflightAtomicStepArgs(label string, args []string) error {
 			switch v.name {
 			case "list", "status", "info", "verify", "disks":
 			default:
-				return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs vd %s, which cannot be rolled back", label, v.name))
+				return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs vd %s, which cannot be rolled back", label, v.name))
 			}
 		}
 	}
 	if len(args) >= 2 {
 		secondLow := strings.ToLower(args[1])
 		if secondLow == "wipe" || secondLow == "w" {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs wipe, which cannot be rolled back", label))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs wipe, which cannot be rolled back", label))
 		}
 		if isFdsecOp(secondLow) {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs %s, which cannot be rolled back", label, secondLow))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs %s, which cannot be rolled back", label, secondLow))
 		}
 		if secondLow == "clean" || secondLow == "cln" || secondLow == "c" ||
 			secondLow == "test" || secondLow == "recover" || secondLow == "repair" ||
 			(secondLow == "fill" && !(len(args) >= 3 && (strings.EqualFold(args[2], "verify") || strings.EqualFold(args[2], "v")))) ||
 			(secondLow == "f" && !(len(args) >= 3 && (strings.EqualFold(args[2], "verify") || strings.EqualFold(args[2], "v")))) {
-			return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs %s, which cannot be rolled back", label, secondLow))
+			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs %s, which cannot be rolled back", label, secondLow))
 		}
 		if secondLow == "probe" {
 			for _, pa := range args[2:] {
 				pl := strings.ToLower(pa)
 				if pl == "fix" || pl == "repair" || pl == "format" {
-					return refuseAtomicIrreversible("batch", fmt.Sprintf("%s runs probe %s, which cannot be rolled back", label, pl))
+					return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs probe %s, which cannot be rolled back", label, pl))
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// atomicUnsupportedVerb names the verbs that refuse --atomic when they start, so
+// a run that holds one is refused before its first step instead of half way.
+func atomicUnsupportedVerb(first string, rest []string) string {
+	switch {
+	case contains(list_of_flags_for_write_text, first):
+		return "write-text"
+	case contains(list_of_flags_for_prune, first):
+		return "prune"
+	case contains(list_of_flags_for_data, first):
+		if len(rest) > 0 {
+			switch sub := strings.ToLower(rest[0]); sub {
+			case "append", "patch":
+				return "data " + sub
+			}
+		}
+	case contains(list_of_flags_for_fetch, first):
+		if opts, err := parseFetchArgs(rest); err == nil && opts.sub == "get" {
+			return "fetch get"
+		}
+	case contains(list_of_flags_for_delete, first):
+		for _, a := range rest {
+			if a == "--" {
+				break
+			}
+			if strings.EqualFold(a, "--empty-only") {
+				return "delete --empty-only"
+			}
+		}
+	}
+	return ""
 }
 
 func executeFromFile(filePath string, historyLogger *HistoryLogger) error {
@@ -415,7 +458,7 @@ func executeFromFileWithOptions(filePath string, opts batchOptions, historyLogge
 		}
 	}
 
-	abs, err := filepath.Abs(filePath)
+	abs, err := fsx.Abs(filePath)
 	if err != nil {
 		abs = filePath
 	}
@@ -428,11 +471,19 @@ func executeFromFileWithOptions(filePath string, opts batchOptions, historyLogge
 	}
 	batchOpen[key] = true
 	batchDepth++
+	// Retention must keep every line's journal until the batch's own run pins them (FILEDO-0921).
+	releaseUndoRuns := collectUndoRuns()
+	defer releaseUndoRuns()
 	defer func() {
 		delete(batchOpen, key)
 		batchDepth--
 	}()
 
+	if st, serr := os.Stat(filePath); serr == nil && st.IsDir() {
+		derr := exitClassf(10, "%s is a folder, not a list of commands", filePath)
+		historyLogger.SetError(derr)
+		return derr
+	}
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
 		historyLogger.SetError(fmt.Errorf("failed to open file: %w", err))
@@ -567,7 +618,7 @@ func executeFromFileWithOptions(filePath string, opts batchOptions, historyLogge
 			continue
 		}
 		executedCount++
-		fmt.Printf("\n[%d] Executing: %s\n", executedCount, redactedLine)
+		notef("\n[%d] Executing: %s\n", executedCount, redactedLine)
 
 		step, stepErr := executeBatchStep(stepNum, args)
 		steps = append(steps, step)
@@ -582,7 +633,7 @@ func executeFromFileWithOptions(filePath string, opts batchOptions, historyLogge
 					failMsg = eventSafeErrorMessage(stepErr)
 				}
 				runItem("failed", redactedLine, failMsg)
-				fmt.Printf("Command %d failed\n", executedCount)
+				fmt.Printf("Command %d failed%s\n", executedCount, stepEndText(step.ExitCode, step.Reason))
 			}
 			if stopOnError {
 				stoppedOnError = true
@@ -921,6 +972,9 @@ func executeFromFileWithOptions(filePath string, opts batchOptions, historyLogge
 // batchLines decodes a batch file: UTF-8 with or without a byte-order mark,
 // or UTF-16 (little- or big-endian) with one - the default of PowerShell 5.1's
 // Out-File (CLI-14).
+//
+// A line in a Windows code page is kept as it is and refused where it would run
+// (lineIsUTF8): a comment in such a list does no harm.
 func batchLines(raw []byte) ([]string, error) {
 	var text string
 	switch {
@@ -947,6 +1001,14 @@ func batchLines(raw []byte) ([]string, error) {
 	text = strings.TrimPrefix(text, "\ufeff")
 	return strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), nil
 }
+
+// lineIsUTF8 says whether the names in a line can be read. Splitting it into words
+// has already turned the bytes of a code page into U+FFFD.
+func lineIsUTF8(line string) bool {
+	return utf8.ValidString(line) && !strings.ContainsRune(line, utf8.RuneError)
+}
+
+const notUTF8Text = "the line is not UTF-8 text, so its names cannot be read; save the list as UTF-8 and run it again"
 
 // splitBatchLine splits one line by the rules cmd.exe hands a program its
 // arguments with (CommandLineToArgvW / the MSVC runtime): whitespace separates;

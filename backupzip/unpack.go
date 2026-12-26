@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"unicode"
 
+	"filedo/callstat"
 	"filedo/fsx"
 )
 
@@ -48,6 +49,23 @@ var reservedStems = map[string]bool{
 // refuses, a drive letter or an alternate stream (any colon), a control
 // character.
 func checkComponent(c string) error {
+	if err := CheckEntryName(c); err != nil {
+		return err
+	}
+	stem := c
+	if i := strings.IndexByte(stem, '.'); i >= 0 {
+		stem = stem[:i]
+	}
+	if reservedStems[strings.ToUpper(strings.TrimRight(stem, " "))] {
+		return fmt.Errorf("the reserved device name %s", strings.ToUpper(stem))
+	}
+	return nil
+}
+
+// CheckEntryName is the rule for a name inside an archive: checkComponent without
+// the device names. Source trees hold files such as aux.c; they are written
+// through fsx.Exact, where such a name is an ordinary file (FILEDO-1177).
+func CheckEntryName(c string) error {
 	switch {
 	case c == "":
 		return errors.New("an empty path component")
@@ -63,13 +81,6 @@ func checkComponent(c string) error {
 			return errors.New("a control character in a name")
 		}
 	}
-	stem := c
-	if i := strings.IndexByte(stem, '.'); i >= 0 {
-		stem = stem[:i]
-	}
-	if reservedStems[strings.ToUpper(strings.TrimRight(stem, " "))] {
-		return fmt.Errorf("the reserved device name %s", strings.ToUpper(stem))
-	}
 	return nil
 }
 
@@ -81,7 +92,7 @@ func CheckName(c string) error { return checkComponent(c) }
 
 // cleanName turns a stored entry name into a '/'-separated relative path, or
 // refuses it: an absolute path, a drive letter, a UNC prefix and every
-// component checkComponent refuses.
+// component CheckEntryName refuses.
 func cleanName(name string) (rel string, dir bool, err error) {
 	n := strings.ReplaceAll(name, `\`, "/")
 	if n == "" {
@@ -94,7 +105,7 @@ func cleanName(name string) (rel string, dir bool, err error) {
 	n = strings.TrimSuffix(n, "/")
 	parts := strings.Split(n, "/")
 	for _, p := range parts {
-		if err := checkComponent(p); err != nil {
+		if err := CheckEntryName(p); err != nil {
 			return "", false, err
 		}
 	}
@@ -278,7 +289,7 @@ func Unpack(root string, entries []Screened, o UnpackOptions) (files, bytes int6
 		if !strings.HasPrefix(target, base+string(filepath.Separator)) {
 			return 0, 0, fmt.Errorf("%w: the entry %q resolves outside the destination; nothing more was written", ErrHostileEntry, e.Rel)
 		}
-		long := fsx.LongPath(target)
+		long := fsx.LongPath(fsx.Exact(target))
 		if e.Dir {
 			if err := os.MkdirAll(long, 0o755); err != nil {
 				return 0, 0, err
@@ -299,6 +310,9 @@ func Unpack(root string, entries []Screened, o UnpackOptions) (files, bytes int6
 	var filesDone, bytesDone atomic.Int64
 	runOneJob := func(job fileJob, buf []byte, isAborted func() bool) error {
 		if o.Resume && entryMatchesOnDisk(job.path, job.f) {
+			if err := fsx.AddAttrs(job.path, EntryAttrs(job.f)); err != nil {
+				return err
+			}
 			sz := int64(job.f.UncompressedSize64)
 			fd := filesDone.Add(1)
 			bd := bytesDone.Add(sz)
@@ -391,7 +405,10 @@ func Unpack(root string, entries []Screened, o UnpackOptions) (files, bytes int6
 	for i := len(dirs) - 1; i >= 0; i-- {
 		t := dirs[i].f.Modified
 		if !t.IsZero() {
-			_ = os.Chtimes(dirs[i].path, t, t)
+			_ = fsx.SetFileTimes(dirs[i].path, t, t)
+		}
+		if err := fsx.AddAttrs(dirs[i].path, EntryAttrs(dirs[i].f)); err != nil {
+			return files, bytes, err
 		}
 	}
 	if o.Stop != nil && o.Stop() {
@@ -457,7 +474,7 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 		}
 	}
 	if o.VerifyFile != nil {
-		if err := out.Sync(); err != nil {
+		if err := callstat.Sync("flush.file", out); err != nil {
 			out.Close()
 			os.Remove(path)
 			return n, err
@@ -468,7 +485,7 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 		return n, err
 	}
 	if t := f.Modified; !t.IsZero() {
-		_ = os.Chtimes(path, t, t)
+		_ = fsx.SetFileTimes(path, t, t)
 	}
 	if o.VerifyFile != nil {
 		var sum [sha256.Size]byte
@@ -477,6 +494,9 @@ func writeEntry(path string, f *zip.File, buf []byte, o UnpackOptions, filesDone
 			os.Remove(path)
 			return n, verr
 		}
+	}
+	if err := fsx.AddAttrs(path, EntryAttrs(f)); err != nil {
+		return n, err
 	}
 	filesDone.Add(1)
 	return n, nil

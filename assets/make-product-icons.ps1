@@ -26,6 +26,13 @@
 #    docs\assets\social-card.png      1200x630: the Open Graph image (one artwork with the preview, scaled)
 #    assets\identity\renditions\msix  the 19 logos msix\build-msix.ps1 packs, cut from the 256 px PNG
 #    packaging\wix\banner.bmp         493x58, and dialog.bmp 493x312: the installer wizard's art
+#  FileDO Commander is a declared part with a second drawing (PRODUCT-IDENTITY 0.14 section 15, FILEDO-0409): two
+#  blue panels on FileDO's plate, three forms like the product's, listed under parts[] in the manifest:
+#    assets\identity\master\commander-mark.svg, -medium.svg, -small.svg   its masters
+#    assets\commander.ico             16 24 32 48 64 128 256: filedo_commander.exe, its window, taskbar button and
+#                                     shortcuts
+#    assets\commander.png             256: the source of its MSIX logos
+#    assets\identity\renditions\msix-commander  the 18 logos of its own application in the MSIX package
 #  The Microsoft Store logo set in msix\store-logos\ is rendered from the master SVG by
 #  msix\make-store-logos.ps1 (headless Edge, about a minute; -StoreLogos runs it) and listed with the hash
 #  of the drawing it was rendered from (renderedFrom); a set rendered from another drawing is a NOTE.
@@ -89,6 +96,13 @@ $rel = [ordered]@{
     Dialog       = 'packaging/wix/dialog.bmp'
     Manifest     = 'assets/identity/identity-manifest.json'
     StoreLogos   = 'msix/store-logos'
+    # FileDO Commander, the declared part with its own mark (PRODUCT-IDENTITY 0.14 section 15, FILEDO-0409).
+    CmdMasterFull   = 'assets/identity/master/commander-mark.svg'
+    CmdMasterMedium = 'assets/identity/master/commander-mark-medium.svg'
+    CmdMasterSmall  = 'assets/identity/master/commander-mark-small.svg'
+    CmdIco          = 'assets/commander.ico'
+    CmdPng256       = 'assets/commander.png'
+    CmdMsixDir      = 'assets/identity/renditions/msix-commander'
 }
 # The second drawing and the copies this generator replaced; -Check fails while one is back (rule 3).
 $retired = @('assets/icon.svg', 'assets/icon-branded-512.png', 'packaging/wix/make-art.ps1')
@@ -97,7 +111,7 @@ function Get-OutPath([string]$r) { Join-Path $out ($r -replace '/', '\') }
 function Get-RepoPath([string]$r) { Join-Path $root ($r -replace '/', '\') }
 function New-ParentFolder([string]$file) {
     $dir = Split-Path -Parent $file
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+    if (-not (Test-FileDoPath $dir)) { New-FileDoDirectory -Path $dir }
 }
 
 # The files this run wrote, relative; -Check compares exactly these with the repository.
@@ -259,6 +273,95 @@ function Get-MarkShapes([int]$size) {
     return $shapes
 }
 
+# ---- the second drawing: FileDO Commander, a declared part (section 15) --------------------------
+# Two blue panels side by side on FileDO's own dark plate with its mint border - the plate is the element
+# shared with the product's mark (rule 3) - and a mint cursor bar in the left panel, the bar a two-panel
+# file manager moves. Three forms, as the product's: the full form (64 px and up) adds each panel's header
+# line and its rows, the medium form (33 to 63 px) keeps two rows, the small form (32 px and below) lets the
+# plate fill the square and keeps the panels and the cursor bar only. No stroke is thinner than 1 px.
+$cPanelTop    = [System.Drawing.Color]::FromArgb(255, 59, 130, 246)    # Panel blue #3B82F6
+$cPanelBottom = [System.Drawing.Color]::FromArgb(255, 30, 64, 175)     # Deep panel blue #1E40AF
+$cPanelEdge   = [System.Drawing.Color]::FromArgb(255, 147, 197, 253)   # Panel edge #93C5FD
+$cPanelRow    = [System.Drawing.Color]::FromArgb(220, 219, 234, 254)   # Row text #DBEAFE
+
+function Get-CommanderShapes([int]$size) {
+    $scale = [float]$size / 256.0
+    $shapes = [System.Collections.Generic.List[object]]::new()
+    $small = $size -le 32
+    $full = $size -ge 64
+
+    # 1. FileDO's plate and border, exactly as the product's mark draws them.
+    $pad = [float](14.0 * $scale)
+    $cornerR = [float](48.0 * $scale)
+    if ($small) {
+        $pad = [float](1.0 * $scale)
+        $cornerR = [float](6.0 * $scale)
+    }
+    $plateW = [float]($size - (2.0 * $pad))
+    $plate = @(@{ Ops = (Get-RoundedRectOps $pad $pad $plateW $plateW $cornerR); Closed = $true })
+    $shapes.Add(@{ Kind = 'fill'; Figures = $plate
+        Fill = @{ T = 'linear'; X1 = $pad; Y1 = $pad; X2 = [float]($pad + $plateW); Y2 = [float]($pad + $plateW); C1 = $cBgSurface; C2 = $cBgPlateEnd } })
+    $shapes.Add(@{ Kind = 'stroke'; Figures = $plate; Color = $cBorderOuter; Width = [float][Math]::Max(1.0, 2.5 * $scale) })
+
+    # 2. The two panels, in the 256-unit space of the master.
+    if ($small) { $px = @(24.0, 134.0); $pw = 98.0; $py = 36.0; $ph = 184.0; $pr = 12.0 }
+    else        { $px = @(40.0, 134.0); $pw = 82.0; $py = 50.0; $ph = 156.0; $pr = 10.0 }
+    $lineW = [float][Math]::Max(1.0, $(if ($full) { 4.0 } else { 6.0 }) * $scale)
+    foreach ($i in 0, 1) {
+        $x = [float]($px[$i] * $scale)
+        $y = [float]($py * $scale)
+        $w = [float]($pw * $scale)
+        $h = [float]($ph * $scale)
+        $panel = @(@{ Ops = (Get-RoundedRectOps $x $y $w $h ([float]($pr * $scale))); Closed = $true })
+        $shapes.Add(@{ Kind = 'fill'; Figures = $panel
+            Fill = @{ T = 'linear'; X1 = $x; Y1 = $y; X2 = $x; Y2 = [float]($y + $h); C1 = $cPanelTop; C2 = $cPanelBottom } })
+        if (-not $small) {
+            $shapes.Add(@{ Kind = 'stroke'; Figures = $panel; Color = $cPanelEdge; Width = [float][Math]::Max(1.0, 2.0 * $scale) })
+        }
+
+        # The cursor bar in the left panel; the right panel shows a row at its height.
+        if ($small) { $barY = 100.0; $barH = 40.0; $rowYs = @() }
+        elseif ($full) { $barY = 90.0; $barH = 20.0; $rowYs = @(126.0, 152.0, 178.0) }
+        else { $barY = 96.0; $barH = 22.0; $rowYs = @(144.0, 174.0) }
+        $rowLengths = if ($i -eq 0) { @(0.80, 0.60, 0.72) } else { @(0.85, 0.55, 0.65) }
+        $inset = [float](10.0 * $scale)
+        if ($i -eq 0) {
+            $bx = [float](($px[$i] + 6.0) * $scale)
+            $bw = [float](($pw - 12.0) * $scale)
+            $bar = @(@{ Ops = (Get-RoundedRectOps $bx ([float]($barY * $scale)) $bw ([float]($barH * $scale)) ([float]([Math]::Min(4.0, $barH / 2.0) * $scale))); Closed = $true })
+            $shapes.Add(@{ Kind = 'fill'; Figures = $bar; Fill = @{ T = 'solid'; C = $cAccentMint } })
+            if (-not $small) {
+                $ty = [float](($barY + $barH / 2.0) * $scale)
+                $shapes.Add(@{ Kind = 'line'; Color = $cBgDark; Width = $lineW
+                    X1 = [float]($x + $inset); Y1 = $ty; X2 = [float]($x + $inset + 0.6 * ($w - 2.0 * $inset)); Y2 = $ty })
+            }
+        } else {
+            $ty = [float](($barY + $barH / 2.0) * $scale)
+            $shapes.Add(@{ Kind = 'line'; Color = $cPanelRow; Width = [float][Math]::Max(1.0, $(if ($small) { 12.0 } else { 6.0 }) * $scale)
+                X1 = [float]($x + $inset); Y1 = $ty; X2 = [float]($x + $inset + 0.7 * ($w - 2.0 * $inset)); Y2 = $ty })
+        }
+
+        # The header line (full form) and the rows (full and medium).
+        if ($full) {
+            $hy = [float](($py + 22.0) * $scale)
+            $shapes.Add(@{ Kind = 'line'; Color = $cPanelEdge; Width = [float][Math]::Max(1.0, 3.0 * $scale)
+                X1 = [float]($x + $inset); Y1 = $hy; X2 = [float]($x + $w - $inset); Y2 = $hy })
+        }
+        for ($r = 0; $r -lt $rowYs.Count; $r++) {
+            $ry = [float]($rowYs[$r] * $scale)
+            $shapes.Add(@{ Kind = 'line'; Color = $cPanelRow; Width = $lineW
+                X1 = [float]($x + $inset); Y1 = $ry; X2 = [float]($x + $inset + $rowLengths[$r] * ($w - 2.0 * $inset)); Y2 = $ry })
+        }
+    }
+    return $shapes
+}
+
+# The drawing a picture is made from: FileDO's mark, or the part's.
+function Get-Shapes([int]$size, [string]$mark) {
+    if ($mark -eq 'commander') { return Get-CommanderShapes $size }
+    return Get-MarkShapes $size
+}
+
 # ---- the drawing replayed through GDI+ -----------------------------------------------------------
 
 function New-ShapePath($figures) {
@@ -296,7 +399,7 @@ function New-Canvas([int]$w, [int]$h) {
     return $bmp
 }
 
-function Render-FileDOIcon([int]$size) {
+function Render-FileDOIcon([int]$size, [string]$mark = 'filedo') {
     $bmp = New-Canvas $size $size
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
@@ -304,7 +407,7 @@ function Render-FileDOIcon([int]$size) {
     $g.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
     $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
     $g.Clear([System.Drawing.Color]::Transparent)
-    foreach ($shape in (Get-MarkShapes $size)) {
+    foreach ($shape in (Get-Shapes $size $mark)) {
         switch ($shape.Kind) {
             'fill' {
                 $path = New-ShapePath $shape.Figures
@@ -400,11 +503,11 @@ function Get-StrokeAttributes([System.Drawing.Color]$c, [double]$width) {
     return $a + " stroke-width=""$(Format-Num $width)"""
 }
 
-function Get-MarkSvg([int]$size, [string]$form) {
+function Get-MarkSvg([int]$size, [string]$form, [string]$mark = 'filedo') {
     $defs = [System.Collections.Generic.List[string]]::new()
     $body = [System.Collections.Generic.List[string]]::new()
     $n = 0
-    foreach ($shape in (Get-MarkShapes $size)) {
+    foreach ($shape in (Get-Shapes $size $mark)) {
         switch ($shape.Kind) {
             'fill' {
                 $f = $shape.Fill
@@ -433,7 +536,8 @@ function Get-MarkSvg([int]$size, [string]$form) {
     }
     $lines = [System.Collections.Generic.List[string]]::new()
     $lines.Add("<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 $size $size"" width=""$size"" height=""$size"">")
-    $lines.Add("<!-- FileDO mark, $form. Written by assets/make-product-icons.ps1 from the drawing in that script (PRODUCT-IDENTITY rule 33): change the script, never this file. -->")
+    $markName = if ($mark -eq 'commander') { 'FileDO Commander mark' } else { 'FileDO mark' }
+    $lines.Add("<!-- $markName, $form. Written by assets/make-product-icons.ps1 from the drawing in that script (PRODUCT-IDENTITY rule 33): change the script, never this file. -->")
     $lines.Add('<defs>')
     $lines.AddRange($defs)
     $lines.Add('</defs>')
@@ -601,13 +705,15 @@ function Write-InstallerArt([string]$iconPng, [string]$bannerPath, [string]$dial
         $b.Dispose()
 
         # dialog.bmp 493x312 - the background of the Welcome and Finish pages: a band down the left with the
-        # icon, the name and the one line that says what this program is for.
+        # icon, the name and the one line that says what this program is for. Right side uses Windows
+        # COLOR_BTNFACE (#F0F0F0) so ExitDialog's native CheckBox (which ignores Transparent="yes") blends in.
+        $dlgBg = [System.Drawing.Color]::FromArgb(240, 240, 240)
         $d = New-Canvas 493 312
         $dg = [System.Drawing.Graphics]::FromImage($d)
         $dg.SmoothingMode     = "AntiAlias"
         $dg.InterpolationMode = "HighQualityBicubic"
         $dg.TextRenderingHint = "ClearTypeGridFit"
-        $dg.Clear($paper)
+        $dg.Clear($dlgBg)
         $dg.FillRectangle((New-Object System.Drawing.SolidBrush $ink), 0, 0, 164, 312)
         $dg.FillRectangle((New-Object System.Drawing.SolidBrush $accent), 161, 0, 3, 312)
         $dg.DrawImage($logo, 46, 40, 72, 72)
@@ -659,7 +765,7 @@ try {
     Render-SocialCard -w 1200 -h 630 -outPath (Get-OutPath $rel.Card)
     Register-Written $rel.Card
     foreach ($r in $rel.Preview, $rel.Card) {
-        $len = (Get-Item -LiteralPath (Get-OutPath $r)).Length
+        $len = Get-FileDoFileSize -Path (Get-OutPath $r)
         if ($len -ge 1000000) { throw "$r is $len bytes - a social image must stay under 1 MB" }
     }
 
@@ -680,6 +786,30 @@ try {
         $dst = Get-OutPath $r
         New-ParentFolder $dst
         New-MsixLogo (Get-OutPath $rel.Png256) $dst $logo.Size
+        Register-Written $r
+    }
+
+    # 5b. FileDO Commander, the declared part (section 15): its three masters, its ICO for the exe, the window,
+    #     the taskbar and its Start menu and desktop shortcuts, its 256 px picture, and the logos of its own
+    #     application in the MSIX package (the package-wide StoreLogo stays the product's).
+    Write-TextFile $rel.CmdMasterFull   (Get-MarkSvg 256 'full form, 64 px and up (the master)' 'commander')
+    Write-TextFile $rel.CmdMasterMedium (Get-MarkSvg 48 'medium form, 33 to 63 px' 'commander')
+    Write-TextFile $rel.CmdMasterSmall  (Get-MarkSvg 32 'small form, 32 px and below' 'commander')
+    $cmd256 = Render-FileDOIcon 256 'commander'
+    Save-Png $cmd256 $rel.CmdPng256
+    $cmd256.Dispose()
+    $cmdIcoFile = Get-OutPath $rel.CmdIco
+    New-ParentFolder $cmdIcoFile
+    $cmdBitmaps = @(foreach ($s in 16, 24, 32, 48, 64, 128, 256) { Render-FileDOIcon $s 'commander' })
+    Save-MultiFrameIcon -icoPath $cmdIcoFile -bitmaps $cmdBitmaps
+    foreach ($b in $cmdBitmaps) { $b.Dispose() }
+    Register-Written $rel.CmdIco
+    $cmdMsixLogos = @($msixLogos | Where-Object { $_.Surface -ne 'msix.storelogo' })
+    foreach ($logo in $cmdMsixLogos) {
+        $r = "$($rel.CmdMsixDir)/$($logo.Leaf)"
+        $dst = Get-OutPath $r
+        New-ParentFolder $dst
+        New-MsixLogo (Get-OutPath $rel.CmdPng256) $dst $logo.Size
         Register-Written $r
     }
 
@@ -704,7 +834,7 @@ $script:IconShaCache = @{}
 function Get-Sha([string]$file) {
     $full = [IO.Path]::GetFullPath($file)
     $dir = Split-Path -Parent $full
-    if ($dir -and -not $script:IconShaCache.ContainsKey($dir) -and (Test-Path -LiteralPath $dir -PathType Container)) {
+    if ($dir -and -not $script:IconShaCache.ContainsKey($dir) -and (Test-FileDoPath $dir -PathType Container)) {
         $script:IconShaCache[$dir] = Get-FileDoDirSha256Map -Path $dir
     }
     $map = if ($dir) { $script:IconShaCache[$dir] } else { $null }
@@ -714,13 +844,13 @@ function Get-Sha([string]$file) {
 
 $masterSha = Get-Sha (Get-OutPath $rel.MasterFull)
 $rows = [System.Collections.Generic.List[object]]::new()
-function Add-Row([string]$surface, [string]$path, [string]$format, [int]$w, [int]$h, [System.Collections.IDictionary]$extra) {
+function Add-Row([string]$surface, [string]$path, [string]$format, [int]$w, [int]$h, [System.Collections.IDictionary]$extra, $into) {
     $file = if ($path.StartsWith("$($rel.StoreLogos)/")) { Get-RepoPath $path } else { Get-OutPath $path }
     $row = [ordered]@{ surface = $surface; path = $path; format = $format }
     if ($w -gt 0) { $row.width = $w; $row.height = $h }
     $row.sha256 = Get-Sha $file
     if ($extra) { foreach ($k in $extra.Keys) { $row[$k] = $extra[$k] } }
-    $rows.Add($row)
+    if ($null -ne $into) { $into.Add($row) } else { $rows.Add($row) }
 }
 
 # The installed product (PRODUCT-IDENTITY 0.4 rule 2: app.shell-entry is the Explorer entry / open verb;
@@ -735,15 +865,19 @@ foreach ($logo in $msixLogos) { Add-Row $logo.Surface "$($rel.MsixDir)/$($logo.L
 # were rendered from the retired hand-made SVG (SHA-256 bd8b9889ac21..).
 $storeStamp = Join-Path (Get-RepoPath $rel.StoreLogos) 'master-sha256.txt'
 $renderedFrom = 'bd8b9889ac213901289c5fe00b9d5999fe4387457cc6b0294653455313326711'
-if (Test-Path -LiteralPath $storeStamp) {
+if (Test-FileDoPath $storeStamp) {
     $first = (Get-Content -LiteralPath $storeStamp -TotalCount 1)
     if ($first) { $renderedFrom = ($first -split '\s+')[0].ToLowerInvariant() }
 }
 $storeFiles = @()
+$storeRels = @(foreach ($locale in 'en-us', 'ru', 'uk', 'de', 'fr') {
+    foreach ($name in 'poster-720x1080', 'poster-1440x2160', 'box-1080x1080', 'box-2160x2160', 'tile-300x300', 'tile-150x150', 'tile-71x71') { "$($rel.StoreLogos)/$locale/$name.png" }
+})
+$absentStore = @(Get-FileDoMissingPath -Path @($storeRels | ForEach-Object { Get-RepoPath $_ }))
 foreach ($locale in 'en-us', 'ru', 'uk', 'de', 'fr') {
     foreach ($name in 'poster-720x1080', 'poster-1440x2160', 'box-1080x1080', 'box-2160x2160', 'tile-300x300', 'tile-150x150', 'tile-71x71') {
         $r = "$($rel.StoreLogos)/$locale/$name.png"
-        if (-not (Test-Path -LiteralPath (Get-RepoPath $r))) { continue }
+        if ((Get-RepoPath $r) -in $absentStore) { continue }
         $wh = ($name -split '-')[1] -split 'x'
         Add-Row 'store.ms.logo' $r 'png' ([int]$wh[0]) ([int]$wh[1]) ([ordered]@{ renderedFrom = $renderedFrom })
         $storeFiles += $r
@@ -764,6 +898,14 @@ Add-Row 'github.social-preview' $rel.SitePreview 'png' 1280 640 $null
 Add-Row 'app.installer-banner' $rel.Banner 'bmp' 493 58 $null
 Add-Row 'app.installer-dialog' $rel.Dialog 'bmp' 493 312 $null
 
+# FileDO Commander's own surfaces (section 15 rule 2): the exe, its Start menu and desktop entries, its window
+# caption and taskbar button, its about picture, and its application's logos in the MSIX package.
+$partRows = [System.Collections.Generic.List[object]]::new()
+foreach ($surface in 'app.exe-ico', 'app.launcher', 'app.titlebar', 'app.about') {
+    Add-Row $surface $rel.CmdIco 'ico' 256 256 $null $partRows
+}
+foreach ($logo in $cmdMsixLogos) { Add-Row $logo.Surface "$($rel.CmdMsixDir)/$($logo.Leaf)" 'png' $logo.Size $logo.Size $null $partRows }
+
 $manifest = [ordered]@{
     schemaVersion = 1
     product       = 'FileDO'
@@ -777,6 +919,19 @@ $manifest = [ordered]@{
     }
     generator     = 'pwsh -NoProfile -File assets/make-product-icons.ps1'
     renditions    = $rows
+    # The declared part with its own mark (section 15): several independent windows, so multiWindow.
+    parts         = @([ordered]@{
+        name        = 'FileDO Commander'
+        exe         = 'filedo_commander.exe'
+        master      = [ordered]@{
+            svg     = $rel.CmdMasterFull
+            small   = $rel.CmdMasterSmall
+            reduced = @([ordered]@{ name = 'medium'; path = $rel.CmdMasterMedium; minPx = 33; maxPx = 63 })
+            sha256  = Get-Sha (Get-OutPath $rel.CmdMasterFull)
+        }
+        multiWindow = $true
+        renditions  = $partRows
+    })
 }
 Write-TextFile $rel.Manifest (($manifest | ConvertTo-Json -Depth 8) + "`n")
 
@@ -789,25 +944,26 @@ if ($storeFiles.Count -and $renderedFrom -ne $masterSha) {
 
 if ($Check) {
     $findings = [System.Collections.Generic.List[string]]::new()
+    $absent = @(Get-FileDoMissingPath -Path @(@($written) + $retired | ForEach-Object { Get-RepoPath $_ }))
     foreach ($r in $written) {
         $mine = Get-OutPath $r
         $theirs = Get-RepoPath $r
-        if (-not (Test-Path -LiteralPath $theirs)) { $findings.Add("$r is missing - run assets\make-product-icons.ps1"); continue }
+        if ($theirs -in $absent) { $findings.Add("$r is missing - run assets\make-product-icons.ps1"); continue }
         if ((Get-Sha $mine) -ne (Get-Sha $theirs)) {
             $findings.Add("$r differs from what the drawing gives (edited by hand, or not regenerated) - run assets\make-product-icons.ps1")
         }
     }
     foreach ($r in $retired) {
-        if (Test-Path -LiteralPath (Get-RepoPath $r)) { $findings.Add("$r is back: a second drawing or copy of the mark beside the generated ones (rule 3) - delete it") }
+        if ((Get-RepoPath $r) -notin $absent) { $findings.Add("$r is back: a second drawing or copy of the mark beside the generated ones (rule 3) - delete it") }
     }
     Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
     foreach ($n in $notes) { Write-Output "  NOTE $n" }
     foreach ($f in $findings) { Write-Output "  FAIL $f" }
-    $summary = "$($written.Count) generated file(s) compared, $($rows.Count) manifest row(s)"
+    $summary = "$($written.Count) generated file(s) compared, $($rows.Count) manifest row(s), $($partRows.Count) part row(s)"
     if ($findings.Count) { Exit-Verdict 1 "FAIL ($($findings.Count) finding(s), $summary)" }
     Exit-Verdict 0 "PASS ($summary)"
 }
 
 foreach ($r in $written) { Write-Output "  wrote $r" }
 foreach ($n in $notes) { Write-Output "  NOTE $n" }
-Exit-Verdict 0 "PASS (written $($written.Count) file(s), $($rows.Count) manifest row(s), master $($masterSha.Substring(0, 12)))"
+Exit-Verdict 0 "PASS (written $($written.Count) file(s), $($rows.Count) manifest row(s), $($partRows.Count) part row(s), master $($masterSha.Substring(0, 12)))"

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"archive/zip"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -25,7 +24,7 @@ import (
 func restoreIntoExistingRefusals(dest string, entries []backupzip.Screened) []string {
 	var out []string
 	for _, e := range entries {
-		p := filepath.Join(dest, filepath.FromSlash(e.Rel))
+		p := fsx.Exact(filepath.Join(dest, filepath.FromSlash(e.Rel)))
 		st, err := os.Lstat(p)
 		if err == nil {
 			if e.Dir && st.IsDir() && !isInspectReparseLink(p, st) {
@@ -59,7 +58,7 @@ func runRestoreIntoExisting(o *backupOpts, path string, fi os.FileInfo, sealed b
 	case isResumeMode() || isResetMode():
 		return exitClassf(10, "into-existing writes through a staging folder and has no resume; re-run it")
 	}
-	to, err := filepath.Abs(o.to)
+	to, err := fsx.Abs(o.to)
 	if err != nil {
 		return err
 	}
@@ -77,9 +76,9 @@ func runRestoreIntoExisting(o *backupOpts, path string, fi os.FileInfo, sealed b
 		defer os.Remove(tmp)
 		zipPath = tmp
 	}
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		return defectf("%s is not a zip archive that can be read (%v); nothing was written", path, err)
+	zr, err := openZip(zipPath)
+	if err != nil {
+		return zipOpenError(path, err, "; nothing was written")
 	}
 	defer zr.Close()
 	entries, err := backupzip.ScreenEntries(zr.File)
@@ -150,15 +149,15 @@ func runRestoreIntoExisting(o *backupOpts, path string, fi os.FileInfo, sealed b
 			_ = os.Remove(madeDirs[i])
 		}
 	}
-	walkErr := filepath.WalkDir(stage, func(p string, d fs.DirEntry, werr error) error {
+	walkErr := fsx.WalkDir(stage, func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}
-		rel, rerr := filepath.Rel(stage, p)
+		rel, rerr := fsx.Rel(stage, p)
 		if rerr != nil || rel == "." {
 			return rerr
 		}
-		target := filepath.Join(dest, rel)
+		p, target := fsx.Exact(p), fsx.Exact(filepath.Join(dest, rel))
 		if d.IsDir() {
 			if st, serr := os.Lstat(target); serr == nil && st.IsDir() {
 				return nil
@@ -167,7 +166,11 @@ func runRestoreIntoExisting(o *backupOpts, path string, fi os.FileInfo, sealed b
 				return merr
 			}
 			madeDirs = append(madeDirs, target)
-			return nil
+			staged, serr := os.Lstat(p)
+			if serr != nil {
+				return serr
+			}
+			return fsx.AddAttrs(target, fsx.AttrsOf(staged))
 		}
 		if mverr := renameNoReplaceWithLockRetry(nil, p, target); mverr != nil {
 			return mverr

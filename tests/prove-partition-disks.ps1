@@ -35,6 +35,8 @@ $sectorList = @($Sectors -split '[,\s]+' | Where-Object { $_ } | ForEach-Object 
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+# FILEDO-1154: set-up, clean-up and questions go through the installed filedo; the checks stay native.
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 
 # CHECK-VERDICT 0.14 item A: the run ends in one test verdict line, with no timestamp before the subject.
 function Verdict([int]$code, [string]$why = '') {
@@ -43,13 +45,13 @@ function Verdict([int]$code, [string]$why = '') {
   $word = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
   $line = "partition-disks: $word (run=$ran skipped=0$(if ($code -eq 1) { " failed=$failedN" })$(if ($code -eq 2 -and $why) { ", $why" }))"
   Write-Host $line
-  if ($log) { Add-Content $log $line -ErrorAction SilentlyContinue }
+  if ($log) { try { Add-FileDoLine $log $line } catch { } }
   exit $code
 }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $admin) {
   # One consent prompt: the same script, elevated, in a window of its own; its exit code is this one's.
-  $pwsh = (Get-Process -Id $PID).Path
+  $pwsh = Get-FileDoHostPath
   $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Sectors', ($sectorList -join ','))
   if ($KeepEvidence) { $a += '-KeepEvidence' }
   $p = Start-Process -FilePath $pwsh -ArgumentList $a -Verb RunAs -PassThru -Wait
@@ -59,15 +61,16 @@ if (-not (Get-Command New-VHD -ErrorAction SilentlyContinue)) { Write-Host 'New-
 
 $run = 'partdisks-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $out = Join-Path $root "temp\evidence\$run"
-New-Item -ItemType Directory -Force $out | Out-Null
+New-FileDoDirectory -Path $out
 $log = Join-Path $out 'proof.log'
 $exe = Join-Path $out 'filedo.exe'
+# made before the variable points at it: filedo refuses a target that is its own state folder
+New-FileDoDirectory -Path (Join-Path $out 'state')
 $env:FILEDO_STATE_DIR = Join-Path $out 'state'
-New-Item -ItemType Directory -Force $env:FILEDO_STATE_DIR | Out-Null
 $results = [System.Collections.Generic.List[object]]::new()
 $FileDOType = '{6afb315b-8976-4841-84ec-d30afa89a33d}'
 
-function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-Content $log $l }
+function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-FileDoLine $log $l }
 function Step([string]$name, [bool]$ok, [string]$detail = '') {
   $results.Add([pscustomobject]@{ Step = $name; Pass = $ok; Detail = $detail })
   Say ('{0}: {1} {2}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $name, $detail)
@@ -76,7 +79,7 @@ function Filedo([string[]]$a) {
   Say ("filedo " + ($a -join ' '))
   $o = & $exe --no-history @a 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Add-Content $log $o
+  Add-FileDoLine $log $o
   [pscustomobject]@{ Code = $code; Text = $o }
 }
 
@@ -129,7 +132,7 @@ function UnmountRetry([string]$name) {
   for ($i = 0; $i -lt 6; $i++) {
     $r = Filedo @('vd', 'unmount', $name)
     if ($r.Code -ne 8 -or $r.Text -notmatch 'holds the disk open') { return $r }
-    Start-Sleep -Seconds 5
+    Wait-FileDoDelay -For '5s'
   }
   $r
 }
@@ -143,7 +146,6 @@ function StatusRow([string]$name) {
   $j = try { $line | ConvertFrom-Json } catch { $null }
   $j.disks | Where-Object { $_.name -eq $name } | Select-Object -First 1
 }
-function FreeLetter { foreach ($c in [char[]]'TUVWXYZRSQ') { if (-not (Test-Path "${c}:\")) { return "${c}:" } }; 'Z:' }
 
 Say "run $run, evidence in $out"
 Push-Location $root
@@ -206,13 +208,13 @@ try {
     $r = Filedo @('vd', 'status', 'json'); Step "$tag status json carrier" ($r.Code -eq 0 -and $r.Text -match '"carrier":"partition"' -and $r.Text -match '"locator":"fdpart:')
     $r = Filedo @('vd', 'info', "pd$tag"); Step "$tag info" ($r.Code -eq 0 -and $r.Text -match 'Container id')
 
-    $letter = FreeLetter
+    $letter = Get-FileDoFreeLetter
     $r = Filedo @('vd', 'mount', "pd$tag", 'as', $letter)
     $mounted = $r.Code -eq 0 -and (Test-Path "$letter\")
     Step "$tag mount at $letter (formats NTFS)" $mounted "exit $($r.Code)"
     if ($mounted) {
       $payload = [byte[]]::new(3MB); (New-Object Random 7).NextBytes($payload)
-      [IO.File]::WriteAllBytes("$letter\payload.bin", $payload)
+      Set-FileDoBytes "$letter\payload.bin" $payload
       $back = [IO.File]::ReadAllBytes("$letter\payload.bin")
       Step "$tag a file through the volume" ([Convert]::ToBase64String($back) -eq [Convert]::ToBase64String($payload))
       $r = Filedo @('vd', 'mount', "pd$tag"); Step "$tag second mount is busy" ($r.Code -eq 8) "exit $($r.Code)"
@@ -249,12 +251,12 @@ try {
       $act = $task.Actions | Select-Object -First 1
       $proc = Start-Process -FilePath $act.Execute -ArgumentList $act.Arguments -PassThru -WindowStyle Hidden
       $up = $false
-      for ($i = 0; $i -lt 90 -and -not $up; $i++) { Start-Sleep -Seconds 1; $up = [bool](StatusRow "pd$tag").mount }
+      for ($i = 0; $i -lt 90 -and -not $up; $i++) { Wait-FileDoDelay -For '1s'; $up = [bool](StatusRow "pd$tag").mount }
       Step "$tag the task's command mounts it (keep)" $up "after $i s: $($act.Execute) $($act.Arguments)"
       $r = UnmountRetry "pd$tag"; Step "$tag unmount after the task" ($r.Code -eq 0) "exit $($r.Code)"
       $gone = $proc.WaitForExit(30000)
       Step "$tag the keep watcher ends with the unmount" $gone
-      if (-not $gone) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+      if (-not $gone) { Stop-FileDoProcess -ProcessId $proc.Id -Name (Split-Path $act.Execute -Leaf) }
     }
     $r = Filedo @('vd', 'auto', 'off', "pd$tag")
     $task = Get-ScheduledTask -TaskPath '\FileDO\' -TaskName "FileDO Mount pd$tag" -ErrorAction SilentlyContinue
@@ -294,7 +296,7 @@ try {
   Step 'an MBR disk is refused (class 6)' ($r.Code -eq 6 -and $r.Text -match 'MBR') "exit $($r.Code)"
 } finally {
   UnmountAll
-  foreach ($v in $vhds) { Dismount-VHD -Path $v -ErrorAction SilentlyContinue; if (-not $KeepEvidence) { Remove-Item $v -Force -ErrorAction SilentlyContinue } }
+  foreach ($v in $vhds) { Dismount-VHD -Path $v -ErrorAction SilentlyContinue; if (-not $KeepEvidence) { Remove-FileDoItem -Path $v -Permanent -IgnoreErrors } }
 }
 
 $failed = @($results | Where-Object { -not $_.Pass })

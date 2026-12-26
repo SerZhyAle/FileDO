@@ -7,8 +7,8 @@ Imports System.Windows
 Imports System.Windows.Controls
 Imports Sza.UiKit.Theme
 
-' Step 2 options panel for the Files, sizes & checksums job page (FILEDO-0305).
-' Drives the existing read-only `list`, `sizes`, and `hash` CLI verbs (FILEDO-0298).
+' Step 2 options panel for the Files, sizes & checksums job page (FILEDO-0305, FILEDO-0781).
+' Drives the existing read-only `list`, `sizes`, `hash`, `find-text`, and `text-info` CLI verbs.
 Public NotInheritable Class WpfInspectOptionsPanel
     Inherits StackPanel
 
@@ -19,6 +19,14 @@ Public NotInheritable Class WpfInspectOptionsPanel
     Private Shared ReadOnly OrderTokens As String() = {"", "asc", "desc"}
     Private Shared ReadOnly AlgoTokens As String() = {"sha256", "sha1", "md5"}
     Private Shared ReadOnly AlgoLabels As String() = {"SHA-256", "SHA-1", "MD5"}
+    Private Shared ReadOnly EncodingTokens As String() = {
+        "", "utf-8", "utf-16le", "utf-16be", "windows-1251", "windows-1252", "iso-8859-1", "cp866", "koi8-r"
+    }
+    Private Shared ReadOnly EncodingLabels As String() = {
+        "", "UTF-8", "UTF-16 LE", "UTF-16 BE", "Windows-1251", "Windows-1252", "ISO-8859-1", "CP866", "KOI8-R"
+    }
+    Private Shared ReadOnly TextShowTokens As String() = {"all", "issues", "mixed"}
+    Private Shared ReadOnly DataFormatTokens As String() = {"", "json", "jsonl", "xml", "ini"}
 
     Private ReadOnly _dict As Dictionary(Of String, String)
     Private ReadOnly _ownerProvider As Func(Of IntPtr)
@@ -28,6 +36,14 @@ Public NotInheritable Class WpfInspectOptionsPanel
     Private _modeListRadio As RadioButton
     Private _modeSizesRadio As RadioButton
     Private _modeHashRadio As RadioButton
+    Private _modeFindTextRadio As RadioButton
+    Private _modeTextInfoRadio As RadioButton
+    Private _modeDataRadio As RadioButton
+
+    ' Data mode controls (FILEDO-1337)
+    Private _dataPanel As StackPanel
+    Private _dataFormatCombo As ComboBox
+    Private _dataEncodingCombo As ComboBox
 
     ' List mode controls
     Private _listPanel As StackPanel
@@ -61,6 +77,26 @@ Public NotInheritable Class WpfInspectOptionsPanel
     Private _hashFileBrowseBtn As Button
     Private _hashForceCheck As CheckBox
 
+    ' Find text mode controls
+    Private _findTextPanel As StackPanel
+    Private _findPatternBox As TextBox
+    Private _findIgnoreCaseCheck As CheckBox
+    Private _findRegexCheck As CheckBox
+    Private _findFilesOnlyCheck As CheckBox
+    Private _findNameBox As TextBox
+    Private _findDepthBox As TextBox
+    Private _findMaxMatchesBox As TextBox
+    Private _findEncodingCombo As ComboBox
+
+    ' Text info mode controls
+    Private _textInfoPanel As StackPanel
+    Private _textShowCombo As ComboBox
+    Private _textIncludeBinaryCheck As CheckBox
+    Private _textNameBox As TextBox
+    Private _textDepthBox As TextBox
+    Private _textLimitBox As TextBox
+    Private _textEncodingCombo As ComboBox
+
     Public Sub New(Optional ownerProvider As Func(Of IntPtr) = Nothing)
         _dict = Localization.GetDict(ShellSettings.Language())
         _ownerProvider = ownerProvider
@@ -88,23 +124,38 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _modeListRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_list"), "inspect_mode")
         _modeSizesRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_sizes"), "inspect_mode")
         _modeHashRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_hash"), "inspect_mode")
+        _modeFindTextRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_find_text"), "inspect_mode")
+        _modeTextInfoRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_text_info"), "inspect_mode")
+        _modeDataRadio = WpfControlKit.MakeRadioButton(L("shell_inspect_mode_data"), "inspect_mode")
         _modeListRadio.IsChecked = True
+        AddHandler _modeDataRadio.Checked, Sub() OnModeChanged()
         AddHandler _modeListRadio.Checked, Sub() OnModeChanged()
         AddHandler _modeSizesRadio.Checked, Sub() OnModeChanged()
         AddHandler _modeHashRadio.Checked, Sub() OnModeChanged()
+        AddHandler _modeFindTextRadio.Checked, Sub() OnModeChanged()
+        AddHandler _modeTextInfoRadio.Checked, Sub() OnModeChanged()
         modeRow.Children.Add(_modeListRadio)
         modeRow.Children.Add(_modeSizesRadio)
         modeRow.Children.Add(_modeHashRadio)
+        modeRow.Children.Add(_modeFindTextRadio)
+        modeRow.Children.Add(_modeTextInfoRadio)
+        modeRow.Children.Add(_modeDataRadio)
 
         BuildListSection()
         BuildSizesSection()
         BuildHashSection()
+        BuildFindTextSection()
+        BuildTextInfoSection()
+        BuildDataSection()
 
         Children.Add(modeLabel)
         Children.Add(modeRow)
         Children.Add(_listPanel)
         Children.Add(_sizesPanel)
         Children.Add(_hashPanel)
+        Children.Add(_findTextPanel)
+        Children.Add(_textInfoPanel)
+        Children.Add(_dataPanel)
 
         ApplyVisibility()
     End Sub
@@ -248,6 +299,161 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _hashPanel.Children.Add(_hashFileRow)
     End Sub
 
+    Private Sub BuildFindTextSection()
+        _findTextPanel = New StackPanel() With {.Orientation = Orientation.Vertical, .Visibility = Visibility.Collapsed}
+        Dim note = WpfControlKit.MakeLabel(L("shell_inspect_find_note"), "TextMuted")
+        note.Margin = New Thickness(0, 0, 0, 6)
+        _findTextPanel.Children.Add(note)
+
+        Dim patRow As New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
+        _findPatternBox = MakeLabeledBox(patRow, "shell_inspect_find_pattern", 220)
+        _findPatternBox.ToolTip = L("shell_inspect_find_pattern_hint")
+        _findIgnoreCaseCheck = WpfControlKit.MakeCheckBox(L("shell_inspect_find_ignore_case"), New Thickness(0, 4, 14, 2))
+        _findIgnoreCaseCheck.IsChecked = True
+        _findRegexCheck = WpfControlKit.MakeCheckBox(L("shell_inspect_find_regex"), New Thickness(0, 4, 14, 2))
+        _findFilesOnlyCheck = WpfControlKit.MakeCheckBox(L("shell_inspect_find_files_only"), New Thickness(0, 4, 0, 2))
+        AddHandler _findIgnoreCaseCheck.Checked, Sub() Raise()
+        AddHandler _findIgnoreCaseCheck.Unchecked, Sub() Raise()
+        AddHandler _findRegexCheck.Checked, Sub() Raise()
+        AddHandler _findRegexCheck.Unchecked, Sub() Raise()
+        AddHandler _findFilesOnlyCheck.Checked, Sub() Raise()
+        AddHandler _findFilesOnlyCheck.Unchecked, Sub() Raise()
+        patRow.Children.Add(_findIgnoreCaseCheck)
+        patRow.Children.Add(_findRegexCheck)
+        patRow.Children.Add(_findFilesOnlyCheck)
+        _findTextPanel.Children.Add(patRow)
+
+        Dim filterRow As New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
+        _findNameBox = MakeLabeledBox(filterRow, "shell_inspect_name_pattern", 150)
+        _findNameBox.ToolTip = L("shell_inspect_name_hint")
+        _findDepthBox = MakeLabeledBox(filterRow, "shell_inspect_depth", 65)
+        _findMaxMatchesBox = MakeLabeledBox(filterRow, "shell_inspect_find_max_matches", 70)
+        Dim encLbl = WpfControlKit.MakeLabel(L("shell_inspect_encoding"))
+        encLbl.VerticalAlignment = VerticalAlignment.Center
+        encLbl.Margin = New Thickness(0, 2, 6, 2)
+        _findEncodingCombo = MakeEncodingCombo()
+        filterRow.Children.Add(encLbl)
+        filterRow.Children.Add(_findEncodingCombo)
+        _findTextPanel.Children.Add(filterRow)
+
+        Dim hint = WpfControlKit.MakeLabel(L("shell_inspect_find_hint"), "TextMuted")
+        hint.Margin = New Thickness(0, 2, 0, 2)
+        _findTextPanel.Children.Add(hint)
+    End Sub
+
+    Private Sub BuildTextInfoSection()
+        _textInfoPanel = New StackPanel() With {.Orientation = Orientation.Vertical, .Visibility = Visibility.Collapsed}
+        Dim note = WpfControlKit.MakeLabel(L("shell_inspect_text_info_note"), "TextMuted")
+        note.Margin = New Thickness(0, 0, 0, 6)
+        _textInfoPanel.Children.Add(note)
+
+        Dim showRow As New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
+        Dim showLbl = WpfControlKit.MakeLabel(L("shell_inspect_text_show"))
+        showLbl.VerticalAlignment = VerticalAlignment.Center
+        showLbl.Margin = New Thickness(0, 2, 6, 2)
+        _textShowCombo = WpfControlKit.MakeComboBox(L("shell_inspect_text_show"), editable:=False, width:=220)
+        _textShowCombo.Margin = New Thickness(0, 2, 16, 2)
+        _textShowCombo.Items.Add(L("shell_inspect_text_show_all"))
+        _textShowCombo.Items.Add(L("shell_inspect_text_show_issues"))
+        _textShowCombo.Items.Add(L("shell_inspect_text_show_mixed"))
+        _textShowCombo.SelectedIndex = 0
+        AddHandler _textShowCombo.SelectionChanged, Sub() OnTextShowChanged()
+
+        _textIncludeBinaryCheck = WpfControlKit.MakeCheckBox(L("shell_inspect_text_include_binary"), New Thickness(0, 4, 0, 2))
+        AddHandler _textIncludeBinaryCheck.Checked, Sub() Raise()
+        AddHandler _textIncludeBinaryCheck.Unchecked, Sub() Raise()
+        showRow.Children.Add(showLbl)
+        showRow.Children.Add(_textShowCombo)
+        showRow.Children.Add(_textIncludeBinaryCheck)
+        _textInfoPanel.Children.Add(showRow)
+
+        Dim filterRow As New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
+        _textNameBox = MakeLabeledBox(filterRow, "shell_inspect_name_pattern", 170)
+        _textNameBox.ToolTip = L("shell_inspect_name_hint")
+        _textDepthBox = MakeLabeledBox(filterRow, "shell_inspect_depth", 75)
+        _textLimitBox = MakeLabeledBox(filterRow, "shell_inspect_limit", 75)
+        Dim encLbl = WpfControlKit.MakeLabel(L("shell_inspect_encoding"))
+        encLbl.VerticalAlignment = VerticalAlignment.Center
+        encLbl.Margin = New Thickness(0, 2, 6, 2)
+        _textEncodingCombo = MakeEncodingCombo()
+        filterRow.Children.Add(encLbl)
+        filterRow.Children.Add(_textEncodingCombo)
+        _textInfoPanel.Children.Add(filterRow)
+    End Sub
+
+    Private Sub BuildDataSection()
+        _dataPanel = New StackPanel() With {.Orientation = Orientation.Vertical, .Visibility = Visibility.Collapsed}
+        Dim note = WpfControlKit.MakeLabel(L("shell_inspect_data_note"), "TextMuted")
+        note.Margin = New Thickness(0, 0, 0, 6)
+        _dataPanel.Children.Add(note)
+
+        Dim row As New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
+        Dim fmtLbl = WpfControlKit.MakeLabel(L("shell_inspect_data_format"))
+        fmtLbl.VerticalAlignment = VerticalAlignment.Center
+        fmtLbl.Margin = New Thickness(0, 2, 6, 2)
+        _dataFormatCombo = WpfControlKit.MakeComboBox(L("shell_inspect_data_format"), editable:=False, width:=150)
+        _dataFormatCombo.Margin = New Thickness(0, 2, 16, 2)
+        _dataFormatCombo.Items.Add(L("shell_inspect_encoding_auto"))
+        For i = 1 To DataFormatTokens.Length - 1
+            _dataFormatCombo.Items.Add(DataFormatTokens(i).ToUpperInvariant())
+        Next
+        _dataFormatCombo.SelectedIndex = 0
+        AddHandler _dataFormatCombo.SelectionChanged, Sub() Raise()
+
+        Dim encLbl = WpfControlKit.MakeLabel(L("shell_inspect_encoding"))
+        encLbl.VerticalAlignment = VerticalAlignment.Center
+        encLbl.Margin = New Thickness(0, 2, 6, 2)
+        _dataEncodingCombo = MakeEncodingCombo()
+        row.Children.Add(fmtLbl)
+        row.Children.Add(_dataFormatCombo)
+        row.Children.Add(encLbl)
+        row.Children.Add(_dataEncodingCombo)
+        _dataPanel.Children.Add(row)
+    End Sub
+
+    Private Function SelectedDataFormat() As String
+        Dim idx = Math.Max(0, _dataFormatCombo.SelectedIndex)
+        Return If(idx < DataFormatTokens.Length, DataFormatTokens(idx), "")
+    End Function
+
+    ' The preview's own line; the size and format refusals are judged before the run.
+    Private Function DataRequest(target As String) As PreviewRequest
+        Dim length As Long = 0
+        Try
+            Dim info As New IO.FileInfo(If(TargetPath.Resolve(target), target))
+            If info.Exists Then length = info.Length
+        Catch ex As Exception
+            ShellLog.Info("preview size not read: " & ex.GetType().Name)
+        End Try
+        Return StructuredPreview.Request(target, length, SelectedDataFormat(), SelectedEncoding(_dataEncodingCombo))
+    End Function
+
+    Private Function DataBlockReasonKey(target As String) As String
+        If String.IsNullOrWhiteSpace(target) Then Return ""
+        If IO.Directory.Exists(If(TargetPath.Resolve(target), target)) Then Return "shell_inspect_data_need_file"
+        Dim refusal = DataRequest(target).Refusal
+        If refusal Is Nothing Then Return ""
+        Return If(refusal.Kind = PreviewRefusalKind.TooLarge, "preview_refusal_toolarge", "preview_refusal_unknown")
+    End Function
+
+    Private Function MakeEncodingCombo() As ComboBox
+        Dim combo = WpfControlKit.MakeComboBox(L("shell_inspect_encoding"), editable:=False, width:=150)
+        combo.Margin = New Thickness(0, 2, 16, 2)
+        combo.Items.Add(L("shell_inspect_encoding_auto"))
+        For i = 1 To EncodingLabels.Length - 1
+            combo.Items.Add(EncodingLabels(i))
+        Next
+        combo.SelectedIndex = 0
+        AddHandler combo.SelectionChanged, Sub() Raise()
+        Return combo
+    End Function
+
+    Private Sub OnTextShowChanged()
+        If _suspendEvents Then Return
+        ApplyVisibility()
+        RaiseEvent Changed()
+    End Sub
+
     Private Function MakeLabeledBox(container As WrapPanel, labelKey As String, width As Double) As TextBox
         Dim lbl = WpfControlKit.MakeLabel(L(labelKey))
         lbl.VerticalAlignment = VerticalAlignment.Center
@@ -299,6 +505,9 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _listPanel.Visibility = If(mode = "list", Visibility.Visible, Visibility.Collapsed)
         _sizesPanel.Visibility = If(mode = "sizes", Visibility.Visible, Visibility.Collapsed)
         _hashPanel.Visibility = If(mode = "hash", Visibility.Visible, Visibility.Collapsed)
+        _findTextPanel.Visibility = If(mode = "find-text", Visibility.Visible, Visibility.Collapsed)
+        _textInfoPanel.Visibility = If(mode = "text-info", Visibility.Visible, Visibility.Collapsed)
+        _dataPanel.Visibility = If(mode = "data", Visibility.Visible, Visibility.Collapsed)
 
         Dim exp = _hashExpectRadio.IsChecked.GetValueOrDefault()
         Dim chk = _hashCheckRadio.IsChecked.GetValueOrDefault()
@@ -311,6 +520,9 @@ Public NotInheritable Class WpfInspectOptionsPanel
                                             If(wrt, L("shell_btn_browse"), L("shell_btn_browse_file")),
                                             If(wrt, "action.save", "action.choose-file"))
         System.Windows.Automation.AutomationProperties.SetName(_hashFileBox, _hashFileLabel.Text)
+        If _textIncludeBinaryCheck IsNot Nothing AndAlso _textShowCombo IsNot Nothing Then
+            _textIncludeBinaryCheck.IsEnabled = (_textShowCombo.SelectedIndex <= 0)
+        End If
         ApplyValidationHighlights()
     End Sub
 
@@ -322,12 +534,20 @@ Public NotInheritable Class WpfInspectOptionsPanel
         Dim badExpect = _hashExpectRadio.IsChecked.GetValueOrDefault() AndAlso
                         _hashExpectBox.Text.Trim() <> "" AndAlso
                         Not IsValidExpectedHash(_hashExpectBox.Text.Trim(), SelectedAlgo())
+        Dim badFindDepth = Not IsNonNegIntOrEmpty(_findDepthBox.Text)
+        Dim badFindMaxMatches = Not IsNonNegIntOrEmpty(_findMaxMatchesBox.Text)
+        Dim badTextDepth = Not IsNonNegIntOrEmpty(_textDepthBox.Text)
+        Dim badTextLimit = Not IsNonNegIntOrEmpty(_textLimitBox.Text)
 
         SetBoxTone(_listLimitBox, badListLimit)
         SetBoxTone(_listDepthBox, badListDepth)
         SetBoxTone(_sizesDepthBox, badSizesDepth)
         SetBoxTone(_sizesLimitBox, badSizesLimit)
         SetBoxTone(_hashExpectBox, badExpect)
+        SetBoxTone(_findDepthBox, badFindDepth)
+        SetBoxTone(_findMaxMatchesBox, badFindMaxMatches)
+        SetBoxTone(_textDepthBox, badTextDepth)
+        SetBoxTone(_textLimitBox, badTextLimit)
     End Sub
 
     Private Shared Sub SetBoxTone(box As TextBox, isError As Boolean)
@@ -338,7 +558,17 @@ Public NotInheritable Class WpfInspectOptionsPanel
         Get
             If _modeSizesRadio IsNot Nothing AndAlso _modeSizesRadio.IsChecked.GetValueOrDefault() Then Return "sizes"
             If _modeHashRadio IsNot Nothing AndAlso _modeHashRadio.IsChecked.GetValueOrDefault() Then Return "hash"
+            If _modeFindTextRadio IsNot Nothing AndAlso _modeFindTextRadio.IsChecked.GetValueOrDefault() Then Return "find-text"
+            If _modeTextInfoRadio IsNot Nothing AndAlso _modeTextInfoRadio.IsChecked.GetValueOrDefault() Then Return "text-info"
+            If _modeDataRadio IsNot Nothing AndAlso _modeDataRadio.IsChecked.GetValueOrDefault() Then Return "data"
             Return "list"
+        End Get
+    End Property
+
+    Public ReadOnly Property AcceptsFileTarget As Boolean
+        Get
+            Dim v = ActiveVerb
+            Return v = "hash" OrElse v = "find-text" OrElse v = "text-info" OrElse v = "data"
         End Get
     End Property
 
@@ -366,6 +596,12 @@ Public NotInheritable Class WpfInspectOptionsPanel
         Return AlgoTokens(idx)
     End Function
 
+    Private Shared Function SelectedEncoding(combo As ComboBox) As String
+        Dim idx = If(combo Is Nothing, 0, Math.Max(0, combo.SelectedIndex))
+        If idx >= EncodingTokens.Length Then idx = 0
+        Return EncodingTokens(idx)
+    End Function
+
     Public Function HasRefusedPath() As Boolean
         If Not IsHashMode Then Return False
         If Not (IsHashCheckMode OrElse IsHashWriteMode) Then Return False
@@ -374,8 +610,10 @@ Public NotInheritable Class WpfInspectOptionsPanel
         Return TargetPath.Resolve(raw) Is Nothing
     End Function
 
-    Public Function BlockReasonKey() As String
+    Public Function BlockReasonKey(Optional target As String = "") As String
         Select Case ActiveVerb
+            Case "data"
+                Return DataBlockReasonKey(target)
             Case "list"
                 If Not IsNonNegIntOrEmpty(_listLimitBox.Text) OrElse Not IsNonNegIntOrEmpty(_listDepthBox.Text) Then
                     Return "shell_bad_number"
@@ -393,6 +631,15 @@ Public NotInheritable Class WpfInspectOptionsPanel
                 ElseIf IsHashWriteMode Then
                     If _hashFileBox.Text.Trim() = "" Then Return "shell_inspect_need_write_file"
                 End If
+            Case "find-text"
+                If String.IsNullOrEmpty(_findPatternBox.Text) Then Return "shell_inspect_need_pattern"
+                If Not IsNonNegIntOrEmpty(_findDepthBox.Text) OrElse Not IsNonNegIntOrEmpty(_findMaxMatchesBox.Text) Then
+                    Return "shell_bad_number"
+                End If
+            Case "text-info"
+                If Not IsNonNegIntOrEmpty(_textDepthBox.Text) OrElse Not IsNonNegIntOrEmpty(_textLimitBox.Text) Then
+                    Return "shell_bad_number"
+                End If
         End Select
         Return ""
     End Function
@@ -400,6 +647,10 @@ Public NotInheritable Class WpfInspectOptionsPanel
     Public Function ToArgs(target As String) As List(Of String)
         Dim args As New List(Of String)()
         Dim verb = ActiveVerb
+        If verb = "data" AndAlso Not String.IsNullOrEmpty(target) Then
+            ' A refused file is blocked on the page; the CLI refuses it as well.
+            Return If(DataRequest(target).Args, New List(Of String) From {"data", "get", target, "", "--json"})
+        End If
         args.Add(verb)
         If Not String.IsNullOrEmpty(target) Then args.Add(target)
 
@@ -496,6 +747,63 @@ Public NotInheritable Class WpfInspectOptionsPanel
                         args.Add("--force")
                     End If
                 End If
+
+            Case "find-text"
+                If Not String.IsNullOrEmpty(_findPatternBox.Text) Then
+                    args.Add("--pattern")
+                    args.Add(_findPatternBox.Text)
+                End If
+                If _findRegexCheck.IsChecked.GetValueOrDefault() Then args.Add("--regex")
+                If _findIgnoreCaseCheck.IsChecked.GetValueOrDefault() Then args.Add("--ignore-case")
+                If _findFilesOnlyCheck.IsChecked.GetValueOrDefault() Then args.Add("--files-only")
+                Dim pat = _findNameBox.Text.Trim()
+                If pat <> "" Then
+                    args.Add("--name")
+                    args.Add(pat)
+                End If
+                Dim dep = _findDepthBox.Text.Trim()
+                If dep <> "" Then
+                    args.Add("--depth")
+                    args.Add(dep)
+                End If
+                Dim maxM = _findMaxMatchesBox.Text.Trim()
+                If maxM <> "" Then
+                    args.Add("--max-matches")
+                    args.Add(maxM)
+                End If
+                Dim enc = SelectedEncoding(_findEncodingCombo)
+                If enc <> "" Then
+                    args.Add("--encoding")
+                    args.Add(enc)
+                End If
+
+            Case "text-info"
+                Select Case Math.Max(0, _textShowCombo.SelectedIndex)
+                    Case 1 : args.Add("--only-issues")
+                    Case 2 : args.Add("--only-mixed")
+                    Case Else
+                        If _textIncludeBinaryCheck.IsChecked.GetValueOrDefault() Then args.Add("--include-binary")
+                End Select
+                Dim pat = _textNameBox.Text.Trim()
+                If pat <> "" Then
+                    args.Add("--name")
+                    args.Add(pat)
+                End If
+                Dim dep = _textDepthBox.Text.Trim()
+                If dep <> "" Then
+                    args.Add("--depth")
+                    args.Add(dep)
+                End If
+                Dim lim = _textLimitBox.Text.Trim()
+                If lim <> "" Then
+                    args.Add("--limit")
+                    args.Add(lim)
+                End If
+                Dim enc = SelectedEncoding(_textEncodingCombo)
+                If enc <> "" Then
+                    args.Add("--encoding")
+                    args.Add(enc)
+                End If
         End Select
 
         Return args
@@ -520,6 +828,22 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _hashExpectBox.Text = ""
         _hashFileBox.Text = ""
         _hashForceCheck.IsChecked = False
+        _findPatternBox.Text = ""
+        _findIgnoreCaseCheck.IsChecked = True
+        _findRegexCheck.IsChecked = False
+        _findFilesOnlyCheck.IsChecked = False
+        _findNameBox.Text = ""
+        _findDepthBox.Text = ""
+        _findMaxMatchesBox.Text = ""
+        _findEncodingCombo.SelectedIndex = 0
+        _textShowCombo.SelectedIndex = 0
+        _textIncludeBinaryCheck.IsChecked = False
+        _textNameBox.Text = ""
+        _textDepthBox.Text = ""
+        _textLimitBox.Text = ""
+        _textEncodingCombo.SelectedIndex = 0
+        _dataFormatCombo.SelectedIndex = 0
+        _dataEncodingCombo.SelectedIndex = 0
         _suspendEvents = False
         ApplyVisibility()
     End Sub
@@ -545,6 +869,22 @@ Public NotInheritable Class WpfInspectOptionsPanel
         kept.InspectHashExpect = _hashExpectBox.Text
         kept.InspectHashFile = _hashFileBox.Text
         kept.InspectHashForce = _hashForceCheck.IsChecked.GetValueOrDefault()
+        kept.InspectFindPattern = _findPatternBox.Text
+        kept.InspectFindIgnoreCase = _findIgnoreCaseCheck.IsChecked.GetValueOrDefault()
+        kept.InspectFindRegex = _findRegexCheck.IsChecked.GetValueOrDefault()
+        kept.InspectFindFilesOnly = _findFilesOnlyCheck.IsChecked.GetValueOrDefault()
+        kept.InspectFindNamePattern = _findNameBox.Text
+        kept.InspectFindDepth = _findDepthBox.Text
+        kept.InspectFindMaxMatches = _findMaxMatchesBox.Text
+        kept.InspectFindEncodingIndex = Math.Max(0, _findEncodingCombo.SelectedIndex)
+        kept.InspectTextShowIndex = Math.Max(0, _textShowCombo.SelectedIndex)
+        kept.InspectTextIncludeBinary = _textIncludeBinaryCheck.IsChecked.GetValueOrDefault()
+        kept.InspectTextNamePattern = _textNameBox.Text
+        kept.InspectTextDepth = _textDepthBox.Text
+        kept.InspectTextLimit = _textLimitBox.Text
+        kept.InspectTextEncodingIndex = Math.Max(0, _textEncodingCombo.SelectedIndex)
+        kept.InspectDataFormatIndex = Math.Max(0, _dataFormatCombo.SelectedIndex)
+        kept.InspectDataEncodingIndex = Math.Max(0, _dataEncodingCombo.SelectedIndex)
     End Sub
 
     Public Sub RestoreFrom(kept As KeptJobInput)
@@ -553,6 +893,9 @@ Public NotInheritable Class WpfInspectOptionsPanel
         Select Case If(kept.InspectMode, "list")
             Case "sizes" : _modeSizesRadio.IsChecked = True
             Case "hash" : _modeHashRadio.IsChecked = True
+            Case "find-text" : _modeFindTextRadio.IsChecked = True
+            Case "text-info" : _modeTextInfoRadio.IsChecked = True
+            Case "data" : _modeDataRadio.IsChecked = True
             Case Else : _modeListRadio.IsChecked = True
         End Select
         _listNameBox.Text = If(kept.InspectNamePattern, "")
@@ -576,6 +919,22 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _hashExpectBox.Text = If(kept.InspectHashExpect, "")
         _hashFileBox.Text = If(kept.InspectHashFile, "")
         _hashForceCheck.IsChecked = kept.InspectHashForce
+        _findPatternBox.Text = If(kept.InspectFindPattern, "")
+        _findIgnoreCaseCheck.IsChecked = kept.InspectFindIgnoreCase
+        _findRegexCheck.IsChecked = kept.InspectFindRegex
+        _findFilesOnlyCheck.IsChecked = kept.InspectFindFilesOnly
+        _findNameBox.Text = If(kept.InspectFindNamePattern, "")
+        _findDepthBox.Text = If(kept.InspectFindDepth, "")
+        _findMaxMatchesBox.Text = If(kept.InspectFindMaxMatches, "")
+        If kept.InspectFindEncodingIndex >= 0 AndAlso kept.InspectFindEncodingIndex < _findEncodingCombo.Items.Count Then _findEncodingCombo.SelectedIndex = kept.InspectFindEncodingIndex
+        If kept.InspectTextShowIndex >= 0 AndAlso kept.InspectTextShowIndex < _textShowCombo.Items.Count Then _textShowCombo.SelectedIndex = kept.InspectTextShowIndex
+        _textIncludeBinaryCheck.IsChecked = kept.InspectTextIncludeBinary
+        _textNameBox.Text = If(kept.InspectTextNamePattern, "")
+        _textDepthBox.Text = If(kept.InspectTextDepth, "")
+        _textLimitBox.Text = If(kept.InspectTextLimit, "")
+        If kept.InspectTextEncodingIndex >= 0 AndAlso kept.InspectTextEncodingIndex < _textEncodingCombo.Items.Count Then _textEncodingCombo.SelectedIndex = kept.InspectTextEncodingIndex
+        If kept.InspectDataFormatIndex >= 0 AndAlso kept.InspectDataFormatIndex < _dataFormatCombo.Items.Count Then _dataFormatCombo.SelectedIndex = kept.InspectDataFormatIndex
+        If kept.InspectDataEncodingIndex >= 0 AndAlso kept.InspectDataEncodingIndex < _dataEncodingCombo.Items.Count Then _dataEncodingCombo.SelectedIndex = kept.InspectDataEncodingIndex
         _suspendEvents = False
         ApplyVisibility()
     End Sub
@@ -641,11 +1000,22 @@ Public NotInheritable Class WpfInspectOptionsPanel
                           Optional hashAction As String = "compute",
                           Optional expectHex As String = "",
                           Optional listFile As String = "",
-                          Optional forceWrite As Boolean = False)
+                          Optional forceWrite As Boolean = False,
+                          Optional findPattern As String = "",
+                          Optional ignoreCase As Boolean = True,
+                          Optional useRegex As Boolean = False,
+                          Optional filesOnly As Boolean = False,
+                          Optional maxMatches As String = "",
+                          Optional encoding As String = "",
+                          Optional textShow As String = "all",
+                          Optional includeBinary As Boolean = False)
         _suspendEvents = True
         Select Case If(mode, "list").ToLowerInvariant()
             Case "sizes" : _modeSizesRadio.IsChecked = True
             Case "hash" : _modeHashRadio.IsChecked = True
+            Case "find-text" : _modeFindTextRadio.IsChecked = True
+            Case "text-info" : _modeTextInfoRadio.IsChecked = True
+            Case "data" : _modeDataRadio.IsChecked = True
             Case Else : _modeListRadio.IsChecked = True
         End Select
         _listNameBox.Text = If(namePattern, "")
@@ -672,6 +1042,24 @@ Public NotInheritable Class WpfInspectOptionsPanel
         _hashExpectBox.Text = If(expectHex, "")
         _hashFileBox.Text = If(listFile, "")
         _hashForceCheck.IsChecked = forceWrite
+        _findPatternBox.Text = If(findPattern, "")
+        _findIgnoreCaseCheck.IsChecked = ignoreCase
+        _findRegexCheck.IsChecked = useRegex
+        _findFilesOnlyCheck.IsChecked = filesOnly
+        _findNameBox.Text = If(namePattern, "")
+        _findDepthBox.Text = If(depth, "")
+        _findMaxMatchesBox.Text = If(maxMatches, "")
+        Dim encIdx = Array.IndexOf(EncodingTokens, If(encoding, "").ToLowerInvariant())
+        _findEncodingCombo.SelectedIndex = If(encIdx >= 0, encIdx, 0)
+        Dim tsIdx = Array.IndexOf(TextShowTokens, If(textShow, "all").ToLowerInvariant())
+        _textShowCombo.SelectedIndex = If(tsIdx >= 0, tsIdx, 0)
+        _textIncludeBinaryCheck.IsChecked = includeBinary
+        _textNameBox.Text = If(namePattern, "")
+        _textDepthBox.Text = If(depth, "")
+        _textLimitBox.Text = If(limit, "")
+        _textEncodingCombo.SelectedIndex = If(encIdx >= 0, encIdx, 0)
+        _dataFormatCombo.SelectedIndex = 0
+        _dataEncodingCombo.SelectedIndex = If(encIdx >= 0, encIdx, 0)
         _suspendEvents = False
         ApplyVisibility()
         RaiseEvent ModeChanged()

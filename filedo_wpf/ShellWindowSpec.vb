@@ -6,7 +6,7 @@ Imports System.Windows
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 
-' Full 45-entry FileDO navigation tree hosted on Sza.UiKit NavTree + Shell WindowSpec.
+' Full 46-entry FileDO navigation tree hosted on Sza.UiKit NavTree + Shell WindowSpec.
 Public Module ShellWindowSpec
 
     Public Function CreateWindowSpec(host As FileDoKitHost,
@@ -24,7 +24,7 @@ Public Module ShellWindowSpec
             .PlacementKey = "Shell",
             .ContextKey = "filedo.shell",
             .HelpSurface = "shell",
-            .FirstPage = "rail_job_settings",
+            .FirstPage = "rail_job_capacity",
             .StatusLine = Function()
                               Dim w = KitApp.OpenWindows.FirstOrDefault(Function(x) String.Equals(x.Spec.Id, "filedo.shell", StringComparison.Ordinal))
                               If w IsNot Nothing Then ctrl.ActiveShellWindow = w
@@ -111,6 +111,7 @@ Public Module ShellWindowSpec
             .Entries = {
                 JobPageNode(host, ctrl, "rail_job_capacity", "feature.capacity-test", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_speed", "feature.speed-test", "program.check"),
+                JobPageNode(host, ctrl, "rail_job_checkup", "system.storage", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_info", "app.info", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_inspect", "action.search", "program.check"),
                 JobPageNode(host, ctrl, "rail_job_damaged", "action.verify", "program.check"),
@@ -144,7 +145,13 @@ Public Module ShellWindowSpec
                 JobPageNode(host, ctrl, "rail_job_reveal", "nav.open-external", "program.protect"),
                 JobPageNode(host, ctrl, "rail_job_backup", "action.archive", "program.protect"),
                 JobPageNode(host, ctrl, "rail_job_restore", "action.unarchive", "program.protect"),
-                JobPageNode(host, ctrl, "rail_job_backup_verify", "action.verify", "program.protect")
+                JobPageNode(host, ctrl, "rail_job_backup_verify", "action.verify", "program.protect"),
+                New PageNode("rail_job_backup_sets", Localization.T("rail_job_backup_sets"), "action.archive") With {
+                    .IdentityInk = "program.protect",
+                    .HelpId = Help.ShellSurfaceId("rail_job_backup_sets"),
+                    .Purpose = PurposeText("rail_job_backup_sets"),
+                    .Content = Function() BackupSetsPageSpec.Build(host, ctrl)
+                }
             }
         }
 
@@ -186,7 +193,7 @@ Public Module ShellWindowSpec
                     .IdentityInk = "program.history",
                     .HelpId = Help.ShellSurfaceId("rail_job_history"),
                     .Purpose = PurposeText("rail_job_history"),
-                    .Content = Function() HistoryPageSpec.Build(host)
+                    .Content = Function() HistoryPageSpec.Build(host, controller)
                 },
                 New PageNode("rail_job_command", Localization.T("rail_job_command"), "app.command-line") With {
                     .IdentityInk = "program.command",
@@ -214,6 +221,16 @@ Public Module ShellWindowSpec
                 }
             }
         }
+
+        ' FILEDO-0508: FileDO Commander's button, after Copy - only when Commander is installed.
+        If CommanderLink.Find() IsNot Nothing Then
+            Dim withCommander = standaloneSection.Entries.ToList()
+            withCommander.Insert(1, New JumpNode("rail_job_commander", Localization.T("rail_job_commander"), "content.folder",
+                                                 Sub(session) CommanderLink.Open()) With {
+                .IdentityInk = "program.copy"
+            })
+            standaloneSection.Entries = withCommander.ToArray()
+        End If
 
         Return New NavTree With {
             .Sections = {checkSection, tidySection, eraseSection, protectSection, disksSection, standaloneSection}

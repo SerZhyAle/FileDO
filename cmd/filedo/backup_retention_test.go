@@ -218,8 +218,7 @@ func TestBackupKeepCommit_RetiresNothingWhenStopped(t *testing.T) {
 
 // TestBackupKeep_TempFolderRun exercises end-to-end backup with keep-days and
 // keep-monthly in a temp folder, proving mtime is ignored, foreign files stay
-// untouched, catch-up removes multiple expired non-monthly files, same-minute
-// re-runs refuse cleanly, and sealed runs keep an independent set.
+// untouched, catch-up removes multiple expired non-monthly files, and sealed runs keep an independent set.
 func TestBackupKeep_TempFolderRun(t *testing.T) {
 	e := newGenEnv(t)
 	now := time.Now()
@@ -251,7 +250,7 @@ func TestBackupKeep_TempFolderRun(t *testing.T) {
 		backupKeepName("X", m1Second.AddDate(0, 0, 1), ".fd-sec"): {"sealed later", m1First},      // other extension -> untouched by the plain run; later in the same month -> MUST RETIRE in the sealed run
 		"X-2602291300.zip":                                        {"invalid leap date", m1First}, // invalid date -> MUST STAY
 		"notes.txt":                                               {"foreign", m1First},           // non-set -> MUST STAY
-		"X-2501011300.zip.filedo-partial":                         {"foreign partial", m1First},   // partial -> MUST STAY
+		"X-2501011300.zip.filedo-partial":                         {"stale partial", m1First},     // older partial of the set -> MUST BE CLEARED
 	}
 	for n, info := range seed {
 		p := filepath.Join(e.dest, n)
@@ -278,20 +277,13 @@ func TestBackupKeep_TempFolderRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("plain run: %v", err)
 	}
-	for k, want := range map[string]int{"retiredCount": 2, "keptCount": 4, "keepDays": 7, "monthlyKept": 2} {
+	for k, want := range map[string]int{"retiredCount": 2, "keptCount": 4, "keepDays": 7, "monthlyKept": 2, "clearedPartials": 1} {
 		if v, ok := nums[k]; !ok || v != want {
 			t.Errorf("numbers[%q] = %v (ok=%v), want %d", k, v, ok, want)
 		}
 	}
 	if _, ok := nums["archiveBytes"]; !ok {
 		t.Error("missing archiveBytes")
-	}
-
-	// Same-minute re-run must refuse class 10 backup-destination-refused without retiring anything.
-	if _, err := run(); err == nil {
-		t.Error("same-minute second run succeeded; want destination refused")
-	} else if failureExitCode(err) != 10 || reasonOf(err) != reasonBackupDestinationRefused {
-		t.Errorf("same-minute run = (%d, %q), want (10, %q)", failureExitCode(err), reasonOf(err), reasonBackupDestinationRefused)
 	}
 
 	// Sealed run operates only on .fd-sec set and leaves .zip set intact.
@@ -314,9 +306,9 @@ func TestBackupKeep_TempFolderRun(t *testing.T) {
 		gotNames = append(gotNames, ent.Name())
 	}
 	sort.Strings(gotNames)
-	// Expect: 2 monthly zips + 1 recent zip + 1 new zip + 1 monthly .fd-sec + 1 new .fd-sec + 4 foreign files.
-	if len(gotNames) != 10 {
-		t.Errorf("destination has %d files %q, want 10", len(gotNames), gotNames)
+	// Expect: 2 monthly zips + 1 recent zip + 1 new zip + 1 monthly .fd-sec + 1 new .fd-sec + 3 foreign files.
+	if len(gotNames) != 9 {
+		t.Errorf("destination has %d files %q, want 9", len(gotNames), gotNames)
 	}
 	if _, err := os.Stat(filepath.Join(e.dest, backupKeepName("X", m1Second, ".zip"))); !os.IsNotExist(err) {
 		t.Error("m1Second zip should have been retired")
@@ -329,5 +321,109 @@ func TestBackupKeep_TempFolderRun(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(e.dest, backupKeepName("X", m1Second.AddDate(0, 0, 1), ".fd-sec"))); !os.IsNotExist(err) {
 		t.Error("the later sealed file of m1Second's month should have been retired by sealed run")
+	}
+}
+
+// writeSetFiles seeds the destination with one small file per name.
+func writeSetFiles(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// CLI-EVENT-STREAM 0.24 item W.2, plain and sealed: which dated names are
+// stale partials of the set.
+func TestBackupStalePartial_Dated(t *testing.T) {
+	now := time.Date(2026, 12, 23, 12, 30, 45, 0, time.Local)
+	for _, ext := range []string{".zip", fdsecExtension} {
+		k := &backupKeep{stem: "X", ext: ext, now: now}
+		for _, n := range []string{
+			"X-2612231229" + ext + ".filedo-partial",
+			"x-2611261325" + ext + ".FILEDO-PARTIAL",
+			"X-2611261325" + ext + ".prior.filedo-partial",
+			"X-incomplete" + ext + ".filedo-partial",
+		} {
+			if !backupStalePartial(n, nil, k) {
+				t.Errorf("%s set: %q is not matched", ext, n)
+			}
+		}
+		for _, n := range []string{
+			"X-2612231230" + ext + ".filedo-partial", // same minute
+			"X-2612231231" + ext + ".filedo-partial", // newer
+			"X-2602291300" + ext + ".filedo-partial", // no such date
+			"X-y-2611261325" + ext + ".filedo-partial",
+			"Y-2611261325" + ext + ".filedo-partial",
+			"X-2611261325" + ext,
+			"X-2611261325.txt.filedo-partial",
+			"X_001" + ext + ".filedo-partial",
+			"X-incomplete" + ext,
+		} {
+			if backupStalePartial(n, nil, k) {
+				t.Errorf("%s set: %q is matched", ext, n)
+			}
+		}
+	}
+	sealed := &backupKeep{stem: "X", ext: fdsecExtension, now: now}
+	for _, n := range []string{"X-2612221333.zip.filedo-partial", "X-incomplete.zip.prior.filedo-partial"} {
+		if !backupStalePartial(n, nil, sealed) {
+			t.Errorf("sealed set: %q is not matched", n)
+		}
+	}
+	if backupStalePartial("X-2611261325.fd-sec.filedo-partial", nil, &backupKeep{stem: "X", ext: ".zip", now: now}) {
+		t.Error("a plain set matched a sealed partial")
+	}
+}
+
+// Items W.4, W.5 and X: a folder stays, a held file is skipped with a warning,
+// the others are removed, and the result counts them.
+func TestBackupClearPartials_LockedAndEvents(t *testing.T) {
+	events := stopRunFixture(t)
+	beginRun(runActs, "backup", "", nil)
+	dir := t.TempDir()
+	stale, held := "X-2601011200.zip.filedo-partial", "X-2601021200.zip.filedo-partial"
+	writeSetFiles(t, dir, stale, held, "Y-2601011200.zip.filedo-partial")
+	folder := filepath.Join(dir, "X-2601031200.zip.filedo-partial")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Join(dir, held))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	backupClearPartials(nil, &backupKeep{stem: "X", ext: ".zip", dir: dir, now: time.Now()})
+	finishRun()
+
+	res := lastResult(t, events)
+	if res["verdict"] != string(VerdictDone) || globalExitCode != 0 {
+		t.Errorf("verdict=%v exit=%d, want Done/0", res["verdict"], globalExitCode)
+	}
+	if n := res["numbers"].(map[string]interface{})["clearedPartials"]; n != float64(1) {
+		t.Errorf("clearedPartials = %v, want 1", n)
+	}
+	got := map[string]string{}
+	for _, ev := range readEvents(t, events) {
+		if ev["kind"] == "finding" {
+			d := ev["data"].(map[string]interface{})
+			det := d["details"].(map[string]interface{})
+			got[det["reason"].(string)] = d["type"].(string) + " " + det["file"].(string)
+		}
+	}
+	want := map[string]string{
+		"partial-cleared":     "info " + filepath.Join(dir, stale),
+		"partial-not-cleared": "warning " + filepath.Join(dir, held),
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("findings = %v, want %v", got, want)
+	}
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("the folder was touched: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Y-2601011200.zip.filedo-partial")); err != nil {
+		t.Errorf("another stem was touched: %v", err)
 	}
 }

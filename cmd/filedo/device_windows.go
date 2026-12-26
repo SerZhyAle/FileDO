@@ -145,6 +145,146 @@ func getDeviceInfoReadOnly(path string) (DeviceInfo, error) {
 	return getDeviceInfoCore(path, false, true, false)
 }
 
+// getDriveHealthOnly returns the health counters of the drive holding path
+// without counting or listing anything on the volume.
+func getDriveHealthOnly(path string) (DriveHealthJSON, error) {
+	root := deviceRootPath(path)
+	rootPtr, err := windows.UTF16PtrFromString(root)
+	if err != nil {
+		return DriveHealthJSON{}, preRunError(fmt.Errorf("device '%s' is not accessible: %w", path, err))
+	}
+	if windows.GetDriveType(rootPtr) == windows.DRIVE_NO_ROOT_DIR {
+		return DriveHealthJSON{}, exitClassf(11, "device '%s' does not exist", path)
+	}
+	rootPath, _, err := resolveDeviceVolumeRoot(root)
+	if err != nil {
+		return DriveHealthJSON{}, preRunError(fmt.Errorf("device '%s' is not accessible: %w", path, err))
+	}
+	return DriveHealthJSON{
+		Schema:  driveHealthSchema,
+		Version: driveHealthVersion,
+		Path:    path,
+		Health:  queryDriveHealth(deviceInfoContext(), rootPath),
+	}, nil
+}
+
+// querySubstTarget returns the mapped target path when driveName (for example
+// "T:") is a subst drive backed by a \??\ DOS device symlink, or "" otherwise.
+func querySubstTarget(driveName string) string {
+	namePtr, err := windows.UTF16PtrFromString(driveName)
+	if err != nil {
+		return ""
+	}
+	buf := make([]uint16, 1024)
+	for {
+		n, err := windows.QueryDosDevice(namePtr, &buf[0], uint32(len(buf)))
+		if err != nil {
+			if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) && len(buf) < 65536 {
+				buf = make([]uint16, len(buf)*2)
+				continue
+			}
+			return ""
+		}
+		if n == 0 {
+			return ""
+		}
+		return parseDosDeviceSubstTarget(windows.UTF16ToString(buf[:n]))
+	}
+}
+
+// parseDosDeviceSubstTarget strips the \??\ DOS symlink prefix used by subst
+// mappings. Normal volume targets (\Device\...) and network redirectors return "".
+func parseDosDeviceSubstTarget(dev string) string {
+	const prefix = `\??\`
+	if !strings.HasPrefix(dev, prefix) {
+		return ""
+	}
+	rest := dev[len(prefix):]
+	if rest == "" {
+		return ""
+	}
+	if len(rest) >= 4 && strings.EqualFold(rest[:4], `UNC\`) {
+		return `\\` + rest[4:]
+	}
+	if len(rest) >= 7 && strings.EqualFold(rest[:7], `Volume{`) {
+		return `\\?\` + rest
+	}
+	return rest
+}
+
+// resolveDeviceVolumeRoot returns the mounted volume root holding pathWithSlash
+// and, when the drive letter is a subst mapping, its mapped target folder.
+// subst drives create \??\ DOS device symlinks rather than mounted volumes, so
+// GetVolumePathName returns ERROR_INVALID_PARAMETER on them; pathIdentityOf
+// (fsx.IdentityOf) resolves the open handle to the underlying volume root.
+func resolveDeviceVolumeRoot(pathWithSlash string) (volumeRoot, substTarget string, err error) {
+	if len(pathWithSlash) >= 2 && pathWithSlash[1] == ':' && unicode.IsLetter(rune(pathWithSlash[0])) {
+		driveName := string(unicode.ToUpper(rune(pathWithSlash[0]))) + ":"
+		substTarget = querySubstTarget(driveName)
+	}
+	if substTarget != "" {
+		id, idErr := pathIdentityOf(pathWithSlash)
+		if idErr != nil {
+			return "", substTarget, idErr
+		}
+		if id.Volume != "" {
+			return id.Volume, substTarget, nil
+		}
+	}
+	volumePtr, err := windows.UTF16PtrFromString(pathWithSlash)
+	if err != nil {
+		return "", substTarget, err
+	}
+	volumePathName := make([]uint16, windows.MAX_PATH)
+	volErr := windows.GetVolumePathName(volumePtr, &volumePathName[0], windows.MAX_PATH)
+	if volErr == nil {
+		return windows.UTF16ToString(volumePathName), substTarget, nil
+	}
+	if id, idErr := pathIdentityOf(pathWithSlash); idErr == nil && id.Volume != "" {
+		return id.Volume, substTarget, nil
+	}
+	return "", substTarget, volErr
+}
+
+type pathVolumeInfo struct {
+	substTarget    string
+	volumeName     string
+	fileSystem     string
+	totalBytes     uint64
+	freeBytes      uint64
+	availableBytes uint64
+}
+
+// queryVolumeInfoForPath returns best-effort metadata and capacity for the
+// volume holding path, resolving relative paths and subst drives.
+func queryVolumeInfoForPath(path string) pathVolumeInfo {
+	absPath := path
+	if a, err := filepath.Abs(path); err == nil {
+		absPath = a
+	}
+	rootPath, substTarget, err := resolveDeviceVolumeRoot(absPath)
+	if err != nil || rootPath == "" {
+		return pathVolumeInfo{substTarget: substTarget}
+	}
+	rootPtr, err := windows.UTF16PtrFromString(rootPath)
+	if err != nil {
+		return pathVolumeInfo{substTarget: substTarget}
+	}
+	out := pathVolumeInfo{substTarget: substTarget}
+	var avail, total, free uint64
+	if err := windows.GetDiskFreeSpaceEx(rootPtr, &avail, &total, &free); err == nil {
+		out.availableBytes = avail
+		out.totalBytes = total
+		out.freeBytes = free
+	}
+	var volName, fsName [windows.MAX_PATH]uint16
+	if err := windows.GetVolumeInformation(rootPtr, &volName[0], windows.MAX_PATH, nil, nil, nil, &fsName[0], windows.MAX_PATH); err == nil {
+		out.volumeName = windows.UTF16ToString(volName[:])
+		out.fileSystem = windows.UTF16ToString(fsName[:])
+	}
+	return out
+}
+
 func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrite bool) (DeviceInfo, error) {
 	const fileReadOnlyVolume = 0x00080000
 
@@ -167,12 +307,14 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 		}
 	}
 
-	volumePathName := make([]uint16, windows.MAX_PATH)
-	err := windows.GetVolumePathName(windows.StringToUTF16Ptr(pathWithSlash), &volumePathName[0], windows.MAX_PATH)
+	rootPath, substTarget, err := resolveDeviceVolumeRoot(pathWithSlash)
 	if err != nil {
 		return DeviceInfo{}, preRunError(fmt.Errorf("device '%s' is not accessible: %w", path, err))
 	}
-	rootPath := windows.UTF16ToString(volumePathName)
+	scanPath := rootPath
+	if substTarget != "" {
+		scanPath = pathWithSlash
+	}
 
 	var freeBytesAvailable, totalBytes, totalFreeBytes uint64
 	err = windows.GetDiskFreeSpaceEx(windows.StringToUTF16Ptr(rootPath), &freeBytesAvailable, &totalBytes, &totalFreeBytes)
@@ -205,21 +347,16 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 	// Test read access
 	canRead := false
 	var rootEntries []os.DirEntry
-	rootEntries, readErr := os.ReadDir(rootPath)
+	rootEntries, readErr := os.ReadDir(scanPath)
 	if readErr == nil {
 		canRead = true
 	}
 
-	// Test write access (skipped on strictly read-only JSON queries)
+	// Write access (strictly read-only JSON queries infer it from the volume)
 	canWrite := false
 	if probeWrite {
-		testFileName := fmt.Sprintf("__filedo_access_test_%d.tmp", time.Now().UnixNano())
-		testFilePath := filepath.Join(rootPath, testFileName)
-		if testFile, writeErr := os.Create(testFilePath); writeErr == nil {
-			testFile.Close()
-			os.Remove(testFilePath) // Clean up test file
-			canWrite = true
-		}
+		// Asked without writing: info leaves the root as it was.
+		canWrite = dirAcceptsNewFile(scanPath)
 	} else {
 		canWrite = canRead && !readOnlyVol
 	}
@@ -230,7 +367,7 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 	if fullScan {
 		// Print quick facts before the walk starts (R2)
 		quickInfo := DeviceInfo{
-			Path: path, VolumeName: windows.UTF16ToString(volName[:]), SerialNumber: serialNumber, FileSystem: windows.UTF16ToString(fsName[:]),
+			Path: path, SubstTarget: substTarget, VolumeName: windows.UTF16ToString(volName[:]), SerialNumber: serialNumber, FileSystem: windows.UTF16ToString(fsName[:]),
 			TotalBytes: totalBytes, FreeBytes: totalFreeBytes, AvailableBytes: freeBytesAvailable,
 			FullScan:  fullScan,
 			DiskModel: diskModel, DiskSerialNumber: diskSerialNumber, DiskInterface: diskInterface,
@@ -238,12 +375,13 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 		}
 		fmt.Print(quickInfo.StringQuickFacts())
 
-		totals, walkErr := walkInfoTreeProgress(rootPath, false, func(t infoTreeTotals, elapsed time.Duration) {
-			fmt.Printf("\r  counted %s files, %.0f s", formatCount(t.files), elapsed.Seconds())
+		totals, walkErr := walkInfoTreeProgress(scanPath, false, func(t infoTreeTotals, elapsed time.Duration) {
+			progressf("\r  counted %s files, %.0f s", formatCount(t.files), elapsed.Seconds())
 			EmitProgressEvent(t.files, 0, 0, 0, 0, fmt.Sprintf("counted %s files", formatCount(t.files)))
 		})
 		if errors.Is(walkErr, errRunStopped) {
-			fmt.Printf("\r  Full Contains (partial): %d files, %d folders       \n", totals.files, totals.folders)
+			progressf("\r%50s\r", "")
+			fmt.Printf("  Full Contains (partial): %d files, %d folders\n", totals.files, totals.folders)
 			if totals.accessErrors {
 				fmt.Print("\nWarning: Some information could not be gathered due to access restrictions.\n")
 				fmt.Print("         Run as administrator for a complete scan.\n")
@@ -255,16 +393,17 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 		}
 		fileCount, folderCount, accessErrors = totals.files, totals.folders, totals.accessErrors
 		if walkErr != nil && !accessErrors {
-			return DeviceInfo{}, fmt.Errorf("failed to walk directory '%s': %w", rootPath, walkErr)
+			return DeviceInfo{}, fmt.Errorf("failed to walk directory '%s': %w", scanPath, walkErr)
 		}
-		fmt.Printf("\r  Full Contains: %d files, %d folders       \n", fileCount, folderCount)
+		progressf("\r%50s\r", "")
+		fmt.Printf("  Full Contains: %d files, %d folders\n", fileCount, folderCount)
 		if accessErrors {
 			fmt.Print("\nWarning: Some information could not be gathered due to access restrictions.\n")
 			fmt.Print("         Run as administrator for a complete scan.\n")
 		}
 	} else {
 		if readErr != nil {
-			return DeviceInfo{}, fmt.Errorf("failed to read root directory '%s': %w", rootPath, readErr)
+			return DeviceInfo{}, fmt.Errorf("failed to read root directory '%s': %w", scanPath, readErr)
 		}
 		for _, entry := range rootEntries {
 			if entry.IsDir() {
@@ -276,7 +415,7 @@ func getDeviceInfoCore(path string, fullScan bool, includeHealth bool, probeWrit
 	}
 
 	return DeviceInfo{
-		Path: path, VolumeName: windows.UTF16ToString(volName[:]), SerialNumber: serialNumber, FileSystem: windows.UTF16ToString(fsName[:]),
+		Path: path, SubstTarget: substTarget, VolumeName: windows.UTF16ToString(volName[:]), SerialNumber: serialNumber, FileSystem: windows.UTF16ToString(fsName[:]),
 		TotalBytes: totalBytes, FreeBytes: totalFreeBytes, AvailableBytes: freeBytesAvailable,
 		FileCount: fileCount, FolderCount: folderCount, FullScan: fullScan, AccessErrors: accessErrors,
 		DiskModel: diskModel, DiskSerialNumber: diskSerialNumber, DiskInterface: diskInterface,
@@ -293,7 +432,8 @@ func normalizeDevicePath(devicePath string) string {
 }
 
 func runDeviceSpeedTest(devicePath, sizeMBStr string, noDelete, shortFormat bool) error {
-	return runSpeedTest("Device", normalizeDevicePath(devicePath), sizeMBStr, noDelete, shortFormat, nil)
+	_, err := runSpeedTest("Device", normalizeDevicePath(devicePath), sizeMBStr, noDelete, shortFormat, nil)
+	return err
 }
 
 func runDeviceFill(devicePath, sizeMBStr string, autoDelete bool) error {

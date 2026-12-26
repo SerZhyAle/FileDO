@@ -369,3 +369,86 @@ func TestWait_StopCancelsImmediately(t *testing.T) {
 		t.Fatalf("stop took too long: %v", elapsed)
 	}
 }
+
+func TestParseWaitArgsDelay(t *testing.T) {
+	o, err := parseWaitArgs([]string{"--for", "700ms", "nohist"})
+	if err != nil || o.delay != 700*time.Millisecond || o.conditionLabel() != "delay" {
+		t.Fatalf("--for: o=%+v err=%v", o, err)
+	}
+	for _, bad := range [][]string{
+		{"--for", "1s", "--timeout", "2s"},
+		{"--for", "1s", "--exists", "x"},
+		{"--for", "1s", "x"},
+		{"--for", "1s", "--pid", "1"},
+		{"--for", "0"},
+	} {
+		if _, err := parseWaitArgs(bad); err == nil {
+			t.Errorf("%v: want refusal", bad)
+		}
+	}
+}
+
+// A file written anew is new text also when its size stays the same or grows; the
+// lines that did not change are not (FILEDO-1368).
+func TestWaitTextScanner_FileWrittenAnew(t *testing.T) {
+	utf16 := func(s string) string {
+		b := []byte{0xFF, 0xFE}
+		for _, r := range s {
+			b = append(b, byte(r), byte(r>>8))
+		}
+		return string(b)
+	}
+	long := strings.Repeat("old line\n", 20000)
+	for _, tc := range []struct{ name, before, after, line string }{
+		{"same size", "state: WAIT\n", "state: DONE\n", "state: DONE"},
+		{"same size without a line end", "state: WAIT", "state: DONE", "state: DONE"},
+		{"longer", "x\nx\nx\n", "DONE\ny\ny\ny\ny\n", "DONE"},
+		{"shorter", "a long first line\n", "DONE\n", "DONE"},
+		{"longer than the window", long, "new DONE\n" + long + long, "new DONE"},
+		{"UTF-16", utf16("a\nWAIT\n"), utf16("a\nDONE\n"), "DONE"},
+		{"closing tag written over", "<l>\nDONE old\n</l>", "<l>\nDONE old\nother</l>", ""},
+		{"new line over the closing tag", "<l>\nDONE old\n</l>", "<l>\nDONE old\nDONE new\n</l>", "DONE new"},
+		{"appended", "DONE old\n", "DONE old\nother\n", ""},
+	} {
+		path := filepath.Join(t.TempDir(), "s.txt")
+		if err := os.WriteFile(path, []byte(tc.before), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := newWaitTextScanner(path, false, []string{"DONE"})
+		if ok, _, line, _, _, _, err := s.scan(path, []string{"DONE"}); ok || err != nil {
+			t.Fatalf("%s: old text matched %q, %v", tc.name, line, err)
+		}
+		if err := os.WriteFile(path, []byte(tc.after), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		later := time.Now().Add(time.Second)
+		if err := os.Chtimes(path, later, later); err != nil {
+			t.Fatal(err)
+		}
+		ok, _, line, _, _, _, err := s.scan(path, []string{"DONE"})
+		if err != nil || ok != (tc.line != "") || line != tc.line {
+			t.Errorf("%s: matched %v %q, %v; want %q", tc.name, ok, line, err, tc.line)
+		}
+	}
+}
+
+// While a file does not change it stays closed, so another program can replace it.
+func TestWaitTextScanner_LeavesAnUnchangedFileClosed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.txt")
+	if err := os.WriteFile(path, []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opened := 0
+	open := waitOpenSharedReadFn
+	waitOpenSharedReadFn = func(p string) (*os.File, error) { opened++; return open(p) }
+	defer func() { waitOpenSharedReadFn = open }()
+	s := newWaitTextScanner(path, true, []string{"DONE"})
+	for range 20 {
+		if ok, _, _, _, _, _, err := s.scan(path, []string{"DONE"}); ok || err != nil {
+			t.Fatal(ok, err)
+		}
+	}
+	if opened > 3 {
+		t.Fatalf("an unchanged file was opened %d times in 20 looks", opened)
+	}
+}

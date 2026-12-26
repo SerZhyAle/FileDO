@@ -186,6 +186,14 @@ html[data-lang="fr"] [data-l]:not([data-l="fr"]) {
 .tablewrap {
   overflow-x: auto;
 }
+/* Code blocks of the add-on pages (FILEDO-1539): a long line scrolls inside its block. */
+.guide-main pre {
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.7rem 0.9rem;
+}
 /* The install guide's component and channel table follows the channel cards (SP-0166 F18). */
 .matrix-intro {
   margin-top: 1.5rem;
@@ -214,6 +222,13 @@ html[data-lang="fr"] [data-l]:not([data-l="fr"]) {
 .keytable td:first-child {
   white-space: nowrap;
   color: var(--text);
+}
+/* Commander's key reference (FILEDO-0531): the action name leads and wraps; each key stands in the kit's key caps. */
+.keytable.keymap td:first-child {
+  white-space: normal;
+}
+.keytable.keymap .uk-keycaps {
+  margin: 0 0.5rem 0.25rem 0;
 }
 /* The command reference shows the READMEs' sections as packaging/write-cli-reference.ps1 renders them (SP-0166 F12). */
 .readme-render h3,

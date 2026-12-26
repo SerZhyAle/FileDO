@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"filedo/fsx"
 )
 
 // Verified offload composite (FILEDO-0329):
@@ -370,7 +372,10 @@ func checkpointEntryMatchesItem(entry offloadCheckpointEntry, it offloadItem) bo
 	return true
 }
 
-func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs string) (items []offloadItem, srcDirs []string, skippedLinks []string, skippedPartials []string, scanErrs []error) {
+// offloadDir is a folder of the source and its place at the destination.
+type offloadDir struct{ Src, Dst string }
+
+func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs string) (items []offloadItem, srcDirs []offloadDir, skippedLinks []string, skippedPartials []string, scanErrs []error) {
 	if !srcInfo.IsDir() {
 		volRoot, _ := volumeRootForUndoPath(srcAbs)
 		items = append(items, offloadItem{
@@ -379,7 +384,7 @@ func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs
 			SrcAbs:     srcAbs,
 			DstAbs:     singleDstAbs,
 			Size:       srcInfo.Size(),
-			ModTime:    srcInfo.ModTime(),
+			ModTime:    fsx.ModTimeOf(srcInfo),
 			Mode:       uint32(srcInfo.Mode().Perm()),
 			VolumeRoot: volRoot,
 			Snap:       takeFdsecSnapshot(srcAbs, srcInfo),
@@ -395,15 +400,16 @@ func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs
 			runItem("failed", dirAbs, err.Error())
 			return
 		}
+		entries = userEntries(srcAbs, dirAbs, entries)
 		sort.Slice(entries, func(i, j int) bool {
 			return entries[i].Name() < entries[j].Name()
 		})
 		for _, entry := range entries {
 			name := entry.Name()
-			p := filepath.Join(dirAbs, name)
+			p := fsx.Child(dirAbs, name)
 			rel := name
 			if relPrefix != "" {
-				rel = filepath.ToSlash(filepath.Join(relPrefix, name))
+				rel = relPrefix + "/" + name
 			}
 			fi, lerr := os.Lstat(p)
 			if lerr != nil {
@@ -417,7 +423,7 @@ func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs
 				continue
 			}
 			if fi.IsDir() {
-				srcDirs = append(srcDirs, p)
+				srcDirs = append(srcDirs, offloadDir{Src: p, Dst: fsx.Under(dstAbs, filepath.FromSlash(rel))})
 				walkDir(p, rel)
 				continue
 			}
@@ -436,9 +442,9 @@ func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs
 				Index:      len(items),
 				Rel:        rel,
 				SrcAbs:     p,
-				DstAbs:     filepath.Join(dstAbs, filepath.FromSlash(rel)),
+				DstAbs:     fsx.Under(dstAbs, filepath.FromSlash(rel)),
 				Size:       fi.Size(),
-				ModTime:    fi.ModTime(),
+				ModTime:    fsx.ModTimeOf(fi),
 				Mode:       uint32(fi.Mode().Perm()),
 				VolumeRoot: volRoot,
 				Snap:       takeFdsecSnapshot(p, fi),
@@ -451,7 +457,7 @@ func scanOffloadSources(srcAbs, dstAbs string, srcInfo os.FileInfo, singleDstAbs
 
 func offloadSingleCopy(ctx context.Context, it offloadItem, buf []byte, release func(), noProgress time.Duration, damagedHandler *DamagedDiskHandler) (sum [sha256.Size]byte, err error) {
 	if err := os.MkdirAll(filepath.Dir(it.DstAbs), 0o755); err != nil {
-		return sum, fmt.Errorf("cannot create destination folder: %w", err)
+		return sum, folderMakeError(filepath.Dir(it.DstAbs), err)
 	}
 	srcInfo, serr := os.Lstat(it.SrcAbs)
 	if serr != nil {
@@ -612,6 +618,9 @@ func verifyAndTransferOffloadItem(ctx context.Context, it offloadItem, cfg offlo
 
 	dstInfo, dstErr := os.Lstat(it.DstAbs)
 	if errors.Is(dstErr, os.ErrNotExist) {
+		if file := fileInPlaceOfFolder(filepath.Dir(it.DstAbs)); file != "" {
+			return offloadItemOutcome{Outcome: "conflict", Reason: fileInPlaceText(file), ConflictPolicy: "keep"}
+		}
 		buf, release := takeCopyBuffer(cfg.BufferSize)
 		sum, cerr := offloadSingleCopy(ctx, it, buf, release, cfg.NoProgress, damagedHandler)
 		if cerr != nil {
@@ -741,23 +750,30 @@ func pruneOneOffloadItem(ctx context.Context, it offloadItem, permanent bool, j 
 	return false, nil
 }
 
-func removeEmptyOffloadDirs(srcAbs string, srcDirs []string, removeRoot bool) int64 {
-	var removed int64
-	sorted := append([]string(nil), srcDirs...)
-	sort.Slice(sorted, func(i, j int) bool {
-		if len(sorted[i]) != len(sorted[j]) {
-			return len(sorted[i]) > len(sorted[j])
+// removeEmptyOffloadDirs removes the folders the offload emptied. A folder goes
+// only when it is at the destination as well: one that never held a file is made there.
+func removeEmptyOffloadDirs(srcAbs string, srcDirs []offloadDir, removeRoot bool) []removedFolder {
+	var removed []removedFolder
+	// The scan names a folder before what is in it.
+	for i := len(srcDirs) - 1; i >= 0; i-- {
+		d := srcDirs[i]
+		if left, err := os.ReadDir(d.Src); err != nil || len(left) > 0 {
+			continue
 		}
-		return sorted[i] > sorted[j]
-	})
-	for _, d := range sorted {
-		if err := os.Remove(d); err == nil {
-			removed++
+		if err := os.MkdirAll(d.Dst, 0o755); err != nil {
+			runItem("kept", d.Src, "the empty folder could not be made at the destination: "+folderMakeError(d.Dst, err).Error())
+			continue
+		}
+		look := fsx.FolderLook(d.Src)
+		fsx.SetFolderLook(d.Dst, look)
+		if err := fsx.Remove(d.Src); err == nil {
+			removed = append(removed, removedFolder{path: d.Src, look: look})
 		}
 	}
 	if removeRoot {
-		if err := os.Remove(srcAbs); err == nil {
-			removed++
+		look := fsx.FolderLook(srcAbs)
+		if err := fsx.Remove(srcAbs); err == nil {
+			removed = append(removed, removedFolder{path: srcAbs, look: look})
 		}
 	}
 	return removed
@@ -802,13 +818,13 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 		return err
 	}
 
-	srcAbsRaw, err := filepath.Abs(normSrc)
+	srcAbsRaw, err := fsx.Abs(normSrc)
 	if err != nil {
 		srcAbsRaw = normSrc
 	}
 	srcAbs := trimTrailingSeparators(filepath.Clean(srcAbsRaw))
 
-	dstAbsRaw, err := filepath.Abs(normDst)
+	dstAbsRaw, err := fsx.Abs(normDst)
 	if err != nil {
 		dstAbsRaw = normDst
 	}
@@ -950,6 +966,9 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 		for _, it := range items {
 			dInfo, dErr := os.Lstat(it.DstAbs)
 			switch {
+			case errors.Is(dErr, os.ErrNotExist) && fileInPlaceOfFolder(filepath.Dir(it.DstAbs)) != "":
+				plannedConflict++
+				runConflictItem("kept", it.SrcAbs, it.DstAbs, "keep", fileInPlaceText(fileInPlaceOfFolder(filepath.Dir(it.DstAbs))))
 			case errors.Is(dErr, os.ErrNotExist):
 				plannedCopy++
 				plannedCopyBytes += it.Size
@@ -1110,6 +1129,7 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 	runStep("transfer", "Copying and verifying SHA-256 checksums")
 	tXfer := time.Now()
 	tPrune := time.Now()
+	jp := startJobProgress("offload", int64(len(items)), totalBytes) // FILEDO-0412
 
 	if o.reclaim {
 		var reclaimMu sync.Mutex
@@ -1129,6 +1149,7 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 			}
 			out := verifyAndTransferOffloadItem(ctx, it, cfg, damagedHandler, cpEntry)
 			outcomes[i] = out
+			jp.Advance(1, it.Size)
 			if out.Outcome != "copied" && out.Outcome != "already-matching" {
 				if out.Err != nil {
 					causes.keep(out.Err)
@@ -1210,6 +1231,7 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 				}
 			}
 			outcomes[idx] = verifyAndTransferOffloadItem(ctx, it, cfg, damagedHandler, cpEntry)
+			jp.Advance(1, it.Size)
 		})
 		for i := range items {
 			if outcomes[i].Outcome == "" {
@@ -1218,6 +1240,7 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 		}
 		addStep("transfer", "done", tXfer, fmt.Sprintf("processed %d file(s)", len(items)))
 	}
+	jp.Done()
 
 	var copiedFiles, alreadyMatchingFiles, verifiedFiles, conflictFiles, failedFiles, skippedFiles, sourceChangedFiles, resumedFiles int64
 	var bytesCopied int64
@@ -1490,7 +1513,15 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 	}
 	if srcInfo.IsDir() && !o.keepEmptyDirs && deletedSourceFiles > 0 && !stopped {
 		removeRoot := keptSourceFiles == 0 && len(skippedLinks) == 0 && len(skippedPartials) == 0 && len(scanErrs) == 0
-		removedEmptyDirs = removeEmptyOffloadDirs(srcAbs, srcDirs, removeRoot)
+		removed := removeEmptyOffloadDirs(srcAbs, srcDirs, removeRoot)
+		removedEmptyDirs = int64(len(removed))
+		if !o.permanent && undoRunID > 0 {
+			if werr := addRemovedFoldersToRun(undoRunID, removed, len(items)); werr != nil {
+				failedFiles++
+				causes.keep(werr)
+				runItem("failed", srcAbs, "the removed empty folders are not in the undo journal: "+werr.Error())
+			}
+		}
 	}
 
 	undoAvailable := !o.permanent && undoRunID > 0
@@ -1596,7 +1627,7 @@ func runOffload(o *offloadOpts, hl *HistoryLogger) error {
 		return &jsonRefusalError{
 			code:   10,
 			reason: reasonConflict,
-			err:    fmt.Errorf("offload kept %d conflicting source file(s) untouched because destination holds differing content", conflictFiles),
+			err:    fmt.Errorf("offload kept %d conflicting source file(s) untouched because the destination holds something else under the same name", conflictFiles),
 		}
 	}
 	if len(skippedLinks) > 0 {

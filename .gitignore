@@ -136,6 +136,8 @@ shellext/out/
 .env
 *token*
 *secret*
+# ..but not the reason-token list test: a source file, not a secret (FILEDO-1326).
+!cmd/filedo/reason_tokens_test.go
 # ..but not the vendored catalog glyphs and menu icons: `content.secret-file` is an ICON-SET id
 # and a build input (SP-0049 AUD-18-F1). Re-include exactly these two folders' icon files.
 !assets/glyphs/*.svg
@@ -161,6 +163,7 @@ shellext/out/
 /memory/
 /tasks/
 /docs/specifications/
+/docs/specs/
 /dev/
 /DEV/
 /logs/

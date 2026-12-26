@@ -9,7 +9,7 @@
     2. VERSION.json declares Sza.UiKit.Web 0.1.0, Sza.UiKit 0.3.0, and PAGE-STYLE 3.15.
     3. Offline purity of runtime assets (no http(s):// outside data:image/svg+xml, no import/export or localStorage/sza-theme in sza-uikit.js).
     4. .gitattributes pins docs/kit/uikit/** and docs/help/uikit/** with -text.
-    5. All 63 site pages link uikit/tokens.css, uikit/glyphs.css, uikit/sza-uikit.css once after sza-kit.css and load classic uikit/sza-uikit.js once.
+    5. All 90 site pages link uikit/tokens.css, uikit/glyphs.css, uikit/sza-uikit.css once after sza-kit.css and load classic uikit/sza-uikit.js once.
     6. filedo_wpf/HelpPages.vb and SelfTestHelp.vb emit and allow the ../uikit/* links and UiKitHelpFiles.
     7. Unless -SkipBrowser, launches parallel headless Edge processes over file:/// with --host-resolver-rules=MAP * 127.0.0.1
        to verify SzaUiKit API, full device width, dark/light theme + non-storage contrast hook, copy fallback chain,
@@ -37,8 +37,8 @@ function Exit-Check([int]$Code, [string]$Msg) {
 
 $kitDir = Join-Path $root 'docs\kit\uikit'
 $helpDir = Join-Path $root 'docs\help\uikit'
-if (-not (Test-Path -LiteralPath $kitDir -PathType Container)) { Exit-Check 2 "missing $kitDir" }
-if (-not (Test-Path -LiteralPath $helpDir -PathType Container)) { Exit-Check 2 "missing $helpDir" }
+if (-not (Test-FileDoPath -Path $kitDir -PathType Container)) { Exit-Check 2 "missing $kitDir" }
+if (-not (Test-FileDoPath -Path $helpDir -PathType Container)) { Exit-Check 2 "missing $helpDir" }
 
 $failures = [System.Collections.Generic.List[string]]::new()
 function Fail([string]$m) { $failures.Add($m) }
@@ -60,23 +60,28 @@ $runtimeNames = @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js', '
 $kitHashes = Get-FileDoDirSha256Map -Path $kitDir
 $helpHashes = Get-FileDoDirSha256Map -Path $helpDir
 
+# Every pinned file is asked in one `filedo exists` call; the loops below read its answer.
+$gone = @(Get-FileDoMissingPath -PathType Leaf -Path @(
+    $pinnedAll.Keys | ForEach-Object { Join-Path $kitDir $_ }
+    $runtimeNames | ForEach-Object { Join-Path $helpDir $_ }))
+
 foreach ($name in $pinnedAll.Keys) {
     $p = Join-Path $kitDir $name
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing docs/kit/uikit/$name"; continue }
+    if ($gone -contains $p) { Fail "missing docs/kit/uikit/$name"; continue }
     $h = $kitHashes[$name]
     if (-not $h) { $h = Get-FileDoSha256 -Path $p }
     if ($h -ne $pinnedAll[$name]) { Fail "docs/kit/uikit/$name SHA-256 is $h, expected $($pinnedAll[$name])" }
 }
 foreach ($name in $runtimeNames) {
     $p = Join-Path $helpDir $name
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Fail "missing docs/help/uikit/$name"; continue }
+    if ($gone -contains $p) { Fail "missing docs/help/uikit/$name"; continue }
     $h = $helpHashes[$name]
     if (-not $h) { $h = Get-FileDoSha256 -Path $p }
     if ($h -ne $pinnedAll[$name]) { Fail "docs/help/uikit/$name SHA-256 is $h, expected $($pinnedAll[$name])" }
 }
 
 $verPath = Join-Path $kitDir 'VERSION.json'
-if (Test-Path -LiteralPath $verPath -PathType Leaf) {
+if ($gone -notcontains $verPath) {
     $ver = [IO.File]::ReadAllText($verPath) | ConvertFrom-Json
     if ($ver.library -ne 'Sza.UiKit.Web' -or $ver.version -ne '0.1.0' -or $ver.tokenSource -ne 'Sza.UiKit 0.3.0' -or $ver.governingContract -ne 'PAGE-STYLE 3.15') {
         Fail "VERSION.json stamp mismatch: $($ver.library) $($ver.version) / $($ver.tokenSource) / $($ver.governingContract)"
@@ -85,7 +90,7 @@ if (Test-Path -LiteralPath $verPath -PathType Leaf) {
 
 foreach ($name in @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js')) {
     $p = Join-Path $kitDir $name
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { continue }
+    if ($gone -contains $p) { continue }
     $raw = [IO.File]::ReadAllText($p)
     $stripped = $raw -replace 'data:image/svg\+xml,[^")]+', ''
     if ($stripped -match 'https?://') { Fail "external URL in docs/kit/uikit/$name" }
@@ -105,11 +110,11 @@ foreach ($line in @('docs/kit/uikit/** -text', 'docs/help/uikit/** -text')) {
 }
 
 $docsRoot = Join-Path $root 'docs'
-$sitePages = @(Get-ChildItem -LiteralPath $docsRoot -Recurse -File -Filter '*.html' | Where-Object {
+$sitePages = @(@(Get-FileDoListing -Path $docsRoot -Name '*.html' -Recurse | ForEach-Object { [IO.FileInfo]$_ }) | Where-Object {
     $rel = [IO.Path]::GetRelativePath($docsRoot, $_.FullName) -replace '\\', '/'
     $rel -notmatch '^(ua|kit|assets|help|contracts)/'
 } | Sort-Object FullName)
-if ($sitePages.Count -ne 63) { Fail "expected 63 site pages, found $($sitePages.Count)" }
+if ($sitePages.Count -ne 90) { Fail "expected 90 site pages, found $($sitePages.Count)" }
 
 foreach ($sp in $sitePages) {
     $rel = [IO.Path]::GetRelativePath($docsRoot, $sp.FullName) -replace '\\', '/'
@@ -150,24 +155,24 @@ $edge = @(
     "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
     "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
     "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe"
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+) | Where-Object { $_ -and (Test-FileDoPath -Path $_ -PathType Leaf) } | Select-Object -First 1
 if (-not $edge) { Exit-Check 2 'Microsoft Edge not found for offline file:// check' }
 
 $runId = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $smokeBase = Join-Path $root "temp\FILEDO-0267\uikit-smoke-$runId"
 $enc = [System.Text.UTF8Encoding]::new($false)
 try {
-    New-Item -ItemType Directory -Force -Path $smokeBase | Out-Null
+    New-FileDoDirectory -Path $smokeBase
 
     # Stage a synthesized offline help tree using real docs/help/ assets and HelpPages.vb-emitted links.
     $helpStage = Join-Path $smokeBase 'help'
-    New-Item -ItemType Directory -Force -Path $helpStage | Out-Null
+    New-FileDoDirectory -Path $helpStage
     Copy-FileDoItem -Source (Join-Path $root 'docs\help\sza-kit.css') -Destination (Join-Path $helpStage 'sza-kit.css') -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $root 'docs\help\help.css') -Destination (Join-Path $helpStage 'help.css') -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $root 'docs\help\favicon.png') -Destination (Join-Path $helpStage 'favicon.png') -Replace -Permanent
     Copy-FileDoItem -Source (Join-Path $root 'docs\help\filedo-mark.svg') -Destination (Join-Path $helpStage 'filedo-mark.svg') -Replace -Permanent
     Copy-FileDoItem -Source $helpDir -Destination (Join-Path $helpStage 'uikit') -Replace -Permanent
-    New-Item -ItemType Directory -Force -Path (Join-Path $helpStage 'img') | Out-Null
+    New-FileDoDirectory -Path (Join-Path $helpStage 'img')
 
     $targets = [System.Collections.Generic.List[hashtable]]::new()
 
@@ -251,7 +256,7 @@ try {
     # 3. Synthesized offline help pages in all 5 locales (mirrors HelpPages.vb output + live probe).
     foreach ($lang in @('en', 'ru', 'uk', 'de', 'fr')) {
         $langDir = Join-Path $helpStage $lang
-        New-Item -ItemType Directory -Force -Path $langDir | Out-Null
+        New-FileDoDirectory -Path $langDir
         $srcHtml = [IO.File]::ReadAllText((Join-Path $root "docs\help\$lang\job-page.html"))
         $patched = $srcHtml.Replace('<link rel="stylesheet" href="../help.css">',
             "<link rel=`"stylesheet`" href=`"../uikit/tokens.css`">`n<link rel=`"stylesheet`" href=`"../uikit/glyphs.css`">`n<link rel=`"stylesheet`" href=`"../uikit/sza-uikit.css`">`n<link rel=`"stylesheet`" href=`"../help.css`">")

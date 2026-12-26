@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"filedo/fileduplicates"
+	"filedo/fsx"
 
 	"golang.org/x/term"
 )
@@ -139,6 +140,7 @@ func recordDuplicateOutcomeWithUndo(result *fileduplicates.DuplicateResult, opti
 	}
 	runNumber("filesScanned", result.TotalFiles)
 	runNumber("minFileSizeBytes", minSize)
+	runNumber("filesTooSmall", result.TooSmall)
 	if result.Unreadable > 0 {
 		runNumber("unreadable", result.Unreadable)
 	}
@@ -203,14 +205,17 @@ func recordDuplicateOutcomeWithUndo(result *fileduplicates.DuplicateResult, opti
 		data["conflictPolicy"] = string(options.ConflictPolicy)
 	}
 	if options.OutputFileSpecified && options.OutputPath != "" {
-		if abs, err := filepath.Abs(options.OutputPath); err == nil {
-			runArtifact("report", abs)
-		} else {
-			runArtifact("report", options.OutputPath)
+		reportPath := options.OutputPath
+		if abs, err := fsx.Abs(options.OutputPath); err == nil {
+			reportPath = abs
+		}
+		runArtifact("report", reportPath)
+		if _, serr := os.Stat(reportPath); serr == nil {
+			runReportFile(reportPath)
 		}
 	}
 	if options.PlanOutPath != "" {
-		if abs, err := filepath.Abs(options.PlanOutPath); err == nil {
+		if abs, err := fsx.Abs(options.PlanOutPath); err == nil {
 			runArtifact("plan", abs)
 		} else {
 			runArtifact("plan", options.PlanOutPath)
@@ -577,7 +582,29 @@ func findDuplicatesUsingPackageRoots(roots []string, args []string) error {
 	// Run the duplicate finder. It checks every root itself (DUP-16), so a
 	// device target that skipped the generic path probe still ends in an
 	// error rather than in "no duplicate files found".
+	// The `progress` event (FILEDO-0412): each hash stage counts its own
+	// candidates from zero under its own message ("check-duplicates: quick
+	// hash", ".. full hash"); the walk before them has no totals.
+	jp := startJobProgress("check-duplicates", 0, 0)
+	if jp != nil {
+		var jpMu sync.Mutex
+		jpStage, jpDone := "", int64(-1)
+		options.ProgressFunc = func(stage string, done, total, doneBytes, totalBytes int64) {
+			jpMu.Lock()
+			defer jpMu.Unlock()
+			if stage != jpStage {
+				jpStage, jpDone = stage, 0
+				jp.Stage("check-duplicates: "+stage, total, totalBytes)
+				return
+			}
+			if done > jpDone { // workers report out of order; the count only grows
+				jpDone = done
+				jp.Step(done, doneBytes)
+			}
+		}
+	}
 	result, err := fileduplicates.FindDuplicatesRoots(roots, options)
+	jp.Done()
 	if err == nil && options.DryRun && options.Action == fileduplicates.ArchiveDeleteAction && result != nil {
 		var dryVictims []fileduplicates.DuplicateFileInfo
 		for _, g := range result.OrderedGroups {

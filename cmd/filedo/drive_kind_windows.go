@@ -348,6 +348,14 @@ func workersForDriveKindTurbo(kind OpDriveKind, workload OpWorkload, numCPU int)
 
 // workersForPaths returns the most conservative worker count across all supplied paths.
 func workersForPaths(workload OpWorkload, paths ...string) int {
+	if k := activeBenchKnobs(); k != nil {
+		if k.PerSizeClass == benchSizeSequential {
+			return 1
+		}
+		if k.Workers > 0 {
+			return k.Workers
+		}
+	}
 	cpus := runtime.NumCPU()
 	best := 0
 	for _, p := range paths {

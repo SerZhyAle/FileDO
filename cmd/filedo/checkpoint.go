@@ -148,6 +148,7 @@ func resumeSupport(verb string) bool {
 		"check",
 		"restore", "backup", "offload",
 		"hash",
+		"fetch",
 		"secure", "sec", "unsecure", "uns", "unsec",
 		"vd verify", "vd export", "vd clone", "vd seal":
 		return true
@@ -294,20 +295,31 @@ func computeFileFingerprint(path string, info os.FileInfo) (fileFingerprint, err
 		Size:        info.Size(),
 		ModUnixNano: info.ModTime().UnixNano(),
 	}
-	if fid, ferr := fsx.FileIDOf(path); ferr == nil {
-		fp.VolSerial = fid.VolSerial
-		fp.FileIndex = fid.FileIndex
-		fp.HasID = true
+	setID := func(fid fsx.FileID, ferr error) {
+		if ferr == nil {
+			fp.VolSerial = fid.VolSerial
+			fp.FileIndex = fid.FileIndex
+			fp.HasID = true
+		}
 	}
 	sz := info.Size()
 	if sz <= 0 {
+		setID(fsx.FileIDOf(path))
 		return fp, nil
 	}
+	// One open for the identity and both samples: opening is most of the cost
+	// of a small file.
+	f, err := os.Open(path)
+	if err != nil {
+		return fileFingerprint{}, err
+	}
+	defer f.Close()
+	setID(fsx.FileIDOfOpen(f))
 	headLen := resumeSampleSize
 	if sz < int64(headLen) {
 		headLen = int(sz)
 	}
-	headSum, err := hashFileRange(path, 0, headLen)
+	headSum, err := hashOpenRange(f, 0, headLen)
 	if err != nil {
 		return fileFingerprint{}, err
 	}
@@ -319,9 +331,11 @@ func computeFileFingerprint(path string, info os.FileInfo) (fileFingerprint, err
 		tailLen = int(sz)
 	}
 	tailOff := sz - int64(tailLen)
-	tailSum, err := hashFileRange(path, tailOff, tailLen)
-	if err != nil {
-		return fileFingerprint{}, err
+	tailSum := headSum
+	if tailOff > 0 { // else both samples are the whole file
+		if tailSum, err = hashOpenRange(f, tailOff, tailLen); err != nil {
+			return fileFingerprint{}, err
+		}
 	}
 	fp.TailOffset = tailOff
 	fp.TailLen = tailLen

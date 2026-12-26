@@ -15,11 +15,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"filedo/fsx"
 )
 
 // Entry is one file or folder of the tree being backed up.
@@ -31,6 +32,7 @@ type Entry struct {
 	Dir     bool
 	Size    int64
 	ModTime time.Time
+	Attrs   uint32 // fsx.KeptAttrs of the file or folder
 }
 
 // WalkOptions tunes Walk.
@@ -50,6 +52,19 @@ type WalkOptions struct {
 	Stop func() bool
 	// Workers bounds parallel directory inspection (> 1 enables concurrent walk).
 	Workers int
+	// Exclude, when set, is asked for each entry below the root before it is
+	// listed or entered: true leaves it out of the walk (a folder is not
+	// entered). dir says the entry is a folder; a link is asked as a folder
+	// and then as a file (CLI-EVENT-STREAM 0.21 item O).
+	Exclude func(full, rel string, dir bool) bool
+	// TolerateGone steps over an entry below the root that is removed between
+	// its folder's listing and its own inspection, counting it in Walked.Gone,
+	// instead of failing the walk: a working folder's temporary files come and
+	// go while it is walked.
+	TolerateGone bool
+	// LeaveOutNames lists what restore would refuse for its name in
+	// Walked.LeftOut; without it the walk ends with a NameError.
+	LeaveOutNames bool
 }
 
 // Walked is what the walk found.
@@ -57,8 +72,10 @@ type Walked struct {
 	Entries       []Entry // folders and files, parents before children
 	Files         int64
 	Bytes         int64
-	SkippedLinks  []string // Rel of each link stepped over
-	SkippedSystem []string // Rel of each system file stepped over
+	SkippedLinks  []string  // Rel of each link stepped over
+	SkippedSystem []string  // Rel of each system file stepped over
+	Gone          int       // entries removed while the walk ran (TolerateGone)
+	LeftOut       []LeftOut // LeaveOutNames: not in Entries, Files and Bytes
 }
 
 // SystemFiles are the names skipped at the top of a volume or share root: the
@@ -79,9 +96,53 @@ func (e *LinkError) Error() string {
 	return fmt.Sprintf("%s is a junction or a symbolic link; a backup does not follow links - pass skip-links to leave it out (it is listed), or back up the folder it points to", e.Path)
 }
 
+// NameError is a file or folder whose name a zip restore refuses: one ending in a
+// dot or a space, which most programs on Windows cannot open.
+type NameError struct{ Path string }
+
+func (e *NameError) Error() string {
+	return fmt.Sprintf("%s: a name in it ends in a dot or a space, and an archive with such a name cannot be restored - rename it, or exclude it", e.Path)
+}
+
 // Walk lists root's tree. root must be an existing folder; the caller has
 // already screened it (a file, a link and a refused root never reach here).
 func Walk(root string, o WalkOptions) (Walked, error) {
+	w, err := walkTree(root, o)
+	if err != nil {
+		return w, err
+	}
+	kept := w.Entries[:0]
+	for i, e := range w.Entries {
+		if storableRel(e.Rel) {
+			kept = append(kept, e)
+			continue
+		}
+		if !o.LeaveOutNames {
+			return Walked{}, &NameError{Path: e.Path}
+		}
+		if !e.Dir {
+			w.Files--
+			w.Bytes -= e.Size
+		} else if i+1 < len(w.Entries) && strings.HasPrefix(w.Entries[i+1].Rel, e.Rel+"/") {
+			continue // its files are named one by one
+		}
+		w.LeftOut = append(w.LeftOut, LeftOut{Rel: e.Rel, Path: e.Path, Reason: LeftOutName})
+	}
+	w.Entries = kept
+	return w, nil
+}
+
+func storableRel(rel string) bool {
+	for _, name := range strings.Split(rel, "/") {
+		if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+			return false
+		}
+	}
+	return true
+}
+
+// walkTree lists root's tree.
+func walkTree(root string, o WalkOptions) (Walked, error) {
 	isSystem := func(name string) bool {
 		for _, s := range SystemFiles {
 			if strings.EqualFold(s, name) {
@@ -90,6 +151,18 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 		}
 		return false
 	}
+	goneErr := func(err error) bool {
+		return o.TolerateGone && errors.Is(err, fs.ErrNotExist)
+	}
+	excluded := func(full, rel string, fi fs.FileInfo, link bool) bool {
+		if o.Exclude == nil {
+			return false
+		}
+		if link {
+			return o.Exclude(full, rel, true) || o.Exclude(full, rel, false)
+		}
+		return o.Exclude(full, rel, fi.IsDir())
+	}
 
 	if o.Workers <= 1 {
 		var w Walked
@@ -97,6 +170,10 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 		walk = func(dir, rel string) error {
 			des, err := os.ReadDir(dir)
 			if err != nil {
+				if rel != "" && goneErr(err) {
+					w.Gone++
+					return nil
+				}
 				return err
 			}
 			sort.Slice(des, func(i, j int) bool { return des[i].Name() < des[j].Name() })
@@ -104,7 +181,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 				if o.Stop != nil && o.Stop() {
 					return ErrStopped
 				}
-				full := filepath.Join(dir, de.Name())
+				full := fsx.Child(dir, de.Name())
 				r := de.Name()
 				if rel != "" {
 					r = rel + "/" + de.Name()
@@ -115,9 +192,16 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 				}
 				fi, err := os.Lstat(full)
 				if err != nil {
+					if goneErr(err) {
+						w.Gone++
+						continue
+					}
 					return err
 				}
 				link := fi.Mode()&fs.ModeSymlink != 0 || (o.IsLink != nil && o.IsLink(full))
+				if excluded(full, r, fi, link) {
+					continue
+				}
 				if link {
 					if !o.SkipLinks {
 						return &LinkError{Path: full}
@@ -126,7 +210,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 					continue
 				}
 				if fi.IsDir() {
-					w.Entries = append(w.Entries, Entry{Rel: r, Path: full, Dir: true, ModTime: fi.ModTime()})
+					w.Entries = append(w.Entries, Entry{Rel: r, Path: full, Dir: true, ModTime: fsx.ModTimeOf(fi), Attrs: fsx.AttrsOf(fi)})
 					if err := walk(full, r); err != nil {
 						return err
 					}
@@ -138,7 +222,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 				if !fi.Mode().IsRegular() && fi.Mode()&fs.ModeIrregular == 0 {
 					return fmt.Errorf("%s is neither an ordinary file nor a folder, and a backup refuses it", full)
 				}
-				w.Entries = append(w.Entries, Entry{Rel: r, Path: full, Size: fi.Size(), ModTime: fi.ModTime()})
+				w.Entries = append(w.Entries, Entry{Rel: r, Path: full, Size: fi.Size(), ModTime: fsx.ModTimeOf(fi), Attrs: fsx.AttrsOf(fi)})
 				w.Files++
 				w.Bytes += fi.Size()
 			}
@@ -154,6 +238,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 		entries       []Entry
 		skippedLinks  []string
 		skippedSystem []string
+		gone          int
 	}
 	type task struct {
 		dir string
@@ -212,7 +297,11 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 
 				des, rerr := os.ReadDir(t.dir)
 				if rerr != nil {
-					err = rerr
+					if t.rel != "" && goneErr(rerr) {
+						rec.gone++
+					} else {
+						err = rerr
+					}
 				} else {
 					sort.Slice(des, func(i, j int) bool { return des[i].Name() < des[j].Name() })
 					for _, de := range des {
@@ -220,7 +309,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 							err = ErrStopped
 							break
 						}
-						full := filepath.Join(t.dir, de.Name())
+						full := fsx.Child(t.dir, de.Name())
 						r := de.Name()
 						if t.rel != "" {
 							r = t.rel + "/" + de.Name()
@@ -231,10 +320,17 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 						}
 						fi, lerr := os.Lstat(full)
 						if lerr != nil {
+							if goneErr(lerr) {
+								rec.gone++
+								continue
+							}
 							err = lerr
 							break
 						}
 						link := fi.Mode()&fs.ModeSymlink != 0 || (o.IsLink != nil && o.IsLink(full))
+						if excluded(full, r, fi, link) {
+							continue
+						}
 						if link {
 							if !o.SkipLinks {
 								err = &LinkError{Path: full}
@@ -244,7 +340,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 							continue
 						}
 						if fi.IsDir() {
-							rec.entries = append(rec.entries, Entry{Rel: r, Path: full, Dir: true, ModTime: fi.ModTime()})
+							rec.entries = append(rec.entries, Entry{Rel: r, Path: full, Dir: true, ModTime: fsx.ModTimeOf(fi), Attrs: fsx.AttrsOf(fi)})
 							subs = append(subs, task{dir: full, rel: r})
 							continue
 						}
@@ -252,7 +348,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 							err = fmt.Errorf("%s is neither an ordinary file nor a folder, and a backup refuses it", full)
 							break
 						}
-						rec.entries = append(rec.entries, Entry{Rel: r, Path: full, Size: fi.Size(), ModTime: fi.ModTime()})
+						rec.entries = append(rec.entries, Entry{Rel: r, Path: full, Size: fi.Size(), ModTime: fsx.ModTimeOf(fi), Attrs: fsx.AttrsOf(fi)})
 					}
 				}
 
@@ -293,6 +389,7 @@ func Walk(root string, o WalkOptions) (Walked, error) {
 		}
 		w.SkippedSystem = append(w.SkippedSystem, rec.skippedSystem...)
 		w.SkippedLinks = append(w.SkippedLinks, rec.skippedLinks...)
+		w.Gone += rec.gone
 		for _, e := range rec.entries {
 			w.Entries = append(w.Entries, e)
 			if e.Dir {

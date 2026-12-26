@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Compare folders</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Compare folders</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Compare folders</h1></div>
+    <p class="lead">See how two folders differ and make them match.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-compare-folders.en.dark.png" width="988" height="525" alt="Compare folders: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-compare-folders.en.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:9.2%" href="#e-quick" aria-label="1, Quick: size and date only">1</a>
+      <a class="pin" style="--x:17.6%;--y:9.2%" href="#e-recurse" aria-label="2, Include subfolders">2</a>
+      <a class="pin" style="--x:30.7%;--y:8.4%" href="#e-compare" aria-label="3, Compare">3</a>
+      <a class="pin" style="--x:1.0%;--y:15.7%" href="#e-show" aria-label="4, Which rows to show">4</a>
+      <a class="pin" style="--x:57.5%;--y:30.0%" href="#e-direction" aria-label="5, What happens to each file">5</a>
+      <a class="pin" style="--x:43.7%;--y:8.4%" href="#e-run" aria-label="6, Synchronize">6</a>
+      <a class="pin" style="--x:52.9%;--y:8.4%" href="#e-help" aria-label="8, Help">8</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Open one folder in the left panel and the other in the right panel, then choose Compare folders among the FileDO tools in the menu. The comparison starts by itself and changes nothing.</li>
+    <li>Go through the rows and use the button in the middle to say what happens to each file <a class="ref" href="#e-direction">5</a>.</li>
+    <li>Press Synchronize <a class="ref" href="#e-run">6</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-quick">
+      <summary><span class="mk">1</span><span><span class="name">Quick: size and date only</span><span class="one">Compare faster without reading the files.</span></span></summary>
+      <div class="full">
+        <p>Normally FileDO reads both files and compares what is inside, which is sure but takes time with big files. Quick looks at the size and date only, so it can miss a change that kept both. Press Compare after you change this box.</p>
+      </div>
+    </details>
+    <details class="el" id="e-recurse">
+      <summary><span class="mk">2</span><span><span class="name">Include subfolders</span><span class="one">Compare the folders inside as well.</span></span></summary>
+      <div class="full">
+        <p>When off, only the files directly in the two folders are compared. Press Compare after you change this box. The starting values of both boxes are in Settings, Compare and sync.</p>
+      </div>
+    </details>
+    <details class="el" id="e-compare">
+      <summary><span class="mk">3</span><span><span class="name">Compare</span><span class="one">Compare the two folders again.</span></span></summary>
+      <div class="full">
+        <p>A new comparison replaces the list and the choices you made in it. Stop ends a comparison that takes too long; nothing is changed.</p>
+      </div>
+    </details>
+    <details class="el" id="e-show">
+      <summary><span class="mk">4</span><span><span class="name">Which rows to show</span><span class="one">Show everything, only differences, files without a choice, or deletions.</span></span></summary>
+      <div class="full">
+        <p>This changes only what you see: Synchronize also covers the rows that are hidden. Look at Deletions before you synchronize to see every file that will go. The line above the list counts the choices in all rows.</p>
+      </div>
+    </details>
+    <details class="el" id="e-direction">
+      <summary><span class="mk">5</span><span><span class="name">What happens to each file</span><span class="one">Press the button in a row to go to the next choice.</span></span></summary>
+      <div class="full">
+        <p>A file that is only on one side starts as a copy to the other side. Two different files start as Not chosen, and nothing happens to them until you pick the side to copy from. Delete is never chosen for you. A file that could not be read stays Not chosen; point at its name to see why.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run">
+      <summary><span class="mk">6</span><span><span class="name">Synchronize</span><span class="one">Carry out all the choices as one job.</span></span></summary>
+      <div class="full">
+        <p>Replaced and deleted files go to the Recycle Bin. The progress is in the main window. If a folder changed after the comparison, nothing is synchronized: press Compare and choose again. If the job fails or you stop it, the steps already done are taken back.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Undo the synchronization</span><span class="one">Take both folders back in one step.</span></span></summary>
+      <div class="full">
+        <p>Press Ctrl+Z in the main window. One undo restores the files on both sides.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-settings-compare-sync.html"><b>Compare and sync</b><span class="pill">Window</span><small>How Compare folders starts</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Jobs strip</b><span class="pill">Window</span><small>What runs and waits, under the panels</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

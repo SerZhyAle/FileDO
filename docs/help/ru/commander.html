@@ -36,12 +36,12 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander.ru.dark.png" width="1164" height="721" alt="FileDO Commander: окно с пронумерованными частями">
-      <img class="on-light" src="../img/commander.ru.light.png" width="1164" height="721" alt="">
-      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Панели">1</a>
-      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, Новая папка">2</a>
-      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Удалить">3</a>
-      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Справка">5</a>
+      <img class="on-dark" src="../img/commander.ru.dark.png" width="1167" height="754" alt="FileDO Commander: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander.ru.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:7.4%" href="#e-panels" aria-label="1, Панели">1</a>
+      <a class="pin" style="--x:62.7%;--y:97.3%" href="#e-new-folder" aria-label="4, Новая папка">4</a>
+      <a class="pin" style="--x:75.2%;--y:97.3%" href="#e-delete" aria-label="5, Удалить">5</a>
+      <a class="pin" style="--x:88.3%;--y:8.5%" href="#e-help" aria-label="18, Справка">18</a>
     </div>
     <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
   </figure>
@@ -59,8 +59,25 @@
         <p>Операция берёт выделенные элементы из активной панели. Папка второй панели предлагается как место для копирования или перемещения.</p>
       </div>
     </details>
+    <details class="el" id="e-bars">
+      <summary><span class="mk">2</span><span><span class="name">Панели кнопок</span><span class="one">Панель сверху и панель между панелями.</span></span></summary>
+      <div class="full">
+        <p>На встроенных кнопках только значки; наведите указатель на кнопку, чтобы прочитать в подсказке полное название и клавишу. «Крупные кнопки панелей» в меню увеличивает значки. Добавленная вами кнопка сохраняет свой значок, а кнопка без значка показывает название. «Панель между панелями» скрывает или показывает вертикальную панель.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-history">
+      <summary><span class="mk">3</span><span><span class="name">История папок и закреплённые папки</span><span class="one">Вернитесь в недавно открытую папку или держите её в одном щелчке.</span></span></summary>
+      <div class="full">
+        <p>Кнопка в строке пути каждой панели или Alt+Down показывает список недавних папок этой панели. «Вся история..» в конце списка показывает папки, открытые в любой из панелей, сначала новые; наберите часть пути, чтобы отфильтровать список, и откройте выбранную папку здесь или в новой вкладке. Закрепить папку можно из меню Ctrl+D, из меню вкладки или в окне истории: закреплённые папки - это кнопки под вкладками обеих панелей. Щелчок открывает папку, средняя кнопка открывает её в новой вкладке, правая позволяет переместить или открепить. Папки внутри секретного контейнера не записываются и не закрепляются.</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Alt</kbd> + <kbd>Down</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
     <details class="el" id="e-new-folder">
-      <summary><span class="mk">2</span><span><span class="name">Новая папка</span><span class="one">Введите имя папки.</span></span></summary>
+      <summary><span class="mk">4</span><span><span class="name">Новая папка</span><span class="one">Введите имя папки.</span></span></summary>
       <div class="full">
         <p>F7 создаёт папку в активной панели. Shift+F7 использует другую панель. Esc закрывает запрос без изменений.</p>
         <dl class="facts">
@@ -69,16 +86,16 @@
       </div>
     </details>
     <details class="el" id="e-delete">
-      <summary><span class="mk">3</span><span><span class="name">Удалить</span><span class="one">Прочитайте запрос перед подтверждением.</span></span></summary>
+      <summary><span class="mk">5</span><span><span class="name">Удалить</span><span class="one">Прочитайте запрос перед подтверждением.</span></span></summary>
       <div class="full">
-        <p>Если корзина включена, F8 и Delete обычно отправляют элементы в неё. Shift+Delete удаляет их безвозвратно. При открытии запроса выбрана кнопка отмены.</p>
+        <p>Если корзина включена, F8 и Delete обычно отправляют элементы в неё. Shift+Delete удаляет их безвозвратно. При открытии запроса выбрана кнопка отмены. Если в удалении отказано, потому что изменить элемент может только администратор, в строке запуска появляется кнопка «Удалить от имени администратора»; Windows спрашивает один раз. Кнопки нет в версии из Microsoft Store, в Commander, уже запущенном от имени администратора, для учётной записи без прав администратора и когда FileDO запущена из папки, доступной вам для записи. Без прав администратора Ctrl+Z такое удаление не отменит. Когда в такой отмене отказано, в строке запуска появляется кнопка «Отменить от имени администратора»: после одного запроса Windows элементы будут восстановлены.</p>
         <dl class="facts">
           <dt>Сочетание клавиш</dt><dd><kbd>F8</kbd></dd>
         </dl>
       </div>
     </details>
     <details class="el" id="e-command-list" data-absent="1">
-      <summary><span class="mk">4</span><span><span class="name">Список команд</span><span class="one">Найдите действие по имени или сочетанию клавиш.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name">Список команд</span><span class="one">Найдите действие по имени или сочетанию клавиш.</span></span></summary>
       <div class="full">
         <p>Список показывает действия для текущего выделения. Введите текст для поиска, выберите строку стрелками и нажмите Enter, чтобы выполнить действие.</p>
         <dl class="facts">
@@ -87,10 +104,94 @@
         <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
       </div>
     </details>
-    <details class="el" id="e-help">
-      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку Commander.</span></span></summary>
+    <details class="el" id="e-thumbnails">
+      <summary><span class="mk">7</span><span><span class="name">Просмотр миниатюр</span><span class="one">Просматривайте изображения плитками в панели.</span></span></summary>
       <div class="full">
-        <p>F1 открывает или закрывает карточку над панелями, сохраняя фокус. Esc закрывает карточку. Откройте пункт «Справка» в меню, чтобы прочитать полную страницу.</p>
+        <p>Нажмите Ctrl+Shift+F1, чтобы включить миниатюры в активной панели. Размер плиток, подписи и автоматическое переключение настраиваются в «Параметры» &gt; «Вид» &gt; «Миниатюры».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-archives">
+      <summary><span class="mk">8</span><span><span class="name">Архивы</span><span class="one">Архив открывается как папка.</span></span></summary>
+      <div class="full">
+        <p>Enter или Ctrl+PgDn заходит в zip, а если установлена программа 7-Zip - также в 7z, rar, tar, gz и iso. Без 7-Zip клавиша Enter открывает 7z, rar, cbz и cbr в FMS_Win, если он установлен (tar, gz и iso - нет). F3 показывает файл, F5 копирует из архива, а также внутрь zip и, с 7-Zip, файлы внутрь 7z и tar (без папок). В архив можно только добавлять, поэтому F6 и F8 внутри него ничего не меняют; rar, gz и iso только читаются. Alt+F5 или Alt+P упаковывает выделенное, Alt+Shift+F5 упаковывает и отправляет оригиналы в Корзину. Alt+U сразу распаковывает рядом с архивом. Alt+F9 (Alt+F6 в схеме Total Commander) сначала спрашивает: отдельная папка с именем архива, оставить или заменить имеющиеся файлы, начать сейчас, в фоне или в очереди.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-containers">
+      <summary><span class="mk">9</span><span><span class="name">Секретные контейнеры</span><span class="one">Файл .fd-sec открывается по паролю.</span></span></summary>
+      <div class="full">
+        <p>Нажмите Enter на секретном контейнере и введите пароль; кнопка показа помогает проверить набранное. Пароль хранится, только пока контейнер открыт, и никогда не сохраняется. F3 показывает временную копию, F5 копирует файлы в обычную папку. Внутри контейнера ничего не меняется, и программы из него не запускаются. При выходе временные копии удаляются.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-virtual-disks">
+      <summary><span class="mk">10</span><span><span class="name">Виртуальные диски</span><span class="one">Подключайте диск FileDO из меню дисков.</span></span></summary>
+      <div class="full">
+        <p>В меню дисков есть пункт «Виртуальные диски»: выберите зарегистрированный диск, чтобы подключить или отключить его, или открыть подключённый. При подключении Windows спрашивает разрешение. Версия из Microsoft Store виртуальные диски не подключает.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-network">
+      <summary><span class="mk">11</span><span><span class="name">Сетевые устройства</span><span class="one">Компьютеры и общие папки в сети.</span></span></summary>
+      <div class="full">
+        <p>Выберите «Сетевые устройства» в меню дисков, затем устройство и одну из его общих папок. Список берётся из IP Manager, если он есть, и из найденных в сети компьютеров. «Подключиться к компьютеру..» принимает имя вроде \
+as. Спящему компьютеру нужно время: Commander сообщает, что он просыпается, и не зависает.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-phone">
+      <summary><span class="mk">12</span><span><span class="name">Телефон и Принятые</span><span class="one">Телефон по кабелю и файлы, присланные на этот ПК.</span></span></summary>
+      <div class="full">
+        <p>Телефон, подключённый кабелем, появляется в меню дисков. Откройте на нём хранилище: F5 копирует на телефон и с него, F8 удаляет; Корзины на телефоне нет, поэтому Commander сначала спрашивает. Чтобы переместить или изменить файлы, скопируйте их на ПК. «Принятые», тоже в меню дисков, хранят то, что прислали телефон и ваши устройства, со счётчиком новых файлов.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-devices">
+      <summary><span class="mk">13</span><span><span class="name">Ваши устройства</span><span class="one">Войдите один раз и получите доступ к другим устройствам.</span></span></summary>
+      <div class="full">
+        <p>Выберите «Войти в свои устройства» в меню дисков. На одном из своих устройств откройте Fast Media Sorter &amp; Sharing и скопируйте текст подключения или сохраните QR-картинку или файл приглашения, затем введите логин и пароль. Ваши устройства появятся в меню дисков: открывайте их папки в панели и копируйте в обе стороны. Вход в Google Диск там же позволяет связываться с устройствами и через ваш Google Диск. Выход убирает этот ПК из списка. Защищённая папка спрашивает PIN; он не сохраняется.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-device-window">
+      <summary><span class="mk">14</span><span><span class="name">Окно устройства</span><span class="one">Что делает устройство и что от него можно попросить.</span></span></summary>
+      <div class="full">
+        <p>Выберите устройство в меню дисков, чтобы увидеть, в сети ли оно и какая программа на нём. Из его окна открывайте папки, отправляйте выделенные файлы (если оно выключено, они придут после включения), отправляйте буфер обмена своим устройствам или берите его у них и запускайте предлагаемые команды. Приём команд от ваших устройств на этом ПК выключен, пока вы его не включите; и тогда перед открытием папки Commander спрашивает и ведёт журнал.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publish">
+      <summary><span class="mk">15</span><span><span class="name">Публикация папок</span><span class="one">Дайте своим устройствам читать выбранные папки этого ПК.</span></span></summary>
+      <div class="full">
+        <p>Щёлкните папку правой кнопкой или выберите в меню «Файлы» публикацию папки для ваших устройств. В первый раз Commander объясняет, что публикация открывает прослушиваемый порт на этом ПК (по умолчанию выбрана отмена). Дайте папке имя и при желании PIN. Устройства могут только читать, публиковать можно лишь локальные папки и только пока Commander открыт. Остановить публикацию можно в окне этого ПК. Публикация выключена, пока вы её не включите.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns">
+      <summary><span class="mk">16</span><span><span class="name">Наборы столбцов</span><span class="one">Переключите панель на нужные столбцы.</span></span></summary>
+      <div class="full">
+        <p>В Commander 14 наборов столбцов, например размеры папок, теги музыки или сведения о снимках. Ctrl+1 - Ctrl+0 и Ctrl+Shift+1 - Ctrl+Shift+4 выбирают набор, Shift+F1 открывает меню (Alt+K в раскладках Norton и DOS). Настраиваются они в настройках на странице «Столбцы».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-addons">
+      <summary><span class="mk">17</span><span><span class="name">Дополнения</span><span class="one">Новые места, столбцы, просмотрщики и действия.</span></span></summary>
+      <div class="full">
+        <p>Устанавливаются и переключаются дополнения в настройках на странице «Дополнения». Действия дополнений находятся в подменю «Дополнения» контекстного меню и в списке команд (Ctrl+Shift+P).</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку Commander.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или откройте пункт «Справка» в меню, чтобы открыть страницу справки Commander. Если фокус находится в командной строке или на полосе задач, F1 открывает страницу этой области.</p>
         <dl class="facts">
           <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
         </dl>
@@ -104,10 +205,19 @@
     <li><a href="commander-attributes.html"><b>Изменить атрибуты</b><span class="pill">Окно</span><small>Измените нужные атрибуты файлов, сохранив остальные.</small></a></li>
     <li><a href="commander-dates.html"><b>Изменить даты</b><span class="pill">Окно</span><small>Задайте дату и время для одной или нескольких меток файла.</small></a></li>
     <li><a href="commander-command-line.html"><b>Командная строка</b><span class="pill">Окно</span><small>Запустите команду из папки активной панели.</small></a></li>
+    <li><a href="commander-viewer.html"><b>Просмотр файла</b><span class="pill">Окно</span><small>Читайте текст, журналы и байты, не меняя файл</small></a></li>
+    <li><a href="commander-quick-view.html"><b>Быстрый просмотр</b><span class="pill">Окно</span><small>Просматривайте файл рядом с панелями или в отдельном окне</small></a></li>
+    <li><a href="commander-search.html"><b>Поиск файлов</b><span class="pill">Окно</span><small>Ищите имена и текст, продолжая работать в Commander</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Полоса заданий</b><span class="pill">Окно</span><small>Что выполняется и ждёт - под панелями</small></a></li>
+    <li><a href="commander-tools.html"><b>Инструменты FileDO для выделенного</b><span class="pill">Окно</span><small>Контрольные суммы, дубликаты, защита, стирание и другое</small></a></li>
+    <li><a href="commander-multi-rename.html"><b>Переименовать группу</b><span class="pill">Окно</span><small>Переименуйте много файлов сразу и увидите каждое новое имя заранее.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Сравнение папок</b><span class="pill">Окно</span><small>Посмотрите, чем отличаются две папки, и приведите их к одному виду.</small></a></li>
+    <li><a href="commander-duplicates.html"><b>Дубликаты файлов</b><span class="pill">Окно</span><small>Найдите файлы с одинаковым содержимым и оставьте по одной копии.</small></a></li>
+    <li><a href="commander-statistics.html"><b>Статистика и журналы</b><span class="pill">Окно</span><small>Смотрите, как вы пользуетесь FileDO Commander, ведите журнал его действий и отключайте или удаляйте то и другое.</small></a></li>
   </ul>
 
   <footer class="help-foot">
-    <span>Снято с FileDO 2612171721, 2026-12-17.</span>
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Оглавление справки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

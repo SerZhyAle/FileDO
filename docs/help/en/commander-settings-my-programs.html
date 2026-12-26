@@ -36,9 +36,13 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-my-programs.en.dark.png" width="984" height="861" alt="My programs: the window with its numbered parts">
-      <img class="on-light" src="../img/commander-settings-my-programs.en.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:19.3%;--y:6.4%" href="#e-programs-again" aria-label="1, Search for my programs again">1</a>
+      <img class="on-dark" src="../img/commander-settings-my-programs.en.dark.png" width="984" height="1161" alt="My programs: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-settings-my-programs.en.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:19.7%;--y:24.2%" href="#e-programs-again" aria-label="1, Search for my programs again">1</a>
+      <a class="pin" style="--x:19.7%;--y:8.5%" href="#e-program-show" aria-label="2, Show in menus and bars">2</a>
+      <a class="pin" style="--x:19.7%;--y:14.3%" href="#e-twin-picture-sheet" aria-label="3, Picture contact sheet">3</a>
+      <a class="pin" style="--x:19.7%;--y:18.1%" href="#e-twin-picture-compare" aria-label="4, Compare two pictures">4</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="7, Help">7</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -54,14 +58,45 @@
         <p>Review copies Commander finds, choose the executable you want to use or browse to it, and open the program’s own settings when available.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+    <details class="el" id="e-program-show">
+      <summary><span class="mk">2</span><span><span class="name">Show in menus and bars</span><span class="one">Hide or show one program's actions across Commander.</span></span></summary>
+      <div class="full">
+        <p>Turn off to hide this program's commands from menus, the command list and starter bars without uninstalling it. Turn back on at any time.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-sheet">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Picture contact sheet</span><span class="one">Choose which program makes picture contact sheets when both are installed.</span></span></summary>
+      <div class="full">
+        <p>When both Fast Media Sorter and CyrFlip are installed, pick which one handles the Picture contact sheet command.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-compare">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Compare two pictures</span><span class="one">Choose which program compares two pictures when both are installed.</span></span></summary>
+      <div class="full">
+        <p>When both Fast Media Sorter and CyrFlip are installed, pick which one handles the Compare two pictures command.</p>
+      </div>
+    </details>
+    <details class="el" id="e-program-says-no">
+      <summary><span class="mk">5</span><span><span class="name">When a program says no or needs an update</span><span class="one">Commander never changes another program's permissions or switches.</span></span></summary>
+      <div class="full">
+        <p>If a sibling program refuses a request because one of its own switches is off, Commander names the switch and offers to open that program's settings so you can decide yourself. If an older copy does not support a pinned or key-bound command, Commander shows an Update notice naming the program.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-declared-actions">
+      <summary><span class="mk">6</span><span><span class="name">Actions the programs declare</span><span class="one">A program of yours can add its own file actions to Commander.</span></span></summary>
+      <div class="full">
+        <p>When an installed program says which files and folders it can work with, its actions appear under Programs in the right-click menu, in the menu bar and in the command list. Commander asks before an action that needs it, shows progress in the jobs strip when the program reports it, and names the switch to turn on when the program refuses.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
       <div class="full">
         <p>Press F1 or choose the Help button.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171739, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

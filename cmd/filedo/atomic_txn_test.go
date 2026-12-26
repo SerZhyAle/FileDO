@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,8 +26,20 @@ func openLockedHandleForTest(t *testing.T, path string, shareMode uint32) window
 	if err != nil {
 		t.Fatalf("CreateFile lock %s: %v", path, err)
 	}
-	t.Cleanup(func() { _ = windows.CloseHandle(h) })
+	lockedHandlesForTest.Store(h, true)
+	t.Cleanup(func() { closeLockedHandleForTest(h) })
 	return h
+}
+
+// lockedHandlesForTest are the handles not closed yet: a test closes one early
+// and its cleanup comes later, and a second CloseHandle would close whatever
+// has taken the number since - once it was a semaphore of the Go runtime.
+var lockedHandlesForTest sync.Map
+
+func closeLockedHandleForTest(h windows.Handle) {
+	if _, open := lockedHandlesForTest.LoadAndDelete(h); open {
+		_ = windows.CloseHandle(h)
+	}
 }
 
 func decodeAtomicReport(t *testing.T, ans machineAnswer) atomicRollbackReport {
@@ -144,7 +157,7 @@ func TestAtomicMove_LockedSecondFile(t *testing.T) {
 	t.Cleanup(func() { atomicSkipPreflightProbe = prevSkip })
 
 	ans, raw, code := runJSONDispatch(t, "move", f1, f2, dstDir+string(os.PathSeparator), "--atomic", "--yes", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 || ans.Status == "done" {
 		t.Fatalf("expected failure on locked second file, got code=%d raw=%s", code, raw)
 	}
@@ -193,7 +206,7 @@ func TestAtomicCopy_MidRunRollbackAndCreatedDirCleanup(t *testing.T) {
 
 	h := openLockedHandleForTest(t, lockedFile, 0)
 	ans, raw, code := runJSONDispatch(t, "copy", srcDir, dstDir, "--atomic", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 || ans.Status == "done" {
 		t.Fatalf("expected copy --atomic failure, got code=%d raw=%s", code, raw)
 	}
@@ -229,7 +242,7 @@ func TestAtomicCopy_MidRunRollbackAndCreatedDirCleanup(t *testing.T) {
 	}
 	h2 := openLockedHandleForTest(t, repLocked, 0)
 	ansRep, rawRep, codeRep := runJSONDispatch(t, "copy", repSrc, repDst, "replace", "--atomic", "--json")
-	_ = windows.CloseHandle(h2)
+	closeLockedHandleForTest(h2)
 	if codeRep == 0 {
 		t.Fatalf("expected copy replace --atomic failure, got code=0 raw=%s", rawRep)
 	}
@@ -259,7 +272,7 @@ func TestAtomicDelete_MidRunRollback(t *testing.T) {
 	// Share read only (no FILE_SHARE_DELETE) so recycling f2 fails mid-run.
 	h := openLockedHandleForTest(t, f2, windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, "delete", f1, f2, "--atomic", "--yes", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected delete --atomic failure, got code=0 raw=%s", raw)
 	}
@@ -295,7 +308,7 @@ func TestAtomicRehash_MidRunRollback(t *testing.T) {
 
 	h := openLockedHandleForTest(t, f2, 0)
 	ans, raw, code := runJSONDispatch(t, "rehash", dir, "--atomic", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected rehash --atomic failure, got code=0 raw=%s", raw)
 	}
@@ -310,6 +323,7 @@ func TestAtomicRehash_MidRunRollback(t *testing.T) {
 
 func TestAtomicCompareDelete_MidRunRollback(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
+	chdirTempCheckingDeleteReports(t, work)
 	prevSkip := atomicSkipPreflightProbe
 	atomicSkipPreflightProbe = true
 	t.Cleanup(func() { atomicSkipPreflightProbe = prevSkip })
@@ -335,7 +349,7 @@ func TestAtomicCompareDelete_MidRunRollback(t *testing.T) {
 
 	h := openLockedHandleForTest(t, filepath.Join(src, "02.txt"), windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, "compare", src, dst, "del", "source", "--atomic", "--yes", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected compare del --atomic failure, got code=0 raw=%s", raw)
 	}
@@ -383,7 +397,7 @@ func TestAtomicDuplicates_MidRunRollback(t *testing.T) {
 
 	h := openLockedHandleForTest(t, g2Victim, windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, dupDir, "cd", "del", "-y", "--atomic", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected cd del --atomic failure, got code=0 raw=%s", raw)
 	}
@@ -399,7 +413,7 @@ func TestAtomicDuplicates_MidRunRollback(t *testing.T) {
 	mvOut := filepath.Join(work, "dup_mv_out")
 	h2 := openLockedHandleForTest(t, g2Victim, windows.FILE_SHARE_READ)
 	ansMv, rawMv, codeMv := runJSONDispatch(t, dupDir, "cd", "move", mvOut, "-y", "--atomic", "--json")
-	_ = windows.CloseHandle(h2)
+	closeLockedHandleForTest(h2)
 	if codeMv == 0 {
 		t.Fatalf("expected cd move --atomic failure, got code=0 raw=%s", rawMv)
 	}
@@ -430,7 +444,7 @@ func TestAtomicRestore_ArchiveDeleteFailureRollback(t *testing.T) {
 	// Hold zip open for read (no FILE_SHARE_DELETE) so unpack succeeds but `del` fails.
 	h := openLockedHandleForTest(t, zipPath, windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, "restore", zipPath, "to", outDir, "del", "y", "--atomic", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected restore del --atomic failure, got code=0 raw=%s", raw)
 	}
@@ -465,7 +479,7 @@ func TestAtomicRollback_PartialFailureReportsUnreverted(t *testing.T) {
 
 	h := openLockedHandleForTest(t, f2, windows.FILE_SHARE_READ)
 	ans, raw, code := runJSONDispatch(t, "delete", f1, f2, "--atomic", "--yes", "--json")
-	_ = windows.CloseHandle(h)
+	closeLockedHandleForTest(h)
 	if code == 0 {
 		t.Fatalf("expected failure, got code=0 raw=%s", raw)
 	}

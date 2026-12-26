@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"filedo/fsx"
+	"filedo/inspectrule"
 )
 
 // Read-only text encoding, line-ending and broken-character inspection command (FILEDO-0300):
@@ -132,7 +136,7 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 			}
 
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "text-info: unknown option %q", tok)
+				return nil, exitClassf(10, "unknown option %q for text-info", tok)
 			}
 		}
 		o.targets = append(o.targets, tok)
@@ -144,21 +148,14 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 	return o, nil
 }
 
-func readFileHeadProbe(path string, maxBytes int) ([]byte, error) {
-	f, err := inspectOpen(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	buf := make([]byte, maxBytes)
-	n, rerr := io.ReadFull(f, buf)
-	if rerr != nil && rerr != io.EOF && rerr != io.ErrUnexpectedEOF {
-		return nil, rerr
-	}
-	return buf[:n], nil
+func inspectOneTextFile(path string, size int64, explicitEnc string) (textFileAnalysis, error) {
+	return inspectTextFile(path, size, explicitEnc, false)
 }
 
-func inspectOneTextFile(path string, size int64, explicitEnc string) (textFileAnalysis, error) {
+// inspectTextFile reads a file refused for a NUL byte to its end only when
+// countNUL says its entry will be shown: a folder scan must not load every
+// unknown binary it skips.
+func inspectTextFile(path string, size int64, explicitEnc string, countNUL bool) (textFileAnalysis, error) {
 	if size > maxTextInfoFileBytes {
 		return textFileAnalysis{
 			Path:         path,
@@ -170,11 +167,20 @@ func inspectOneTextFile(path string, size int64, explicitEnc string) (textFileAn
 		}, nil
 	}
 
-	head, herr := readFileHeadProbe(path, binaryHeadProbeBytes)
-	if herr != nil {
+	// One open for the head and the rest: opening is most of the cost of a
+	// small file.
+	f, oerr := inspectOpen(path)
+	if oerr != nil {
+		return textFileAnalysis{}, oerr
+	}
+	defer f.Close()
+	head := make([]byte, binaryHeadProbeBytes)
+	n, herr := io.ReadFull(f, head)
+	if herr != nil && herr != io.EOF && herr != io.ErrUnexpectedEOF {
 		return textFileAnalysis{}, herr
 	}
-	if bin, reason := detectBinaryReason(path, head, nil); bin {
+	head = head[:n]
+	if bin, reason := detectBinaryReason(path, head, nil); bin && !(countNUL && reason == binaryReasonNUL) {
 		return textFileAnalysis{
 			Path:         path,
 			SizeBytes:    size,
@@ -185,9 +191,14 @@ func inspectOneTextFile(path string, size int64, explicitEnc string) (textFileAn
 		}, nil
 	}
 
-	raw, rerr := os.ReadFile(path)
-	if rerr != nil {
-		return textFileAnalysis{}, rerr
+	raw := head
+	if herr == nil { // the head is full: there may be more
+		buf := bytes.NewBuffer(make([]byte, 0, max(size, int64(n))+bytes.MinRead))
+		buf.Write(head)
+		if _, rerr := buf.ReadFrom(f); rerr != nil {
+			return textFileAnalysis{}, rerr
+		}
+		raw = buf.Bytes()
 	}
 	res, _, derr := analyzeTextBytes(path, raw, explicitEnc)
 	if derr != nil {
@@ -284,6 +295,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 	)
 	encCounts := make(map[string]int)
 
+	// Whether a binary file gets an entry in the answer.
+	showBinary := singleFileMode || (!o.onlyMixed && !o.onlyIssues && o.includeBinary)
+
 	recordResult := func(displayPath string, res textFileAnalysis, ferr error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -297,7 +311,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		if res.Binary {
 			binaryFiles++
 			encCounts["binary"]++
-			if singleFileMode || (!o.onlyMixed && !o.onlyIssues && o.includeBinary) {
+			if showBinary {
 				allShown = append(allShown, res)
 			}
 			return
@@ -389,7 +403,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 					if !memSem.acquire(budget, inspectStopped) {
 						continue
 					}
-					res, ferr := inspectOneTextFile(job.fullPath, job.size, o.encoding)
+					res, ferr := inspectTextFile(job.fullPath, job.size, o.encoding, showBinary)
 					memSem.release(budget)
 					if inspectStopped() {
 						continue
@@ -410,7 +424,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 			if jobs != nil {
 				jobs <- textInfoJob{fullPath: t.path, displayPath: t.path, size: t.size}
 			} else {
-				res, ferr := inspectOneTextFile(t.path, t.size, o.encoding)
+				res, ferr := inspectTextFile(t.path, t.size, o.encoding, showBinary)
 				recordResult(t.path, res, ferr)
 			}
 			continue
@@ -418,6 +432,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 
 		werr := walkDirParallel(walkWorkers, walkDirTask{dir: t.path, rel: "", depth: 1}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 			if rerr != nil {
+				if leaveOutWindowsOwn(t.path, task.dir) {
+					return nil, nil
+				}
 				p := task.dir
 				if task.rel != "" {
 					p = slashRel(task.rel)
@@ -438,13 +455,16 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 					return nil, errRunStopped
 				}
 				name := de.Name()
-				full := filepath.Join(task.dir, name)
+				full := fsx.Child(task.dir, name)
 				itemRel := name
 				if task.rel != "" {
 					itemRel = filepath.Join(task.rel, name)
 				}
 				relS := slashRel(itemRel)
 
+				if leaveOutPagingFile(t.path, full) {
+					continue
+				}
 				fi, lerr := inspectLstat(full)
 				if lerr != nil {
 					localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
@@ -466,7 +486,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 				if !fi.Mode().IsRegular() || isPartialName(name) {
 					continue
 				}
-				if !matchListNamePatterns(o.names, name, relS) {
+				if !inspectrule.MatchName(o.names, name, relS) {
 					continue
 				}
 				display := relS
@@ -488,7 +508,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 				if jobs != nil {
 					jobs <- job
 				} else {
-					res, ferr := inspectOneTextFile(job.fullPath, job.size, o.encoding)
+					res, ferr := inspectTextFile(job.fullPath, job.size, o.encoding, showBinary)
 					recordResult(job.displayPath, res, ferr)
 				}
 			}
@@ -580,6 +600,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		fmt.Printf("  Size: %s (%d B)\n", formatBytesInt64(r.SizeBytes), r.SizeBytes)
 		if r.Binary {
 			fmt.Printf("  Type: binary (%s)\n", r.BinaryReason)
+			if r.Broken.NulCount > 0 {
+				fmt.Printf("  Broken characters: %s\n", r.Broken.Describe())
+			}
 		} else {
 			fmt.Printf("  Encoding: %s (BOM: %v)\n", r.Encoding.Name, r.Encoding.BOM)
 			fmt.Printf("  Line endings: %s (mixed: %v, trailing: %s, lines: %d; CRLF=%d, LF=%d, CR=%d)\n",

@@ -5,10 +5,10 @@
 # (exit 1, nothing written), and the seven search terms of a language hold 21 words in all.
 
 @@ShortDescription
-All-in-one storage toolkit: test the real capacity and speed of USB sticks and SD cards, spot fakes, clear out duplicate files, wipe free space to make recovery harder, keep a file behind a password and automate file tasks with JSON CLI output - from a window or the command line. No accounts, no ads, no telemetry.
+Test real USB and SD capacity and speed. Browse, tidy and move files in FileDO Commander, find duplicates, wipe free space to make recovery harder, protect a file with a password and automate tasks with JSON CLI.
 
 @@Description
-Is your USB stick or SD card really as big as its label says? FileDO is an all-in-one storage toolkit that writes real data to a drive and reads it back, so a fake is caught before it swallows your files. The test fills the free space, so it takes time on large media. FileDO also helps you look after and automate data on any drive: it finds duplicate files, compares and copies folders, wipes free space to make recovery harder, keeps a file behind a password, and exposes deterministic JSON CLI commands.
+Spot fake USB and SD capacity, test speed, manage files, find duplicates, wipe free space, and protect files. This all-in-one storage toolkit writes real data to free space and reads it back, so a fake is caught before it swallows your files; the test fills free space and takes time on large media. Compare and copy folders, browse in the two-panel file manager, overwrite free space to make recovery harder, keep a file behind a password, and automate tasks with deterministic JSON CLI commands.
 
 Open it from the Start menu, or type filedo in any terminal - the same engine runs behind both.
 
@@ -16,7 +16,10 @@ CHECK
 - Capacity test: writes real data across the free space and reads it back, so a USB stick or SD card that promises more space than it has is caught before it swallows your files. Start with an empty card: only free space is tested, and a large card takes time.
 - Speed test for disks, folders and network shares, with detailed timing.
 
-TIDY AND MOVE
+BROWSE, TIDY AND MOVE
+- Browse folders, organize and move files in FileDO Commander, the two-panel file manager.
+- Function keys in the Norton Commander or Total Commander style (F5 copy, F6 move, F7 new folder, F8 delete), a command list on Ctrl+Shift+P, folder tabs and a hotlist of your folders.
+- FileDO carries out copy, move and delete, with undo; Shift+Delete removes permanently. Commander has its own Settings window and colour schemes, and takes over Total Commander settings after a preview without changing anything in Total Commander.
 - Duplicate finder: matches files by content, with a hash cache that is reused between runs; a duplicate is deleted only after a byte-for-byte check; delete or move duplicates by oldest, newest or name.
 - Compare two folders, and copy large trees with live progress, an ETA and care for slow or damaged disks.
 
@@ -34,10 +37,10 @@ SCRIPTS AND AGENTS
 - Deterministic CLI operations for scripts and AI agents: one-line --json answers, structured --events, predictable exit codes, list and sizes, SHA-256 checksums, literal replace-text and text-info, undoable delete and move, wait, archive, and filedo query for system, drive, process and Git facts.
 
 PRIVATE BY DESIGN
-FileDO runs entirely on your device. It never connects to the internet or to any other computer, and it has no telemetry, no ads and no accounts. It is open source: https://github.com/SerZhyAle/FileDO
+FileDO works on your device and has no telemetry and no ads. It uses the network only when you ask it to: to open a network folder, to check or download a web address you name in a command, or for the optional sign-in to your own devices or Google Drive in FileDO Commander, which is off until you sign in. It is open source: https://github.com/SerZhyAle/FileDO
 
 GOOD TO KNOW
-- This is the Microsoft Store edition. It does not add Explorer context-menu entries; those come with the MSI installer. It does claim the .fd-sec file type, so double-clicking a container opens FileDO. The same operations are available in the window and with the filedo command.
+- This is the Microsoft Store edition. On Windows 11 it includes the top-level Explorer menu with localized labels: "File DO.." on files and folders (Unsecure entries appear only for .fd-sec containers) and "Open in FileDO Commander" on folders, folder backgrounds and drives; on folders Windows 11 groups both entries under FileDO. It also claims the .fd-sec file type, so double-clicking a container opens FileDO. The same operations are available in the window and with the filedo command.
 - FileDO needs full-trust desktop access to read and write raw disk and device data: capacity testing, speed benchmarking and wiping cannot work without it. Wipe and fill destroy data by design and always confirm before touching drive roots or system folders.
 - Mounting .fdd virtual disks is not available in the Microsoft Store edition: a packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights. Double-clicking a .fdd opens FileDO on that container, which can be read through for damage and exported here; to mount one, use the setup or the portable build from GitHub.
 - In a terminal, filedo query shows Windows memory, CPU load, running processes, local drives, present devices and a file's local commit history. The history query uses Git for Windows.
@@ -50,19 +53,19 @@ Capacity test: writes real data to the free space and reads it back to expose fa
 Read and write speed tests for disks, folders and network shares, with detailed timing
 
 @@Feature3
-Duplicate finder that matches by content, with a reusable hash cache; delete or move duplicates by oldest, newest or name
+FileDO Commander: a two-panel file manager with Norton or Total Commander keys; FileDO copies, moves and deletes, with undo
 
 @@Feature4
-Compare two folders and copy large trees with live progress, an ETA and care for slow or damaged disks
+Duplicate finder that matches by content, with a reusable hash cache; delete or move duplicates by oldest, newest or name
 
 @@Feature5
-Overwrite free space or a single file to make recovery harder; emptying a folder asks you to type WIPE first
+Compare two folders and copy large trees with live progress, an ETA and care for slow or damaged disks
 
 @@Feature6
-Secret files: pack one file into a password-protected .fd-sec container, get it back, or open it without unpacking
+Overwrite free space or a single file to make recovery harder; emptying a folder asks you to type WIPE first
 
 @@Feature7
-An opened container's copy is read-only, private to your account and removed when you are done
+Secret files: pack one file into a password-protected .fd-sec container, get it back, or open it as a read-only copy that is removed when you are done
 
 @@Feature8
 A window for every task and the filedo command for any terminal - one engine behind both
@@ -80,7 +83,7 @@ fake usb test
 sd card capacity
 
 @@SearchTerm3
-usb drive capacity
+file manager
 
 @@SearchTerm4
 fake sd card
@@ -95,4 +98,4 @@ wipe free space
 password protect file
 
 @@ReleaseNotes
-New: the window is rewritten and includes its own .NET runtime, so the download is larger; new pages for files, sizes and checksums and for verifying a saved backup; duplicate cleanup shows a preview first. New commands include list, sizes, hash, delete, move, undo, replace-text, wait and query, plus dry run and run modes. Changed, check your scripts: one exit-code table and one --json answer for every command; duplicate cleanup, compare delete, rehash and delete-after steps now use the Recycle Bin, and on a USB stick, SD card or network share they stop unless the command line adds --permanent; copy refuses options it does not know.
+New program: FileDO Commander, a two-panel file manager with Total Commander or Norton Commander keys. It opens archives as folders, sorts, renames and compares files, shows a cabled Android phone and network computers, and runs copies as jobs with undo. New in the window: a check of a new drive with one verdict, backup sets, pruning of old files, a tree view of JSON, XML and INI. The Explorer menu speaks the language of Windows. New commands include run, find-text, write-text, data, exists, fetch, holders and more query topics. Copying over files, moving and deleting many files are several times faster, and very long paths now reach the Recycle Bin. Changed, check your scripts: a drive letter always means the whole drive, a mistyped copy option is refused, and [ ] in a pattern are ordinary characters.

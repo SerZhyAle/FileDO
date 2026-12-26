@@ -44,11 +44,10 @@
       <a class="pin" style="--x:16.9%;--y:5.4%" href="#e-unmount" aria-label="4, Unmount">4</a>
       <a class="pin" style="--x:23.0%;--y:5.4%" href="#e-open" aria-label="5, Open">5</a>
       <a class="pin" style="--x:27.5%;--y:5.4%" href="#e-save" aria-label="6, Save">6</a>
-      <a class="pin" style="--x:47.0%;--y:5.4%" href="#e-more" aria-label="7, More actions">7</a>
-      <a class="pin" style="--x:31.7%;--y:5.4%" href="#e-refresh" aria-label="8, Refresh">8</a>
-      <a class="pin" style="--x:33.7%;--y:10.6%" href="#e-settings" aria-label="9, Settings">9</a>
-      <a class="pin" style="--x:35.8%;--y:5.4%" href="#e-main" aria-label="10, FileDO operations">10</a>
-      <a class="pin" style="--x:45.0%;--y:10.6%" href="#e-help" aria-label="11, Help">11</a>
+      <a class="pin" style="--x:43.0%;--y:5.4%" href="#e-more" aria-label="7, More actions">7</a>
+      <a class="pin" style="--x:97.1%;--y:5.4%" href="#e-refresh" aria-label="8, Refresh">8</a>
+      <a class="pin" style="--x:31.7%;--y:5.4%" href="#e-settings" aria-label="9, Settings">9</a>
+      <a class="pin" style="--x:33.7%;--y:10.6%" href="#e-main" aria-label="10, FileDO operations">10</a>
       <a class="pin" style="--x:63.7%;--y:9.8%" href="#e-filter" aria-label="12, Filter the disks">12</a>
       <a class="pin" style="--x:0.1%;--y:10.6%" href="#e-list" aria-label="13, The list of disks">13</a>
       <a class="pin" style="--x:77.0%;--y:9.8%" href="#e-detail" aria-label="14, Details">14</a>
@@ -174,6 +173,7 @@
           <dt>Next</dt><dd>The page opens in your web browser. FileDO stays open and nothing in it changes.</dd>
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
     <details class="el" id="e-filter">
@@ -193,9 +193,9 @@
           <dt>Undo</dt><dd>Removing a name from the list touches no file.</dd>
         </dl>
         <dl class="facts states">
-          <dt>Mounted</dt><dd>The drive is there and its block server is running. A double-click opens it in Explorer.</dd>
+          <dt>Mounted</dt><dd>The drive is mounted and ready to use. A double-click opens it in Explorer.</dd>
           <dt>Mounted, not saved</dt><dd>A ram disk keeps its writes in memory; the amount shown is not in the file yet. Save now writes it, and unmounting saves first.</dd>
-          <dt>Server gone - volume offline</dt><dd>The block server behind the drive stopped, so the volume is offline. Unmount the disk to clean up.</dd>
+          <dt>Server gone - volume offline</dt><dd>The background disk service stopped, so the volume is offline. Unmount the disk to clean up.</dd>
           <dt>Image mounted</dt><dd>A disk image (VHD, VHDX or ISO) that FileDO mounted. Unmount it here when you are done.</dd>
           <dt>Not mounted</dt><dd>Ready. A double-click mounts it.</dd>
           <dt>Not closed cleanly</dt><dd>It was not closed cleanly last time. The next mount reports it, and Windows checks the volume as after a power loss.</dd>
@@ -266,7 +266,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612161400, 2026-12-16.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

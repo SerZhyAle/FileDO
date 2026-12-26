@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="de" data-lang="de" data-page-lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/de/commander/first-steps.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/first-steps.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/first-steps.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/de/commander/first-steps.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander im dunklen Design: zwei Felder mit Beispielordnern und die F-Tasten-Leiste" />
+    <meta property="og:title" content="Erste Schritte mit FileDO Commander" />
+    <meta property="og:description" content="Start mit FileDO Commander: erster Start, Total-Commander-Einstellungen übernehmen, Favoriten, Tabs, Befehlszeile und Rückgängig." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Erste Schritte mit FileDO Commander",
+        "headline": "Erste Schritte mit FileDO Commander",
+        "description": "Start mit FileDO Commander: erster Start, Total-Commander-Einstellungen übernehmen, Favoriten, Tabs, Befehlszeile und Rückgängig.",
+        "url": "https://serzhyale.github.io/FileDO/de/commander/first-steps.html",
+        "inLanguage": [
+          "de"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/de/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Erste Schritte",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/first-steps.html"
+          }
+        ]
+      }
+    </script>
+    <title>Erste Schritte mit FileDO Commander</title>
+    <meta
+      name="description"
+      content="Start mit FileDO Commander: erster Start, Total-Commander-Einstellungen übernehmen, Favoriten, Tabs, Befehlszeile und Rückgängig."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="de">Zum Inhalt springen</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Sprache">
+        <button data-set-lang="ru" data-go="../../commander/first-steps.html">RU</button
+        ><button data-set-lang="en" data-go="../../commander/first-steps.html">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/first-steps.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="de">Installieren</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Sprachen"><a href="../../commander/first-steps.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/first-steps.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/first-steps.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><span aria-current="page" lang="de">DE</span><a href="../../fr/commander/first-steps.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container" data-ui-steps>
+      <nav class="kicker" aria-label="Brotkrumen"><a href="../">FileDO</a> / <a href="index.html"><span data-l="de">FileDO Commander</span></a> / <span aria-current="page"><span data-l="de">Erste Schritte</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="de">Anleitung · FileDO Commander</span></p>
+        <h1><span data-l="de">Erste Schritte mit FileDO Commander</span></h1>
+        <p class="lead"><span data-l="de">Vom ersten Start bis zur ersten Kopie mit Rückgängig, in wenigen kurzen Teilen.</span></p>
+      </section>
+      <section class="section" id="first-start">
+        <h2><span data-l="de">Der erste Start</span></h2>
+        <p class="intro"><span data-l="de">Der erste Start öffnet „Willkommen bei FileDO Commander“: sechs Fragen, jede kann warten - Später ändert nichts.</span></p>
+        <ol class="steps">
+          <li><span data-l="de">Sprache: Sie sehen sie hier, bevor sie für FileDO und Commander gilt.</span></li>
+          <li><span data-l="de">Aussehen: Wählen Sie ein Farbschema, um die Farben der Felder zu sehen.</span></li>
+          <li><span data-l="de">Tastenbelegung: das Total-Commander- oder das Norton-Commander-Schema. Einzelne Tasten ändern Sie später auf der Seite „Tasten“.</span></li>
+          <li><span data-l="de">Übernahme aus Total Commander: Die Vorschau öffnet sich, wenn Sie fertig sind (siehe unten).</span></li>
+          <li><span data-l="de">Wo die Einstellungen liegen: Behalten Sie den Ordner oder wählen Sie einen anderen.</span></li>
+          <li><span data-l="de">Ecken der unteren Leiste: Basis, Voll oder Nichts, mit einem Bild des Ergebnisses.</span></li>
+        </ol>
+        <p><span data-l="de">Mit Abschließen gilt Ihre Auswahl. Die Seite „Allgemein“ der Einstellungen öffnet diesen Bildschirm wieder.</span></p>
+        <figure class="shot">
+          <span data-l="de"><img src="../../assets/guides/commander-first-start-de.png" width="748" height="676" loading="lazy" alt="Der Bildschirm „Willkommen bei FileDO Commander“ mit seinen sechs Fragen" /></span>
+          <figcaption><span data-l="de">Der Bildschirm beim ersten Start: jetzt wählen oder Alles später drücken.</span></figcaption>
+        </figure>
+        <p><span data-l="de">Mehr in der Hilfe <a href="../../help/de/commander-first-start.html">„Willkommen bei FileDO Commander“</a>.</span></p>
+      </section>
+      <section class="section" id="total-commander">
+        <h2><span data-l="de">Total-Commander-Einstellungen übernehmen</span></h2>
+        <p class="intro"><span data-l="de">Commander findet die Einstellungsdatei von Total Commander selbst; sonst wählen Sie den Ordner. Er liest Ordnerfavoriten, Tabs, Tasten, Farben, Farbregeln, Schrift, Auswahlmasken, Namen neuer Ordner, Spaltenansichten und womit jede Dateiart geöffnet wird und zeigt zuerst eine Vorschau: was er übernimmt und was nicht, mit Grund.</span></p>
+        <ol class="steps">
+          <li><span data-l="de">Im Total-Commander-Ordner wird nichts geschrieben: Total Commander arbeitet weiter wie bisher.</span></li>
+          <li><span data-l="de">Übernehmen setzt die Auswahl in Commanders eigenem Einstellungsordner ein.</span></li>
+          <li><span data-l="de">Rückgängig stellt genau das wieder her, was die Übernahme ersetzt hat.</span></li>
+          <li><span data-l="de">Erneutes Lesen nach einer Übernahme zeigt nur, was sich seither geändert hat; „Vollständige Vorschau zeigen“ bringt alles zurück.</span></li>
+          <li><span data-l="de">Solange Sie beide Programme nutzen, ergänzt ein Schalter auf der Seite „Total Commander“ den Befehl „Diesen Ordner in Total Commander öffnen“.</span></li>
+        </ol>
+        <p><span data-l="de">Mehr in der Hilfe <a href="../../help/de/commander-settings-total-commander.html">Total Commander</a>.</span></p>
+      </section>
+      <section class="section" id="hotlist">
+        <h2><span data-l="de">Ordnerfavoriten</span></h2>
+        <p class="intro"><span data-l="de"><kbd>Ctrl</kbd>+<kbd>D</kbd> öffnet die Ordnerfavoriten, die Ordner, die Sie oft brauchen. Ordner hinzufügen und die Reihenfolge festlegen Sie in den Einstellungen auf der Seite „Ordnerfavoriten“.</span></p>
+      </section>
+      <section class="section" id="tabs">
+        <h2><span data-l="de">Tabs</span></h2>
+        <p class="intro"><span data-l="de"><kbd>Ctrl</kbd>+<kbd>T</kbd> öffnet einen neuen Tab im aktiven Feld, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> einen im Hintergrund, <kbd>Ctrl</kbd>+<kbd>W</kbd> schließt den Tab und <kbd>Ctrl</kbd>+<kbd>Tab</kbd> wechselt zum nächsten. Die Seite „Ordner und Tabs“ der Einstellungen legt fest, wo ein neuer Tab erscheint und welche Tabs gemerkt werden.</span></p>
+      </section>
+      <section class="section" id="history-and-pins">
+        <h2><span data-l="de">Ordnerverlauf und angeheftete Ordner</span></h2>
+        <p class="intro"><span data-l="de">Die Schaltfläche in der Pfadzeile eines Felds oder <kbd>Alt</kbd>+<kbd>Down</kbd> zeigt die Ordner, die dort offen waren. <em>Ganzer Verlauf..</em> am Ende der Liste zeigt die Ordner beider Felder, die neuesten zuerst, mit einem Filter. Heften Sie einen Ordner im Menü <kbd>Ctrl</kbd>+<kbd>D</kbd>, im Menü eines Tabs oder im Verlaufsfenster an, dann bleibt er als Schaltfläche unter den Tabs beider Felder.</span></p>
+        <p><span data-l="de">Mehr in der <a href="../../help/de/commander.html">Hilfe zu Commander</a>.</span></p>
+      </section>
+      <section class="section" id="columns-and-colours">
+        <h2><span data-l="de">Spalten und Dateifarben</span></h2>
+        <p class="intro"><span data-l="de"><kbd>Ctrl</kbd>+<kbd>1</kbd> bis <kbd>Ctrl</kbd>+<kbd>0</kbd> und <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> bis <kbd>4</kbd> geben einem Feld eine von 14 Spaltenansichten, zum Beispiel Ordnergrößen, Musik-Tags oder Fotodaten; <kbd>Shift</kbd>+<kbd>F1</kbd> listet sie auf (<kbd>Alt</kbd>+<kbd>K</kbd> mit Norton- oder DOS-Tasten). Werte, die Zeit brauchen, füllen sich, während Sie weiterarbeiten, und die Seite „Spalten“ der Einstellungen ändert, was jede Ansicht zeigt.</span></p>
+        <p><span data-l="de">Dateifarben sind eine geordnete Liste von Regeln auf der Seite „Dateifarben“: hinzufügen, ändern, verschieben, ausschalten oder entfernen. Eine Regel prüft Namen, Datei oder Ordner, Attribute, Alter oder einen Spaltenwert, und die erste passende färbt die Datei.</span></p>
+        <p><span data-l="de">Mehr in den Hilfen <a href="../../help/de/commander-settings-columns.html">„Spalten“</a> und <a href="../../help/de/commander-settings-file-colours.html">„Dateifarben“</a>.</span></p>
+      </section>
+      <section class="section" id="command-line">
+        <h2><span data-l="de">Die Befehlszeile</span></h2>
+        <p class="intro"><span data-l="de">Tippen Sie einen Befehl in die Zeile unter den Feldern und drücken Sie <kbd>Enter</kbd>: Er läuft im Ordner des aktiven Felds. <kbd>Shift</kbd>+<kbd>Enter</kbd> lässt eine Konsole offen, <kbd>Up</kbd> und <kbd>Down</kbd> blättern durch frühere Befehle, <kbd>Ctrl</kbd>+<kbd>Down</kbd> öffnet die Verlaufsliste, und <kbd>Esc</kbd> leert die Zeile und kehrt zum Feld zurück.</span></p>
+        <p><span data-l="de">Mehr in der Hilfe <a href="../../help/de/commander-command-line.html">„Befehlszeile“</a>.</span></p>
+      </section>
+      <section class="section" id="copy-move-delete">
+        <h2><span data-l="de">Kopieren, verschieben und löschen mit einem Rückgängig</span></h2>
+        <p class="intro"><span data-l="de">Jeder dieser Vorgänge ist ein FileDO-Lauf, egal wie viele Dateien Sie markieren: Die Felder bleiben benutzbar, und die Laufzeile über der F-Tasten-Leiste zeigt ihn mit einer Stopp-Schaltfläche.</span></p>
+        <ol class="steps">
+          <li><span data-l="de">Markieren Sie Dateien im aktiven Feld mit <kbd>Insert</kbd> oder <kbd>Space</kbd>. Das andere Feld ist das Ziel von Kopieren und Verschieben.</span></li>
+          <li><span data-l="de"><kbd>F5</kbd> Kopieren oder <kbd>F6</kbd> Verschieben: Prüfen Sie das Ziel, tippen Sie bei Bedarf ein anderes ein und drücken Sie <kbd>Enter</kbd>. Beim Kopieren klappen Sie die Zeile der Kopierart aus, um intelligentes, sicheres oder geprüftes Kopieren zu wählen.</span></li>
+          <li><span data-l="de"><kbd>F8</kbd> oder <kbd>Delete</kbd> verschiebt die Dateien in den Papierkorb, wenn er eingeschaltet ist. <kbd>Shift</kbd>+<kbd>Delete</kbd> löscht endgültig nach einer Rückfrage, in der Abbrechen vorausgewählt ist.</span></li>
+          <li><span data-l="de"><kbd>Ctrl</kbd>+<kbd>Z</kbd>, Letzten Lauf rückgängig machen, nimmt den ganzen letzten Lauf zurück: jede Datei dieser Auswahl. Läufe zum Rückgängigmachen.. in der Befehlsliste (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) zeigt frühere Läufe.</span></li>
+        </ol>
+        <p><span data-l="de">Mehr in der Hilfe <a href="../../help/de/commander-copy-move.html">„Kopieren und verschieben“</a>.</span></p>
+      </section>
+      <section class="section" id="next">
+        <h2><span data-l="de">Weiter</span></h2>
+        <p><span data-l="de">Wählen Sie für Kopieren und Verschieben Starten für den sofortigen Beginn, Hintergrund, um währenddessen in Commander weiterzuarbeiten, oder Warteschlange zum Warten. Mit F2 benennen Sie im Dialog F5 und F6 eine Warteschlange. Nach dem Schließen von Commander hält FileDO die Aufträge und die Warteschlange im Infobereich auf dem Laufwerk. <a href="jobs.html">Aufträge: Hintergrund und Warteschlange</a> erklärt die Auftragsleiste, Anhalten und Fortsetzen sowie das Rückgängigmachen nach Laufnummer.</span></p>
+        <p><span data-l="de">Tasten, Designs und Fragen stehen auf der <a href="index.html">Seite zu FileDO Commander</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="de">Website-Links</span></span><a href="../guides/index.html"><span data-l="de">Anleitungen</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="de">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        de: {
+          title: "Erste Schritte mit FileDO Commander",
+          description: "Start mit FileDO Commander: erster Start, Total-Commander-Einstellungen übernehmen, Favoriten, Tabs, Befehlszeile und Rückgängig.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
+  </body>
+</html>

@@ -428,6 +428,216 @@
       "heldBy": [
         "filedo_wpf/LinksWpf.vb"
       ]
+    },
+    {
+      "address": "commander/view-and-search.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/sort-and-rename.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/own-functions.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/your-programs.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/add-ons.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/add-ons.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/add-ons.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "de/commander/add-ons.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "fr/commander/add-ons.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "address": "commander/view-and-search.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/sort-and-rename.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/own-functions.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/your-programs.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/view-and-search.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "commander/sort-and-rename.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "commander/own-functions.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "commander/your-programs.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "de/commander/view-and-search.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "de/commander/sort-and-rename.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "de/commander/own-functions.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "de/commander/your-programs.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "fr/commander/view-and-search.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "address": "fr/commander/sort-and-rename.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "address": "fr/commander/own-functions.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "address": "fr/commander/your-programs.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "address": "commander/archives-phone-network.html",
+      "heldBy": [
+        "README.md"
+      ]
+    },
+    {
+      "address": "commander/archives-phone-network.html?lang=ru",
+      "heldBy": [
+        "README.ru.md"
+      ]
+    },
+    {
+      "address": "commander/archives-phone-network.html?lang=uk",
+      "heldBy": [
+        "README.ua.md"
+      ]
+    },
+    {
+      "address": "de/commander/archives-phone-network.html",
+      "heldBy": [
+        "README.de.md"
+      ]
+    },
+    {
+      "address": "fr/commander/archives-phone-network.html",
+      "heldBy": [
+        "README.fr.md"
+      ]
+    },
+    {
+      "heldBy": [
+        "README.md"
+      ],
+      "address": "commander/"
+    },
+    {
+      "heldBy": [
+        "README.ru.md"
+      ],
+      "address": "commander/?lang=ru"
+    },
+    {
+      "heldBy": [
+        "README.ua.md"
+      ],
+      "address": "commander/?lang=uk"
+    },
+    {
+      "heldBy": [
+        "README.de.md"
+      ],
+      "address": "de/commander/"
+    },
+    {
+      "heldBy": [
+        "README.fr.md"
+      ],
+      "address": "fr/commander/"
     }
   ]
 }

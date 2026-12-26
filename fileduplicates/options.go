@@ -6,6 +6,13 @@ import (
 	"strings"
 )
 
+// ShowProgress and ShowNotes are the program's output policy: whether a progress line, or a remark on
+// how the scan is done, is wanted on stdout now. The command-line program sets both.
+var (
+	ShowProgress = func() bool { return true }
+	ShowNotes    = func() bool { return true }
+)
+
 // ruleModes maps the rule words to the copy that is kept. Each word names
 // what is removed: `old` removes the older copies (the newest is kept), `new`
 // the newer ones, `abc` every name but the alphabetically last, `xyz` every
@@ -64,7 +71,7 @@ func isReservedWord(w string) bool {
 		"to", "--to", "sec", "--sec", "keep-zip", "--keep-zip", "level", "--level",
 		"--prefer-dir", "-prefer-dir", "--prune-empty-dirs", "-prune-empty-dirs",
 		"--root", "-root", "--dir", "-dir",
-		"-y", "--yes", "--permanent", "--no-undo",
+		"-y", "--yes", "--permanent", "--no-undo", "--require-unchanged",
 		"old", "new", "abc", "xyz", "nohist", "no_history":
 		return true
 	}
@@ -225,6 +232,9 @@ func ParseArguments(args []string) DuplicateOptions {
 
 		case "--prune-empty-dirs", "-prune-empty-dirs":
 			options.PruneEmptyDirs = true
+
+		case "--require-unchanged":
+			options.RequireUnchanged = true
 
 		case "-y", "--yes":
 			options.BatchMode = true

@@ -1,0 +1,142 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FileDO Commander (FILEDO-0381, phase FILEDO-0399): its own window program, filedo_commander.exe,
+    built like FileDO's window (filedo_wpf). It is built and self-tested by build.ps1 but is in no
+    package, installer, manifest or listing until FILEDO-0409 (packaging\check-commander-unpackaged.ps1).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <SatelliteResourceLanguages>en;ru;uk;de;fr</SatelliteResourceLanguages>
+    <RootNamespace>FileDOCommander</RootNamespace>
+    <AssemblyName>filedo_commander</AssemblyName>
+    <StartupObject>FileDOCommander.Program</StartupObject>
+    <MyType>Empty</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <DefineConstants>COMMANDER=True</DefineConstants>
+    <!-- The two-blue-panels mark, Commander's own (PRODUCT-IDENTITY section 15, FILEDO-0409), drawn by
+         assets\make-product-icons.ps1: never edit the file by hand. -->
+    <ApplicationIcon>..\assets\commander.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- FILEDO-0934: no background GC thread and its bookkeeping; the heap is small enough for blocking
+         collections, and private memory at 10,001 rows sits on the 140 MB stage budget. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <Deterministic>true</Deterministic>
+    <BuildStamp Condition="'$(BuildStamp)' == ''">dev</BuildStamp>
+    <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
+    <FileVersion>$(AssemblyVersion)</FileVersion>
+    <InformationalVersion>$(BuildStamp)</InformationalVersion>
+    <!-- The same vendored kit and hash as filedo_wpf\FileDOWpf.vbproj: one copy, one pin. -->
+    <UiKitPackageFile>..\filedo_wpf\packages\Sza.UiKit.0.19.1.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba</UiKitPackageSha256>
+    <!-- FILEDO-0451: the device exchange client lifted out of FMS_Win (fms-lite:FMSWIN-0898), vendored beside the UI kit. -->
+    <ExchangeKitPackageFile>..\filedo_wpf\packages\Sza.ExchangeKit.0.8.0.nupkg</ExchangeKitPackageFile>
+    <ExchangeKitPackageSha256>55b49e90f12b047295d7a4e8506c9e7e5535280b1f6fc101f4bb36c1d601cc41</ExchangeKitPackageSha256>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BuildStamp</_Parameter1>
+      <_Parameter2>$(BuildStamp)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- FILEDO-0570: the Google Drive sign-in client (Desktop app) of the exchange's Drive channel, read by
+       CommanderDrive.ClientConfig. MSBuild takes both properties from same-named environment variables, which
+       build.ps1 and the release workflow set for the Commander publish only (from FILEDO_COMMANDER_DRIVE_CLIENT_ID /
+       _SECRET or the client JSON outside git), so no tracked file ever holds a value. A build without both
+       carries no item, and its Commander hides the Drive channel. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="CommanderDriveClientId" Value="$(CommanderDriveClientId)" Condition="'$(CommanderDriveClientId)' != '' And '$(CommanderDriveClientSecret)' != ''" />
+    <AssemblyMetadata Include="CommanderDriveClientSecret" Value="$(CommanderDriveClientSecret)" Condition="'$(CommanderDriveClientId)' != '' And '$(CommanderDriveClientSecret)' != ''" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="0.19.1" />
+    <!-- FILEDO-1283 / FILEDO-1432: the kit's buildTransitive target copies fms-share-worker.exe and its .sha256
+         into fms-share-worker\ beside the output and the publish (WORKER-LAUNCH); every package carries that folder. -->
+    <PackageReference Include="Sza.ExchangeKit" Version="0.8.0" />
+    <!-- FILEDO-0452: the SFTP client of the device folders (MIT; the version FMS_Win ships). -->
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+  </ItemGroup>
+
+  <!-- The SDK adds no WPF namespaces to a VB project; the sources rely on these. -->
+  <ItemGroup>
+    <Import Include="System.Windows" />
+    <Import Include="System.Windows.Controls" />
+    <Import Include="System.Windows.Data" />
+    <Import Include="System.Windows.Documents" />
+    <Import Include="System.Windows.Input" />
+    <Import Include="System.Windows.Media" />
+    <Import Include="System.Windows.Media.Imaging" />
+    <Import Include="System.Windows.Navigation" />
+    <Import Include="System.Windows.Shapes" />
+  </ItemGroup>
+
+  <!-- Code shared with FileDO's window as linked source: one file, compiled into both programs. -->
+  <ItemGroup>
+    <Compile Include="..\filedo_wpf\SharedPrefs.vb" Link="Shared\SharedPrefs.vb" />
+    <Compile Include="..\filedo_wpf\DiskSpaceScan.vb" Link="Shared\DiskSpaceScan.vb" />
+    <Compile Include="..\filedo_wpf\DiskSpaceWindow.vb" Link="Shared\DiskSpaceWindow.vb" />
+    <Compile Include="..\filedo_wpf\ThemePalette.vb" Link="Shared\ThemePalette.vb" />
+    <Compile Include="..\filedo_wpf\ArgQuoting.vb" Link="Shared\ArgQuoting.vb" />
+    <Compile Include="..\filedo_wpf\SafeRemove.vb" Link="Shared\SafeRemove.vb" />
+    <Compile Include="..\filedo_wpf\PackagingInfo.vb" Link="Shared\PackagingInfo.vb" />
+    <Compile Include="..\filedo_wpf\Help.vb" Link="Shared\Help.vb" />
+    <Compile Include="..\filedo_wpf\HelpContent.vb" Link="Shared\HelpContent.vb" />
+    <Compile Include="..\filedo_wpf\CommanderHelpContent.vb" Link="Shared\CommanderHelpContent.vb" />
+    <Compile Include="..\filedo_wpf\HelpShot.vb" Link="Shared\HelpShot.vb" />
+  </ItemGroup>
+
+  <!-- FILEDO-0403: the built-in colour schemes, readable JSON files in "schemes" beside the exe. -->
+  <ItemGroup>
+    <Content Include="schemes\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+    <!-- FILEDO-1534: starter out-of-process column add-on manifests beside the exe. -->
+    <Content Include="addons\**\addon.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemGroup>
+
+  <!-- FILEDO-0787: the embedded remote verb manifest (REMOTE-CONTROL 0.25), printed by the commands verb. -->
+  <ItemGroup>
+    <EmbeddedResource Include="commander-commands.json" LogicalName="FileDOCommander.commander-commands.json" />
+    <EmbeddedResource Include="..\docs\help\help-map.json" LogicalName="FileDOCommander.help-map.json" />
+    <EmbeddedResource Include="..\assets\commander.ico">
+      <Link>icon.ico</Link>
+      <LogicalName>FileDOCommander.icon.ico</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <!-- FILEDO-0465: the Settings window's glyphs, FileDO's vendored catalog files (CommanderKitHost.OpenAsset). -->
+    <EmbeddedResource Include="..\assets\glyphs\*.svg">
+      <Link>glyphs\%(Filename)%(Extension)</Link>
+      <LogicalName>FileDOCommander.glyphs.%(Filename)%(Extension)</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="VerifyUiKitPackageHash" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(UiKitPackageFile)')" Text="Vendored Sza.UiKit package is missing: $(UiKitPackageFile)" />
+    <GetFileHash Files="$(UiKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualUiKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualUiKitPackageSha256)', '$(UiKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(UiKitPackageFile): expected $(UiKitPackageSha256), actual $(ActualUiKitPackageSha256)." />
+    <Error Condition="!Exists('$(ExchangeKitPackageFile)')" Text="Vendored Sza.ExchangeKit package is missing: $(ExchangeKitPackageFile)" />
+    <GetFileHash Files="$(ExchangeKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualExchangeKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualExchangeKitPackageSha256)', '$(ExchangeKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(ExchangeKitPackageFile): expected $(ExchangeKitPackageSha256), actual $(ActualExchangeKitPackageSha256)." />
+  </Target>
+</Project>

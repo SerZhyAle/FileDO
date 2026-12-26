@@ -46,6 +46,8 @@ func TestMain(m *testing.M) {
 	os.Setenv(statedir.EnvOverride, stateNet)
 	// main() creates the interrupt handler before any verb runs; a test that calls a verb directly needs it too.
 	globalInterruptHandler = newInterruptHandlerNoSignals()
+	refuseLockedFileService()
+	listHeadStart = 0 // the tests of the index get its answer; list_quickest_test.go tests the race
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

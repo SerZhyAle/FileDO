@@ -133,17 +133,21 @@ Public NotInheritable Class CommandListener
         If got = ReadOutcome.Abandoned Then Return False
         If got = ReadOutcome.Empty Then Return True
 
+        Dim callerImage = JobHost.ImageOf(callerPid)
         Dim request As CommandRequest = Nothing
-        Dim response As CommandResponse
+        Dim response As CommandResponse = Nothing
         If tooLarge Then
             response = CommandResponse.Refused(10, "too-large", Localization.T("appcmd_too_large"))
-        Else
+        ElseIf Not AppCommands.TryReadCommanderProgramJob(line, callerImage, AppContext.BaseDirectory, request, response) Then
             response = AppCommands.ReadRequest(line, _manifest, request)
         End If
         If response Is Nothing AndAlso ElevatedOver(callerPid) Then
             response = CommandResponse.Refused(12, "elevation", Localization.T("appcmd_elevation"))
         End If
-        If response Is Nothing Then response = AppCommands.Gate(request.Spec, request.Legacy)
+        If response Is Nothing Then
+            request.ByOwner = JobHost.OwnCommanderJob(request.Command, request.Options, callerImage, AppContext.BaseDirectory)
+            If Not request.ByOwner Then response = AppCommands.Gate(request.Spec, request.Legacy, request.Args)
+        End If
         If response Is Nothing Then response = RunOnWindowThread(request)
         If request IsNot Nothing Then
             response.RequestId = request.RequestId

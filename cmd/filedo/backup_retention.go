@@ -11,7 +11,6 @@ import (
 	"unicode/utf16"
 
 	"filedo/backupzip"
-	"filedo/fsx"
 )
 
 // Dated retention and monthly-first preservation of `backup` (SP-0230,
@@ -19,8 +18,8 @@ import (
 //
 //	filedo backup <source> [to <folder>] [stem <name>] keep-days <1-999> [keep-monthly] [sec pe:<VAR>] ..
 //
-// Set files are named `<stem>-<yyMMddHHmm><ext>` in local wall-clock time
-// (`.zip` plain, `.fd-sec` sealed). Dates are parsed exclusively from file names,
+// Set files are named `<stem>-<yyMMddHHmm>[-<K>]<ext>` in local wall-clock time
+// (`.zip` plain, `.fd-sec` sealed; backup_dated.go). Dates are parsed exclusively from file names,
 // never from file modification times (stateless and resilient to sync folders).
 // The new archive is built under a partial name, verified by full read-back,
 // renamed into place with no replacement, and ONLY THEN are older set files
@@ -36,6 +35,8 @@ type backupKeep struct {
 	now       time.Time // local wall-clock time captured at plan time
 	zipPath   string    // <dir>/<stem>-<yyMMddHHmm>.zip
 	finalPath string    // <dir>/<stem>-<yyMMddHHmm><ext>
+	livePrior string    // this run's staged --resume prior, not a stale leftover
+	slot      *backupDated
 }
 
 func backupKeepName(stem string, at time.Time, ext string) string {
@@ -43,50 +44,57 @@ func backupKeepName(stem string, at time.Time, ext string) string {
 }
 
 // backupKeepStemProblem checks whether stem makes a valid Windows filename
-// including `-<yyMMddHHmm><ext>`.
+// including `-<yyMMddHHmm>-999<ext>`.
 func backupKeepStemProblem(stem string) string {
 	if err := backupzip.CheckName(stem); err != nil {
 		return err.Error()
 	}
-	sample := stem + "-2611171300" + fdsecExtension
+	sample := stem + "-2611171300-999" + fdsecExtension
 	if n := len(utf16.Encode([]rune(sample))); n > 255 {
 		return fmt.Sprintf("makes a file name of %d characters, and a name holds 255", n)
 	}
 	return ""
 }
 
-// backupKeepTimestamp parses `<stem>-<yyMMddHHmm><ext>` in local time, matching
-// Windows case-insensitivity on stem and ext. Non-set names and invalid
-// calendar dates return (zero, false) and are never touched.
+// backupKeepTimestamp is backupDatedParse without the same-minute number.
 func backupKeepTimestamp(name, stem, ext string) (time.Time, bool) {
+	t, _, ok := backupDatedParse(name, stem, ext)
+	return t, ok
+}
+
+// backupDatedParse parses `<stem>-<yyMMddHHmm>[-<K>]<ext>` in local time,
+// matching Windows case-insensitivity on stem and ext. Non-set names and
+// invalid calendar dates return ok false and are never touched.
+func backupDatedParse(name, stem, ext string) (time.Time, int, bool) {
 	// Minimum: 1-char stem + "-" + 10 digits + ext.
 	if len(name) < len(ext)+12 || !strings.EqualFold(name[len(name)-len(ext):], ext) {
-		return time.Time{}, false
+		return time.Time{}, 0, false
 	}
-	body := name[:len(name)-len(ext)]
+	body, seq := backupDatedSuffix(name[:len(name)-len(ext)])
 	if len(body) < 12 {
-		return time.Time{}, false
+		return time.Time{}, 0, false
 	}
 	digits := body[len(body)-10:]
 	for i := 0; i < len(digits); i++ {
 		if digits[i] < '0' || digits[i] > '9' {
-			return time.Time{}, false
+			return time.Time{}, 0, false
 		}
 	}
 	head := body[:len(body)-10]
 	if head == "" || head[len(head)-1] != '-' || !strings.EqualFold(head[:len(head)-1], stem) {
-		return time.Time{}, false
+		return time.Time{}, 0, false
 	}
 	t, err := time.ParseInLocation("0601021504", digits, time.Local)
 	if err != nil {
-		return time.Time{}, false
+		return time.Time{}, 0, false
 	}
-	return t, true
+	return t, seq, true
 }
 
 type backupKeepFile struct {
 	name  string
 	stamp time.Time
+	seq   int
 }
 
 type backupKeepSelection struct {
@@ -106,13 +114,16 @@ type yearMonthKey struct {
 func backupKeepSelect(names []string, stem, ext string, keepDays int, keepMonthly bool, now time.Time, protect string) backupKeepSelection {
 	var parsed []backupKeepFile
 	for _, n := range names {
-		if ts, ok := backupKeepTimestamp(n, stem, ext); ok {
-			parsed = append(parsed, backupKeepFile{name: n, stamp: ts})
+		if ts, seq, ok := backupDatedParse(n, stem, ext); ok {
+			parsed = append(parsed, backupKeepFile{name: n, stamp: ts, seq: seq})
 		}
 	}
 	sort.Slice(parsed, func(i, j int) bool {
 		if !parsed[i].stamp.Equal(parsed[j].stamp) {
 			return parsed[i].stamp.Before(parsed[j].stamp)
+		}
+		if parsed[i].seq != parsed[j].seq {
+			return parsed[i].seq < parsed[j].seq
 		}
 		return strings.ToLower(parsed[i].name) < strings.ToLower(parsed[j].name)
 	})
@@ -185,13 +196,12 @@ func backupKeepPlan(o *backupOpts, defaultStem, defaultDir string) (*backupKeep,
 		ext = fdsecExtension
 	}
 	now := time.Now()
-	zipPath := filepath.Join(dir, backupKeepName(stem, now, ".zip"))
-	finalPath := filepath.Join(dir, backupKeepName(stem, now, ext))
-	if _, err := os.Lstat(finalPath); err == nil {
-		return nil, backupDestinationRefused("%s already exists; a backup never replaces a file - wait a minute or name another destination or stem", finalPath)
-	} else if !errors.Is(err, os.ErrNotExist) {
+	slot := &backupDated{dir: dir, stem: stem, now: now, exts: []string{ext}}
+	if slot.seq, err = slot.free(1); err != nil {
 		return nil, err
 	}
+	zipPath := slot.path(slot.seq, ".zip")
+	finalPath := slot.path(slot.seq, ext)
 	return &backupKeep{
 		days:      o.keepDays,
 		monthly:   o.keepMonthly,
@@ -201,10 +211,12 @@ func backupKeepPlan(o *backupOpts, defaultStem, defaultDir string) (*backupKeep,
 		now:       now,
 		zipPath:   zipPath,
 		finalPath: finalPath,
+		slot:      slot,
 	}, nil
 }
 
-// backupKeepCommit renames the verified partial into finalPath (no replacement)
+// backupKeepCommit renames the verified partial into finalPath (no replacement,
+// the next free number if the name was taken meanwhile; k follows the winner)
 // only if no stop was requested beforehand. A stop or rename error removes the
 // partial and retires nothing.
 func backupKeepCommit(partial string, k *backupKeep, unregister func()) error {
@@ -213,10 +225,11 @@ func backupKeepCommit(partial string, k *backupKeep, unregister func()) error {
 		return backupStopped("nothing was retired; the set is as it was")
 	}
 	unregister()
-	if err := fsx.RenameNoReplace(partial, k.finalPath); err != nil {
-		os.Remove(partial)
+	if err := k.slot.publish(backupDatedMove{partial, k.ext}); err != nil {
 		return err
 	}
+	k.zipPath = k.slot.path(k.slot.seq, ".zip")
+	k.finalPath = k.slot.path(k.slot.seq, k.ext)
 	return nil
 }
 
@@ -300,6 +313,8 @@ func backupKeepFinishPlain(res backupzip.PackResult, abs string, level int, k *b
 	runArtifact("archive", k.finalPath)
 	recordReceiptFileFromDisk("archived", abs, k.finalPath, true)
 	retired, kept, monthlyKept, rerr := backupKeepRetire(k)
+	backupDropIncomplete(nil, k)
+	backupClearPartials(nil, k)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, k.finalPath, backupKeepNote(k, retired, kept, monthlyKept), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", k.finalPath)
 	return rerr

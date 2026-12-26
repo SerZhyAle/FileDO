@@ -37,7 +37,7 @@ Public NotInheritable Class MenuIcons
 
     Public Shared ReadOnly Ids As String() = {
         "action.secure", "action.unsecure", "action.wipe", "action.verify", "app.info", "content.secret-file",
-        "content.disk-container"
+        "content.disk-container", "nav.open-external"
     }
 
     Public Shared ReadOnly PlatedIds As String() = {"app.disk-manager"}

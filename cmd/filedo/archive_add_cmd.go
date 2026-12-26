@@ -11,25 +11,37 @@ import (
 	"strings"
 
 	"filedo/backupzip"
+	"filedo/fsx"
 )
 
-// Appending single files to a zip that already exists (FILEDO-0360):
+// Appending files and folders to a zip that already exists (FILEDO-0360, FILEDO-0507):
 //
-//	filedo archive add <zip> <file>.. [--name-in-archive <path>] [--replace] [--json]
+//	filedo archive add <zip> <file|folder>.. [--name-in-archive <path>] [--create] [--replace] [--json]
+//	filedo archive add <zip> --names-from <list> [--create] [--replace] [--json]
+//	filedo archive add <zip> --from <other.zip> (--entry <path>.. | --entries-from <list>) [--name-in-archive <path>] [--create] [--replace] [--json]
 //
 // `add` is a reserved first word of the archive verb, beside `list` and `extract`
 // (a source literally named add is written .\add). The files are stored under
-// their own names, in the order given; --name-in-archive names the one file's
-// entry. A name already in the zip is refused unless --replace puts the new file
+// their own names, in the order given, a folder with everything below it;
+// --name-in-archive names the entry of the one source. A folder the zip already
+// holds is merged into; a junction or symbolic link below a folder refuses the
+// run. A file name already in the zip is refused unless --replace puts the new file
 // in that entry's place. The zip is rewritten under a partial name, read back
 // and compared with the plan, and only then replaces the old one; every other
-// entry keeps its stored bytes.
+// entry keeps its stored bytes. --create makes the zip when there is none, and
+// --names-from takes a list with one <file>|<name in the archive> on each line
+// (FILEDO-1188).
 
 type archiveAddOpts struct {
-	zipPath string
-	files   []string
-	name    string
-	replace bool
+	zipPath     string
+	files       []string
+	name        string
+	names       []string // of the files of --names-from, in the same order
+	fromZip     string
+	entries     []string // --entry values when copying from --from
+	entriesFrom string   // --entries-from list file when copying from --from
+	replace     bool
+	create      bool
 }
 
 func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
@@ -52,6 +64,59 @@ func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
 			}
 			o.name = v
 			continue
+		case "--names-from", "-names-from":
+			v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return nil, err
+			}
+			if o.names != nil {
+				return nil, exitClassf(10, "archive add takes --names-from once")
+			}
+			lines, err := readArchiveEntriesFile(v)
+			if err != nil {
+				return nil, err
+			}
+			for _, line := range lines {
+				file, name, _ := strings.Cut(line, "|")
+				if file, name = strings.TrimSpace(file), strings.TrimSpace(name); file == "" || name == "" {
+					return nil, exitClassf(10, "a line of %s is not <file>|<name in the archive>: %q", v, line)
+				}
+				o.files, o.names = append(o.files, file), append(o.names, name)
+			}
+			continue
+		case "--from", "-from":
+			v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return nil, err
+			}
+			if o.fromZip != "" {
+				return nil, exitClassf(10, "archive add takes --from once")
+			}
+			o.fromZip = v
+			continue
+		case "--entry", "-entry":
+			v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return nil, err
+			}
+			o.entries = append(o.entries, v)
+			continue
+		case "--entries-from", "-entries-from":
+			v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return nil, err
+			}
+			if o.entriesFrom != "" {
+				return nil, exitClassf(10, "archive add takes --entries-from once")
+			}
+			o.entriesFrom = v
+			continue
+		case "--create", "-create":
+			if hasEq {
+				return nil, exitClassf(10, "%s does not take a value", key)
+			}
+			o.create = true
+			continue
 		case "--replace", "-replace":
 			if hasEq {
 				return nil, exitClassf(10, "%s does not take a value", key)
@@ -60,7 +125,7 @@ func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
 			continue
 		}
 		if strings.HasPrefix(tok, "-") {
-			return nil, exitClassf(10, "archive add: unknown option %q", tok)
+			return nil, exitClassf(10, "unknown option %q for archive add", tok)
 		}
 		if o.zipPath == "" {
 			o.zipPath = tok
@@ -68,14 +133,36 @@ func parseArchiveAddArgs(args []string) (*archiveAddOpts, error) {
 		}
 		o.files = append(o.files, tok)
 	}
-	const usage = "filedo archive add <zip> <file>.. [--name-in-archive <path>] [--replace]"
+	const usage = "filedo archive add <zip> <file|folder>.. [--name-in-archive <path>] [--create] [--replace], --names-from <list>, or --from <other.zip> (--entry <path>.. | --entries-from <list>)"
+	if o.zipPath == "" {
+		return nil, exitClassf(10, "archive add needs a zip and what to add: %s", usage)
+	}
+	if o.fromZip != "" {
+		if len(o.files) > 0 || o.names != nil {
+			return nil, exitClassf(10, "archive add --from copies entries from another zip and cannot be combined with disk files or --names-from")
+		}
+		if len(o.entries) == 0 && o.entriesFrom == "" {
+			return nil, exitClassf(10, "archive add --from needs --entry <path> or --entries-from <list>")
+		}
+		for _, e := range o.entries {
+			if strings.TrimSpace(e) == "" {
+				return nil, exitClassf(10, "archive add --from: --entry cannot be empty")
+			}
+		}
+		if o.name != "" && (len(o.entries) != 1 || o.entriesFrom != "") {
+			return nil, exitClassf(10, "--name-in-archive names one entry; drop it when copying multiple entries or using --entries-from")
+		}
+		return o, nil
+	}
 	switch {
-	case o.zipPath == "":
-		return nil, exitClassf(10, "archive add needs an existing zip and the files to add: %s", usage)
+	case len(o.entries) > 0 || o.entriesFrom != "":
+		return nil, exitClassf(10, "archive add: --entry and --entries-from require --from <other.zip>")
 	case len(o.files) == 0:
-		return nil, exitClassf(10, "archive add needs at least one file to add: %s", usage)
+		return nil, exitClassf(10, "archive add needs at least one file or folder to add: %s", usage)
+	case o.names != nil && (o.name != "" || len(o.names) != len(o.files)):
+		return nil, exitClassf(10, "--names-from names every file itself; give no other file and no --name-in-archive")
 	case o.name != "" && len(o.files) != 1:
-		return nil, exitClassf(10, "--name-in-archive names the entry of one file; %d files were given - drop it to store each under its own name", len(o.files))
+		return nil, exitClassf(10, "--name-in-archive names the entry of one file or folder; %d were given - drop it to store each under its own name", len(o.files))
 	}
 	return o, nil
 }
@@ -100,15 +187,16 @@ func handleArchiveAddCommand(args []string, hl *HistoryLogger) error {
 	return runArchiveAdd(o, hl)
 }
 
-// archiveAddItems resolves the named files to entries: each a regular file, none
-// a folder, a mask or a link, each entry name one Windows can create.
+// archiveAddItems resolves the named sources to entries: each a regular file or
+// a folder with everything below it, none a mask or a link, each entry name one
+// Windows can create.
 func archiveAddItems(o *archiveAddOpts) ([]backupzip.AppendItem, error) {
 	items := make([]backupzip.AppendItem, 0, len(o.files))
-	for _, raw := range o.files {
+	for i, raw := range o.files {
 		if strings.ContainsAny(filepath.Base(raw), "*?") {
 			return nil, exitClassf(10, "archive add takes the files by name, in the order they are to be stored; %q is a mask", raw)
 		}
-		abs, err := filepath.Abs(raw)
+		abs, err := fsx.Abs(raw)
 		if err != nil {
 			return nil, preRunError(err)
 		}
@@ -119,23 +207,154 @@ func archiveAddItems(o *archiveAddOpts) ([]backupzip.AppendItem, error) {
 		if fdsecRefusedReparse(abs) {
 			return nil, backupSourceRefused("%s is a junction or a symbolic link: name the file it points to", abs)
 		}
-		if st.IsDir() {
-			return nil, exitClassf(10, "%s is a folder: archive add takes files; pack a folder into a new zip with: filedo archive \"%s\" to <zip>", abs, abs)
-		}
-		if !st.Mode().IsRegular() {
+		if !st.IsDir() && !st.Mode().IsRegular() {
 			return nil, exitClassf(10, "%s is not a regular file", abs)
 		}
 		name := filepath.Base(abs)
 		if o.name != "" {
 			name = o.name
 		}
+		if o.names != nil {
+			name = o.names[i]
+		}
 		entry, nerr := backupzip.EntryName(name)
 		if nerr != nil {
 			return nil, backupSourceRefused("cannot store %s as the archive entry %q: %v", abs, name, nerr)
 		}
-		items = append(items, backupzip.AppendItem{Name: entry, Path: abs})
+		items = append(items, backupzip.AppendItem{Name: entry, Path: abs, Dir: st.IsDir()})
+		if !st.IsDir() {
+			continue
+		}
+		below, err := archiveAddFolder(abs, entry)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, below...)
 	}
 	return items, nil
+}
+
+// archiveAddFolder lists everything below dir as entries under the folder entry.
+func archiveAddFolder(dir, entry string) ([]backupzip.AppendItem, error) {
+	walked, err := backupzip.Walk(dir, backupzip.WalkOptions{
+		IsLink:  fdsecRefusedReparse,
+		Stop:    guardBudgetStop(),
+		Workers: workersForPaths(WorkloadMetadataWalk, dir),
+	})
+	if errors.Is(err, backupzip.ErrStopped) {
+		return nil, archiveAddError(dir, err)
+	}
+	var linkErr *backupzip.LinkError
+	if errors.As(err, &linkErr) {
+		return nil, backupSourceRefused("%v", err)
+	}
+	var nameErr *backupzip.NameError
+	if errors.As(err, &nameErr) {
+		return nil, backupSourceRefused("%v", err)
+	}
+	if err != nil {
+		return nil, preRunError(fmt.Errorf("the folder %s cannot be read: %w", dir, err))
+	}
+	items := make([]backupzip.AppendItem, 0, len(walked.Entries))
+	for _, e := range walked.Entries {
+		rel := entry + "/" + e.Rel
+		name, nerr := backupzip.EntryName(rel)
+		if nerr != nil {
+			return nil, backupSourceRefused("cannot store %s as the archive entry %q: %v", e.Path, rel, nerr)
+		}
+		items = append(items, backupzip.AppendItem{Name: name, Path: e.Path, Dir: e.Dir})
+	}
+	return items, nil
+}
+
+// selectArchiveEntriesInOrder picks entries in the requested order, expanding
+// folder names to everything below them, deduplicating overlapping requests.
+func selectArchiveEntriesInOrder(files []*zip.File, names []string) (picked []*zip.File, missing []string) {
+	norm := func(s string) string {
+		return strings.TrimPrefix(strings.ReplaceAll(s, `\`, "/"), "/")
+	}
+	byName := map[string][]int{}
+	below := map[string][]int{}
+	for i, f := range files {
+		n := norm(f.Name)
+		byName[n] = append(byName[n], i)
+		for j := 0; j < len(n); j++ {
+			if n[j] == '/' {
+				below[n[:j+1]] = append(below[n[:j+1]], i)
+			}
+		}
+	}
+	taken := make([]bool, len(files))
+	for _, raw := range names {
+		n := norm(raw)
+		hits := byName[n]
+		if len(hits) == 0 || strings.HasSuffix(n, "/") {
+			hits = below[strings.TrimSuffix(n, "/")+"/"]
+		}
+		if len(hits) == 0 {
+			missing = append(missing, raw)
+			continue
+		}
+		for _, i := range hits {
+			if !taken[i] {
+				taken[i] = true
+				picked = append(picked, files[i])
+			}
+		}
+	}
+	return picked, missing
+}
+
+func archiveAddFromZipItems(o *archiveAddOpts, dstZipPath string, fresh bool) ([]backupzip.AppendItem, *zip.ReadCloser, error) {
+	fromPath, err := normalizeInspectTarget(o.fromZip)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !fresh {
+		if same, serr := fsx.SameFile(dstZipPath, fromPath); serr == nil && same {
+			return nil, nil, exitClassf(10, "archive add: %s is the destination archive itself", fromPath)
+		}
+	}
+	names := append([]string{}, o.entries...)
+	if o.entriesFrom != "" {
+		listed, err := readArchiveEntriesFile(o.entriesFrom)
+		if err != nil {
+			return nil, nil, err
+		}
+		names = append(names, listed...)
+	}
+	srcZip, err := openZipRead(fromPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	picked, missing := selectArchiveEntriesInOrder(srcZip.File, names)
+	if len(missing) > 0 {
+		srcZip.Close()
+		for _, m := range missing {
+			runItem("missing", m, "not in the source archive")
+		}
+		return nil, nil, exitClassf(11, "archive add: %d entr(ies) are not in %s, the first is %q; nothing was written", len(missing), o.fromZip, missing[0])
+	}
+	if o.name != "" && (len(picked) != 1 || strings.HasSuffix(strings.ReplaceAll(picked[0].Name, `\`, "/"), "/")) {
+		srcZip.Close()
+		return nil, nil, exitClassf(10, "--name-in-archive applies to one file entry; %q matched %d entr(ies)", names[0], len(picked))
+	}
+	items := make([]backupzip.AppendItem, 0, len(picked))
+	for _, f := range picked {
+		rawName := strings.ReplaceAll(f.Name, `\`, "/")
+		isDir := strings.HasSuffix(rawName, "/")
+		targetName := strings.TrimSuffix(rawName, "/")
+		if o.name != "" {
+			targetName = o.name
+		}
+		entry, nerr := backupzip.EntryName(targetName)
+		if nerr != nil {
+			srcZip.Close()
+			return nil, nil, backupSourceRefused("cannot store %q as the archive entry %q: %v", f.Name, targetName, nerr)
+		}
+		items = append(items, backupzip.AppendItem{Name: entry, Dir: isDir, From: f})
+	}
+	return items, srcZip, nil
 }
 
 func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
@@ -144,21 +363,38 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 		return err
 	}
 	st, err := os.Stat(zipPath)
-	if err != nil {
+	fresh := o.create && errors.Is(err, os.ErrNotExist)
+	switch {
+	case fresh && isTarGzPath(zipPath):
+		return exitClassf(10, "archive add makes a zip, and %s is not a zip name", zipPath)
+	case !fresh && err != nil:
+		if errors.Is(err, os.ErrNotExist) {
+			runNext(outcomeNext{AllowOption: "--create", Hint: "Add --create to make a new archive."})
+		}
 		return preRunError(fmt.Errorf("the archive %s cannot be read: %w", zipPath, err))
-	}
-	if st.IsDir() {
-		return exitClassf(10, "%s is a folder: archive add takes an existing zip", zipPath)
+	case !fresh && st.IsDir():
+		return exitClassf(10, "%s is a folder: archive add takes a zip", zipPath)
 	}
 	if strings.EqualFold(filepath.Ext(zipPath), fdsecExtension) {
-		return exitClassf(10, "%s is a sealed .fd-sec container: files cannot be added to it. Restore it, add to the zip and seal it again", zipPath)
+		return exitClassf(10, "%s is a sealed .fd-sec container: nothing can be added to it. Restore it, add to the zip and seal it again", zipPath)
 	}
-	items, err := archiveAddItems(o)
-	if err != nil {
-		return err
+	var items []backupzip.AppendItem
+	var srcZip *zip.ReadCloser
+	if o.fromZip != "" {
+		items, srcZip, err = archiveAddFromZipItems(o, zipPath, fresh)
+		if err != nil {
+			return err
+		}
+		defer srcZip.Close()
+	} else {
+		items, err = archiveAddItems(o)
+		if err != nil {
+			return err
+		}
 	}
 	opts := backupzip.AppendOptions{
 		Replace:    o.replace,
+		Create:     o.create,
 		Level:      -1,
 		Stop:       guardBudgetStop(),
 		BufferSize: scaledBufferSize(1<<20, 4<<20, 64<<10),
@@ -172,6 +408,7 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 	}
 	runData("archive", zipPath)
 	runData("format", "zip")
+	runData("created", fresh)
 
 	plan, err := backupzip.PlanAppend(zipPath, items, opts)
 	if err != nil {
@@ -179,6 +416,7 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 	}
 	runNumber("addedFiles", len(plan.Added))
 	runNumber("replacedFiles", len(plan.Replaced))
+	runNumber("addedFolders", len(plan.AddedDirs))
 	runNumber("entryCount", plan.Total)
 	runNumber("bytes", plan.AddedBytes)
 	if len(plan.Added) > 0 {
@@ -188,8 +426,8 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 		runData("replaced", plan.Replaced)
 	}
 	if isDryRun() {
-		fmt.Printf("Dry run: would add %d file(s) and replace %d entr(ies) in %s (%d entr(ies) after, %s of new data); nothing was written\n",
-			len(plan.Added), len(plan.Replaced), zipPath, plan.Total, formatBytesInt64(plan.AddedBytes))
+		fmt.Printf("Dry run: would add %d file(s) and %d folder(s) and replace %d entr(ies) in %s (%d entr(ies) after, %s of new data); nothing was written\n",
+			len(plan.Added), len(plan.AddedDirs), len(plan.Replaced), zipPath, plan.Total, formatBytesInt64(plan.AddedBytes))
 		return nil
 	}
 
@@ -200,17 +438,21 @@ func runArchiveAdd(o *archiveAddOpts, hl *HistoryLogger) error {
 	}
 	runNumber("addedFiles", len(res.Added))
 	runNumber("replacedFiles", len(res.Replaced))
+	runNumber("addedFolders", len(res.AddedDirs))
 	runNumber("entryCount", res.Total)
 	runNumber("bytes", res.AddedBytes)
 	runNumber("archiveBytes", res.Size)
 	runArtifact("archive", res.Path)
 	runData("verified", true)
 	for _, it := range items {
+		if it.Dir || it.From != nil {
+			continue
+		}
 		recordReceiptFileFromDisk("archived", it.Path, res.Path, true)
 	}
 	hl.SetResult("archive", res.Path)
-	fmt.Printf("OK added %d file(s), replaced %d, in %s (ZIP format, %d entr(ies), %s; the new zip was read back and compared before it took the place of the old one)\n",
-		len(res.Added), len(res.Replaced), res.Path, res.Total, formatBytes(uint64(res.Size)))
+	fmt.Printf("OK added %d file(s) and %d folder(s), replaced %d, in %s (ZIP format, %d entr(ies), %s; the new zip was read back and compared before it took the place of the old one)\n",
+		len(res.Added), len(res.AddedDirs), len(res.Replaced), res.Path, res.Total, formatBytes(uint64(res.Size)))
 	return nil
 }
 
@@ -234,7 +476,10 @@ func archiveAddError(zipPath string, err error) error {
 	if errors.As(err, &refused) {
 		return backupDestinationRefused("archive add: %s", refused.Msg)
 	}
-	if errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrAlgorithm) || errors.Is(err, zip.ErrChecksum) {
+	if backupzip.IsCorruptZip(err) && !errors.Is(err, zip.ErrAlgorithm) {
+		return zipOpenError(zipPath, err, "; it is untouched")
+	}
+	if errors.Is(err, zip.ErrAlgorithm) {
 		return preRunError(fmt.Errorf("archive: %q cannot be read as a zip archive: %w", zipPath, err))
 	}
 	return fmt.Errorf("archive add: %w", err)

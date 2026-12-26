@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -24,16 +23,18 @@ const (
 	chainPlaceholderArg = `C:\filedo-chain-placeholder\item.tmp`
 )
 
-var validChainStepNameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+var validChainStepNameRe = newLazyRegexp(`^[A-Za-z][A-Za-z0-9_-]*$`)
 
 type chainOptions struct {
 	detailFile         string
 	overwrite          bool
 	noUndo             bool
+	withData           bool
 	continueOnError    bool
 	explicitErrorMode  bool
 	fromStdin          bool
 	fromFile           string
+	itemsFile          string
 	inputMode          string
 	steps              []chainStepSpec
 	inlineStepBuilders []chainRawStep
@@ -99,7 +100,7 @@ func isChainInputFlag(lt string) bool {
 	switch key {
 	case "--step", "-step", "--as", "-as", "--name", "-name",
 		"--require", "-require", "--gate", "-gate",
-		"--file", "-file", "--detail-file", "-detail-file":
+		"--file", "-file", "--detail-file", "-detail-file", itemsFromFlag:
 		return true
 	}
 	return false
@@ -174,6 +175,16 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 				}
 				opts.explicitErrorMode = true
 				continue
+			case key == "--with-data" || key == "-with-data":
+				opts.withData = true
+				if hasEq {
+					b, berr := parseBoolFlagValue(key, inlineVal, true)
+					if berr != nil {
+						return opts, berr
+					}
+					opts.withData = b
+				}
+				continue
 			case key == "--stdin" || key == "-stdin":
 				if hasEq {
 					b, berr := parseBoolFlagValue(key, inlineVal, true)
@@ -194,6 +205,16 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 					return opts, exitClassf(10, "%s may be specified only once", key)
 				}
 				opts.fromFile = strings.TrimSpace(val)
+				continue
+			case key == itemsFromFlag:
+				val, verr := consumeFlagValue(rest, &i, key, inlineVal, hasEq)
+				if verr != nil || strings.TrimSpace(val) == "" {
+					return opts, exitClassf(10, "%s requires a list file path", key)
+				}
+				if opts.itemsFile != "" {
+					return opts, exitClassf(10, "%s is given twice; put every item into one list file", key)
+				}
+				opts.itemsFile = strings.TrimSpace(val)
 				continue
 			case key == "--detail-file" || key == "-detail-file":
 				val, verr := consumeFlagValue(rest, &i, key, inlineVal, hasEq)
@@ -234,7 +255,7 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 				opts.inlineStepBuilders[lastInline].gateExprs = append(opts.inlineStepBuilders[lastInline].gateExprs, splitChainGateList(val)...)
 				continue
 			case strings.HasPrefix(arg, "-"):
-				return opts, exitClassf(10, "unknown option %q for 'chain' command", arg)
+				return opts, exitClassf(10, "unknown option %q for chain", arg)
 			}
 		}
 		if strings.TrimSpace(arg) == "" {
@@ -587,6 +608,9 @@ func loadChainSteps(opts *chainOptions) error {
 		if t == "" || strings.HasPrefix(t, "#") {
 			continue
 		}
+		if !lineIsUTF8(t) {
+			return exitClassf(10, "step %d: %s", len(rawSteps)+1, notUTF8Text)
+		}
 		rawSteps = append(rawSteps, chainRawStep{rawLine: t})
 	}
 	steps, berr := buildChainStepsFromRaw(rawSteps)
@@ -724,6 +748,20 @@ func scanChainPlaceholders(arg string, curIdx int, priorNames map[string]int) (s
 		i++
 	}
 	return b.String(), hasPlaceholder, nil
+}
+
+// chainArgsUsePlanned reports whether any resolved argument is a path that an
+// earlier dry-run step only planned (FILEDO-0553).
+func chainArgsUsePlanned(args []string, planned map[string]bool) bool {
+	if len(planned) == 0 {
+		return false
+	}
+	for _, a := range args {
+		if planned[a] {
+			return true
+		}
+	}
+	return false
 }
 
 func resolveChainStepArgs(step chainStepSpec, completed map[int]chainStepRecord, byName map[string]int) (resolved []string, hiddenPaths []string, err error) {
@@ -1180,6 +1218,23 @@ func preflightChainSteps(opts *chainOptions) error {
 	return nil
 }
 
+// preflightChainArchiveArgs checks an archive step with the parser handleArchiveCommand
+// picks for it: a .tar.gz, a reserved subcommand (add, extract, list, test) or a pack.
+func preflightChainArchiveArgs(args []string) error {
+	var err error
+	switch {
+	case tarGzEntryRequested(args) || (!isArchiveEntrySubcommand(args) && tarGzCreateRequested(args)):
+		_, err = parseTarGzArgs(args)
+	case !isArchiveEntrySubcommand(args):
+		_, err = parseArchiveArgs(args)
+	case args[0] == "add":
+		_, err = parseArchiveAddArgs(args)
+	default:
+		_, err = parseArchiveEntryArgs(args)
+	}
+	return err
+}
+
 func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlaceholder []bool) error {
 	for _, a := range origArgs {
 		low := strings.ToLower(a)
@@ -1188,6 +1243,11 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 		case "--json", "--receipt", "-receipt", "--events", "--stop-file", "--pause", "-pause", "/pause", "--no-ui", "--logon-task":
 			return exitClassf(10, "step %d: %s applies to the outer filedo chain command, not to an individual step", stepIdx, key)
 		}
+	}
+
+	origArgs, synthArgs, isPlaceholder, err := expandChainStepItems(stepIdx, origArgs, synthArgs, isPlaceholder)
+	if err != nil {
+		return err
 	}
 
 	stripped, dryOpts, err := extractDryRunFlags(synthArgs)
@@ -1238,6 +1298,9 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 	}
 	if isAppCommandWord(first) {
 		return exitClassf(10, "step %d: %s is a window command and cannot run inside a chain", stepIdx, lower)
+	}
+	if isProbeWord(first) {
+		return exitClassf(10, "step %d: %s answers about FileDO itself and cannot run inside a chain", stepIdx, lower)
 	}
 
 	// Target-first fdsec (`<target> secure|unsecure|reveal ...`)
@@ -1312,7 +1375,11 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 	}
 
 	if verb != "device" && verb != "folder" && verb != "file" && verb != "network" {
-		if gerr := refuseUnsupportedGuardrails(verb, gCaps); gerr != nil {
+		capVerb := verb
+		if verb == "fetch" && len(stripped) >= 2 {
+			capVerb = "fetch " + strings.ToLower(stripped[1])
+		}
+		if gerr := refuseUnsupportedGuardrails(capVerb, gCaps); gerr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, gerr)
 		}
 		if verb != "fdsec" && verb != "vd" && verb != "backup" {
@@ -1375,7 +1442,11 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 				return exitClassf(10, "step %d: %v", stepIdx, perr)
 			}
 		} else {
-			if _, perr := parseBackupArgs("backup", rest); perr != nil {
+			if isBackupSetLine(rest) {
+				if _, perr := parseBackupSetArgs(rest[1:]); perr != nil {
+					return exitClassf(10, "step %d: %v", stepIdx, perr)
+				}
+			} else if _, perr := parseBackupArgs("backup", rest); perr != nil {
 				return exitClassf(10, "step %d: %v", stepIdx, perr)
 			}
 		}
@@ -1387,7 +1458,7 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 			return err
 		}
 	case "archive":
-		if _, perr := parseArchiveArgs(rest); perr != nil {
+		if perr := preflightChainArchiveArgs(rest); perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
 		}
 		if err := preflightChainProtectedTargets(stepIdx, "archive", origArgs, isPlaceholder); err != nil {
@@ -1412,6 +1483,10 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 		if _, perr := parseHashArgs(rest); perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
 		}
+	case "exists":
+		if _, _, perr := parseExistsArgs(rest); perr != nil {
+			return exitClassf(10, "step %d: %v", stepIdx, perr)
+		}
 	case "wait":
 		if _, perr := parseWaitArgs(rest); perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
@@ -1424,9 +1499,35 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 		if _, perr := parseReadTextArgs(rest); perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
 		}
-	case "replace-text":
-		if _, perr := parseReplaceTextArgs(rest); perr != nil {
+	case "write-text":
+		wo, perr := parseWriteTextArgs(rest)
+		if perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
+		}
+		if wo.writesFrom == "-" {
+			return exitClassf(10, "step %d: write-text --writes-from - cannot read standard input inside a chain; pass a manifest file", stepIdx)
+		}
+		if wo.target != "" && wo.target != chainPlaceholderArg && !(strings.Contains(wo.target, "{") && strings.Contains(wo.target, "}")) {
+			if _, nerr := normalizeWriteTextTarget(wo.target); nerr != nil {
+				return fmt.Errorf("step %d: %w", stepIdx, nerr)
+			}
+		}
+		if wo.writesFrom == "" {
+			if err := checkConcreteProtectedPaths(stepIdx, []string{wo.target}, origArgs, isPlaceholder); err != nil {
+				return err
+			}
+		}
+	case "find-text":
+		if _, perr := parseFindTextArgs(rest, inspectNow()); perr != nil {
+			return exitClassf(10, "step %d: %v", stepIdx, perr)
+		}
+	case "replace-text":
+		ro, perr := parseReplaceTextArgs(rest)
+		if perr != nil {
+			return exitClassf(10, "step %d: %v", stepIdx, perr)
+		}
+		if ro.planSource == "-" {
+			return exitClassf(10, "step %d: replace-text --plan - cannot read standard input inside a chain; pass a plan file", stepIdx)
 		}
 		if err := preflightChainProtectedTargets(stepIdx, "replace-text", origArgs, isPlaceholder); err != nil {
 			return err
@@ -1453,8 +1554,13 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 		if len(rest) < 2 {
 			return exitClassf(10, "step %d: %s requires source and target paths", stepIdx, verb)
 		}
+		extras := rest[2:]
+		// Three or more paths are many items into one folder (copy_many.go).
+		if pos, more := splitCopyPositionals(rest); len(pos) >= 3 {
+			extras = more
+		}
 		saved := snapshotCopyFlags()
-		perr := parseCopyFlags(verb, rest[2:])
+		perr := parseCopyFlags(verb, extras)
 		restoreCopyFlags(saved)
 		if perr != nil {
 			return exitClassf(10, "step %d: %v", stepIdx, perr)
@@ -1531,7 +1637,7 @@ func preflightOneChainStep(stepIdx int, origArgs, synthArgs []string, isPlacehol
 
 	if dryOpts.PlanOut != "" {
 		switch verb {
-		case "from", "chain", "hist", "check", "undo", "query", "list", "select", "sizes", "hash", "text-info", "read-text", "wait", "backup", "rehash", "replace-text", "archive":
+		case "from", "chain", "hist", "check", "undo", "query", "list", "select", "sizes", "exists", "hash", "text-info", "read-text", "write-text", "find-text", "wait", "watch", "tail", "backup", "rehash", "replace-text", "archive":
 			return exitClassf(10, "step %d: --plan-out is not supported on %s", stepIdx, verb)
 		}
 	}
@@ -1575,7 +1681,7 @@ func preflightDeleteTargets(stepIdx int, args []string) ([]string, error) {
 		if !endOpts {
 			low := strings.ToLower(arg)
 			switch low {
-			case "--yes", "-y", "--force", "/y", "--permanent", "--no-undo", "nohist", "no_history":
+			case "--yes", "-y", "--force", "/y", "--permanent", "--no-undo", "--empty-only", "nohist", "no_history":
 				continue
 			}
 			if strings.HasPrefix(arg, "-") {
@@ -1608,7 +1714,8 @@ func preflightMoveSources(stepIdx int, args []string) ([]string, error) {
 			}
 			low := strings.ToLower(arg)
 			switch low {
-			case "--yes", "-y", "--force", "/y", "--resume", "--reset", "--replace", "replace", "--rename", "--permanent", "--no-undo", "nohist", "no_history":
+			case "--yes", "-y", "--force", "/y", "--resume", "--reset", "--replace", "replace", "--rename", "--permanent", "--no-undo",
+				copyKeepFolderDatesFlag, "-keep-folder-dates", "nohist", "no_history":
 				continue
 			}
 			if strings.HasPrefix(arg, "-") {
@@ -1724,6 +1831,7 @@ func checkConcreteProtectedPaths(stepIdx int, paths, origArgs []string, isPlaceh
 			placeholderSet[a] = true
 		}
 	}
+	var protection wipeProtection // read once for all of them
 	for _, p := range paths {
 		if p == "" || p == chainPlaceholderArg || placeholderSet[p] || (strings.Contains(p, "{") && strings.Contains(p, "}")) {
 			continue
@@ -1736,7 +1844,7 @@ func checkConcreteProtectedPaths(stepIdx int, paths, origArgs []string, isPlaceh
 		if aerr == nil {
 			checkPath = abs
 		}
-		if err := checkUndoProtectedPath(checkPath); err != nil {
+		if err := protection.checkUndoProtectedPath(checkPath); err != nil {
 			return fmt.Errorf("step %d: %w", stepIdx, err)
 		}
 	}
@@ -1820,6 +1928,9 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 		batchOpen[fileKey] = true
 	}
 	batchDepth++
+	// Retention must keep every step's journal until the chain's own run pins them (FILEDO-0921).
+	releaseUndoRuns := collectUndoRuns()
+	defer releaseUndoRuns()
 	defer func() {
 		if fileKey != "" {
 			delete(batchOpen, fileKey)
@@ -1828,6 +1939,9 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 	}()
 
 	if err := loadChainSteps(&opts); err != nil {
+		return err
+	}
+	if err := bindChainItems(&opts); err != nil {
 		return err
 	}
 	if err := preflightChainSteps(&opts); err != nil {
@@ -1855,8 +1969,21 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 	gateFailedStep := 0
 	lastGateMsg := ""
 
+	// Named before the first step runs (FILEDO-0427).
+	var gaps []chainUndoGap
+	journalArchive := map[int]bool{}
+	if !opts.noUndo {
+		gaps, journalArchive = chainUndoGaps(opts.steps)
+	}
+	for _, g := range gaps {
+		line := fmt.Sprintf("Cannot be undone: step %d (%s) - %s", g.Step, g.Command, g.Reason)
+		fmt.Println(line)
+		EmitNoteEvent(line)
+	}
+
 	completed := make(map[int]chainStepRecord, totalSteps)
 	byName := make(map[string]int, totalSteps)
+	plannedArtifacts := make(map[string]bool)
 	outputs := make(map[string]interface{})
 	steps := make([]batchStepResult, 0, totalSteps)
 
@@ -1949,9 +2076,41 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 			continue
 		}
 
+		// A dry run writes nothing, so a step bound to a planned artifact has no
+		// real input to preview against: show the resolved command and go on.
+		if isDryRun() && chainArgsUsePlanned(resolvedArgs, plannedArtifacts) {
+			executedCount++
+			succeededCount++
+			cmdLine := strings.Join(redactCredentialArgs(resolvedArgs), " ")
+			status, reason := machineStatusAndReason(VerdictDone, 0, "", "", false)
+			fmt.Printf("\n[%d] Dry run: would execute (bound to a planned artifact): %s\n", spec.Index, cmdLine)
+			plannedRes := batchStepResult{
+				Step:    spec.Index,
+				Name:    spec.Name,
+				Command: cmdLine,
+				Verb:    canonicalBatchVerb(resolvedArgs),
+				Status:  status,
+				Verdict: string(VerdictDone),
+				Reason:  reason,
+				Message: "dry run: input is an artifact an earlier step would create; not previewed further",
+				Gates:   spec.GateExprs,
+			}
+			steps = append(steps, plannedRes)
+			completed[spec.Index] = chainStepRecord{Step: plannedRes, Name: spec.Name}
+			if spec.Name != "" {
+				byName[strings.ToLower(spec.Name)] = spec.Index
+			}
+			continue
+		}
+
 		executedCount++
-		fmt.Printf("\n[%d] Executing: %s\n", spec.Index, strings.Join(redactCredentialArgs(resolvedArgs), " "))
+		notef("\n[%d] Executing: %s\n", spec.Index, strings.Join(redactCredentialArgs(resolvedArgs), " "))
+		leaveStep := enterChainStep(spec.Index, totalSteps, canonicalBatchVerb(resolvedArgs))
+		outerJournal := chainJournalArchive
+		chainJournalArchive = journalArchive[spec.Index] && !isDryRun()
 		stepRes, histSnap, stepErr := executeBatchStepWithHistory(spec.Index, resolvedArgs, hiddenPaths)
+		chainJournalArchive = outerJournal
+		leaveStep()
 		stepRes.Name = spec.Name
 		stepRes.Gates = spec.GateExprs
 		steps = append(steps, stepRes)
@@ -1960,6 +2119,18 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 			Step:          stepRes,
 			HistArtifacts: histSnap.artifacts,
 			Name:          spec.Name,
+		}
+		// A dry-run archive writes nothing but reports where it would; that
+		// planned path stands in as the step's artifact for later bindings
+		// (FILEDO-0553). It is not added to the step's own output.
+		if isDryRun() && stepErr == nil && len(stepRes.Artifacts) == 0 {
+			if planned, _ := stepRes.Data["archivePath"].(string); planned != "" {
+				rec := completed[spec.Index]
+				rec.Step.Artifacts = map[string]string{"archive": planned}
+				rec.HistArtifacts = map[string]string{"archive": planned}
+				completed[spec.Index] = rec
+				plannedArtifacts[planned] = true
+			}
 		}
 		if spec.Name != "" {
 			byName[strings.ToLower(spec.Name)] = spec.Index
@@ -1993,7 +2164,7 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 					failMsg = eventSafeErrorMessage(stepErr)
 				}
 				runItem("failed", stepRes.Command, failMsg)
-				fmt.Printf("Step %d failed\n", spec.Index)
+				fmt.Printf("Step %d failed%s\n", spec.Index, stepEndText(stepRes.ExitCode, stepRes.Reason))
 			}
 			if stopOnError {
 				stoppedOnError = true
@@ -2013,6 +2184,9 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 			succeededCount++
 		}
 	}
+
+	EmitProgressEvent(int64(succeededCount), int64(totalSteps), 0, 0, 0,
+		fmt.Sprintf("%d of %d steps done", succeededCount, totalSteps))
 
 	chainNumbers := map[string]interface{}{
 		"totalSteps":     totalSteps,
@@ -2040,7 +2214,11 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 	inlineSteps := make([]batchStepResult, inlineCount)
 	for i := 0; i < inlineCount; i++ {
 		inlineSteps[i] = compactBatchStep(steps[i])
+		if opts.withData {
+			inlineSteps[i].Data = steps[i].Data
+		}
 	}
+	dataCut := opts.withData && capChainData(inlineSteps)
 
 	type chainChildUndo struct {
 		step    int
@@ -2185,8 +2363,18 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 		"totalSteps":  len(steps),
 		"truncated":   truncated,
 	}
+	if dataCut {
+		data[chainDataCutKey] = true
+		data["dataLimitBytes"] = maxChainDataBytes
+	}
 	if absFile != "" {
 		data["chainFile"] = redactCredentialText(absFile)
+	}
+	if opts.itemsFile != "" {
+		data["itemsFile"] = redactCredentialText(opts.itemsFile)
+	}
+	if len(gaps) > 0 {
+		data["notUndoable"] = gaps
 	}
 	if len(outputs) > 0 {
 		data["outputs"] = outputs
@@ -2258,6 +2446,9 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 		runDetailFile(detailPath)
 	}
 
+	if skippedCount > 0 && stoppedOnError {
+		fmt.Printf("\nStopped on error at step %d: %d remaining step(s) not run.\n", failedStep, skippedCount)
+	}
 	fmt.Printf("\nChain execution complete: %d/%d steps succeeded\n", succeededCount, totalSteps)
 	if chainUndoable && chainUndoRunID > 0 {
 		fmt.Printf("Chain undo run %d: links %d undoable step(s); roll back in reverse order with: filedo undo %d\n",

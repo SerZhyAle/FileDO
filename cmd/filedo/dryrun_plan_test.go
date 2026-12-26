@@ -539,3 +539,84 @@ func TestApplyPlan_CopyAndDeleteSkipStaleModifiedFiles(t *testing.T) {
 		t.Fatalf("apply cd plan failed: code=%d raw=%s", code, raw)
 	}
 }
+
+func TestDryRun_CopyAndMovePreviewFinalPaths(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "a.txt")
+	src2 := filepath.Join(tmp, "b.txt")
+	if err := os.WriteFile(src, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src2, []byte("world"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	previewRows := func(ans machineAnswer) []map[string]interface{} {
+		t.Helper()
+		raw, ok := ans.Data["preview"].([]interface{})
+		if !ok {
+			t.Fatalf("missing data.preview: %+v", ans.Data)
+		}
+		rows := make([]map[string]interface{}, 0, len(raw))
+		for _, item := range raw {
+			m, ok := item.(map[string]interface{})
+			if !ok {
+				t.Fatalf("unexpected preview element: %#v", item)
+			}
+			rows = append(rows, m)
+		}
+		return rows
+	}
+
+	// 1. copy single file to exact new file path -> preview destination is the file itself.
+	exactDst := filepath.Join(tmp, "renamed.txt")
+	ans, raw, code := runJSONDispatch(t, "copy", src, exactDst, "--dry-run", "--json")
+	assertDryRunEnvelope(t, ans, raw, code)
+	rows := previewRows(ans)
+	if len(rows) != 1 || !strings.EqualFold(rows[0]["destination"].(string), exactDst) || rows[0]["action"] != "copy" {
+		t.Fatalf("copy exact preview = %+v, want dst=%s action=copy", rows, exactDst)
+	}
+	if total, _ := ans.Data["previewTotal"].(float64); total != 1 || ans.Data["previewTruncated"] != false {
+		t.Fatalf("unexpected preview totals: %+v", ans.Data)
+	}
+
+	// 2. copy single file to absent folder with trailing backslash -> preview destination is folder\a.txt.
+	folderDst := filepath.Join(tmp, "c.txt")
+	ans, raw, code = runJSONDispatch(t, "copy", src, folderDst+`\`, "--dry-run", "--json")
+	assertDryRunEnvelope(t, ans, raw, code)
+	rows = previewRows(ans)
+	wantInside := filepath.Join(folderDst, "a.txt")
+	if len(rows) != 1 || !strings.EqualFold(rows[0]["destination"].(string), wantInside) || rows[0]["action"] != "copy" {
+		t.Fatalf("copy trailing-sep preview = %+v, want dst=%s", rows, wantInside)
+	}
+	if _, err := os.Stat(folderDst); !os.IsNotExist(err) {
+		t.Fatalf("copy --dry-run created %s", folderDst)
+	}
+
+	// 3. move single file to exact path vs absent folder with trailing backslash vs multiple files.
+	ans, raw, code = runJSONDispatch(t, "move", src, exactDst, "--dry-run", "--json")
+	assertDryRunEnvelope(t, ans, raw, code)
+	rows = previewRows(ans)
+	if len(rows) != 1 || !strings.EqualFold(rows[0]["destination"].(string), exactDst) || rows[0]["action"] != "move" {
+		t.Fatalf("move exact preview = %+v, want dst=%s action=move", rows, exactDst)
+	}
+
+	ans, raw, code = runJSONDispatch(t, "move", src, folderDst+`\`, "--dry-run", "--json")
+	assertDryRunEnvelope(t, ans, raw, code)
+	rows = previewRows(ans)
+	if len(rows) != 1 || !strings.EqualFold(rows[0]["destination"].(string), wantInside) || rows[0]["action"] != "move" {
+		t.Fatalf("move trailing-sep preview = %+v, want dst=%s", rows, wantInside)
+	}
+
+	multiDir := filepath.Join(tmp, "multi")
+	ans, raw, code = runJSONDispatch(t, "move", src, src2, multiDir, "--dry-run", "--json")
+	assertDryRunEnvelope(t, ans, raw, code)
+	rows = previewRows(ans)
+	if len(rows) != 2 || !strings.EqualFold(rows[0]["destination"].(string), filepath.Join(multiDir, "a.txt")) ||
+		!strings.EqualFold(rows[1]["destination"].(string), filepath.Join(multiDir, "b.txt")) {
+		t.Fatalf("move multi preview = %+v", rows)
+	}
+	if _, err := os.Stat(src); err != nil {
+		t.Fatalf("move --dry-run removed source: %v", err)
+	}
+}

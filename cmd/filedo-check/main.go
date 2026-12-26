@@ -40,6 +40,7 @@ var modeWords = map[string]string{
 	"quick": "quick", "q": "quick",
 	"balanced": "balanced", "b": "balanced",
 	"deep": "deep", "d": "deep",
+	"full": "full", "f": "full",
 }
 
 // defaultMode is the mode filedo_check always documented as its default. It
@@ -104,7 +105,7 @@ func mapArgs(args []string) ([]string, error) {
 	for _, w := range rest {
 		m, ok := modeWords[strings.ToLower(w)]
 		if !ok {
-			return nil, usagef("unexpected %q: filedo_check takes a target, then a mode (quick, balanced, deep) and options", w)
+			return nil, usagef("unexpected %q: filedo_check takes a target, then a mode (quick, balanced, deep, full) and options", w)
 		}
 		if mode != "" && mode != m {
 			return nil, usagef("two modes given (%s and %s)", mode, m)
@@ -151,6 +152,7 @@ MODES:
   quick, q        -> read the start of each file
   balanced, b     -> also read the middle of large files [DEFAULT]
   deep, d         -> also read three points inside large files
+  full, f         -> read every file whole, from start to end (slowest)
 OPTIONS (the filedo check options of the same name):
   --threshold <sec>     a read slower than this marks the file damaged (2)
   --workers <n>         number of parallel readers (chosen from the drive type)
@@ -164,7 +166,7 @@ OPTIONS (the filedo check options of the same name):
   --precount            count the files first, for exact totals (the default)
 
 GLOBAL OPTIONS, handed to filedo.exe unchanged:
-  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist
+  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist  --json
 
 EXIT CODES: 0 passed or done; 1 defect found; 2 unclassified failure;
 10 usage; 11 target unavailable; 12 permission; 13 insufficient resources;

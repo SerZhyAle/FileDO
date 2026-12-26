@@ -22,22 +22,43 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 
 # Every package build.ps1 and the release workflow run.
-$gated = @('cmd/filedo', 'fdsec', 'vdisk', 'fmsworker', 'backupzip', 'rehash')
+$gated = @('cmd/filedo', 'fdsec', 'vdisk', 'fmsworker', 'backupzip', 'inspectrule', 'diskindex', 'diskvolume', 'diskfollow', 'rehash', 'servwire', 'histstore', 'cmdmask', 'syswatch', 'drivehealth', 'procinfo', 'fileholders', 'shadowcopy', 'callstat', 'regread', 'backupset', 'fileident', 'procstop', 'supervise', 'sizehist', 'dirwatch', 'logtail', 'coordlock', 'procwatch', 'netdiag', 'prune', 'structdata', 'hvguests', 'cmd/filedoserv')
 
 # Not per-build gates, each with its reason. A package leaves this list by being gated, never by being
 # deleted from it.
 $exempt = [ordered]@{
     'fileduplicates' = 'duplicate-finder library; its tests are run by hand (research/01 records it as ungated)'
     'helpers'        = 'shared helper library; its tests are run by hand (research/01 records it as ungated)'
+    'callstat/report' = 'the report of the call statistics, a development tool outside the product; its tests are run by hand'
     'fsx'            = 'path-identity library; its tests are run by hand (research/01 records it as ungated)'
     'statedir'       = 'runtime-state library; exercised through cmd/filedo, whose gated tests use it on every run'
     'tests'          = 'the SP-0121 joint regression: it skips without an installed FMS for Windows worker and an elevated mounting session, so a per-build run would pass vacuously; it is the release-time proof of SP-0121 S4'
 }
 
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 Push-Location $root
 try {
     $env:GOARCH = 'amd64'
-    $all = go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... 2>&1
+    # Avoid walking git-ignored scratch trees (temp\, PLAN\, dist\, dot-dirs): leftover scratch .go
+    # files under temp\ otherwise make `go list ./...` abort before any package filter runs.
+    $skipDirs = @('temp', 'PLAN', 'dist')
+    $patterns = [System.Collections.Generic.List[string]]::new()
+    $rootFull = [IO.Path]::GetFullPath($root).TrimEnd('\', '/')
+    $tops = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $rootHasGo = $false
+    foreach ($file in @(Get-FileDoListing -Path $rootFull -Name '*.go' -Recurse)) {
+        $parts = $file.Substring($rootFull.Length + 1) -split '[\\/]'
+        if ($parts.Count -eq 1) { $rootHasGo = $true; continue }
+        if ($parts[0].StartsWith('.') -or $parts[0] -in $skipDirs) { continue }
+        [void]$tops.Add($parts[0])
+    }
+    if ($rootHasGo) { $patterns.Add('.') }
+    foreach ($top in $tops) { $patterns.Add("./$top/...") }
+    if (-not $patterns.Count) {
+        Write-Host 'check-gated-packages: COULD NOT VERIFY (no Go directories found under repository root)' -ForegroundColor Yellow
+        exit 2
+    }
+    $all = go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' @patterns 2>&1
     if ($LASTEXITCODE -ne 0) {
         Write-Host "check-gated-packages: COULD NOT VERIFY (go list failed: $($all -join ' '))" -ForegroundColor Yellow
         exit 2
@@ -59,7 +80,7 @@ if (-not $packages.Count) {
 
 $build = Get-Content (Join-Path $root 'build.ps1') -Raw
 $workflowPath = Join-Path $root '.github\workflows\release.yml'
-if (-not (Test-Path $workflowPath)) {
+if (-not (Test-FileDoPath -Path $workflowPath)) {
     Write-Host 'check-gated-packages: COULD NOT VERIFY (the release workflow is missing)' -ForegroundColor Yellow
     exit 2
 }

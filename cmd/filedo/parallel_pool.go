@@ -28,6 +28,11 @@ func parallelForEach[T any](workers int, items []T, stopped func() bool, fn func
 		workers = n
 	}
 
+	var fb *benchFeedbackController
+	if benchWantsFeedback() {
+		fb = newBenchFeedbackController(workers)
+	}
+
 	var next atomic.Int64
 	var wg sync.WaitGroup
 	wg.Add(workers)
@@ -38,11 +43,20 @@ func parallelForEach[T any](workers int, items []T, stopped func() bool, fn func
 				if stopped != nil && stopped() {
 					return
 				}
+				if fb != nil && !fb.acquire(stopped) {
+					return
+				}
 				idx := int(next.Add(1) - 1)
 				if idx >= n {
+					if fb != nil {
+						fb.release(0, 0)
+					}
 					return
 				}
 				fn(idx, items[idx])
+				if fb != nil {
+					fb.release(0, 1)
+				}
 			}
 		}()
 	}

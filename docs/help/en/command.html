@@ -47,7 +47,7 @@
       <a class="pin" style="--x:28.1%;--y:60.5%" href="#e-stop" aria-label="7, Stop">7</a>
       <a class="pin" style="--x:34.6%;--y:60.5%" href="#e-copy" aria-label="8, Copy command">8</a>
       <a class="pin" style="--x:46.2%;--y:60.5%" href="#e-shortcut" aria-label="9, Create shortcut">9</a>
-      <a class="pin" style="--x:17.0%;--y:68.1%" href="#e-output" aria-label="10, Output">10</a>
+      <a class="pin" style="--x:17.0%;--y:71.9%" href="#e-output" aria-label="10, Output">10</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -170,24 +170,29 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Drive, Folder, File, Network share</dd>
           <dt>Safety</dt><dd>Read-only</dd>
-          <dt><code>--hash</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Compute hash (--hash) (values: `sha256, sha1, md5`).</dd>
+          <dt><code>--hash</code> <code>sha256, sha384, sha512, sha1, md5, crc32 (sha256)</code></dt><dd>Compute hash (--hash) (values: `sha256, sha384, sha512, sha1, md5, crc32`).</dd>
           <dt><code>--text</code></dt><dd>Inspect text (--text).</dd>
+          <dt><code>--acl</code></dt><dd>Show the owner and every permission entry (--acl).</dd>
+          <dt><code>--also</code> <code>path</code></dt><dd>Another file or folder for --acl (--also).</dd>
           <dt><code>short</code></dt><dd>Compact output (short).</dd>
+          <dt><code>health</code></dt><dd>Drive health counters only, without counting files.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Reads every file to find ones that cannot be read or are suspiciously slow. Marks them as damaged.</span></span></summary>
+    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Reads parts of every file to find ones that cannot be read or are suspiciously slow. Marks them as damaged.</span></span></summary>
       <div class="full">
-        <p>Reads every file in a folder or on a drive, from start to end, to find files that cannot be read or that read suspiciously slowly. A file that fails is marked as damaged. You can stop it and carry on later. Use it on an old disk, a card from a camera or a backup you are about to rely on. It only reads, and it keeps its notes in its own folder, never beside your files. A file it cannot open at all is reported as could not check, never as damaged.</p>
+        <p>Opens every file in a folder or on a drive and reads parts of it (the whole file only in full mode), to find files that cannot be read or that read suspiciously slowly. Damage in a part that was not read goes unnoticed. A file that fails is marked as damaged. You can stop it and carry on later. Use it on an old disk, a card from a camera or a backup you are about to rely on. It only reads, and it keeps its notes in its own folder, never beside your files. A file it cannot open at all is reported as could not check, never as damaged.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>Folder, File, Drive, Network share</dd>
           <dt>Safety</dt><dd>Read-only</dd>
-          <dt><code>--mode</code> <code>quick, balanced, deep (quick)</code></dt><dd>Mode (--mode) (values: `quick, balanced, deep`).</dd>
+          <dt><code>--mode</code> <code>quick, balanced, deep, full (quick)</code></dt><dd>Mode (--mode) (values: `quick, balanced, deep, full`).</dd>
           <dt><code>--threshold</code> <code>1.. s</code></dt><dd>Read delay threshold (--threshold) (min 1).</dd>
           <dt><code>--max-seconds</code> <code>1.. s</code></dt><dd>Max seconds (--max-seconds) (min 1).</dd>
           <dt><code>--workers</code> <code>1..64</code></dt><dd>Worker count (--workers) (range 1..64).</dd>
@@ -204,6 +209,7 @@
           <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -213,6 +219,8 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
           <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the folders from a UTF-8 file, one path per line.</dd>
+          <dt><code>--full-walk</code></dt><dd>Read the disk itself (--full-walk).</dd>
           <dt><code>--name</code> <code>glob</code></dt><dd>Name pattern (--name).</dd>
           <dt><code>--newer</code> <code>string</code></dt><dd>Newer than (--newer).</dd>
           <dt><code>--older</code> <code>string</code></dt><dd>Older than (--older).</dd>
@@ -225,11 +233,18 @@
           <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
           <dt><code>--type</code> <code>file, dir, all (file)</code></dt><dd>Entry type (--type) (values: `file, dir, all`).</dd>
           <dt><code>--dirs</code></dt><dd>Folders only (--dirs).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--links</code></dt><dd>List folder links and file links too, without entering them (--links).</dd>
+          <dt><code>--exclude-hidden</code></dt><dd>Leave out hidden files and folders (--exclude-hidden).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -239,28 +254,64 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
           <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--full-walk</code></dt><dd>Read the disk itself (--full-walk).</dd>
           <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max depth (--depth) (min 1).</dd>
           <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max items (--limit) (min 1).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-hash"><summary><span><span class="name">hash</span><span class="one">Computes SHA-256, SHA-1 or MD5 checksums, checks against a value or saved list, or writes a list.</span></span></summary>
+    <details class="el op" id="op-exists"><summary><span><span class="name">exists</span><span class="one">Says whether files and folders exist, and which of the two they are. Changes nothing.</span></span></summary>
       <div class="full">
-        <p>Computes SHA-256, SHA-1 or MD5 checksums of a single file or a whole folder, compares a file against an expected checksum (--expect), verifies a folder against a saved checksum list (--check) or writes such a list (--write). Use it to verify a download against a published checksum or to check whether files in a folder changed, went missing or were added. To rewrite files with a new SHA-256 in place, use 'filedo rehash' instead. It only reads your files. Only --write creates a checksum list file, and it refuses to overwrite an existing file unless --force is given.</p>
+        <p>Answers at once for one path or for many: file, folder or not there, with the size and time of a file. A missing path is an answer, so the exit code is 0 for it too. Use it in a script instead of asking path by path; put a long list into a file for --items-from. It only reads. A path Windows refuses to tell about is reported as unknown, never as missing.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the paths from a UTF-8 file, one per line.</dd>
+          <dt><code>--resolve</code></dt><dd>Also give the real path of each item.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-holders"><summary><span><span class="name">holders</span><span class="one">Names the programs that hold a file or the files of a folder. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Asks Windows which programs hold a file, or the files of a folder up to --max-files (5000 by default), and prints each one with its name, process number, program path, desktop session and service name. Use it to find out what keeps a file open before you delete, move or replace it. It only reads. A lookup Windows refuses is reported as could not verify, never as nobody. For a folder, a program whose current folder is there is not seen.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-hash"><summary><span><span class="name">hash</span><span class="one">Computes SHA-256, SHA-1, MD5 or CRC32 checksums, checks against a value or saved list, or writes a list.</span></span></summary>
+      <div class="full">
+        <p>Computes SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums of a single file or a whole folder, compares a file against an expected checksum (--expect), verifies a folder against a saved checksum list (--check) or writes such a list (--write). Use it to verify a download against a published checksum or to check whether files in a folder changed, went missing or were added. To rewrite files with a new SHA-256 in place, use 'filedo rehash' instead. It only reads your files. Only --write creates a checksum list file, and it refuses to overwrite an existing file unless --force is given.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>File, Folder, Network share</dd>
           <dt>Safety</dt><dd>Read-only</dd>
-          <dt><code>--algo</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Hash algorithm (--algo) (values: `sha256, sha1, md5`).</dd>
+          <dt><code>--algo</code> <code>sha256, sha384, sha512, sha1, md5, crc32 (sha256)</code></dt><dd>Hash algorithm (--algo) (values: `sha256, sha384, sha512, sha1, md5, crc32`).</dd>
           <dt><code>--expect</code> <code>string</code></dt><dd>Expected value (--expect).</dd>
           <dt><code>--write</code> <code>path</code></dt><dd>Write checksum file (--write).</dd>
           <dt><code>--check</code> <code>path</code></dt><dd>Verify checksum file (--check).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -270,6 +321,7 @@
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -289,9 +341,11 @@
           <dt><code>--encoding</code> <code>string</code></dt><dd>Text encoding (--encoding).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -301,14 +355,58 @@
         <dl class="facts">
           <dt>Works on</dt><dd>File</dd>
           <dt>Safety</dt><dd>Read-only</dd>
-          <dt><code>--lines</code> <code>string</code></dt><dd>1-based inclusive line range (--lines &lt;from&gt;-&lt;to&gt;, &lt;N&gt;, or &lt;from&gt;-).</dd>
+          <dt><code>--lines</code> <code>string</code></dt><dd>1-based inclusive line range (--lines &lt;from&gt;-&lt;to&gt;, &lt;N&gt;, or &lt;from&gt;-; several separated by commas).</dd>
           <dt><code>--head</code> <code>1.. lines</code></dt><dd>Print the first N lines (--head &lt;N&gt;, min 1).</dd>
           <dt><code>--tail</code> <code>1.. lines</code></dt><dd>Print the last N lines (--tail &lt;N&gt;, min 1).</dd>
           <dt><code>--encoding</code> <code>string</code></dt><dd>Explicit input encoding (--encoding &lt;name&gt;).</dd>
+          <dt><code>--offset</code> <code>string</code></dt><dd>Start at this byte; a minus counts from the end (--offset &lt;N&gt;).</dd>
+          <dt><code>--length</code> <code>string</code></dt><dd>Read at most this much (--length &lt;size&gt;).</dd>
+          <dt><code>--base64</code></dt><dd>Give the exact bytes as base64, for binary files too.</dd>
+          <dt><code>--keep-eol</code></dt><dd>Leave the line endings as they are in the file.</dd>
+          <dt><code>--only</code> <code>text, lines</code></dt><dd>Put only the text or only the lines into the JSON answer (--only text|lines).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the names of the files from a UTF-8 file, one per line.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-find-text"><summary><span><span class="name">find-text</span><span class="one">Searches text across a folder tree in any supported encoding and streams matches live. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Walks one or more folders or files, skips binary files, detects or applies text encoding (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R or ISO-8859-1), searches for literal text or .NET regex matches, streams progress and match events live, counts unreadable or locked files without aborting, and optionally writes matched paths to a UTF-8 list file. Use it to search Cyrillic, UTF-16 or legacy Windows text files across a tree from scripts, agents or FileDO Commander without aborting on locked files. It only reads, unless --list-out writes a found-files list to the path you specify.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, File</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--pattern</code> <code>string</code></dt><dd>Literal text or .NET regex pattern (--pattern &lt;text&gt;).</dd>
+          <dt><code>--context</code> <code>0..1000 items</code></dt><dd>Lines shown around each match (--context &lt;N&gt;).</dd>
+          <dt><code>--regex</code></dt><dd>Interpret --pattern as a .NET regex (--regex).</dd>
+          <dt><code>--ignore-case</code></dt><dd>Case-insensitive matching (--ignore-case, -i).</dd>
+          <dt><code>--name</code> <code>string</code></dt><dd>Include only files matching a glob (--name &lt;glob&gt;).</dd>
+          <dt><code>--exclude</code> <code>string</code></dt><dd>Skip files and folders matching a glob (--exclude &lt;glob&gt;).</dd>
+          <dt><code>--exclude-dir</code> <code>string</code></dt><dd>Skip folders matching a glob (--exclude-dir &lt;glob&gt;).</dd>
+          <dt><code>--exclude-file</code> <code>string</code></dt><dd>Skip files matching a glob (--exclude-file &lt;glob&gt;).</dd>
+          <dt><code>--keep-dir</code> <code>string</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--depth</code> <code>0.. levels</code></dt><dd>Limit folder traversal depth (--depth &lt;N&gt;, 0 = unlimited).</dd>
+          <dt><code>--min-size</code> <code>size</code></dt><dd>Search only files at least this size (--min-size &lt;size&gt;).</dd>
+          <dt><code>--max-size</code> <code>size</code></dt><dd>Search only files at most this size (--max-size &lt;size&gt;).</dd>
+          <dt><code>--newer</code> <code>string</code></dt><dd>Search only files newer than an age or date (--newer &lt;dur|date&gt;).</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Search only files older than an age or date (--older &lt;dur|date&gt;).</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Explicit input encoding (--encoding &lt;name&gt;).</dd>
+          <dt><code>--max-matches</code> <code>0.. items</code></dt><dd>Stop after N matches (--max-matches &lt;N&gt;, 0 = unlimited).</dd>
+          <dt><code>--max-file-bytes</code> <code>size</code></dt><dd>Skip files larger than this read cap (--max-file-bytes &lt;size&gt;).</dd>
+          <dt><code>--files-only</code></dt><dd>Report each matching file once (--files-only).</dd>
+          <dt><code>--binary</code></dt><dd>Also search the bytes of binary files (--binary).</dd>
+          <dt><code>--include-git</code></dt><dd>Descend into .git folders (--include-git).</dd>
+          <dt><code>--list-out</code> <code>path</code></dt><dd>Save unique matched file paths (--list-out &lt;path&gt;).</dd>
+          <dt><code>--overwrite</code></dt><dd>Allow replacing an existing --list-out file (--overwrite).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -324,7 +422,9 @@
           <dt><code>short</code></dt><dd>Compact output (short).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -338,9 +438,11 @@
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -353,8 +455,10 @@
           <dt><code>fix</code></dt><dd>Attempt repair (fix).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -367,8 +471,10 @@
           <dt><code>format</code></dt><dd>Quick format if needed (format).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -383,8 +489,13 @@
           <dt><code>del</code> <code>source, target, old, new, small, big</code></dt><dd>Delete mode (del) (values: `source, target, old, new, small, big`).</dd>
           <dt><code>side</code> <code>source, target</code></dt><dd>Target side (source|target) (values: `source, target`).</dd>
           <dt><code>--allow-mismatch</code></dt><dd>Allow mismatch (--allow-mismatch).</dd>
+          <dt><code>--no-report</code></dt><dd>Do not write compare_report_&lt;date&gt;.log to the current folder.</dd>
+          <dt><code>--sync-plan</code></dt><dd>Write a read-only plan of how the two folders differ (needs --plan-out).</dd>
+          <dt><code>--quick</code></dt><dd>In a sync plan, compare size and modified time instead of content.</dd>
+          <dt><code>--recurse</code></dt><dd>In a sync plan, include subfolders.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
@@ -399,6 +510,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -412,9 +524,11 @@
           <dt><code>move-dir</code> <code>path</code></dt><dd>Move destination folder.</dd>
           <dt><code>from list</code> <code>path</code></dt><dd>From list file.</dd>
           <dt><code>from plan</code> <code>path</code></dt><dd>From plan JSON.</dd>
+          <dt><code>--require-unchanged</code></dt><dd>Apply a plan only when every file in it is still as scanned; otherwise remove nothing.</dd>
           <dt><code>old|new|abc|xyz</code> <code>old, new, abc, xyz (old)</code></dt><dd>Which copies to remove (values: `old, new, abc, xyz`; default `old`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
@@ -429,6 +543,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -438,8 +553,11 @@
         <dl class="facts">
           <dt>Works on</dt><dd>File, Folder, File mask</dd>
           <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--empty-only</code></dt><dd>Remove a folder only if nothing is in it.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
@@ -452,6 +570,33 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-prune"><summary><span><span class="name">prune</span><span class="one">Removes old or excess files of one folder by retention rules; previews first.</span></span></summary>
+      <div class="full">
+        <p>Plans which files, or whole top-level folders with --units, break the age, keep-newest or size-cap rules and shows each with its reason. Removes nothing without --apply. Locked items are skipped and reported. Drive roots, system and profile folders and project roots are always refused. Use it to trim caches, logs, downloads and dated run folders without picking files by hand. Nothing without --apply. With --apply the candidates go to the Recycle Bin and an undo run is recorded; with --permanent they are deleted and cannot be restored.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Remove items older than this age, such as 24h or 14d.</dd>
+          <dt><code>--keep-newest</code> <code>0.. items</code></dt><dd>Always keep this many newest items.</dd>
+          <dt><code>--max-size</code> <code>size</code></dt><dd>Remove the oldest items until the folder fits this size.</dd>
+          <dt><code>--units</code></dt><dd>Treat each top-level folder as one item.</dd>
+          <dt><code>--dated-only</code></dt><dd>With --units, only folders with a date in the name.</dd>
+          <dt><code>--exclude</code> <code>string</code></dt><dd>Keep names that match this mask; repeatable.</dd>
+          <dt><code>--pin</code> <code>string</code></dt><dd>Keep this exact name; repeatable.</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>How many folder levels to look into.</dd>
+          <dt><code>--apply</code></dt><dd>Remove the listed items; without it this is a preview.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -463,6 +608,7 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
@@ -473,6 +619,95 @@
           <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-link"><summary><span><span class="name">link</span><span class="one">Makes a junction or a symbolic link with a preview and a numbered undo run.</span></span></summary>
+      <div class="full">
+        <p>Creates a new name that leads to the target: a junction for a local folder, a symbolic link for a file or a network folder, or the kind you ask for. An occupied name is never replaced, and a missing target, a folder link that would lead back to itself and a junction to a file or a network path are refused. Windows may refuse a symbolic link unless Developer Mode is on or the console runs as administrator. Use it to reach one folder or file from a second place without copying it, from the console or a script, with a preview first and a way back through undo. Creates one link and records an undo run that removes that link only, never anything in the target, unless --no-undo or --permanent is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder, File, Network share</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--symlink</code></dt><dd>Make a symbolic link.</dd>
+          <dt><code>--junction</code></dt><dd>Make a junction (local folders only).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-attrib"><summary><span><span class="name">attrib</span><span class="one">Sets or clears read-only, hidden, system and archive attributes on files and folders with a numbered undo run.</span></span></summary>
+      <div class="full">
+        <p>Sets (+r +h +s +a) or clears (-r -h -s -a) the attributes of one or many files, folders and masks in one run, through sub-folders with --recurse, and prints one answer line with what changed. Drive and share roots, protected system folders and reparse points are refused before anything changes. Use it to make files read-only, hide or unhide them, or clear the archive bit from scripts, chains or the console with a way back through undo. Changes only the named attributes and records an undo run that writes the old attributes back, unless --no-undo or --permanent is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--recurse</code></dt><dd>Also change everything inside the matched folders.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-touch"><summary><span><span class="name">touch</span><span class="one">Sets the modified, created or accessed date of files and folders with a numbered undo run.</span></span></summary>
+      <div class="full">
+        <p>Sets the modified date (and with --created, --accessed or --all the other dates) of one or many files, folders and masks to the given --date, to the dates of the --from file, or to now, through sub-folders with --recurse. Drive and share roots, protected system folders and reparse points are refused before anything changes. Use it to fix dates after a copy, to give a set of files one date, or to copy the dates of one file to others, with a way back through undo. Changes only the chosen dates and records an undo run that writes the old dates back, unless --no-undo or --permanent is given.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--date</code> <code>string</code></dt><dd>Date and time to set (YYYY-MM-DD[ HH:MM[:SS]]); now when neither --date nor --from is given.</dd>
+          <dt><code>--from</code> <code>path</code></dt><dd>File whose dates are copied.</dd>
+          <dt><code>--modified</code></dt><dd>Set the modified date (the default).</dd>
+          <dt><code>--created</code></dt><dd>Set the created date.</dd>
+          <dt><code>--accessed</code></dt><dd>Set the accessed date.</dd>
+          <dt><code>--all</code></dt><dd>Set the modified, created and accessed dates.</dd>
+          <dt><code>--recurse</code></dt><dd>Also change everything inside the matched folders.</dd>
+          <dt><code>--create</code></dt><dd>Make a file that is not there, empty.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-unblock"><summary><span><span class="name">unblock</span><span class="one">Removes the download mark from files, with a numbered undo run that puts it back.</span></span></summary>
+      <div class="full">
+        <p>Removes only the download mark of one or many files and masks, through sub-folders with --recurse; size, content, attributes and the three dates stay. Afterwards Windows no longer warns about these files. Drive and share roots, protected system folders and reparse points are refused before anything changes. Use it on a file you have checked and trust, when Windows keeps warning that it was downloaded. Removes only the download mark and records an undo run that puts the same mark back, unless --no-undo or --permanent is given. The mark stays in the local undo journal and is never printed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File, Folder, File mask</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--recurse</code></dt><dd>Also handle the files inside the matched folders.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
+          <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Cap or refuse when matched files exceed N (integer &gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stop gracefully after duration (e.g. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -488,11 +723,13 @@
           <dt><code>run-id</code> <code>1..</code></dt><dd>Undo run ID (run-id) (min 1).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -518,6 +755,7 @@
           <dt><code>--then</code> <code>archive, copy, move, delete, hash, replace-text</code></dt><dd>Action to run (--then) (values: `archive, copy, move, delete, hash, replace-text`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -531,6 +769,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -542,10 +781,12 @@
           <dt>Safety</dt><dd>Permanent - Destructive confirmation (CLEAN)</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -560,8 +801,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -578,6 +825,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -592,8 +840,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -610,6 +864,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -624,8 +879,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -642,6 +903,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -656,8 +918,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -674,6 +942,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -688,8 +957,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -706,6 +981,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -720,8 +996,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -738,6 +1020,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -752,8 +1035,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Keep empty subfolders by default; pass --no-keep-empty-dirs to skip them.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Recreate each selected item's path relative to the base root under the destination.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Folder that kept relative paths are measured from (with --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -770,6 +1059,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -785,6 +1075,7 @@
           <dt><code>--keep-empty-dirs</code></dt><dd>Keep empty folders (--keep-empty-dirs).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -796,6 +1087,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -814,6 +1106,7 @@
           <dt><code>--keep-empty-dirs</code></dt><dd>Keep empty folders (--keep-empty-dirs).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -825,6 +1118,43 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-split"><summary><span><span class="name">split</span><span class="one">Cuts one large file into numbered parts with a checksum list beside them.</span></span></summary>
+      <div class="full">
+        <p>Writes the file as parts named movie.mkv.001, movie.mkv.002 and so on, and beside them the list movie.mkv.parts.sha256 with a checksum of every part and of the whole file. Before it writes anything it checks the free space, the file size limit of the drive and every name it will need. The parts get their names only when all of them are complete. Use it when a video, an archive or a disk image is too large for a FAT32 drive (no file over 4 GB), for a disc or for an upload. Put the parts together again with filedo combine. Creates the parts and the list in the folder you name, or beside the file, and records an undo run that removes them. The original is only read. A name that exists already is never replaced: the command stops before it writes.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--size</code> <code>string</code></dt><dd>How large one part may be: fat32, dvd, or a size such as 100MB or 2GB.</dd>
+          <dt><code>--no-checksum</code></dt><dd>Write the parts only.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-combine"><summary><span><span class="name">combine</span><span class="one">Puts the parts of a split file together again and checks every one of them.</span></span></summary>
+      <div class="full">
+        <p>Takes the first part (movie.mkv.001) or the checksum list, finds the other parts beside it and writes them one after another into one file. With a list every part and the whole file are compared with their checksums, and the date of the original comes back. The file gets its name only when everything is right. Parts made by other programs combine as well. Use it after filedo split, or for a file that somebody sent you as numbered parts. Name a folder or a file after the part to write the result somewhere else; a name without an extension is a folder. Creates one file, beside the parts or where you say, and records an undo run that removes it. A missing or damaged part is named and nothing is left behind. The parts are only read, and a file that exists already is never replaced.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>File</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -835,8 +1165,12 @@
           <dt>Works on</dt><dd>File, Folder, File mask</dd>
           <dt>Safety</dt><dd>Undoable or safe - Destructive confirmation (DELETE)</dd>
           <dt><code>--replace</code></dt><dd>Replace existing.</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Give the destination folders the source folders' modification times.</dd>
+          <dt><code>--exact</code></dt><dd>Treat the destination as the final path, never as a parent folder.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -851,6 +1185,8 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -862,12 +1198,14 @@
           <dt>Safety</dt><dd>Partly undoable</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -877,8 +1215,10 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Folder, File, Network share</dd>
           <dt>Safety</dt><dd>Permanent - Destructive confirmation (WIPE)</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -888,6 +1228,7 @@
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -901,31 +1242,37 @@
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-backup"><summary><span><span class="name">backup</span><span class="one">Packs a folder, drive or share into one zip any program can open, named source-date-time: Photos-2611171652.zip.</span></span></summary>
       <div class="full">
-        <p>Packs a folder, a drive or a network share into one ordinary zip file that any zip program can open. FileDO looks at a sample of your data first to choose how hard to compress it. A plain zip may also be named .apk, .apks, .aab, .jar, .msix or .appx when to names such a file; the answer then says ZIP format (data.format = zip with --json). A sealed backup is always .fd-sec. Use it for a restorable copy in one file. The file is named after the source, then the date and time: Photos-2611171652.zip is a backup of the folder Photos made on 17 November 2026 at 16:52. By default it is written next to the folder; you can name another folder, and the zip gets the same kind of name there. It only reads the folder and writes the zip. For a whole drive it shows the size and asks first, and the Windows drive itself is refused.</p>
+        <p>Packs a folder, a drive or a network share into one ordinary zip file that any zip program can open. FileDO looks at a sample of your data first to choose how hard to compress it. A plain zip may also be named .apk, .apks, .aab, .jar, .msix or .appx when to names such a file; the answer then says ZIP format (data.format = zip with --json). A sealed backup is always .fd-sec. Folders and files you name with --exclude-dir and --exclude-file stay out. A file another program holds or keeps changing is tried twice, then left out and listed; the backup is then published as incomplete and ends with exit code 2. The zip holds one entry for every folder as well as one for every file (a folder entry ends with /), so empty folders and folder dates come back; a program that counts files must leave the folder entries out (archive list --json marks them with dir). Use it for a restorable copy in one file. The file is named after the source, then the date and time: Photos-2611171652.zip is a backup of the folder Photos made on 17 November 2026 at 16:52. By default it is written next to the folder; you can name another folder, and the zip gets the same kind of name there. It only reads the folder and writes the zip. For a whole drive it shows the size and asks first, and the Windows drive itself is refused.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>Folder, Drive, Network share</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
-          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
+          <dt><code>level</code> <code>0..9</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
           <dt><code>sec</code></dt><dd>Encrypt as .fd-sec (sec).</dd>
-          <dt><code>root</code></dt><dd>Include root folder (root).</dd>
+          <dt><code>root</code></dt><dd>Allow drive or share root (root).</dd>
+          <dt><code>--include-root</code></dt><dd>Folder name as prefix (--include-root).</dd>
           <dt><code>skip-links</code></dt><dd>Skip reparse links (skip-links).</dd>
           <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Keep generations (1..999) (range 1..999).</dd>
           <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Keep days (1..999) (range 1..999).</dd>
           <dt><code>keep-monthly</code></dt><dd>Keep monthly (keep-monthly).</dd>
           <dt><code>stem</code> <code>string</code></dt><dd>Archive name stem (stem).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Leave out matching subfolders by name or glob (repeatable).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Leave out matching files by name or glob (repeatable).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -937,6 +1284,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -948,10 +1296,12 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -962,7 +1312,9 @@
           <dt>Works on</dt><dd>File, Folder, File mask</dd>
           <dt>Safety</dt><dd>Partly undoable - Destructive confirmation (WIPE)</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
-          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
+          <dt><code>mode</code> <code>string</code></dt><dd>Unix mode for .tar.gz members: &lt;glob&gt;=&lt;octal&gt;, e.g. *.sh=0755.</dd>
+          <dt><code>mtime</code> <code>string</code></dt><dd>One time for every .zip or .tar.gz entry, for byte-identical output.</dd>
+          <dt><code>level</code> <code>0..9</code></dt><dd>Compression level (0..9) (range 0..9).</dd>
           <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Keep generations (1..999) (range 1..999).</dd>
           <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Keep days (1..999) (range 1..999).</dd>
           <dt><code>keep-monthly</code></dt><dd>Keep monthly (keep-monthly).</dd>
@@ -973,8 +1325,10 @@
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
           <dt><code>wipe</code></dt><dd>Overwrite and wipe sources (wipe).</dd>
           <dt><code>skip-links</code></dt><dd>Skip reparse links (skip-links).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -987,6 +1341,7 @@
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -999,8 +1354,10 @@
           <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
           <dt><code>suffix</code></dt><dd>Append timestamp suffix (suffix).</dd>
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
+          <dt><code>into-existing</code></dt><dd>Puts the contents straight into the existing folder named by to, with no new folder; never overwrites (into-existing).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1015,6 +1372,8 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1029,8 +1388,10 @@
           <dt><code>suite2</code></dt><dd>Headerless quiet suite (suite2).</dd>
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
           <dt><code>wipe</code></dt><dd>Overwrite and wipe sources (wipe).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Read the items from a UTF-8 file, one path per line.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1038,6 +1399,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1047,13 +1409,14 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Secure container (.fd-sec), File mask</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>here</code></dt><dd>Extract beside container (here).</dd>
+          <dt><code>here</code></dt><dd>Restore into current folder (here).</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Destination (to).</dd>
-          <dt><code>rename</code></dt><dd>Rename container (rename).</dd>
+          <dt><code>rename</code></dt><dd>Random restored file name (rename).</dd>
           <dt><code>start</code></dt><dd>Open after unsecure (start).</dd>
           <dt><code>del</code></dt><dd>Delete mode (del).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1061,6 +1424,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1070,13 +1434,15 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Secure container (.fd-sec)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>-rw</code></dt><dd>Read-write sandbox (-rw).</dd>
+          <dt><code>-rw</code></dt><dd>Ordinary restore (-rw).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
           <dt><code>--stop-file</code> <code>path</code></dt><dd>Path watched to trigger a graceful stop.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1088,8 +1454,10 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1101,9 +1469,41 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-list"><summary><span><span class="name">fdsec list</span><span class="one">Shows what a .fd-sec container holds. Needs the password.</span></span></summary>
+      <div class="full">
+        <p>Lists the files and folders inside a .fd-sec container, with their sizes and dates, without unpacking anything. It needs the password, which is never written on the command line. Use it to see what is inside before you take files out. It only reads. It writes nothing to disk.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Secure container (.fd-sec)</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-eject"><summary><span><span class="name">eject</span><span class="one">Lets a USB stick, a memory card or an external disk go, so it is safe to unplug.</span></span></summary>
+      <div class="full">
+        <p>Asks Windows to let the drive go, as the &quot;Safely remove hardware&quot; icon does. When Windows keeps it, the programs that hold a file on the drive are named with their numbers, so you know what to close. A FileDO job that still works on the drive is named as well, and the drive stays. One device can carry several drive letters: they all go, and the answer lists them. Use it before you pull out a USB stick, a card or an external disk, by hand or at the end of a script that copied something onto it. With --retry-locked 30s it waits that long for the drive to become free. Disconnects the drive; its files stay as they are. To get it back, plug it in again. The disk with Windows and internal drives are refused, no program is closed, and nothing is ever forced. A FileDO virtual disk is unmounted with filedo vd unmount.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Drive</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Allow dry-run to still append a record to history.json (requires --dry-run).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1113,17 +1513,17 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd), GPT partition</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Size (1MB..10GB) (min 16MB).</dd>
-          <dt><code>profile</code> <code>plain, fast, ram, vault (fast)</code></dt><dd>Container profile (values: `plain, fast, ram, vault`).</dd>
-          <dt><code>part</code></dt><dd>Use GPT partition (part).</dd>
-          <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>size</code> <code>size</code></dt><dd>Volume size, like 20G, 512M or 1.5T; a plain number is in MB.</dd>
+          <dt><code>profile</code> <code>plain, fast, ram, vault (plain)</code></dt><dd>Container profile (values: `plain, fast, ram, vault`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1133,12 +1533,15 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
-          <dt><code>letter</code> <code>string</code></dt><dd>Drive letter (D:..Z:).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Drive letter (D:..Z:).</dd>
           <dt><code>ro</code></dt><dd>Read-only mount (ro).</dd>
+          <dt><code>norepair</code></dt><dd>Skip the automatic check (norepair).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1152,7 +1555,9 @@
           <dt><code>force</code></dt><dd>Force operation (force).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1164,7 +1569,9 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1176,9 +1583,11 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1188,13 +1597,16 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>format</code> <code>raw, vhd</code></dt><dd>Image format (values: `raw, vhd`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1206,7 +1618,9 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1218,10 +1632,12 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1231,12 +1647,14 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Size (1MB..10GB) (min 16MB).</dd>
+          <dt><code>size</code> <code>size</code></dt><dd>Size: The new volume size, like 40G. It must be larger than now. A number without a unit is in MB.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1248,10 +1666,13 @@
           <dt>Safety</dt><dd>Permanent - Requires Administrator - Destructive confirmation (FORMAT)</dd>
           <dt><code>fs</code> <code>ntfs, exfat (ntfs)</code></dt><dd>Filesystem (ntfs|exfat) (values: `ntfs, exfat`).</dd>
           <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>label</code> <code>string</code></dt><dd>Volume name (label).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1265,8 +1686,10 @@
           <dt><code>force</code></dt><dd>Force operation (force).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1276,13 +1699,16 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>nopass</code></dt><dd>No password (nopass).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1292,13 +1718,16 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>nopass</code></dt><dd>No password (nopass).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1308,10 +1737,13 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>new</code> <code>credential</code></dt><dd>New password (new).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1322,9 +1754,12 @@
           <dt>Works on</dt><dd>Virtual disk (.fdd), GPT partition</dd>
           <dt>Safety</dt><dd>Permanent - Destructive confirmation (DESTROY)</dd>
           <dt><code>force</code></dt><dd>Force operation (force).</dd>
+          <dt><code>wipe</code></dt><dd>Overwrite first (wipe).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1336,7 +1771,9 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1348,7 +1785,9 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1358,10 +1797,12 @@
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>name</code> <code>string</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Name (as).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1373,20 +1814,24 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-vd-auto"><summary><span><span class="name">vd auto</span><span class="one">Mounts a disk by itself every time you sign in to Windows.</span></span></summary>
       <div class="full">
-        <p>Turns the automatic mount of a registered disk on or off. When it is on, a scheduled task mounts the disk each time you sign in; off removes the task. It works only for an obfuscated disk: for an encrypted one FileDO would have to keep the password where the computer can read it without you, and it keeps none. Use it for a disk you always want ready after sign-in, such as a working disk. Windows asks for administrator consent to set the task up. It adds or removes one scheduled task of your account. The disk itself is not changed.</p>
+        <p>Sets up the automatic mount of a registered disk: a scheduled task mounts it each time you sign in. The console command vd auto off &lt;name&gt; removes the task. It works only for an obfuscated disk: for an encrypted one FileDO would have to keep the password where the computer can read it without you, and it keeps none. Use it for a disk you always want ready after sign-in, such as a working disk. Windows asks for administrator consent to set the task up. It adds or removes one scheduled task of your account. The disk itself is not changed.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>Virtual disk (.fdd)</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
-          <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
+          <dt><code>trigger</code> <code>logon</code></dt><dd>Trigger (values: `logon`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1398,9 +1843,12 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
           <dt><code>ro</code></dt><dd>Read-only mount (ro).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Shared name (as).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1412,8 +1860,10 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1426,7 +1876,9 @@
           <dt><code>force</code></dt><dd>Force operation (force).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1439,7 +1891,9 @@
           <dt><code>state</code> <code>on, off</code></dt><dd>State (on|off) (values: `on, off`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1451,7 +1905,26 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-autorepair"><summary><span><span class="name">vd autorepair</span><span class="one">Shows or changes when a virtual disk is repaired by itself.</span></span></summary>
+      <div class="full">
+        <p>Shows the two switches of the automatic repair and changes them: repairing a disk when it is mounted, on by default, and repairing disks as soon as FileDO sees them, off by default. Use it to turn the automatic check off, or to check what it is set to. It changes a FileDO setting only. No disk file is touched.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>status</code></dt><dd>Show the settings (status).</dd>
+          <dt><code>mount</code> <code>on, off (on)</code></dt><dd>Repair when mounting (values: `on, off`).</dd>
+          <dt><code>sight</code> <code>on, off (off)</code></dt><dd>Repair on sight (values: `on, off`).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1463,7 +1936,9 @@
           <dt>Safety</dt><dd>Read-only</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1475,11 +1950,12 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
-          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Read password from env var (pe:), file (pf:), or keyfile (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1489,23 +1965,27 @@
         <dl class="facts">
           <dt>Works on</dt><dd>GPT partition</dd>
           <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
-          <dt><code>name</code> <code>string</code></dt><dd>Name pattern (--name).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Name (as).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-vd-guard"><summary><span><span class="name">vd guard</span><span class="one">Sets up the shutdown guard that saves and unmounts disks when your session ends.</span></span></summary>
       <div class="full">
-        <p>With install it adds a task that runs when your session ends, on a shutdown, a restart or a sign-out, never on sleep. It saves the ram disks first and then unmounts every mounted disk, so each one is closed cleanly. status shows the last run, and remove takes the task away. Use it if you keep disks mounted, above all ram disks, and want a shutdown never to leave one not closed cleanly. Windows asks for administrator consent to set it up. It is not available in the Microsoft Store version. It adds or removes one task of your account. Disks are not touched until a session ends.</p>
+        <p>With on it adds a task that starts a hidden watcher when you sign in. When your session ends, on a shutdown, a restart or a sign-out, never on sleep, the watcher saves the ram disks first and then unmounts every mounted disk, so each one is closed cleanly. status shows the last run, off takes the task away, and run is the watcher itself, which the task starts. Use it if you keep disks mounted, above all ram disks, and want a shutdown never to leave one not closed cleanly. Windows asks for administrator consent to set it up. It is not available in the Microsoft Store version. It adds or removes one task of your account. Disks are not touched until a session ends.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>No target</dd>
           <dt>Safety</dt><dd>Undoable or safe - Requires Administrator</dd>
-          <dt><code>action</code> <code>status, install, remove</code></dt><dd>Action (values: `status, install, remove`).</dd>
+          <dt><code>action</code> <code>on, off, run, status</code></dt><dd>Action (values: `on, off, run, status`).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1518,7 +1998,9 @@
           <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1531,19 +2013,51 @@
           <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-assistant"><summary><span><span class="name">assistant</span><span class="one">Hands an existing folder to an installed AI assistant from the command line.</span></span></summary>
+      <div class="full">
+        <p>Validates that the folder is an existing absolute directory without reading its contents, finds the installed assistants, and opens the folder with the pinned, single, or --use assistant; when several assistants are installed and none is pinned, it asks which one to use. Assistants without a folder argument receive the normalized folder path through the clipboard with an explicit manual-paste confirmation. Use it to hand the current folder to Claude Code, Gemini CLI, or another installed assistant without leaving the console, or with --list to see which assistants are available. In Windows Explorer use File DO.. &gt; Open in AI assistant (10OpenAssistant), and in FileDO Commander use the folder context menu or Shift+F10 (assistant.&lt;key&gt;). Starts the chosen assistant and, for clipboard handoff, writes the normalized folder path to the clipboard; it never enumerates or changes the folder contents.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>Folder</dd>
+          <dt>Safety</dt><dd>Undoable or safe</dd>
+          <dt><code>--use</code> <code>string</code></dt><dd>Assistant key to open the folder with (see --list).</dd>
+          <dt><code>--list</code></dt><dd>List the installed assistants instead of opening the folder.</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simulate and preview changes without modifying files (conflicts with --verified).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-tempdir"><summary><span><span class="name">tempdir</span><span class="one">Shows where TEMP points and which drives could hold it. Changes nothing.</span></span></summary>
+      <div class="full">
+        <p>Reports the stored user TEMP and TMP, the machine ones, the values this process started with, whether the user folder exists and can be written to, its drive kind and free space, and the local drives that could hold TEMP, fastest first. Use it before moving TEMP to a faster drive, or when a program still writes to the old folder. It only reads. The machine values are shown and never changed.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Read-only</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-replace-text"><summary><span><span class="name">replace-text</span><span class="one">Replaces plain text or .NET regex patterns and inserts, appends or deletes lines atomically.</span></span></summary>
       <div class="full">
-        <p>Replaces exact plain text or .NET regular expressions (--regex with $1/${name} groups) and runs line operations (--insert-after, --insert-before, --append, --delete-lines) from files or per-pair JSON (--pairs), preserving encoding, BOM, line endings and trailing newline. Use it for safe, scriptable edits without shell-quoting corruption. It checks expected match counts, refuses binary files, unexpected shrinkage or empty results, and writes atomically across all targets or none. Edited files are updated atomically and recorded in the undo journal unless --dry-run or --no-undo is used.</p>
+        <p>Replaces exact plain text or .NET regular expressions (--regex with $1/${name} groups) and runs line operations (--insert-after, --insert-before, --append, --delete-lines) from files or per-pair JSON (--pairs), preserving encoding, BOM, line endings and trailing newline. An edit plan (--plan, a JSON file or standard input) carries different edits for several files in one all-or-nothing call: {&quot;files&quot;:[{&quot;path&quot;:..,&quot;edits&quot;:[{&quot;old&quot;:..,&quot;new&quot;:..,&quot;expect&quot;:1}]}]}. Use it for safe, scriptable edits without shell-quoting corruption. It checks expected match counts, refuses binary files, unexpected shrinkage or empty results, and writes atomically across all targets or none. Edited files are updated atomically and recorded in the undo journal unless --dry-run or --no-undo is used.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>File, Folder</dd>
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>--old-file</code> <code>path</code></dt><dd>Old text or pattern file (--old-file).</dd>
           <dt><code>--new-file</code> <code>path</code></dt><dd>New or inserted text file (--new-file).</dd>
           <dt><code>--pairs</code> <code>path</code></dt><dd>Pairs JSON file with optional per-pair mode (--pairs).</dd>
+          <dt><code>--plan</code> <code>path</code></dt><dd>JSON plan with edits per file; - reads standard input (--plan).</dd>
           <dt><code>--regex</code></dt><dd>Treat old text or anchor as a .NET regular expression (--regex).</dd>
           <dt><code>--insert-after</code> <code>string</code></dt><dd>Insert --new-file text after a 1-based line number or matching anchor (--insert-after).</dd>
           <dt><code>--insert-before</code> <code>string</code></dt><dd>Insert --new-file text before a 1-based line number or matching anchor (--insert-before).</dd>
@@ -1554,8 +2068,10 @@
           <dt><code>--max-shrink</code> <code>1..99 percent</code></dt><dd>Max shrink % (--max-shrink) (range 1..99).</dd>
           <dt><code>--allow-empty</code></dt><dd>Allow empty result (--allow-empty).</dd>
           <dt><code>--encoding</code> <code>string</code></dt><dd>Text encoding (--encoding).</dd>
+          <dt><code>--literal-newlines</code></dt><dd>Write the line breaks of the new text exactly as given (--literal-newlines).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1566,12 +2082,39 @@
           <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-wait"><summary><span><span class="name">wait</span><span class="one">Waits until a file, folder, log line or process meets a condition within a timeout.</span></span></summary>
+    <details class="el op" id="op-write-text"><summary><span><span class="name">write-text</span><span class="one">Writes text to one file from --text or stdin, or adds to its end. Overwrites only with --replace.</span></span></summary>
       <div class="full">
-        <p>Waits until a file, folder, log line or running process meets a condition - --exists, --absent, --stable, --unlocked, --contains or --pid - within a mandatory --timeout. Use it in scripts and automation instead of fixed sleeps: it notices local changes through Windows directory notifications, names locking programs when --unlocked waits, and reports the last observed state on timeout. It only reads and observes. Nothing is created or changed.</p>
+        <p>Writes exact UTF-8 bytes without a BOM or added trailing newline to a single file through a same-directory temporary file and atomic rename. Input comes from either --text or --stdin. By default it refuses an existing target; --replace permits atomic replacement of an existing regular file while still refusing folders, reparse points and protected locations. Other forms write into the file itself: --append adds to its end, --at writes over a part of it, and &lt;file&gt;:&lt;stream&gt; writes a named stream. --writes-from writes many files from one manifest in a single run. Use it in scripts and agents when you need to create or atomically replace a UTF-8 text file with FileDO's unified --json result and exit-code contract instead of shell redirection. Creates the target file, replaces it atomically or changes a part of it with --replace, or adds to its end with --append. It has no undo record.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Permanent</dd>
+          <dt><code>--text</code> <code>string</code></dt><dd>Exact UTF-8 text to write (--text &lt;string&gt;).</dd>
+          <dt><code>--stdin</code></dt><dd>Read exact UTF-8 bytes from standard input (--stdin).</dd>
+          <dt><code>--replace</code></dt><dd>Allow atomic replacement of an existing regular file (--replace).</dd>
+          <dt><code>--append</code></dt><dd>Add to the end of the file, or create it (--append).</dd>
+          <dt><code>--at</code> <code>string</code></dt><dd>Write over the file from this byte on; with a minus, count from the end (--at &lt;N&gt;).</dd>
+          <dt><code>--truncate</code></dt><dd>End the file after what --at wrote.</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Encoding to write in, UTF-8 without it (--encoding &lt;name&gt;).</dd>
+          <dt><code>--bom</code></dt><dd>Start the file with a byte order mark.</dd>
+          <dt><code>--base64</code></dt><dd>The input is base64 of the bytes to write.</dd>
+          <dt><code>--writes-from</code> <code>path</code></dt><dd>Write many files listed in a manifest (--writes-from &lt;file|-&gt;).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Cap or refuse when matched bytes exceed size (e.g. 50MB, 2GB; &gt;= 1B).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Retry transient file locks up to duration (0s or e.g. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-wait"><summary><span><span class="name">wait</span><span class="one">Waits until a file, folder, log line, process or device meets a condition within a timeout.</span></span></summary>
+      <div class="full">
+        <p>Waits until a file, folder, log line or running process meets a condition - --exists, --absent, --stable, --unlocked, --contains or --pid - within a mandatory --timeout. With --device it waits until a matching device is connected, and with --device and --absent until it is gone. With --for alone it is a plain delay. Use it in scripts and automation instead of fixed sleeps: it notices local changes through Windows directory notifications, names locking programs when --unlocked waits, and reports the last observed state on timeout. It only reads and observes. Nothing is created or changed.</p>
         <dl class="facts">
           <dt>Works on</dt><dd>File, Folder</dd>
           <dt>Safety</dt><dd>Read-only</dd>
@@ -1582,11 +2125,55 @@
           <dt><code>--contains</code> <code>string</code></dt><dd>Wait for text (--contains).</dd>
           <dt><code>--from-start</code></dt><dd>Read from start (--from-start).</dd>
           <dt><code>--pid</code> <code>1.. pid</code></dt><dd>Wait for PID exit (--pid) (min 1).</dd>
+          <dt><code>--allow-missing</code></dt><dd>A PID that is not running counts as already exited (--allow-missing, with --pid).</dd>
+          <dt><code>--device</code> <code>string</code></dt><dd>Part of the device name or identifier.</dd>
           <dt><code>--timeout</code> <code>1ms..</code></dt><dd>Max wait timeout (--timeout) (min 1ms).</dd>
+          <dt><code>--for</code> <code>1ms..</code></dt><dd>A plain delay with no condition (--for, min 1ms).</dd>
           <dt><code>--poll</code> <code>10ms.. (200ms)</code></dt><dd>Poll interval (--poll) (min 10ms).</dd>
+          <dt><code>--name</code> <code>string</code></dt><dd>Name of the program; * and ? are allowed.</dd>
+          <dt><code>--port</code> <code>string</code></dt><dd>Target host:port, [ipv6]:port or bare local port.</dd>
+          <dt><code>--closed</code></dt><dd>Invert --port to wait until the port is closed.</dd>
+          <dt><code>--probe-timeout</code> <code>1ms.. (1s)</code></dt><dd>Per-attempt TCP connect timeout (--probe-timeout, min 1ms).</dd>
+          <dt><code>--url</code> <code>string</code></dt><dd>HTTP or HTTPS address to poll until ready.</dd>
+          <dt><code>--status</code> <code>string</code></dt><dd>HTTP status codes or ranges, such as 200,204 or 200-299.</dd>
+          <dt><code>--method</code> <code>HEAD, GET (HEAD)</code></dt><dd>HEAD or GET (default HEAD with GET fallback on 405/501).</dd>
+          <dt><code>--no-follow</code></dt><dd>Stop at the first redirect response.</dd>
+          <dt><code>--request-timeout</code> <code>1ms.. (5s)</code></dt><dd>Per-attempt HTTP request timeout (--request-timeout, min 1ms).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-run"><summary><span><span class="name">run</span><span class="one">Runs a long command under supervision with a log, time limits and a background mode.</span></span></summary>
+      <div class="full">
+        <p>Starts the program given after --, writes its combined output to a log file and answers with the status, exit code, times, peak memory, last lines and error lines. A time or silence limit stops the program and everything it started. With --detach it answers at once with a run number for status, wait, cancel and list. With --lock it holds a coordination lock file while the program runs, so two such runs never overlap. Use it for builds, tests and other long commands whose result and log must not be lost. FileDO writes only its log and run records (kept 14 days). The program you start changes whatever it changes.</p>
+        <dl class="facts">
+          <dt>Works on</dt><dd>No target</dd>
+          <dt>Safety</dt><dd>Partly undoable</dd>
+          <dt><code>--timeout</code> <code>1ms..</code></dt><dd>Time limit (--timeout).</dd>
+          <dt><code>--silence-timeout</code> <code>1ms..</code></dt><dd>Silence limit (--silence-timeout).</dd>
+          <dt><code>--log</code> <code>string</code></dt><dd>Log file (--log).</dd>
+          <dt><code>--err-log</code> <code>string</code></dt><dd>Error output log (--err-log).</dd>
+          <dt><code>--max-log-bytes</code> <code>1.. (50MB)</code></dt><dd>Log size cap (--max-log-bytes).</dd>
+          <dt><code>--tail</code> <code>1.. (20)</code></dt><dd>Last lines shown (--tail).</dd>
+          <dt><code>--max-errors</code> <code>1.. (20)</code></dt><dd>Error lines shown (--max-errors).</dd>
+          <dt><code>--error-pattern</code> <code>string</code></dt><dd>Extra error pattern (--error-pattern).</dd>
+          <dt><code>--cwd</code> <code>string</code></dt><dd>Working folder (--cwd).</dd>
+          <dt><code>--keep-descendants</code></dt><dd>Keep started processes (--keep-descendants).</dd>
+          <dt><code>--detach</code></dt><dd>Run in the background (--detach).</dd>
+          <dt><code>--lock</code> <code>string</code></dt><dd>Hold this lock file while the program runs; not with --detach.</dd>
+          <dt><code>--lock-wait</code> <code>1ms..</code></dt><dd>How long to wait for a held lock, for example 30s or 5m. Without it the answer comes at once and the program is not started.</dd>
+          <dt><code>--lock-reason</code> <code>string</code></dt><dd>Text kept in the lock.</dd>
+          <dt><code>--running</code></dt><dd>Running only (--running).</dd>
+          <dt><code>--limit</code> <code>1..</code></dt><dd>Newest runs listed (--limit).</dd>
+          <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
+          <dt><code>--stop-file</code> <code>path</code></dt><dd>Path watched to trigger a graceful stop.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1600,6 +2187,7 @@
           <dt><code>--stop-on-error</code></dt><dd>Stop on first error (--stop-on-error).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1609,6 +2197,7 @@
           <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--resume</code></dt><dd>Continue from saved checkpoint or partial transfer state.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1625,10 +2214,13 @@
           <dt><code>--file</code> <code>path</code></dt><dd>Read steps from file (--file).</dd>
           <dt><code>--detail-file</code> <code>path</code></dt><dd>Detail JSON file (--detail-file).</dd>
           <dt><code>--overwrite</code></dt><dd>Overwrite detail file (--overwrite).</dd>
+          <dt><code>--with-data</code></dt><dd>Step data in the answer (--with-data).</dd>
           <dt><code>--continue-on-error</code></dt><dd>Continue on error (--continue-on-error).</dd>
           <dt><code>--stop-on-error</code> <code>(true)</code></dt><dd>Stop on first error (--stop-on-error).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>List file of items (--items-from).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1638,6 +2230,7 @@
           <dt><code>--atomic</code></dt><dd>Roll back all changes if any item fails (conflicts with --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1651,6 +2244,7 @@
           <dt><code>move-dir</code> <code>path</code></dt><dd>Move destination folder.</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--turbo</code></dt><dd>Maximize memory buffers and parallel workers (conflicts with --background).</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).</dd>
@@ -1664,6 +2258,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
           <dt><code>--yes</code></dt><dd>Skip confirmation prompt (safety checks still run).</dd>
           <dt><code>--permanent</code></dt><dd>Delete directly instead of moving to Recycle Bin (conflicts with --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1676,8 +2271,10 @@
           <dt><code>--check-files</code></dt><dd>Re-hash output files (--check-files).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--background</code></dt><dd>Lower CPU, I/O and memory priority (conflicts with --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1687,10 +2284,12 @@
         <dl class="facts">
           <dt>Works on</dt><dd>No target</dd>
           <dt>Safety</dt><dd>Read-only</dd>
-          <dt><code>count</code> <code>1.. entries (20)</code></dt><dd>Number of test files / entries (min 1).</dd>
+          <dt><code>count</code> <code>1.. entries (10)</code></dt><dd>Number of test files / entries (min 1).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
           <dt><code>nohist</code></dt><dd>Do not record this run in history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1702,7 +2301,9 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1714,7 +2315,9 @@
           <dt>Safety</dt><dd>Undoable or safe</dd>
           <dt><code>-all-users</code></dt><dd>Machine-wide HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Print one machine-readable JSON result line.</dd>
+          <dt><code>--quiet</code></dt><dd>Print only the result: no header, hints, progress or closing lines.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Write a SHA-256 sealed JSON proof receipt to the given path.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Path of the JSON Lines event stream of a supervised run.</dd>
         </dl>
       </div>
     </details>
@@ -1730,7 +2333,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612161400, 2026-12-16.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

@@ -64,7 +64,7 @@ func vdFormat(args []string, batch bool) error {
 		return vdUsagef("nothing was formatted: the question was not answered yes")
 	}
 	if batch && !windows.GetCurrentProcessToken().IsElevated() {
-		return errTransport("formatting needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+		return vdNeedsAdmin("formatting", "")
 	}
 	key, err := vdCredentialFor(info, cred)
 	if err != nil {

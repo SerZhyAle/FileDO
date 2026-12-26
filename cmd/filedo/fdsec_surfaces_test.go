@@ -265,11 +265,11 @@ func TestSurfaces_TheInstallTrustPageKeepsItsContract(t *testing.T) {
 	privacy := strings.Join(strings.Fields(readSurface(t, root, filepath.Join("docs", "privacy.html"))), " ")
 	listing := readSurface(t, root, filepath.Join("msix", "store-listing.md"))
 	manifest := readSurface(t, root, filepath.Join("msix", "AppxManifest.xml"))
-	if !strings.Contains(page, "declares no internet capability") {
-		t.Error("the trust page does not repeat the no-network claim in the privacy page's words (rule 6)")
+	if !strings.Contains(page, "declares <code>runFullTrust</code> with no separate internet capability") {
+		t.Error("the trust page does not repeat the scoped capability claim in the privacy page's words (rule 6)")
 	}
-	if !strings.Contains(privacy, "declares no internet capability") {
-		t.Error("the privacy page no longer carries the claim the trust page agrees with")
+	if !strings.Contains(privacy, "declares no separate internet capability") {
+		t.Error("the privacy page no longer carries the scoped capability claim the trust page agrees with")
 	}
 	if !strings.Contains(listing, "no data collection") {
 		t.Error("the Store data form no longer declares no data collection")
@@ -431,6 +431,8 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 	root := repoRoot(t)
 	sources := []string{
 		filepath.Join("docs", "index.html"),
+		filepath.Join("docs", "ru", "index.html"),
+		filepath.Join("docs", "uk", "index.html"),
 		filepath.Join("docs", "privacy.html"),
 		filepath.Join("docs", "de", "index.html"),
 		filepath.Join("docs", "de", "privacy.html"),
@@ -455,7 +457,7 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 		{"SZA", "Portfolio"},
 	}
 	urls := []string{
-		"https://serzhyale.github.io/FastMediaSorter_mob_v2/",
+		"https://fastmediasorter.sza.od.ua/",
 		"https://serzhyale.github.io/FastMediaSorter_Lite/",
 		"https://serzhyale.github.io/FastMediaSorter_WEB/",
 		"https://serzhyale.github.io/CyrFlip/",
@@ -467,6 +469,7 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 		"https://serzhyale.github.io/DeviceInfo_Android/",
 		"https://serzhyale.github.io/Tourist_Android/",
 		"https://serzhyale.github.io/Filler_Android/",
+		"https://serzhyale.github.io/internal_IP_manager/",
 		"https://sza.od.ua",
 	}
 	for _, rel := range sources {
@@ -479,6 +482,24 @@ func TestSurfaces_TheFooterCarriesTheFamilyMap(t *testing.T) {
 		for _, c := range cards {
 			if want := "<b>" + c.name + "</b><span>" + c.kind + "</span>"; !strings.Contains(body, want) {
 				t.Errorf("%s footer grid lacks the map's label and type %s", rel, want)
+			}
+		}
+		if !strings.Contains(body, "<b>IP Manager</b>") {
+			t.Errorf("%s footer grid lacks <b>IP Manager</b>", rel)
+		}
+		gridStart := strings.Index(body, `<nav class="tools-grid"`)
+		if gridStart < 0 {
+			t.Errorf("%s lacks <nav class=\"tools-grid\"", rel)
+		} else {
+			grid := body[gridStart:]
+			if gridEnd := strings.Index(grid, "</nav>"); gridEnd >= 0 {
+				grid = grid[:gridEnd]
+			}
+			suiteIdx := strings.Index(grid, "https://serzhyale.github.io/sza-windows-suite/")
+			ipIdx := strings.Index(grid, "https://serzhyale.github.io/internal_IP_manager/")
+			hubIdx := strings.Index(grid, "https://sza.od.ua")
+			if suiteIdx < 0 || ipIdx < 0 || hubIdx < 0 || !(suiteIdx < ipIdx && ipIdx < hubIdx) {
+				t.Errorf("%s footer grid must place IP Manager between SZA Windows Suite (%d) and SZA hub (%d); got %d", rel, suiteIdx, hubIdx, ipIdx)
 			}
 		}
 		const androidTile = `<a href="https://serzhyale.github.io/StreamsPlayer_Android/"><b>StreamsPlayer</b>`
@@ -646,7 +667,7 @@ func TestSurfaces_TheRuntimePagesDefaultToEnglishAndMapUkToUa(t *testing.T) {
 // pointer dev/contracts/PAGE-STYLE.md. The in-app help set carries a second copy
 // (HelpPages.CopyKit), which packaging/check-help.ps1 compares with the first.
 func TestSurfaces_TheVendoredKitIsHeldByteForByte(t *testing.T) {
-	const catalogKitSHA256 = "40061d690214ab92a8350901739caaa8d101dfcd51b0105272ec73df45e7bd03" // reference/sza-kit.css, PAGE-STYLE 3.16 revision, 2026-12-13
+	const catalogKitSHA256 = "928a87116d52188c22d516c434f2b462d986698287d36c42f7859bca5dfcd710" // reference/sza-kit.css, PAGE-STYLE 3.19 revision, 2026-12-23
 	root := repoRoot(t)
 	for _, rel := range []string{filepath.Join("docs", "kit", "sza-kit.css"), filepath.Join("docs", "help", "sza-kit.css")} {
 		raw, err := os.ReadFile(filepath.Join(root, rel))
@@ -1154,7 +1175,7 @@ func TestSurfaces_EveryPageHasASkipLinkAndLabelledLandmarks(t *testing.T) {
 			}
 			langs := []string{"ru", "en", "ua"}
 			switch {
-			case rel == "index.html":
+			case rel == "index.html", strings.Contains(body, `data-page-lang="en"`): // a page written in English only
 				langs = []string{"en"}
 			case strings.HasPrefix(rel, "de/"):
 				langs = []string{"de"}
@@ -1175,7 +1196,7 @@ func TestSurfaces_EveryPageHasASkipLinkAndLabelledLandmarks(t *testing.T) {
 		if !strings.Contains(body, `<nav aria-labelledby="footerLinksTitle">`) || !strings.Contains(body, `id="footerLinksTitle"`) {
 			t.Errorf("%s: the footer links are not a labelled nav", rel)
 		}
-		if strings.HasSuffix(rel, "index.html") && !strings.Contains(rel, "guides/") || strings.HasSuffix(rel, "privacy.html") {
+		if strings.HasSuffix(rel, "index.html") && !strings.Contains(rel, "guides/") && !strings.Contains(rel, "commander/") || strings.HasSuffix(rel, "privacy.html") {
 			if !strings.Contains(body, `<nav class="tools-grid" aria-labelledby="footerToolsTitle">`) || !strings.Contains(body, `id="footerToolsTitle"`) {
 				t.Errorf("%s: the footer tools grid is not a labelled nav", rel)
 			}

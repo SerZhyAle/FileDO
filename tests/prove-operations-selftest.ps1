@@ -11,7 +11,7 @@
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot 'prove-operations.ps1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$null)
-$want = 'Get-Median', 'Get-SpeedFindings'
+$want = 'Get-Median', 'Get-SpeedFindings', 'Get-StableSig'
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in $want }, $true)) { Invoke-Expression $f.Extent.Text }
 
 function Base([hashtable]$m) {
@@ -26,6 +26,11 @@ function Expect([string]$what, $got, $wantValue) {
     if ($got -ne $wantValue) { "FAIL $what : got $got, want $wantValue"; $script:fail++ } else { "ok   $what" }
 }
 function Counts($r) { '{0}/{1}' -f $r.Hard.Count, $r.Warn.Count }
+
+# The comparison of what a step did: a run number and free space are not behaviour, a count is.
+Expect 'sig: run number and free space left out' (Get-StableSig '0|Done|files=3;freeBytes=9;runId=17') '0|Done|files=3'
+Expect 'sig: a changed count still differs' ((Get-StableSig '0|Done|files=3;runId=1') -ne (Get-StableSig '0|Done|files=2;runId=1')) $true
+Expect 'sig: a changed exit code still differs' ((Get-StableSig '1|Failed|runId=1') -ne (Get-StableSig '0|Failed|runId=1')) $true
 
 $st = 'startup: filedo -? (best of 7)'
 $b = Base @{ $st = 10, 11, 10, 11; 'load: short' = 400, 410, 390, 405; 'load: long' = 3000, 3100, 2900, 3050; 'secure: file' = 100, 110, 90; 'device: fill' = 1000, 1100, 900 }

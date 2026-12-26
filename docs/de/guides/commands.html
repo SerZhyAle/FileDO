@@ -106,7 +106,7 @@
       </section>
       <section class="section">
         <h2><span data-l="de">Die Befehle</span></h2>
-        <p class="intro"><span data-l="de">Zehn Befehle decken ab, was ein Skript von FileDO braucht. Die meisten gehen an das laufende Fensterprogramm; <code>commands</code> und <code>version</code> antworten selbst. Jeder gibt seine Antwort aus und endet mit einem Exitcode, nach dem ein Skript verzweigen kann. Alle sind sicher: Sie ändern nur die eigenen Fenster und Läufe von FileDO und lesen keine Ihrer Dateien.</span></p>
+        <p class="intro"><span data-l="de">Die Befehle unten decken ab, was ein Skript von FileDO braucht. Die meisten gehen an das laufende Fensterprogramm; <code>commands</code> und <code>version</code> antworten selbst. Jeder gibt seine Antwort aus und endet mit einem Exitcode, nach dem ein Skript verzweigen kann. Die meisten sind sicher: Sie ändern nur die eigenen Fenster und Läufe von FileDO und lesen keine Ihrer Dateien. Die fünf job-Befehle, die Arbeit an den Auftragshost übergeben - <code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> und <code>job hold</code> - gehören zur Klasse <b>Verlässt den Rechner</b> und werden mit Exit 12 abgelehnt, bis die eine Einstellung unten eingeschaltet ist.</span></p>
         <!-- BEGIN GENERATED: commands-app -->
         <div class="cmd-group">
           <details class="sec cmd-card" id="cmd-app-commands">
@@ -116,7 +116,7 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo commands [--developer] [--json]</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo commands [--developer] [--compact] [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Wenn FileDO nicht läuft</th><td>Funktioniert ohne laufendes Fenster.</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
@@ -130,6 +130,7 @@
                   <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
                   <tbody>
                     <tr><td><code>--developer</code></td><td><code>bool</code></td><td>Entwicklerbefehle zeigen (--developer).</td></tr>
+                    <tr><td><code>--compact</code></td><td><code>bool</code></td><td>Nur die Namen und die Optionen ausgeben.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -144,6 +145,7 @@
                 <table class="keytable cmd-meta">
                   <tbody>
                     <tr><th>Syntax</th><td><code>filedo version [--json]</code></td></tr>
+                    <tr><th>Auch</th><td><code>--version</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Wenn FileDO nicht läuft</th><td>Funktioniert ohne laufendes Fenster.</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
@@ -283,16 +285,24 @@
           <details class="sec cmd-card" id="cmd-app-job-list">
             <summary><code class="cmd-name">filedo job list</code><span class="cmd-short"><span data-l="de">Listet die laufenden Läufe und die wartenden Vorgänge auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
-              <p class="cmd-desc">Listet die Läufe auf, die im Hauptfenster und in der Datenträgerverwaltung laufen, und die Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten: in welchem Fenster jeder ist, seinen Befehl, ob er läuft oder wartet, seinen aktuellen Schritt und seinen Prozentwert. Kein Pfad und kein Dateiname von Ihnen wird gezeigt.</p>
+              <p class="cmd-desc">Listet die Läufe auf, die im Hauptfenster und in der Datenträgerverwaltung laufen, und die Vorgänge, die in der Warteschlange der Datenträgerverwaltung warten: in welchem Fenster jeder ist, seinen Befehl, ob er läuft oder wartet, seinen aktuellen Schritt und seinen Prozentwert. Kein Pfad und kein Dateiname von Ihnen wird gezeigt. Er listet auch die benannten Warteschlangen mit ihrem Anhaltezustand und ihrer Konfliktregel auf.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo job list [--json]</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo job list [--state &lt;running|queued|done|all&gt;] [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
-                    <tr><th>Wenn FileDO nicht läuft</th><td>Exit 11: nichts läuft.</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Funktioniert ohne laufendes Fenster.</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
                     <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--state</code></td><td><code>running</code>, <code>queued</code>, <code>done</code>, <code>all</code> · Standard <code>all</code></td><td>Auftragsstatus (--state) (Werte: <code>running, queued, done, all</code>).</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -306,7 +316,7 @@
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo job stop [--where &lt;all|shell|manager&gt; | --id &lt;runId&gt;] [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Wenn FileDO nicht läuft</th><td>Funktioniert ohne laufendes Fenster.</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
@@ -319,11 +329,151 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
                   <tbody>
+                    <tr><td><code>--id</code></td><td><code>string</code></td><td>Hält nur den Lauf mit dieser Lauf-ID an (aus job list).</td></tr>
                     <tr><td><code>--where</code></td><td><code>all</code>, <code>shell</code>, <code>manager</code> · Standard <code>all</code></td><td>Zielfenster (--where) (Werte: <code>all, shell, manager</code>).</td></tr>
                   </tbody>
                 </table>
               </div>
               <div class="copybox"><code class="cb-text">filedo job stop</code><button class="copy" data-copy="filedo job stop">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-run">
+            <summary><code class="cmd-name">filedo job run</code><span class="cmd-short"><span data-l="de">Übergibt einen FileDO-Befehl an den Auftragshost: sofort, in die Reihe seines Datenträgers oder in eine benannte Warteschlange.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Übergibt einen FileDO-Befehl an den Auftragshost, den FileDO im Infobereich hält, und antwortet sofort mit der Lauf-ID und der Ereignisdatei. --place now startet den Auftrag sofort, line stellt ihn in die Reihe des Datenträgers, auf den er schreibt (ein schreibender Auftrag je Datenträger, Freigabe oder Archiv), und queue stellt ihn in die mit --queue benannte Warteschlange, die ihre Aufträge nacheinander ausführt und angehalten werden kann. Läuft FileDO nicht, wird es zuerst im Infobereich gestartet.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo job run [--place &lt;now|line|queue&gt;] [--queue &lt;name&gt;] [--origin &lt;owner|schedule|agent|script&gt;] [--json] -- &lt;command&gt; [arguments]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Startet FileDO und fragt es dann.</td></tr>
+                    <tr><th>Sicherheit</th><td>Umkehrbar</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--place</code></td><td><code>now</code>, <code>line</code>, <code>queue</code> · Standard <code>now</code></td><td>Ort des Auftrags (--place) (Werte: <code>now, line, queue</code>).</td></tr>
+                    <tr><td><code>--queue</code></td><td><code>string</code></td><td>Die benannte Warteschlange für --place queue, etwa NAS oder USB.</td></tr>
+                    <tr><td><code>--origin</code></td><td><code>owner</code>, <code>schedule</code>, <code>agent</code>, <code>script</code> · Standard <code>script</code></td><td>Wer ihn gestartet hat (--origin) (Werte: <code>owner, schedule, agent, script</code>).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job run --place line -- copy C:\Photos E:\Backup\Photos</code><button class="copy" data-copy="filedo job run --place line -- copy C:\Photos E:\Backup\Photos">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-start">
+            <summary><code class="cmd-name">filedo job start</code><span class="cmd-short"><span data-l="de">Startet einen wartenden Auftrag jetzt.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Nimmt einen Auftrag, der auf seine Reihe oder Warteschlange wartet, und startet ihn sofort. Einen Auftrag, der auf Sie wartet, etwa weil er Administratorrechte braucht, gibt nur Ihr eigener Start in FileDO Commander frei. Der Befehl wartet nicht auf das Ende des Auftrags.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo job start --id &lt;runId&gt; [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Exit 11: nichts läuft.</td></tr>
+                    <tr><th>Sicherheit</th><td>Umkehrbar</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--id</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Die Laufkennung des Auftrags (aus job list).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(filedo job start --id j20261217120000-1a2b3c4d --json | ConvertFrom-Json).data.outcome</code><button class="copy" data-copy="(filedo job start --id j20261217120000-1a2b3c4d --json | ConvertFrom-Json).data.outcome">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-continue">
+            <summary><code class="cmd-name">filedo job continue</code><span class="cmd-short"><span data-l="de">Führt einen angehaltenen Auftrag erneut aus.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Führt einen angehaltenen Auftrag im selben Ordner und am selben Platz als neuen Lauf erneut aus. Kopieren, Verschieben, Sicherung, Wiederherstellung, Auslagern, Prüfen und Prüfsummen setzen mit --resume fort; andere Befehle beginnen von vorn. Die Antwort nennt sofort den neuen Lauf und seine Ereignisdatei.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo job continue --id &lt;runId&gt; [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Exit 11: nichts läuft.</td></tr>
+                    <tr><th>Sicherheit</th><td>Umkehrbar</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--id</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Die Laufkennung des Auftrags (aus job list).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">(filedo job continue --id j20261217120000-1a2b3c4d --json | ConvertFrom-Json).data.runId</code><button class="copy" data-copy="(filedo job continue --id j20261217120000-1a2b3c4d --json | ConvertFrom-Json).data.runId">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-move">
+            <summary><code class="cmd-name">filedo job move</code><span class="cmd-short"><span data-l="de">Verschiebt einen wartenden Auftrag in eine andere benannte Warteschlange.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Nimmt einen wartenden Auftrag und stellt ihn in die mit --queue genannte Warteschlange, die ihre Aufträge nacheinander ausführt. Ein neuer Name legt eine neue Warteschlange an. Ein laufender Auftrag lässt sich nicht verschieben.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo job move --id &lt;runId&gt; --queue &lt;name&gt; [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Exit 11: nichts läuft.</td></tr>
+                    <tr><th>Sicherheit</th><td>Umkehrbar</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--id</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Die Laufkennung des Auftrags (aus job list).</td></tr>
+                    <tr><td><code>--queue</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Die benannte Warteschlange, etwa NAS oder USB.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job move --id j20261217120000-1a2b3c4d --queue NAS</code><button class="copy" data-copy="filedo job move --id j20261217120000-1a2b3c4d --queue NAS">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-app-job-hold">
+            <summary><code class="cmd-name">filedo job hold</code><span class="cmd-short"><span data-l="de">Hält eine benannte Warteschlange an oder lässt sie weiterlaufen.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge">Umkehrbar</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Hält die mit --queue genannte Warteschlange an: Der laufende Auftrag läuft weiter, kein anderer Auftrag der Warteschlange startet. --off gibt sie frei, und ihr nächster Auftrag startet.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo job hold --queue &lt;name&gt; [--off] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Wenn FileDO nicht läuft</th><td>Exit 11: nichts läuft.</td></tr>
+                    <tr><th>Sicherheit</th><td>Umkehrbar</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--queue</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Die benannte Warteschlange, etwa NAS oder USB.</td></tr>
+                    <tr><td><code>--off</code></td><td><code>bool</code></td><td>Das Anhalten aufheben statt es zu setzen.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo job hold --queue NAS</code><button class="copy" data-copy="filedo job hold --queue NAS">Kopieren</button></div>
             </div>
           </details>
         </div>
@@ -349,7 +499,7 @@
                     <tr><th>Syntax</th><td><code>filedo query system [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -367,7 +517,7 @@
                     <tr><th>Syntax</th><td><code>filedo query cpu [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -375,17 +525,35 @@
               <div class="copybox"><code class="cb-text">filedo query cpu --json</code><button class="copy" data-copy="filedo query cpu --json">Kopieren</button></div>
             </div>
           </details>
-          <details class="sec cmd-card" id="cmd-query-processes">
-            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="de">Listet die jetzt laufenden Programme auf oder findet eines anhand seines Dateinamens.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+          <details class="sec cmd-card" id="cmd-query-firmware">
+            <summary><code class="cmd-name">filedo query firmware</code><span class="cmd-short"><span data-l="de">Zeigt Mainboard, BIOS-Version und Prozessor-Mikrocode.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
-              <p class="cmd-desc">Listet die laufenden Programme mit ihrer Prozessnummer, der Nummer des Programms, das sie gestartet hat, ihrem Pfad, dem belegten Arbeitsspeicher und ihrer Startzeit. Mit --name zeigt es nur das Programm mit genau diesem Dateinamen.</p>
+              <p class="cmd-desc">Gibt aus, wer das Mainboard hergestellt hat und welches Modell es ist, die BIOS-Version mit Veröffentlichungsdatum und die Mikrocode-Revision des Prozessors.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo query processes [--name &lt;exe&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo query firmware [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query firmware --json</code><button class="copy" data-copy="filedo query firmware --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-memory">
+            <summary><code class="cmd-name">filedo query memory</code><span class="cmd-short"><span data-l="de">Zeigt, wie viel Arbeitsspeicher frei ist und wer ihn belegt.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Gibt den physischen Speicher und seine Auslastung, den zugesicherten Speicher und sein Limit, die Nutzung der Auslagerungsdateien, Kernel-Pools, Systemcache, die Summen von Prozessen, Threads und Handles sowie die speicherhungrigsten Programme aus. Ein Wert, den Windows nicht liefert, gilt als nicht verfügbar.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query memory [--limit &lt;N&gt;] [--group &lt;name|tree|none&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -394,11 +562,137 @@
                 <table class="keytable cmd-params">
                   <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
                   <tbody>
-                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Namensmuster (--name).</td></tr>
+                    <tr><td><code>--limit</code></td><td><code>1..500</code> · Standard <code>10</code></td><td>Wie viele der größten Einträge angezeigt werden, 1 bis 500, Standard 10 (--limit).</td></tr>
+                    <tr><td><code>--group</code></td><td><code>name</code>, <code>tree</code>, <code>none</code> · Standard <code>name</code></td><td>Wie die Liste summiert wird: name, tree oder none, Standard name (--group).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query memory --group tree --limit 5 --json</code><button class="copy" data-copy="filedo query memory --group tree --limit 5 --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-processes">
+            <summary><code class="cmd-name">filedo query processes</code><span class="cmd-short"><span data-l="de">Listet laufende Programme auf, durchsucht Befehlszeilen, zeigt Bäume und Top-Verbraucher.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet laufende Programme mit PID, Eltern-PID und Elternnamen, Pfad, Arbeitsspeicher und Startzeit auf. Unterstützt Filter nach --name, --pid oder maskiertem --cmdline-Teilstring, Prozessbäume mit --tree sowie gruppierte oder ungruppierte Top-Verbraucher mit --top. Mit --pid und --modules listet es die Programme und Bibliotheken auf, die jeder Prozess geladen hat.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query processes [--name &lt;exe&gt;].. [--pid &lt;N&gt;].. [--details] [--cmdline &lt;text&gt;] [--tree] [--top &lt;memory|cpu&gt;] [--limit &lt;N&gt;] [--sample &lt;dur&gt;] [--no-group] [--modules] [--threads] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--name</code> <span class="cmd-req">(wiederholbar)</span></td><td><code>string</code></td><td>Programmname, * und ? sind erlaubt (--name).</td></tr>
+                    <tr><td><code>--pid</code> <span class="cmd-req">(wiederholbar)</span></td><td><code>&gt;= 1 pid</code></td><td>Nur der Prozess mit dieser ID (--pid) (min. 1).</td></tr>
+                    <tr><td><code>--details</code></td><td><code>bool</code></td><td>Ergänzt Sitzungs-ID und maskierte Befehlszeile jedes Prozesses (--details).</td></tr>
+                    <tr><td><code>--modules</code></td><td><code>bool</code></td><td>Ergänzt alle im Prozess geladenen Programme und Bibliotheken mit Pfad und Dateiversion (--modules).</td></tr>
+                    <tr><td><code>--threads</code></td><td><code>bool</code></td><td>Ergänzt jeden Thread des Prozesses mit ID, CPU-Zeit, Zustand, Wartegrund, Startadresse und Kontextwechseln (--threads).</td></tr>
+                    <tr><td><code>--cmdline</code></td><td><code>string</code></td><td>Groß-/kleinschreibungsunabhängige Suche in Befehlszeilen (--cmdline).</td></tr>
+                    <tr><td><code>--tree</code></td><td><code>bool</code></td><td>Treffer und ihre Nachkommen als Baum anzeigen (--tree).</td></tr>
+                    <tr><td><code>--top</code></td><td><code>memory</code>, <code>cpu</code></td><td>Stärkste Prozesse nach memory oder cpu ordnen (--top).</td></tr>
+                    <tr><td><code>--limit</code></td><td><code>1..500</code></td><td>Maximale Anzahl von Einträgen (--limit, 1..500).</td></tr>
+                    <tr><td><code>--sample</code></td><td><code>duration</code> · Standard <code>1s</code></td><td>Messdauer für --top cpu (--sample, 100ms..30s, Vorgabe 1s).</td></tr>
+                    <tr><td><code>--no-group</code></td><td><code>bool</code></td><td>Einzelne PIDs statt zusammengefasster Programmnamen ordnen (--no-group).</td></tr>
                   </tbody>
                 </table>
               </div>
               <div class="copybox"><code class="cb-text">filedo query processes --json</code><button class="copy" data-copy="filedo query processes --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-ports">
+            <summary><code class="cmd-name">filedo query ports</code><span class="cmd-short"><span data-l="de">Listet Netzwerkports mit dem belegenden Programm auf oder findet einen freien Port.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die TCP- und UDP-Sockets dieses Computers mit lokaler und entfernter Adresse, Status und zugehörigem Programm. Filter schränken nach Protokoll, Port, Prozess, Programmname oder lokaler Adresse ein. Mit --free wird stattdessen ein freier lokaler Port geliefert.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query ports [--listen] [--protocol &lt;tcp|udp|all&gt;] [--port &lt;N&gt;] [--pid &lt;N&gt;] [--name &lt;exe&gt;] [--address &lt;ip&gt;] [--free [--range &lt;min-max&gt;] [--host &lt;ip&gt;]] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--listen</code></td><td><code>bool</code></td><td>Zeigt nur lauschende TCP-Ports und UDP-Sockets.</td></tr>
+                    <tr><td><code>--protocol</code></td><td><code>tcp</code>, <code>udp</code>, <code>all</code></td><td>tcp, udp oder all.</td></tr>
+                    <tr><td><code>--port</code></td><td><code>1..65535</code></td><td>Nur dieser lokale Port (1..65535).</td></tr>
+                    <tr><td><code>--pid</code></td><td><code>&gt;= 1</code></td><td>Nur die Sockets dieses Prozesses.</td></tr>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Nur die Sockets dieses Programms.</td></tr>
+                    <tr><td><code>--address</code></td><td><code>string</code></td><td>Nur diese lokale IP-Adresse.</td></tr>
+                    <tr><td><code>--free</code></td><td><code>bool</code></td><td>Liefert einen freien lokalen Port.</td></tr>
+                    <tr><td><code>--range</code></td><td><code>string</code></td><td>Zu durchsuchender Bereich, etwa 8000-8100.</td></tr>
+                    <tr><td><code>--host</code></td><td><code>string</code> · Standard <code>127.0.0.1</code></td><td>Adresse, auf der der Port nutzbar sein muss.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query ports --listen --json</code><button class="copy" data-copy="filedo query ports --listen --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-adapters">
+            <summary><code class="cmd-name">filedo query adapters</code><span class="cmd-short"><span data-l="de">Listet Netzwerkadapter mit IP-Adressen, Gateways und DNS-Servern auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die aktiven Netzwerkadapter ohne Loopback mit Adressen, Gateways und DNS-Servern. --all ergänzt inaktive und Loopback-Adapter.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query adapters [--all] [--match &lt;text&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--all</code></td><td><code>bool</code></td><td>Schließt inaktive und Loopback-Adapter ein.</td></tr>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Teil des Namens, der Beschreibung oder der IP-Adresse.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query adapters --json</code><button class="copy" data-copy="filedo query adapters --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-dns">
+            <summary><code class="cmd-name">filedo query dns</code><span class="cmd-short"><span data-l="de">Ermittelt die DNS-Einträge eines Hostnamens oder einer IP-Adresse.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Fragt den System-Resolver nach den Einträgen eines Hostnamens. Für eine IP-Adresse werden die zugehörigen Namen ermittelt.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query dns &lt;host&gt; [--type &lt;a|aaaa|cname|mx|ns|txt|ptr|all&gt;] [--timeout &lt;dur&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;host&gt;</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Hostname oder IP-Adresse.</td></tr>
+                    <tr><td><code>--type</code></td><td><code>a</code>, <code>aaaa</code>, <code>cname</code>, <code>mx</code>, <code>ns</code>, <code>txt</code>, <code>ptr</code>, <code>all</code> · Standard <code>all</code></td><td>a, aaaa, cname, mx, ns, txt, ptr oder all.</td></tr>
+                    <tr><td><code>--timeout</code></td><td><code>duration</code> · Standard <code>5s</code></td><td>Längste Wartezeit auf die Antwort (100ms..60s).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query dns localhost --type a --json</code><button class="copy" data-copy="filedo query dns localhost --type a --json">Kopieren</button></div>
             </div>
           </details>
           <details class="sec cmd-card" id="cmd-query-drives">
@@ -411,7 +705,7 @@
                     <tr><th>Syntax</th><td><code>filedo query drives [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -422,14 +716,14 @@
           <details class="sec cmd-card" id="cmd-query-devices">
             <summary><code class="cmd-name">filedo query devices</code><span class="cmd-short"><span data-l="de">Listet die Geräte auf, die Windows jetzt sieht, oder nur eine Klasse davon.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
-              <p class="cmd-desc">Listet die Geräte auf, die jetzt vorhanden sind. Mit --class zeigt es nur eine Geräteinstallationsklasse, etwa DiskDrive oder USB.</p>
+              <p class="cmd-desc">Listet die Geräte auf, die jetzt vorhanden sind, jeweils mit Kennungen und der Angabe, ob Windows ein Problem meldet. Die Instanzkennung unterscheidet zwei gleichnamige Geräte. Mit --class zeigt es nur eine Geräteinstallationsklasse, etwa DiskDrive oder USB, mit --match nur Geräte, deren Name oder Kennung den Text enthält.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo query devices [--class &lt;name&gt;] [--json]</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo query devices [--class &lt;name&gt;] [--match &lt;text&gt;] [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -439,6 +733,7 @@
                   <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
                   <tbody>
                     <tr><td><code>--class</code></td><td><code>string</code></td><td>Geräteklasse (--class).</td></tr>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Teil des Namens, der Hardware- oder Instanzkennung.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -455,7 +750,7 @@
                     <tr><th>Syntax</th><td><code>filedo query git [--limit &lt;N&gt;] [--json] [--] &lt;file&gt;</code></td></tr>
                     <tr><th>Gilt für</th><td>Datei</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -481,7 +776,7 @@
                     <tr><th>Syntax</th><td><code>filedo query vm [--name &lt;guest&gt;] [--json]</code></td></tr>
                     <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
-                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--receipt</code></td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>16</code></td></tr>
                   </tbody>
                 </table>
@@ -495,6 +790,267 @@
                 </table>
               </div>
               <div class="copybox"><code class="cb-text">filedo query vm --json</code><button class="copy" data-copy="filedo query vm --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-past">
+            <summary><code class="cmd-name">filedo query past</code><span class="cmd-short"><span data-l="de">Liest vergangene Prozesse, Last oder Ordneränderungen aus dem FileDO-Dienst.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Fragt beim lokalen FileDO-Dienst den aufgezeichneten Verlauf von Prozessen, Systemlast oder Ordneränderungen für den gewählten Zeitraum ab und gibt Aufzeichnungslücken vor den Zeilen aus. Kurze Passwort-Schalter (-p) werden nur für bekannte Programme wie mysql, mysqldump, sshpass, 7z, rar, psexec und net use maskiert.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query past processes|load|folders [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--name &lt;exe&gt;] [--text &lt;part&gt;] [--path &lt;folder&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;topic&gt;</code> <span class="cmd-req">(erforderlich)</span></td><td><code>processes</code>, <code>load</code>, <code>folders</code></td><td>Was gelesen wird: processes, load oder folders.</td></tr>
+                    <tr><td><code>--last</code></td><td><code>string</code> · Standard <code>1h</code></td><td>Relativer Zeitraum: z. B. 30m, 2h, 3d (Standard 1h).</td></tr>
+                    <tr><td><code>--from</code></td><td><code>string</code></td><td>Lokaler Start: HH:mm oder yyyy-MM-dd HH:mm.</td></tr>
+                    <tr><td><code>--to</code></td><td><code>string</code></td><td>Lokales Ende: HH:mm oder yyyy-MM-dd HH:mm.</td></tr>
+                    <tr><td><code>--name</code></td><td><code>string</code></td><td>Genauer Programmname (processes, load).</td></tr>
+                    <tr><td><code>--text</code></td><td><code>string</code></td><td>Teil der maskierten Befehlszeile (processes).</td></tr>
+                    <tr><td><code>--path</code></td><td><code>path</code></td><td>Ordner und Unterordner (folders).</td></tr>
+                    <tr><td><code>--limit</code></td><td><code>1..1000</code> · Standard <code>100</code></td><td>Maximale Zeilenzahl, 1..1000 (Standard 100).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query past processes --last 2h --json</code><button class="copy" data-copy="filedo query past processes --last 2h --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-path">
+            <summary><code class="cmd-name">filedo query path</code><span class="cmd-short"><span data-l="de">Zeigt, welche Datei ein Programmname startet und was ihr im Weg steht.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Sucht einen Programmnamen der Reihe nach in den Ordnern von PATH. Der erste Treffer wird gestartet, die weiteren sind verdeckt. Ordner, die fehlen oder nicht lesbar sind, werden genannt. Ohne Namen zeigt es die Ordner des Suchpfads.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query path [&lt;program&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;program&gt;</code></td><td><code>string</code></td><td>Ein Name wie git oder python.exe.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query path git --json</code><button class="copy" data-copy="filedo query path git --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-certificates">
+            <summary><code class="cmd-name">filedo query certificates</code><span class="cmd-short"><span data-l="de">Zeigt die Zertifikate eines Windows-Zertifikatspeichers, nie einen privaten Schlüssel.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Liest einen Zertifikatspeicher und zeigt zu jedem Zertifikat, auf wen es ausgestellt ist, wer es signiert hat, den Fingerabdruck und die Gültigkeitsdaten. Ein privater Schlüssel wird nie geöffnet oder angezeigt.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query certificates [--store &lt;name&gt;] [--subject &lt;text&gt;] [--scope user|machine] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--store</code></td><td><code>string</code> · Standard <code>My</code></td><td>Name des Speichers (Standard My).</td></tr>
+                    <tr><td><code>--subject</code></td><td><code>string</code></td><td>Nur Zertifikate, deren Antragsteller diesen Text enthält.</td></tr>
+                    <tr><td><code>--scope</code></td><td><code>user</code>, <code>machine</code> · Standard <code>user</code></td><td>user oder machine (Standard user).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query certificates --store My --subject &quot;CN=&quot; --json</code><button class="copy" data-copy="filedo query certificates --store My --subject &quot;CN=&quot; --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-env">
+            <summary><code class="cmd-name">filedo query env</code><span class="cmd-short"><span data-l="de">Zeigt Umgebungsvariablen und verbirgt Kennwörter, Token und Schlüssel.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet Umgebungsvariablen auf oder die eine genannte. Ein Wert, dessen Name nach Kennwort, Token oder Schlüssel klingt, erscheint als ***, ebenso ein Kennwort in einer Adresse.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query env [&lt;name&gt;] [--match &lt;text&gt;] [--scope process|user|machine] [--reveal] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;name&gt;</code></td><td><code>string</code></td><td>Eine Variable mit genauem Namen.</td></tr>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Nur Namen mit diesem Text.</td></tr>
+                    <tr><td><code>--scope</code></td><td><code>process</code>, <code>user</code>, <code>machine</code> · Standard <code>process</code></td><td>process, user oder machine (Standard process).</td></tr>
+                    <tr><td><code>--reveal</code></td><td><code>bool</code></td><td>Kennwörter, Token und Schlüssel vollständig ausgeben.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query env --match java --json</code><button class="copy" data-copy="filedo query env --match java --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-apps">
+            <summary><code class="cmd-name">filedo query apps</code><span class="cmd-short"><span data-l="de">Listet die hier installierten Programme und Store-Apps auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet auf, was installiert ist: Desktopprogramme, Store-Apps und was winget, Scoop und Chocolatey führen, jeweils mit Version, Herausgeber und der Angabe, ob es für Sie oder den ganzen Computer gilt. Updates, gemeinsame Laufzeiten und verborgene Teile fehlen.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query apps [--match &lt;text&gt;] [--source desktop|store|winget|scoop|chocolatey] [--all-entries] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Nur Namen mit diesem Text.</td></tr>
+                    <tr><td><code>--source</code></td><td><code>desktop</code>, <code>store</code>, <code>winget</code>, <code>scoop</code>, <code>chocolatey</code></td><td>desktop, store, winget, scoop oder chocolatey.</td></tr>
+                    <tr><td><code>--all-entries</code></td><td><code>bool</code></td><td>Auch verborgene und doppelte Einträge.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query apps --match python --json</code><button class="copy" data-copy="filedo query apps --match python --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-registry">
+            <summary><code class="cmd-name">filedo query registry</code><span class="cmd-short"><span data-l="de">Zeigt die Unterschlüssel und Werte eines Registrierungsschlüssels.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt, was ein Registrierungsschlüssel enthält: Unterschlüssel und Werte mit ihrem Typ. Ein fehlender und ein nicht lesbarer Schlüssel sind verschiedene Antworten. Werte, die wie ein Kennwort, ein Token oder ein Schlüssel aussehen, werden verborgen. Nichts davon gelangt in den FileDO-Verlauf.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query registry &lt;key&gt; [--value &lt;name&gt;] [--limit &lt;n&gt;] [--reveal] [--recurse] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>&lt;key&gt;</code> <span class="cmd-req">(erforderlich)</span></td><td><code>string</code></td><td>Zum Beispiel HKCU\Environment.</td></tr>
+                    <tr><td><code>--value</code></td><td><code>string</code></td><td>Nur dieser Wert; (Default) ist der unbenannte.</td></tr>
+                    <tr><td><code>--limit</code></td><td><code>1..5000</code> · Standard <code>200</code></td><td>Höchstens so viele Unterschlüssel und Werte, 1..5000 (Standard 200).</td></tr>
+                    <tr><td><code>--reveal</code></td><td><code>bool</code></td><td>Kennwörter, Token und Schlüssel vollständig ausgeben.</td></tr>
+                    <tr><td><code>--recurse</code></td><td><code>bool</code></td><td>Auch alle Unterschlüssel darunter mit ihren Werten.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query registry HKCU\Environment --json</code><button class="copy" data-copy="filedo query registry HKCU\Environment --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-services">
+            <summary><code class="cmd-name">filedo query services</code><span class="cmd-short"><span data-l="de">Listet die Windows-Dienste mit Zustand und Programm auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Windows-Dienste auf: ob sie laufen, wie sie starten und welches Programm dahintersteht. Ein Dienst, dessen Einzelheiten Windows nicht lesen lässt, ist so gekennzeichnet.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query services [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Nur Namen mit diesem Text.</td></tr>
+                    <tr><td><code>--state</code></td><td><code>running</code>, <code>stopped</code>, <code>paused</code>, <code>starting</code>, <code>stopping</code>, <code>resuming</code>, <code>pausing</code></td><td>Nur Dienste in diesem Zustand, etwa running.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query services --state running --json</code><button class="copy" data-copy="filedo query services --state running --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-tasks">
+            <summary><code class="cmd-name">filedo query tasks</code><span class="cmd-short"><span data-l="de">Listet die geplanten Aufgaben mit letztem und nächstem Lauf auf.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Listet die Aufgaben der Windows-Aufgabenplanung in allen Ordnern auf: Zustand, wann sie zuletzt mit welchem Ergebnis liefen und wann sie wieder laufen. Ohne Administratorrechte lässt Windows Aufgaben weg, die Sie nicht sehen dürfen, und die Antwort sagt das.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query tasks [--match &lt;text&gt;] [--state &lt;state&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--match</code></td><td><code>string</code></td><td>Nur Namen mit diesem Text.</td></tr>
+                    <tr><td><code>--state</code></td><td><code>ready</code>, <code>running</code>, <code>queued</code>, <code>disabled</code>, <code>unknown</code></td><td>Nur Aufgaben in diesem Zustand, etwa ready.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query tasks --match backup --json</code><button class="copy" data-copy="filedo query tasks --match backup --json">Kopieren</button></div>
+            </div>
+          </details>
+          <details class="sec cmd-card" id="cmd-query-events">
+            <summary><code class="cmd-name">filedo query events</code><span class="cmd-short"><span data-l="de">Zeigt die neuesten Einträge der Windows-Ereignisprotokolle.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
+            <div class="cmd-body" data-l="de">
+              <p class="cmd-desc">Zeigt die neuesten Einträge der Protokolle Application und System oder des genannten Protokolls samt Meldungstext. Standard sind die letzten 24 Stunden und höchstens 50 Einträge. Das Protokoll device zeigt angeschlossene und eingerichtete Geräte.</p>
+              <div class="tablewrap">
+                <table class="keytable cmd-meta">
+                  <tbody>
+                    <tr><th>Syntax</th><td><code>filedo query events [--log &lt;name&gt;] [--source &lt;name&gt;] [--level &lt;levels&gt;] [--id &lt;numbers&gt;] [--last &lt;time&gt;] [--from &lt;time&gt;] [--to &lt;time&gt;] [--limit &lt;n&gt;] [--json]</code></td></tr>
+                    <tr><th>Gilt für</th><td>Kein Ziel</td></tr>
+                    <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
+                    <tr><th>Gemeinsame Optionen</th><td><code>--json</code>, <code>nohist</code>, <code>--quiet</code>, <code>--receipt</code>, <code>--events</code></td></tr>
+                    <tr><th>Exitcodes</th><td><code>0</code>, <code>2</code>, <code>10</code>, <code>11</code>, <code>12</code>, <code>14</code>, <code>15</code>, <code>16</code></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="tablewrap">
+                <table class="keytable cmd-params">
+                  <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
+                  <tbody>
+                    <tr><td><code>--log</code></td><td><code>string</code></td><td>application, system, device oder ein voller Protokollname.</td></tr>
+                    <tr><td><code>--source</code></td><td><code>string</code></td><td>Der genaue Name des Programms, das den Eintrag schrieb.</td></tr>
+                    <tr><td><code>--level</code></td><td><code>string</code></td><td>Zum Beispiel error,critical.</td></tr>
+                    <tr><td><code>--id</code></td><td><code>string</code></td><td>Eine Ereignisnummer oder mehrere mit Kommas.</td></tr>
+                    <tr><td><code>--last</code></td><td><code>string</code> · Standard <code>24h</code></td><td>Relativer Zeitraum: 30m, 2h, 3d (Standard 24 Stunden).</td></tr>
+                    <tr><td><code>--from</code></td><td><code>string</code></td><td>Ortszeit des Beginns: HH:mm oder yyyy-MM-dd HH:mm.</td></tr>
+                    <tr><td><code>--to</code></td><td><code>string</code></td><td>Ortszeit des Endes: HH:mm oder yyyy-MM-dd HH:mm.</td></tr>
+                    <tr><td><code>--limit</code></td><td><code>1..1000</code> · Standard <code>50</code></td><td>Höchstens so viele Einträge, 1..1000 (Standard 50).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="copybox"><code class="cb-text">filedo query events --level error,critical --last 2h --json</code><button class="copy" data-copy="filedo query events --level error,critical --last 2h --json">Kopieren</button></div>
             </div>
           </details>
         </div>
@@ -547,12 +1103,12 @@
           <details class="sec cmd-card" id="cmd-app-open">
             <summary><code class="cmd-name">filedo_win.exe open</code><span class="cmd-short"><span data-l="de">Öffnet einen .fdd- oder .fd-sec-Container in einem eigenen FileDO-Fenster.</span></span><span class="cmd-badges"><span data-l="de"><b class="cmd-badge is-safe">Nur Lesen</b></span></span></summary>
             <div class="cmd-body" data-l="de">
-              <p class="cmd-desc">Öffnet die Datei in einem eigenen FileDO-Fenster, so wie es ein Doppelklick im Explorer tut. Ein .fdd-Datenträger wird eingebunden, oder sein Laufwerk wird im Explorer geöffnet, wenn er schon eingebunden ist. --mode mount-ro bindet ihn schreibgeschützt ein, und --mode unmount trennt ihn. Ein geschützter .fd-sec-Container öffnet sich in einem eigenen Fenster.</p>
+              <p class="cmd-desc">Öffnet die Datei in einem eigenen FileDO-Fenster, so wie es ein Doppelklick im Explorer tut. Ein .fdd-Datenträger wird eingebunden, oder sein Laufwerk wird im Explorer geöffnet, wenn er schon eingebunden ist. --mode mount-ro bindet ihn schreibgeschützt ein, und --mode unmount trennt ihn. --mode info zeigt seine Informationen und --mode verify prüft ihn, beides im Datenträger-Manager. --mode compact, password, seal und export öffnen den jeweiligen Vorgang für den Datenträger; er beginnt erst nach Ihrer Bestätigung. Ein geschützter .fd-sec-Container öffnet sich in einem eigenen Fenster.</p>
               <div class="tablewrap">
                 <table class="keytable cmd-meta">
                   <tbody>
-                    <tr><th>Syntax</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount&gt;]</code></td></tr>
-                    <tr><th>Auch</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code></td></tr>
+                    <tr><th>Syntax</th><td><code>filedo_win.exe open --path &lt;file&gt; [--mode &lt;mount|mount-ro|unmount|info|verify|compact|password|seal|export&gt;]</code></td></tr>
+                    <tr><th>Auch</th><td><code>{path}</code>, <code>--mount {path}</code>, <code>--mount-ro {path}</code>, <code>--unmount {path}</code>, <code>--info {path}</code>, <code>--verify {path}</code>, <code>--compact {path}</code>, <code>--password {path}</code>, <code>--seal {path}</code>, <code>--export {path}</code></td></tr>
                     <tr><th>Gilt für</th><td>Virtueller Datenträger (.fdd), Sicherer Container (.fd-sec), Datei</td></tr>
                     <tr><th>Sicherheit</th><td>Nur Lesen</td></tr>
                     <tr><th>Exitcodes</th><td><code>0</code>, <code>10</code>, <code>11</code></td></tr>
@@ -564,7 +1120,7 @@
                   <thead><tr><th>Parameter</th><th>Werte / Bereich</th><th>Beschreibung</th></tr></thead>
                   <tbody>
                     <tr><td><code>--path</code> <span class="cmd-req">(erforderlich)</span></td><td><code>path</code></td><td>Dateipfad (--path).</td></tr>
-                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code> · Standard <code>mount</code></td><td>Modus (--mode) (Werte: <code>mount, mount-ro, unmount</code>).</td></tr>
+                    <tr><td><code>--mode</code></td><td><code>mount</code>, <code>mount-ro</code>, <code>unmount</code>, <code>info</code>, <code>verify</code>, <code>compact</code>, <code>password</code>, <code>seal</code>, <code>export</code> · Standard <code>mount</code></td><td>Modus (--mode) (Werte: <code>mount, mount-ro, unmount, info, verify, compact, password, seal, export</code>).</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -784,7 +1340,7 @@
             </tbody>
           </table>
         </div>
-        <p><span data-l="de">Jeder der zehn Befehle oben wartet nur begrenzt auf die Antwort - von 2 Sekunden bei <code>filedo status</code> bis 60 Sekunden bei <code>filedo job stop</code>. Jeden von ihnen nach Exit 2 zu wiederholen ist sicher: Er hinterlässt denselben Zustand wie ein einzelner Lauf.</span></p>
+        <p><span data-l="de">Jeder Befehl oben außer <code>filedo_win.exe open</code> wartet nur begrenzt auf die Antwort - von 2 Sekunden bei <code>filedo status</code> bis 60 Sekunden bei <code>filedo job stop</code>. Jeden von ihnen nach Exit 2 zu wiederholen hinterlässt denselben Zustand wie ein einzelner Lauf, außer bei <code>filedo job run</code> und <code>filedo job continue</code>: Sie können die Arbeit wiederholen.</span></p>
         <div class="copybox">
           filedo status<button class="copy" data-copy="filedo status"><span data-l="de">Kopieren</span></button>
         </div>
@@ -798,7 +1354,7 @@
       <section class="section">
         <h2><span data-l="de">Worum andere Programme bitten dürfen</span></h2>
         <p class="intro"><span data-l="de">Jeder Befehl gehört zu einer von vier Risikoklassen. <b>Sicher</b> ändert nur die eigenen Fenster und Läufe von FileDO. <b>Liest Ihre Daten</b> legt Bildschirminhalt, die Zwischenablage oder Dateiinhalte und -namen in eine Antwort. <b>Schreibt Ihre Daten</b> erstellt, ändert oder löscht Ihre Dateien oder Einstellungen oder handelt innerhalb eines anderen Programms. <b>Verlässt den Rechner</b> sendet irgendetwas von diesem Computer fort.</span></p>
-        <p><span data-l="de">Die zehn Befehle oben, <code>filedo_win.exe open</code> und <code>filedo_win.exe selftest run</code> sind sicher, deshalb nimmt ein laufendes FileDO sie (oder öffnet den Container im eigenen Prozess) ohne jede Einstellung an. Die vier Entwicklerwerkzeuge, die in einen von Ihnen genannten Ordner schreiben, gehören zur Klasse <b>schreibt Ihre Daten</b>: Sie laufen in einem eigenen Prozess, wenn Sie sie selbst starten, und kein anderes Programm erreicht sie über das laufende Fenster.</span></p>
+        <p><span data-l="de">Alle Befehle oben außer <code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> und <code>job hold</code> sowie <code>filedo_win.exe selftest run</code> sind sicher, deshalb nimmt ein laufendes FileDO sie (oder öffnet den Container im eigenen Prozess) ohne jede Einstellung an. Die fünf job-Befehle übergeben Arbeit an den Auftragshost und warten daher auf die Einstellung unten. Die fünf Entwicklerwerkzeuge, die in einen von Ihnen genannten Ordner schreiben, gehören zur Klasse <b>schreibt Ihre Daten</b>: Sie laufen in einem eigenen Prozess, wenn Sie sie selbst starten, und kein anderes Programm erreicht sie über das laufende Fenster.</span></p>
         <div class="note">
           <span class="tag"><span data-l="de">Die eine Einstellung</span></span>
           <p>

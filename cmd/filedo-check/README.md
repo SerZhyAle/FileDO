@@ -27,7 +27,8 @@ filedo_check.exe <target> [mode] [options] [global options]
   - `quick`, `q` - read the start of each file;
   - `balanced`, `b` - also read the middle of large files. **The default**, passed explicitly
     because `filedo.exe check` on its own defaults to `quick`;
-  - `deep`, `d` - also read three points inside large files.
+  - `deep`, `d` - also read three points inside large files;
+  - `full`, `f` - read every file whole, from start to end. The slowest.
 
 ### Options
 

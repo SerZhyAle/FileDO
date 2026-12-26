@@ -26,8 +26,9 @@ Public Module OperationPickerDialogSpec
     Public Function Build(dict As Dictionary(Of String, String), currentWord As String,
                           Optional lang As String = Nothing) As PickerDialog
         Dim entries = OperationGuide.Entries.Where(Function(e) OperationGuidePageSpec.OnCommandPage(e)).ToArray()
-        ' The minimum widths leave room in the 640 dialog for the two columns sized by their content, the
-        ' longest safety badge of any language included; the weighted columns share what is left.
+        ' The minimum widths fit cleanly inside the ExtraWide dialog's 640 px minimum width floor while leaving
+        ' room for the two content-sized columns (longest safety badge across all five locales included); at the
+        ' 920 px default width the weighted columns share the extra space without mid-word truncation (FILEDO-0817).
         Dim candidates As New ListSpec(Of OperationEntry)(
             "operation-picker-list",
             Function(e) e.Word,
@@ -46,13 +47,13 @@ Public Module OperationPickerDialogSpec
                     .LtrValue = True
                 },
                 New ListColumn(Of OperationEntry)("desc", T(dict, "opguide_col_brief"), Function(e) e.ShortText(lang)) With {
-                    .Weight = 2.5,
-                    .MinWidth = 180
+                    .Weight = 2.4,
+                    .MinWidth = 220
                 },
                 New ListColumn(Of OperationEntry)("objects", T(dict, "opguide_col_objects"),
                                                   Function(e) CommandCatalog.ObjectsText(e.Command, lang)) With {
-                    .Weight = 1,
-                    .MinWidth = 90
+                    .Weight = 1.1,
+                    .MinWidth = 110
                 },
                 New ListColumn(Of OperationEntry)("safety", T(dict, "opguide_col_safety"),
                                                   Function(e) CommandCatalog.SafetyBadge(e.Command.SafetyLevel(), lang)) With {
@@ -68,7 +69,7 @@ Public Module OperationPickerDialogSpec
                                If(entries.Length > 0, entries(0).Word, ""))
 
         Return New PickerDialog("operation-picker", T(dict, "opguide_picker_title"), PickerKind.Candidates) With {
-            .Width = DialogWidth.Wide,
+            .Width = DialogWidth.ExtraWide,
             .Subject = T(dict, "opguide_picker_intro"),
             .Initial = chosenInitial,
             .Candidates = candidates,

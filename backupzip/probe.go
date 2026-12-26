@@ -2,7 +2,9 @@ package backupzip
 
 import (
 	"compress/flate"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"sort"
 	"time"
@@ -85,6 +87,12 @@ func Probe(w Walked, open func(Entry) (io.ReadCloser, error), stop func() bool) 
 			n = room
 		}
 		b, err := readHead(e, open, n)
+		if err != nil && (isBusy(err) || errors.Is(err, fs.ErrNotExist)) {
+			// A file another program holds, or one removed since the walk, is
+			// only left out of the sample: the pack decides what happens to it
+			// (CLI-EVENT-STREAM 0.21 item P).
+			continue
+		}
 		if err != nil {
 			return ProbeResult{}, err
 		}

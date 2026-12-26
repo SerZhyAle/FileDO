@@ -38,7 +38,8 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-drives-network.en.dark.png" width="984" height="861" alt="Drives and network: the window with its numbered parts">
       <img class="on-light" src="../img/commander-settings-drives-network.en.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:19.3%;--y:14.2%" href="#e-watch-folders" aria-label="1, Refresh a folder when it changes">1</a>
+      <a class="pin" style="--x:19.7%;--y:35.9%" href="#e-watch-folders" aria-label="1, Refresh a folder when it changes">1</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="6, Help">6</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -54,14 +55,41 @@
         <p>Limit watching to local folders or disable it. Use the exceptions list for folders that must never be watched.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+    <details class="el" id="e-external-control">
+      <summary><span class="mk">2</span><span><span class="name">External control</span><span class="one">Let your other signed-in devices send allowed commands to Commander.</span></span></summary>
+      <div class="full">
+        <p>Listening is off until you turn it on. Turning it on opens External control at the device access list; Open External control always opens the window so you can configure devices, grants and history.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-places">
+      <summary><span class="mk">3</span><span><span class="name">Places on the drive bar</span><span class="one">Choose which places stand on the drive bar.</span></span></summary>
+      <div class="full">
+        <p>Turn on or off virtual disks (not in the Microsoft Store version), network devices, the phone on a cable, received files and your account's devices. The network settings also set when Commander says it is waiting and when it gives up on a silent share.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-account">
+      <summary><span class="mk">4</span><span><span class="name">Sign-in</span><span class="one">Who is signed in on this PC.</span></span></summary>
+      <div class="full">
+        <p>Shows the account and lets you sign in to your devices or sign out. The sign-in is kept outside the settings folder, so copying or exporting the settings does not carry it.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publishing">
+      <summary><span class="mk">5</span><span><span class="name">Publishing folders</span><span class="one">The switch for publishing this PC's folders.</span></span></summary>
+      <div class="full">
+        <p>Your devices read only the folders you publish yourself. Turning the switch off stops all of them at once. It is off until you turn it on.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
       <div class="full">
         <p>Press F1 or choose the Help button.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +101,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171739, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

@@ -8,14 +8,21 @@
   (catalog/i18n/en.json) and produces the compact APP-COMMANDS 0.6 discovery manifest in both
   docs/cli-commands.json and cmd/filedo/cli-commands.json, then runs packaging/write-cli-docs.ps1.
 
-    (no switch)  writes docs/cli-commands.json, cmd/filedo/cli-commands.json, cmd/filedo/command_catalog_gen.go, cmd/filedo/command-help.json, and (when manifest changed) docs/CLI.md.
-    -Check       writes nothing; verifies all generated manifest, Go catalog, and help JSON artifacts match the current catalog.
+    (no switch)  writes the code artifacts only: docs/cli-commands.json, cmd/filedo/cli-commands.json,
+                 cmd/filedo/command_catalog_gen.go, cmd/filedo/command-help.json and docs/CLI.md. Published
+                 documentation is closed between releases, so no published page is touched (FILEDO-1294).
+    -Published   the full generation, for release preparation: the above, then the README command tables
+                 (write-readme-commands.ps1) and the site command pages (write-cli-reference.ps1,
+                 write-site-commands.ps1).
+    -Check       writes nothing; verifies all generated manifest, Go catalog, and help JSON artifacts match the current
+                 catalog. The published pages are judged by check-internal-docs.ps1, so -Check refuses -Published.
 
   Exit code (CHECK-VERDICT): 0 = written/current, 1 = projection drift, 2 = could not verify.
 #>
 [CmdletBinding()]
 param(
     [switch]$Check,
+    [switch]$Published,
     [string]$CatalogDir
 )
 
@@ -24,6 +31,7 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $CatalogDir) { $CatalogDir = Join-Path $root 'catalog' }
 $commandsPath = Join-Path $CatalogDir 'commands.json'
 $enPath = Join-Path $CatalogDir 'i18n\en.json'
@@ -38,8 +46,11 @@ function Stop-Unverified([string]$why) {
     exit 2
 }
 
+if ($Check -and $Published) { Stop-Unverified '-Check does not judge published pages; run check-internal-docs.ps1 for them' }
+
+$missingInputs = @(Get-FileDoMissingPath -Path @($commandsPath, $enPath))
 foreach ($p in @($commandsPath, $enPath)) {
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+    if ($p -in $missingInputs) {
         Stop-Unverified "$([IO.Path]::GetRelativePath($root, $p)) is missing"
     }
 }
@@ -81,6 +92,7 @@ foreach ($fam in @($cat.families)) {
             synopsis     = [string]$cmd.synopsis
             options      = To-JsonArray $cmd.manifestOptions
             supportsJson = [bool]$cmd.capabilities.supportsJson
+            exitCodes    = [int[]]@($cmd.exitCodes | ForEach-Object { [int]$_.code })
         }
         if ($fname -eq 'query' -and $cmd.PSObject.Properties['since'] -and [string]$cmd.since) {
             $opObj['since'] = [string]$cmd.since
@@ -214,8 +226,9 @@ foreach ($ec in @($cat.exitCodeCatalog | Sort-Object { [int]$_.code })) {
     $label = if ($ecText) { [string]$ecText.Value } else { [string]$ec.meaning }
     $enExitCodeMap[$codeStr] = $label
     $enExitCodes.Add([ordered]@{
-        code  = $codeNum
-        label = $label
+        code    = $codeNum
+        verdict = [string]$ec.verdict
+        label   = $label
     })
 }
 
@@ -362,6 +375,8 @@ $helpCatalogObj = [ordered]@{
     groups        = $enGroups.ToArray()
     families      = $enFamilies.ToArray()
     commands      = $enCommands.ToArray()
+    reasons       = To-JsonArray $cat.reasonCatalog
+    exitCodeNotes = To-JsonArray $cat.exitCodeNotes
 }
 $helpJsonText = (($helpCatalogObj | ConvertTo-Json -Depth 20 -Compress) -replace "`r`n", "`n")
 if (-not $helpJsonText.EndsWith("`n")) { $helpJsonText += "`n" }
@@ -468,7 +483,7 @@ foreach ($fdName in @('secure', 'unsecure', 'reveal')) {
     }
 }
 
-$shortLines.Add('  query        → Read live Windows facts or local Git history (system, cpu, processes, drives, devices, git, vm)')
+$shortLines.Add('  query        → Read live Windows facts or local Git history (system, firmware, processes, drives, devices, path, env, apps, registry, services, tasks, events, git, vm, past)')
 
 $vdSubVerbs = @('new')
 foreach ($c in $enCommands) {
@@ -516,7 +531,6 @@ foreach ($so in $enSharedOptions) {
 }
 $shortLines.Add('  --no-ui            → Suppress GUI launch on empty args (or FILEDO_NO_UI=1)')
 $shortLines.Add('  --pause            → Wait for Enter before the window closes')
-$shortLines.Add('  --events <path>    → Write opt-in JSON Lines supervisor event stream')
 
 $shortLines.Add('')
 $shortLines.Add('EXIT CODES (unified across all operations):')
@@ -524,6 +538,12 @@ $ecParts = @($enExitCodes | ForEach-Object { "$($_.code) $(Format-FmtLiteral $_.
 foreach ($el in (Wrap-HelpText ($ecParts -join '; ') 2 78)) {
     $shortLines.Add("  $el")
 }
+foreach ($note in @($cat.exitCodeNotes)) {
+    foreach ($el in (Wrap-HelpText ([string]$note) 2 78)) {
+        $shortLines.Add("  $(Format-FmtLiteral $el)")
+    }
+}
+$shortLines.Add('  filedo.exe help exit-codes      → The codes with their verdict words')
 
 $shortLines.Add('')
 $shortLines.Add('MORE INFO:')
@@ -568,18 +588,41 @@ foreach ($k in $grRows.Keys) {
 }
 $goLines.Add('}')
 $goLines.Add('')
+# Every spelling a console command is typed with, and the command's own name: the result line repeats the typed one.
+$spellings = [System.Collections.Generic.SortedDictionary[string, string]]::new([StringComparer]::Ordinal)
+foreach ($cmd in @($cat.commands)) {
+    if ([string]$cmd.exe -cne 'filedo.exe' -or ([string]$cmd.id).StartsWith('app.')) { continue }
+    $spellings[[string]$cmd.name] = [string]$cmd.name
+}
+foreach ($cmd in @($cat.commands)) {
+    if ([string]$cmd.exe -cne 'filedo.exe' -or ([string]$cmd.id).StartsWith('app.')) { continue }
+    foreach ($al in @($cmd.aliases)) {
+        if ($al -isnot [string] -or $al.StartsWith('-')) { continue }
+        $typed = if (([string]$cmd.name).StartsWith('vd ')) { "vd $al" } else { $al }
+        if (-not $spellings.ContainsKey($typed)) { $spellings[$typed] = [string]$cmd.name }
+    }
+}
+$spMaxKeyLen = ($spellings.Keys | Measure-Object -Property Length -Maximum).Maximum + 2
+$goLines.Add('// catalogSpellings: a typed command, one to three words, and the name of the command it means.')
+$goLines.Add('var catalogSpellings = map[string]string{')
+foreach ($k in $spellings.Keys) {
+    $goLines.Add(("`t{0} {1}," -f ('"' + $k + '":').PadRight($spMaxKeyLen + 1), ('"' + $spellings[$k] + '"')))
+}
+$goLines.Add('}')
+$goLines.Add('')
 $goLines.Add('const catalogShortUsageTemplate = `' + $shortUsageBody + '`')
 $goText = (($goLines -join "`n") -replace "`r`n", "`n") + "`n"
 
 if ($Check) {
     $failures = [System.Collections.Generic.List[string]]::new()
+    $missingOutputs = @(Get-FileDoMissingPath -Path @($docsManifestPath, $embeddedManifestPath, $genGoPath, $helpJsonPath))
     foreach ($pair in @(
         @{ Path = $docsManifestPath; Rel = 'docs/cli-commands.json'; Expected = $projectedText },
         @{ Path = $embeddedManifestPath; Rel = 'cmd/filedo/cli-commands.json'; Expected = $projectedText },
         @{ Path = $genGoPath; Rel = 'cmd/filedo/command_catalog_gen.go'; Expected = $goText },
         @{ Path = $helpJsonPath; Rel = 'cmd/filedo/command-help.json'; Expected = $helpJsonText }
     )) {
-        if (-not (Test-Path -LiteralPath $pair.Path -PathType Leaf)) {
+        if ($pair.Path -in $missingOutputs) {
             $failures.Add("$($pair.Rel) is missing")
             continue
         }
@@ -588,7 +631,7 @@ if ($Check) {
             $failures.Add("$($pair.Rel) differs from catalog projection (run packaging/build-command-artifacts.ps1)")
         }
     }
-    if ((Test-Path -LiteralPath $docsManifestPath -PathType Leaf) -and (Test-Path -LiteralPath $embeddedManifestPath -PathType Leaf)) {
+    if ($docsManifestPath -notin $missingOutputs -and $embeddedManifestPath -notin $missingOutputs) {
         $b1 = [IO.File]::ReadAllBytes($docsManifestPath)
         $b2 = [IO.File]::ReadAllBytes($embeddedManifestPath)
         if ($b1.Length -ne $b2.Length -or [System.Linq.Enumerable]::SequenceEqual($b1, $b2) -eq $false) {
@@ -605,7 +648,7 @@ if ($Check) {
 }
 
 $docsChanged = $true
-if (Test-Path -LiteralPath $docsManifestPath -PathType Leaf) {
+if (Test-FileDoPath -Path $docsManifestPath -PathType Leaf) {
     $existingDocs = ([IO.File]::ReadAllText($docsManifestPath, $utf8NoBom)) -replace "`r`n", "`n"
     if ($existingDocs -ceq $projectedText) { $docsChanged = $false }
 }
@@ -616,7 +659,8 @@ if ($docsChanged) {
 [IO.File]::WriteAllText($genGoPath, $goText, $utf8NoBom)
 [IO.File]::WriteAllText($helpJsonPath, $helpJsonText, $utf8NoBom)
 
-if ($docsChanged) {
+# docs/CLI.md also lists the reason tokens of the catalog, so it is rendered even when the manifest is unchanged.
+& {
     $cliDocsOut = & "$PSScriptRoot\write-cli-docs.ps1" *>&1 | Out-String
     $cliDocsCode = $LASTEXITCODE
     if ($cliDocsCode -ne 0) {
@@ -626,7 +670,9 @@ if ($docsChanged) {
     }
 }
 # The README command tables and website command pages render from the database itself (FILEDO-0344, FILEDO-0352).
-foreach ($genScript in 'write-readme-commands.ps1', 'write-cli-reference.ps1', 'write-site-commands.ps1') {
+# They are published documentation: written only for release preparation (FILEDO-1294).
+$publishedWriters = if ($Published) { 'write-readme-commands.ps1', 'write-cli-reference.ps1', 'write-site-commands.ps1' } else { @() }
+foreach ($genScript in $publishedWriters) {
     $genOut = & "$PSScriptRoot\$genScript" *>&1 | Out-String
     $genCode = $LASTEXITCODE
     if ($genCode -ne 0) {
@@ -636,5 +682,5 @@ foreach ($genScript in 'write-readme-commands.ps1', 'write-cli-reference.ps1', '
     }
 }
 
-Write-Host "command-artifacts: PASS (projected $($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families; synced command_catalog_gen.go, command-help.json, manifests, READMEs, site command pages$(if ($docsChanged) { ', docs/CLI.md' }))" -ForegroundColor Green
+Write-Host "command-artifacts: PASS (projected $($projectedCommands.Count) app commands, $totalFamilyOps family ops across $($projectedFamilies.Count) families; synced command_catalog_gen.go, command-help.json, manifests, docs/CLI.md$(if ($Published) { ', READMEs, site command pages' } else { '; published pages left for release preparation (-Published)' }))" -ForegroundColor Green
 exit 0

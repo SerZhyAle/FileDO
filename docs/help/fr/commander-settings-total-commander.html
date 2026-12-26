@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-total-commander.fr.dark.png" width="984" height="861" alt="Total Commander : la fenêtre avec ses parties numérotées">
-      <img class="on-light" src="../img/commander-settings-total-commander.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:21.1%" href="#e-tc-preview" aria-label="1, Ce qui sera repris">1</a>
+      <img class="on-dark" src="../img/commander-settings-total-commander.fr.dark.png" width="984" height="1161" alt="Total Commander : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-settings-total-commander.fr.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:22.3%;--y:15.7%" href="#e-tc-preview" aria-label="1, Ce qui sera repris">1</a>
+      <a class="pin" style="--x:22.3%;--y:38.3%" href="#e-tc-open-in-tc" aria-label="2, Ouvrir ce dossier dans Total Commander">2</a>
+      <a class="pin" style="--x:22.3%;--y:44.1%" href="#e-tc-bars-preview" aria-label="3, Barres et commandes utilisateur Total Commander">3</a>
+      <a class="pin" style="--x:22.3%;--y:51.3%" href="#e-tc-bars-take" aria-label="4, Reprendre les barres et commandes utilisateur">4</a>
+      <a class="pin" style="--x:22.3%;--y:56.5%" href="#e-tc-bars-undo" aria-label="5, Annuler la reprise des barres">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="8, Aide">8</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -54,14 +59,51 @@
         <p>Indiquez le dossier source si la détection a échoué. Consultez l’aperçu avant la reprise. Commander lit la source et permet d’annuler la reprise.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-tc-open-in-tc">
+      <summary><span class="mk">2</span><span><span class="name">Ouvrir ce dossier dans Total Commander</span><span class="one">Utiliser les deux programmes côte à côte.</span></span></summary>
+      <div class="full">
+        <p>Activé, le menu des commandes (Chemin et terminaux) et le menu du dossier proposent d'ouvrir le dossier actuel dans Total Commander. L'interrupteur est indisponible si le programme Total Commander est introuvable. Les listes, archives et autres dossiers virtuels ne s'ouvrent pas ainsi, et les fichiers de Total Commander ne sont jamais modifiés.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-preview">
+      <summary><span class="mk">3</span><span><span class="name">Barres et commandes utilisateur Total Commander</span><span class="one">Aperçu des barres, des commandes remplacées et des entrées de usercmd.ini.</span></span></summary>
+      <div class="full">
+        <p>Affiche ce que Commander a trouvé dans les barres de boutons et le fichier usercmd.ini de Total Commander, y compris les programmes remplacés par des commandes FileDO et les éléments ignorés. Les fichiers de Total Commander sont seulement lus.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-take">
+      <summary><span class="mk">4</span><span><span class="name">Reprendre les barres et commandes utilisateur</span><span class="one">Copier les barres et commandes utilisateur aperçues de Total Commander dans Commander.</span></span></summary>
+      <div class="full">
+        <p>Importe les barres et commandes utilisateur aperçues dans votre dossier de paramètres Commander tout en gardant une sauvegarde pour Annuler.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-undo">
+      <summary><span class="mk">5</span><span><span class="name">Annuler la reprise des barres</span><span class="one">Rétablir vos barres et commandes utilisateur d'avant la reprise.</span></span></summary>
+      <div class="full">
+        <p>Annule la dernière reprise de barres et commandes utilisateur depuis Total Commander et recharge vos barres précédentes.</p>
+      </div>
+    </details>
+    <details class="el" id="e-repeat-read">
+      <summary><span class="mk">6</span><span><span class="name">Relire après une reprise</span><span class="one">Les lectures suivantes ne montrent que les changements.</span></span></summary>
+      <div class="full">
+        <p>Après une reprise, Commander garde une courte trace sans vos chemins ni vos noms. La fois suivante, l'aperçu ne liste que les différences ; activez Afficher l'aperçu complet pour tout revoir.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-kinds">
+      <summary><span class="mk">7</span><span><span class="name">Vues de colonnes et types de fichiers</span><span class="one">Vos colonnes et les actions par type de fichier sont lues aussi.</span></span></summary>
+      <div class="full">
+        <p>L'aperçu liste vos vues de colonnes de Total Commander et ce qui ouvre chaque type de fichier, et dit ce qui n'a pas été repris et pourquoi. Les vues reprises s'ajoutent à côté de celles de Commander et ne reçoivent leur touche Total Commander que si aucune autre vue ne l'utilise. Les colonnes de plugins et les colonnes à plusieurs valeurs ne sont pas reprises. Les actions par type sont seulement signalées : Commander ouvre les fichiers avec les programmes réglés sous Programmes.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +115,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

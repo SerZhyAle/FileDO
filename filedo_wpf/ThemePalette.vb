@@ -45,7 +45,7 @@ Public Module ThemePalette
     End Function
 
     Public Function ResolveIsDark(Optional themeOverride As String = Nothing) As Boolean
-        Dim choice As String = If(String.IsNullOrEmpty(themeOverride), ShellSettings.ThemeChoice(), themeOverride.ToLowerInvariant())
+        Dim choice As String = If(String.IsNullOrEmpty(themeOverride), SharedPrefs.ThemeChoice(), themeOverride.ToLowerInvariant())
         Select Case choice
             Case "dark" : Return True
             Case "light" : Return False
@@ -140,7 +140,7 @@ Public Module ThemePalette
             {"Link", lAccent},
             {"Info", Color.FromRgb(21, 101, 192)},
             {"Success", Color.FromRgb(46, 125, 50)},
-            {"Warning", Color.FromRgb(239, 108, 0)},
+            {"Warning", Color.FromRgb(224, 101, 0)},
             {"Danger", Color.FromRgb(211, 47, 47)}
         }
         Return New KitPalette(False, False, lightBase)

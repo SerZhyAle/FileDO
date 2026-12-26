@@ -3,7 +3,10 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -15,8 +18,14 @@ import (
 
 // Read-only encoding-safe text file reader (FILEDO-0364):
 //
-//	filedo read-text <file> [--lines <from>-<to>] [--head <N>] [--tail <N>]
-//	                 [--max-bytes <size>] [--encoding <name>] [--json] [nohist]
+//	filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>]
+//	                 [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol]
+//	                 [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--json] [nohist]
+//
+// One part is one file with one line range. A call with more than one part
+// (FILEDO-1215) answers with data.parts. A --lines written after a file belongs
+// to that file; one written before the first file applies to every file that
+// has none.
 
 const (
 	defaultReadTextMaxBytes int64 = 1 * 1024 * 1024
@@ -24,8 +33,19 @@ const (
 	maxEncodingDetectSample       = 65536
 )
 
+type readTextRange struct {
+	from int
+	to   int // 0 means open-ended to EOF
+}
+
+type readTextTarget struct {
+	path   string
+	ranges []readTextRange // empty: the whole file, or --head/--tail
+}
+
 type readTextOpts struct {
 	target   string
+	targets  []readTextTarget
 	hasLines bool
 	lineFrom int
 	lineTo   int // 0 means open-ended to EOF when hasLines is true
@@ -33,6 +53,12 @@ type readTextOpts struct {
 	tail     int
 	maxBytes int64
 	encoding string
+	window   bool  // --offset, --length or --base64: read these bytes only
+	offset   int64 // below 0: from the end
+	length   int64 // 0: to the end
+	base64   bool
+	keepEOL  bool
+	only     string // "text" or "lines": the one copy the answer carries
 }
 
 func parseReadTextLinesSpec(raw string) (from int, to int, err error) {
@@ -69,10 +95,24 @@ func parseReadTextLinesSpec(raw string) (from int, to int, err error) {
 	return n, n, nil
 }
 
+// parseReadTextRanges reads a comma-separated list of --lines ranges.
+func parseReadTextRanges(raw string) ([]readTextRange, error) {
+	var out []readTextRange
+	for _, one := range strings.Split(raw, ",") {
+		from, to, err := parseReadTextLinesSpec(one)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, readTextRange{from: from, to: to})
+	}
+	return out, nil
+}
+
 func parseReadTextArgs(args []string) (*readTextOpts, error) {
 	o := &readTextOpts{}
 	endOpts := false
-	var targets []string
+	var targets []readTextTarget
+	var shared []readTextRange
 
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
@@ -92,13 +132,16 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 				if err != nil {
 					return nil, err
 				}
-				from, to, err := parseReadTextLinesSpec(v)
+				ranges, err := parseReadTextRanges(v)
 				if err != nil {
 					return nil, err
 				}
 				o.hasLines = true
-				o.lineFrom = from
-				o.lineTo = to
+				if len(targets) == 0 {
+					shared = ranges
+				} else {
+					targets[len(targets)-1].ranges = ranges
+				}
 				continue
 
 			case "--head", "-head":
@@ -123,6 +166,50 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 					return nil, exitClassf(10, "%s expects a positive integer >= 1, not %q", key, v)
 				}
 				o.tail = n
+				continue
+
+			case "--offset", "-offset":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.offset, err = parseByteOffset(key, v); err != nil {
+					return nil, err
+				}
+				o.window = true
+				continue
+
+			case "--length", "-length":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.length, err = parseByteOffset(key, v); err != nil || o.length < 1 {
+					return nil, exitClassf(10, "%s expects a number of bytes or a size such as 64KB, not %q", key, v)
+				}
+				o.window = true
+				continue
+
+			case "--base64", "-base64", "--keep-eol", "-keep-eol":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				if strings.HasSuffix(key, "base64") {
+					o.base64, o.window = true, true
+				} else {
+					o.keepEOL = true
+				}
+				continue
+
+			case "--only", "-only":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.only = strings.ToLower(strings.TrimSpace(v))
+				if o.only != "text" && o.only != "lines" {
+					return nil, exitClassf(10, "--only takes text or lines, not %q", v)
+				}
 				continue
 
 			case "--max-bytes", "-max-bytes":
@@ -154,10 +241,10 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 			}
 
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "read-text: unknown option %q", tok)
+				return nil, exitClassf(10, "unknown option %q for read-text", tok)
 			}
 		}
-		targets = append(targets, tok)
+		targets = append(targets, readTextTarget{path: tok})
 	}
 
 	rangeFlags := 0
@@ -173,15 +260,61 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 	if rangeFlags > 1 {
 		return nil, exitClassf(10, "read-text: --lines, --head and --tail cannot be combined")
 	}
+	if o.window && o.hasLines {
+		return nil, exitClassf(10, "read-text: --lines counts from the start of the file and cannot be combined with --offset, --length or --base64")
+	}
+	if o.base64 && (rangeFlags > 0 || o.keepEOL || o.only != "" || o.encoding != "") {
+		return nil, exitClassf(10, "read-text: --base64 gives the bytes as they are; it goes only with --offset, --length and --max-bytes")
+	}
+	if o.keepEOL && o.only == "lines" {
+		return nil, exitClassf(10, "read-text: --keep-eol is about data.text and cannot be combined with --only lines")
+	}
 
 	if len(targets) == 0 {
-		return nil, exitClassf(10, "read-text requires one file path: filedo read-text <file> [--lines <from>-<to>] [--head <N>] [--tail <N>] [--max-bytes <size>] [--encoding <name>] [--json]")
+		return nil, exitClassf(10, "read-text requires a file path: filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>] [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol] [--only <text|lines>] [--max-bytes <size>] [--encoding <name>] [--json]")
 	}
-	if len(targets) > 1 {
-		return nil, exitClassf(10, "read-text takes one file path at a time (got %d)", len(targets))
+	for i := range targets {
+		if len(targets[i].ranges) == 0 {
+			targets[i].ranges = shared
+		}
 	}
-	o.target = targets[0]
+	o.targets = targets
+	o.target = targets[0].path
 	return o, nil
+}
+
+// partCount is how many (file, range) parts the call asks for.
+func (o *readTextOpts) partCount() int {
+	n := 0
+	for _, t := range o.targets {
+		n += max(1, len(t.ranges))
+	}
+	return n
+}
+
+// parts narrows the options to one file, once for each of its ranges.
+func (o *readTextOpts) parts(t readTextTarget) []*readTextOpts {
+	one := func(r *readTextRange) *readTextOpts {
+		p := *o
+		p.target, p.targets = t.path, nil
+		p.hasLines, p.lineFrom, p.lineTo = r != nil, 0, 0
+		if r != nil {
+			p.lineFrom, p.lineTo = r.from, r.to
+		}
+		return &p
+	}
+	if len(t.ranges) == 0 {
+		return []*readTextOpts{one(nil)}
+	}
+	out := make([]*readTextOpts, 0, len(t.ranges))
+	for i := range t.ranges {
+		out = append(out, one(&t.ranges[i]))
+	}
+	return out
+}
+
+func (o *readTextOpts) sliced() bool {
+	return o.hasLines || o.head > 0 || o.tail > 0
 }
 
 func detectReadTextBinary(path string, head, full []byte, explicitEnc string) (bool, string) {
@@ -316,6 +449,11 @@ func detectSingleByteEncoding(raw []byte) (string, *charmap.Charmap, bool) {
 					}
 					if isASCIILetterRune(prev) || isASCIILetterRune(next) {
 						score -= 3
+					} else if !isCyrillicLetter(prev) && !isCyrillicLetter(next) {
+						// An isolated Cyrillic letter with no Cyrillic neighbor
+						// should not outscore typographic punctuation (e.g.
+						// cp866 'й' vs windows-1252 '©' at 0xA9).
+						score -= 3
 					}
 				case isCyrillicUpper(r):
 					score += 2
@@ -379,6 +517,94 @@ func detectSingleByteEncoding(raw []byte) (string, *charmap.Charmap, bool) {
 	return bestName, bestCM, true
 }
 
+type utf8MultibyteStats struct {
+	validSeqs    int
+	validBytes   int
+	invalidBytes int
+}
+
+// scanUTF8MultibyteStats counts valid printable multibyte UTF-8 sequences and
+// invalid UTF-8 bytes so a mostly-UTF-8 file with stray legacy byte(s) is not
+// silently re-decoded as a single-byte code page.
+func scanUTF8MultibyteStats(raw []byte) utf8MultibyteStats {
+	var s utf8MultibyteStats
+	for i := 0; i < len(raw); {
+		if raw[i] < 0x80 {
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(raw[i:])
+		if r == utf8.RuneError && size == 1 {
+			s.invalidBytes++
+			i++
+			continue
+		}
+		if r >= 0xA0 && r != utf8.RuneError && r != '\uFEFF' {
+			s.validSeqs++
+			s.validBytes += size
+		}
+		i += size
+	}
+	return s
+}
+
+func prefersMixedUTF8(stats utf8MultibyteStats, detName string, detOK bool) bool {
+	if stats.validSeqs == 0 {
+		return false
+	}
+	if !detOK || detName == "windows-1252" {
+		return stats.validBytes > stats.invalidBytes
+	}
+	// Cyrillic code pages can occasionally form an accidental 2- or 3-byte
+	// UTF-8 sequence (e.g. cp1251 "Ні", koi8-r "всё", cp866 "привет"), so
+	// require a stronger majority before overriding them.
+	return stats.validSeqs >= 2 && stats.validBytes >= stats.invalidBytes*4
+}
+
+// decodeMixedUTF8ReplacingInvalid decodes valid UTF-8 sequences verbatim and
+// replaces each invalid byte with U+FFFD while recording broken-character
+// counts without double-counting inserted U+FFFD characters.
+func decodeMixedUTF8ReplacingInvalid(raw []byte) (string, textBrokenSummary) {
+	var b strings.Builder
+	b.Grow(len(raw) + 8)
+	var broken textBrokenSummary
+	line := 1
+	for i := 0; i < len(raw); {
+		r, size := utf8.DecodeRune(raw[i:])
+		if r == utf8.RuneError && size == 1 {
+			broken.InvalidUTF8Count++
+			broken.InvalidUTF8Lines = appendUniqueLimited(broken.InvalidUTF8Lines, line, maxBrokenLineSamples)
+			b.WriteRune(utf8.RuneError)
+			i++
+			continue
+		}
+		switch {
+		case r == '\uFFFD':
+			broken.ReplacementCount++
+			broken.ReplacementLines = appendUniqueLimited(broken.ReplacementLines, line, maxBrokenLineSamples)
+		case r == '\uFEFF':
+			broken.StrayBOMCount++
+			broken.StrayBOMLines = appendUniqueLimited(broken.StrayBOMLines, line, maxBrokenLineSamples)
+		case (r >= 0 && r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7F:
+			broken.ControlCharCount++
+			broken.ControlCharLines = appendUniqueLimited(broken.ControlCharLines, line, maxBrokenLineSamples)
+			if r == 0 {
+				broken.NulCount++
+				broken.NulLines = appendUniqueLimited(broken.NulLines, line, maxBrokenLineSamples)
+			}
+		case r >= 0x80 && r <= 0x9F:
+			broken.C1Count++
+			broken.C1Lines = appendUniqueLimited(broken.C1Lines, line, maxBrokenLineSamples)
+		}
+		b.WriteRune(r)
+		if r == '\n' || (r == '\r' && (i+size >= len(raw) || raw[i+size] != '\n')) {
+			line++
+		}
+		i += size
+	}
+	return b.String(), broken
+}
+
 func decodeReadTextBytes(path string, raw []byte, explicitEnc string) (decoded string, enc textEncoding, detected bool, broken textBrokenSummary, err error) {
 	if explicitEnc != "" {
 		text, decEnc, decBroken, derr := decodeTextBytes(raw, explicitEnc)
@@ -423,6 +649,10 @@ func decodeReadTextBytes(path string, raw []byte, explicitEnc string) (decoded s
 			}
 		}
 		detName, detCM, ok := detectSingleByteEncoding(raw)
+		if prefersMixedUTF8(scanUTF8MultibyteStats(raw), detName, ok) {
+			utfText, utfBroken := decodeMixedUTF8ReplacingInvalid(raw)
+			return utfText, textEncoding{Name: "utf-8", BOM: false}, true, utfBroken, nil
+		}
 		if !ok {
 			return "", decEnc, true, decBroken, &jsonRefusalError{
 				code:        10,
@@ -454,27 +684,25 @@ func splitTextLines(text string) []string {
 	if text == "" {
 		return []string{}
 	}
-	var lines []string
-	start := 0
-	for i := 0; i < len(text); {
-		if text[i] == '\r' {
-			lines = append(lines, text[start:i])
-			if i+1 < len(text) && text[i+1] == '\n' {
-				i += 2
-			} else {
-				i++
-			}
-			start = i
-		} else if text[i] == '\n' {
-			lines = append(lines, text[start:i])
-			i++
-			start = i
-		} else {
-			i++
+	lines := make([]string, 0, strings.Count(text, "\n")+1)
+	for text != "" {
+		line, rest, ended := strings.Cut(text, "\n")
+		text = rest
+		if ended {
+			line = strings.TrimSuffix(line, "\r") // the CR of a CRLF
 		}
-	}
-	if start < len(text) {
-		lines = append(lines, text[start:])
+		// What is left of CR ends a line by itself.
+		for {
+			before, after, found := strings.Cut(line, "\r")
+			if !found {
+				break
+			}
+			lines, line = append(lines, before), after
+			if line == "" && !ended {
+				return lines // the text ends with a CR
+			}
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -522,6 +750,9 @@ func handleReadTextCommand(args []string, hl *HistoryLogger) error {
 	targetSummary := ""
 	if o != nil {
 		targetSummary = o.target
+		if n := len(o.targets); n > 1 {
+			targetSummary = fmt.Sprintf("%s (+%d more)", o.target, n-1)
+		}
 	}
 	hl.SetCommand("read-text", targetSummary, "read-text")
 	beginRun(runActs, "read-text", targetSummary, append([]string{"read-text"}, args...))
@@ -547,42 +778,84 @@ func handleReadTextCommand(args []string, hl *HistoryLogger) error {
 	return runReadText(o, hl)
 }
 
-func runReadText(o *readTextOpts, hl *HistoryLogger) error {
-	if inspectStopped() {
-		fmt.Println("Stopped before starting.")
-		return nil
-	}
+// readTextFile is one loaded and decoded file, shared by all its parts.
+type readTextFile struct {
+	path        string
+	size        int64
+	enc         textEncoding
+	detected    bool
+	broken      textBrokenSummary
+	lineEndings string
+	mixed       bool
+	trailing    string
+	crlf        int
+	lf          int
+	cr          int
+	lineCount   int
+	lines       []string
+	decoded     string
+	window      *readTextWindow // nil: the whole file was read
+}
 
-	norm, err := normalizeInspectTarget(o.target)
-	if err != nil {
-		return err
-	}
-	info, serr := inspectStat(norm)
-	if serr != nil {
-		return preRunError(fmt.Errorf("read-text: %q cannot be opened: %w", norm, serr))
-	}
-	if info.IsDir() {
-		return exitClassf(10, "read-text: %q is a folder; pass a single text file path", norm)
-	}
+// readTextPart is the selection one (file, range) pair gives.
+type readTextPart struct {
+	lines     []string
+	text      string
+	startLine int
+	endLine   int
+	truncated bool
+	only      string
+	size      int // bytes of text or base64 it adds to the answer
+}
 
+func readTextMaxBytes(o *readTextOpts) int64 {
 	maxBytes := o.maxBytes
 	if maxBytes <= 0 {
 		maxBytes = defaultReadTextMaxBytes
 	}
-	if maxBytes > hardReadTextMaxBytes {
-		maxBytes = hardReadTextMaxBytes
+	return min(maxBytes, hardReadTextMaxBytes)
+}
+
+// loadReadTextFile applies every guard and decodes one file. wholeFile is true
+// when the file is asked for without a slice.
+func loadReadTextFile(o *readTextOpts, target string, wholeFile bool) (*readTextFile, error) {
+	norm, err := normalizeInspectTarget(target)
+	if err != nil {
+		return nil, err
 	}
-	hasSlice := o.hasLines || o.head > 0 || o.tail > 0
+	info, serr := inspectStat(norm)
+	if serr != nil {
+		return nil, preRunError(fmt.Errorf("read-text: %q cannot be opened: %w", norm, serr))
+	}
+	if info.IsDir() {
+		return nil, exitClassf(10, "read-text: %q is a folder; pass a single text file path", norm)
+	}
 
 	runStep("read", fmt.Sprintf("Reading text file %s", norm))
+	if o.window {
+		return loadReadTextWindow(o, norm)
+	}
+	return loadReadTextWhole(o, norm, info, wholeFile)
+}
+
+// loadReadTextWhole reads and decodes one regular file.
+func loadReadTextWhole(o *readTextOpts, norm string, info os.FileInfo, wholeFile bool) (*readTextFile, error) {
+	maxBytes := readTextMaxBytes(o)
 
 	// 1. Cheap 8 KiB head probe to refuse binary files before loading large payloads.
-	head, herr := readFileHeadProbe(norm, binaryHeadProbeBytes)
+	in, herr := inspectOpen(norm)
 	if herr != nil {
-		return herr
+		return nil, herr
 	}
+	defer in.Close()
+	head := make([]byte, binaryHeadProbeBytes)
+	n, herr := io.ReadFull(in, head)
+	if herr != nil && herr != io.EOF && herr != io.ErrUnexpectedEOF {
+		return nil, herr
+	}
+	head = head[:n]
 	if bin, reason := detectReadTextBinary(norm, head, nil, o.encoding); bin {
-		return &jsonRefusalError{
+		return nil, &jsonRefusalError{
 			code:   10,
 			reason: reasonBinaryFile,
 			err:    fmt.Errorf("read-text refused %q: binary file (%s)", norm, reason),
@@ -591,15 +864,15 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 
 	// 2. Size-limit guard before reading the whole file into memory.
 	if info.Size() > hardReadTextMaxBytes {
-		return &jsonRefusalError{
+		return nil, &jsonRefusalError{
 			code:   10,
 			reason: reasonFileTooLarge,
 			err: fmt.Errorf("read-text refused %q: file size %s exceeds maximum readable limit %s",
 				norm, formatBytesInt64(info.Size()), formatBytesInt64(hardReadTextMaxBytes)),
 		}
 	}
-	if !hasSlice && info.Size() > maxBytes {
-		return &jsonRefusalError{
+	if wholeFile && info.Size() > maxBytes {
+		return nil, &jsonRefusalError{
 			code:        10,
 			reason:      reasonFileTooLarge,
 			allowOption: "--max-bytes <size>",
@@ -609,89 +882,256 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	}
 
 	if inspectStopped() {
-		return errRunStopped
+		return nil, errRunStopped
 	}
 
-	raw, rerr := os.ReadFile(norm)
-	if rerr != nil {
-		return rerr
+	raw := head
+	if herr == nil { // the head was full: there may be more
+		var rest bytes.Buffer
+		rest.Grow(int(max(info.Size(), int64(n))) + bytes.MinRead)
+		rest.Write(head)
+		if _, rerr := rest.ReadFrom(in); rerr != nil {
+			return nil, rerr
+		}
+		raw = rest.Bytes()
 	}
 	if bin, reason := detectReadTextBinary(norm, nil, raw, o.encoding); bin {
-		return &jsonRefusalError{
+		return nil, &jsonRefusalError{
 			code:   10,
 			reason: reasonBinaryFile,
 			err:    fmt.Errorf("read-text refused %q: binary file (%s)", norm, reason),
 		}
 	}
 
-	decoded, enc, detected, broken, derr := decodeReadTextBytes(norm, raw, o.encoding)
-	if derr != nil {
-		return derr
+	f := &readTextFile{path: norm, size: info.Size()}
+	if err := f.decode(raw, o.encoding); err != nil {
+		return nil, err
 	}
+	return f, nil
+}
 
-	crlf, lf, cr, lineEndings, mixed, trailing, lineCount := countLineEndings(decoded)
-	allLines := splitTextLines(decoded)
-	selected, startLine, endLine, rangeTruncated := selectReadTextLines(allLines, o)
-	joinedText := strings.Join(selected, "\n")
-
-	if int64(len(joinedText)) > maxBytes {
-		return &jsonRefusalError{
+// selectReadTextPart cuts one part and holds it to the bytes left of the
+// --max-bytes limit, which covers the whole answer.
+func selectReadTextPart(f *readTextFile, o *readTextOpts, left int64) (readTextPart, error) {
+	var p readTextPart
+	p.lines, p.startLine, p.endLine, p.truncated = selectReadTextLines(f.lines, o)
+	if o.keepEOL {
+		p.text = exactLines(f.decoded, p.startLine, p.endLine)
+	} else {
+		p.text = strings.Join(p.lines, "\n")
+	}
+	p.only = o.only
+	if f.window != nil {
+		p.size = len(f.window.Base64)
+	}
+	p.size = max(p.size, len(p.text))
+	if int64(len(p.text)) > left {
+		maxBytes := readTextMaxBytes(o)
+		limit := formatBytesInt64(maxBytes)
+		if left < maxBytes {
+			limit = fmt.Sprintf("%s (%s left)", limit, formatBytesInt64(left))
+		}
+		return readTextPart{}, &jsonRefusalError{
 			code:        10,
 			reason:      reasonFileTooLarge,
 			allowOption: "--max-bytes <size>",
 			err: fmt.Errorf("read-text refused %q: UTF-8 output size %s exceeds limit %s (raise --max-bytes <size> or narrow with --lines/--head/--tail)",
-				norm, formatBytesInt64(int64(len(joinedText))), formatBytesInt64(maxBytes)),
+				f.path, formatBytesInt64(int64(len(p.text))), limit),
 		}
 	}
+	return p, nil
+}
 
-	hasBroken := broken.Total() > 0
-
-	runNumber("sizeBytes", info.Size())
-	runNumber("totalLines", lineCount)
-	runNumber("selectedLines", len(selected))
-	runNumber("startLine", startLine)
-	runNumber("endLine", endLine)
-	runNumber("outputBytes", len(joinedText))
-	runNumber("crlfCount", crlf)
-	runNumber("lfCount", lf)
-	runNumber("crCount", cr)
-
-	runData("path", norm)
-	runData("sizeBytes", info.Size())
-	runData("encoding", enc)
-	runData("encodingDetected", detected)
-	runData("outputEncoding", "utf-8")
-	runData("lineEndings", lineEndings)
-	runData("mixed", mixed)
-	runData("trailingNewline", trailing)
-	runData("totalLines", lineCount)
-	runData("startLine", startLine)
-	runData("endLine", endLine)
-	runData("selectedLines", len(selected))
-	runData("truncated", rangeTruncated)
-	runData("hasBroken", hasBroken)
-	if hasBroken {
-		runData("broken", broken)
+func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
+	if jsonOutputMode {
+		return
 	}
-	runData("text", joinedText)
-	runData("lines", selected)
-
-	fmt.Printf("Read text: %s\n", norm)
-	fmt.Printf("  Encoding: %s (BOM: %v) -> UTF-8\n", enc.Name, enc.BOM)
-	fmt.Printf("  Line endings: %s (mixed: %v, trailing: %s, lines: %d)\n", lineEndings, mixed, trailing, lineCount)
-	if hasSlice {
-		if len(selected) == 0 {
-			fmt.Printf("  Range: 0 lines selected of %d\n", lineCount)
+	fmt.Printf("Read text: %s\n", f.path)
+	if w := f.window; w != nil {
+		fmt.Printf("  Bytes: %d-%d of %d\n", w.Offset, w.Next, f.size)
+		if o.base64 {
+			fmt.Println("---")
+			fmt.Println(w.Base64)
+			return
+		}
+	}
+	fmt.Printf("  Encoding: %s (BOM: %v) -> UTF-8\n", f.enc.Name, f.enc.BOM)
+	fmt.Printf("  Line endings: %s (mixed: %v, trailing: %s, lines: %d)\n", f.lineEndings, f.mixed, f.trailing, f.lineCount)
+	if o.sliced() {
+		if len(p.lines) == 0 {
+			fmt.Printf("  Range: 0 lines selected of %d\n", f.lineCount)
 		} else {
-			fmt.Printf("  Range: lines %d-%d of %d (%d lines)\n", startLine, endLine, lineCount, len(selected))
+			fmt.Printf("  Range: lines %d-%d of %d (%d lines)\n", p.startLine, p.endLine, f.lineCount, len(p.lines))
 		}
 	}
-	if hasBroken {
-		fmt.Printf("  Broken characters: %s\n", broken.Describe())
+	if f.broken.Total() > 0 {
+		fmt.Printf("  Broken characters: %s\n", f.broken.Describe())
 	}
 	fmt.Println("---")
-	for _, line := range selected {
-		fmt.Println(line)
+	text := longText()
+	for _, line := range p.lines {
+		_, _ = text.WriteString(line)
+		_ = text.WriteByte('\n')
 	}
+	_ = text.Flush()
+}
+
+// readTextPartData is what one part says, in a single answer's data or in one
+// element of data.parts.
+func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
+	if w := f.window; w != nil && w.isBase64 {
+		return map[string]interface{}{
+			"path": f.path, "sizeBytes": f.size, "base64": w.Base64,
+			"offset": w.Offset, "nextOffset": w.Next, "endOfFile": w.Next >= f.size,
+		}
+	}
+	d := map[string]interface{}{
+		"path":             f.path,
+		"sizeBytes":        f.size,
+		"encoding":         f.enc,
+		"encodingDetected": f.detected,
+		"outputEncoding":   "utf-8",
+		"lineEndings":      f.lineEndings,
+		"mixed":            f.mixed,
+		"trailingNewline":  f.trailing,
+		"totalLines":       f.lineCount,
+		"startLine":        p.startLine,
+		"endLine":          p.endLine,
+		"selectedLines":    len(p.lines),
+		"truncated":        p.truncated,
+		"hasBroken":        f.broken.Total() > 0,
+		"text":             p.text,
+		"lines":            p.lines,
+	}
+	if f.broken.Total() > 0 {
+		d["broken"] = f.broken
+	}
+	if p.only == "text" {
+		delete(d, "lines")
+	} else if p.only == "lines" {
+		delete(d, "text")
+	}
+	if w := f.window; w != nil {
+		// Line numbers and totals of this answer count within the window.
+		d["offset"], d["nextOffset"], d["endOfFile"] = w.Offset, w.Next, w.Next >= f.size
+	}
+	return d
+}
+
+func runReadText(o *readTextOpts, hl *HistoryLogger) error {
+	if inspectStopped() {
+		fmt.Println("Stopped before starting.")
+		return nil
+	}
+	if o.partCount() > 1 {
+		return runReadTextParts(o)
+	}
+
+	one := o.parts(o.targets[0])[0]
+	f, err := loadReadTextFile(one, one.target, !one.sliced())
+	if err != nil {
+		return err
+	}
+	p, err := selectReadTextPart(f, one, readTextMaxBytes(one))
+	if err != nil {
+		return err
+	}
+
+	runNumber("sizeBytes", f.size)
+	runNumber("totalLines", f.lineCount)
+	runNumber("selectedLines", len(p.lines))
+	runNumber("startLine", p.startLine)
+	runNumber("endLine", p.endLine)
+	runNumber("outputBytes", p.size)
+	runNumber("crlfCount", f.crlf)
+	runNumber("lfCount", f.lf)
+	runNumber("crCount", f.cr)
+
+	for key, value := range readTextPartData(f, p) {
+		runData(key, value)
+	}
+
+	printReadTextPart(f, one, p)
 	return nil
+}
+
+// runReadTextParts reads every part it can. A part that cannot be read is named
+// in data.parts, and the returned error makes the exit code say that not
+// everything was read.
+func runReadTextParts(o *readTextOpts) error {
+	total := o.partCount()
+	parts := make([]map[string]interface{}, 0, total)
+	left := readTextMaxBytes(o)
+	var outputBytes, read, failed int
+	var firstErr error
+
+	fail := func(part *readTextOpts, path string, err error) {
+		failed++
+		if firstErr == nil {
+			firstErr = err
+		}
+		message := formatCLIError(err)
+		entry := map[string]interface{}{
+			"path":     path,
+			"error":    message,
+			"exitCode": failureExitCode(err),
+		}
+		if reason := jsonRefusalReason(err); reason != "" {
+			entry["reason"] = reason
+		}
+		if part.hasLines {
+			entry["requestedFrom"], entry["requestedTo"] = part.lineFrom, part.lineTo
+		}
+		parts = append(parts, entry)
+		fmt.Printf("Not read: %s\n  %s\n", path, message)
+	}
+	record := func() {
+		runNumber("parts", total)
+		runNumber("partsRead", read)
+		runNumber("partsFailed", failed)
+		runNumber("outputBytes", outputBytes)
+		runData("parts", parts)
+	}
+
+	ahead := newReadTextAhead(o)
+	defer ahead.stop()
+	for i, target := range o.targets {
+		if inspectStopped() {
+			record()
+			return errRunStopped
+		}
+		wanted := o.parts(target)
+		f, loadErr := ahead.load(i, !wanted[0].sliced())
+		if errors.Is(loadErr, errRunStopped) {
+			record()
+			return errRunStopped
+		}
+		for _, part := range wanted {
+			if loadErr != nil {
+				fail(part, target.path, loadErr)
+				continue
+			}
+			p, err := selectReadTextPart(f, part, left)
+			if err != nil {
+				fail(part, f.path, err)
+				continue
+			}
+			left -= int64(p.size)
+			outputBytes += p.size
+			read++
+			parts = append(parts, readTextPartData(f, p))
+			printReadTextPart(f, part, p)
+		}
+	}
+	record()
+
+	if firstErr == nil {
+		return nil
+	}
+	return &jsonRefusalError{
+		code:        failureExitCode(firstErr),
+		reason:      jsonRefusalReason(firstErr),
+		allowOption: jsonRefusalAllowOption(firstErr),
+		err:         fmt.Errorf("read-text: %d of %d parts were not read; first: %w", failed, total, firstErr),
+	}
 }

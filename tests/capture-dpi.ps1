@@ -49,12 +49,16 @@ function Resolve-CallerPath([string]$p, [string]$base) {
 }
 $basePwd = (Get-Location).ProviderPath
 $repo = Split-Path $PSScriptRoot -Parent
+# The stage machine gets this script and a build, not always the helper: without it every step is native.
+$fileDoCli = Join-Path $repo 'scripts\filedo-cli.ps1'
+$useFileDo = Test-Path -LiteralPath $fileDoCli
+if ($useFileDo) { . $fileDoCli }
 if (-not $Exe) {
     $candidates = @(
         (Join-Path $repo 'dist\bin\filedo_win.exe'),
         (Join-Path $repo 'filedo_wpf\bin\Release\net10.0-windows\filedo_win.exe')
     )
-    $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $Exe = $candidates | Where-Object { if ($useFileDo) { Test-FileDoPath -Path $_ } else { Test-Path -LiteralPath $_ } } | Select-Object -First 1
     if (-not $Exe) { throw "no filedo_win.exe found (pass -Exe)" }
 } else {
     $Exe = Resolve-CallerPath $Exe $basePwd
@@ -110,7 +114,8 @@ function Set-Gui([string]$n, $v, [string]$kind = 'String') {
     $k.SetValue($n, $v, [Microsoft.Win32.RegistryValueKind]$kind); $k.Close()
 }
 
-if (Get-Process filedo_win -ErrorAction SilentlyContinue) { throw 'a filedo_win window is already open; close it first' }
+$open = if ($useFileDo) { Test-FileDoProcessRunning -Name 'filedo_win' } else { [bool](Get-Process filedo_win -ErrorAction SilentlyContinue) }
+if ($open) { throw 'a filedo_win window is already open; close it first' }
 $target = if ($Monitor) {
     [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $Monitor } | Select-Object -First 1
 } else {
@@ -123,7 +128,7 @@ $prefix = if ($Window -eq 'disks') { 'DiskManager' } else { 'Shell' }
 $startArea = if ($Path -eq 'launch') { $wa } else { $primary }
 $startDpi = if ($Path -eq 'launch') { [CdWin]::DpiAtPoint($wa.Left + 50, $wa.Top + 50) } else { 0 }
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+if ($useFileDo) { New-FileDoDirectory -Path $OutDir } else { New-Item -ItemType Directory -Force -Path $OutDir | Out-Null }
 $snapshot = Get-Snapshot
 $proc = $null
 try {
@@ -139,7 +144,7 @@ try {
     }
     $argv = if ($Window -eq 'disks') { @('--disks') } else { @() }
     $scratch = Join-Path $env:TEMP 'filedo-capture-dpi-state'
-    New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+    if ($useFileDo) { New-FileDoDirectory -Path $scratch } else { New-Item -ItemType Directory -Force -Path $scratch | Out-Null }
     $env:FILEDO_STATE_DIR = $scratch
     $proc = if ($argv.Count) { Start-Process $Exe -ArgumentList $argv -PassThru -WorkingDirectory $env:TEMP } else { Start-Process $Exe -PassThru -WorkingDirectory $env:TEMP }
     $h = [IntPtr]::Zero
@@ -184,7 +189,10 @@ try {
     "{0}: window dpi {1} ({2} %), client {3}x{4}, on the named display: {5}" -f $name, $dpi, [int]($dpi * 100 / 96), $w, $hh, $onTarget
 }
 finally {
-    if ($proc -and -not $proc.HasExited) { $proc.Kill(); $proc.WaitForExit(5000) | Out-Null }
+    if ($proc -and -not $proc.HasExited) {
+        if ($useFileDo) { Stop-FileDoProcess -ProcessId $proc.Id -Name ([IO.Path]::GetFileName($Exe)) } else { $proc.Kill() }
+        $proc.WaitForExit(5000) | Out-Null
+    }
     Restore-Snapshot $snapshot
     Remove-Item Env:FILEDO_STATE_DIR -ErrorAction SilentlyContinue
 }

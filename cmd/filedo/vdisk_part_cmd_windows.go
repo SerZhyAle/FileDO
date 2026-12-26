@@ -79,7 +79,7 @@ func vdPartRoute(verb string, rest []string, batch bool) (bool, error) {
 	isPart := false
 	if len(rest) > 0 && !special {
 		switch verb {
-		case "unmount", "save", "forget", "auto", "guard", "list", "status", "stop", "disks", "new", "register", "unregister":
+		case "unmount", "save", "forget", "auto", "guard", "list", "status", "stop", "disks", "new", "register", "unregister", "autorepair":
 			return false, nil
 		}
 		if vdPartWordIsPath(rest[0], vdPathExists) {
@@ -371,7 +371,7 @@ func vdNewPart(args []string, batch bool) error {
 	req := vdRequest{Part: &vdPartRequest{Op: "create", DiskGUID: d.GUID, Offset: ext.Offset, Size: psize, Layout: d.Partitions, BrokerPID: os.Getpid()}}
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		if batch {
-			return errTransport("creating a partition needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+			return vdNeedsAdmin("creating a partition", "")
 		}
 		fmt.Println("Creating the partition needs administrator consent; Windows will ask for it now.")
 	}
@@ -713,13 +713,14 @@ func vdAdopt(args []string, batch bool) error {
 
 // ---------------------------------------------------------------- vd image
 
-// vdImage: filedo vd image <name> to <new.fdd> [force] - the partition copied
+// vdImage: filedo vd image <name> [to] <new.fdd> [force] - the partition copied
 // into an ordinary container file (section 4.4).
 func vdImage(args []string, batch bool) error {
-	if len(args) < 3 || !strings.EqualFold(args[1], "to") {
+	args = vdDropTo(args, 1)
+	if len(args) < 2 || strings.EqualFold(args[1], "to") {
 		return vdUsagef("image needs a partition disk and a new file: filedo vd image <name> to <new.fdd>")
 	}
-	for _, w := range args[3:] {
+	for _, w := range args[2:] {
 		if !strings.EqualFold(w, "force") && !strings.EqualFold(w, "-y") {
 			return vdUsagef("image takes a partition disk, to <new.fdd> and force")
 		}
@@ -735,7 +736,7 @@ func vdImage(args []string, batch bool) error {
 	case e.partPending() != "":
 		return fmt.Errorf("%w: %s", vdisk.ErrDamaged, e.partUnfinishedText())
 	}
-	dst := args[2]
+	dst := args[1]
 	if err := vdRefuseCredentialSlot("new file slot", dst); err != nil {
 		return err
 	}
@@ -988,6 +989,7 @@ func vdPartCopy(e vdRegEntry, args []string, seal bool, batch bool) error {
 	if seal {
 		verb = "seal"
 	}
+	args = vdDropTo(args, 0)
 	if len(args) < 1 {
 		return vdUsagef("%s needs a new file: filedo vd %s %s <new.fdd> [nopass]", verb, verb, e.Name)
 	}
@@ -1153,7 +1155,7 @@ func vdPartDestroy(e vdRegEntry, args []string, batch bool) error {
 	elevated := windows.GetCurrentProcessToken().IsElevated()
 	if !elevated {
 		if batch {
-			return errTransport("deleting a partition needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+			return vdNeedsAdmin("deleting a partition", "")
 		}
 		fmt.Println("Deleting the partition needs administrator consent; Windows will ask for it now.")
 	}
@@ -1339,7 +1341,7 @@ type vdPartServeOpts struct {
 func vdPartServe(e vdRegEntry, o vdPartServeOpts, batch bool) error {
 	elevated := windows.GetCurrentProcessToken().IsElevated()
 	if batch && !elevated {
-		return errTransport("mounting needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+		return vdNeedsAdmin("mounting", "")
 	}
 	if e.partPending() != "" || e.ContainerID == "" {
 		return fmt.Errorf("%w: %s", vdisk.ErrDamaged, e.partUnfinishedText())

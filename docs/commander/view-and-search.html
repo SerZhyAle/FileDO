@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander in the dark theme: two panels with demo folders and the F-key bar" />
+    <meta property="og:title" content="View and find in FileDO Commander" />
+    <meta property="og:description" content="View files with F3, preview them beside the panels, browse thumbnails and search names and text in FileDO Commander." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "View and find in FileDO Commander",
+        "headline": "View and find in FileDO Commander",
+        "description": "View files with F3, preview them beside the panels, browse thumbnails and search names and text in FileDO Commander.",
+        "url": "https://serzhyale.github.io/FileDO/commander/view-and-search.html",
+        "inLanguage": [
+          "en"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "View and find",
+            "item": "https://serzhyale.github.io/FileDO/commander/view-and-search.html"
+          }
+        ]
+      }
+    </script>
+    <title>View and find in FileDO Commander</title>
+    <meta
+      name="description"
+      content="View files with F3, preview them beside the panels, browse thumbnails and search names and text in FileDO Commander."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", t);
+          var l = new URLSearchParams(location.search).get("lang") || localStorage.getItem("sza-lang") || localStorage.getItem("fd-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") l = "en";
+          document.documentElement.setAttribute("data-lang", l);
+          document.documentElement.setAttribute("lang", l === "ua" ? "uk" : l);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Language">
+        <button data-set-lang="ru">RU</button
+        ><button data-set-lang="en">EN</button
+        ><button data-set-lang="ua">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="en">Install</span><span data-l="ru">Установить</span><span data-l="ua">Встановити</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/commander/view-and-search.html" hreflang="de" lang="de">DE</a><a href="../fr/commander/view-and-search.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Breadcrumb"><a href="../">FileDO</a> / <a href="index.html"><span data-l="en">FileDO Commander</span><span data-l="ru">FileDO Commander</span><span data-l="ua">FileDO Commander</span></a> / <span aria-current="page"><span data-l="en">View and find</span><span data-l="ru">Просмотр и поиск</span><span data-l="ua">Перегляд і пошук</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="en">Guide · FileDO Commander</span><span data-l="ru">Руководство · FileDO Commander</span><span data-l="ua">Посібник · FileDO Commander</span></p>
+        <h1><span data-l="en">View and find</span><span data-l="ru">Просмотр и поиск</span><span data-l="ua">Перегляд і пошук</span></h1>
+        <p class="lead"><span data-l="en">Look into files without changing them, and find them across folders and drives.</span><span data-l="ru">Заглядывайте в файлы, не меняя их, и находите их в папках и на дисках.</span><span data-l="ua">Заглядайте у файли, не змінюючи їх, і знаходьте їх у теках та на дисках.</span></p>
+      </section>
+
+      <section class="section" id="view">
+        <h2><span data-l="en">View a file (F3)</span><span data-l="ru">Просмотр файла (F3)</span><span data-l="ua">Перегляд файлу (F3)</span></h2>
+        <p><span data-l="en"><kbd>F3</kbd> opens the file under the cursor by its kind. Text, logs and other bytes open in the built-in read-only viewer. It reads only the part on screen, so a multi-gigabyte log opens without loading whole.</span><span data-l="ru"><kbd>F3</kbd> открывает файл под курсором по его виду. Текст, журналы и прочие байты открываются во встроенном просмотрщике только для чтения. Он читает лишь видимую часть, поэтому журнал в несколько гигабайт открывается без загрузки целиком.</span><span data-l="ua"><kbd>F3</kbd> відкриває файл під курсором за його видом. Текст, журнали та інші байти відкриваються у вбудованому переглядачі лише для читання. Він читає тільки видиму частину, тож журнал на кілька гігабайтів відкривається без повного завантаження.</span></p>
+        <p><span data-l="en">Pictures, video and audio open in FastMediaSorter for Windows when it is installed. Books and documents go to doc2html or your chosen reader. Set a viewer of your own in <em>Settings, Programs, Open with</em> to override this.</span><span data-l="ru">Картинки, видео и звук открываются в FastMediaSorter для Windows, если он установлен. Книги и документы передаются в doc2html или выбранную читалку. Свой просмотрщик задаётся в <em>Настройки, Программы, Открывать с помощью</em>.</span><span data-l="ua">Зображення, відео та звук відкриваються у FastMediaSorter для Windows, якщо його встановлено. Книги й документи передаються в doc2html або вибрану читалку. Власний переглядач задається в <em>Налаштування, Програми, Відкривати за допомогою</em>.</span></p>
+        <ul>
+          <li><span data-l="en"><kbd>1</kbd> to <kbd>7</kbd> switch the view: text, binary, hex, picture facts, plain HTML, UTF-16 and UTF-8. <kbd>W</kbd> wraps long lines, <kbd>E</kbd> changes the encoding.</span><span data-l="ru"><kbd>1</kbd>-<kbd>7</kbd> переключают вид: текст, двоичный, hex, сведения о картинке, HTML без разметки, UTF-16 и UTF-8. <kbd>W</kbd> переносит длинные строки, <kbd>E</kbd> меняет кодировку.</span><span data-l="ua"><kbd>1</kbd>-<kbd>7</kbd> перемикають вигляд: текст, двійковий, hex, відомості про зображення, HTML без розмітки, UTF-16 і UTF-8. <kbd>W</kbd> переносить довгі рядки, <kbd>E</kbd> змінює кодування.</span></li>
+          <li><span data-l="en"><kbd>Ctrl</kbd>+<kbd>F</kbd> finds text, <kbd>N</kbd> and <kbd>P</kbd> go to the next and previous file of the folder, <kbd>Esc</kbd> closes the window.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>F</kbd> ищет текст, <kbd>N</kbd> и <kbd>P</kbd> переходят к следующему и предыдущему файлу папки, <kbd>Esc</kbd> закрывает окно.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>F</kbd> шукає текст, <kbd>N</kbd> і <kbd>P</kbd> переходять до наступного та попереднього файлу теки, <kbd>Esc</kbd> закриває вікно.</span></li>
+          <li><span data-l="en"><kbd>F4</kbd> edits in your editor or Notepad. <kbd>Shift</kbd>+<kbd>F4</kbd> creates a new text file and never overwrites one that exists. <kbd>Shift</kbd>+<kbd>F3</kbd> views by name, <kbd>Alt</kbd>+<kbd>F3</kbd> and <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F4</kbd> use the second viewer and editor.</span><span data-l="ru"><kbd>F4</kbd> открывает в вашем редакторе или Блокноте. <kbd>Shift</kbd>+<kbd>F4</kbd> создаёт новый текстовый файл и никогда не перезаписывает существующий. <kbd>Shift</kbd>+<kbd>F3</kbd> - просмотр по имени, <kbd>Alt</kbd>+<kbd>F3</kbd> и <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F4</kbd> - второй просмотрщик и редактор.</span><span data-l="ua"><kbd>F4</kbd> відкриває у вашому редакторі або Блокноті. <kbd>Shift</kbd>+<kbd>F4</kbd> створює новий текстовий файл і ніколи не перезаписує наявний. <kbd>Shift</kbd>+<kbd>F3</kbd> - перегляд за назвою, <kbd>Alt</kbd>+<kbd>F3</kbd> та <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F4</kbd> - другий переглядач і редактор.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="quick-view">
+        <h2><span data-l="en">Quick view</span><span data-l="ru">Быстрый просмотр</span><span data-l="ua">Швидкий перегляд</span></h2>
+        <p><span data-l="en"><kbd>Ctrl</kbd>+<kbd>Q</kbd> turns the other panel into a preview that follows the cursor; press it again to get the panel back. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> opens the same preview in its own window.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>Q</kbd> превращает соседнюю панель в просмотр, который следует за курсором; повторное нажатие возвращает панель. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> открывает тот же просмотр в отдельном окне.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>Q</kbd> перетворює сусідню панель на перегляд, що йде за курсором; повторне натискання повертає панель. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> відкриває той самий перегляд в окремому вікні.</span></p>
+        <p><span data-l="en">It shows pictures, text and logs, the contents of a ZIP archive, facts about a file, and for a folder the item count and size when you ask for them. When a picture cannot be decoded, you see text or bytes instead. Large files get a bounded preview.</span><span data-l="ru">Он показывает картинки, тексты и журналы, содержимое ZIP-архива, сведения о файле, а для папки по запросу - число объектов и размер. Если картинку не удаётся прочитать, вместо неё видны текст или байты. Большие файлы показываются ограниченно.</span><span data-l="ua">Він показує зображення, тексти й журнали, вміст ZIP-архіву, відомості про файл, а для теки на запит - кількість об'єктів і розмір. Якщо зображення не вдається прочитати, замість нього видно текст або байти. Великі файли показуються обмежено.</span></p>
+      </section>
+
+      <section class="section" id="thumbnails">
+        <h2><span data-l="en">Thumbnails</span><span data-l="ru">Миниатюры</span><span data-l="ua">Мініатюри</span></h2>
+        <p><span data-l="en"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F1</kbd> shows the active panel as picture tiles. Tiles fill in the background, so a slow network share does not stop you. They are kept in a cache on this PC with a size limit, and the folder opens faster next time.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F1</kbd> показывает активную панель плитками с картинками. Плитки заполняются в фоне, поэтому медленная сетевая папка вас не задерживает. Они хранятся в кэше на этом ПК с пределом размера, и в следующий раз папка открывается быстрее.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F1</kbd> показує активну панель плитками із зображеннями. Плитки заповнюються у фоні, тож повільна мережева тека вас не затримує. Вони зберігаються в кеші на цьому ПК з обмеженням розміру, і наступного разу тека відкривається швидше.</span></p>
+        <p><span data-l="en">A folder that mostly holds pictures can switch to thumbnails by itself. Tile size, captions, cache folder and limit are in <em>Settings, Look, Thumbnails</em>.</span><span data-l="ru">Папка, где в основном картинки, может сама переключаться на миниатюры. Размер плиток, подписи, папка и предел кэша - в <em>Настройки, Вид, Миниатюры</em>.</span><span data-l="ua">Тека, де здебільшого зображення, може сама перемикатися на мініатюри. Розмір плиток, підписи, тека та межа кешу - в <em>Налаштування, Вигляд, Мініатюри</em>.</span></p>
+      </section>
+
+      <section class="section" id="search">
+        <h2><span data-l="en">Search across files</span><span data-l="ru">Поиск по файлам</span><span data-l="ua">Пошук по файлах</span></h2>
+        <p><span data-l="en"><kbd>Alt</kbd>+<kbd>F7</kbd> opens the Search window; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F7</kbd> opens one more. It runs beside the panels, so you keep working while it looks.</span><span data-l="ru"><kbd>Alt</kbd>+<kbd>F7</kbd> открывает окно поиска, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F7</kbd> - ещё одно. Поиск идёт рядом с панелями, и вы продолжаете работать.</span><span data-l="ua"><kbd>Alt</kbd>+<kbd>F7</kbd> відкриває вікно пошуку, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F7</kbd> - ще одне. Пошук триває поруч із панелями, і ви працюєте далі.</span></p>
+        <ul>
+          <li><span data-l="en">Name masks or regular expressions, several folders, depth, exclusions, size, date and attributes.</span><span data-l="ru">Маски имён или регулярные выражения, несколько папок, глубина, исключения, размер, дата и атрибуты.</span><span data-l="ua">Маски назв або регулярні вирази, кілька тек, глибина, винятки, розмір, дата й атрибути.</span></li>
+          <li><span data-l="en">Text inside files in the encodings you choose, names inside ZIP archives, and duplicate files.</span><span data-l="ru">Текст внутри файлов в выбранных кодировках, имена внутри ZIP-архивов и файлы-дубликаты.</span><span data-l="ua">Текст усередині файлів у вибраних кодуваннях, назви всередині ZIP-архівів і файли-дублікати.</span></li>
+          <li><span data-l="en">Results appear as they are found. Locked and unreadable files are counted and skipped. <strong>Stop</strong> keeps what is already listed, and <strong>Go to folder</strong> takes the panel there.</span><span data-l="ru">Результаты появляются по мере нахождения. Занятые и нечитаемые файлы подсчитываются и пропускаются. <strong>Стоп</strong> сохраняет уже найденное, <strong>Перейти в папку</strong> переводит туда панель.</span><span data-l="ua">Результати з'являються в міру знаходження. Зайняті й нечитабельні файли підраховуються та пропускаються. <strong>Стоп</strong> зберігає вже знайдене, <strong>Перейти до теки</strong> переводить туди панель.</span></li>
+          <li><span data-l="en">Save a search under a name and run it again. With <strong>Use Everything</strong> checked, the name search goes to the Everything program.</span><span data-l="ru">Поиск можно сохранить под именем и запускать снова. С флажком <strong>Использовать Everything</strong> поиск по имени передаётся программе Everything.</span><span data-l="ua">Пошук можна зберегти під назвою та запускати знову. З прапорцем <strong>Використовувати Everything</strong> пошук за назвою передається програмі Everything.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="working-list">
+        <h2><span data-l="en">Working list</span><span data-l="ru">Рабочий список</span><span data-l="ua">Робочий список</span></h2>
+        <p><span data-l="en">A working list is a panel tab that collects files and folders from different folders, drives and shares without moving them. Open it from the selection with <strong>Show only the selected</strong> in the menu, drop items into it, or send search results there with <strong>Feed to list</strong>.</span><span data-l="ru">Рабочий список - это вкладка панели, собирающая файлы и папки из разных папок, дисков и сетевых ресурсов, не перемещая их. Откройте его из выделенного пунктом меню <strong>Показать только выделенное</strong>, перетащите в него объекты или отправьте туда результаты поиска кнопкой <strong>На панель</strong>.</span><span data-l="ua">Робочий список - це вкладка панелі, що збирає файли й теки з різних тек, дисків і мережевих ресурсів, не переміщуючи їх. Відкрийте його з виділеного пунктом меню <strong>Показати лише виділене</strong>, перетягніть у нього об'єкти або надішліть туди результати пошуку кнопкою <strong>На панель</strong>.</span></p>
+        <p><span data-l="en">Copy, move, delete, pack, checksum, secure and send to phone work on the whole list as one FileDO job. You can open the real folder of any item, and save the list under a name to reopen it after a restart.</span><span data-l="ru">Копирование, перемещение, удаление, упаковка, контрольные суммы, защита и отправка на телефон выполняются над всем списком одним заданием FileDO. Можно открыть настоящую папку любого объекта и сохранить список под именем, чтобы открыть его после перезапуска.</span><span data-l="ua">Копіювання, переміщення, видалення, пакування, контрольні суми, захист і надсилання на телефон виконуються над усім списком одним завданням FileDO. Можна відкрити справжню теку будь-якого об'єкта та зберегти список під назвою, щоб відкрити його після перезапуску.</span></p>
+      </section>
+
+      <section class="section" id="branch-view">
+        <h2><span data-l="en">Branch view</span><span data-l="ru">Просмотр ветки</span><span data-l="ua">Перегляд гілки</span></h2>
+        <p><span data-l="en"><kbd>Ctrl</kbd>+<kbd>B</kbd> lists every file under the current folder in one flat list with its relative path; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> does the same for the selected folders. Sort, filter and mark as usual, stop a long scan at any time, and press <kbd>Ctrl</kbd>+<kbd>B</kbd> again to return. Branch view works for local and network folders and has a file limit.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>B</kbd> показывает все файлы внутри текущей папки одним плоским списком с относительными путями; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> - то же для выбранных папок. Сортируйте, фильтруйте и отмечайте как обычно, долгий обход можно остановить, а повторное <kbd>Ctrl</kbd>+<kbd>B</kbd> возвращает обычный вид. Работает для локальных и сетевых папок; число файлов ограничено.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>B</kbd> показує всі файли всередині поточної теки одним плоским списком із відносними шляхами; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> - те саме для вибраних тек. Сортуйте, фільтруйте й позначайте як звичайно, довгий обхід можна зупинити, а повторне <kbd>Ctrl</kbd>+<kbd>B</kbd> повертає звичайний вигляд. Працює для локальних і мережевих тек; кількість файлів обмежена.</span></p>
+      </section>
+
+      <section class="section" id="keys-and-settings">
+        <p><span data-l="en">All keys are in <a href="keys.html">Commander keys</a>; every option is in <a href="settings.html">Commander settings</a>.</span><span data-l="ru">Все клавиши - в разделе <a href="keys.html">Клавиши Commander</a>, все параметры - в <a href="settings.html">Настройках Commander</a>.</span><span data-l="ua">Усі клавіші - у розділі <a href="keys.html">Клавіші Commander</a>, усі параметри - в <a href="settings.html">Налаштуваннях Commander</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span><a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: {
+          title: "View and find in FileDO Commander",
+          description: "View files with F3, preview them beside the panels, browse thumbnails and search names and text in FileDO Commander.",
+        },
+        ru: {
+          title: "Просмотр и поиск в FileDO Commander",
+          description: "Просмотр файлов по F3, быстрый просмотр, миниатюры и поиск по именам и тексту в FileDO Commander.",
+        },
+        ua: {
+          title: "Перегляд і пошук у FileDO Commander",
+          description: "Перегляд файлів за F3, швидкий перегляд, мініатюри та пошук за назвами й текстом у FileDO Commander.",
+        },
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

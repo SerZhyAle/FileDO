@@ -112,7 +112,7 @@ func (c *Container) ExportRawResumable(ctx context.Context, dest string, form Ra
 		return 0, ioErr(serr)
 	}
 
-	partial := dest + fsx.PartialSuffix
+	partial := fsx.PartialName(dest)
 	size := info.LogicalSize
 	var f *os.File
 	startOff := int64(0)

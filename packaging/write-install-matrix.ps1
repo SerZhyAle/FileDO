@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
   Writes the component and channel table of the install guide from the packaging files, never by hand
@@ -20,8 +20,9 @@
                      nothing, so the Explorer entries and the file types come from a command
                      (filedo fdsec register, filedo vd register).
     Microsoft Store  msix/AppxManifest.xml as the default Store build stages it: New-FileDOManifest of
-                     msix/msix-manifest.ps1 without -ExplorerCommand. Its applications and command alias, its
-                     file type associations and their verbs, the context-menu extension, the capabilities.
+                     msix/msix-manifest.ps1 (default-ON Explorer command, FILEDO-0875). Its applications
+                     and command alias, its file type associations and their verbs, the context-menu
+                     extension (including FileDO Commander verbs), and the capabilities.
 
   Mounting a virtual disk, and sharing one, needs administrator consent for the iSCSI initiator step: the
   unpackaged program asks for it, a package that declares no allowElevation capability cannot.
@@ -34,7 +35,8 @@
 .PARAMETER Check
   Render and compare; write nothing.
 
-  Exit codes (CHECK-VERDICT): 0 written or matching, 1 a page differs (-Check) or lacks its markers,
+  Exit codes (CHECK-VERDICT): 0 written or matching, 1 a page differs (-Check), lacks its markers, or a
+  WiX source is present but is not well-formed XML (a defect in the source, not a missing input),
   2 an input is missing or cannot be read, or the bundle is not the shape this script reads.
 #>
 [CmdletBinding(PositionalBinding = $false)]
@@ -44,24 +46,31 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 
 function Stop-Unverified([string]$why) {
     Write-Host "install-matrix: COULD NOT VERIFY ($why)" -ForegroundColor Yellow
     exit 2
 }
 
+function Stop-Defect([string]$why) {
+    Write-Host "  FAIL  $why" -ForegroundColor Red
+    Write-Host "install-matrix: FAIL (1 problem(s))" -ForegroundColor Red
+    exit 1
+}
+
 function Read-Input([string]$rel) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if (-not (Test-FileDoPath -Path $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
     return [IO.File]::ReadAllText($full)
 }
 
 # ---- Inputs --------------------------------------------------------------------------------------
-try { [xml]$wxs = Read-Input 'packaging/wix/FileDO.wxs' } catch { Stop-Unverified "packaging/wix/FileDO.wxs does not parse: $($_.Exception.Message)" }
-try { [xml]$bundle = Read-Input 'packaging/wix/FileDO-bundle.wxs' } catch { Stop-Unverified "packaging/wix/FileDO-bundle.wxs does not parse: $($_.Exception.Message)" }
+try { [xml]$wxs = Read-Input 'packaging/wix/FileDO.wxs' } catch { Stop-Defect "packaging/wix/FileDO.wxs does not parse: $($_.Exception.Message)" }
+try { [xml]$bundle = Read-Input 'packaging/wix/FileDO-bundle.wxs' } catch { Stop-Defect "packaging/wix/FileDO-bundle.wxs does not parse: $($_.Exception.Message)" }
 $winget = Read-Input 'winget/SerZhyAle.FileDO.installer.yaml'
 $helpers = Join-Path $root 'msix\msix-manifest.ps1'
-if (-not (Test-Path -LiteralPath $helpers -PathType Leaf)) { Stop-Unverified 'msix/msix-manifest.ps1 is missing' }
+if (-not (Test-FileDoPath -Path $helpers -PathType Leaf)) { Stop-Unverified 'msix/msix-manifest.ps1 is missing' }
 . $helpers
 try {
     $store = New-FileDOManifest -TemplatePath (Join-Path $root 'msix\AppxManifest.xml') -IdentityName 'Matrix.Read' `
@@ -108,6 +117,7 @@ $apps = @($store.SelectNodes('/m:Package/m:Applications/m:Application', $ns))
 $storeExe = @($apps | ForEach-Object { $_.GetAttribute('Executable') })
 $storeAlias = @($store.SelectNodes("//*[local-name()='ExecutionAlias']") | ForEach-Object { $_.GetAttribute('Alias') })
 $storeMenus = @($store.SelectNodes("//*[@Category='windows.fileExplorerContextMenus']")).Count -gt 0
+$storeCommanderMenu = @($store.SelectNodes("//*[local-name()='Verb' and (@Id='FileDOCommander' or @Id='FileDOCommanderBackground' or @Id='FileDOCommanderDrive')]")).Count -eq 3
 function Get-StoreType([string]$ext) {
     $assoc = @($store.SelectNodes("//uap:FileTypeAssociation[uap:SupportedFileTypes/uap:FileType='$ext']", $ns))
     if (-not $assoc.Count) { return 'no' }
@@ -119,6 +129,8 @@ $storeElevates = @($store.SelectNodes("//rescap:Capability[@Name='allowElevation
 $storeDesktop = @($store.SelectNodes("//*[local-name()='Shortcut']")).Count -gt 0
 
 $program = Get-RefState 'FileDOFiles'
+$commander = Get-RefState 'CommanderFiles'
+$commanderInZip = $zipFiles -contains 'filedo_commander.exe'
 $cells = [ordered]@{
     app     = @{ setup = $program; msi = $program; winget = $(if ($hasProgram) { 'yes' } else { 'no' }); zip = $(if ($hasProgram) { 'yes' } else { 'no' })
                  store = $(if (($storeExe -contains 'filedo_win.exe') -and ($storeExe -contains 'filedo.exe')) { 'yes' } else { 'no' }) }
@@ -131,6 +143,10 @@ $cells = [ordered]@{
     desktop = @{ setup = (Get-RefState 'DesktopShortcut'); msi = (Get-RefState 'DesktopShortcut'); winget = 'no'; zip = 'no'; store = $(if ($storeDesktop) { 'yes' } else { 'no' }) }
     mount   = @{ setup = $program; msi = $program; winget = $(if ($hasProgram) { 'yes' } else { 'no' }); zip = $(if ($hasProgram) { 'yes' } else { 'no' }); store = $(if ($storeElevates) { 'yes' } else { 'no' }) }
     share   = @{ setup = $program; msi = $program; winget = $(if ($hasProgram) { 'yes' } else { 'no' }); zip = $(if ($hasProgram) { 'yes' } else { 'no' }); store = $(if ($storeElevates) { 'yes' } else { 'no' }) }
+    commander = @{ setup = $commander; msi = $commander; winget = $(if ($commanderInZip -and ($aliases -contains 'filedo_commander')) { 'yes' } else { 'no' }); zip = $(if ($commanderInZip) { 'yes' } else { 'no' })
+                   store = $(if ($storeExe -contains 'filedo_commander.exe') { 'yes' } else { 'no' }) }
+    commanderDesktop = @{ setup = (Get-RefState 'CommanderDesktopShortcut'); msi = (Get-RefState 'CommanderDesktopShortcut'); winget = 'no'; zip = 'no'; store = $(if ($storeDesktop) { 'yes' } else { 'no' }) }
+    commanderMenu = @{ setup = (Get-RefState 'CommanderFolderVerb'); msi = (Get-RefState 'CommanderFolderVerb'); winget = 'no'; zip = 'no'; store = $(if ($storeCommanderMenu) { 'yes' } else { 'no' }) }
 }
 
 # ---- Words ---------------------------------------------------------------------------------------
@@ -149,6 +165,9 @@ $rowWords = [ordered]@{
     desktop = @{ en = 'Desktop icon'; ru = 'Значок на рабочем столе'; ua = 'Піктограма на робочому столі'; de = 'Desktopsymbol'; fr = 'Icône sur le bureau' }
     mount   = @{ en = 'Mounting virtual disks'; ru = 'Подключение виртуальных дисков'; ua = 'Підключення віртуальних дисків'; de = 'Virtuelle Datenträger einbinden'; fr = 'Montage des disques virtuels' }
     share   = @{ en = 'Disk sharing through Fast Media Sorter &amp; Sharing'; ru = 'Общий доступ к дискам через Fast Media Sorter &amp; Sharing'; ua = 'Спільний доступ до дисків через Fast Media Sorter &amp; Sharing'; de = 'Datenträger-Freigabe über Fast Media Sorter &amp; Sharing'; fr = 'Partage des disques via Fast Media Sorter &amp; Sharing' }
+    commander = @{ en = 'FileDO Commander (two-panel file manager)'; ru = 'FileDO Commander (двухпанельный файловый менеджер)'; ua = 'FileDO Commander (двопанельний файловий менеджер)'; de = 'FileDO Commander (Dateimanager mit zwei Listen)'; fr = 'FileDO Commander (gestionnaire de fichiers à deux panneaux)' }
+    commanderDesktop = @{ en = 'FileDO Commander desktop icon'; ru = 'Значок FileDO Commander на рабочем столе'; ua = 'Піктограма FileDO Commander на робочому столі'; de = 'Desktopsymbol von FileDO Commander'; fr = 'Icône FileDO Commander sur le bureau' }
+    commanderMenu = @{ en = 'Open in FileDO Commander on folders and drives'; ru = 'Пункт «Open in FileDO Commander» на папках и дисках'; ua = 'Пункт «Open in FileDO Commander» на теках і дисках'; de = '„Open in FileDO Commander“ für Ordner und Laufwerke'; fr = '« Open in FileDO Commander » sur les dossiers et les lecteurs' }
 }
 $cellWords = @{
     'yes'          = @{ en = 'Yes'; ru = 'Да'; ua = 'Так'; de = 'Ja'; fr = 'Oui' }
@@ -200,15 +219,16 @@ $pages = [ordered]@{
 }
 $problems = [System.Collections.Generic.List[string]]::new()
 $written = 0
+$missing = @(Get-FileDoMissingPath -Path @($pages.Keys | ForEach-Object { Join-Path $root ($_ -replace '/', '\') }) -PathType Leaf)
 foreach ($rel in $pages.Keys) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if ($missing -contains $full) { Stop-Unverified "$rel is missing" }
     $orig = [IO.File]::ReadAllText($full)
     $block = [regex]::Matches($orig, '(?s)<!-- install-matrix:begin.*?<!-- install-matrix:end -->')
     if ($block.Count -ne 1) { $problems.Add("${rel}: expected one install-matrix block between its markers, found $($block.Count)"); continue }
     $table = Format-Table $pages[$rel]
     $next = $orig.Substring(0, $block[0].Index) + $table + $orig.Substring($block[0].Index + $block[0].Length)
-    if ($next -cne $orig) {
+    if (($next -replace "`r", "") -cne ($orig -replace "`r", "")) {
         if ($Check) { $problems.Add("${rel}: the install matrix differs from what the packaging files give - run packaging/write-install-matrix.ps1") }
         else { [IO.File]::WriteAllText($full, ($next -replace "`r`n", "`n"), [Text.UTF8Encoding]::new($false)); $written++ }
     }

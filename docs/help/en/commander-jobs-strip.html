@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Jobs strip</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Jobs strip</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Jobs strip</h1></div>
+    <p class="lead">What runs and waits, under the panels</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-jobs-strip.en.dark.png" width="1167" height="754" alt="Jobs strip: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-jobs-strip.en.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:84.9%" href="#e-line" aria-label="1, A job's line">1</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Read a job's line <a class="ref" href="#e-line">1</a>, then open its menu <a class="ref" href="#e-menu">2</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-line">
+      <summary><span class="mk">1</span><span><span class="name">A job's line</span><span class="one">One line for each job, never for each file.</span></span></summary>
+      <div class="full">
+        <p>The line says what the job does, from where to where, and its state in a word and a colour: running, waiting, done, done with problems, stopped or interrupted. A running job shows its percent, speed and time left, or the time since its start when it reports no progress. Jobs of another Commander window and jobs a script handed to FileDO show here too. A job that ended well leaves after a minute; the others stay until you remove them. Click a line for its details. With more than six jobs the last line opens Jobs and queues. The strip hides when there are no jobs.</p>
+      </div>
+    </details>
+    <details class="el" id="e-menu">
+      <summary><span class="mk">2</span><span><span class="name">Menu of a line</span><span class="one">Right-click, Shift+F10 or the menu key.</span></span></summary>
+      <div class="full">
+        <p>The menu offers only what fits the job: Stop, Continue later, Start now and Move to another queue for a waiting job, Show problems, Retry the failed items only, Already there, Details, Open the destination, Remove from the list, and Jobs and queues.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Shift</kbd> + <kbd>F10</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-focus">
+      <summary><span class="mk">3</span><span><span class="name">Keys on the strip</span><span class="one">Ctrl+J moves the focus to the strip and back.</span></span></summary>
+      <div class="full">
+        <p>With the focus on the strip, Up, Down, Home and End pick a line, Enter opens its details, Shift+F10 its menu, Delete stops the job and F1 opens this page. Esc and Tab return to the panel. The strip never takes the focus by itself.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>J</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-stop">
+      <summary><span class="mk">4</span><span><span class="name">Stop and continue later</span><span class="one">A stopped job can be continued.</span></span></summary>
+      <div class="full">
+        <p>Stop ends a job at its next safe point. Continue later starts the same job again in the same place. Copies, moves, verified moves, backups, restores, checksums, checks and batch files go on from where they stopped; other jobs start over.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Delete</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-undo-run">
+      <summary><span class="mk">5</span><span><span class="name">Undo by run number</span><span class="one">A job that changed files has a run number.</span></span></summary>
+      <div class="full">
+        <p>Choose Runs to undo in the menu to pick a finished job by its run number, time and command and take it back. Ctrl+Z undoes the last run. The list shows your own jobs; turn on Show all FileDO runs to include scripts, schedules and agents.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-outlive">
+      <summary><span class="mk">6</span><span><span class="name">Jobs outlive the window</span><span class="one">Closing Commander need not stop them.</span></span></summary>
+      <div class="full">
+        <p>Closing Commander with jobs running or waiting asks whether to keep them going or to stop them at a safe point. Kept jobs go on in FileDO in the tray, and the next Commander window shows them again. When Commander closes in Settings can stop them without asking. When the tray program itself exits, jobs stop at a safe point and at its next start wait for you, unless Continue waiting jobs after I log in is on. When a disk or share goes away, a job that can continue waits for it; another is marked interrupted.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-update">
+      <summary><span class="mk">7</span><span><span class="name">Updating FileDO</span><span class="one">Running jobs stop safely before files are replaced.</span></span></summary>
+      <div class="full">
+        <p>FileDO's setup program and MSI package stop running jobs at a safe point before they replace files. The jobs come back when the tray program starts again: they wait for your start, or go on by themselves when Continue waiting jobs after I log in is on. Before an update with winget, Scoop or the Microsoft Store, choose Stop at a safe point and exit in the menu of the FileDO tray icon.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-admin">
+      <summary><span class="mk">8</span><span><span class="name">Jobs that need administrator rights</span><span class="one">They never start unattended.</span></span></summary>
+      <div class="full">
+        <p>Such a job asks Windows for permission when you start it and never starts unattended: after logon, an update or a lost disk it waits until you choose Start now.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">9</span><span><span class="name">Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-queues.html"><b>Jobs and queues</b><span class="pill">Window</span><small>Lines of the disks and named queues</small></a></li>
+    <li><a href="commander-job-details.html"><b>Job details</b><span class="pill">Window</span><small>Everything known about one job</small></a></li>
+    <li><a href="commander-clashes.html"><b>Already there</b><span class="pill">Window</span><small>Files that exist at the destination</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

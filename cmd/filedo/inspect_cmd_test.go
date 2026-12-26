@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"hash/crc32"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -16,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"filedo/fsx"
 )
 
 func TestInspect_ParseByteSizeAndAge(t *testing.T) {
@@ -78,6 +82,57 @@ func TestInspect_NormalizeTarget(t *testing.T) {
 		if err != nil || got != tc.want {
 			t.Errorf("normalizeInspectTarget(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
 		}
+	}
+
+	tmp := t.TempDir()
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(tmp); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	for _, dirName := range []string{"a", "c"} {
+		if err := os.Mkdir(filepath.Join(tmp, dirName), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "b"), []byte("file"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tmp, "a", "hello.txt"), []byte("hi"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		in   string
+		want string
+	}{
+		{"a", filepath.Join(tmp, "a")},
+		{"c", filepath.Join(tmp, "c")},
+		{"b", filepath.Join(tmp, "b")},
+		{"a:", `A:\`},
+		{"c:", `C:\`},
+		{"z", `Z:\`},
+	} {
+		got, err := normalizeInspectTarget(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("with local entries, normalizeInspectTarget(%q) = (%q, %v), want (%q, nil)", tc.in, got, err, tc.want)
+		}
+	}
+
+	ans, raw, code := runJSONDispatch(t, "list", "a", "--json")
+	if code != 0 || ans.Status != "done" || ans.Verdict != string(VerdictDone) {
+		t.Fatalf("list a --json: code=%d status=%s raw=%s", code, ans.Status, raw)
+	}
+	if gotRoot, _ := ans.Data["root"].(string); !strings.EqualFold(gotRoot, filepath.Join(tmp, "a")) {
+		t.Errorf("list a root = %q, want %q", gotRoot, filepath.Join(tmp, "a"))
+	}
+	files, _ := ans.Data["files"].([]interface{})
+	if len(files) != 1 || files[0].(map[string]interface{})["path"] != "hello.txt" {
+		t.Errorf("list a files = %v, want [hello.txt]", files)
 	}
 }
 
@@ -226,6 +281,43 @@ func TestSizes_LargestFirstTotalsAndDepth(t *testing.T) {
 	}
 }
 
+func TestSizes_SingularAndPluralFileLabel(t *testing.T) {
+	tmp := t.TempDir()
+	for _, d := range []string{"one", "two"} {
+		if err := os.MkdirAll(filepath.Join(tmp, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(tmp, "root.bin"), make([]byte, 16), 0o644)
+	_ = os.WriteFile(filepath.Join(tmp, "one", "a.bin"), make([]byte, 160), 0o644)
+	_ = os.WriteFile(filepath.Join(tmp, "two", "a.bin"), make([]byte, 100), 0o644)
+	_ = os.WriteFile(filepath.Join(tmp, "two", "b.bin"), make([]byte, 100), 0o644)
+
+	opts, err := parseSizesArgs([]string{tmp})
+	if err != nil {
+		t.Fatalf("parseSizesArgs: %v", err)
+	}
+	var runErr error
+	out := captureStdout(t, func() {
+		runErr = runSizes(opts, nil)
+	})
+	if runErr != nil {
+		t.Fatalf("runSizes: %v", runErr)
+	}
+	if !strings.Contains(out, " 1 file   one") {
+		t.Errorf("expected singular label for 1-file subfolder, got:\n%s", out)
+	}
+	if !strings.Contains(out, " 2 files  two") {
+		t.Errorf("expected plural label for 2-file subfolder, got:\n%s", out)
+	}
+	if !strings.Contains(out, " 1 file   (files in root)") {
+		t.Errorf("expected singular label for 1 file in root, got:\n%s", out)
+	}
+	if strings.Contains(out, " 1 files") {
+		t.Errorf("unexpected plural '1 files' in output:\n%s", out)
+	}
+}
+
 func TestHash_AlgorithmsAndExpect(t *testing.T) {
 	tmp := t.TempDir()
 	f := filepath.Join(tmp, "download.bin")
@@ -240,6 +332,7 @@ func TestHash_AlgorithmsAndExpect(t *testing.T) {
 	wantSHA1 := hex.EncodeToString(sha1Sum[:])
 	md5Sum := md5.Sum(payload)
 	wantMD5 := hex.EncodeToString(md5Sum[:])
+	wantCRC32 := fmt.Sprintf("%08X", crc32.ChecksumIEEE(payload))
 
 	// Default SHA-256 compute:
 	ans, raw, code := runJSONDispatch(t, "hash", f, "--json")
@@ -257,6 +350,73 @@ func TestHash_AlgorithmsAndExpect(t *testing.T) {
 	ansSHA1, rawSHA1, codeSHA1 := runJSONDispatch(t, "hash", f, "--sha1", "--json")
 	if codeSHA1 != 0 || ansSHA1.Data["algorithm"] != "sha1" || ansSHA1.Data["hash"] != wantSHA1 {
 		t.Fatalf("hash sha1: code=%d raw=%s", codeSHA1, rawSHA1)
+	}
+
+	// CRC32 compute via --algo crc32 and shorthand --crc32 (uppercase 8-hex IEEE):
+	ansCRC, rawCRC, codeCRC := runJSONDispatch(t, "hash", f, "--algo", "crc32", "--json")
+	if codeCRC != 0 || ansCRC.Data["algorithm"] != "crc32" || ansCRC.Data["hash"] != wantCRC32 {
+		t.Fatalf("hash --algo crc32: code=%d raw=%s want=%s", codeCRC, rawCRC, wantCRC32)
+	}
+	ansCRCFlag, rawCRCFlag, codeCRCFlag := runJSONDispatch(t, "hash", f, "--crc32", "--json")
+	if codeCRCFlag != 0 || ansCRCFlag.Data["algorithm"] != "crc32" || ansCRCFlag.Data["hash"] != wantCRC32 {
+		t.Fatalf("hash --crc32: code=%d raw=%s want=%s", codeCRCFlag, rawCRCFlag, wantCRC32)
+	}
+
+	// Standard IEEE CRC32 vectors: "123456789" -> CBF43926, empty -> 00000000.
+	vecFile := filepath.Join(tmp, "vector.bin")
+	if err := os.WriteFile(vecFile, []byte("123456789"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ansVec1, rawVec1, codeVec1 := runJSONDispatch(t, "hash", vecFile, "--algo", "crc32", "--json")
+	if codeVec1 != 0 || ansVec1.Data["algorithm"] != "crc32" || ansVec1.Data["hash"] != "CBF43926" {
+		t.Fatalf("hash crc32 vector --algo: code=%d raw=%s", codeVec1, rawVec1)
+	}
+	ansVec2, rawVec2, codeVec2 := runJSONDispatch(t, "hash", vecFile, "--crc32", "--json")
+	if codeVec2 != 0 || ansVec2.Data["algorithm"] != "crc32" || ansVec2.Data["hash"] != "CBF43926" {
+		t.Fatalf("hash crc32 vector --crc32: code=%d raw=%s", codeVec2, rawVec2)
+	}
+	emptyFile := filepath.Join(tmp, "empty.bin")
+	if err := os.WriteFile(emptyFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ansEmpty, rawEmpty, codeEmpty := runJSONDispatch(t, "hash", emptyFile, "--crc32", "--json")
+	if codeEmpty != 0 || ansEmpty.Data["algorithm"] != "crc32" || ansEmpty.Data["hash"] != "00000000" {
+		t.Fatalf("hash crc32 empty: code=%d raw=%s", codeEmpty, rawEmpty)
+	}
+
+	// CRC32 --expect matches case-insensitively and reports canonical uppercase hex:
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"lowercase", []string{"hash", vecFile, "--crc32", "--expect", "cbf43926", "--json"}},
+		{"uppercase", []string{"hash", vecFile, "--algo", "crc32", "--expect", "CBF43926", "--json"}},
+		{"prefixed", []string{"hash", vecFile, "--expect", "crc32:cbf43926", "--json"}},
+	} {
+		ansExp, rawExp, codeExp := runJSONDispatch(t, tc.args...)
+		if codeExp != 0 || ansExp.Verdict != string(VerdictPassed) || ansExp.Data["match"] != true ||
+			ansExp.Data["expected"] != "CBF43926" || ansExp.Data["actual"] != "CBF43926" {
+			t.Fatalf("hash crc32 --expect %s: code=%d raw=%s", tc.name, codeExp, rawExp)
+		}
+	}
+
+	// CRC32 --expect mismatch (exit 1, checksum-mismatch):
+	ansCRCDiff, rawCRCDiff, codeCRCDiff := runJSONDispatch(t, "hash", vecFile, "--crc32", "--expect", "00000000", "--json")
+	if codeCRCDiff != 1 || ansCRCDiff.Status != "defect" || ansCRCDiff.Verdict != string(VerdictFailed) ||
+		ansCRCDiff.Reason != "checksum-mismatch" || ansCRCDiff.Data["match"] != false {
+		t.Fatalf("hash crc32 --expect mismatch: code=%d raw=%s", codeCRCDiff, rawCRCDiff)
+	}
+
+	// 8-hex --expect without --algo suggests --algo crc32:
+	ansCRCHint, rawCRCHint, codeCRCHint := runJSONDispatch(t, "hash", vecFile, "--expect", "CBF43926", "--json")
+	if codeCRCHint != 10 || ansCRCHint.Status != "refused" || !strings.Contains(ansCRCHint.Message, "--algo crc32") {
+		t.Fatalf("hash crc32 length hint: code=%d msg=%q raw=%s", codeCRCHint, ansCRCHint.Message, rawCRCHint)
+	}
+
+	// Invalid algorithm error lists sha256, sha384, sha512, sha1, md5, crc32:
+	ansBadAlgo, rawBadAlgo, codeBadAlgo := runJSONDispatch(t, "hash", vecFile, "--algo", "bogus", "--json")
+	if codeBadAlgo != 10 || ansBadAlgo.Status != "refused" || !strings.Contains(ansBadAlgo.Message, "sha256, sha384, sha512, sha1, md5, crc32") {
+		t.Fatalf("hash invalid algo: code=%d msg=%q raw=%s", codeBadAlgo, ansBadAlgo.Message, rawBadAlgo)
 	}
 
 	// --expect match (uppercase + sha256: prefix):
@@ -358,6 +518,43 @@ func TestHash_WriteAndCheckManifest(t *testing.T) {
 	ansM2, rawM2, codeM2 := runJSONDispatch(t, "hash", root, "--check", md5Manifest, "--json")
 	if codeM2 != 0 || ansM2.Data["algorithm"] != "md5" {
 		t.Fatalf("hash --check md5 auto-detect: code=%d raw=%s", codeM2, rawM2)
+	}
+
+	// CRC32 manifest written with --crc32 (uppercase 8-hex) and checked WITHOUT --algo:
+	crcManifest := filepath.Join(tmp, "sums.crc32")
+	_, rawC1, codeC1 := runJSONDispatch(t, "hash", root, "--crc32", "--write", crcManifest, "--json")
+	if codeC1 != 0 {
+		t.Fatalf("hash --crc32 --write: code=%d raw=%s", codeC1, rawC1)
+	}
+	crcBytes, err := os.ReadFile(crcManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lowerLines []string
+	for _, line := range strings.Split(strings.TrimSpace(string(crcBytes)), "\n") {
+		if line == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "  ", 2)
+		if len(parts) != 2 || len(parts[0]) != 8 || parts[0] != strings.ToUpper(parts[0]) {
+			t.Fatalf("crc32 manifest line not uppercase 8-hex: %q", line)
+		}
+		lowerLines = append(lowerLines, strings.ToLower(parts[0])+"  "+parts[1])
+	}
+	if len(lowerLines) == 0 {
+		t.Fatal("crc32 manifest is empty")
+	}
+	ansC2, rawC2, codeC2 := runJSONDispatch(t, "hash", root, "--check", crcManifest, "--json")
+	if codeC2 != 0 || ansC2.Data["algorithm"] != "crc32" || ansC2.Verdict != string(VerdictPassed) {
+		t.Fatalf("hash --check crc32 auto-detect: code=%d raw=%s", codeC2, rawC2)
+	}
+	crcLowerManifest := filepath.Join(tmp, "sums-lower.crc32")
+	if err := os.WriteFile(crcLowerManifest, []byte(strings.Join(lowerLines, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ansC3, rawC3, codeC3 := runJSONDispatch(t, "hash", root, "--check", crcLowerManifest, "--json")
+	if codeC3 != 0 || ansC3.Data["algorithm"] != "crc32" || ansC3.Verdict != string(VerdictPassed) {
+		t.Fatalf("hash --check lowercase crc32 manifest: code=%d raw=%s", codeC3, rawC3)
 	}
 
 	// Path traversal inside manifest is refused with exit 10:
@@ -462,4 +659,37 @@ func TestInspect_HelpAndManifestAndBatch(t *testing.T) {
 
 	// Verify errRunStopped check helper doesn't crash with nil handler:
 	_ = errors.Is(errRunStopped, errRunStopped)
+}
+
+// FILEDO-1279: a name may end in a space; blanks after a name in a list written by hand are still no part of it.
+func TestHash_ListKeepsANameEndingInASpace(t *testing.T) {
+	root, list := t.TempDir(), filepath.Join(t.TempDir(), "sums.txt")
+	for _, name := range []string{"plain", "blank "} {
+		if err := os.WriteFile(fsx.Child(root, name), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, raw, code := runJSONDispatch(t, "hash", root, "--write", list, "--json"); code != 0 {
+		t.Fatalf("write: code=%d raw=%s", code, raw)
+	}
+	if _, raw, code := runJSONDispatch(t, "hash", root, "--check", list, "--json"); code != 0 {
+		t.Fatalf("check: code=%d raw=%s", code, raw)
+	}
+	data, err := os.ReadFile(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byHand := strings.Replace(string(data), "  plain", "  plain  ", 1)
+	if byHand == string(data) {
+		t.Fatalf("no such line in %q", data)
+	}
+	if err := os.WriteFile(list, []byte(byHand), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, raw, code := runJSONDispatch(t, "hash", root, "--check", list, "--json"); code != 0 {
+		t.Fatalf("blanks at the end of a line: code=%d raw=%s", code, raw)
+	}
+	if _, raw, code := runJSONDispatch(t, "hash", filepath.Join(root, "plain"), "--check", list, "--json"); code != 0 {
+		t.Fatalf("one file: code=%d raw=%s", code, raw)
+	}
 }

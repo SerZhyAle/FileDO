@@ -321,6 +321,11 @@ func RewriteFileWithOptions(ctx context.Context, path string, opts RewriteOption
 	if now.Size() != srcSize || !now.ModTime().Equal(fi.ModTime()) {
 		return Result{}, fmt.Errorf("%q changed while it was being rehashed; not replaced", path)
 	}
+	if opts.Commit != nil { // ReplaceOriginal does this by itself
+		if err := pf.StandInFor(path); err != nil {
+			return Result{}, err
+		}
+	}
 	if opts.Verify != nil {
 		if err := pf.SyncAndClose(fi.ModTime()); err != nil {
 			return Result{}, err

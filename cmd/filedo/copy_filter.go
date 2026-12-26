@@ -6,23 +6,29 @@ import (
 	"path/filepath"
 	"strings"
 	"sync/atomic"
+
+	"filedo/inspectrule"
 )
 
-// copyExcludeRule is one validated --exclude-dir or --exclude-file rule
-// (FILEDO-0359). Patterns use plain names and shell-style globs (*, ?, [...]),
-// never regular expressions, and match case-insensitively on Windows.
+// copyExcludeRule is one validated --exclude-dir, --exclude-file, or --keep-dir
+// rule (FILEDO-0359, FILEDO-1491). Patterns use plain names and shell-style
+// globs (*, ?, [...], and ** across path segments), never regular expressions,
+// and match case-insensitively on Windows.
 type copyExcludeRule struct {
-	kind     string // "dir" or "file"
-	raw      string // caller-supplied rule spelling for reporting
-	norm     string // lowercased, slash-normalized glob pattern
-	hasSlash bool   // true when the pattern targets relative path instead of basename
+	kind      string   // "dir", "file", or "keep-dir"
+	raw       string   // caller-supplied rule spelling for reporting
+	norm      string   // lowercased, slash-normalized glob pattern
+	hasSlash  bool     // true when the pattern targets relative path instead of basename
+	hasDouble bool     // true when the pattern contains a "**" path segment
+	segs      []string // pre-split slash segments when hasDouble is true
 }
 
-// copyExcludeFilter is the immutable set of exclude rules parsed for one copy
-// command dispatch. A nil or empty filter excludes nothing.
+// copyExcludeFilter is the immutable set of exclude and keep-dir rules parsed
+// for one command dispatch. A nil or empty filter excludes nothing.
 type copyExcludeFilter struct {
-	rules []copyExcludeRule
-	seen  map[string]bool
+	rules    []copyExcludeRule
+	keepDirs []copyExcludeRule
+	seen     map[string]bool
 }
 
 // copyExcludeRuleCount is one element of the machine-readable data.excludedByRule
@@ -40,7 +46,76 @@ func newCopyExcludeFilter() *copyExcludeFilter {
 }
 
 func (f *copyExcludeFilter) empty() bool {
-	return f == nil || len(f.rules) == 0
+	return f == nil || (len(f.rules) == 0 && len(f.keepDirs) == 0)
+}
+
+func parseFilterGlobSegments(norm string) (segs []string, hasDouble bool) {
+	parts := strings.Split(norm, "/")
+	for _, p := range parts {
+		if p == "**" {
+			hasDouble = true
+			if len(segs) > 0 && segs[len(segs)-1] == "**" {
+				continue
+			}
+		}
+		segs = append(segs, p)
+	}
+	if !hasDouble {
+		return nil, false
+	}
+	return segs, true
+}
+
+func validateFilterGlob(flagName, norm, raw string) error {
+	for _, seg := range strings.Split(norm, "/") {
+		if seg == "**" {
+			continue
+		}
+		if _, err := path.Match(seg, "test"); err != nil {
+			return exitClassf(10, "invalid %s pattern %q: %v", flagName, raw, err)
+		}
+	}
+	return nil
+}
+
+// matchGlobSegments matches slash-split glob segments (with "**") against a
+// slash-split relative path. Leading and interior "**" match zero or more
+// segments; a trailing "**" matches one or more segments so "src/**" matches
+// entries below "src" without matching "src" itself.
+func matchGlobSegments(pSegs, tSegs []string) bool {
+	T := len(tSegs)
+	dp := make([]bool, T+1)
+	dp[0] = true
+	for i, pSeg := range pSegs {
+		if pSeg == "**" {
+			if i == len(pSegs)-1 {
+				for j := 0; j < T; j++ {
+					if dp[j] {
+						return true
+					}
+				}
+				return false
+			}
+			next := make([]bool, T+1)
+			matched := false
+			for j := 0; j <= T; j++ {
+				if dp[j] {
+					matched = true
+				}
+				next[j] = matched
+			}
+			dp = next
+			continue
+		}
+		next := make([]bool, T+1)
+		for j := 0; j < T; j++ {
+			if dp[j] && inspectrule.Glob(pSeg, tSegs[j]) {
+				next[j+1] = true
+			}
+		}
+		dp = next
+	}
+	return dp[T]
 }
 
 func (f *copyExcludeFilter) addDir(flagName, raw string) error {
@@ -56,19 +131,55 @@ func (f *copyExcludeFilter) addDir(flagName, raw string) error {
 		return exitClassf(10, "%s pattern cannot be empty", flagName)
 	}
 	norm = strings.ToLower(norm)
-	if _, err := path.Match(norm, "test"); err != nil {
-		return exitClassf(10, "invalid %s pattern %q: %v", flagName, raw, err)
+	if err := validateFilterGlob(flagName, norm, raw); err != nil {
+		return err
 	}
 	dedupKey := "dir:" + norm
 	if f.seen[dedupKey] {
 		return nil
 	}
 	f.seen[dedupKey] = true
+	segs, hasDouble := parseFilterGlobSegments(norm)
 	f.rules = append(f.rules, copyExcludeRule{
-		kind:     "dir",
-		raw:      raw,
-		norm:     norm,
-		hasSlash: strings.Contains(norm, "/"),
+		kind:      "dir",
+		raw:       raw,
+		norm:      norm,
+		hasSlash:  strings.Contains(norm, "/"),
+		hasDouble: hasDouble,
+		segs:      segs,
+	})
+	return nil
+}
+
+func (f *copyExcludeFilter) addKeepDir(flagName, raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return exitClassf(10, "%s pattern cannot be empty", flagName)
+	}
+	norm := strings.ReplaceAll(raw, `\`, `/`)
+	for strings.HasPrefix(norm, "./") {
+		norm = strings.TrimPrefix(norm, "./")
+	}
+	norm = strings.TrimRight(norm, "/")
+	if norm == "" || norm == "." {
+		return exitClassf(10, "%s pattern cannot be empty", flagName)
+	}
+	norm = strings.ToLower(norm)
+	if err := validateFilterGlob(flagName, norm, raw); err != nil {
+		return err
+	}
+	dedupKey := "keep-dir:" + norm
+	if f.seen[dedupKey] {
+		return nil
+	}
+	f.seen[dedupKey] = true
+	segs, hasDouble := parseFilterGlobSegments(norm)
+	f.keepDirs = append(f.keepDirs, copyExcludeRule{
+		kind:      "keep-dir",
+		raw:       raw,
+		norm:      norm,
+		hasSlash:  strings.Contains(norm, "/"),
+		hasDouble: hasDouble,
+		segs:      segs,
 	})
 	return nil
 }
@@ -85,35 +196,77 @@ func (f *copyExcludeFilter) addFile(flagName, raw string) error {
 		return exitClassf(10, "%s pattern cannot be empty or end with a path separator", flagName)
 	}
 	norm = strings.ToLower(norm)
-	if _, err := path.Match(norm, "test"); err != nil {
-		return exitClassf(10, "invalid %s pattern %q: %v", flagName, raw, err)
+	if err := validateFilterGlob(flagName, norm, raw); err != nil {
+		return err
 	}
 	dedupKey := "file:" + norm
 	if f.seen[dedupKey] {
 		return nil
 	}
 	f.seen[dedupKey] = true
+	segs, hasDouble := parseFilterGlobSegments(norm)
 	f.rules = append(f.rules, copyExcludeRule{
-		kind:     "file",
-		raw:      raw,
-		norm:     norm,
-		hasSlash: strings.Contains(norm, "/"),
+		kind:      "file",
+		raw:       raw,
+		norm:      norm,
+		hasSlash:  strings.Contains(norm, "/"),
+		hasDouble: hasDouble,
+		segs:      segs,
 	})
 	return nil
 }
 
 func (r copyExcludeRule) matches(lowBase, lowRel string) bool {
+	if r.hasDouble {
+		if lowRel == "" {
+			return false
+		}
+		return matchGlobSegments(r.segs, strings.Split(lowRel, "/"))
+	}
 	target := lowBase
 	if r.hasSlash {
 		target = lowRel
 	}
-	ok, err := path.Match(r.norm, target)
-	return err == nil && ok
+	return inspectrule.Glob(r.norm, target)
+}
+
+// isKeptDir reports whether lowRel is protected from --exclude-dir by a
+// --keep-dir rule. A plain-name rule matches any path segment; a slash or "**"
+// rule matches lowRel or any ancestor directory prefix.
+func (f *copyExcludeFilter) isKeptDir(lowRel string) bool {
+	if f == nil || len(f.keepDirs) == 0 || lowRel == "" {
+		return false
+	}
+	var relSegs []string
+	for _, k := range f.keepDirs {
+		if !k.hasSlash && !k.hasDouble {
+			if relSegs == nil {
+				relSegs = strings.Split(lowRel, "/")
+			}
+			for _, seg := range relSegs {
+				if inspectrule.Glob(k.norm, seg) {
+					return true
+				}
+			}
+			continue
+		}
+		if k.matches("", lowRel) {
+			return true
+		}
+		for idx := len(lowRel) - 1; idx >= 0; idx-- {
+			if lowRel[idx] == '/' {
+				if k.matches("", lowRel[:idx]) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // matchDirIndex returns the index of the first --exclude-dir rule matching the
-// directory, or -1 if none match. The source root (rel == "." or "") is never
-// excluded.
+// directory, or -1 if none match or a --keep-dir rule protects it. The source
+// root (rel == "." or "") is never excluded.
 func (f *copyExcludeFilter) matchDirIndex(baseName, relPath string) int {
 	if f == nil || len(f.rules) == 0 {
 		return -1
@@ -128,6 +281,9 @@ func (f *copyExcludeFilter) matchDirIndex(baseName, relPath string) int {
 			continue
 		}
 		if r.matches(lowBase, lowRel) {
+			if f.isKeptDir(lowRel) {
+				return -1
+			}
 			return i
 		}
 	}
@@ -170,6 +326,17 @@ func (f *copyExcludeFilter) dirRuleSpecs() []string {
 		if r.kind == "dir" {
 			out = append(out, r.raw)
 		}
+	}
+	return out
+}
+
+func (f *copyExcludeFilter) keepDirRuleSpecs() []string {
+	if f == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range f.keepDirs {
+		out = append(out, r.raw)
 	}
 	return out
 }
@@ -320,26 +487,32 @@ func (t *copyExcludeTracker) summaryText() string {
 // copyFlagsSnapshot saves and restores per-dispatch copy globals for nested
 // validation (e.g. chain preflight) and tests.
 type copyFlagsSnapshot struct {
-	precount       bool
-	resume         bool
-	reset          bool
-	replace        bool
-	conflictPolicy ConflictPolicy
-	allowPermanent bool
-	skipEmptyDirs  bool
-	excludes       *copyExcludeFilter
+	precount        bool
+	resume          bool
+	reset           bool
+	replace         bool
+	conflictPolicy  ConflictPolicy
+	allowPermanent  bool
+	skipEmptyDirs   bool
+	keepFolderDates bool
+	keepTree        bool
+	baseRoot        string
+	excludes        *copyExcludeFilter
 }
 
 func snapshotCopyFlags() copyFlagsSnapshot {
 	return copyFlagsSnapshot{
-		precount:       copyPrecount,
-		resume:         copyResume,
-		reset:          copyReset,
-		replace:        copyReplace,
-		conflictPolicy: copyConflictPolicy,
-		allowPermanent: copyAllowPermanent,
-		skipEmptyDirs:  copySkipEmptyDirs,
-		excludes:       copyExcludes,
+		precount:        copyPrecount,
+		resume:          copyResume,
+		reset:           copyReset,
+		replace:         copyReplace,
+		conflictPolicy:  copyConflictPolicy,
+		allowPermanent:  copyAllowPermanent,
+		skipEmptyDirs:   copySkipEmptyDirs,
+		keepFolderDates: copyKeepFolderDates,
+		keepTree:        copyKeepTree,
+		baseRoot:        copyBaseRoot,
+		excludes:        copyExcludes,
 	}
 }
 
@@ -351,5 +524,8 @@ func restoreCopyFlags(s copyFlagsSnapshot) {
 	copyConflictPolicy = s.conflictPolicy
 	copyAllowPermanent = s.allowPermanent
 	copySkipEmptyDirs = s.skipEmptyDirs
+	copyKeepFolderDates = s.keepFolderDates
+	copyKeepTree = s.keepTree
+	copyBaseRoot = s.baseRoot
 	copyExcludes = s.excludes
 }

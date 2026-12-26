@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"filedo/callstat"
 	"filedo/fsx"
 	"filedo/statedir"
 )
@@ -95,7 +96,7 @@ func canonicalResumePath(p string) string {
 	if r, err := fsx.Resolve(p); err == nil && r != "" {
 		return filepath.Clean(r)
 	}
-	if a, err := filepath.Abs(p); err == nil {
+	if a, err := fsx.Abs(p); err == nil {
 		return filepath.Clean(a)
 	}
 	return filepath.Clean(p)
@@ -158,7 +159,7 @@ func cleanupCompletedCopyResume(src, dst string) {
 	if st, lerr := loadCopyResumeState(statePath); lerr == nil {
 		removePartialIfOurs(st.PartialPath)
 	}
-	removePartialIfOurs(dst + partialSuffix)
+	removePartialIfOurs(fsx.PartialName(dst))
 	removeCopyResumeState(statePath)
 }
 
@@ -200,6 +201,10 @@ func hashFileRange(path string, offset int64, length int) (string, error) {
 		return "", err
 	}
 	defer f.Close()
+	return hashOpenRange(f, offset, length)
+}
+
+func hashOpenRange(f *os.File, offset int64, length int) (string, error) {
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return "", err
 	}
@@ -216,7 +221,7 @@ func prepareCopyResume(src string, info os.FileInfo, dst string) copyResumePlan 
 	if err != nil {
 		statePath = ""
 	}
-	partialPath := dst + partialSuffix
+	partialPath := fsx.PartialName(dst)
 
 	fid, fidErr := fsx.FileIDOf(src)
 	fresh := copyResumeState{
@@ -422,7 +427,7 @@ func (w *resumableWriter) checkpoint() error {
 	if w.writtenTotal <= w.lastCheckpointed {
 		return nil
 	}
-	if err := w.file.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", w.file); err != nil {
 		return err
 	}
 	if w.state.HeadSHA256 == "" && len(w.headBuf) > 0 {

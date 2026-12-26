@@ -65,6 +65,7 @@ type capacityPlan struct {
 	Budget   int64 // bytes the test may use
 	Reserve  int64 // bytes kept free on purpose (the system volume)
 	SubDir   string
+	Sample   bool // a byte limit left part of the usable free space out
 	Notes    []string
 }
 
@@ -76,9 +77,19 @@ func (p capacityPlan) Target() int64 { return int64(p.Files) * p.FileSize }
 // megabytes per file, never fewer than 1 MB per file, never more files than
 // the space holds, never a file larger than the file system takes.
 func planCapacityTest(free int64, maxFiles int, v volumeFacts) (capacityPlan, error) {
+	return planCapacitySample(free, maxFiles, v, 0)
+}
+
+// planCapacitySample is planCapacityTest with a limit on the bytes the whole
+// plan writes: 0 = no limit, otherwise at least capacityMinTestBytes. The plan
+// is a sample only when the limit is below what the full plan may use.
+func planCapacitySample(free int64, maxFiles int, v volumeFacts, limitBytes int64) (capacityPlan, error) {
 	var p capacityPlan
 	if maxFiles < 1 {
 		return p, exitClassf(10, "the number of test files must be at least 1, got %d", maxFiles)
+	}
+	if limitBytes != 0 && limitBytes < capacityMinTestBytes {
+		return p, exitClassf(10, "the byte limit of a test must be 0 or at least %d MB, got %d bytes", capacityMinTestBytes/capMiB, limitBytes)
 	}
 	budget := free / 100 * 95
 	if v.SystemVolume {
@@ -103,6 +114,12 @@ func planCapacityTest(free int64, maxFiles int, v volumeFacts) (capacityPlan, er
 		}
 		return p, withReason(exitClassf(13, "insufficient free space: at least 100 MB required, but only %d MB available", free/capMiB), reasonTestInsufficientSpace, numbers)
 	}
+	if limitBytes > 0 && limitBytes < budget {
+		p.Sample = true
+		p.Notes = append(p.Notes, fmt.Sprintf("Sample: writing at most %.2f GB of the %.2f GB a full test would use",
+			gbOf(limitBytes), gbOf(budget)))
+		budget = limitBytes
+	}
 	p.Budget = budget
 
 	fileSize := budget / int64(maxFiles) / capMiB * capMiB
@@ -115,6 +132,17 @@ func planCapacityTest(free int64, maxFiles int, v volumeFacts) (capacityPlan, er
 		files = int(budget / fileSize)
 		p.Notes = append(p.Notes, fmt.Sprintf("%s holds at most 4 GB per file: using %d files of %d MB to cover the same space",
 			v.FileSystem, files, fileSize/capMiB))
+	}
+	// On a small drive whole megabytes would leave up to half of the space out:
+	// fewer files of one megabyte more cover it (FILEDO-1385).
+	if used := int64(files) * fileSize; used < budget/100*95 {
+		up := fileSize + capMiB
+		if limit := fsMaxFileBytes(v.FileSystem); limit == 0 || up <= limit {
+			if n := budget / up; n > 0 && n*up > used {
+				files, fileSize = int(n), up
+				p.Notes = append(p.Notes, fmt.Sprintf("Using %d files of %d MB to cover the free space", files, fileSize/capMiB))
+			}
+		}
 	}
 	if int64(files)*fileSize > budget {
 		files = int(budget / fileSize)

@@ -92,8 +92,12 @@ func parseLineRange(raw string) (lineRangeSpec, error) {
 }
 
 func compileDotNetRegex(pattern string) (*regexp2.Regexp, error) {
+	return compileDotNetRegexWithOptions(pattern, 0)
+}
+
+func compileDotNetRegexWithOptions(pattern string, extra regexp2.RegexOptions) (*regexp2.Regexp, error) {
 	canonPat, _ := canonicalizeEOLWithMap(pattern)
-	re, err := regexp2.Compile(canonPat, regexp2.Multiline)
+	re, err := regexp2.Compile(canonPat, regexp2.Multiline|extra)
 	if err != nil {
 		return nil, exitClassf(10, "invalid .NET regex pattern %q: %v", pattern, err)
 	}
@@ -228,9 +232,9 @@ func expandDotNetReplacement(m *regexp2.Match, runes []rune, template string) st
 	return b.String()
 }
 
-func applyRegexReplacement(origText string, matches []regexTextMatch, runes []rune, newText string, fileDominantEOL string) string {
+func applyRegexReplacement(origText string, matches []regexTextMatch, runes []rune, newText string, fileDominantEOL string) (string, error) {
 	if len(matches) == 0 {
-		return origText
+		return origText, nil
 	}
 	canonNew, _ := canonicalizeEOLWithMap(newText)
 	var b strings.Builder
@@ -239,15 +243,15 @@ func applyRegexReplacement(origText string, matches []regexTextMatch, runes []ru
 	for _, rm := range matches {
 		b.WriteString(origText[cursor:rm.OrigStart])
 		expanded := expandDotNetReplacement(rm.Match, runes, canonNew)
-		eol := spanEOL(origText[rm.OrigStart:rm.OrigEnd])
-		if eol == "" {
-			eol = fileDominantEOL
+		written, err := renderReplacement(origText[rm.OrigStart:rm.OrigEnd], "", expanded, fileDominantEOL)
+		if err != nil {
+			return "", err
 		}
-		b.WriteString(convertEOL(expanded, eol))
+		b.WriteString(written)
 		cursor = rm.OrigEnd
 	}
 	b.WriteString(origText[cursor:])
-	return b.String()
+	return b.String(), nil
 }
 
 func splitPreservingLines(text string) []textLine {
@@ -316,11 +320,23 @@ func normalizeInsertedLines(newText string, eol string) string {
 	return convertEOL(trimmed, eol)
 }
 
-func writeInsertedLines(b *strings.Builder, lines []textLine, matched map[int]bool, mode textPairMode, newText string, fileDominantEOL string) {
+func writeInsertedLines(b *strings.Builder, lines []textLine, matched map[int]bool, mode textPairMode, newText string, literal bool, fileDominantEOL string) {
 	for idx, ln := range lines {
 		if !matched[idx] {
 			b.WriteString(ln.Body)
 			b.WriteString(ln.EOL)
+			continue
+		}
+		if literal {
+			// Spliced at the line boundary with nothing added.
+			if mode == textModeInsertBefore {
+				b.WriteString(newText)
+			}
+			b.WriteString(ln.Body)
+			b.WriteString(ln.EOL)
+			if mode == textModeInsertAfter {
+				b.WriteString(newText)
+			}
 			continue
 		}
 		if mode == textModeInsertBefore {
@@ -359,7 +375,7 @@ func applyLineInsert(origText string, pair textPairSpec, fileDominantEOL string)
 		matched := map[int]bool{pair.AnchorLine - 1: true}
 		var b strings.Builder
 		b.Grow(len(origText) + len(pair.New) + 4)
-		writeInsertedLines(&b, lines, matched, pair.Mode, pair.New, fileDominantEOL)
+		writeInsertedLines(&b, lines, matched, pair.Mode, pair.New, pair.LiteralNewlines, fileDominantEOL)
 		return b.String(), 1, nil, "", nil
 	}
 
@@ -391,7 +407,7 @@ func applyLineInsert(origText string, pair textPairSpec, fileDominantEOL string)
 
 	var b strings.Builder
 	b.Grow(len(origText) + len(foundLines)*(len(pair.New)+4))
-	writeInsertedLines(&b, lines, matched, pair.Mode, pair.New, fileDominantEOL)
+	writeInsertedLines(&b, lines, matched, pair.Mode, pair.New, pair.LiteralNewlines, fileDominantEOL)
 	return b.String(), len(foundLines), foundLines, "", nil
 }
 

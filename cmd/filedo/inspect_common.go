@@ -13,18 +13,47 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"filedo/fsx"
+	"golang.org/x/sys/windows"
 )
 
 // Shared helpers for read-only inspection commands: list, sizes, hash (FILEDO-0298).
 
 var (
-	inspectReadDir = os.ReadDir
-	inspectLstat   = os.Lstat
-	inspectStat    = os.Stat
-	inspectOpen    = os.Open
-	inspectNow     = time.Now
+	inspectReadDir         = os.ReadDir
+	inspectLstat           = os.Lstat
+	inspectEntryInfo       = os.DirEntry.Info // what the folder read said, without a call per name
+	inspectStat            = os.Stat
+	inspectOpen            = openSharedRead
+	inspectNow             = time.Now
+	inspectDataReparseFile = fdsecDataReparseFile
 )
+
+// openSharedRead opens an existing file for reading with Read, Write and
+// Delete sharing so handles holding DELETE access (such as DeleteOnClose or
+// atomic rename-over) do not conflict with read-only inspection commands.
+func openSharedRead(path string) (*os.File, error) {
+	name, err := windows.UTF16PtrFromString(fsx.LongPath(path))
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	h, err := windows.CreateFile(
+		name,
+		windows.GENERIC_READ,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil,
+		windows.OPEN_EXISTING,
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_BACKUP_SEMANTICS,
+		0,
+	)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	return os.NewFile(uintptr(h), path), nil
+}
 
 // unreadableEntry records one folder or file that could not be opened or read.
 type unreadableEntry struct {
@@ -48,12 +77,24 @@ func inspectStopped() bool {
 // commands, handling drive roots (D: -> D:\), local folders/files, and UNC
 // network shares (\\server\share, //server/share, \\?\UNC\server\share).
 func normalizeInspectTarget(raw string) (string, error) {
-	p := strings.TrimSpace(raw)
+	p := fsx.Typed(raw)
 	if p == "" {
 		return "", exitClassf(10, "target path is empty")
 	}
-	// Bare single ASCII drive letter like "D" -> "D:\".
+	if err := refuseRawDevicePath(p); err != nil {
+		return "", err
+	}
+	// Bare single ASCII letter like "a" names an existing local folder or file
+	// first; otherwise it keeps the drive shorthand "A:\". Use "a:" to name
+	// the drive explicitly (FILEDO-1146).
 	if isASCIILetter(p) {
+		if _, err := inspectStat(p); err == nil {
+			abs, aerr := fsx.Abs(p)
+			if aerr != nil {
+				return "", fmt.Errorf("cannot resolve path %q: %w", raw, aerr)
+			}
+			return abs, nil
+		}
 		return strings.ToUpper(p) + `:\`, nil
 	}
 	// Drive root spelling like "D:", "d:/", "D:\".
@@ -76,9 +117,12 @@ func normalizeInspectTarget(raw string) (string, error) {
 		cleaned := filepath.Clean(p)
 		return cleaned, nil
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := fsx.Abs(p)
 	if err != nil {
 		return "", fmt.Errorf("cannot resolve path %q: %w", raw, err)
+	}
+	if isRawDevicePath(abs) {
+		return "", exitClassf(10, "%s names a raw device or a device object; FileDO works on drive letters, folders, files and shares", raw)
 	}
 	return abs, nil
 }
@@ -90,7 +134,31 @@ func isInspectReparseLink(path string, fi fs.FileInfo) bool {
 	if fi != nil && fi.Mode()&fs.ModeSymlink != 0 {
 		return true
 	}
+	if fi != nil {
+		// What Lstat read already says that most files are no link at all.
+		if d, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok && d.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+			return false
+		}
+	}
 	return fdsecRefusedReparse(path)
+}
+
+// isInspectRegularFile reports whether fi represents a countable file: either a
+// regular file, or a Windows data-storage reparse file (cloud placeholder,
+// OneDrive, WOF) that Go's os.Lstat marks as fs.ModeIrregular when its reparse
+// attribute is visible (FILEDO-1013). Links, app execution aliases, sockets,
+// devices and unknown reparse tags return false.
+func isInspectRegularFile(path string, fi fs.FileInfo) bool {
+	if fi == nil {
+		return false
+	}
+	if fi.Mode().IsRegular() {
+		return true
+	}
+	if fi.Mode()&fs.ModeType != fs.ModeIrregular {
+		return false
+	}
+	return inspectDataReparseFile(path)
 }
 
 // parseByteSize parses a non-negative byte size. Bare numbers are bytes;

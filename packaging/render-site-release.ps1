@@ -39,6 +39,7 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $ManifestPath) { $ManifestPath = Join-Path $root 'packaging\release-manifest.json' }
 
 function Stop-Fail([string]$why) {
@@ -51,7 +52,7 @@ function Stop-Unverified([string]$why) {
     exit 2
 }
 
-if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $ManifestPath -PathType Leaf)) {
     Stop-Unverified "manifest is missing: $ManifestPath"
 }
 
@@ -124,9 +125,10 @@ function Set-ElementSingle([string]$html, [string]$rel, [string]$label, [string]
 $problems = [System.Collections.Generic.List[string]]::new()
 $updatedCount = 0
 
+$missingPages = @(Get-FileDoMissingPath -Path @($landingPages | ForEach-Object { Join-Path $root ($_ -replace '/', '\') }))
 foreach ($rel in $landingPages) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+    if ($full -in $missingPages) {
         Stop-Unverified "$rel is missing"
     }
     $orig = [IO.File]::ReadAllText($full)
@@ -167,9 +169,10 @@ $assetPatterns = [ordered]@{
     zip   = 'FileDO-(?:&lt;version&gt;|\d{10})-windows-x64\.zip'
 }
 $installUpdated = 0
+$missingGuides = @(Get-FileDoMissingPath -Path @($installPages | ForEach-Object { Join-Path $root ($_ -replace '/', '\') }))
 foreach ($rel in $installPages) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+    if ($full -in $missingGuides) {
         Stop-Unverified "$rel is missing"
     }
     $orig = [IO.File]::ReadAllText($full)

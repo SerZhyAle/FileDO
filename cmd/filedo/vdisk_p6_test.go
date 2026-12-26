@@ -280,6 +280,21 @@ func TestVD_Options(t *testing.T) {
 			t.Errorf("%v parsed as %+v, want %+v", args, o, ex)
 		}
 	}
+	for dest, want := range map[string]int{
+		`D:\o.img`: int(vdisk.RawFormImage), `D:\o.VHD`: int(vdisk.RawFormVHD), `D:\o.bin`: int(vdisk.RawFormImage), `D:\v1.2\out`: -1, `D:\out.`: -1,
+	} {
+		if o, err := vdParseExport([]string{"a.fdd", dest}); err != nil || o.form != want {
+			t.Errorf("export to %s: form %d %v, want %d", dest, o.form, err, want)
+		}
+		if o, err := vdParseExport([]string{"a.fdd", dest, "raw"}); err != nil || o.form != int(vdisk.RawFormImage) {
+			t.Errorf("export to %s raw: form %d %v", dest, o.form, err)
+		}
+	}
+	for _, args := range [][]string{{"a.fdd", "to", "b.fdd", "nopass"}, {"a.fdd", "b.fdd", "nopass"}} {
+		if got := vdDropTo(args, 1); !reflect.DeepEqual(got, []string{"a.fdd", "b.fdd", "nopass"}) {
+			t.Errorf("%v became %v", args, got)
+		}
+	}
 	var fo vdFormatOpts
 	for i, args := range [][]string{
 		{"a.fdd", "fs", "exfat", "label", "Work", "force", "p:pw"},

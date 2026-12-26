@@ -43,7 +43,9 @@ function Get-WriterCandidates {
     if (-not $home_) { return }
     $cache = Join-Path $home_ '.claude\plugins\cache\sza-unified-rules\sza'
     if (-not (Test-Path -LiteralPath $cache)) { return }
-    Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+    . (Join-Path $repoRoot 'scripts\filedo-cli.ps1')
+    Get-FileDoListing -Path $cache -Type dir |
+        ForEach-Object { [IO.DirectoryInfo]$_ } |
         ForEach-Object {
             $v = $null
             [pscustomobject]@{ Dir = $_.FullName; IsVersion = [version]::TryParse($_.Name, [ref]$v); Version = $v }

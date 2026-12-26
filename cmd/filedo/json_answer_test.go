@@ -326,8 +326,6 @@ func TestJsonAnswer_UnsupportedOperationsRefuse(t *testing.T) {
 
 	for _, args := range [][]string{
 		{"--json"},
-		{"help", "--json"},
-		{"?", "--json"},
 		{"ui", "--json"},
 		{"dm", "--json"},
 	} {
@@ -1125,5 +1123,122 @@ func TestJsonAnswer_DuplicatesStructuredGroupsAndActions(t *testing.T) {
 	item0, _ := actedDel[0].(map[string]interface{})
 	if item0["action"] != "deleted" || item0["path"] == "" {
 		t.Errorf("cd del actedItems[0] unexpected: %+v (%s)", item0, rawDel)
+	}
+}
+
+func TestJsonAnswer_HelpCommandsFamiliesOverviewAndErrors(t *testing.T) {
+	// 1. Single command via `help <cmd> --json` (owner scenario: replace-text).
+	ans, raw, code := runJSONDispatch(t, "help", "replace-text", "--json")
+	if code != 0 || ans.Command != "help" || ans.Status != "done" || ans.Verdict != string(VerdictDone) {
+		t.Fatalf("help replace-text --json: code=%d ans=%+v raw=%s", code, ans, raw)
+	}
+	if ans.Data["kind"] != "command" || ans.Data["query"] != "replace-text" {
+		t.Fatalf("help replace-text --json data kind/query unexpected: %+v", ans.Data)
+	}
+	cmdObj, ok := ans.Data["command"].(map[string]interface{})
+	if !ok || cmdObj["name"] != "replace-text" || cmdObj["synopsis"] == "" {
+		t.Fatalf("help replace-text --json command object unexpected: %+v", ans.Data["command"])
+	}
+	params, ok := cmdObj["parameters"].([]interface{})
+	if !ok || len(params) == 0 {
+		t.Fatalf("help replace-text --json missing parameters: %+v", cmdObj["parameters"])
+	}
+	sharedOpts, ok := ans.Data["sharedOptions"].([]interface{})
+	if !ok || len(sharedOpts) == 0 {
+		t.Fatalf("help replace-text --json missing resolved sharedOptions: %+v", ans.Data["sharedOptions"])
+	}
+	targetKinds, ok := ans.Data["targetKinds"].([]interface{})
+	if !ok || len(targetKinds) == 0 {
+		t.Fatalf("help replace-text --json missing resolved targetKinds: %+v", ans.Data["targetKinds"])
+	}
+	if int(ans.Numbers["parameterCount"].(float64)) != len(params) {
+		t.Errorf("parameterCount=%v, want %d", ans.Numbers["parameterCount"], len(params))
+	}
+
+	// 2. Trailing `--help` form, alias, multi-word command, and target-first form.
+	for _, tc := range []struct {
+		args     []string
+		wantName string
+	}{
+		{[]string{"replace-text", "--help", "--json"}, "replace-text"},
+		{[]string{"help", "cp", "--json"}, "copy"},
+		{[]string{"help", "vd", "mount", "--json"}, "vd mount"},
+		{[]string{"D:", "speed", "--help", "--json"}, "speed"},
+		{[]string{"help", "query", "system", "--json"}, "query system"},
+	} {
+		a, r, c := runJSONDispatch(t, tc.args...)
+		if c != 0 || a.Status != "done" || a.Command != "help" || a.Data["kind"] != "command" {
+			t.Fatalf("args %v: code=%d status=%s cmd=%s kind=%v raw=%s", tc.args, c, a.Status, a.Command, a.Data["kind"], r)
+		}
+		co, _ := a.Data["command"].(map[string]interface{})
+		if co["name"] != tc.wantName {
+			t.Errorf("args %v: command.name=%v, want %q", tc.args, co["name"], tc.wantName)
+		}
+	}
+
+	// 3. Family help via `help <family> --json`, `<family> --help --json`, and `query help --json`.
+	for _, args := range [][]string{
+		{"help", "query", "--json"},
+		{"query", "--help", "--json"},
+		{"query", "help", "--json"},
+		{"help", "vd", "--json"},
+	} {
+		a, r, c := runJSONDispatch(t, args...)
+		if c != 0 || a.Status != "done" || a.Command != "help" || a.Data["kind"] != "family" {
+			t.Fatalf("family args %v: code=%d status=%s cmd=%s kind=%v raw=%s", args, c, a.Status, a.Command, a.Data["kind"], r)
+		}
+		cmds, ok := a.Data["commands"].([]interface{})
+		if !ok || len(cmds) == 0 {
+			t.Errorf("family args %v: expected non-empty commands list (%s)", args, r)
+		}
+		if int(a.Numbers["commandCount"].(float64)) != len(cmds) {
+			t.Errorf("family args %v: commandCount=%v, want %d", args, a.Numbers["commandCount"], len(cmds))
+		}
+	}
+
+	// 4. Overview help via `help --json` (full) and `? --json` (short).
+	for _, tc := range []struct {
+		args     []string
+		wantMode string
+	}{
+		{[]string{"help", "--json"}, "full"},
+		{[]string{"?", "--json"}, "short"},
+		{[]string{"-?", "--json"}, "short"},
+		{[]string{"--help", "--json"}, "short"},
+	} {
+		a, r, c := runJSONDispatch(t, tc.args...)
+		if c != 0 || a.Status != "done" || a.Command != "help" || a.Data["kind"] != "overview" || a.Data["mode"] != tc.wantMode {
+			t.Fatalf("overview args %v: code=%d status=%s kind=%v mode=%v raw=%s", tc.args, c, a.Status, a.Data["kind"], a.Data["mode"], r)
+		}
+		cmds, ok := a.Data["commands"].([]interface{})
+		if !ok || len(cmds) < 100 {
+			t.Errorf("overview args %v: expected >= 100 commands, got %d", tc.args, len(cmds))
+		}
+		if _, ok := a.Data["sharedOptions"].([]interface{}); !ok {
+			t.Errorf("overview args %v: missing sharedOptions", tc.args)
+		}
+		if _, ok := a.Data["exitCodes"].([]interface{}); !ok {
+			t.Errorf("overview args %v: missing exitCodes", tc.args)
+		}
+	}
+
+	// 5. Unknown command query refuses with exit 10, reason bad-argument, and suggestedCommand.
+	for _, args := range [][]string{
+		{"help", "definitely-not-a-command", "--json"},
+		{"definitely-not-a-command", "--help", "--json"},
+	} {
+		a, r, c := runJSONDispatch(t, args...)
+		if c != 10 || a.Status != "refused" || a.Reason != reasonBadArgument {
+			t.Fatalf("unknown help %v: code=%d status=%s reason=%s raw=%s", args, c, a.Status, a.Reason, r)
+		}
+		if a.Next == nil || a.Next.SuggestedCommand != "filedo commands --json" {
+			t.Errorf("unknown help %v: next=%+v, want suggestedCommand filedo commands --json", args, a.Next)
+		}
+	}
+
+	// 6. Unsupported cross-cutting flags remain refused on help --json.
+	aDry, rDry, cDry := runJSONDispatch(t, "help", "replace-text", "--dry-run", "--json")
+	if cDry != 10 || aDry.Status != "refused" {
+		t.Fatalf("help --dry-run --json: code=%d status=%s raw=%s", cDry, aDry.Status, rDry)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 
+	"filedo/fsx"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -191,7 +193,13 @@ func probeAtomicDirLocks(root string, needDelete bool) error {
 	if err := probeAtomicFileLock(root, needDelete); err != nil {
 		return err
 	}
-	return filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+	return fsx.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+		if !needDelete && leaveOutWindowsOwn(root, p) {
+			if d == nil || d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if werr != nil {
 			return werr
 		}
@@ -217,7 +225,7 @@ func probeAtomicDirLocks(root string, needDelete bool) error {
 
 func nearestExistingDirForSpace(dir string) string {
 	cur := filepath.Clean(dir)
-	if abs, err := filepath.Abs(cur); err == nil {
+	if abs, err := fsx.Abs(cur); err == nil {
 		cur = abs
 	}
 	for cur != "" {
@@ -313,7 +321,7 @@ func preflightAtomicPlainCopy(verb, sourcePath, targetPath string) error {
 
 	var totalBytes int64
 	var collisions caseCollisionIndex
-	err = copyWalk(srcNorm, func(path string, info os.FileInfo, werr error) error {
+	err = copyTreeWalk(srcNorm, func(path string, info os.FileInfo, werr error) error {
 		if runStopRequested() {
 			return errRunStopped
 		}
@@ -327,7 +335,7 @@ func preflightAtomicPlainCopy(verb, sourcePath, targetPath string) error {
 			}
 			info = timeoutInfo
 		}
-		rel, rerr := filepath.Rel(srcNorm, path)
+		rel, rerr := fsx.Rel(srcNorm, path)
 		if rerr != nil {
 			return rerr
 		}
@@ -354,7 +362,7 @@ func preflightAtomicPlainCopy(verb, sourcePath, targetPath string) error {
 		if !info.Mode().IsRegular() || isPartialName(info.Name()) {
 			return nil
 		}
-		dst := filepath.Join(dstNorm, rel)
+		dst := fsx.Under(dstNorm, rel)
 		v, verr := skipDecision(info, dst)
 		if verr != nil {
 			return verr
@@ -415,6 +423,11 @@ func performAtomicRollback(runID int64) atomicRollbackReport {
 				Reason: reason,
 			}},
 		}
+	}
+	// A stop is often why the rollback runs: the restore must not obey it, or
+	// its content checks give up and leave the batch half applied.
+	if h := globalInterruptHandler; h != nil && h.interrupted.Swap(false) {
+		defer h.interrupted.Store(true)
 	}
 	res := executeUndoRunWithMode(runID, st, map[int64]bool{}, true)
 	clean := res.conflicts == 0 && res.lost == 0 && res.failed == 0 && len(res.unreverted) == 0

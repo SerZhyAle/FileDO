@@ -1,0 +1,1252 @@
+<!doctype html>
+<html lang="de" data-lang="de" data-page-lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/de/commander/settings.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/settings.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/settings.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/settings.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/settings.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/de/commander/settings.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander im dunklen Design: zwei Felder mit Beispielordnern und die F-Tasten-Leiste" />
+    <meta property="og:title" content="FileDO Commander: alle Einstellungen und ihr Standard" />
+    <meta property="og:description" content="Alle Seiten des Einstellungsfensters von FileDO Commander: jede Einstellung in den Worten des Programms, mit Standard und Bereich, dazu hell und dunkel." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "FileDO Commander: alle Einstellungen und ihr Standard",
+        "headline": "FileDO Commander: alle Einstellungen und ihr Standard",
+        "description": "Alle Seiten des Einstellungsfensters von FileDO Commander: jede Einstellung in den Worten des Programms, mit Standard und Bereich, dazu hell und dunkel.",
+        "url": "https://serzhyale.github.io/FileDO/de/commander/settings.html",
+        "inLanguage": [
+          "de"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/de/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Einstellungen",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/settings.html"
+          }
+        ]
+      }
+    </script>
+    <title>FileDO Commander: alle Einstellungen und ihr Standard</title>
+    <meta
+      name="description"
+      content="Alle Seiten des Einstellungsfensters von FileDO Commander: jede Einstellung in den Worten des Programms, mit Standard und Bereich, dazu hell und dunkel."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="de">Zum Inhalt springen</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Sprache">
+        <button data-set-lang="ru" data-go="../../commander/settings.html">RU</button
+        ><button data-set-lang="en" data-go="../../commander/settings.html">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/settings.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="de">Installieren</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Sprachen"><a href="../../commander/settings.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/settings.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/settings.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><span aria-current="page" lang="de">DE</span><a href="../../fr/commander/settings.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Brotkrumen"><a href="../">FileDO</a> / <a href="index.html"><span data-l="de">FileDO Commander</span></a> / <span aria-current="page"><span data-l="de">Einstellungen</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="de">Anleitung · FileDO Commander</span></p>
+        <h1><span data-l="de">Die Einstellungen von FileDO Commander</span></h1>
+        <p class="lead"><span data-l="de">Alle Seiten des Einstellungsfensters in ihrer Reihenfolge, mit Standard und Bereich jeder Einstellung. Sie öffnen es mit „Einstellungen“ im Menü; jede Änderung gilt sofort, und jede Seite hat eine Schaltfläche zum Zurücksetzen.</span></p>
+      </section>
+      <section class="section" id="look">
+        <h2><span data-l="de">Hell und dunkel</span></h2>
+        <p class="intro"><span data-l="de">Auf der Seite „Allgemein“ wählen Sie hell, dunkel oder wie in Windows; auf der Seite „Farben“ das Farbschema der Felder.</span></p>
+        <figure class="shot">
+          <span data-l="de"><img src="../../assets/guides/commander-dark-de.png" width="1164" height="752" loading="lazy" alt="FileDO Commander im dunklen Design: zwei Felder mit Beispielordnern und die F-Tasten-Leiste" /></span>
+          <figcaption><span data-l="de">Dunkles Design: Das aktive Feld hat den grünen Rahmen; das andere Feld ist das Ziel von Kopieren und Verschieben.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <span data-l="de"><img src="../../assets/guides/commander-light-de.png" width="1164" height="752" loading="lazy" alt="FileDO Commander im hellen Design: zwei Felder mit Beispielordnern und die F-Tasten-Leiste" /></span>
+          <figcaption><span data-l="de">Helles Design mit denselben Feldern und der F-Tasten-Leiste.</span></figcaption>
+        </figure>
+      </section>
+      <!-- commander-settings:begin - written by packaging/write-site-settings.ps1 from filedo_commander; never edit by hand -->
+      <section class="section" id="general">
+        <h2><span data-l="de">Allgemein</span></h2>
+        <p><span data-l="de">Sprache, hell oder dunkel, Farbschema und Tasten</span>.</p>
+        <h3><span data-l="de">Sprache</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="general--language"><td><span data-l="de">Sprache von FileDO und Commander</span><br /><small><span data-l="de">Beide Fenster sprechen eine Sprache.</span></small></td><td><span data-l="de">English</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Aussehen und Tasten</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="general--theme"><td><span data-l="de">Hell oder dunkel</span><br /><small><span data-l="de">Gilt auch für das Fenster von FileDO.</span></small></td><td><span data-l="de">Wie in Windows</span></td></tr>
+              <tr id="general--scheme"><td><span data-l="de">Farbschema</span><br /><small><span data-l="de">Die Farben der Felder, der Befehlszeile und der Tastenleiste.</span></small></td><td><span data-l="de">Follow Windows</span></td></tr>
+              <tr id="general--keymap"><td><span data-l="de">Tastenbelegung</span><br /><small><span data-l="de">Wessen Tasten Commander folgt; Ihre eigenen Tasten bleiben.</span></small></td><td><span data-l="de">Tasten von Total Commander</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Umstieg von einem anderen Programm</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="general--take-over-tc"><td><span data-l="de">Von Total Commander übernehmen</span><br /><small><span data-l="de">Öffnet die Seite Total Commander: sehen, was übernommen wird, dann übernehmen.</span></small></td><td><span data-l="de">öffnet eine Seite</span></td></tr>
+              <tr id="general--first-start"><td><span data-l="de">Fragen des ersten Starts</span><br /><small><span data-l="de">Sprache, Aussehen, Tasten, Total Commander und Ort der Einstellungen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="colours">
+        <h2><span data-l="de">Farben</span></h2>
+        <p><span data-l="de">Das Farbschema der Felder und seine Farben</span>.</p>
+        <h3><span data-l="de">Farbschema</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="colours--scheme-list"><td><span data-l="de">Farbschema</span><br /><small><span data-l="de">Auf ein Schema zeigen, um es zu sehen; auswählen, um es zu verwenden.</span></small></td><td><span data-l="de">Follow Windows</span></td></tr>
+              <tr id="colours--scheme-mode"><td><span data-l="de">Heller und dunkler Modus</span><br /><small><span data-l="de">Immer ein Aussehen, oder je ein Schema für Hell und Dunkel.</span></small></td><td><span data-l="de">Immer ein Schema</span></td></tr>
+              <tr id="colours--scheme-light"><td><span data-l="de">Schema im hellen Modus</span></td><td><span data-l="de">Follow Windows</span></td></tr>
+              <tr id="colours--scheme-dark"><td><span data-l="de">Schema im dunklen Modus</span></td><td><span data-l="de">Follow Windows</span></td></tr>
+              <tr id="colours--classic-dialogs"><td><span data-l="de">Klassische Dialoge und Menüs</span><br /><small><span data-l="de">Färbt Kopier-, Verschiebe-, Löschdialoge und Menüs im aktiven Feldschema (bei hohem Kontrast aus).</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="colours--save-as"><td><span data-l="de">Kopie dieses Schemas</span><br /><small><span data-l="de">Legt eine eigene Kopie an; deren Farben lassen sich ändern.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="colours--export-scheme"><td><span data-l="de">Dieses Schema exportieren</span><br /><small><span data-l="de">Speichert das aktuelle Schema in einer portablen JSON-Datei.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="colours--import-scheme"><td><span data-l="de">Schemadatei importieren</span><br /><small><span data-l="de">Prüft eine JSON-Schemadatei und fügt sie Ihren Schemas hinzu.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="colours--read-far-file"><td><span data-l="de">Far-Manager-Farbdatei</span><br /><small><span data-l="de">Liest eine .farconfig- oder .reg-Farbdatei in ein eigenes Schema; die Datei wird nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="colours--read-tc-file"><td><span data-l="de">Total-Commander-Farbdatei</span><br /><small><span data-l="de">Erstellt daraus ein eigenes Schema; die Datei wird nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="colours--scheme-note"><td><span data-l="de">Letzte Aktion</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="colours--cursor-style"><td><span data-l="de">Cursor</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-surface"><td><span data-l="de">Hintergrund</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-alternate"><td><span data-l="de">Zweiter Hintergrund (Zebra)</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-text"><td><span data-l="de">Text</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-folder"><td><span data-l="de">Ordnernamen</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-hidden"><td><span data-l="de">Versteckte Dateien</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-frame"><td><span data-l="de">Feldrahmen</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-cursor-bar"><td><span data-l="de">Cursorbalken</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-cursor-frame"><td><span data-l="de">Cursorrahmen</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-cursor-text"><td><span data-l="de">Text unter dem Cursor</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-mark-text"><td><span data-l="de">Markierte Dateien</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-mark-cursor"><td><span data-l="de">Markiert unter Cursor</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-panel-active"><td><span data-l="de">Kennzeichen des aktiven Felds</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-panel-inactive"><td><span data-l="de">Kennzeichen des inaktiven Felds</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-title-active-surface"><td><span data-l="de">Aktive Titelleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-title-active-text"><td><span data-l="de">Text der aktiven Titelleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-title-inactive-surface"><td><span data-l="de">Inaktive Titelleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-title-inactive-text"><td><span data-l="de">Text der inaktiven Titelleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-tab-active-surface"><td><span data-l="de">Aktiver Reiter</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-tab-active-text"><td><span data-l="de">Text des aktiven Reiters</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-tab-inactive-surface"><td><span data-l="de">Inaktiver Reiter</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-tab-inactive-text"><td><span data-l="de">Text des inaktiven Reiters</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-header-surface"><td><span data-l="de">Spaltenkopfleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-header-text"><td><span data-l="de">Text im Spaltenkopf</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-keybar-surface"><td><span data-l="de">Tastenleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-keybar-text"><td><span data-l="de">Text der Tastenleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-cmdline-surface"><td><span data-l="de">Befehlszeile</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-cmdline-text"><td><span data-l="de">Text der Befehlszeile</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-jobs-surface"><td><span data-l="de">Aufgabenleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+              <tr id="colours--colour-jobs-text"><td><span data-l="de">Text der Aufgabenleiste</span></td><td><span data-l="de">wie im Farbschema</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="file-colours">
+        <h2><span data-l="de">Dateifarben</span></h2>
+        <p><span data-l="de">Welche Dateien eine eigene Farbe bekommen</span>.</p>
+        <h3><span data-l="de">Meine Regeln aus Total Commander</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="file-colours--rule-tc"><td><span data-l="de">In jedem Schema verwenden</span></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Nach Alter</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="file-colours--colours-age"><td><span data-l="de">Farben in diesem Schema</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="file-colours--rule-age-minutes"><td><span data-l="de">In den letzten 10 Minuten geändert</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-age-hour"><td><span data-l="de">In der letzten Stunde geändert</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-age-day"><td><span data-l="de">Am letzten Tag geändert</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Nach Art</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="file-colours--colours-kind"><td><span data-l="de">Farben in diesem Schema</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="file-colours--rule-kind-picture"><td><span data-l="de">Bilder</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-video"><td><span data-l="de">Videos</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-audio"><td><span data-l="de">Audio</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-book"><td><span data-l="de">Bücher</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-document"><td><span data-l="de">Dokumente</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-stream"><td><span data-l="de">Wiedergabelisten</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="file-colours--rule-kind-archive"><td><span data-l="de">Archive</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="font-list">
+        <h2><span data-l="de">Schrift und Liste</span></h2>
+        <p><span data-l="de">Schriften, Zeilen, Spalten und Symbole</span>.</p>
+        <h3><span data-l="de">Schriften</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="font-list--panel-font"><td><span data-l="de">Schrift der Felder</span></td><td><span data-l="de">Wie vom Schema vorgeschlagen</span></td></tr>
+              <tr id="font-list--panel-font-size"><td><span data-l="de">Schriftgröße der Felder</span></td><td><span data-l="de">Wie in Windows</span></td></tr>
+              <tr id="font-list--panel-font-bold"><td><span data-l="de">Fette Schrift in den Feldern</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="font-list--command-line-font"><td><span data-l="de">Schrift der Befehlszeile</span></td><td><span data-l="de">Wie vom Schema vorgeschlagen</span></td></tr>
+              <tr id="font-list--window-font"><td><span data-l="de">Schrift für Fenster und Dialoge</span></td><td><span data-l="de">Wie in Windows</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Zeilen und Spalten</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="font-list--row-height"><td><span data-l="de">Zeilenhöhe</span></td><td><span data-l="de">Normal</span></td></tr>
+              <tr id="font-list--zebra"><td><span data-l="de">Zebrastreifen</span></td><td><span data-l="de">Wie im Schema</span></td></tr>
+              <tr id="font-list--folder-mark"><td><span data-l="de">Kennzeichnung von Ordnernamen</span></td><td><span data-l="de">Wie im Schema</span></td></tr>
+              <tr id="font-list--ext-column"><td><span data-l="de">Erweiterung in eigener Spalte</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="font-list--dots-in-roots"><td><span data-l="de">".." im Laufwerksstamm zeigen</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="font-list--size-format"><td><span data-l="de">Dateigrößen</span></td><td><span data-l="de">In Byte</span></td></tr>
+              <tr id="font-list--year"><td><span data-l="de">Jahr im Datum</span></td><td><span data-l="de">4 Stellen</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Symbole und Dateien</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="font-list--icons"><td><span data-l="de">Symbole</span><br /><small><span data-l="de">Standardsymbole lesen die Datei nie, eigene Symbole schon.</span></small></td><td><span data-l="de">Eigenes jeder Datei</span></td></tr>
+              <tr id="font-list--icons-network"><td><span data-l="de">Eigene Symbole auch auf Netzfreigaben</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="font-list--hidden-files"><td><span data-l="de">Versteckte und Systemdateien zeigen</span></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="columns">
+        <h2><span data-l="de">Spalten</span></h2>
+        <p><span data-l="de">Welche Spaltenansichten erscheinen, ihre Spalten ändern und Breiten sowie Sortierung zurücksetzen</span>.</p>
+        <p><span data-l="de">Für jede der 14 eingebauten Spaltenansichten gibt es einen Schalter, der sie im Spaltenmenü zeigt oder ausblendet; „Ordnergrößen und Datum“ sowie „Aufnahmedatum und Fotogröße“ sind von Anfang an an. In der Liste darunter bearbeiten Sie die Spalten einer Ansicht und setzen ihre Breiten und Sortierung zurück.</span></p>
+        <h3><span data-l="de">Breiten und Sortierung</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="columns--columns-reset-all"><td><span data-l="de">Breiten und Sortierung für alle Ansichten zurücksetzen</span><br /><small><span data-l="de">Löscht gespeicherte Spaltenbreiten und setzt die Sortierung in jeder Ansicht auf Name zurück.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="thumbnails">
+        <h2><span data-l="de">Miniaturansicht</span></h2>
+        <p><span data-l="de">Kachelgröße, Beschriftungen, Miniatur-Cache und automatischer Wechsel</span>.</p>
+        <h3><span data-l="de">Kacheln und Beschriftungen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="thumbnails--thumb-size"><td><span data-l="de">Kachelgröße (px)</span><br /><small><span data-l="de">Seitenlänge jeder Miniaturkachel, von 64 bis 256 px.</span></small></td><td><span data-l="de">128 (von 64 bis 256)</span></td></tr>
+              <tr id="thumbnails--thumb-captions"><td><span data-l="de">Beschriftungen unter jedem Bild anzeigen</span><br /><small><span data-l="de">Dateinamen unter jeder Miniatur anzeigen.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Miniatur-Cache</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="thumbnails--thumb-cache-limit"><td><span data-l="de">Cache-Größenlimit (MB)</span><br /><small><span data-l="de">Maximaler Speicherplatz für zwischengespeicherte Miniaturen.</span></small></td><td><span data-l="de">256 (von 16 bis 4096)</span></td></tr>
+              <tr id="thumbnails--thumb-cache-folder"><td><span data-l="de">Cache-Ordner</span><br /><small><span data-l="de">Wo die Miniatur-Cache-Dateien auf diesem PC liegen.</span></small></td><td><span data-l="de">der Ordner für Miniaturansichten in den lokalen Anwendungsdaten</span></td></tr>
+              <tr id="thumbnails--thumb-empty-cache"><td><span data-l="de">Cache leeren</span><br /><small><span data-l="de">Zwischengespeicherte Miniaturen löschen und freien Platz anzeigen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Automatischer Wechsel</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="thumbnails--thumb-auto-switch"><td><span data-l="de">Ordner automatisch auf Miniaturansicht umschalten</span><br /><small><span data-l="de">Auf Miniaturansicht wechseln, wenn ein Ordner meist Bilder enthält.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="layout">
+        <h2><span data-l="de">Anordnung</span></h2>
+        <p><span data-l="de">Welche Teile des Fensters sichtbar sind und wie die Felder liegen</span>.</p>
+        <h3><span data-l="de">Teile des Fensters</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="layout--show-menu"><td><span data-l="de">Menüleiste</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--drive-bar"><td><span data-l="de">Laufwerksleiste</span></td><td><span data-l="de">Eine je Feld</span></td></tr>
+              <tr id="layout--show-path"><td><span data-l="de">Pfadzeile</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--show-tabs"><td><span data-l="de">Ordnerreiter</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--show-header"><td><span data-l="de">Spaltenköpfe</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--show-status"><td><span data-l="de">Statuszeile jedes Felds</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--show-command-line"><td><span data-l="de">Befehlszeile</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--show-fkeys"><td><span data-l="de">F-Tastenleiste</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Anzeigen in Titel- und Statusleiste</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="layout--readouts-place"><td><span data-l="de">Wo Anzeigen erscheinen</span><br /><small><span data-l="de">Datum, Prozessor, Speicher und Netzwerk in der Titelleiste oder einer schmalen Statusleiste.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="layout--readout-time"><td><span data-l="de">Datum und Uhrzeit</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--readout-cpu"><td><span data-l="de">Prozessorlast</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--readout-memory"><td><span data-l="de">Speichernutzung</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="layout--readout-network"><td><span data-l="de">Netzwerktempo</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Aufteilung</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="layout--panels"><td><span data-l="de">Felder</span></td><td><span data-l="de">Nebeneinander</span></td></tr>
+              <tr id="layout--flat"><td><span data-l="de">Flache Schaltflächen</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="layout--corners"><td><span data-l="de">Ecken der unteren Leiste</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="folders-tabs">
+        <h2><span data-l="de">Ordner und Tabs</span></h2>
+        <p><span data-l="de">Tabs, Ordnerverlauf und Laufwerkswechsel</span>.</p>
+        <h3><span data-l="de">Ordner und Tabs</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="folders-tabs--reopen-tabs"><td><span data-l="de">Beim Start die letzten Ordner und Tabs öffnen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="folders-tabs--tab-width"><td><span data-l="de">Längster Tabtitel, Zeichen</span></td><td><span data-l="de">32 (zur Wahl: 16, 24, 32, 48, 64)</span></td></tr>
+              <tr id="folders-tabs--tab-close"><td><span data-l="de">Schließen-Knopf auf Tabs</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="folders-tabs--tab-drive"><td><span data-l="de">Laufwerksbuchstabe auf Tabs</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="folders-tabs--locked-new-tab"><td><span data-l="de">Ein gesperrter Tab öffnet beim Ordnerwechsel einen neuen Tab</span><br /><small><span data-l="de">Aus: der gesperrte Tab wechselt den Ordner und bleibt nur beim Schließen der anderen erhalten.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="folders-tabs--new-tab-place"><td><span data-l="de">Wo ein neuer Tab erscheint</span></td><td><span data-l="de">Neben dem aktuellen</span></td></tr>
+              <tr id="folders-tabs--workspaces"><td><span data-l="de">Arbeitsbereiche</span><br /><small><span data-l="de">Benannte Tab-Sätze beider Felder: umbenennen, ordnen, löschen, exportieren und importieren, auch Total-Commander-Tabdateien.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Verlauf und Laufwerke</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="folders-tabs--history-shown"><td><span data-l="de">Ordner im Verlauf angezeigt</span></td><td><span data-l="de">26 (zur Wahl: 10, 16, 26, 40, 60)</span></td></tr>
+              <tr id="folders-tabs--history-kept"><td><span data-l="de">Ordner im Verlauf behalten</span></td><td><span data-l="de">200 (zur Wahl: 50, 100, 200, 500)</span></td></tr>
+              <tr id="folders-tabs--frequent-folders"><td><span data-l="de">Häufig benutzte Ordner im Verlaufsmenü</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="folders-tabs--launches-off"><td><span data-l="de">Keinen Verlauf gestarteter Programme führen</span></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="folders-tabs--launches-kept"><td><span data-l="de">Gestartete Programme im Verlauf behalten</span></td><td><span data-l="de">200 (zur Wahl: 50, 100, 200, 500)</span></td></tr>
+              <tr id="folders-tabs--launches-clear"><td><span data-l="de">Verlauf gestarteter Programme</span><br /><small><span data-l="de">Wird nur auf diesem Computer gespeichert.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="folders-tabs--drive-change"><td><span data-l="de">Laufwerkswechsel öffnet</span></td><td><span data-l="de">Das Stammverzeichnis</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="hotlist">
+        <h2><span data-l="de">Ordnerfavoriten</span></h2>
+        <p><span data-l="de">Die Ordner unter Strg+D</span>.</p>
+        <h3><span data-l="de">Ihre Ordner</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="hotlist--hotlist-list"><td><span data-l="de">Ordnerfavoriten</span><br /><small><span data-l="de">Einträge, Untermenüs und Trennlinien; ein Buchstabe öffnet den Eintrag. Aus Total Commander gelesene sind markiert.</span></small></td><td><span data-l="de">die Ordner, die Sie hinzufügen</span></td></tr>
+              <tr id="hotlist--hotlist-add"><td><span data-l="de">Aktueller Ordner</span><br /><small><span data-l="de">Hängt den Ordner des aktiven Felds direkt an die Liste an (anders als "Ordner hinzufügen" oben, das einen Eintrag zum Bearbeiten einfügt). Strg+D fügt auch hinzu und bearbeitet.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="selection-mouse">
+        <h2><span data-l="de">Markieren und Maus</span></h2>
+        <p><span data-l="de">Wie Maus und Leertaste markieren und öffnen</span>.</p>
+        <h3><span data-l="de">Maus</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="selection-mouse--right-button"><td><span data-l="de">Rechte Maustaste</span></td><td><span data-l="de">Markiert (wie Norton)</span></td></tr>
+              <tr id="selection-mouse--image-preview"><td><span data-l="de">Bildvorschau per Rechtsklick anzeigen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="selection-mouse--open-clicks"><td><span data-l="de">Ordner oder Datei öffnen mit</span></td><td><span data-l="de">Doppelklick</span></td></tr>
+              <tr id="selection-mouse--icon-click"><td><span data-l="de">Klick auf das Symbol markiert</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Leertaste</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="selection-mouse--space-moves"><td><span data-l="de">Leertaste markiert und geht nach unten</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="selection-mouse--space-counts"><td><span data-l="de">Leertaste auf einem Ordner zählt seine Größe</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Markierungsmasken</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="selection-mouse--selection-masks"><td><span data-l="de">Gespeicherte Markierungsmasken</span><br /><small><span data-l="de">Eine je Zeile, z. B. *.jpg *.png; werden beim Markieren nach Muster angeboten.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="quick-search">
+        <h2><span data-l="de">Schnellsuche</span></h2>
+        <p><span data-l="de">Was das Tippen in einem Feld bewirkt</span>.</p>
+        <h3><span data-l="de">Tippen im Feld</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="quick-search--quick-search"><td><span data-l="de">Schnellsuche: Tippen</span></td><td><span data-l="de">Wie die Tastenbelegung</span></td></tr>
+              <tr id="quick-search--quick-keys"><td><span data-l="de">Suche beginnen mit</span></td><td><span data-l="de">Buchstaben allein</span></td></tr>
+              <tr id="quick-search--quick-match"><td><span data-l="de">Übereinstimmung</span></td><td><span data-l="de">Am Namensanfang</span></td></tr>
+              <tr id="quick-search--quick-paused"><td><span data-l="de">Commander-Tasten beim Tippen</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="drives-network">
+        <h2><span data-l="de">Laufwerke und Netzwerk</span></h2>
+        <p><span data-l="de">Laufwerksleiste, Ordnerüberwachung und langsame Freigaben</span>.</p>
+        <h3><span data-l="de">Laufwerksleiste</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="drives-network--hide-empty-drives"><td><span data-l="de">Wechseldatenträger ohne Medium ausblenden</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--network-drives"><td><span data-l="de">Netzlaufwerke anzeigen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--drive-disks"><td><span data-l="de">Virtuelle FileDO-Datenträger</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--drive-network"><td><span data-l="de">Netzwerkgeräte</span><br /><small><span data-l="de">Die Liste aus IP Manager und die in Ihrem Netz gefundenen Computer.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--drive-phone"><td><span data-l="de">Telefon am Kabel</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--drive-received"><td><span data-l="de">Empfangene Dateien</span><br /><small><span data-l="de">Was Ihr Telefon und Ihre Geräte an diesen PC gesendet haben, mit Zähler der neuen Dateien.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="drives-network--drive-devices"><td><span data-l="de">Geräte Ihres Kontos</span><br /><small><span data-l="de">Die Schaltfläche Geräte und die Geräte des Kontos im Laufwerksmenü.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Änderungen und langsame Freigaben</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="drives-network--watch-folders"><td><span data-l="de">Ordner bei Änderungen aktualisieren</span></td><td><span data-l="de">Auf lokalen Datenträgern</span></td></tr>
+              <tr id="drives-network--never-watched"><td><span data-l="de">Diese Laufwerke oder Ordner nie überwachen</span><br /><small><span data-l="de">Zum Beispiel D:; \\nas\share</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="drives-network--waiting-after"><td><span data-l="de">"Warten" anzeigen nach, Sekunden</span></td><td><span data-l="de">0.4 (zur Wahl: 0.4, 1, 2, 5)</span></td></tr>
+              <tr id="drives-network--give-up-after"><td><span data-l="de">Stumme Freigabe aufgeben nach, Sekunden</span></td><td><span data-l="de">10 (zur Wahl: 5, 10, 20, 30, 60)</span></td></tr>
+              <tr id="drives-network--account-sign"><td><span data-l="de">Anmeldung</span></td><td><span data-l="de">nicht angemeldet</span></td></tr>
+              <tr id="drives-network--account-publish"><td><span data-l="de">Ordner dieses PCs für Ihre Geräte freigeben</span><br /><small><span data-l="de">Nur Ordner, die Sie selbst freigeben. Ausschalten beendet alle sofort.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Externe Steuerung</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="drives-network--external-control-switch"><td><span data-l="de">Befehle meiner anderen Geräte annehmen</span><br /><small><span data-l="de">Aus, bis Sie es einschalten. Nur die Geräte, die Sie zulassen, und nur das, was Sie zulassen.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="drives-network--external-control-open"><td><span data-l="de">Externe Steuerung öffnen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="keys">
+        <h2><span data-l="de">Tasten</span></h2>
+        <p><span data-l="de">Alle Befehle mit ihren Tasten: ändern, hinzufügen, entfernen, zurücksetzen</span>.</p>
+        <p><span data-l="de">Die Liste der Aktionen und ihrer Tasten auf dieser Seite ist die Tastenreferenz: siehe <a href="keys.html">Tasten</a>.</span></p>
+        <h3><span data-l="de">Tastenbelegung</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="keys--keys-tester"><td><span data-l="de">Taste prüfen</span><br /><small><span data-l="de">Zeigt, was eine Taste jetzt tut.</span></small></td><td><span data-l="de">Taste drücken, um ihre Aktion zu sehen</span></td></tr>
+              <tr id="keys--keys-print"><td><span data-l="de">Druckbare Tastenbelegung</span><br /><small><span data-l="de">Öffnet im Browser eine druckbare Seite.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Tasten von Total Commander</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="keys--keys-win"><td><span data-l="de">Tasten aus Total Commander mit der Windows-Taste</span><br /><small><span data-l="de">Aus, bis Sie sie einschalten. Manche davon kann Windows für sich behalten.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="keys--keys-tc-read"><td><span data-l="de">Meine Total-Commander-Tasten lesen</span><br /><small><span data-l="de">Übernimmt nur die Tasten, sofort; Ihre eigenen Tasten bleiben.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="keys--keys-tc-list"><td><span data-l="de">Was nicht übernommen wurde</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="bars">
+        <h2><span data-l="de">Buttonleisten</span></h2>
+        <p><span data-l="de">Obere Leiste, fünf Kategorieleisten, Mittelleiste und Total-Commander-Leisten</span>.</p>
+        <h3><span data-l="de">Anzeige</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="bars--center-bar"><td><span data-l="de">Leiste zwischen den Feldern zeigen</span><br /><small><span data-l="de">Schmale vertikale Leiste für häufige Aktionen; Abschalten blendet sie sofort aus.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="bars--bar-icons"><td><span data-l="de">Symbolgröße auf den Leisten</span><br /><small><span data-l="de">Kleine oder große Symbole auf der oberen und der mittleren Leiste.</span></small></td><td><span data-l="de">Kleine Symbole</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Leisten und Schaltflächen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="bars--bars-list"><td><span data-l="de">Schaltflächen in Reihenfolge</span><br /><small><span data-l="de">Wählen Sie eine Leiste, um Schaltflächen, Trennlinien und Unterleisten zu ordnen. Rechtsklick auf eine Schaltfläche öffnet denselben Editor.</span></small></td><td><span data-l="de">Startleisten und hinzugefügte Schaltflächen</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Total-Commander-Leisten</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="bars--bars-tc-read"><td><span data-l="de">Total-Commander-Leisten lesen</span><br /><small><span data-l="de">Liest die obere Leiste, fünf Kategorieleisten, Unterleisten und vertikale Leiste; Dateien von Total Commander werden nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="bars--bars-tc-preview"><td><span data-l="de">Vorschau</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="user-commands">
+        <h2><span data-l="de">Benutzerbefehle</span></h2>
+        <p><span data-l="de">Benannte Programme mit Total-Commander-Platzhaltern und Ausführungsarten</span>.</p>
+        <h3><span data-l="de">Total-Commander-Benutzerbefehle</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="user-commands--ucmd-tc-read"><td><span data-l="de">Total-Commander-Benutzerbefehle lesen</span><br /><small><span data-l="de">Liest usercmd.ini mit seinen em_-Befehlen und Platzhaltern; Dateien von Total Commander werden nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="user-commands--ucmd-tc-preview"><td><span data-l="de">Gefundene Befehle</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="copy-move-delete">
+        <h2><span data-l="de">Kopieren, Verschieben und Löschen</span></h2>
+        <p><span data-l="de">Wie F5, F6 und F8 arbeiten</span>.</p>
+        <h3><span data-l="de">Löschen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="copy-move-delete--recycle"><td><span data-l="de">F8 und Entf legen in den Papierkorb</span><br /><small><span data-l="de">Umschalt+F8 löscht immer endgültig.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Kopieren und Verschieben</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="copy-move-delete--copy-way"><td><span data-l="de">Art des Kopierens von FileDO</span></td><td><span data-l="de">intelligent (FileDO wählt den schnellsten Weg)</span></td></tr>
+              <tr id="copy-move-delete--keep-folder-dates"><td><span data-l="de">Ordnerdaten behalten</span><br /><small><span data-l="de">Kopierte Ordner behalten ihre Änderungszeit statt der Zeit des Kopierens.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="copy-move-delete--low-priority"><td><span data-l="de">Niedrige Priorität für Kopien im Hintergrund und in der Warteschlange</span><br /><small><span data-l="de">Andere Programme bleiben flott, während FileDO kopiert.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="copy-move-delete--enter-does"><td><span data-l="de">Eingabetaste im Dialog F5 und F6</span><br /><small><span data-l="de">„Starten“ entspricht Total Commander. Die beiden anderen bleiben Schaltflächen im Dialog.</span></small></td><td><span data-l="de">Starten</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="jobs-queues">
+        <h2><span data-l="de">Aufträge und Warteschlangen</span></h2>
+        <p><span data-l="de">Reihen je Datenträger, benannte Warteschlangen und vorhandene Dateien</span>.</p>
+        <p><span data-l="de">Jede hinzugefügte Warteschlange erhält hier eine eigene Gruppe: ihre feste Regel bei Namensgleichheit (standardmäßig keine) und ob sie angehalten ist (standardmäßig aus).</span></p>
+        <h3><span data-l="de">Reihen je Datenträger</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="jobs-queues--disk-lines"><td><span data-l="de">Hintergrundaufträge warten auf ihren Datenträger</span><br /><small><span data-l="de">Je Datenträger oder Freigabe nur ein schreibender Auftrag. Aus: Ein Hintergrundauftrag aus Commander beginnt sofort.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Vorhandene Dateien</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="jobs-queues--clash-way"><td><span data-l="de">Wenn Dateien schon vorhanden sind</span><br /><small><span data-l="de">Ein Auftrag hält nie mittendrin an, um zu fragen.</span></small></td><td><span data-l="de">Den Rest kopieren, Konflikte am Ende zeigen</span></td></tr>
+              <tr id="jobs-queues--clash-rule"><td><span data-l="de">Die Regel</span><br /><small><span data-l="de">Gilt, wenn oben gewählt ist, einer Regel zu folgen.</span></small></td><td><span data-l="de">Überspringen</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Benannte Warteschlangen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="jobs-queues--queue-add"><td><span data-l="de">Warteschlange hinzufügen..</span><br /><small><span data-l="de">Ein eigener Name, den F2 im Dialog F5 und F6 anbietet.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="history-undo">
+        <h2><span data-l="de">Verlauf und Rückgängig</span></h2>
+        <p><span data-l="de">Wie viel FileDO behält und wessen Läufe die Rückgängig-Liste zeigt</span>.</p>
+        <h3><span data-l="de">Verlauf von FileDO</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="history-undo--history-lines"><td><span data-l="de">Zeilen im Verlauf von FileDO</span><br /><small><span data-l="de">Für alle Läufe von FileDO, nicht nur aus Commander.</span></small></td><td><span data-l="de">1000 (von 10 bis 100000)</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Rückgängig-Liste</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="history-undo--undo-all"><td><span data-l="de">Alle Läufe von FileDO in der Rückgängig-Liste zeigen</span><br /><small><span data-l="de">Aus: nur eigene Aufträge. Ein: auch Skripte, Zeitpläne und Agenten, jeweils mit ihrem Auslöser.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Statistik und Protokolle</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="history-undo--statistics-open"><td><span data-l="de">Statistik und Protokolle..</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="when-closes">
+        <h2><span data-l="de">Wenn Commander geschlossen wird</span></h2>
+        <p><span data-l="de">Was mit laufenden oder wartenden Aufträgen geschieht und wie ihr Ende gemeldet wird</span>.</p>
+        <h3><span data-l="de">Laufende oder wartende Aufträge</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="when-closes--on-close"><td><span data-l="de">Commander schließen, während Aufträge laufen oder warten</span><br /><small><span data-l="de">Behaltene Aufträge laufen in FileDO im Infobereich weiter, und das nächste Commander-Fenster zeigt sie wieder.</span></small></td><td><span data-l="de">Fragen: weiterlaufen lassen oder anhalten</span></td></tr>
+              <tr id="when-closes--logon-jobs"><td><span data-l="de">Wartende Aufträge nach meiner Anmeldung fortsetzen</span><br /><small><span data-l="de">Nach Ihrer Anmeldung startet FileDO und führt die wartenden Aufträge aus; abgebrochene Kopien, Verschiebungen, Sicherungen und Prüfsummen laufen dort weiter, wo sie stehen blieben, andere abgebrochene Aufträge warten als unterbrochen auf Sie. Ein Auftrag, der Administratorrechte braucht, wartet immer auf Sie. Aus: Nichts startet von selbst.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Wenn ein Hintergrund- oder Warteschlangenauftrag endet</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="when-closes--end-notice"><td><span data-l="de">Eine Meldung zeigen</span><br /><small><span data-l="de">Mit dem Ergebnis und einem Klick zu den Einzelheiten; der Schalter von FileDO selbst, derselbe wie in seinem Fenster.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="when-closes--end-sound"><td><span data-l="de">Einen Ton abspielen</span><br /><small><span data-l="de">Der Windows-Ton für Hinweise, wenn der Auftrag erledigt ist, sonst der Warnton.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="questions">
+        <h2><span data-l="de">Rückfragen vor Aktionen</span></h2>
+        <p><span data-l="de">Was Commander vor einer Aktion fragt</span>.</p>
+        <h3><span data-l="de">Zuerst fragen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="questions--ask-delete-for-good"><td><span data-l="de">Vor endgültigem Löschen fragen</span><br /><small><span data-l="de">Das Wipe von FileDO verlangt immer sein Bestätigungswort; das lässt sich nicht abschalten.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="questions--ask-delete-folder"><td><span data-l="de">Vor dem Löschen eines Ordners mit Inhalt fragen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="questions--ask-drag-move"><td><span data-l="de">Vor dem Verschieben mit der Maus fragen</span></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="questions--ask-overwrite"><td><span data-l="de">Fragen, bevor eine Konfliktregel eine Datei ersetzt</span></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="search">
+        <h2><span data-l="de">Suche</span></h2>
+        <p><span data-l="de">Gespeicherte Suchen, Everything für Namenssuchen, Textkodierung und Anwenden</span>.</p>
+        <h3><span data-l="de">Gespeicherte Suchen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="search--search-saved-list"><td><span data-l="de">Gespeicherte Suchen</span><br /><small><span data-l="de">Namen der im Suchfenster gespeicherten Suchen. Einzelne starten oder löschen Sie dort.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="search--search-clear-saved"><td><span data-l="de">Gespeicherte Suchen löschen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Namenssuche</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="search--search-everything"><td><span data-l="de">Namenssuchen an Everything senden</span><br /><small><span data-l="de">Eine reine Namenssuche öffnet sich in Everything, wenn es installiert ist.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Textsuche</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="search--search-encodings"><td><span data-l="de">Kodierung der Textsuche</span><br /><small><span data-l="de">Kodierung, mit der das Suchfenster startet. Auto erkennt sie je Datei.</span></small></td><td><span data-l="de">Auto</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Anwenden (Dateiliste)</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="search--search-feed-mode"><td><span data-l="de">Was «Anwenden» macht</span><br /><small><span data-l="de">Wohin Suchergebnisse beim Anwenden gelegt werden.</span></small></td><td><span data-l="de">In neuem Tab öffnen</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="sort-to">
+        <h2><span data-l="de">Sortieren nach</span></h2>
+        <p><span data-l="de">Die zehn Zielordner und was nach dem Verschieben geschieht</span>.</p>
+        <h3><span data-l="de">Zielordner</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="sort-to--sortto-dest-1"><td><span data-l="de">Zielordner 1</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-2"><td><span data-l="de">Zielordner 2</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-3"><td><span data-l="de">Zielordner 3</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-4"><td><span data-l="de">Zielordner 4</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-5"><td><span data-l="de">Zielordner 5</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-6"><td><span data-l="de">Zielordner 6</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-7"><td><span data-l="de">Zielordner 7</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-8"><td><span data-l="de">Zielordner 8</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-9"><td><span data-l="de">Zielordner 9</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="sort-to--sortto-dest-0"><td><span data-l="de">Zielordner 0</span><br /><small><span data-l="de">Wird in FastMediaSorter festgelegt. Commander liest nur.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Nach dem Verschieben</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="sort-to--sortto-next"><td><span data-l="de">Nach dem Verschieben zur nächsten Datei gehen</span><br /><small><span data-l="de">Im Sortiermodus springt der Cursor zur nächsten Datei.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="rename-presets">
+        <h2><span data-l="de">Umbenennungsvorlagen</span></h2>
+        <p><span data-l="de">Gespeicherte Vorlagen zum Mehrfach-Umbenennen und optionale CyrFlip-Layoutkorrektur</span>.</p>
+        <h3><span data-l="de">Gespeicherte Vorlagen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="rename-presets--rename-preset-music"><td><span data-l="de">Interpret und Titel aus Musik-Tags</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="rename-presets--rename-preset-dateTaken"><td><span data-l="de">Name und Aufnahmedatum</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="rename-presets--rename-preset-underscores"><td><span data-l="de">Unterstriche zu Leerzeichen</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="rename-presets--rename-preset-lower"><td><span data-l="de">Kleinbuchstaben</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="rename-presets--rename-preset-parent"><td><span data-l="de">Name des übergeordneten Ordners</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="rename-presets--rename-preset-product"><td><span data-l="de">Produktname und Version</span><br /><small><span data-l="de">Eingebaute Vorlage aus Total Commander. Verfügbar im Mehrfach-Umbenennen (Strg+M).</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">CyrFlip-Schritt</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="rename-presets--rename-cyrflip"><td><span data-l="de">CyrFlip-Korrektur für Layout und Feststelltaste anbieten</span><br /><small><span data-l="de">Den optionalen Schritt zur Layout- und Feststelltastenkorrektur anzeigen, wenn CyrFlip installiert ist.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="rename-presets--rename-cyrflip-status"><td><span data-l="de">CyrFlip-Status</span><br /><small><span data-l="de">Ob CyrFlip auf diesem PC für Layout- und Feststelltastenkorrekturen gefunden wurde.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="compare-sync">
+        <h2><span data-l="de">Vergleichen und synchronisieren</span></h2>
+        <p><span data-l="de">Standardoptionen zum Vergleichen und Synchronisieren zweier Ordner</span>.</p>
+        <h3><span data-l="de">Vergleich</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="compare-sync--sync-mode"><td><span data-l="de">Standard-Vergleichsmodus</span><br /><small><span data-l="de">Inhalt prüft Dateibytes per Prüfsumme. Schnell prüft nur Größe und Datum.</span></small></td><td><span data-l="de">Nach Inhalt (Standard)</span></td></tr>
+              <tr id="compare-sync--sync-recurse"><td><span data-l="de">Unterordner standardmäßig einbeziehen</span><br /><small><span data-l="de">Unterordner beim Öffnen des Ordnervergleichs standardmäßig einbeziehen.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Ersetzen und Löschen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="compare-sync--sync-recycle-bin"><td><span data-l="de">Ersetzte und gelöschte Dateien</span><br /><small><span data-l="de">Synchronisierungspläne löschen nie endgültig; jede ersetzte oder gelöschte Datei geht in den Papierkorb.</span></small></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="my-programs">
+        <h2><span data-l="de">Meine Programme</span></h2>
+        <p><span data-l="de">Ihre anderen Programme auf diesem PC</span>.</p>
+        <p><span data-l="de">Jedes gefundene Programm erhält hier eine eigene Gruppe: die Kopie, die Commander startet, ein Schalter zum Zeigen oder Ausblenden seiner Funktionen und, wo das Programm sie hat, eine Schaltfläche für seine eigenen Einstellungen.</span></p>
+        <h3><span data-l="de">7-Zip</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="my-programs--program-7zip"><td><span data-l="de">7-Zip - verwendete Kopie</span></td><td><span data-l="de">die auf diesem PC gefundene Kopie</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Wenn zwei Programme dieselbe Funktion bieten</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="my-programs--twin-picture-sheet"><td><span data-l="de">Kontaktbogen ausgewählter Bilder</span><br /><small><span data-l="de">Wird im Kontextmenü einmal von diesem Programm gezeigt; das andere bleibt in der Befehlsliste.</span></small></td><td><span data-l="de">Fast Media Sorter &amp; Sharing</span></td></tr>
+              <tr id="my-programs--twin-picture-compare"><td><span data-l="de">Zwei Bilder vergleichen</span><br /><small><span data-l="de">Wird im Kontextmenü einmal von diesem Programm gezeigt; das andere bleibt in der Befehlsliste.</span></small></td><td><span data-l="de">Fast Media Sorter &amp; Sharing</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Suche</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="my-programs--programs-again"><td><span data-l="de">Meine Programme erneut suchen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="viewer">
+        <h2><span data-l="de">Betrachter</span></h2>
+        <p><span data-l="de">Zeilenumbruch, Breite, Kodierung, Hex-Breite, Suche und Schnellansicht</span>.</p>
+        <h3><span data-l="de">Textansicht</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="viewer--viewer-wrap"><td><span data-l="de">Lange Zeilen umbrechen</span><br /><small><span data-l="de">Zeilen am Rand des Betrachterfensters umbrechen.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="viewer--viewer-width"><td><span data-l="de">Umbruchbreite (Spalten)</span><br /><small><span data-l="de">Spaltenanzahl bei fester Breite (0 = Fensterbreite).</span></small></td><td><span data-l="de">0 (von 0 bis 512)</span></td></tr>
+              <tr id="viewer--viewer-encoding"><td><span data-l="de">Standard-Textkodierung</span><br /><small><span data-l="de">Kodierung für Dateien ohne BOM.</span></small></td><td><span data-l="de">UTF-8</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Hex-Ansicht</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="viewer--viewer-hex-width"><td><span data-l="de">Bytes pro Zeile</span><br /><small><span data-l="de">Anzahl der Bytes pro Hex-Zeile (8, 16 oder 32).</span></small></td><td><span data-l="de">16</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Suche im Betrachter</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="viewer--viewer-case"><td><span data-l="de">Groß-/Kleinschreibung beachten</span><br /><small><span data-l="de">Exakte Groß-/Kleinschreibung bei der F3-Suche.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="viewer--viewer-whole-word"><td><span data-l="de">Nur ganze Wörter</span><br /><small><span data-l="de">Bei der Suche im Betrachter nur ganze Wörter treffen.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Schnellansicht (Strg+Q)</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="viewer--viewer-quickview-mode"><td><span data-l="de">Was die Schnellansicht zeigt</span><br /><small><span data-l="de">Standardmodus für die Schnellansicht im Gegenfeld.</span></small></td><td><span data-l="de">Automatisch (nach Dateityp)</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="open-with">
+        <h2><span data-l="de">Öffnen mit</span></h2>
+        <p><span data-l="de">Was Enter, F3 und F4 öffnen</span>.</p>
+        <h3><span data-l="de">Eingabetaste</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="open-with--open-media"><td><span data-l="de">Enter öffnet Bilder und Videos in</span><br /><small><span data-l="de">Ohne Fast Media Sorter &amp; Sharing öffnet sie das Windows-Programm.</span></small></td><td><span data-l="de">Fast Media Sorter &amp; Sharing</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Ansehen und Bearbeiten</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="open-with--open-viewer"><td><span data-l="de">Programm für F3</span><br /><small><span data-l="de">Leer: F3 öffnet wie die Eingabetaste.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--open-editor"><td><span data-l="de">Programm für F4 (Editor)</span><br /><small><span data-l="de">Leer: Editor von Windows.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Nach Dateityp</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="open-with--openwith-pictures"><td><span data-l="de">Bilder (Enter)</span><br /><small><span data-l="de">Externer Bildbetrachter für Enter.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--openwith-video"><td><span data-l="de">Video (Enter)</span><br /><small><span data-l="de">Externer Videoplayer für Enter.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--openwith-audio"><td><span data-l="de">Audio (Enter)</span><br /><small><span data-l="de">Externer Audioplayer für Enter.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--openwith-documents"><td><span data-l="de">Dokumente (Enter)</span><br /><small><span data-l="de">Externer Dokumentbetrachter für Enter.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--openwith-archives"><td><span data-l="de">Archive (Enter)</span><br /><small><span data-l="de">Externes Archivprogramm für Enter.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Zweiter Betrachter und Editor</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="open-with--open-viewer2"><td><span data-l="de">Zweiter Betrachter (Alt+F3)</span><br /><small><span data-l="de">Externer Betrachter für Alt+F3.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="open-with--open-editor2"><td><span data-l="de">Zweiter Editor (Alt+Umschalt+F4)</span><br /><small><span data-l="de">Externer Editor für Alt+Umschalt+F4.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="archives">
+        <h2><span data-l="de">Archive</span></h2>
+        <p><span data-l="de">Wie Archive geöffnet, gepackt und entpackt werden</span>.</p>
+        <h3><span data-l="de">Öffnen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="archives--archive-enter"><td><span data-l="de">Archive mit Enter wie Ordner öffnen</span><br /><small><span data-l="de">Aus: Enter öffnet das Archiv wie Windows; Strg+Bild ab geht weiterhin hinein.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="archives--archive-temp-delete"><td><span data-l="de">Temporäre Kopien beim Schließen des Betrachters löschen</span><br /><small><span data-l="de">Aus: die Kopien bleiben, bis Commander geschlossen wird. Kopien aus geheimen Containern und von anderen Geräten sind nicht betroffen.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Packen und Entpacken</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="archives--archive-pack-format"><td><span data-l="de">Alt+P packt als</span><br /><small><span data-l="de">Mit dieser Wahl öffnet sich das Packfenster. Ohne 7-Zip ist es immer Zip.</span></small></td><td><span data-l="de">7z mit 7-Zip, sonst Zip</span></td></tr>
+              <tr id="archives--archive-unpack-folder"><td><span data-l="de">Alt+U entpackt in einen Ordner mit dem Archivnamen</span><br /><small><span data-l="de">Aus: in den aktuellen Ordner; vorhandene Dateien bleiben erhalten.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+              <tr id="archives--archive-background"><td><span data-l="de">Im Hintergrund packen und entpacken</span><br /><small><span data-l="de">Die Standardschaltfläche der Pack- und Entpackfenster und das Verhalten von Alt+U. 7-Zip arbeitet immer in der Auftragsleiste.</span></small></td><td><span data-l="de">Ein</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Weitere Archivtypen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="archives--archive-kinds-7zip"><td><span data-l="de">Typen, die über 7-Zip geöffnet werden</span><br /><small><span data-l="de">Dateiendungen durch Leerzeichen getrennt, wenn 7-Zip installiert ist. Leer: die übliche Liste. Zip übernimmt immer FileDO.</span></small></td><td><span data-l="de">7z rar tar gz iso</span></td></tr>
+              <tr id="archives--archive-kinds-fms"><td><span data-l="de">Typen, die in FMS_Win geöffnet werden</span><br /><small><span data-l="de">Für Typen, die 7-Zip hier nicht öffnet, wenn FMS_Win installiert ist. Leer: die übliche Liste.</span></small></td><td><span data-l="de">7z rar cbz cbr</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="helper-programs">
+        <h2><span data-l="de">Hilfsprogramme</span></h2>
+        <p><span data-l="de">Vergleichsprogramm, Everything für Namenssuchen und Konsolen für Strg+Alt+T / Strg+Alt+P</span>.</p>
+        <h3><span data-l="de">Externe Werkzeuge</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="helper-programs--helper-compare"><td><span data-l="de">Vergleichsprogramm</span><br /><small><span data-l="de">Leer: Beyond Compare, falls installiert.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="helper-programs--helper-everything"><td><span data-l="de">Everything</span><br /><small><span data-l="de">Leer: installierte Kopie von Everything.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Konsole</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="helper-programs--helper-console"><td><span data-l="de">Konsole für Strg+Alt+T</span><br /><small><span data-l="de">Öffnet im Ordner des aktiven Felds.</span></small></td><td><span data-l="de">Eingabeaufforderung (cmd.exe)</span></td></tr>
+              <tr id="helper-programs--helper-powershell"><td><span data-l="de">PowerShell für Strg+Alt+P</span><br /><small><span data-l="de">Welches PowerShell-Fenster Strg+Alt+P öffnet.</span></small></td><td><span data-l="de">Windows PowerShell (powershell.exe)</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="add-ons">
+        <h2><span data-l="de">Erweiterungen</span></h2>
+        <p><span data-l="de">Externe Erweiterungen installieren, ein- oder ausschalten, entfernen und Zeitlimits festlegen</span>.</p>
+        <p><span data-l="de">Unter diesen Zeilen stehen die Erweiterungen: jede ein- oder ausschalten, ihr Zeitlimit von 1 bis 300 Sekunden festlegen (standardmäßig 15) oder eine selbst installierte entfernen. Siehe <a href="add-ons.html">Eine Erweiterung schreiben</a>.</span></p>
+        <h3><span data-l="de">Richtlinie</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="add-ons--addons-store-notice"><td><span data-l="de">Microsoft-Store-Version</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="add-ons--addons-owner-policy"><td><span data-l="de">Installation nur durch den Besitzer</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Installieren und aktualisieren</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="add-ons--addons-install"><td><span data-l="de">Erweiterung installieren</span><br /><small><span data-l="de">Wählen Sie eine addon.json-Datei. Externe Erweiterungen kann nur der Besitzer installieren.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="startup-windows">
+        <h2><span data-l="de">Start und Fenster</span></h2>
+        <p><span data-l="de">Administratorrechte und wie viele Fenster</span>.</p>
+        <p><span data-l="de">Jedes Programm von FileDO hat hier eine eigene Zeile mit seinem Pfad und einer Schaltfläche, die ihn kopiert.</span></p>
+        <h3><span data-l="de">Administratorrechte</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="startup-windows--restart-admin"><td><span data-l="de">Als Administrator neu starten</span><br /><small><span data-l="de">Commander läuft als normaler Benutzer. Starten Sie ihn nur für geschützte Dateien als Administrator neu.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Fenster</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="startup-windows--windows"><td><span data-l="de">Wenn Commander erneut gestartet wird</span><br /><small><span data-l="de">Jedes Fenster behält seine eigenen Felder.</span></small></td><td><span data-l="de">Ein weiteres Fenster öffnen</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Microsoft Defender</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="startup-windows--defender-open"><td><span data-l="de">FileDO-Programme nicht prüfen</span><br /><small><span data-l="de">Die Arbeit mit vielen Dateien wird schneller, aber Defender prüft die von diesen Programmen geöffneten Dateien nicht mehr. Einen Ausschluss können nur Sie hinzufügen, im Fenster von Windows: Ausschlüsse - Ausschluss hinzufügen - Prozess, dann einen Pfad von unten einfügen. Für jedes Programm wiederholen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="settings-file">
+        <h2><span data-l="de">Einstellungsdatei</span></h2>
+        <p><span data-l="de">Wo Commander Einstellungen und temporäre Dateien ablegt</span>.</p>
+        <h3><span data-l="de">Wo die Einstellungen liegen</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="settings-file--settings-now"><td><span data-l="de">Einstellungsordner jetzt</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="settings-file--settings-folder"><td><span data-l="de">Einstellungen ablegen in</span><br /><small><span data-l="de">Leer: der Programmordner (er reist mit einem synchronisierten Programmordner). Verschoben mit Übernehmen nach einer Frage; alle Werte bleiben, Commander startet neu.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="settings-file--settings-open"><td><span data-l="de">Einstellungsordner öffnen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Temporäre Dateien</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="settings-file--temp-folder"><td><span data-l="de">Ordner für temporäre Dateien</span><br /><small><span data-l="de">Leer: der temporäre Ordner von Windows. Ein schneller Datenträger beschleunigt Ansehen und Bearbeiten in Archiven und das Kopieren von Telefonen.</span></small></td><td><span data-l="de">leer</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="total-commander">
+        <h2><span data-l="de">Total Commander</span></h2>
+        <p><span data-l="de">Einstellungen von Total Commander übernehmen</span>.</p>
+        <h3><span data-l="de">Einstellungen von Total Commander</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="total-commander--tc-found"><td><span data-l="de">Einstellungsdatei</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="total-commander--tc-folder"><td><span data-l="de">Ordner von Total Commander</span><br /><small><span data-l="de">Leer: wird selbst gefunden. Zeigen Sie auf den Ordner mit wincmd.ini, wenn er woanders liegt.</span></small></td><td><span data-l="de">leer</span></td></tr>
+              <tr id="total-commander--tc-read-again"><td><span data-l="de">Erneut lesen</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Übernahme</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="total-commander--tc-full-preview"><td><span data-l="de">Vollständige Vorschau zeigen</span><br /><small><span data-l="de">Aus: zeigt nur Änderungen seit dem letzten Lesen. Ein: zeigt alles aus Total Commander.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+              <tr id="total-commander--tc-preview"><td><span data-l="de">Was übernommen wird</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="total-commander--tc-take-over"><td><span data-l="de">Übernehmen</span><br /><small><span data-l="de">Hotlist, Tabs, Tasten, Farben, Schrift, Optionen, Leisten und Benutzerbefehle; die Dateien von Total Commander werden nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="total-commander--tc-undo"><td><span data-l="de">Übernahme rückgängig machen</span><br /><small><span data-l="de">Stellt die durch die letzte Übernahme ersetzten Einstellungen wieder her; Leisten und Benutzerbefehle haben unten eine eigene Rückgängig-Schaltfläche.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Nebeneinander</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="total-commander--tc-open-in-tc"><td><span data-l="de">Diesen Ordner in Total Commander öffnen</span><br /><small><span data-l="de">Bietet eine Aktion an, um den aktuellen Ordner in Total Commander zu öffnen, ohne seine Dateien zu ändern.</span></small></td><td><span data-l="de">Aus</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Buttonleisten und Benutzerbefehle</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="total-commander--tc-bars-preview"><td><span data-l="de">Gefundene Leisten und Befehle</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="total-commander--tc-bars-take"><td><span data-l="de">Leisten und Benutzerbefehle übernehmen</span><br /><small><span data-l="de">Obere Leiste, Kategorieleisten, vertikale Leiste, Unterleisten und Benutzerbefehle mit Tauschvorschlägen; Dateien von Total Commander werden nur gelesen.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="total-commander--tc-bars-undo"><td><span data-l="de">Leisten und Befehle rückgängig machen</span><br /><small><span data-l="de">Stellt die Leisten und Benutzerbefehle der letzten Übernahme wieder her.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="about">
+        <h2><span data-l="de">Info</span></h2>
+        <p><span data-l="de">Version, Autor, Hilfe und Links</span>.</p>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="about--about-version"><td><span data-l="de">FileDO-Version</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="about--about-author"><td><span data-l="de">Autor</span></td><td><span data-l="de">nur Anzeige</span></td></tr>
+              <tr id="about--about-author-site"><td><span data-l="de">Website des Autors</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Links</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="about--about-help"><td><span data-l="de">Hilfe</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-product"><td><span data-l="de">Produktseite</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-source"><td><span data-l="de">Quellcode</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-licence-text"><td><span data-l="de">Lizenz</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-privacy"><td><span data-l="de">Datenschutz</span></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3><span data-l="de">Verwandte Programme</span></h3>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th><span data-l="de">Einstellung</span></th><th><span data-l="de">Standard</span></th></tr></thead>
+            <tbody>
+              <tr id="about--about-related-filedo"><td><span data-l="de">FileDO</span><br /><small><span data-l="de">Prüft, kopiert, vergleicht und bereinigt Laufwerke und Dateien.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+              <tr id="about--about-related-fms"><td><span data-l="de">Fast Media Sorter</span><br /><small><span data-l="de">Fotos und Videos schnell von Hand sortieren.</span></small></td><td><span data-l="de">Schaltfläche</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <!-- commander-settings:end -->
+      <section class="section" id="next">
+        <p><span data-l="de">Nach dem Schließen von Commander speichert FileDO im Infobereich die Auftragswarteschlange auf dem Laufwerk, und das nächste Commander-Fenster zeigt diese Aufträge wieder; das Fortsetzen wartender Aufträge nach der Anmeldung ist standardmäßig aus. Wie Warteschlangen und laufende Aufträge arbeiten, erklärt <a href="jobs.html">Aufträge: Hintergrund und Warteschlange</a>.</span></p>
+        <p><span data-l="de">Mehr zum Programm: <a href="index.html">Seite zu FileDO Commander</a> und <a href="first-steps.html">erste Schritte</a>.</span></p>
+      </section>
+      <p><span data-l="de"><a href="view-and-search.html">So funktionieren Anzeigen und Suchen</a>.</span></p>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="de">Website-Links</span></span><a href="../guides/index.html"><span data-l="de">Anleitungen</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="de">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        de: {
+          title: "FileDO Commander: alle Einstellungen und ihr Standard",
+          description: "Alle Seiten des Einstellungsfensters von FileDO Commander: jede Einstellung in den Worten des Programms, mit Standard und Bereich, dazu hell und dunkel.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
+  </body>
+</html>

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="Fenêtre de FileDO Commander avec deux panneaux" />
+    <meta property="og:title" content="Trier, synchroniser et renommer - FileDO Commander" />
+    <meta property="og:description" content="Triez par chiffre, renommez en groupe avec modèles et CyrFlip, comparez et synchronisez deux dossiers et gérez les doublons dans FileDO Commander." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Trier, synchroniser et renommer - FileDO Commander",
+        "headline": "Trier, synchroniser et renommer - FileDO Commander",
+        "description": "Triez par chiffre, renommez en groupe avec modèles et CyrFlip, comparez et synchronisez deux dossiers et gérez les doublons dans FileDO Commander.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html",
+        "inLanguage": ["fr"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <title>Trier, synchroniser et renommer - FileDO Commander</title>
+    <meta name="description" content="Triez par chiffre, renommez en groupe avec modèles et CyrFlip, comparez et synchronisez deux dossiers et gérez les doublons dans FileDO Commander." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          document.documentElement.dataset.lang = "fr";
+          document.documentElement.lang = "fr";
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="fr">Commander</span></a>
+        <a href="first-steps.html"><span data-l="fr">Premiers pas</span></a>
+        <a href="keys.html"><span data-l="fr">Touches</span></a>
+        <a href="settings.html"><span data-l="fr">Paramètres</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="fr">Trier, synchroniser et renommer</span></h1>
+        <p class="lead"><span data-l="fr">Triez vos fichiers vers dix dossiers avec un chiffre, renommez en groupe avec aperçu en direct, comparez et synchronisez deux dossiers et gérez les doublons - chaque changement passe par une seule tâche FileDO avec une seule annulation.</span></p>
+      </div>
+
+      <section class="section" id="destinations">
+        <h2><span data-l="fr">Vos dix destinations</span></h2>
+        <p><span data-l="fr">La barre <strong>Trier vers</strong> au-dessus des panneaux montre les chiffres 1 à 9 et 0 avec leurs dossiers. Vous définissez ces dossiers dans FastMediaSorter ; Commander les lit sans jamais les modifier.</span></p>
+        <p><span data-l="fr">Un chiffre sans dossier est marqué <em>non défini</em>, et un dossier inaccessible <em>indisponible</em>. Aucun des deux ne reçoit quoi que ce soit.</span></p>
+      </section>
+
+      <section class="section" id="by-digit">
+        <h2><span data-l="fr">Déplacer ou copier avec une touche</span></h2>
+        <p><span data-l="fr">Appuyez sur <kbd>Ctrl+Maj+D</kbd> ou cliquez sur la barre pour commencer le tri. Un chiffre déplace les fichiers sélectionnés, ou le fichier sous le curseur si rien n’est sélectionné. <kbd>Maj</kbd> avec un chiffre les copie. <kbd>Échap</kbd> termine le tri.</span></p>
+        <p><span data-l="fr">Après un déplacement, le curseur passe au fichier suivant, pour taper aussitôt le chiffre suivant ; cela se désactive sur la <a href="settings.html#sort-to">page de réglages « Trier vers »</a>. Hors du tri, les chiffres fonctionnent comme d’habitude.</span></p>
+      </section>
+
+      <section class="section" id="safety">
+        <h2><span data-l="fr">Rien n’est écrasé</span></h2>
+        <p><span data-l="fr">Un fichier déjà présent dans la destination reste tel quel, et Commander le nomme. Le tri vers le dossier où se trouve déjà le fichier est refusé. Seuls les fichiers et dossiers présents sur le disque sont triés.</span></p>
+        <p><span data-l="fr">Chaque déplacement ou copie est une <a href="jobs.html">tâche</a> FileDO, comme celles lancées par les touches de copie et de déplacement.</span></p>
+      </section>
+
+      <section class="section" id="folder-tree">
+        <h2><span data-l="fr">L’arborescence des dossiers</span></h2>
+        <p><span data-l="fr"><kbd>Alt+F10</kbd> ouvre l’arborescence de vos lecteurs et dossiers ; dans le jeu de touches de Total Commander, <kbd>Ctrl+F8</kbd> l’ouvre aussi. Choisissez un dossier et appuyez sur <kbd>Entrée</kbd> : le panneau actif s’y rend.</span></p>
+        <p><span data-l="fr">Vous pouvez aussi faire glisser des fichiers et des dossiers d’un panneau vers un dossier de l’arborescence. Elle reste ouverte à côté des panneaux, avec tout en haut les dossiers de <strong>Trier vers</strong> accessibles. Le dépôt déplace toujours et ne copie jamais : Commander demande d’abord confirmation (sauf si vous avez désactivé cette question), rien n’est écrasé, le déplacement s’exécute comme une <a href="jobs.html">tâche</a> FileDO, et <kbd>Ctrl+Z</kbd> dans la fenêtre principale l’annule.</span></p>
+      </section>
+
+      <section class="section" id="multi-rename">
+        <h2><span data-l="fr">Renommer plusieurs fichiers à la fois</span></h2>
+        <p><span data-l="fr">Sélectionnez des fichiers ou des dossiers et appuyez sur <kbd>Ctrl+M</kbd> (<strong>Renommer en groupe..</strong>). Composez les nouveaux noms avec du texte et des jetons : <code>[N]</code> nom, <code>[E]</code> extension, <code>[C]</code> compteur, <code>[Y] [M] [D] [h] [m] [s]</code> date du fichier, <code>[T]</code> date de prise de vue, <code>[A]</code> artiste, <code>[I]</code> titre, <code>[P]</code> dossier parent, <code>[PN]</code> nom du produit et <code>[V]</code> version, plus rechercher-remplacer (avec expressions régulières en option), casse et compteur (départ, pas, chiffres).</span></p>
+        <p><span data-l="fr">Six modèles prêts à l’emploi remplissent les champs pour les usages courants : artiste et titre depuis les balises audio, nom et date de prise de vue, tirets bas en espaces, minuscules, nom du dossier parent, et nom et version du produit. Si CyrFlip est installé, une étape facultative corrige dans l’aperçu les noms saisis dans la mauvaise disposition clavier ou avec Verr. Maj ; vous pouvez la masquer sur la <a href="settings.html#rename-presets">page de réglages « Modèles de renommage »</a>.</span></p>
+        <p><span data-l="fr">Chaque modification met à jour le tableau des anciens et nouveaux noms avant de toucher au disque. Les conflits, noms invalides et métadonnées manquantes sont signalés et bloquent le lancement jusqu’à correction ; les échanges de noms et changements de casse seuls fonctionnent sans faux conflit. Le lancement exécute une seule <a href="jobs.html">tâche</a> FileDO, annule les étapes déjà faites en cas d’échec, et un seul <kbd>Ctrl+Z</kbd> rétablit tous les noms. <a href="../../help/fr/commander-multi-rename.html">Aide : Renommer en groupe</a>.</span></p>
+      </section>
+
+      <section class="section" id="compare-sync">
+        <h2><span data-l="fr">Comparer et synchroniser deux dossiers</span></h2>
+        <p><span data-l="fr">Ouvrez un dossier dans chaque panneau et choisissez <strong>Comparer les dossiers</strong> dans les outils FileDO (ou appuyez sur <kbd>Ctrl+F8</kbd> dans le schéma Norton Commander / DOS Navigator ; dans le schéma Total Commander, <kbd>Maj+F2</kbd> marque les différences entre les deux panneaux). Par défaut, FileDO compare le contenu par sommes de contrôle ; cochez <strong>Rapide : taille et date seulement</strong> pour aller plus vite et <strong>Inclure les sous-dossiers</strong> au besoin. Les deux réglages initiaux sont sur la <a href="settings.html#compare-sync">page de réglages « Comparer et synchroniser »</a>.</span></p>
+        <p><span data-l="fr">La liste montre les deux côtés avec des filtres (<strong>Tout</strong>, <strong>Différences</strong>, <strong>Non choisi</strong>, <strong>Suppressions</strong>) et un bouton de sens par ligne. Un fichier présent d’un seul côté commence en copie vers l’autre côté ; deux fichiers différents restent <strong>Non choisi</strong> tant que vous n’indiquez pas le sens, et la suppression n’est jamais choisie d’office.</span></p>
+        <p><span data-l="fr"><strong>Synchroniser</strong> exécute toutes les copies dans les deux sens et les suppressions en une seule <a href="jobs.html">tâche</a> atomique FileDO. Les fichiers remplacés ou supprimés vont à la Corbeille, un dossier modifié après la comparaison refuse le lancement avant toute écriture, un échec ou un arrêt annule les étapes déjà effectuées, et un seul <kbd>Ctrl+Z</kbd> rétablit les deux côtés. <a href="../../help/fr/commander-compare-folders.html">Aide : Comparer les dossiers</a>.</span></p>
+      </section>
+
+      <section class="section" id="duplicates">
+        <h2><span data-l="fr">Passer en revue les fichiers en double</span></h2>
+        <p><span data-l="fr">Choisissez <strong>Trouver les doublons</strong> dans les outils FileDO pour analyser les dossiers sélectionnés en arrière-plan pendant que vous continuez à travailler. FileDO regroupe les fichiers par contenu réel, jamais par taille seule ; vous pouvez arrêter la recherche à tout moment, et si certains éléments sont illisibles, les groupes s’affichent mais la suppression reste désactivée.</span></p>
+        <p><span data-l="fr">Les résultats s’affichent par pages de 100 groupes au plus avec chemin complet et date de chaque copie, sans présélection. Choisissez la copie à garder avec <strong>Garder les plus récents</strong>, <strong>Garder les plus anciens</strong>, <strong>Garder depuis ce dossier</strong> ou à la main dans chaque groupe.</span></p>
+        <p><span data-l="fr"><strong>Envoyer les autres copies à la Corbeille</strong> s’active dès que chaque groupe de toutes les pages a une copie gardée et s’exécute comme une seule <a href="jobs.html">tâche</a> FileDO. Si un fichier a changé après la recherche, rien n’est supprimé ; sinon un seul <kbd>Ctrl+Z</kbd> restaure toutes les copies tant qu’elles restent dans la Corbeille. <a href="../../help/fr/commander-duplicates.html">Aide : Fichiers en double</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span>
+            <a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../../guides/support.html"><span data-l="fr">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

@@ -254,7 +254,8 @@ func TestParallelEquivalence_ReadOnlyOps(t *testing.T) {
 		}
 		listFiles = ansList.Data["files"].([]interface{})
 
-		ansSizes, rawSizes, codeSizes := runJSONDispatch(t, "sizes", tree, "--depth", "2", "--json")
+		// nohist: a kept look would add change fields to the second run.
+		ansSizes, rawSizes, codeSizes := runJSONDispatch(t, "sizes", tree, "--depth", "2", "--json", "nohist")
 		if codeSizes != 0 || ansSizes.Status != "done" {
 			t.Fatalf("%s sizes failed: code=%d raw=%s", kind, codeSizes, rawSizes)
 		}

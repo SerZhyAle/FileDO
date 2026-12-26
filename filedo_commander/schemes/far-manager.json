@@ -1,0 +1,18 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "Far Manager",
+  "dark": true,
+  "cursor": "bar",
+  "font": { "panel": "Consolas", "commandLine": "Consolas" },
+  "colors": {
+    "surface": "#000080", "text": "#00FFFF", "folder": "#FFFFFF", "hidden": "#00AAAA", "frame": "#00FFFF",
+    "header.surface": "#000080", "header.text": "#FFFF00",
+    "cursor.bar": "#00A0A0", "cursor.text": "#000000", "cursor.frame": "#00FFFF",
+    "mark.text": "#FFFF00", "mark.cursor": "#000000",
+    "keybar.surface": "#00A0A0", "keybar.text": "#000000",
+    "cmdline.surface": "#000000", "cmdline.text": "#C0C0C0",
+    "jobs.surface": "#000000", "jobs.text": "#C0C0C0",
+    "kind.archive": "#FF00FF"
+  },
+  "lifted": { "hidden": "#008080", "cursor.bar": "#008080", "keybar.surface": "#008080" }
+}

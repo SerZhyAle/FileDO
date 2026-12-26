@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"filedo/fsx"
 )
 
 // One file, copied the one way every copy engine copies it (SP-0027 B2,
@@ -109,6 +111,15 @@ type fileCopyOptions struct {
 	// OnHash, when set and a digest was computed inline, receives the exact bytes
 	// written and lowercase hex SHA-256 digest after commit succeeds.
 	OnHash func(written int64, shaHex string)
+	// UseOSCopyLarge and UseOSCopySmall carry the adaptive planner's choice of
+	// CopyFileExW by size class (FILEDO-0623). Verify and receipts keep the
+	// streaming loop whatever they say.
+	UseOSCopyLarge bool
+	UseOSCopySmall bool
+
+	// BufferSize takes a pooled buffer of this size when Buffer is nil and the
+	// file is not handed to Windows (FILEDO-0924); it goes back by itself.
+	BufferSize int
 }
 
 // copyDiscardWait is how long a failed or stopped copy waits for its handles to
@@ -185,6 +196,32 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	shadowWritten.Delete(shadowKey(dst))
+	err := copyOneFileDirect(ctx, src, info, dst, opt)
+	if err == nil || shadowReadAllowed.Load() == 0 || !lockedSource(ctx, src, err) {
+		return err
+	}
+	used, serr := copyFromShadow(ctx, src, info, dst, opt)
+	if !used {
+		return err
+	}
+	if serr == nil {
+		runForgetLockConflict(src)
+	}
+	return serr
+}
+
+// copiesThroughWindows says a file of this size is handed to CopyFileExW, which
+// needs no buffer of this process.
+func (opt *fileCopyOptions) copiesThroughWindows(size int64) bool {
+	useOSCopy := benchWantsOSCopy() ||
+		(opt.UseOSCopyLarge && size > adaptiveLargeFileThreshold) ||
+		(opt.UseOSCopySmall && size <= adaptiveLargeFileThreshold)
+	return useOSCopy && !opt.Verify && !isReceiptEnabled()
+}
+
+// copyOneFileDirect is copyOneFile reading the file itself.
+func copyOneFileDirect(ctx context.Context, src string, info os.FileInfo, dst string, opt fileCopyOptions) error {
 	release := opt.Release
 	if release == nil {
 		release = func() {}
@@ -203,28 +240,41 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 		return errTooManyStalledReads
 	}
 
-	buf := opt.Buffer
-	if len(buf) < minCopyBuffer {
-		buf = make([]byte, minCopyBuffer)
-	}
-
 	if opt.Reset {
 		cleanupCompletedCopyResume(src, dst)
 	}
-	if opt.Resume && info.Size() >= resumeMinBytesThreshold() {
+	resumable := opt.Resume && info.Size() >= resumeMinBytesThreshold()
+	if !resumable && opt.copiesThroughWindows(info.Size()) {
+		cacheMode := ""
+		if k := activeBenchKnobs(); k != nil {
+			cacheMode = k.CacheMode
+		}
+		return copyFileViaOS(ctx, src, info, dst, opt, cacheMode)
+	}
+
+	// Only from here on the file is read into a buffer of this process.
+	buf := opt.Buffer
+	if buf == nil && opt.BufferSize > 0 {
+		buf, release = takeCopyBuffer(opt.BufferSize)
+	}
+	if len(buf) < minCopyBuffer {
+		buf = make([]byte, minCopyBuffer)
+	}
+	if resumable {
 		return copyOneFileResumable(ctx, src, info, dst, opt, buf, release, &loopStarted)
 	}
 
-	in, err := openFileWithLockRetry(ctx, src)
+	in, err := openBenchSource(ctx, src)
 	if err != nil {
 		return fmt.Errorf("cannot open the source: %w", err)
 	}
-	out, err := createPartial(dst)
+	out, err := createBenchPartial(dst)
 	if err != nil {
 		in.Close()
 		return fmt.Errorf("cannot create the target: %w", err)
 	}
-	partialName := dst + partialSuffix
+	out.KeepFrom(src)
+	partialName := fsx.PartialName(dst)
 
 	handles := newCopyHandles(partialName, in, out.File)
 	unblock := handles.release
@@ -266,7 +316,7 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 			return verifyWrittenFile(ctx, p, expected, info.Size())
 		}
 	}
-	if err := commitPartialWithLockRetry(ctx, out, dst, info.ModTime(), opt.Replace, verifyFn); err != nil {
+	if err := commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), opt.Replace, verifyFn); err != nil {
 		if ctx.Err() != nil {
 			return errRunStopped
 		}
@@ -310,7 +360,7 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 			out, oerr = openPartialForResume(dst, plan.state.ConfirmedBytes)
 		}
 		if serr != nil || oerr != nil {
-			removePartialIfOurs(dst + partialSuffix)
+			removePartialIfOurs(fsx.PartialName(dst))
 			removeCopyResumeState(plan.statePath)
 			_, _ = in.Seek(0, io.SeekStart)
 			plan.resumed = false
@@ -340,8 +390,9 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 			return fmt.Errorf("cannot create the target: %w", err)
 		}
 	}
+	out.KeepFrom(src)
 
-	partialName := dst + partialSuffix
+	partialName := fsx.PartialName(dst)
 	handles := newCopyHandles(partialName, in, out.File)
 	unblock := handles.release
 	if opt.Handler != nil {
@@ -411,7 +462,7 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 			return verifyWrittenFile(ctx, p, expected, info.Size())
 		}
 	}
-	if err := commitPartialWithLockRetry(ctx, out, dst, info.ModTime(), replace, verifyFn); err != nil {
+	if err := commitPartialWithLockRetry(ctx, out, dst, fsx.ModTimeOf(info), replace, verifyFn); err != nil {
 		removeCopyResumeState(plan.statePath)
 		if ctx.Err() != nil {
 			return errRunStopped

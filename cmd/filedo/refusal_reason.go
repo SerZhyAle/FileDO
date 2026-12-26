@@ -30,6 +30,10 @@ const (
 	// as named - inside the folder being packed, or a name that already exists.
 	reasonBackupSourceRefused      = "backup-source-refused"
 	reasonBackupDestinationRefused = "backup-destination-refused"
+	// reasonBackupIncomplete is a backup published without files that stayed
+	// in use or kept changing after one retry (CLI-EVENT-STREAM 0.21 item P):
+	// exit 2, numbers leftOutFiles (backup_incomplete.go).
+	reasonBackupIncomplete = "backup-incomplete"
 	// CLI-EVENT-STREAM 0.19 rule 17 unified container and confirmation tokens.
 	reasonCredentialOrTamper   = "credential-or-tamper"
 	reasonDamaged              = "damaged"

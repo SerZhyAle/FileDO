@@ -36,12 +36,12 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander.fr.dark.png" width="1164" height="721" alt="FileDO Commander : la fenêtre avec ses parties numérotées">
-      <img class="on-light" src="../img/commander.fr.light.png" width="1164" height="721" alt="">
-      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Panneaux">1</a>
-      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, Nouveau dossier">2</a>
-      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Supprimer">3</a>
-      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Aide">5</a>
+      <img class="on-dark" src="../img/commander.fr.dark.png" width="1167" height="754" alt="FileDO Commander : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander.fr.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:7.4%" href="#e-panels" aria-label="1, Panneaux">1</a>
+      <a class="pin" style="--x:62.7%;--y:97.3%" href="#e-new-folder" aria-label="4, Nouveau dossier">4</a>
+      <a class="pin" style="--x:75.2%;--y:97.3%" href="#e-delete" aria-label="5, Supprimer">5</a>
+      <a class="pin" style="--x:88.3%;--y:8.5%" href="#e-help" aria-label="18, Aide">18</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -59,8 +59,25 @@
         <p>Le panneau actif fournit la sélection. Le dossier de l’autre panneau sert de destination initiale pour la copie ou le déplacement.</p>
       </div>
     </details>
+    <details class="el" id="e-bars">
+      <summary><span class="mk">2</span><span><span class="name">Barres de boutons</span><span class="one">La barre du haut et la barre entre les panneaux.</span></span></summary>
+      <div class="full">
+        <p>Les boutons intégrés n’affichent que des icônes ; pointez-en un pour lire son nom complet et sa touche dans l’infobulle. « Grands boutons des barres » dans les menus agrandit les icônes. Un bouton que vous avez ajouté garde sa propre icône, et un bouton sans icône affiche son nom. « Barre entre les panneaux » masque ou affiche la barre verticale.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-history">
+      <summary><span class="mk">3</span><span><span class="name">Historique des dossiers et dossiers épinglés</span><span class="one">Revenez à un dossier déjà ouvert, ou gardez-le à un clic.</span></span></summary>
+      <div class="full">
+        <p>Le bouton de la ligne du chemin de chaque panneau, ou Alt+Down, liste les dossiers récents de ce panneau. « Tout l’historique.. » à la fin de la liste montre les dossiers ouverts dans l’un ou l’autre panneau, les plus récents d’abord ; tapez pour filtrer, puis ouvrez le dossier choisi ici ou dans un nouvel onglet. Épinglez un dossier depuis le menu Ctrl+D, le menu d’un onglet ou la fenêtre d’historique : les dossiers épinglés sont des boutons sous les onglets des deux panneaux. Un clic ouvre le dossier, un clic du milieu l’ouvre dans un nouvel onglet, un clic droit permet de le déplacer ou de le détacher. Les dossiers d’un conteneur secret ne sont jamais mémorisés ni épinglés.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Alt</kbd> + <kbd>Down</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
     <details class="el" id="e-new-folder">
-      <summary><span class="mk">2</span><span><span class="name">Nouveau dossier</span><span class="one">Saisissez un nom de dossier.</span></span></summary>
+      <summary><span class="mk">4</span><span><span class="name">Nouveau dossier</span><span class="one">Saisissez un nom de dossier.</span></span></summary>
       <div class="full">
         <p>F7 crée un dossier dans le panneau actif. Maj+F7 utilise l’autre panneau. Échap annule la demande.</p>
         <dl class="facts">
@@ -69,16 +86,16 @@
       </div>
     </details>
     <details class="el" id="e-delete">
-      <summary><span class="mk">3</span><span><span class="name">Supprimer</span><span class="one">Lisez la confirmation avant de continuer.</span></span></summary>
+      <summary><span class="mk">5</span><span><span class="name">Supprimer</span><span class="one">Lisez la confirmation avant de continuer.</span></span></summary>
       <div class="full">
-        <p>Quand la Corbeille est activée, F8 et Suppr y envoient normalement les éléments. Maj+Suppr les supprime définitivement. Annuler est sélectionné à l’ouverture de la confirmation.</p>
+        <p>Quand la Corbeille est activée, F8 et Suppr y envoient normalement les éléments. Maj+Suppr les supprime définitivement. Annuler est sélectionné à l’ouverture de la confirmation. Quand une suppression est refusée parce que seul un administrateur peut modifier l’élément, la ligne d’exécution propose « Supprimer en tant qu'administrateur » ; Windows demande une seule fois. Ce choix n’est pas proposé dans la version du Microsoft Store, dans un Commander déjà exécuté en tant qu’administrateur, pour un compte qui n’est pas administrateur, ni quand FileDO s’exécute depuis un dossier où vous pouvez écrire. Sans droits d’administrateur, Ctrl+Z ne peut pas annuler une telle suppression. Quand cette annulation est refusée, la ligne d’exécution propose « Annuler en tant qu'administrateur », qui restaure les éléments après une demande de Windows.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F8</kbd></dd>
         </dl>
       </div>
     </details>
     <details class="el" id="e-command-list" data-absent="1">
-      <summary><span class="mk">4</span><span><span class="name">Liste des commandes</span><span class="one">Cherchez une action par nom ou raccourci.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name">Liste des commandes</span><span class="one">Cherchez une action par nom ou raccourci.</span></span></summary>
       <div class="full">
         <p>La liste affiche les actions pour la sélection actuelle. Tapez pour filtrer, choisissez avec les flèches et appuyez sur Entrée pour lancer l’action sélectionnée.</p>
         <dl class="facts">
@@ -87,10 +104,94 @@
         <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
-    <details class="el" id="e-help">
-      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de Commander.</span></span></summary>
+    <details class="el" id="e-thumbnails">
+      <summary><span class="mk">7</span><span><span class="name">Aperçu en miniatures</span><span class="one">Affichez les images en vignettes dans un panneau.</span></span></summary>
       <div class="full">
-        <p>F1 ouvre ou ferme la carte au-dessus des panneaux sans déplacer le focus. Échap la ferme. Choisissez Aide dans le menu pour ouvrir la page complète.</p>
+        <p>Appuyez sur Ctrl+Maj+F1 pour activer les miniatures dans le panneau actif. Réglez la taille, les légendes et le passage automatique dans Paramètres &gt; Apparence &gt; Miniatures.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-archives">
+      <summary><span class="mk">8</span><span><span class="name">Archives</span><span class="one">Une archive s'ouvre comme un dossier.</span></span></summary>
+      <div class="full">
+        <p>Entrée ou Ctrl+Page suivante entre dans un zip, et avec le programme 7-Zip installé aussi dans 7z, rar, tar, gz et iso. Sans 7-Zip, Entrée ouvre 7z, rar, cbz et cbr dans FMS_Win s'il est installé (pas tar, gz ni iso). F3 affiche un fichier, F5 copie hors d'une archive, et copie aussi vers un zip et, avec 7-Zip, des fichiers vers 7z et tar (pas les dossiers). On ne fait qu'ajouter à une archive : F6 et F8 à l'intérieur ne changent rien ; rar, gz et iso sont en lecture seule. Alt+F5 ou Alt+P compresse la sélection, Alt+Maj+F5 compresse puis envoie les originaux à la Corbeille. Alt+U décompresse aussitôt à côté de l'archive. Alt+F9 (Alt+F6 avec les touches Total Commander) demande d'abord : un dossier au nom de l'archive, garder ou remplacer les fichiers existants, démarrer maintenant, en arrière-plan ou dans une file.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-containers">
+      <summary><span class="mk">9</span><span><span class="name">Conteneurs secrets</span><span class="one">Un fichier .fd-sec s'ouvre avec son mot de passe.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur Entrée sur un conteneur secret et saisissez son mot de passe ; Afficher permet de vérifier la saisie. Le mot de passe n'est gardé que tant que le conteneur est ouvert et n'est jamais enregistré. F3 affiche une copie temporaire, F5 copie les fichiers dans un dossier ordinaire. Rien n'est modifié dans un conteneur et aucun programme n'en est lancé. En le quittant, les copies temporaires sont supprimées.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-virtual-disks">
+      <summary><span class="mk">10</span><span><span class="name">Disques virtuels</span><span class="one">Montez un disque FileDO depuis le menu des lecteurs.</span></span></summary>
+      <div class="full">
+        <p>Le menu des lecteurs propose Disques virtuels : choisissez un disque enregistré pour le monter, le démonter ou ouvrir un disque monté. Windows demande une autorisation au montage. La version Microsoft Store ne monte pas de disques virtuels.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-network">
+      <summary><span class="mk">11</span><span><span class="name">Appareils du réseau</span><span class="one">Ordinateurs et dossiers partagés du réseau.</span></span></summary>
+      <div class="full">
+        <p>Choisissez Appareils du réseau dans le menu des lecteurs, puis un appareil et l'un de ses dossiers partagés. La liste vient d'IP Manager, s'il est présent, et des ordinateurs trouvés sur le réseau. Se connecter à un ordinateur accepte un nom comme \
+as. Un ordinateur en veille demande un instant : Commander signale son réveil et reste utilisable.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-phone">
+      <summary><span class="mk">12</span><span><span class="name">Téléphone et Reçus</span><span class="one">Un téléphone en câble et les fichiers envoyés à ce PC.</span></span></summary>
+      <div class="full">
+        <p>Un téléphone relié par câble apparaît dans le menu des lecteurs. Ouvrez-y un stockage : F5 copie vers ou depuis le téléphone, F8 y supprime ; le téléphone n'a pas de Corbeille, Commander demande donc d'abord. Pour déplacer ou modifier des fichiers, copiez-les sur le PC. Reçus, aussi dans le menu des lecteurs, réunit ce que le téléphone et vos appareils ont envoyé à ce PC, avec un compteur des nouveaux fichiers.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-devices">
+      <summary><span class="mk">13</span><span><span class="name">Vos appareils</span><span class="one">Connectez-vous une fois et atteignez vos autres appareils.</span></span></summary>
+      <div class="full">
+        <p>Choisissez la connexion à vos appareils dans le menu des lecteurs. Sur l'un de vos appareils, ouvrez Fast Media Sorter &amp; Sharing et copiez son texte de connexion, ou enregistrez son image QR ou son fichier d'invitation, puis saisissez identifiant et mot de passe. Vos appareils figurent alors dans le menu des lecteurs : ouvrez leurs dossiers dans un panneau et copiez dans les deux sens. La connexion à Google Drive au même endroit atteint aussi les appareils par votre Google Drive. La déconnexion retire ce PC de la liste. Un dossier protégé demande son PIN ; il n'est pas enregistré.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-device-window">
+      <summary><span class="mk">14</span><span><span class="name">Fenêtre d'un appareil</span><span class="one">Ce que fait un appareil et ce que vous pouvez lui demander.</span></span></summary>
+      <div class="full">
+        <p>Choisissez un appareil dans le menu des lecteurs pour voir s'il est en ligne et quel programme il exécute. Depuis sa fenêtre, ouvrez ses dossiers, envoyez les fichiers sélectionnés (s'il est éteint, ils arrivent à son allumage), envoyez le presse-papiers à vos appareils ou prenez-le chez eux, et lancez les commandes proposées. Les commandes de vos appareils vers ce PC sont désactivées tant que vous ne les activez pas ; même alors Commander demande avant d'ouvrir un dossier et tient un journal.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publish">
+      <summary><span class="mk">15</span><span><span class="name">Publier des dossiers</span><span class="one">Laissez vos appareils lire des dossiers choisis de ce PC.</span></span></summary>
+      <div class="full">
+        <p>Cliquez un dossier avec le bouton droit, ou utilisez le menu Fichiers pour publier un dossier vers vos appareils. La première fois, Commander explique que la publication ouvre un port en écoute sur ce PC (Annuler est le choix par défaut). Donnez un nom au dossier et, si vous voulez, un PIN. Les appareils peuvent seulement lire, seuls les dossiers locaux se publient, et seulement tant que Commander est ouvert. Arrêtez dans la fenêtre de ce PC. La publication est désactivée tant que vous ne l'activez pas.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns">
+      <summary><span class="mk">16</span><span><span class="name">Vues de colonnes</span><span class="one">Passer un panneau sur les colonnes voulues.</span></span></summary>
+      <div class="full">
+        <p>Commander propose 14 vues de colonnes, par exemple tailles des dossiers, tags de musique ou détails des photos. Ctrl+1 à Ctrl+0 et Ctrl+Maj+1 à Ctrl+Maj+4 en choisissent une, Maj+F1 ouvre le menu (Alt+K avec les touches Norton ou DOS). Elles se règlent dans les paramètres, page Colonnes.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-addons">
+      <summary><span class="mk">17</span><span><span class="name">Extensions</span><span class="one">Emplacements, colonnes, visionneuses et actions supplémentaires.</span></span></summary>
+      <div class="full">
+        <p>Les extensions s'installent et s'activent dans les paramètres, page Extensions. Les extensions d'action se trouvent sous Extensions dans le menu contextuel et dans la liste des commandes (Ctrl+Maj+P).</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de Commander.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez Aide dans le menu pour ouvrir la page d'aide de Commander. Lorsque le focus est sur la ligne de commande ou la barre des tâches, F1 ouvre la page de cette zone.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
@@ -104,10 +205,19 @@
     <li><a href="commander-attributes.html"><b>Modifier les attributs</b><span class="pill">Fenêtre</span><small>Modifiez les attributs choisis en conservant les autres.</small></a></li>
     <li><a href="commander-dates.html"><b>Modifier les dates</b><span class="pill">Fenêtre</span><small>Définissez la date et l’heure d’un ou plusieurs horodatages de fichier.</small></a></li>
     <li><a href="commander-command-line.html"><b>Ligne de commande</b><span class="pill">Fenêtre</span><small>Exécutez une commande depuis le dossier du panneau actif.</small></a></li>
+    <li><a href="commander-viewer.html"><b>Afficher un fichier</b><span class="pill">Fenêtre</span><small>Lire du texte, des journaux et des octets sans modifier le fichier</small></a></li>
+    <li><a href="commander-quick-view.html"><b>Aperçu rapide</b><span class="pill">Fenêtre</span><small>Prévisualiser un fichier à côté des panneaux ou dans sa propre fenêtre</small></a></li>
+    <li><a href="commander-search.html"><b>Rechercher des fichiers</b><span class="pill">Fenêtre</span><small>Trouver des noms et du texte tout en gardant Commander disponible</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Bande des tâches</b><span class="pill">Fenêtre</span><small>Ce qui tourne et attend, sous les panneaux</small></a></li>
+    <li><a href="commander-tools.html"><b>Les outils FileDO sur la sélection</b><span class="pill">Fenêtre</span><small>Sommes de contrôle, doublons, protection, effacement et plus</small></a></li>
+    <li><a href="commander-multi-rename.html"><b>Renommer en groupe</b><span class="pill">Fenêtre</span><small>Renommez de nombreux fichiers d'un coup en voyant chaque nouveau nom à l'avance.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Comparer les dossiers</b><span class="pill">Fenêtre</span><small>Voyez en quoi deux dossiers diffèrent et rendez-les identiques.</small></a></li>
+    <li><a href="commander-duplicates.html"><b>Fichiers en double</b><span class="pill">Fenêtre</span><small>Trouvez les fichiers au contenu identique et gardez une copie de chacun.</small></a></li>
+    <li><a href="commander-statistics.html"><b>Statistiques et journaux</b><span class="pill">Fenêtre</span><small>Voyez comment vous utilisez FileDO Commander, tenez un journal de ce qu'il a fait, et désactivez ou supprimez l'un comme l'autre.</small></a></li>
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171721, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

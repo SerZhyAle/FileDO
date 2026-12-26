@@ -8,6 +8,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'scripts\filedo-cli.ps1')
 
 try {
     $outputDir = Join-Path $PSScriptRoot 'dist\bin'
@@ -17,7 +18,10 @@ try {
             Write-Host 'Close the other FileDO instance before starting this test build.' -ForegroundColor Yellow
             exit 2
         }
-        Write-Host "Closing the previous test window (PID $($existing.Id))."
+        Write-Host "Closing the previous test window (PID $($existing.Id)) at a safe point."
+        # FILEDO-0424: running jobs stop at their safe point and continue at the next start.
+        & $guiPath --safe-exit --wait 45 | Out-Host
+        if ($LASTEXITCODE -eq 0 -and $existing.WaitForExit(5000)) { continue }
         Write-Host 'If an operation is running, answer the close question in FileDO.'
         if (-not $existing.CloseMainWindow() -or -not $existing.WaitForExit(15000)) {
             Write-Host 'FileDO is still open. Finish the operation, close its windows, then run again.' -ForegroundColor Yellow
@@ -39,7 +43,15 @@ try {
 
     Write-Host "Starting $guiPath for manual testing."
     $gui = Start-Process -FilePath $guiPath -WorkingDirectory $outputDir -PassThru
-    Start-Sleep -Seconds 2
+    # Two seconds for a startup crash to show; filedo answers 2 (timeout) while the window still runs.
+    $waited = Invoke-FileDoJson -Operation 'wait' -Arguments @('wait', '--pid', "$($gui.Id)", '--timeout', '2s') -AllowExitCodes @(0, 2) -Step 'run-startup-wait'
+    if (-not $waited.Ok) {
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        Start-Sleep -Seconds 2
+        if (-not $waited.Available) {
+            Write-FileDoStatRecord -Step 'run-startup-wait' -Way 'fallback' -Ms $sw.Elapsed.TotalMilliseconds -Reason (Get-FileDoFallbackReason) -Operation 'wait'
+        }
+    }
     $gui.Refresh()
     if ($gui.HasExited) {
         Write-Host "The GUI closed during startup (exit $($gui.ExitCode))." -ForegroundColor Yellow

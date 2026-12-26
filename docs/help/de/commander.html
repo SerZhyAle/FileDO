@@ -36,12 +36,12 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander.de.dark.png" width="1164" height="721" alt="FileDO Commander: das Fenster mit seinen nummerierten Teilen">
-      <img class="on-light" src="../img/commander.de.light.png" width="1164" height="721" alt="">
-      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Felder">1</a>
-      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, Neuer Ordner">2</a>
-      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Löschen">3</a>
-      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Hilfe">5</a>
+      <img class="on-dark" src="../img/commander.de.dark.png" width="1167" height="754" alt="FileDO Commander: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander.de.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:7.4%" href="#e-panels" aria-label="1, Felder">1</a>
+      <a class="pin" style="--x:62.7%;--y:97.3%" href="#e-new-folder" aria-label="4, Neuer Ordner">4</a>
+      <a class="pin" style="--x:75.2%;--y:97.3%" href="#e-delete" aria-label="5, Löschen">5</a>
+      <a class="pin" style="--x:88.3%;--y:8.5%" href="#e-help" aria-label="18, Hilfe">18</a>
     </div>
     <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
   </figure>
@@ -59,8 +59,25 @@
         <p>Das aktive Feld liefert die Auswahl. Der Ordner im anderen Feld ist das vorgeschlagene Ziel zum Kopieren und Verschieben.</p>
       </div>
     </details>
+    <details class="el" id="e-bars">
+      <summary><span class="mk">2</span><span><span class="name">Schaltflächenleisten</span><span class="one">Die Leiste oben und die Leiste zwischen den Feldern.</span></span></summary>
+      <div class="full">
+        <p>Die eingebauten Schaltflächen zeigen nur Symbole; zeigen Sie auf eine, um im Tooltip den vollen Namen und die Taste zu lesen. „Große Leistenschaltflächen&quot; im Menü vergrößert die Symbole. Eine selbst hinzugefügte Schaltfläche behält ihr eigenes Symbol, eine ohne Symbol zeigt ihren Namen. „Leiste zwischen den Feldern&quot; blendet die senkrechte Leiste aus oder ein.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-history">
+      <summary><span class="mk">3</span><span><span class="name">Ordnerverlauf und angeheftete Ordner</span><span class="one">Zurück zu einem Ordner, der offen war, oder ihn einen Klick entfernt halten.</span></span></summary>
+      <div class="full">
+        <p>Die Schaltfläche in der Pfadzeile jedes Felds oder Alt+Down zeigt die zuletzt geöffneten Ordner dieses Felds. „Ganzer Verlauf..&quot; am Ende der Liste zeigt die in beiden Feldern geöffneten Ordner, die neuesten zuerst; tippen Sie zum Filtern und öffnen Sie den gewählten Ordner hier oder in einem neuen Tab. Anheften lässt sich ein Ordner im Menü Ctrl+D, im Menü eines Tabs oder im Verlaufsfenster: Angeheftete Ordner sind Schaltflächen unter den Tabs beider Felder. Ein Klick öffnet den Ordner, ein Mittelklick öffnet ihn in einem neuen Tab, ein Rechtsklick verschiebt oder löst ihn. Ordner in einem geheimen Container werden weder gemerkt noch angeheftet.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Alt</kbd> + <kbd>Down</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
     <details class="el" id="e-new-folder">
-      <summary><span class="mk">2</span><span><span class="name">Neuer Ordner</span><span class="one">Geben Sie einen Ordnernamen ein.</span></span></summary>
+      <summary><span class="mk">4</span><span><span class="name">Neuer Ordner</span><span class="one">Geben Sie einen Ordnernamen ein.</span></span></summary>
       <div class="full">
         <p>F7 erstellt einen Ordner im aktiven Feld. Umschalt+F7 verwendet das andere Feld. Esc bricht die Abfrage ab.</p>
         <dl class="facts">
@@ -69,16 +86,16 @@
       </div>
     </details>
     <details class="el" id="e-delete">
-      <summary><span class="mk">3</span><span><span class="name">Löschen</span><span class="one">Lesen Sie die Rückfrage vor dem Fortfahren.</span></span></summary>
+      <summary><span class="mk">5</span><span><span class="name">Löschen</span><span class="one">Lesen Sie die Rückfrage vor dem Fortfahren.</span></span></summary>
       <div class="full">
-        <p>Bei aktiviertem Papierkorb verschieben F8 und Entf die Elemente normalerweise dorthin. Umschalt+Entf löscht sie dauerhaft. Beim Öffnen der Rückfrage ist Abbrechen ausgewählt.</p>
+        <p>Bei aktiviertem Papierkorb verschieben F8 und Entf die Elemente normalerweise dorthin. Umschalt+Entf löscht sie dauerhaft. Beim Öffnen der Rückfrage ist Abbrechen ausgewählt. Wird das Löschen abgelehnt, weil nur ein Administrator das Element ändern darf, bietet die Ausführungszeile „Als Administrator löschen&quot; an; Windows fragt einmal. Das Angebot fehlt in der Version aus dem Microsoft Store, in einem bereits als Administrator ausgeführten Commander, bei einem Konto ohne Administratorrechte und wenn FileDO aus einem Ordner läuft, in den Sie schreiben können. Ohne Administratorrechte kann Strg+Z ein solches Löschen nicht rückgängig machen. Wird dieses Rückgängigmachen abgelehnt, bietet die Ausführungszeile „Als Administrator rückgängig machen&quot; an; nach einer Windows-Rückfrage werden die Elemente wiederhergestellt.</p>
         <dl class="facts">
           <dt>Tastenkürzel</dt><dd><kbd>F8</kbd></dd>
         </dl>
       </div>
     </details>
     <details class="el" id="e-command-list" data-absent="1">
-      <summary><span class="mk">4</span><span><span class="name">Befehlsliste</span><span class="one">Suchen Sie nach einem Namen oder Tastenkürzel.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name">Befehlsliste</span><span class="one">Suchen Sie nach einem Namen oder Tastenkürzel.</span></span></summary>
       <div class="full">
         <p>Die Liste zeigt Aktionen für die aktuelle Auswahl. Tippen Sie zum Filtern, wählen Sie mit den Pfeiltasten und führen Sie die markierte Aktion mit Eingabe aus.</p>
         <dl class="facts">
@@ -87,10 +104,94 @@
         <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
       </div>
     </details>
-    <details class="el" id="e-help">
-      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe zu Commander.</span></span></summary>
+    <details class="el" id="e-thumbnails">
+      <summary><span class="mk">7</span><span><span class="name">Miniaturansichten</span><span class="one">Sehen Sie Bilder als Kacheln im Dateifeld.</span></span></summary>
       <div class="full">
-        <p>F1 öffnet oder schließt die Karte über den Feldern, ohne den Fokus zu verschieben. Esc schließt sie. Über Hilfe im Menü öffnen Sie die ganze Seite.</p>
+        <p>Drücken Sie Strg+Umschalt+F1, um die Miniaturansicht im aktiven Feld einzuschalten. Kachelgröße, Beschriftungen und automatischen Wechsel finden Sie unter Einstellungen &gt; Ansicht &gt; Miniaturansichten.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-archives">
+      <summary><span class="mk">8</span><span><span class="name">Archive</span><span class="one">Ein Archiv öffnet sich wie ein Ordner.</span></span></summary>
+      <div class="full">
+        <p>Enter oder Strg+Bild ab geht in ein Zip und bei installiertem Programm 7-Zip auch in 7z, rar, tar, gz und iso. Ohne 7-Zip öffnet Enter 7z, rar, cbz und cbr in FMS_Win, wenn es installiert ist (tar, gz und iso nicht). F3 zeigt eine Datei, F5 kopiert aus einem Archiv und auch in ein Zip sowie mit 7-Zip Dateien in 7z und tar (keine Ordner). In ein Archiv wird nur hinzugefügt, darum ändern F6 und F8 darin nichts; rar, gz und iso sind nur lesbar. Alt+F5 oder Alt+P packt die Auswahl, Alt+Umschalt+F5 packt und legt die Originale in den Papierkorb. Alt+U entpackt sofort neben das Archiv. Alt+F9 (Alt+F6 mit Total-Commander-Tasten) fragt zuerst: eigener Ordner mit dem Archivnamen, vorhandene Dateien behalten oder ersetzen, jetzt, im Hintergrund oder in einer Warteschlange.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-containers">
+      <summary><span class="mk">9</span><span><span class="name">Geheime Container</span><span class="one">Eine .fd-sec-Datei öffnet sich mit ihrem Kennwort.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie Enter auf einem geheimen Container und geben Sie das Kennwort ein; Anzeigen lässt Sie die Eingabe prüfen. Das Kennwort bleibt nur, solange der Container offen ist, und wird nie gespeichert. F3 zeigt eine temporäre Kopie, F5 kopiert Dateien in einen normalen Ordner. Im Container wird nichts geändert und kein Programm daraus gestartet. Beim Verlassen werden die temporären Kopien entfernt.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-virtual-disks">
+      <summary><span class="mk">10</span><span><span class="name">Virtuelle Laufwerke</span><span class="one">Binden Sie ein FileDO-Laufwerk über das Laufwerksmenü ein.</span></span></summary>
+      <div class="full">
+        <p>Im Laufwerksmenü gibt es Virtuelle Laufwerke: Wählen Sie ein registriertes Laufwerk, um es einzubinden, zu trennen oder ein eingebundenes zu öffnen. Beim Einbinden fragt Windows nach Erlaubnis. Die Version aus dem Microsoft Store bindet keine virtuellen Laufwerke ein.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-network">
+      <summary><span class="mk">11</span><span><span class="name">Netzwerkgeräte</span><span class="one">Computer und freigegebene Ordner im Netzwerk.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie Netzwerkgeräte im Laufwerksmenü, dann ein Gerät und einen seiner freigegebenen Ordner. Die Liste kommt aus IP Manager, falls vorhanden, und von den im Netzwerk gefundenen Computern. Mit einem Computer verbinden nimmt einen Namen wie \
+as. Ein schlafender Computer braucht einen Moment: Commander meldet das Aufwecken und bleibt bedienbar.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-phone">
+      <summary><span class="mk">12</span><span><span class="name">Telefon und Empfangen</span><span class="one">Ein Telefon am Kabel und Dateien, die an diesen PC gingen.</span></span></summary>
+      <div class="full">
+        <p>Ein per Kabel verbundenes Telefon erscheint im Laufwerksmenü. Öffnen Sie dort einen Speicher: F5 kopiert zum oder vom Telefon, F8 löscht dort; das Telefon hat keinen Papierkorb, darum fragt Commander vorher. Zum Verschieben oder Ändern kopieren Sie die Dateien auf den PC. Empfangen, ebenfalls im Laufwerksmenü, enthält, was Telefon und Geräte an diesen PC gesendet haben, mit Zähler neuer Dateien.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-devices">
+      <summary><span class="mk">13</span><span><span class="name">Ihre Geräte</span><span class="one">Einmal anmelden und die anderen Geräte erreichen.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie im Laufwerksmenü die Anmeldung bei Ihren Geräten. Öffnen Sie auf einem Ihrer Geräte Fast Media Sorter &amp; Sharing und kopieren Sie den Verbindungstext oder speichern Sie das QR-Bild oder die Einladungsdatei, dann geben Sie Anmeldename und Kennwort ein. Ihre Geräte stehen danach im Laufwerksmenü: Öffnen Sie deren Ordner in einem Fenster und kopieren Sie in beide Richtungen. Mit der Anmeldung bei Google Drive dort erreichen Sie Geräte auch über Ihr Google Drive. Abmelden entfernt diesen PC aus der Liste. Ein geschützter Ordner fragt nach seiner PIN; sie wird nicht gespeichert.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-device-window">
+      <summary><span class="mk">14</span><span><span class="name">Fenster eines Geräts</span><span class="one">Was ein Gerät gerade tut und was Sie von ihm wollen können.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie ein Gerät im Laufwerksmenü, um zu sehen, ob es online ist und welches Programm läuft. In seinem Fenster öffnen Sie seine Ordner, senden die ausgewählten Dateien (ist es aus, kommen sie an, sobald es an ist), senden die Zwischenablage an Ihre Geräte oder holen sie von ihnen und starten seine Befehle. Befehle Ihrer Geräte an diesen PC sind aus, bis Sie sie einschalten; auch dann fragt Commander vor dem Öffnen eines Ordners und führt ein Protokoll.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publish">
+      <summary><span class="mk">15</span><span><span class="name">Ordner veröffentlichen</span><span class="one">Lassen Sie Ihre Geräte ausgewählte Ordner dieses PCs lesen.</span></span></summary>
+      <div class="full">
+        <p>Klicken Sie einen Ordner mit der rechten Maustaste an oder nutzen Sie im Menü Dateien die Veröffentlichung eines Ordners für Ihre Geräte. Beim ersten Mal erklärt Commander, dass dafür ein Port auf diesem PC geöffnet wird (Abbrechen ist vorgewählt). Geben Sie dem Ordner einen Namen und wenn gewünscht eine PIN. Geräte können nur lesen, nur lokale Ordner lassen sich veröffentlichen, und nur solange Commander läuft. Beenden können Sie das im Fenster dieses PCs. Veröffentlichen ist aus, bis Sie es einschalten.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns">
+      <summary><span class="mk">16</span><span><span class="name">Spaltenansichten</span><span class="one">Ein Feld auf die benötigten Spalten umstellen.</span></span></summary>
+      <div class="full">
+        <p>Commander hat 14 Spaltenansichten, etwa Ordnergrößen, Musik-Tags oder Fotodaten. Strg+1 bis Strg+0 und Strg+Umschalt+1 bis Strg+Umschalt+4 wählen eine, Umschalt+F1 öffnet das Menü (Alt+K mit Norton- oder DOS-Tasten). Eingerichtet werden sie in den Einstellungen auf der Seite Spalten.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-addons">
+      <summary><span class="mk">17</span><span><span class="name">Erweiterungen</span><span class="one">Zusätzliche Orte, Spalten, Betrachter und Aktionen.</span></span></summary>
+      <div class="full">
+        <p>Erweiterungen installieren und schalten Sie in den Einstellungen auf der Seite Erweiterungen. Aktions-Erweiterungen stehen im Kontextmenü unter Erweiterungen und in der Befehlsliste (Strg+Umschalt+P).</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe zu Commander.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie Hilfe im Menü, um die Hilfeseite von Commander zu öffnen. Liegt der Fokus in der Befehlszeile oder in der Auftragsleiste, öffnet F1 die Seite dieses Bereichs.</p>
         <dl class="facts">
           <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
         </dl>
@@ -104,10 +205,19 @@
     <li><a href="commander-attributes.html"><b>Attribute ändern</b><span class="pill">Fenster</span><small>Ändern Sie ausgewählte Dateiattribute und behalten Sie die übrigen bei.</small></a></li>
     <li><a href="commander-dates.html"><b>Zeitstempel ändern</b><span class="pill">Fenster</span><small>Legen Sie Datum und Uhrzeit für einen oder mehrere Zeitstempel fest.</small></a></li>
     <li><a href="commander-command-line.html"><b>Befehlszeile</b><span class="pill">Fenster</span><small>Führen Sie einen Befehl im Ordner des aktiven Felds aus.</small></a></li>
+    <li><a href="commander-viewer.html"><b>Datei anzeigen</b><span class="pill">Fenster</span><small>Text, Protokolle und Bytes lesen, ohne die Datei zu ändern</small></a></li>
+    <li><a href="commander-quick-view.html"><b>Schnellansicht</b><span class="pill">Fenster</span><small>Dateien neben den Feldern oder in einem eigenen Fenster ansehen</small></a></li>
+    <li><a href="commander-search.html"><b>Dateien suchen</b><span class="pill">Fenster</span><small>Namen und Text finden und Commander weiterverwenden</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Auftragsleiste</b><span class="pill">Fenster</span><small>Was läuft und wartet, unter den Fensterhälften</small></a></li>
+    <li><a href="commander-tools.html"><b>FileDO-Werkzeuge für die Auswahl</b><span class="pill">Fenster</span><small>Prüfsummen, Duplikate, Schutz, Löschen und mehr</small></a></li>
+    <li><a href="commander-multi-rename.html"><b>Mehrfach umbenennen</b><span class="pill">Fenster</span><small>Viele Dateien auf einmal umbenennen und jeden neuen Namen vorher sehen.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Ordner vergleichen</b><span class="pill">Fenster</span><small>Sehen, wie sich zwei Ordner unterscheiden, und sie angleichen.</small></a></li>
+    <li><a href="commander-duplicates.html"><b>Doppelte Dateien</b><span class="pill">Fenster</span><small>Dateien mit gleichem Inhalt finden und je eine Kopie behalten.</small></a></li>
+    <li><a href="commander-statistics.html"><b>Statistik und Protokolle</b><span class="pill">Fenster</span><small>Sehen Sie, wie Sie FileDO Commander nutzen, protokollieren Sie seine Vorgänge und schalten Sie beides ab oder löschen Sie es.</small></a></li>
   </ul>
 
   <footer class="help-foot">
-    <span>Aufgenommen mit FileDO 2612171721, 2026-12-17.</span>
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Hilfe-Übersicht</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

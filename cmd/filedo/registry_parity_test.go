@@ -50,6 +50,7 @@ type parityWxs struct {
 			ID         string `xml:"Id,attr"`
 			Components []struct {
 				ID   string         `xml:"Id,attr"`
+				GUID string         `xml:"Guid,attr"`
 				Keys []parityWxsKey `xml:"RegistryKey"`
 			} `xml:"Component"`
 		} `xml:"ComponentGroup"`
@@ -212,12 +213,17 @@ func TestRegistryParity_TheMSIAndFdsecRegisterWriteTheSameShellIntegration(t *te
 	if err := os.WriteFile(filepath.Join(installDir, "FileDO.ico"), []byte("icon"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// FileDOShell.dll carries the 5-locale RT_STRING table; its presence makes
+	// fdsec register emit @[dir]\FileDOShell.dll,-<id> matching FileDO.wxs.
+	if err := os.WriteFile(filepath.Join(installDir, shellMuiDLLName), []byte("dll"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// And the meaning icons the MSI installs into icons\ (SP-0016 T8), whose presence is what
 	// makes fdsec register write each entry's Icon and the document type's.
 	if err := os.MkdirAll(filepath.Join(installDir, "icons"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"action.secure", "action.unsecure", "action.wipe", "action.verify", "app.info", fdsecSecretFileIcon} {
+	for _, id := range []string{"action.secure", "action.unsecure", "action.wipe", "action.verify", "app.info", "nav.open-external", fdsecSecretFileIcon} {
 		if err := os.WriteFile(filepath.Join(installDir, "icons", id+".ico"), []byte("icon"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -256,6 +262,54 @@ func TestRegistryParity_TheMSIAndFdsecRegisterWriteTheSameShellIntegration(t *te
 	}
 
 	want := wxsShellRegistry(t, resolvedDir)
+	dllPath := filepath.Join(resolvedDir, shellMuiDLLName)
+	for _, chk := range []struct {
+		key, name, want string
+	}{
+		{fdsecProgID, "FriendlyTypeName", shellMuiRef(dllPath, idsFdsecType)},
+		{fdsecProgID + `\shell\open`, "MUIVerb", shellMuiRef(dllPath, idsFdsecOpenVerb)},
+		{`*\shell\` + fdsecMenuGroupKey, "MUIVerb", fdsecMenuGroupLabel},
+		{`Directory\shell\` + fdsecMenuGroupKey, "MUIVerb", fdsecMenuGroupLabel},
+	} {
+		if w, ok := want[parityID(chk.key, chk.name)]; !ok || w.typ != "string" || w.data != chk.want {
+			t.Errorf("ShellIntegration %s [%s] = %+v (present=%v), want string %q", chk.key, chk.name, w, ok, chk.want)
+		}
+	}
+	for _, required := range []string{
+		parityID(`Directory\shell\`+fdsecMenuGroupKey, "MUIVerb"),
+		parityID(`Directory\shell\`+fdsecMenuGroupKey+`\shell\10OpenAssistant\command`, ""),
+	} {
+		if _, ok := want[required]; !ok {
+			t.Errorf("ShellIntegration is missing expected folder entry %s", required)
+		}
+	}
+	if _, hasDefault := want[parityID(`Directory\shell\`+fdsecMenuGroupKey, "")]; hasDefault {
+		t.Error(`Directory\shell\FileDO must not carry a (Default) value`)
+	}
+	for _, it := range fdsecMenuItems {
+		muiID := parityID(`*\shell\`+fdsecMenuGroupKey+`\shell\`+it.key, "MUIVerb")
+		if w, ok := want[muiID]; !ok || w.typ != "string" || w.data != shellMuiRef(dllPath, it.resID) {
+			t.Errorf("ShellIntegration %s = %+v (present=%v), want string %q", muiID, w, ok, shellMuiRef(dllPath, it.resID))
+		}
+		id := parityID(`*\shell\`+fdsecMenuGroupKey+`\shell\`+it.key, "AppliesTo")
+		w, has := want[id]
+		if it.appliesTo == "" {
+			if has {
+				t.Errorf("ShellIntegration unexpectedly writes %s = %q", id, w.data)
+			}
+			continue
+		}
+		if !has || w.typ != "string" || w.data != it.appliesTo {
+			t.Errorf("ShellIntegration %s = %+v (present=%v), want string %q", id, w, has, it.appliesTo)
+		}
+	}
+	guids := wxsGroupComponentGUIDs(t, "ShellIntegration")
+	if guids["ShellMenuGroup"] != "eaac8342-aace-41e0-8e1e-ed6cc4726b47" {
+		t.Errorf("ShellMenuGroup GUID = %q, want frozen eaac8342-aace-41e0-8e1e-ed6cc4726b47", guids["ShellMenuGroup"])
+	}
+	if g := guids["ShellFolderMenuGroup"]; g == "" || strings.EqualFold(g, guids["ShellMenuGroup"]) {
+		t.Errorf("ShellFolderMenuGroup GUID = %q, want a distinct non-empty GUID", g)
+	}
 
 	var problems []string
 	for id, w := range want {
@@ -281,6 +335,28 @@ func TestRegistryParity_TheMSIAndFdsecRegisterWriteTheSameShellIntegration(t *te
 	if len(problems) == 0 {
 		t.Logf("%d registry values agree between FileDO.wxs and fdsec register", len(want))
 	}
+}
+
+// wxsGroupComponentGUIDs returns each component Id's Guid inside one MSI component group.
+func wxsGroupComponentGUIDs(t *testing.T, groupID string) map[string]string {
+	t.Helper()
+	raw := readSurface(t, repoRoot(t), filepath.Join("packaging", "wix", "FileDO.wxs"))
+	var doc parityWxs
+	if err := xml.Unmarshal([]byte(raw), &doc); err != nil {
+		t.Fatalf("FileDO.wxs does not parse: %v", err)
+	}
+	out := map[string]string{}
+	for _, f := range doc.Fragments {
+		for _, g := range f.Groups {
+			if g.ID != groupID {
+				continue
+			}
+			for _, c := range g.Components {
+				out[c.ID] = c.GUID
+			}
+		}
+	}
+	return out
 }
 
 // parityDiff lists every disagreement between the MSI's values and a writer's, in both
@@ -312,6 +388,9 @@ func parityDiff(want, got map[string]parityEntry, writer string) []string {
 // -all-users` - and they are held together the same way, value for value in both directions.
 func TestRegistryParity_TheMSIAndVdRegisterWriteTheSameDiskContainerType(t *testing.T) {
 	installDir := vdTestInstallDir(t, true)
+	if err := os.WriteFile(filepath.Join(installDir, shellMuiDLLName), []byte("dll"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	seam, _, machineClasses := regSeam(t)
 	if out, code := runRegExe(t, filepath.Join(installDir, "filedo.exe"), installDir, seam, "vd", "register", "-all-users"); code != 0 {
 		t.Fatalf("vd register -all-users: exit %d\n%s", code, out)
@@ -331,6 +410,25 @@ func TestRegistryParity_TheMSIAndVdRegisterWriteTheSameDiskContainerType(t *test
 	}
 
 	want := wxsGroupRegistry(t, "DiskContainerShell", resolvedDir)
+	dllPath := filepath.Join(resolvedDir, shellMuiDLLName)
+	for _, chk := range []struct {
+		key, name, want string
+	}{
+		{vdProgID, "FriendlyTypeName", shellMuiRef(dllPath, idsFddType)},
+		{vdProgID + `\shell\mount`, "MUIVerb", shellMuiRef(dllPath, idsFddMount)},
+		{vdProgID + `\shell\mountro`, "MUIVerb", shellMuiRef(dllPath, idsFddMountRO)},
+		{vdProgID + `\shell\unmount`, "MUIVerb", shellMuiRef(dllPath, idsFddUnmount)},
+		{vdProgID + `\shell\info`, "MUIVerb", shellMuiRef(dllPath, idsFddInfo)},
+		{vdProgID + `\shell\verify`, "MUIVerb", shellMuiRef(dllPath, idsFddVerify)},
+		{vdProgID + `\shell\compact`, "MUIVerb", shellMuiRef(dllPath, idsFddCompact)},
+		{vdProgID + `\shell\password`, "MUIVerb", shellMuiRef(dllPath, idsFddPassword)},
+		{vdProgID + `\shell\seal`, "MUIVerb", shellMuiRef(dllPath, idsFddSeal)},
+		{vdProgID + `\shell\export`, "MUIVerb", shellMuiRef(dllPath, idsFddExport)},
+	} {
+		if w, ok := want[parityID(chk.key, chk.name)]; !ok || w.typ != "string" || w.data != chk.want {
+			t.Errorf("DiskContainerShell %s [%s] = %+v (present=%v), want string %q", chk.key, chk.name, w, ok, chk.want)
+		}
+	}
 	problems := parityDiff(want, got, "vd register")
 	for _, p := range problems {
 		t.Error(p)

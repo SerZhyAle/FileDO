@@ -511,3 +511,135 @@ func TestCompareStrictVerdictTable(t *testing.T) {
 		t.Errorf("--strict with a delete phase exited %d, want 10 with a refusal\n%s", code, out)
 	}
 }
+
+// TestCompareWriteLogListsAllCategoriesAndEmitsReport verifies FILEDO-0840:
+// compare writes modified, only-in-source, and only-in-target sections to its
+// log file and publishes the written path in result.data.reports.
+func TestCompareWriteLogListsAllCategoriesAndEmitsReport(t *testing.T) {
+	wd := t.TempDir()
+	src := filepath.Join(wd, "src")
+	dst := filepath.Join(wd, "dst")
+	writeFile(t, filepath.Join(src, "same.txt"), []byte("identical content"))
+	writeFile(t, filepath.Join(dst, "same.txt"), []byte("identical content"))
+	writeFile(t, filepath.Join(src, "changed.txt"), []byte("short"))
+	writeFile(t, filepath.Join(dst, "changed.txt"), []byte("a much longer modified body"))
+	writeFile(t, filepath.Join(src, "sub", "only-src.txt"), []byte("source only"))
+	writeFile(t, filepath.Join(dst, "sub", "only-dst.txt"), []byte("target only"))
+
+	ev := filepath.Join(wd, "compare-events.jsonl")
+	out, code := run(t, wd, "--events", ev, "compare", src, dst)
+	if code != 0 {
+		t.Fatalf("compare exited %d, want 0\n%s", code, out)
+	}
+	res := lastResult(t, ev)
+	rawReports, ok := res["reports"].([]interface{})
+	if !ok || len(rawReports) != 1 {
+		t.Fatalf("result.reports = %#v, want 1 compare report path", res["reports"])
+	}
+	reportPath, _ := rawReports[0].(string)
+	if reportPath == "" {
+		t.Fatalf("empty report path in result.reports: %#v", rawReports)
+	}
+	bodyBytes, err := os.ReadFile(reportPath)
+	if err != nil {
+		t.Fatalf("cannot read compare report %s: %v", reportPath, err)
+	}
+	body := string(bodyBytes)
+	for _, want := range []string{
+		"Files present on both sides with different sizes:",
+		"changed.txt | src=",
+		"Only in source:",
+		filepath.Join("sub", "only-src.txt") + " | ",
+		"Only in target:",
+		filepath.Join("sub", "only-dst.txt") + " | ",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("compare report missing %q:\n%s", want, body)
+		}
+	}
+}
+
+// TestDuplicatesListEmitsReportInEvents verifies FILEDO-0840: a duplicate scan
+// with `list <path>` records the written report path in result.data.reports.
+func TestDuplicatesListEmitsReportInEvents(t *testing.T) {
+	wd := t.TempDir()
+	dir := filepath.Join(wd, "dups")
+	payload := []byte("0123456789abcdef_duplicate_payload")
+	writeFile(t, filepath.Join(dir, "a.bin"), payload)
+	writeFile(t, filepath.Join(dir, "b.bin"), payload)
+
+	listPath := filepath.Join(wd, "found-dups.lst")
+	ev := filepath.Join(wd, "dup-events.jsonl")
+	out, code := run(t, wd, "--events", ev, dir, "cd", "list", listPath)
+	if code != 0 {
+		t.Fatalf("cd list exited %d, want 0\n%s", code, out)
+	}
+	res := lastResult(t, ev)
+	rawReports, ok := res["reports"].([]interface{})
+	if !ok || len(rawReports) != 1 {
+		t.Fatalf("result.reports = %#v, want [%q]", res["reports"], listPath)
+	}
+	gotPath, _ := rawReports[0].(string)
+	if !strings.EqualFold(gotPath, listPath) {
+		t.Errorf("result.reports[0] = %q, want %q", gotPath, listPath)
+	}
+}
+
+// A junction is a link too: it is no file of 0 bytes that a delete rule may
+// set against a real file of the same name.
+func TestCompareJunctionIsNoCopy(t *testing.T) {
+	wd := t.TempDir()
+	src, dst := filepath.Join(wd, "src"), filepath.Join(wd, "dst")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	makeJunction(t, filepath.Join(src, "x"), wd)
+	writeFile(t, filepath.Join(dst, "x"), []byte("the only copy"))
+	out, code := run(t, wd, "compare", src, dst, "del", "big", "target", "--yes", "--permanent")
+	if code == 0 || !strings.Contains(out, "Kept 1 pair(s) where a name is a link") {
+		t.Errorf("exit %d, want the pair named and kept\n%s", code, out)
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, "x")); err != nil || string(got) != "the only copy" {
+		t.Fatalf("the file set against a junction is lost: %v", err)
+	}
+}
+
+// A file link is judged by the file it points at, as copy copies it, and a
+// delete rule never touches a pair with a link: here each source name is a
+// file whose twin is only a link to the other one, so deleting "the source
+// side" would have deleted both files and left two links to nothing.
+func TestCompareFileLinks(t *testing.T) {
+	wd := t.TempDir()
+	src, dst := filepath.Join(wd, "src"), filepath.Join(wd, "dst")
+	stamp := time.Date(2023, 5, 1, 8, 0, 0, 0, time.UTC)
+	for _, n := range []string{"1.txt", "2.txt"} {
+		p := filepath.Join(src, n)
+		writeFile(t, p, []byte("same bytes"))
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{"1.txt": "2.txt", "2.txt": "1.txt"} {
+		if err := os.Symlink(filepath.Join(src, target), filepath.Join(dst, link)); err != nil {
+			t.Skipf("symbolic links are unavailable: %v", err)
+		}
+	}
+	res, err := compareFolders(src, dst)
+	if err != nil || res.SameFiles != 2 || res.DiffFiles != 0 || res.TargetTotalSize != 20 {
+		t.Fatalf("a link is not judged by its file: %+v (%v)", res, err)
+	}
+	for _, mode := range []string{"source", "target"} {
+		out, code := run(t, wd, "compare", src, dst, "del", mode, "--yes", "--permanent")
+		if code == 0 || !strings.Contains(out, "Kept 2 pair(s) where a name is a link") {
+			t.Errorf("del %s: exit %d, want the two pairs named and kept\n%s", mode, code, out)
+		}
+		for _, n := range []string{"1.txt", "2.txt"} {
+			if got, err := os.ReadFile(filepath.Join(dst, n)); err != nil || string(got) != "same bytes" {
+				t.Fatalf("del %s lost %s: %v", mode, n, err)
+			}
+		}
+	}
+}

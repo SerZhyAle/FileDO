@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/first-steps.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/first-steps.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/first-steps.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/first-steps.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander en thème sombre : deux panneaux avec des dossiers de démonstration et la barre des touches F" />
+    <meta property="og:title" content="Premiers pas avec FileDO Commander" />
+    <meta property="og:description" content="Débuter avec FileDO Commander : premier démarrage, reprise des réglages de Total Commander, favoris, onglets, ligne de commande et annulation." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Premiers pas avec FileDO Commander",
+        "headline": "Premiers pas avec FileDO Commander",
+        "description": "Débuter avec FileDO Commander : premier démarrage, reprise des réglages de Total Commander, favoris, onglets, ligne de commande et annulation.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/first-steps.html",
+        "inLanguage": [
+          "fr"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/fr/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/fr/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Premiers pas",
+            "item": "https://serzhyale.github.io/FileDO/fr/commander/first-steps.html"
+          }
+        ]
+      }
+    </script>
+    <title>Premiers pas avec FileDO Commander</title>
+    <meta
+      name="description"
+      content="Débuter avec FileDO Commander : premier démarrage, reprise des réglages de Total Commander, favoris, onglets, ligne de commande et annulation."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Langue">
+        <button data-set-lang="ru" data-go="../../commander/first-steps.html">RU</button
+        ><button data-set-lang="en" data-go="../../commander/first-steps.html">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/first-steps.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="fr">Installer</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Langues"><a href="../../commander/first-steps.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/first-steps.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/first-steps.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><a href="../../de/commander/first-steps.html" hreflang="de" lang="de">DE</a><span aria-current="page" lang="fr">FR</span></nav>
+    <main id="main" class="container" data-ui-steps>
+      <nav class="kicker" aria-label="Fil d’Ariane"><a href="../">FileDO</a> / <a href="index.html"><span data-l="fr">FileDO Commander</span></a> / <span aria-current="page"><span data-l="fr">Premiers pas</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="fr">Guide · FileDO Commander</span></p>
+        <h1><span data-l="fr">Premiers pas avec FileDO Commander</span></h1>
+        <p class="lead"><span data-l="fr">Du premier démarrage à votre première copie avec annulation, en quelques courtes parties.</span></p>
+      </section>
+      <section class="section" id="first-start">
+        <h2><span data-l="fr">Le premier démarrage</span></h2>
+        <p class="intro"><span data-l="fr">Le premier démarrage ouvre « Bienvenue dans FileDO Commander » : six questions, chacune peut attendre - Plus tard ne change rien.</span></p>
+        <ol class="steps">
+          <li><span data-l="fr">Langue : vous la voyez ici avant qu’elle s’applique à FileDO et à Commander.</span></li>
+          <li><span data-l="fr">Apparence : choisissez un jeu de couleurs pour prévisualiser les panneaux.</span></li>
+          <li><span data-l="fr">Disposition des touches : le schéma Total Commander ou Norton Commander. Chaque touche se change plus tard sur la page « Touches ».</span></li>
+          <li><span data-l="fr">Reprise depuis Total Commander : l’aperçu s’ouvre quand vous terminez (voir plus bas).</span></li>
+          <li><span data-l="fr">Emplacement des paramètres : gardez le dossier ou choisissez-en un autre.</span></li>
+          <li><span data-l="fr">Coins de la barre du bas : De base, Complet ou Rien, avec un aperçu du résultat.</span></li>
+        </ol>
+        <p><span data-l="fr">Terminer applique vos choix. La page « Général » des paramètres rouvre cet écran.</span></p>
+        <figure class="shot">
+          <span data-l="fr"><img src="../../assets/guides/commander-first-start-fr.png" width="748" height="676" loading="lazy" alt="L’écran « Bienvenue dans FileDO Commander » et ses six questions" /></span>
+          <figcaption><span data-l="fr">L’écran du premier démarrage : choisissez maintenant ou appuyez sur Tout plus tard.</span></figcaption>
+        </figure>
+        <p><span data-l="fr">Plus de détails dans l’aide <a href="../../help/fr/commander-first-start.html">« Bienvenue dans FileDO Commander »</a>.</span></p>
+      </section>
+      <section class="section" id="total-commander">
+        <h2><span data-l="fr">Reprendre les réglages de Total Commander</span></h2>
+        <p class="intro"><span data-l="fr">Commander trouve seul le fichier de réglages de Total Commander ; sinon, choisissez le dossier. Il lit les dossiers favoris, les onglets, les touches, les couleurs, les règles de couleur, la police, les masques de sélection, les noms de nouveaux dossiers, les vues de colonnes et ce qui ouvre chaque type de fichier, puis montre d’abord un aperçu : ce qu’il reprend, et ce qu’il ne reprend pas, avec la raison.</span></p>
+        <ol class="steps">
+          <li><span data-l="fr">Rien n’est écrit dans le dossier de Total Commander : Total Commander fonctionne comme avant.</span></li>
+          <li><span data-l="fr">Reprendre met les choix en place, dans le dossier de paramètres de Commander.</span></li>
+          <li><span data-l="fr">Annuler remet exactement ce que la reprise a remplacé.</span></li>
+          <li><span data-l="fr">Une nouvelle lecture après une reprise ne montre que ce qui a changé depuis ; « Afficher l’aperçu complet » ramène tout.</span></li>
+          <li><span data-l="fr">Tant que vous utilisez les deux programmes, une case de la page « Total Commander » ajoute « Ouvrir ce dossier dans Total Commander ».</span></li>
+        </ol>
+        <p><span data-l="fr">Plus de détails dans l’aide <a href="../../help/fr/commander-settings-total-commander.html">Total Commander</a>.</span></p>
+      </section>
+      <section class="section" id="hotlist">
+        <h2><span data-l="fr">Les dossiers favoris</span></h2>
+        <p class="intro"><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>D</kbd> ouvre les dossiers favoris, ceux que vous utilisez souvent. Ajoutez un dossier et rangez la liste dans l’ordre voulu sur la page « Dossiers favoris » des paramètres.</span></p>
+      </section>
+      <section class="section" id="tabs">
+        <h2><span data-l="fr">Onglets</span></h2>
+        <p class="intro"><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>T</kbd> ouvre un nouvel onglet dans le panneau actif, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> en ouvre un en arrière-plan, <kbd>Ctrl</kbd>+<kbd>W</kbd> ferme l’onglet et <kbd>Ctrl</kbd>+<kbd>Tab</kbd> passe au suivant. La page « Dossiers et onglets » des paramètres décide où apparaît un nouvel onglet et quels onglets sont mémorisés.</span></p>
+      </section>
+      <section class="section" id="history-and-pins">
+        <h2><span data-l="fr">Historique des dossiers et dossiers épinglés</span></h2>
+        <p class="intro"><span data-l="fr">Le bouton de la ligne du chemin d’un panneau, ou <kbd>Alt</kbd>+<kbd>Down</kbd>, liste les dossiers qui y ont été ouverts. <em>Tout l’historique..</em> à la fin de la liste montre les dossiers des deux panneaux, les plus récents d’abord, avec un filtre. Épinglez un dossier depuis le menu <kbd>Ctrl</kbd>+<kbd>D</kbd>, le menu d’un onglet ou la fenêtre d’historique : il reste un bouton sous les onglets des deux panneaux.</span></p>
+        <p><span data-l="fr">Plus de détails dans <a href="../../help/fr/commander.html">l’aide de Commander</a>.</span></p>
+      </section>
+      <section class="section" id="columns-and-colours">
+        <h2><span data-l="fr">Colonnes et couleurs des fichiers</span></h2>
+        <p class="intro"><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>1</kbd> à <kbd>Ctrl</kbd>+<kbd>0</kbd> et <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> à <kbd>4</kbd> donnent à un panneau l’une des 14 vues de colonnes, par exemple les tailles de dossiers, les balises musicales ou les détails des photos ; <kbd>Shift</kbd>+<kbd>F1</kbd> en montre la liste (<kbd>Alt</kbd>+<kbd>K</kbd> avec les touches Norton ou DOS). Les valeurs qui prennent du temps se remplissent pendant que vous continuez, et la page « Colonnes » des paramètres change ce que chaque vue montre.</span></p>
+        <p><span data-l="fr">Les couleurs des fichiers sont une liste ordonnée de règles sur la page « Couleurs des fichiers » : ajoutez, modifiez, déplacez, désactivez ou supprimez. Une règle regarde les noms, fichier ou dossier, les attributs, l’âge ou une valeur de colonne, et la première qui convient colore le fichier.</span></p>
+        <p><span data-l="fr">Plus de détails dans les aides <a href="../../help/fr/commander-settings-columns.html">« Colonnes »</a> et <a href="../../help/fr/commander-settings-file-colours.html">« Couleurs des fichiers »</a>.</span></p>
+      </section>
+      <section class="section" id="command-line">
+        <h2><span data-l="fr">La ligne de commande</span></h2>
+        <p class="intro"><span data-l="fr">Tapez une commande sur la ligne sous les panneaux et appuyez sur <kbd>Enter</kbd> : elle s’exécute dans le dossier du panneau actif. <kbd>Shift</kbd>+<kbd>Enter</kbd> garde une console ouverte, <kbd>Up</kbd> et <kbd>Down</kbd> parcourent les commandes précédentes, <kbd>Ctrl</kbd>+<kbd>Down</kbd> ouvre l’historique, et <kbd>Esc</kbd> efface la ligne et revient au panneau.</span></p>
+        <p><span data-l="fr">Plus de détails dans l’aide <a href="../../help/fr/commander-command-line.html">« Ligne de commande »</a>.</span></p>
+      </section>
+      <section class="section" id="copy-move-delete">
+        <h2><span data-l="fr">Copier, déplacer et supprimer avec une seule annulation</span></h2>
+        <p class="intro"><span data-l="fr">Chacune de ces actions est une seule exécution FileDO, quel que soit le nombre de fichiers marqués : les panneaux restent utilisables, et la ligne d’exécution au-dessus de la barre des touches F la montre avec un bouton d’arrêt.</span></p>
+        <ol class="steps">
+          <li><span data-l="fr">Marquez des fichiers dans le panneau actif avec <kbd>Insert</kbd> ou <kbd>Space</kbd>. L’autre panneau est la destination de la copie et du déplacement.</span></li>
+          <li><span data-l="fr"><kbd>F5</kbd> Copier ou <kbd>F6</kbd> Déplacer : vérifiez la destination, tapez-en une autre si vous voulez, puis appuyez sur <kbd>Enter</kbd>. Pour une copie, ouvrez la ligne du mode de copie pour choisir la méthode intelligente, sûre ou vérifiée.</span></li>
+          <li><span data-l="fr"><kbd>F8</kbd> ou <kbd>Delete</kbd> envoie les fichiers à la Corbeille si elle est activée. <kbd>Shift</kbd>+<kbd>Delete</kbd> supprime définitivement après une question, où Annuler est présélectionné.</span></li>
+          <li><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>Z</kbd>, Annuler la dernière exécution, annule toute la dernière exécution : chaque fichier de cette sélection. Exécutions à annuler.. dans la liste des commandes (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) montre les exécutions précédentes.</span></li>
+        </ol>
+        <p><span data-l="fr">Plus de détails dans l’aide <a href="../../help/fr/commander-copy-move.html">« Copier et déplacer »</a>.</span></p>
+      </section>
+      <section class="section" id="next">
+        <h2><span data-l="fr">Ensuite</span></h2>
+        <p><span data-l="fr">Pour copier ou déplacer, choisissez Démarrer pour lancer tout de suite, Arrière-plan pour continuer à utiliser Commander pendant l’opération, ou File d’attente pour attendre. F2 nomme une file dans la boîte F5 et F6. Après la fermeture de Commander, FileDO conserve les tâches et la file sur le disque dans la zone de notification. <a href="jobs.html">Tâches : arrière-plan et file</a> explique la barre des tâches, l’arrêt et la reprise, ainsi que l’annulation par numéro d’exécution.</span></p>
+        <p><span data-l="fr">Les touches, les thèmes et les questions sont sur la <a href="index.html">page FileDO Commander</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span><a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="fr">Assistance</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        fr: {
+          title: "Premiers pas avec FileDO Commander",
+          description: "Débuter avec FileDO Commander : premier démarrage, reprise des réglages de Total Commander, favoris, onglets, ligne de commande et annulation.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
+  </body>
+</html>

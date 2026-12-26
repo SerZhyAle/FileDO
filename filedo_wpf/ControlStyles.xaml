@@ -3,8 +3,8 @@
                     xmlns:glyphs="clr-namespace:Sza.UiKit.Glyphs;assembly=Sza.UiKit"
                     xmlns:probe="clr-namespace:Sza.UiKit.Probe;assembly=Sza.UiKit">
 
-    <!-- The two controls Sza.UiKit has no fitting style for. Everything else takes the kit's own
-         Kit.* styles (WpfControlKit). Colours are Theme.* resources only, never literals: a stock WPF
+    <!-- FileDO's own control templates and Sza.UiKit 0.15.0 template workarounds. Everything else takes the
+         kit's own Kit.* styles (WpfControlKit). Colours are Theme.* resources only, never literals: a stock WPF
          template paints its own light-theme colours and is unreadable on the dark theme. -->
 
     <!-- A button that keeps its own fill. Kit.RowButton repaints the fill on hover, which would put the
@@ -164,6 +164,204 @@
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Kit.PasswordBox in Sza.UiKit 0.15.0 sets Margin="{TemplateBinding Padding}" on PART_ContentHost even
+         though WPF PasswordBox already applies Padding internally, doubling vertical and horizontal padding and
+         clipping focused bullets to thin bottom slivers at Compact height. This style omits that Margin. -->
+    <Style x:Key="FileDo.PasswordBox" TargetType="{x:Type PasswordBox}">
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="CaretBrush" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="FontSize" Value="{DynamicResource Metric.Text}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Padding" Value="6,0,6,0" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type PasswordBox}">
+                    <Border x:Name="OuterFrame"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border x:Name="InnerFrame"
+                                BorderBrush="{DynamicResource Theme.AccentRing}"
+                                BorderThickness="0">
+                            <ScrollViewer x:Name="PART_ContentHost"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                          Focusable="False" />
+                        </Border>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                            <Setter TargetName="InnerFrame" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Sza.UiKit 0.15.0 Dialog.AnswerButton places Padding on Face outside the Grid holding FocusRect,
+         causing the dotted focus stroke to hug and clip label text (e.g. Cancel) and touch the 16 px glyph.
+         Moving Padding onto ContentPresenter.Margin and insetting FocusRect fixes all dynamic dialog buttons
+         until a packed Sza.UiKit release carries fms-lite:FMSWIN-1089. -->
+    <Style x:Key="Dialog.AnswerButton" TargetType="{x:Type Button}">
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Hairline}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+        <Setter Property="MinWidth" Value="{DynamicResource Metric.AnswerMinWidth}" />
+        <Setter Property="MinHeight" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="Face"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
+                        <Grid>
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                            <Rectangle x:Name="FocusRect"
+                                       Margin="2,1,2,1"
+                                       SnapsToDevicePixels="True"
+                                       Fill="Transparent"
+                                       Stroke="{DynamicResource Theme.TextPrimary}"
+                                       StrokeThickness="{DynamicResource Metric.Border}"
+                                       StrokeDashArray="1 2"
+                                       Visibility="Collapsed"
+                                       IsHitTestVisible="False" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.ControlPressed}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="Face" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Dialog.DefaultAnswer" TargetType="{x:Type Button}" BasedOn="{StaticResource Dialog.AnswerButton}">
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+    </Style>
+
+    <Style x:Key="Dialog.DestructiveAnswer" TargetType="{x:Type Button}" BasedOn="{StaticResource Dialog.AnswerButton}">
+        <Setter Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
+    </Style>
+
+    <!-- The structured preview (FILEDO-1336): stock tree and list rows paint light-theme colours. -->
+    <Style x:Key="FileDo.PreviewTreeItem" TargetType="{x:Type TreeViewItem}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TreeViewItem}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <ToggleButton x:Name="Expander" Width="16" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                        <Border Background="Transparent">
+                                            <Path x:Name="Arrow" Data="M 0 0 L 4 4 L 0 8 Z" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Fill="{DynamicResource Theme.TextPrimary}" RenderTransformOrigin="0.5,0.5" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Arrow" Property="RenderTransform">
+                                                    <Setter.Value><RotateTransform Angle="90" /></Setter.Value>
+                                                </Setter>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <Border x:Name="Row" Padding="4,1" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+                                <ContentPresenter x:Name="PART_Header" ContentSource="Header" />
+                            </Border>
+                        </StackPanel>
+                        <ItemsPresenter x:Name="Items" Margin="16,0,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasItems" Value="False">
+                            <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                        </Trigger>
+                        <Trigger Property="IsExpanded" Value="True">
+                            <Setter TargetName="Items" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="FileDo.PreviewColumnHeader" TargetType="{x:Type GridViewColumnHeader}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type GridViewColumnHeader}">
+                    <Border Padding="6,3" BorderThickness="0,0,1,1" Background="{DynamicResource Theme.Control}"
+                            BorderBrush="{DynamicResource Theme.Border}">
+                        <ContentPresenter TextElement.Foreground="{DynamicResource Theme.TextPrimary}" TextElement.FontWeight="SemiBold" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="FileDo.PreviewRow" TargetType="{x:Type ListViewItem}">
+        <Setter Property="Foreground" Value="{DynamicResource Theme.TextPrimary}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ListViewItem}">
+                    <Border x:Name="Row" Padding="0,1" BorderThickness="1" BorderBrush="Transparent" Background="Transparent">
+                        <GridViewRowPresenter />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Theme.ControlHover}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

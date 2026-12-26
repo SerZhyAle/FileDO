@@ -105,12 +105,12 @@ func TestFdsecFolderRoundTripFromBatchFile(t *testing.T) {
 	des, _ := os.ReadDir(dir)
 	for _, d := range des {
 		switch d.Name() {
-		case "Album", "Album.fd-sec", "Restored", "work.lst", "history.json", ".reveal-root":
-		case checkpointDirName:
+		case "Album", "Album.fd-sec", "Restored", "work.lst", "history.json", ".reveal-root", seenRunCardsName:
+		case checkpointDirName, "undo":
 			// This test keeps the state directory in dir. A batch that ran to
-			// the end leaves no checkpoint in it.
+			// the end leaves no checkpoint in it, and nothing here can be undone.
 			if left, err := os.ReadDir(filepath.Join(dir, d.Name())); err != nil || len(left) != 0 {
-				t.Errorf("checkpoints left after a complete batch: %v (%v)", left, err)
+				t.Errorf("%s left after a complete batch: %v (%v)", d.Name(), left, err)
 			}
 		default:
 			t.Errorf("unexpected %s beside the container", d.Name())

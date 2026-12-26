@@ -35,10 +35,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
-if (-not (Test-Path $Path)) { Write-Host "sha256-sidecars: COULD NOT VERIFY ($Path does not exist)" -ForegroundColor Yellow; exit 2 }
+if (-not (Test-FileDoPath -Path $Path)) { Write-Host "sha256-sidecars: COULD NOT VERIFY ($Path does not exist)" -ForegroundColor Yellow; exit 2 }
 
 $bad      = @()
-$sidecars = @(Get-ChildItem (Join-Path $Path "*.sha256") -File -ErrorAction SilentlyContinue)
+$sidecars = @(Get-FileDoListing -Path $Path -Name '*.sha256' | ForEach-Object { [IO.FileInfo]$_ })
 if ($Expect -gt 0 -and $sidecars.Count -ne $Expect) {
     $bad += "expected $Expect .sha256 sidecars in $Path, found $($sidecars.Count)"
 }
@@ -54,7 +54,7 @@ foreach ($s in $sidecars) {
     $here  = @()
     if ($parts.Count -ne 2) { $bad += "$($s.Name): expected '<hash>  <name>', got '$($parts -join ' ')'"; continue }
     if ($parts[1] -cne $s.BaseName) { $here += "$($s.Name): names '$($parts[1])' but sits beside '$($s.BaseName)'" }
-    if (-not (Test-Path $asset))    { $bad += $here + "$($s.Name): $($s.BaseName) is not there"; continue }
+    if (-not (Test-FileDoPath -Path $asset))    { $bad += $here + "$($s.Name): $($s.BaseName) is not there"; continue }
     $real = $dirHashes[$s.BaseName]
     if (-not $real) { $real = Get-FileDoSha256 -Path $asset -Upper }
     if ($parts[0].ToUpper() -cne $real) { $here += "$($s.Name): says $($parts[0]), the asset hashes to $real" }

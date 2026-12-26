@@ -1,0 +1,179 @@
+{
+  "schemaVersion": 2,
+  "workloadId": "non-destructive-synthetic-v2",
+  "description": "Bounded repeatable non-destructive FileDO multi-target workload over harness-owned synthetic data only.",
+  "allowedVerbs": [
+    "info",
+    "list",
+    "sizes",
+    "hash",
+    "text-info",
+    "find-text",
+    "cd",
+    "copy",
+    "fastcopy",
+    "compare",
+    "archive"
+  ],
+  "forbiddenTokens": [
+    "wipe",
+    "fill",
+    "clean",
+    "delete",
+    "del",
+    "move",
+    "recover",
+    "probe",
+    "format",
+    "destroy",
+    "reclaim",
+    "--prune",
+    "secure",
+    "unsecure",
+    "vd"
+  ],
+  "markerText": "FILEDO_LOADTEST_MARKER",
+  "defaults": {
+    "sampleIntervalSeconds": 10,
+    "cyclePauseSeconds": 0,
+    "minFreeDiskMB": 1024,
+    "archiveSlots": 2,
+    "copySlots": 2
+  },
+  "profiles": {
+    "smoke": {
+      "description": "Tiny synthetic dataset for quick sanity checks.",
+      "commanderItems": 5000,
+      "textFileCount": 4,
+      "textFileBytes": 4096,
+      "binaryFiles": [
+        { "name": "bin_small.dat", "bytes": 65536 },
+        { "name": "bin_medium.dat", "bytes": 262144 }
+      ],
+      "duplicatePairs": 2,
+      "nestedDirs": 2
+    },
+    "standard": {
+      "description": "Balanced multi-hour dataset (~16 MB source, ~64 MB peak with staging ring).",
+      "commanderItems": 50000,
+      "textFileCount": 24,
+      "textFileBytes": 16384,
+      "binaryFiles": [
+        { "name": "bin_64k.dat", "bytes": 65536 },
+        { "name": "bin_256k.dat", "bytes": 262144 },
+        { "name": "bin_1m.dat", "bytes": 1048576 },
+        { "name": "bin_4m.dat", "bytes": 4194304 },
+        { "name": "bin_8m.dat", "bytes": 8388608 }
+      ],
+      "duplicatePairs": 6,
+      "nestedDirs": 4
+    },
+    "heavy": {
+      "description": "Higher-throughput multi-hour dataset (~64 MB source, ~256 MB peak with staging ring).",
+      "commanderItems": 100000,
+      "textFileCount": 60,
+      "textFileBytes": 32768,
+      "binaryFiles": [
+        { "name": "bin_256k.dat", "bytes": 262144 },
+        { "name": "bin_1m.dat", "bytes": 1048576 },
+        { "name": "bin_4m.dat", "bytes": 4194304 },
+        { "name": "bin_16m.dat", "bytes": 16777216 },
+        { "name": "bin_32m.dat", "bytes": 33554432 }
+      ],
+      "duplicatePairs": 12,
+      "nestedDirs": 6
+    }
+  },
+  "operations": [
+    { "name": "info", "verb": "info", "args": ["{SRC}", "info", "--json", "nohist"], "bytesSource": "none" },
+    { "name": "list", "verb": "list", "args": ["list", "{SRC}", "--json", "nohist"], "bytesSource": "none" },
+    { "name": "sizes", "verb": "sizes", "args": ["sizes", "{SRC}", "--depth", "3", "--json", "nohist"], "bytesSource": "none" },
+    { "name": "hash", "verb": "hash", "args": ["hash", "{HASH_FILE}", "--sha256", "--json", "nohist"], "bytesSource": "hashFile" },
+    { "name": "text-info", "verb": "text-info", "args": ["text-info", "{SRC}", "--json", "nohist"], "bytesSource": "textTotal" },
+    { "name": "find-text", "verb": "find-text", "args": ["find-text", "{SRC}", "--pattern", "{MARKER}", "--json", "nohist"], "bytesSource": "textTotal" },
+    { "name": "check-duplicates", "verb": "cd", "args": ["{SRC}", "cd", "--json", "nohist"], "bytesSource": "srcTotal" },
+    { "name": "copy", "verb": "copy", "args": ["copy", "{SRC}", "{COPY_DST}", "--json", "nohist"], "bytesSource": "copied" },
+    { "name": "compare-copy", "verb": "compare", "args": ["compare", "{SRC}", "{COPY_DST}", "--by-hash", "--json", "nohist"], "bytesSource": "srcTotal" },
+    { "name": "fastcopy", "verb": "fastcopy", "args": ["fastcopy", "{SRC}", "{FASTCOPY_DST}", "--json", "nohist"], "bytesSource": "copied" },
+    { "name": "compare-fastcopy", "verb": "compare", "args": ["compare", "{SRC}", "{FASTCOPY_DST}", "--by-hash", "--json", "nohist"], "bytesSource": "srcTotal" },
+    { "name": "archive", "verb": "archive", "args": ["archive", "{SRC}", "to", "{ARCHIVE_ZIP}", "--json", "nohist"], "bytesSource": "srcTotal" },
+    { "name": "archive-test", "verb": "archive", "args": ["archive", "test", "{ARCHIVE_ZIP}", "--json", "nohist"], "bytesSource": "archiveSize" }
+  ],
+  "targets": {
+    "cli": {
+      "executable": "filedo.exe",
+      "description": "Non-destructive FileDO CLI operations against harness-owned synthetic data.",
+      "operationsFrom": "operations"
+    },
+    "win": {
+      "executable": "filedo_win.exe",
+      "description": "FileDO Win desktop companion isolated automated modes.",
+      "allowedVerbs": [
+        "--selftest",
+        "--ui-drive"
+      ],
+      "operations": [
+        {
+          "name": "win-selftest",
+          "verb": "--selftest",
+          "args": ["--selftest"],
+          "bytesSource": "none",
+          "interactive": false,
+          "resultFormat": "selftest-summary"
+        },
+        {
+          "name": "win-ui-drive",
+          "verb": "--ui-drive",
+          "args": ["--ui-drive", "{UI_DRIVE_DIR}"],
+          "bytesSource": "none",
+          "interactive": true,
+          "resultFormat": "exit-code"
+        }
+      ]
+    },
+    "commander": {
+      "executable": "filedo_commander.exe",
+      "description": "FileDO Commander desktop companion automated checks and list benchmarks.",
+      "allowedVerbs": [
+        "commands",
+        "--selftest",
+        "--measure-start",
+        "--measure"
+      ],
+      "operations": [
+        {
+          "name": "commander-commands",
+          "verb": "commands",
+          "args": ["commands", "--json"],
+          "bytesSource": "none",
+          "interactive": false,
+          "resultFormat": "commander-commands-json"
+        },
+        {
+          "name": "commander-selftest",
+          "verb": "--selftest",
+          "args": ["--selftest"],
+          "bytesSource": "none",
+          "interactive": false,
+          "resultFormat": "selftest-summary"
+        },
+        {
+          "name": "commander-measure-start",
+          "verb": "--measure-start",
+          "args": ["--measure-start", "{COMMANDER_START_JSON}"],
+          "bytesSource": "none",
+          "interactive": true,
+          "resultFormat": "commander-measure-start-json"
+        },
+        {
+          "name": "commander-measure",
+          "verb": "--measure",
+          "args": ["--measure", "{COMMANDER_MEASURE_JSON}", "--items", "{COMMANDER_ITEMS}", "--folder", "{SRC}"],
+          "bytesSource": "none",
+          "interactive": true,
+          "resultFormat": "commander-measure-json"
+        }
+      ]
+    }
+  }
+}

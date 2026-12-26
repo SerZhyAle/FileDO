@@ -91,7 +91,7 @@ $shaAsset = @($assets | Where-Object { $_.name -eq "$zipName.sha256" })
 if ($zipAsset.Count -ne 1 -or $shaAsset.Count -ne 1) { Stop-Run 2 "release $tag does not carry $zipName and $zipName.sha256" }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "filedo-scoop-$Version"
-New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+New-FileDoDirectory -Path $tmp
 $dl = & gh release download $tag --repo $productRepo --pattern "$zipName.sha256" --dir $tmp --clobber 2>&1
 if ($LASTEXITCODE -ne 0) { Stop-Run 2 "could not download $zipName.sha256 (exit $LASTEXITCODE): $($dl | Select-Object -Last 1)" }
 $shaLine = [IO.File]::ReadAllText((Join-Path $tmp "$zipName.sha256")).Trim()
@@ -109,18 +109,51 @@ if ($digest -match '^sha256:([0-9a-f]{64})$') {
 # 2. The bucket manifest as it stands.
 $current = Read-BucketManifest
 try { $before = Get-ManifestFacts $current.Text } catch { Stop-Run 1 "$bucketRepo/$manifestPath is not a readable manifest: $($_.Exception.Message)" }
+
+# 2b. FILEDO-0509: FileDO Commander rides in the same zip. The manifest carries it as a shim, a Start entry
+# and a word in the notes; each is added once, as text, so the rest of the manifest keeps its shape.
+function Add-CommanderParts([string]$text) {
+    $parts = @(
+        @{ Name = 'bin filedo_commander.exe'; Has = '"bin"\s*:\s*\[[^\]]*"filedo_commander\.exe"'
+           Re = '("bin"\s*:\s*\[[^\]]*?)(\r?\n)([ \t]*)("filedo_win\.exe")'; New = '${1}${2}${3}${4},${2}${3}"filedo_commander.exe"' },
+        @{ Name = 'shortcut FileDO Commander'; Has = '"filedo_commander\.exe"\s*,\s*"FileDO Commander"'
+           Re = '("shortcuts"\s*:\s*\[\s*\[\s*"filedo_win\.exe"\s*,\s*"FileDO"\s*\])(\r?\n)'
+           New = '${1},${2}        [${2}            "filedo_commander.exe",${2}            "FileDO Commander"${2}        ]${2}' },
+        @{ Name = 'notes filedo_commander'; Has = '"notes"\s*:\s*"[^"\r\n]*filedo_commander'
+           Re = 'Run filedo_win for the window, or filedo in a terminal'; New = 'Run filedo_win for the window, filedo_commander for FileDO Commander, or filedo in a terminal' },
+        # FILEDO-0424: Scoop replaces files with the programs running and would cut a job mid-file; the update
+        # refuses instead and names the tray command that stops the jobs at a safe point.
+        @{ Name = 'pre_install safe-exit refusal'; Has = '"pre_install"\s*:\s*\[[^\]]*Stop at a safe point and exit'
+           Re = '(\r?\n)([ \t]*)("architecture"\s*:)'
+           New = '${1}${2}"pre_install": [${1}${2}    "if (Get-Process -Name filedo_win, filedo_commander -ErrorAction SilentlyContinue) { error ''FileDO is running. Choose Stop at a safe point and exit in the FileDO tray menu, then run the update again.''; break }"${1}${2}],${1}${2}${3}' }
+    )
+    foreach ($p in $parts) {
+        if ($text -match $p.Has) { continue }
+        $n = [regex]::Matches($text, $p.Re).Count
+        if ($n -ne 1) { Stop-Run 1 "the Commander $($p.Name) pattern matches $n times in $bucketRepo/$manifestPath, not once - the manifest shape changed; update it by hand" }
+        $text = [regex]::Replace($text, $p.Re, $p.New)
+        Write-Host "  + Commander: $($p.Name)"
+    }
+    return $text
+}
+$shaped = Add-CommanderParts $current.Text
+try { $null = $shaped | ConvertFrom-Json } catch { Stop-Run 1 "the manifest with the Commander parts does not parse: $($_.Exception.Message)" }
+$needsShape = $shaped -cne $current.Text
 if ($before.Version -notmatch '^\d{10}$') { Stop-Run 1 "$bucketRepo/$manifestPath carries version '$($before.Version)', not a ten-digit stamp" }
 if ([long]$before.Version -gt [long]$Version) { Stop-Run 1 "$bucketRepo/$manifestPath already carries $($before.Version), newer than $Version - a release never rolls the bucket back" }
 if ($before.Version -eq $Version) {
     if ($before.Url -ne $zipUrl -or $before.Hash.ToLowerInvariant() -ne $fileHash) {
         Stop-Run 1 "$bucketRepo/$manifestPath carries $Version with url '$($before.Url)' and hash '$($before.Hash)', not the published ones"
     }
-    Write-Host "update-scoop-bucket: PASS ($bucketRepo/$manifestPath already carries $Version)" -ForegroundColor Green
-    exit 0
+    if (-not $needsShape) {
+        Write-Host "update-scoop-bucket: PASS ($bucketRepo/$manifestPath already carries $Version)" -ForegroundColor Green
+        exit 0
+    }
 }
+$sameVersion = $before.Version -eq $Version
 
-# 3. Three values rewritten in place, each pattern matching exactly once.
-$text = $current.Text
+# 3. Three values rewritten in place, each pattern matching exactly once (on the Commander-shaped text).
+$text = $shaped
 $edits = @(
     @{ Name = 'version'; Re = '("version"\s*:\s*")\d{10}(")'; New = "`${1}$Version`${2}" },
     @{ Name = 'architecture.64bit.url'; Re = '("url"\s*:\s*")https://github\.com/SerZhyAle/FileDO/releases/download/v\d{10}/FileDO-\d{10}-windows-x64\.zip(")'; New = "`${1}$zipUrl`${2}" },
@@ -135,11 +168,12 @@ try { $after = Get-ManifestFacts $text } catch { Stop-Run 1 "the rewritten manif
 if ($after.Version -ne $Version -or $after.Url -ne $zipUrl -or $after.Hash -ne $fileHash) {
     Stop-Run 1 "the rewritten manifest reads back version '$($after.Version)', url '$($after.Url)', hash '$($after.Hash)'"
 }
-$oldLines = $current.Text -split "`n"
+$oldLines = $shaped -split "`n"
 $newLines = $text -split "`n"
 if ($oldLines.Count -ne $newLines.Count) { Stop-Run 1 'the rewrite changed the number of lines' }
 $changed = @(for ($i = 0; $i -lt $oldLines.Count; $i++) { if ($oldLines[$i] -ne $newLines[$i]) { $i } })
-if ($changed.Count -ne 3) { Stop-Run 1 "the rewrite changed $($changed.Count) lines, not 3" }
+$expectChanged = if ($sameVersion) { 0 } else { 3 }
+if ($changed.Count -ne $expectChanged) { Stop-Run 1 "the rewrite changed $($changed.Count) lines, not $expectChanged" }
 foreach ($i in $changed) {
     Write-Host "  - $($oldLines[$i].Trim())"
     Write-Host "  + $($newLines[$i].Trim())"

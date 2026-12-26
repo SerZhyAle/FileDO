@@ -36,12 +36,12 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander.en.dark.png" width="1164" height="721" alt="FileDO Commander: the window with its numbered parts">
-      <img class="on-light" src="../img/commander.en.light.png" width="1164" height="721" alt="">
-      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Panels">1</a>
-      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, New folder">2</a>
-      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Delete">3</a>
-      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Help">5</a>
+      <img class="on-dark" src="../img/commander.en.dark.png" width="1167" height="754" alt="FileDO Commander: the window with its numbered parts">
+      <img class="on-light" src="../img/commander.en.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:7.4%" href="#e-panels" aria-label="1, Panels">1</a>
+      <a class="pin" style="--x:62.7%;--y:97.3%" href="#e-new-folder" aria-label="4, New folder">4</a>
+      <a class="pin" style="--x:75.2%;--y:97.3%" href="#e-delete" aria-label="5, Delete">5</a>
+      <a class="pin" style="--x:88.3%;--y:8.5%" href="#e-help" aria-label="18, Help">18</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -59,8 +59,25 @@
         <p>The active panel supplies the selection. The other panel provides the starting destination for copy and move.</p>
       </div>
     </details>
+    <details class="el" id="e-bars">
+      <summary><span class="mk">2</span><span><span class="name">Button bars</span><span class="one">The bar at the top and the bar between the panels.</span></span></summary>
+      <div class="full">
+        <p>The built-in buttons show icons only; point at one to read its full name and key in the tooltip. Large bar buttons in the menus makes the icons bigger. A button you added keeps its own icon, and one with no icon shows its name. Bar between the panels hides or shows the upright bar.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-history">
+      <summary><span class="mk">3</span><span><span class="name">Folder history and pinned folders</span><span class="one">Go back to a folder you had open, or keep it one click away.</span></span></summary>
+      <div class="full">
+        <p>The button on each panel's path line, or Alt+Down, lists the recent folders of that panel. All history.. at the end of the list shows the folders opened in either panel, newest first; type to filter, then open the chosen one here or in a new tab. Pin a folder from the Ctrl+D menu, a tab's menu or the history window: pinned folders are buttons under the tabs of both panels. Click one to open it, middle-click for a new tab, right-click to move or unpin it. Folders inside a secret container are never recorded or pinned.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Alt</kbd> + <kbd>Down</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
     <details class="el" id="e-new-folder">
-      <summary><span class="mk">2</span><span><span class="name">New folder</span><span class="one">Enter a name for the folder.</span></span></summary>
+      <summary><span class="mk">4</span><span><span class="name">New folder</span><span class="one">Enter a name for the folder.</span></span></summary>
       <div class="full">
         <p>F7 creates a folder in the active panel. Shift+F7 uses the other panel. Esc cancels the question.</p>
         <dl class="facts">
@@ -69,16 +86,16 @@
       </div>
     </details>
     <details class="el" id="e-delete">
-      <summary><span class="mk">3</span><span><span class="name">Delete</span><span class="one">Read the confirmation before continuing.</span></span></summary>
+      <summary><span class="mk">5</span><span><span class="name">Delete</span><span class="one">Read the confirmation before continuing.</span></span></summary>
       <div class="full">
-        <p>With the Recycle Bin enabled, F8 and Delete normally send items there. Shift+Delete removes them permanently. Cancel is selected when the confirmation opens.</p>
+        <p>With the Recycle Bin enabled, F8 and Delete normally send items there. Shift+Delete removes them permanently. Cancel is selected when the confirmation opens. When a delete is refused because only an administrator may change the item, the run line offers &quot;Delete as administrator&quot;; Windows asks once. It is not offered in the Microsoft Store version, in a Commander already run as administrator, for an account that is not an administrator, or when FileDO runs from a folder you can write. Ctrl+Z cannot take such a delete back without administrator rights. When that undo is refused, the run line offers &quot;Undo as administrator&quot;, which restores the items after one Windows prompt.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F8</kbd></dd>
         </dl>
       </div>
     </details>
     <details class="el" id="e-command-list" data-absent="1">
-      <summary><span class="mk">4</span><span><span class="name">Command list</span><span class="one">Find an action by name or shortcut.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name">Command list</span><span class="one">Find an action by name or shortcut.</span></span></summary>
       <div class="full">
         <p>The list shows actions available for the current selection. Type to filter, use the arrows to choose, and press Enter to run the highlighted action.</p>
         <dl class="facts">
@@ -87,10 +104,94 @@
         <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
-    <details class="el" id="e-help">
-      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for Commander.</span></span></summary>
+    <details class="el" id="e-thumbnails">
+      <summary><span class="mk">7</span><span><span class="name">Thumbnail view</span><span class="one">See pictures as tiles in the file panel.</span></span></summary>
       <div class="full">
-        <p>F1 opens or closes the card above the panels without moving focus. Esc closes it. Choose Help from the menu to open the full page.</p>
+        <p>Press Ctrl+Shift+F1 to switch the active panel to thumbnail view. Change tile size, captions and automatic switching in Settings &gt; Look &gt; Thumbnails.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-archives">
+      <summary><span class="mk">8</span><span><span class="name">Archives</span><span class="one">An archive opens like a folder.</span></span></summary>
+      <div class="full">
+        <p>Enter or Ctrl+PgDn goes into a zip, or into 7z, rar, tar, gz and iso when the 7-Zip program is installed. Without 7-Zip, Enter opens 7z, rar, cbz and cbr in FMS_Win when it is installed (tar, gz and iso do not). F3 shows a file, F5 copies out of an archive, and F5 also copies into a zip and, with 7-Zip, files into 7z and tar (not folders). An archive is only added to, so F6 and F8 inside it change nothing; rar, gz and iso are read-only. Alt+F5 or Alt+P packs the selection, Alt+Shift+F5 packs it and then sends the originals to the Recycle Bin. Alt+U unpacks at once beside the archive. Alt+F9 (Alt+F6 with Total Commander keys) asks first: a folder named after the archive, keep or replace files already there, start now, in the background or in a queue.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-containers">
+      <summary><span class="mk">9</span><span><span class="name">Secret containers</span><span class="one">A .fd-sec file opens with its password.</span></span></summary>
+      <div class="full">
+        <p>Press Enter on a secret container and type its password; Show lets you check what you typed. The password is kept only while the container is open and is never saved. F3 shows a temporary copy, F5 copies files out into an ordinary folder. Nothing is changed inside a container and no program is started from it. Leaving it removes the temporary copies.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-virtual-disks">
+      <summary><span class="mk">10</span><span><span class="name">Virtual disks</span><span class="one">Mount a FileDO disk from the drive menu.</span></span></summary>
+      <div class="full">
+        <p>The drive menu has Virtual disks: pick a registered disk to mount or unmount it, or to open a mounted one. Windows asks for permission when mounting. The Microsoft Store version does not mount virtual disks.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-network">
+      <summary><span class="mk">11</span><span><span class="name">Network devices</span><span class="one">Computers and shared folders in the network.</span></span></summary>
+      <div class="full">
+        <p>Choose Network devices in the drive menu, pick a device, then one of its shared folders. The list comes from IP Manager, when it is there, and from computers found on your network. Connect to a computer.. takes a name such as \
+as. A sleeping computer may need a moment: Commander says it is waking up and stays usable.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-phone">
+      <summary><span class="mk">12</span><span><span class="name">Phone and Received</span><span class="one">A phone on a cable, and files sent to this PC.</span></span></summary>
+      <div class="full">
+        <p>A phone connected by cable appears in the drive menu. Open a storage on it, then F5 copies to or from the phone and F8 deletes there; the phone has no Recycle Bin, so Commander asks first. To move or change files, copy them to the PC. Received, also in the drive menu, holds what your phone and your devices sent to this PC, with a count of new files.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-devices">
+      <summary><span class="mk">13</span><span><span class="name">Your devices</span><span class="one">Sign in once and reach your other devices.</span></span></summary>
+      <div class="full">
+        <p>Choose Sign in to your devices in the drive menu. On one of your devices open Fast Media Sorter &amp; Sharing and copy its connection text, or save its QR picture or invitation file, then type your login and password. Your devices then stand in the drive menu: open their folders in a panel and copy both ways. Sign in to Google Drive there reaches devices through your Google Drive too. Signing out removes this PC from the list. A protected folder asks for its PIN; the PIN is not saved.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-device-window">
+      <summary><span class="mk">14</span><span><span class="name">A device's window</span><span class="one">What a device is doing and what you can ask of it.</span></span></summary>
+      <div class="full">
+        <p>Choose a device in the drive menu to see whether it is online and which program it runs. From its window open its folders, send the selected files (if it is off they arrive when it is on), send your clipboard to your devices or take it from them, and run the commands it offers. Commands from your devices to this PC are off until you turn them on; even then it asks before opening a folder and keeps a log.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publish">
+      <summary><span class="mk">15</span><span><span class="name">Publishing folders</span><span class="one">Let your devices read chosen folders of this PC.</span></span></summary>
+      <div class="full">
+        <p>Right-click a folder, or use Files - Publish a folder to your devices. The first time Commander explains that publishing opens a listening port on this PC (Cancel is the default). Give the folder a name and, if you like, a PIN. Devices can only read it, only local folders can be published, and only while Commander is open. Stop publishing in this PC's device window. Publishing is off until you turn it on.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns">
+      <summary><span class="mk">16</span><span><span class="name">Column views</span><span class="one">Switch a panel to the columns you need.</span></span></summary>
+      <div class="full">
+        <p>Commander has 14 column views, for example folder sizes, music tags or photo details. Ctrl+1 to Ctrl+0 and Ctrl+Shift+1 to Ctrl+Shift+4 choose one, Shift+F1 opens the menu (Alt+K with Norton or DOS keys). Set them up in Settings, page Columns.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-addons">
+      <summary><span class="mk">17</span><span><span class="name">Add-ons</span><span class="one">Extra places, columns, viewers and actions.</span></span></summary>
+      <div class="full">
+        <p>Install and switch add-ons in Settings, page Add-ons. Action add-ons are under Add-ons in the right-click menu and in the command list (Ctrl+Shift+P).</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for Commander.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose Help from the menu to open the Commander help page. When focus is on the command line or the jobs strip, F1 opens that area's page.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
@@ -104,10 +205,19 @@
     <li><a href="commander-attributes.html"><b>Change attributes</b><span class="pill">Window</span><small>Change selected file attributes while keeping the other attributes.</small></a></li>
     <li><a href="commander-dates.html"><b>Change dates</b><span class="pill">Window</span><small>Set the date and time for one or more file timestamps.</small></a></li>
     <li><a href="commander-command-line.html"><b>Command line</b><span class="pill">Window</span><small>Run a command from the active panel's folder.</small></a></li>
+    <li><a href="commander-viewer.html"><b>View a file</b><span class="pill">Window</span><small>Read text, logs and bytes without changing the file</small></a></li>
+    <li><a href="commander-quick-view.html"><b>Quick view</b><span class="pill">Window</span><small>Preview the file beside the panels or in its own window</small></a></li>
+    <li><a href="commander-search.html"><b>Search files</b><span class="pill">Window</span><small>Find names and text while Commander stays available</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Jobs strip</b><span class="pill">Window</span><small>What runs and waits, under the panels</small></a></li>
+    <li><a href="commander-tools.html"><b>FileDO's tools on the selection</b><span class="pill">Window</span><small>Checksums, duplicates, protection, wipe and more</small></a></li>
+    <li><a href="commander-multi-rename.html"><b>Rename many</b><span class="pill">Window</span><small>Rename many files at once and see every new name first.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Compare folders</b><span class="pill">Window</span><small>See how two folders differ and make them match.</small></a></li>
+    <li><a href="commander-duplicates.html"><b>Duplicate files</b><span class="pill">Window</span><small>Find files with the same content and keep one copy of each.</small></a></li>
+    <li><a href="commander-statistics.html"><b>Statistics and logs</b><span class="pill">Window</span><small>See how you use FileDO Commander, keep a log of what it did, and switch off or delete either one.</small></a></li>
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171721, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

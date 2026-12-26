@@ -38,7 +38,8 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-drives-network.fr.dark.png" width="984" height="861" alt="Lecteurs et réseau : la fenêtre avec ses parties numérotées">
       <img class="on-light" src="../img/commander-settings-drives-network.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:14.2%" href="#e-watch-folders" aria-label="1, Actualiser un dossier quand il change">1</a>
+      <a class="pin" style="--x:22.3%;--y:35.9%" href="#e-watch-folders" aria-label="1, Actualiser un dossier quand il change">1</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="6, Aide">6</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -54,14 +55,41 @@
         <p>Limitez la surveillance aux dossiers locaux ou désactivez-la. Ajoutez les dossiers à exclure à la liste des exceptions.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-external-control">
+      <summary><span class="mk">2</span><span><span class="name">Contrôle externe</span><span class="one">Autorisez vos autres appareils connectés à envoyer des commandes permises à Commander.</span></span></summary>
+      <div class="full">
+        <p>L'écoute reste désactivée jusqu'à son activation. L'activer ouvre le contrôle externe sur la liste d'accès des appareils ; Ouvrir le contrôle externe ouvre toujours la fenêtre pour régler les appareils, droits et historique.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-places">
+      <summary><span class="mk">3</span><span><span class="name">Emplacements de la barre des lecteurs</span><span class="one">Choisissez les emplacements de la barre des lecteurs.</span></span></summary>
+      <div class="full">
+        <p>Activez ou non les disques virtuels (pas dans la version Microsoft Store), les appareils du réseau, le téléphone en câble, les fichiers reçus et les appareils de votre compte. Les réglages réseau fixent aussi quand Commander annonce l'attente et quand il abandonne un partage muet.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-account">
+      <summary><span class="mk">4</span><span><span class="name">Connexion</span><span class="one">Qui est connecté sur ce PC.</span></span></summary>
+      <div class="full">
+        <p>Indique le compte et permet de se connecter à ses appareils ou de se déconnecter. La connexion est conservée hors du dossier des réglages ; copier ou exporter les réglages ne l'emporte pas.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publishing">
+      <summary><span class="mk">5</span><span><span class="name">Publication de dossiers</span><span class="one">L'interrupteur de publication des dossiers de ce PC.</span></span></summary>
+      <div class="full">
+        <p>Vos appareils ne lisent que les dossiers que vous avez publiés. Désactiver l'interrupteur les arrête tous aussitôt. Il est désactivé tant que vous ne l'activez pas.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +101,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

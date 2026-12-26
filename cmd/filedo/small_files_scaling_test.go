@@ -18,6 +18,7 @@ func TestSmallFilesScaling_CompareDelete(t *testing.T) {
 	// files into the person's own bin, and this one measures FileDO's per-file
 	// work, not the shell's.
 	_ = newFakeRecycleBackend(t)
+	t.Chdir(t.TempDir()) // the report of the run goes to the current folder
 	// The undo journal flushes to disk twice per file. That cost is the disk's,
 	// it moves with whatever else is writing, and it hides the scaling measured
 	// here, so this test leaves the flush out.
@@ -48,12 +49,7 @@ func TestSmallFilesScaling_CompareDelete(t *testing.T) {
 		return time.Since(t0)
 	}
 
-	d1000 := runBench(1000)
-	d4000 := runBench(4000)
-	t.Logf("performDelete 1000: %v, 4000: %v", d1000, d4000)
-	if d1000 > 0 && d4000 > 6*d1000 && d4000 > 5*time.Second {
-		t.Errorf("performDelete scaled superlinearly: 1000=%v, 4000=%v (want <= 6x)", d1000, d4000)
-	}
+	wantLinear(t, "performDelete", runBench)
 }
 
 func TestSmallFilesScaling_Check(t *testing.T) {
@@ -71,10 +67,20 @@ func TestSmallFilesScaling_Check(t *testing.T) {
 		return time.Since(t0)
 	}
 
-	d1000 := runCheckBench(1000)
-	d4000 := runCheckBench(4000)
-	t.Logf("check 1000: %v, 4000: %v", d1000, d4000)
-	if d1000 > 0 && d4000 > 6*d1000 && d4000 > 5*time.Second {
-		t.Errorf("check scaled superlinearly: 1000=%v, 4000=%v (want <= 6x)", d1000, d4000)
+	wantLinear(t, "check", runCheckBench)
+}
+
+// wantLinear fails when 4000 files cost clearly more than four times what 1000
+// cost. Another program busy on the disk during the second run looks the same, so
+// it fails only when three measurements in a row say so.
+func wantLinear(t *testing.T, what string, bench func(n int) time.Duration) {
+	t.Helper()
+	for range 3 {
+		d1000, d4000 := bench(1000), bench(4000)
+		t.Logf("%s 1000: %v, 4000: %v", what, d1000, d4000)
+		if d4000 <= 6*d1000 || d4000 <= 5*time.Second {
+			return
+		}
 	}
+	t.Errorf("%s scaled superlinearly three times in a row (want <= 6x)", what)
 }

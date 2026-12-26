@@ -14,10 +14,11 @@ License: MIT
 LicenseUrl: https://github.com/SerZhyAle/FileDO/blob/main/LICENSE
 Copyright: Copyright (c) 2025 sza
 CopyrightUrl: https://github.com/SerZhyAle/FileDO/blob/main/LICENSE
-ShortDescription: "All-in-one storage toolkit: test USB sticks and SD cards for fake capacity, find duplicate files, compare and copy folders, wipe free space, and automate CLI tasks with JSON output."
+ShortDescription: "All-in-one storage toolkit: test USB sticks and SD cards for fake capacity, browse and move files in FileDO Commander, find duplicates, compare and copy folders, wipe free space, and automate CLI tasks with JSON output."
 Description: |-
   FileDO is an all-in-one storage toolkit for Windows with a window and a command line, for drives, memory cards, folders and network shares.
   It detects fake USB/SD capacity by writing real data and reading it back, and benchmarks read and write speed.
+  FileDO Commander is the included two-panel file manager for browsing folders, organizing and moving files.
   It finds duplicate files by content with a hash cache, compares two folders, and copies large trees with progress,
   timeouts and care for damaged disks.
   It wipes free space (fill, then delete) and single files (overwrite, then remove) to make recovery harder, with no
@@ -36,8 +37,9 @@ Description: |-
   --events with deterministic exit codes. Automatable commands include list, sizes and hash, literal replace-text and
   text-info, undoable delete and move (with undo), wait, archive, and "filedo query" for Windows memory, CPU load,
   running processes, local drives, present devices and local Git commit history via Git for Windows.
-  Run "filedo_win" for the window or "filedo" in a terminal. The package registers nothing in Explorer on its own: run
+  Run "filedo_win" for the window, "filedo_commander" for Commander or "filedo" in a terminal. The package registers nothing in Explorer on its own: run
   "filedo fdsec register" if you want the menu entries and the .fd-sec type, and "filedo vd register" for the .fdd type.
+InstallationNotes: Start FileDO with "filedo_win", FileDO Commander with "filedo_commander", and the command line with "filedo". Open a new terminal first so the commands are found.
 Moniker: filedo
 Tags:
 - capacity-test

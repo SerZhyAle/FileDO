@@ -1,0 +1,17 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "Volkov Commander",
+  "dark": true,
+  "cursor": "bar",
+  "font": { "panel": "Consolas", "commandLine": "Consolas" },
+  "colors": {
+    "surface": "#0000AA", "text": "#AAAAAA", "folder": "#FFFFFF", "hidden": "#55FFFF", "frame": "#55FFFF",
+    "header.surface": "#0000AA", "header.text": "#FFFF55",
+    "cursor.bar": "#00AAAA", "cursor.text": "#000000", "cursor.frame": "#55FFFF",
+    "mark.text": "#FFFF55", "mark.cursor": "#000000",
+    "keybar.surface": "#00AAAA", "keybar.text": "#000000",
+    "cmdline.surface": "#000000", "cmdline.text": "#AAAAAA",
+    "jobs.surface": "#000000", "jobs.text": "#AAAAAA"
+  },
+  "lifted": { "mark.cursor": "#FFFF55" }
+}

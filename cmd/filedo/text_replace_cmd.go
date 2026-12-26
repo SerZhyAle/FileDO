@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -25,13 +26,14 @@ import (
 
 // Text replacement command (FILEDO-0300, FILEDO-0365):
 //
-//	filedo replace-text <target>... (--old-file <path> --new-file <path> | --pairs <json> |
+//	filedo replace-text <target>... (--old-file <path> --new-file <path> | --pairs <file.json> |
 //	                    --insert-after <text|line> --new-file <path> |
 //	                    --insert-before <text|line> --new-file <path> |
 //	                    --append --new-file <path> | --delete-lines <from>-<to>)
+//	filedo replace-text --plan <file|-> (edits per file, see text_edit_plan.go)
 //	                    [--regex] [--expect <N|all>] [--all] [--dry-run]
 //	                    [--allow-shrink] [--max-shrink <pct>] [--allow-empty]
-//	                    [--encoding <name>] [--no-undo] [--json] [nohist]
+//	                    [--encoding <name>] [--literal-newlines] [--no-undo] [--json] [nohist]
 
 type textExpectRule struct {
 	Every bool
@@ -61,6 +63,8 @@ type textPairSpec struct {
 	AnchorRegex *regexp2.Regexp
 	DeleteRange lineRangeSpec
 	Expect      textExpectRule
+	// LiteralNewlines writes New as given: no line ending is converted or added (FILEDO-1135).
+	LiteralNewlines bool
 }
 
 type rawTextPairJSON struct {
@@ -87,6 +91,8 @@ type textReplaceMismatch struct {
 	Expected string `json:"expected"`
 	Found    int    `json:"found"`
 	Lines    []int  `json:"lines,omitempty"`
+	// Closest is filled for an edit plan when the old text was not found.
+	Closest *textNearPlace `json:"closest,omitempty"`
 }
 
 type textReplaceRefusal struct {
@@ -106,6 +112,7 @@ type textReplaceFileReport struct {
 	NewBytes        int64          `json:"newBytes"`
 	Hunks           []textDiffHunk `json:"hunks,omitempty"`
 	PreviewTrunc    bool           `json:"previewTruncated,omitempty"`
+	AlreadyThere    []int          `json:"alreadyThere,omitempty"`
 }
 
 type textReplaceFilePlan struct {
@@ -124,6 +131,7 @@ type textReplaceFilePlan struct {
 	changed      bool
 	hunks        []textDiffHunk
 	previewTrunc bool
+	alreadyThere []int
 	partial      *fsx.PartialFile
 }
 
@@ -148,6 +156,11 @@ type replaceTextOpts struct {
 	allowEmpty      bool
 	encoding        string
 	noUndo          bool
+	literalNewlines bool
+	summary         bool
+	planSource      string
+	// planEdits holds the edits of targetPaths[i]; nil outside --plan.
+	planEdits [][]textPairSpec
 }
 
 func parseExpectValue(raw string) (textExpectRule, error) {
@@ -182,12 +195,56 @@ func parseJSONExpect(raw json.RawMessage, fallback textExpectRule) (textExpectRu
 	return textExpectRule{}, exitClassf(10, "invalid pair expect value %s (use a positive integer or \"all\")", trimmed)
 }
 
+// summaryReports drops the hunk text when --summary is set; numbers and per-file facts stay.
+func summaryReports(reports []textReplaceFileReport, summary bool) []textReplaceFileReport {
+	if !summary {
+		return reports
+	}
+	out := make([]textReplaceFileReport, len(reports))
+	copy(out, reports)
+	for i := range out {
+		out[i].Hunks = nil
+		out[i].PreviewTrunc = false
+	}
+	return out
+}
+
 func parseReplaceTextArgs(args []string) (*replaceTextOpts, error) {
 	return parseReplaceTextArgsMode(args, true)
 }
 
 func parseSelectReplaceTextArgs(args []string) (*replaceTextOpts, error) {
 	return parseReplaceTextArgsMode(args, false)
+}
+
+// refuseSplattedNohist refuses the trailing targets a PowerShell scalar splat leaves behind (FILEDO-0488).
+// `@h` with $h = 'nohist' passes one argument per character, so the modifier arrives as six one-letter
+// targets, and the first of them, "n", reads as drive N:\ and fails as target-missing (exit 11) with a
+// drive the owner never typed. A run that spells a modifier this verb skips is refused here (exit 10)
+// with the bare or array form; a drive list that spells no modifier (`c d`) stays a target list.
+func refuseSplattedNohist(targets []string) error {
+	for _, word := range []string{"nohist", "no_history"} {
+		for i := 0; i+len(word) <= len(targets); i++ {
+			run := targets[i : i+len(word)]
+			var spelled strings.Builder
+			for _, t := range run {
+				if len(t) != 1 {
+					break
+				}
+				spelled.WriteString(t)
+			}
+			if strings.ToLower(spelled.String()) != word {
+				continue
+			}
+			quoted := make([]string, len(run))
+			for k, t := range run {
+				quoted[k] = fmt.Sprintf("%q", t)
+			}
+			return exitClassf(10, "trailing arguments %s spell %q: PowerShell passed a string variable with @name one character at a time; write the word bare (%s) or splat an array (@('%s')), not a string",
+				strings.Join(quoted, " "), word, word, word)
+		}
+	}
+	return nil
 }
 
 func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpts, error) {
@@ -235,6 +292,17 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 					return nil, err
 				}
 				o.pairsFile = v
+				continue
+
+			case "--plan", "-plan":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if v == "" {
+					return nil, exitClassf(10, "--plan needs a file path or - for standard input")
+				}
+				o.planSource = v
 				continue
 
 			case "--regex", "-regex", "--pattern", "-pattern":
@@ -347,6 +415,20 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 				o.encoding = canon
 				continue
 
+			case "--literal-newlines", "-literal-newlines":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.literalNewlines = true
+				continue
+
+			case "--summary", "-summary":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.summary = true
+				continue
+
 			case "--no-undo", "-no-undo", "--permanent", "-permanent":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
@@ -364,21 +446,34 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 		o.targets = append(o.targets, tok)
 	}
 
-	if allowTargets && len(o.targets) == 0 {
+	if err := refuseSplattedNohist(o.targets); err != nil {
+		return nil, err
+	}
+	if o.planSource != "" {
+		switch {
+		case !allowTargets:
+			return nil, exitClassf(10, "select --then replace-text cannot take --plan")
+		case len(o.targets) > 0:
+			return nil, exitClassf(10, "--plan names its own files; unexpected argument %q", o.targets[0])
+		case o.newFile != "" || o.regex:
+			return nil, exitClassf(10, "cannot combine --plan with --new-file or --regex")
+		}
+	}
+	if allowTargets && len(o.targets) == 0 && o.planSource == "" {
 		return nil, exitClassf(10, "replace-text requires at least one target file or pattern")
 	}
 
 	modeCount := 0
-	for _, active := range []bool{o.pairsFile != "", o.oldFile != "", o.hasInsertAfter, o.hasInsertBefore, o.appendMode, o.hasDeleteLines} {
+	for _, active := range []bool{o.pairsFile != "", o.oldFile != "", o.hasInsertAfter, o.hasInsertBefore, o.appendMode, o.hasDeleteLines, o.planSource != ""} {
 		if active {
 			modeCount++
 		}
 	}
 	if modeCount == 0 {
-		return nil, exitClassf(10, "replace-text requires --old-file --new-file, --pairs, --insert-after, --insert-before, --append, or --delete-lines")
+		return nil, exitClassf(10, "replace-text requires --old-file --new-file, --pairs, --insert-after, --insert-before, --append, --delete-lines, or --plan")
 	}
 	if modeCount > 1 {
-		return nil, exitClassf(10, "cannot combine --old-file, --pairs, --insert-after, --insert-before, --append, and --delete-lines")
+		return nil, exitClassf(10, "cannot combine --old-file, --pairs, --insert-after, --insert-before, --append, --delete-lines, and --plan")
 	}
 	if o.pairsFile != "" && o.newFile != "" {
 		return nil, exitClassf(10, "cannot combine --pairs with --new-file")
@@ -412,6 +507,9 @@ func parseReplaceTextArgsMode(args []string, allowTargets bool) (*replaceTextOpt
 			}
 		}
 	}
+	if o.literalNewlines && (o.planSource != "" || o.hasDeleteLines) {
+		return nil, exitClassf(10, "--literal-newlines cannot be combined with --plan or --delete-lines")
+	}
 	if o.hasDeleteLines {
 		if _, err := parseLineRange(o.deleteLines); err != nil {
 			return nil, err
@@ -441,7 +539,35 @@ func resolvePairTextField(idx int, label string, inline *string, file string, ba
 	}
 }
 
+// decodeOptionTextFile names the option that asked for the file, so a value meant as inline text
+// (--old TARGET) is not read as an unexplained missing target (FILEDO-0569).
+func decodeOptionTextFile(option, path, encoding string) (string, error) {
+	text, err := decodeInputTextFile(path, encoding)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", option, err)
+	}
+	return text, nil
+}
+
 func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
+	pairs, err := readReplacePairs(o)
+	if err != nil || !o.literalNewlines {
+		return pairs, err
+	}
+	for i := range pairs {
+		switch pairs[i].Mode {
+		case textModeRegex:
+			// Captured groups lose their line endings in regex matching.
+			return nil, exitClassf(10, "--literal-newlines cannot be used with a regex replacement")
+		case textModeDeleteLines:
+			return nil, exitClassf(10, "--literal-newlines cannot be used with delete-lines")
+		}
+		pairs[i].LiteralNewlines = true
+	}
+	return pairs, nil
+}
+
+func readReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 	if o.pairsFile == "" {
 		switch {
 		case o.hasInsertAfter || o.hasInsertBefore:
@@ -451,7 +577,7 @@ func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 				mode = textModeInsertBefore
 				anchor = o.insertBefore
 			}
-			newText, err := decodeInputTextFile(o.newFile, o.encoding)
+			newText, err := decodeOptionTextFile("--new-file", o.newFile, o.encoding)
 			if err != nil {
 				return nil, err
 			}
@@ -474,7 +600,7 @@ func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 			return []textPairSpec{spec}, nil
 
 		case o.appendMode:
-			newText, err := decodeInputTextFile(o.newFile, o.encoding)
+			newText, err := decodeOptionTextFile("--new-file", o.newFile, o.encoding)
 			if err != nil {
 				return nil, err
 			}
@@ -499,14 +625,14 @@ func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 			}}, nil
 
 		default:
-			oldText, err := decodeInputTextFile(o.oldFile, o.encoding)
+			oldText, err := decodeOptionTextFile("--old-file", o.oldFile, o.encoding)
 			if err != nil {
 				return nil, err
 			}
 			if oldText == "" {
 				return nil, exitClassf(10, "--old-file %q is empty; old text must not be empty", o.oldFile)
 			}
-			newText, err := decodeInputTextFile(o.newFile, o.encoding)
+			newText, err := decodeOptionTextFile("--new-file", o.newFile, o.encoding)
 			if err != nil {
 				return nil, err
 			}
@@ -528,7 +654,7 @@ func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 		}
 	}
 
-	pAbs, err := filepath.Abs(o.pairsFile)
+	pAbs, err := fsx.Abs(o.pairsFile)
 	if err != nil {
 		pAbs = o.pairsFile
 	}
@@ -717,7 +843,7 @@ func loadReplacePairs(o *replaceTextOpts) ([]textPairSpec, error) {
 	return out, nil
 }
 
-func validateReplaceTextPath(trimmed string) error {
+func validateReplaceTextPath(protection *wipeProtection, trimmed string) error {
 	info, serr := os.Lstat(trimmed)
 	if serr != nil {
 		return preRunError(fmt.Errorf("target %q is not accessible: %w", trimmed, serr))
@@ -729,7 +855,7 @@ func validateReplaceTextPath(trimmed string) error {
 			err:    fmt.Errorf("refusing reparse point %q (junction/symlink/mount point)", trimmed),
 		}
 	}
-	if err := checkUndoProtectedPath(trimmed); err != nil {
+	if err := protection.checkUndoProtectedPath(trimmed); err != nil {
 		return err
 	}
 	if info.IsDir() {
@@ -747,7 +873,21 @@ func validateReplaceTextPath(trimmed string) error {
 	return nil
 }
 
-func expandReplaceTextTargets(rawTargets []string) ([]string, error) {
+// replaceTextBeforeCommitCheck is a test seam run immediately before the
+// pre-commit change check to simulate an external concurrent modification.
+var replaceTextBeforeCommitCheck func(path string)
+
+func validateReplaceTextPaths(paths []string) error {
+	var protection wipeProtection // read once for all of them
+	for _, p := range paths {
+		if verr := validateReplaceTextPath(&protection, p); verr != nil {
+			return verr
+		}
+	}
+	return nil
+}
+
+func resolveReplaceTextTargets(rawTargets []string) ([]string, error) {
 	var paths []string
 	seen := make(map[string]struct{})
 
@@ -757,8 +897,8 @@ func expandReplaceTextTargets(rawTargets []string) ([]string, error) {
 			return nil, err
 		}
 		var matched []string
-		if strings.ContainsAny(norm, "*?") {
-			globbed, gerr := filepath.Glob(norm)
+		if fsx.HasMask(norm) {
+			globbed, gerr := fsx.Glob(norm)
 			if gerr != nil {
 				return nil, exitClassf(10, "invalid pattern %q: %v", raw, gerr)
 			}
@@ -772,17 +912,13 @@ func expandReplaceTextTargets(rawTargets []string) ([]string, error) {
 		}
 
 		for _, m := range matched {
-			abs, aerr := filepath.Abs(m)
+			abs, aerr := fsx.Abs(m)
 			if aerr != nil {
 				abs = m
 			}
 			trimmed := trimTrailingSeparators(filepath.Clean(abs))
 
-			if verr := validateReplaceTextPath(trimmed); verr != nil {
-				return nil, verr
-			}
-
-			key := canonicalUndoKey(trimmed)
+			key := editTurnKey(trimmed)
 			if _, dup := seen[key]; dup {
 				continue
 			}
@@ -791,6 +927,25 @@ func expandReplaceTextTargets(rawTargets []string) ([]string, error) {
 		}
 	}
 	return paths, nil
+}
+
+func expandReplaceTextTargets(rawTargets []string) ([]string, error) {
+	paths, err := resolveReplaceTextTargets(rawTargets)
+	if err != nil {
+		return nil, err
+	}
+	if verr := validateReplaceTextPaths(paths); verr != nil {
+		return nil, verr
+	}
+	return paths, nil
+}
+
+func lineEndingsRefusal(path string, pairIdx int, err error) *textReplaceRefusal {
+	return &textReplaceRefusal{
+		Path:   path,
+		Reason: reasonLineEndingsRefused,
+		Detail: fmt.Sprintf("pair %d: %v", pairIdx+1, err),
+	}
 }
 
 func handleReplaceTextCommand(args []string, hl *HistoryLogger) error {
@@ -825,17 +980,41 @@ func handleReplaceTextCommand(args []string, hl *HistoryLogger) error {
 		}
 	}
 
-	targetPaths, err := expandReplaceTextTargets(opts.targets)
+	var targetPaths []string
+	if opts.planSource != "" {
+		targetPaths, opts.planEdits, err = parseEditPlan(opts)
+		if err == nil {
+			targetSummary = summarizeTargetList(targetPaths)
+			// The caller sent the texts; the answer does not echo them.
+			opts.summary = true
+		}
+	} else {
+		targetPaths, err = resolveReplaceTextTargets(opts.targets)
+	}
 	if err != nil {
 		return err
+	}
+	if !opts.dryRun {
+		releaseTurns, lerr := acquireEditTurns(inspectContext(), targetPaths)
+		if lerr != nil {
+			return lerr
+		}
+		defer releaseTurns()
+	}
+	if verr := validateReplaceTextPaths(targetPaths); verr != nil {
+		return verr
 	}
 	return runReplaceTextWithTargets(opts, targetPaths, targetSummary, false)
 }
 
 func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targetSummary string, skipGuardrails bool) error {
 	ctx := inspectContext()
-	pairs, err := loadReplacePairs(opts)
-	if err != nil {
+	var pairs []textPairSpec
+	var err error
+	editWord := "pair"
+	if opts.planEdits != nil {
+		editWord = "edit"
+	} else if pairs, err = loadReplacePairs(opts); err != nil {
 		return err
 	}
 	if !skipGuardrails {
@@ -917,6 +1096,11 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		curText := origText
 		totalReplacements := 0
 		fileRefused := false
+		var alreadyThere []int
+		filePairs := pairs
+		if opts.planEdits != nil {
+			filePairs = opts.planEdits[idx]
+		}
 
 		recordPairMismatch := func(pairIdx int, expected textExpectRule, lines []int) {
 			outcomes[idx].mismatches = append(outcomes[idx].mismatches, textReplaceMismatch{
@@ -928,29 +1112,48 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			})
 			var detail string
 			if len(lines) > 0 {
-				detail = fmt.Sprintf("pair %d: expected %s occurrence(s), found %d (lines %s)",
-					pairIdx+1, expected.Describe(), len(lines), formatIntSlice(lines))
+				detail = fmt.Sprintf("%s %d: expected %s occurrence(s), found %d (lines %s)",
+					editWord, pairIdx+1, expected.Describe(), len(lines), formatIntSlice(lines))
 			} else {
-				detail = fmt.Sprintf("pair %d: expected %s occurrence(s), found 0 (no match)",
-					pairIdx+1, expected.Describe())
+				detail = fmt.Sprintf("%s %d: expected %s occurrence(s), found 0 (no match)",
+					editWord, pairIdx+1, expected.Describe())
 			}
 			outcomes[idx].mismatchDetails = append(outcomes[idx].mismatchDetails, detail)
 			fileRefused = true
 		}
 
-		for pairIdx, pair := range pairs {
+		for pairIdx, pair := range filePairs {
 			switch pair.Mode {
 			case textModeLiteral, "":
 				matches := findExactMatches(curText, pair.Old)
+				if opts.planEdits != nil && editAlreadyThere(curText, pair, matches) {
+					alreadyThere = append(alreadyThere, pairIdx+1)
+					continue
+				}
 				if !pair.Expect.Matches(len(matches)) {
 					lines := make([]int, 0, len(matches))
 					for _, m := range matches {
 						lines = append(lines, m.Line)
 					}
 					recordPairMismatch(pairIdx, pair.Expect, lines)
+					if opts.planEdits != nil && len(lines) == 0 {
+						outcomes[idx].mismatches[len(outcomes[idx].mismatches)-1].Closest = nearestPlace(curText, pair.Old)
+					}
 					continue
 				}
-				curText = applyTextReplacement(curText, matches, pair.New, domEOL)
+				var nextText string
+				var aerr error
+				if pair.LiteralNewlines {
+					nextText = spliceTextMatches(curText, matches, pair.New)
+				} else {
+					nextText, aerr = applyTextReplacement(curText, matches, pair.Old, pair.New, domEOL)
+				}
+				if aerr != nil {
+					outcomes[idx].refusal = lineEndingsRefusal(p, pairIdx, aerr)
+					fileRefused = true
+					break
+				}
+				curText = nextText
 				totalReplacements += len(matches)
 
 			case textModeRegex:
@@ -972,7 +1175,13 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 					recordPairMismatch(pairIdx, pair.Expect, lines)
 					continue
 				}
-				curText = applyRegexReplacement(curText, matches, runes, pair.New, domEOL)
+				nextText, aerr := applyRegexReplacement(curText, matches, runes, pair.New, domEOL)
+				if aerr != nil {
+					outcomes[idx].refusal = lineEndingsRefusal(p, pairIdx, aerr)
+					fileRefused = true
+					break
+				}
+				curText = nextText
 				totalReplacements += len(matches)
 
 			case textModeInsertAfter, textModeInsertBefore:
@@ -1003,7 +1212,13 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 				totalReplacements += cnt
 
 			case textModeAppend:
-				nextText, cnt := applyLineAppend(curText, pair.New, domEOL)
+				var nextText string
+				var cnt int
+				if pair.LiteralNewlines {
+					nextText, cnt = curText+pair.New, 1
+				} else {
+					nextText, cnt = applyLineAppend(curText, pair.New, domEOL)
+				}
 				curText = nextText
 				totalReplacements += cnt
 
@@ -1059,7 +1274,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			path:         p,
 			volRoot:      volRoot,
 			origSize:     info.Size(),
-			origMtime:    info.ModTime(),
+			origMtime:    fsx.ModTimeOf(info),
 			origMode:     uint32(info.Mode().Perm()),
 			origBytes:    raw,
 			newBytes:     encoded,
@@ -1071,6 +1286,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			changed:      !bytes.Equal(raw, encoded),
 			hunks:        hunks,
 			previewTrunc: trunc,
+			alreadyThere: alreadyThere,
 		}
 	})
 
@@ -1115,11 +1331,14 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		fmt.Println("replace-text refused; no files were modified:")
 		for _, mm := range mismatches {
 			if len(mm.Lines) > 0 {
-				fmt.Printf("  %s (pair %d): expected %s occurrence(s), found %d at line(s) %s\n",
-					mm.Path, mm.Pair, mm.Expected, mm.Found, formatIntSlice(mm.Lines))
+				fmt.Printf("  %s (%s %d): expected %s occurrence(s), found %d at line(s) %s\n",
+					mm.Path, editWord, mm.Pair, mm.Expected, mm.Found, formatIntSlice(mm.Lines))
 			} else {
-				fmt.Printf("  %s (pair %d): expected %s occurrence(s), found 0 (no match)\n",
-					mm.Path, mm.Pair, mm.Expected)
+				fmt.Printf("  %s (%s %d): expected %s occurrence(s), found 0 (no match)\n",
+					mm.Path, editWord, mm.Pair, mm.Expected)
+			}
+			if mm.Closest != nil {
+				printNearPlace(mm.Closest)
 			}
 		}
 		for _, rf := range refusals {
@@ -1132,15 +1351,19 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 				return &jsonRefusalError{
 					code:   10,
 					reason: reasonCountMismatch,
-					err: fmt.Errorf("match count mismatch in %s (pair %d): expected %s, found %d at line(s) %s; no files modified",
-						first.Path, first.Pair, first.Expected, first.Found, formatIntSlice(first.Lines)),
+					err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found %d at line(s) %s; no files modified",
+						first.Path, editWord, first.Pair, first.Expected, first.Found, formatIntSlice(first.Lines)),
 				}
+			}
+			closest := ""
+			if first.Closest != nil {
+				closest = fmt.Sprintf("; closest place: line %d", first.Closest.Line)
 			}
 			return &jsonRefusalError{
 				code:   10,
 				reason: reasonCountMismatch,
-				err: fmt.Errorf("match count mismatch in %s (pair %d): expected %s, found 0 (no match); no files modified",
-					first.Path, first.Pair, first.Expected),
+				err: fmt.Errorf("match count mismatch in %s (%s %d): expected %s, found 0 (no match); no files modified%s",
+					first.Path, editWord, first.Pair, first.Expected, closest),
 			}
 		}
 		firstRef := refusals[0]
@@ -1155,6 +1378,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 	changedCount := 0
 	unchangedCount := 0
 	totalReplacements := 0
+	alreadyThereCount := 0
 	reports := make([]textReplaceFileReport, 0, len(plans))
 	for _, pl := range plans {
 		if pl.changed {
@@ -1163,6 +1387,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			unchangedCount++
 		}
 		totalReplacements += pl.replacements
+		alreadyThereCount += len(pl.alreadyThere)
 		reports = append(reports, textReplaceFileReport{
 			Path:            pl.path,
 			Encoding:        pl.encoding,
@@ -1174,7 +1399,16 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			NewBytes:        int64(len(pl.newBytes)),
 			Hunks:           pl.hunks,
 			PreviewTrunc:    pl.previewTrunc,
+			AlreadyThere:    pl.alreadyThere,
 		})
+	}
+	if opts.planEdits != nil {
+		runNumber("alreadyThere", alreadyThereCount)
+		for _, r := range reports {
+			if len(r.AlreadyThere) > 0 {
+				fmt.Printf("%s: edit(s) %s already there\n", r.Path, formatIntSlice(r.AlreadyThere))
+			}
+		}
 	}
 
 	// Phase 2: Dry run prints diff hunks and writes nothing.
@@ -1185,7 +1419,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		runNumber("replacements", totalReplacements)
 		runData("dryRun", true)
 		runData("undoable", false)
-		runData("files", reports)
+		runData("files", summaryReports(reports, opts.summary))
 
 		fmt.Printf("Dry run: %d file(s) scanned, %d would change, %d replacement(s); nothing written.\n",
 			len(plans), changedCount, totalReplacements)
@@ -1193,6 +1427,9 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			fmt.Printf("\n%s (%s, eol=%s, replacements=%d):\n", r.Path, r.Encoding.Name, r.LineEndings, r.Replacements)
 			if !r.Changed {
 				fmt.Println("  (no byte change)")
+				continue
+			}
+			if opts.summary {
 				continue
 			}
 			for _, h := range r.Hunks {
@@ -1230,9 +1467,14 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		runNumber("replacements", totalReplacements)
 		runData("dryRun", false)
 		runData("undoable", false)
-		runData("files", reports)
+		runData("files", summaryReports(reports, opts.summary))
 		fmt.Printf("Nothing changed (%d file(s) matched with identical resulting bytes).\n", len(plans))
 		return nil
+	}
+
+	// The old files go to the Recycle Bin below; the shell loads meanwhile.
+	if shell, ok := undoRecycle.(interface{ warmShell(string) func() }); ok && !opts.noUndo {
+		defer shell.warmShell(changedPlans[0].path)()
 	}
 
 	// Phase 3: Stage & verify every partial file before touching any original.
@@ -1251,7 +1493,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 	stageStop := func() bool { return runStopRequested() || stageFailed.Load() }
 
 	parallelForEach(writeWorkers, changedPlans, stageStop, func(idx int, pl *textReplaceFilePlan) {
-		partial, serr := fsx.CreatePartial(pl.path)
+		partial, serr := fsx.CreatePartialUnique(pl.path)
 		if serr != nil {
 			stageErrs[idx] = fmt.Errorf("cannot stage partial file for %q: %w", pl.path, serr)
 			stageFailed.Store(true)
@@ -1260,6 +1502,12 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		if _, werr := writeAllBytes(partial, pl.newBytes); werr != nil {
 			partial.Abort()
 			stageErrs[idx] = fmt.Errorf("cannot write partial file for %q: %w", pl.path, werr)
+			stageFailed.Store(true)
+			return
+		}
+		if kerr := partial.StandInFor(pl.path); kerr != nil {
+			partial.Abort()
+			stageErrs[idx] = fmt.Errorf("cannot keep what belongs to %q: %w", pl.path, kerr)
 			stageFailed.Store(true)
 			return
 		}
@@ -1277,7 +1525,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 				return
 			}
 		} else {
-			if syerr := partial.Sync(); syerr != nil {
+			if syerr := partial.Flush(); syerr != nil {
 				partial.Abort()
 				stageErrs[idx] = fmt.Errorf("cannot sync partial file for %q: %w", pl.path, syerr)
 				stageFailed.Store(true)
@@ -1320,14 +1568,28 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 
 	// Confirm no target changed concurrently between Phase 1 and Phase 4.
 	for _, pl := range changedPlans {
+		if replaceTextBeforeCommitCheck != nil {
+			replaceTextBeforeCommitCheck(pl.path)
+		}
 		curInfo, cerr := os.Lstat(pl.path)
 		if cerr != nil {
 			abortAllPartials()
+			if errors.Is(cerr, os.ErrNotExist) {
+				return &jsonRefusalError{
+					code:   12,
+					reason: reasonSourceChanged,
+					err:    fmt.Errorf("target %q disappeared during preparation; aborted without modifying files", pl.path),
+				}
+			}
 			return fmt.Errorf("target %q disappeared before commit: %w", pl.path, cerr)
 		}
-		if curInfo.Size() != pl.origSize || !sameModTime(curInfo.ModTime(), pl.origMtime) {
+		if curInfo.Size() != pl.origSize || !fsx.ModTimeOf(curInfo).Equal(pl.origMtime) {
 			abortAllPartials()
-			return fmt.Errorf("target %q changed on disk during preparation; aborted without modifying files", pl.path)
+			return &jsonRefusalError{
+				code:   12,
+				reason: reasonSourceChanged,
+				err:    fmt.Errorf("target %q changed on disk during preparation; aborted without modifying files", pl.path),
+			}
 		}
 	}
 
@@ -1402,27 +1664,43 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		}
 
 		var displacedBytes int64
+		var binPlans []binPlan // of the wave
 		for idx, pl := range changedPlans {
 			seq := idx + 1
-			if werr := j.recordEntry(undoJournalLine{
-				Seq:        seq,
-				Op:         undoOpReplace,
-				Phase:      undoPhaseIntent,
-				Src:        pl.path,
-				Dst:        pl.path,
-				Size:       pl.origSize,
-				Mtime:      formatUndoTime(pl.origMtime),
-				Mode:       pl.origMode,
-				FileCount:  1,
-				VolumeRoot: pl.volRoot,
-			}); werr != nil {
-				abortAllPartials()
-				rollbackCommittedRecycle(nil, nil)
-				_ = j.closeFinish("failed", 0, 0, displacedBytes)
-				return werr
+			if idx%recycleBatchWaveSize == 0 {
+				// One flush holds the intents of a whole wave. An intent whose file
+				// was not reached is no change: neither undo nor the next start acts on it.
+				wave := changedPlans[idx:min(idx+recycleBatchWaveSize, len(changedPlans))]
+				intents := make([]undoJournalLine, len(wave))
+				binPlans = make([]binPlan, len(wave))
+				for k, w := range wave {
+					binPlans[k] = planBinItem(w.path)
+					intents[k] = undoJournalLine{
+						Seq:        seq + k,
+						Op:         undoOpReplace,
+						Phase:      undoPhaseIntent,
+						Src:        w.path,
+						Dst:        w.path,
+						Size:       w.origSize,
+						Mtime:      formatUndoTime(w.origMtime),
+						Mode:       w.origMode,
+						FileCount:  1,
+						VolumeRoot: w.volRoot,
+						NewSize:    int64(len(w.newBytes)),
+						NewSha256:  w.newSha256,
+
+						PlannedData: binPlans[k].data,
+					}
+				}
+				if werr := j.recordEntries(intents); werr != nil {
+					abortAllPartials()
+					rollbackCommittedRecycle(nil, nil)
+					_ = j.closeFinish("failed", 0, 0, displacedBytes)
+					return werr
+				}
 			}
 
-			rec, rerr := recycleWithLockRetry(ctx, pl.path)
+			rec, planned, rerr := recyclePlanned(ctx, pl.path, binPlans[idx%recycleBatchWaveSize])
 			if rerr != nil {
 				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpReplace, Phase: undoPhaseAborted})
 				abortAllPartials()
@@ -1430,19 +1708,25 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 				_ = j.closeFinish("failed", 0, 0, displacedBytes)
 				return fmt.Errorf("cannot move %q to Recycle Bin: %w", pl.path, rerr)
 			}
-			_ = j.recordEntry(undoJournalLine{
+			// The way back to the old content is on disk before the new file
+			// takes the place: in the intent, or with this line.
+			record := j.recordEntries
+			if planned {
+				record = j.recordCompletions
+			}
+			_ = record([]undoJournalLine{{
 				Seq:         seq,
 				Op:          undoOpReplace,
 				Phase:       undoPhaseRecycled,
 				VolumeRoot:  rec.VolumeRoot,
 				RecycleInfo: rec.InfoPath,
 				RecycleData: rec.DataPath,
-			})
+			}})
 			displacedBytes += pl.origSize
 
 			p := pl.partial
 			pl.partial = nil
-			if cerr := commitPartialWithLockRetry(ctx, p, pl.path, time.Time{}, false, nil); cerr != nil {
+			if cerr := commitPartialPastOpenTarget(ctx, p, pl.path, time.Time{}, false, nil); cerr != nil {
 				abortAllPartials()
 				rollbackCommittedRecycle(&rec, pl)
 				_ = j.closeFinish("failed", 0, 0, displacedBytes)
@@ -1454,14 +1738,16 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			if nerr == nil {
 				newMtime = newInfo.ModTime()
 			}
-			_ = j.recordEntry(undoJournalLine{
+			// Not flushed: with the new file in place the next start calls the
+			// item done.
+			_ = j.recordCompletions([]undoJournalLine{{
 				Seq:       seq,
 				Op:        undoOpReplace,
 				Phase:     undoPhaseDone,
 				NewSize:   int64(len(pl.newBytes)),
 				NewMtime:  formatUndoTime(newMtime),
 				NewSha256: pl.newSha256,
-			})
+			}})
 			committed = append(committed, committedRecycle{plan: pl, rec: rec})
 		}
 		_ = j.closeFinish("completed", int64(len(changedPlans)), plannedBytes, displacedBytes)
@@ -1472,7 +1758,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 			reverted := 0
 			for k := len(committed) - 1; k >= 0; k-- {
 				cp := committed[k]
-				rp, rerr := fsx.CreatePartial(cp.path)
+				rp, rerr := fsx.CreatePartialUnique(cp.path)
 				if rerr != nil {
 					unreverted = append(unreverted, atomicUnrevertedItem{Path: cp.path, Status: "failed", Reason: rerr.Error()})
 					if isAtomicMode() {
@@ -1514,7 +1800,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 		for _, pl := range changedPlans {
 			p := pl.partial
 			pl.partial = nil
-			if rerr := replaceOriginalWithLockRetry(ctx, p, pl.path, time.Time{}); rerr != nil {
+			if rerr := replaceOriginalPastOpenTarget(ctx, p, pl.path, time.Time{}); rerr != nil {
 				abortAllPartials()
 				rollbackInMemory()
 				return fmt.Errorf("cannot replace %q: %w", pl.path, rerr)
@@ -1534,7 +1820,7 @@ func runReplaceTextWithTargets(opts *replaceTextOpts, targetPaths []string, targ
 	runData("dryRun", false)
 	runData("undoable", useUndo)
 	runData("storage", storage)
-	runData("files", reports)
+	runData("files", summaryReports(reports, opts.summary))
 	runUndo(useUndo, storage, runID)
 	if isReceiptEnabled() {
 		for _, pl := range changedPlans {

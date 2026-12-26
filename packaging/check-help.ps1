@@ -27,6 +27,12 @@
     absent     an element a shipped language does not show is recorded in its page (data-absent) and counted here
                (CONTEXT-HELP 0.2 section 7 item C): it needs its baseline line, and a line whose element is shown again is stale.
 
+  Two modes (CONTEXT-HELP 0.11 amendment X, FILEDO-0988). Documentation debt is a page, picture or element
+  that is missing or stale and not accepted on help-baseline.txt. By default (between releases) debt is listed,
+  counted in the verdict line and passes. With -Release (release preparation, release.ps1) any debt fails.
+  A defect of the map, the baseline, the generator source or a page that loads from another origin fails in
+  both modes.
+
   With -Exe <filedo_win.exe> the set is also regenerated into a scratch folder and compared with the
   committed one (rung 2, freshness): every .html byte for byte (the capture date aside), every picture by
   its size. The capture needs a desktop session and takes about a minute and a half.
@@ -37,7 +43,8 @@
 [CmdletBinding()]
 param(
     [string]$Help,
-    [string]$Exe
+    [string]$Exe,
+    [switch]$Release
 )
 
 Set-StrictMode -Version Latest
@@ -52,18 +59,40 @@ function Stop-Unverified([string]$why) {
     exit 2
 }
 
-if (-not (Test-Path $Help)) { Stop-Unverified "no $Help" }
+# Existence is asked in batches (FILEDO-1445): one `filedo exists` call per 200 paths, the answers kept for the run.
+# Nothing under a path asked here changes while the check runs.
+$there = [System.Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+function Add-KnownPath([string[]]$Paths) {
+    $new = @($Paths | Where-Object { $_ -and -not $there.ContainsKey($_) } | Select-Object -Unique)
+    for ($i = 0; $i -lt $new.Count; $i += 200) {
+        $chunk = [string[]]@($new[$i..([Math]::Min($i + 199, $new.Count - 1))])
+        $gone = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($p in @(Get-FileDoMissingPath -Path $chunk)) { [void]$gone.Add($p) }
+        foreach ($p in $chunk) { $there[$p] = -not $gone.Contains($p) }
+    }
+}
+function Test-Known([string]$Path) {
+    if (-not $there.ContainsKey($Path)) { Add-KnownPath $Path }
+    return $there[$Path]
+}
+
 $mapFile = Join-Path $Help 'help-map.json'
-if (-not (Test-Path $mapFile)) { Stop-Unverified 'no help-map.json' }
+$locFile = Join-Path $root 'filedo_wpf\Localization.vb'
+$baselineFile = Join-Path $Help 'help-baseline.txt'
+$kit = Join-Path $root 'docs\kit\sza-kit.css'
+Add-KnownPath $Help, $mapFile, $locFile, $baselineFile, $kit, (Join-Path $Help 'sza-kit.css'), (Join-Path $Help 'help.css')
+if (-not (Test-Known $Help)) { Stop-Unverified "no $Help" }
+if (-not (Test-Known $mapFile)) { Stop-Unverified 'no help-map.json' }
 try { $map = Get-Content $mapFile -Raw | ConvertFrom-Json } catch { Stop-Unverified "help-map.json does not parse: $($_.Exception.Message)" }
 
 $failures = [System.Collections.Generic.List[string]]::new()
 function Fail([string]$m) { $failures.Add($m) }
+$debt = [System.Collections.Generic.List[string]]::new()
+function Add-Debt([string]$m) { $debt.Add($m) }
 
 # ---- the language set ---------------------------------------------------------------------------
-$locFile = Join-Path $root 'filedo_wpf\Localization.vb'
 $langs = @('en', 'ru', 'uk', 'de', 'fr')
-if (Test-Path $locFile) {
+if (Test-Known $locFile) {
     $m = [regex]::Match((Get-Content $locFile -Raw), 'Languages As String\(\) = \{([^}]*)\}')
     if ($m.Success) {
         $declared = @([regex]::Matches($m.Groups[1].Value, '"([a-z]+)"') | ForEach-Object { $_.Groups[1].Value })
@@ -85,12 +114,11 @@ foreach ($s in $surfaces) {
 if ($map.schemaVersion -ne 1) { Fail "map: schemaVersion is $($map.schemaVersion), expected 1" }
 
 # ---- baseline -----------------------------------------------------------------------------------
-$baselineFile = Join-Path $Help 'help-baseline.txt'
 $owedPages = @()
 $owedAsks = @()
 $owedAbsent = @()
 $baselineKinds = [System.Collections.Generic.List[string]]::new()
-if (Test-Path $baselineFile) {
+if (Test-Known $baselineFile) {
     foreach ($ln in Get-Content $baselineFile) {
         $t = $ln.Trim()
         if ($t -eq '' -or $t.StartsWith('#')) { continue }
@@ -120,7 +148,7 @@ if ($baselineKinds.Contains('absent') -and ($baselineKinds.LastIndexOf('page') -
 # CHECK-BASELINE rule 4: the committed copy is the snapshot. A line the working file holds and HEAD does not is a rise -
 # left alone it would absorb its page or surface in silence - so it fails by name. The update path is a committed edit
 # with its reason; once committed, the next run passes.
-if (Test-Path $baselineFile) {
+if (Test-Known $baselineFile) {
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Stop-Unverified 'git is not on PATH, so help-baseline.txt cannot be compared with its committed copy' }
     $null = & git -C $root rev-parse --verify -q HEAD 2>$null
     if ($LASTEXITCODE -ne 0) { Stop-Unverified 'no HEAD commit, so help-baseline.txt cannot be compared with its committed copy' }
@@ -141,31 +169,35 @@ $wanted = @($surfaces | Where-Object { $_.PSObject.Properties.Name -contains 'he
 $expected = @($wanted | Where-Object { $_ -notin $owedPages }) + @($map.index)
 $pageCount = 0
 $seenAbsent = [System.Collections.Generic.List[string]]::new()
+$identityCopies = @('filedo-mark.svg', 'favicon.png' | ForEach-Object { Join-Path $Help $_ })
+Add-KnownPath (@($identityCopies) + @(foreach ($l in $langs) {
+            foreach ($p in @($owedPages) + $expected) { Join-Path $Help "$l\$p.html" }
+            foreach ($p in $expected) { foreach ($th in 'dark', 'light') { Join-Path $Help "img\$p.$l.$th.png" } }
+        }))
 foreach ($p in $owedPages) {
-    foreach ($l in $langs) { if (Test-Path (Join-Path $Help "$l\$p.html")) { Fail "baseline: page $p exists in $l - delete its line" } }
+    foreach ($l in $langs) { if (Test-Known (Join-Path $Help "$l\$p.html")) { Add-Debt "baseline: page $p exists in $l - delete its line" } }
 }
 
-$kit = Join-Path $root 'docs\kit\sza-kit.css'
-if (Test-Path $kit) {
-    if (-not (Test-Path (Join-Path $Help 'sza-kit.css'))) { Fail 'pictures: sza-kit.css is not beside the pages' }
-    elseif ((Get-FileDoSha256 -Path $kit) -ne (Get-FileDoSha256 -Path (Join-Path $Help 'sza-kit.css'))) { Fail 'pictures: sza-kit.css differs from docs\kit\sza-kit.css (regenerate with --build-help)' }
+if (Test-Known $kit) {
+    if (-not (Test-Known (Join-Path $Help 'sza-kit.css'))) { Add-Debt 'pictures: sza-kit.css is not beside the pages' }
+    elseif ((Get-FileDoSha256 -Path $kit) -ne (Get-FileDoSha256 -Path (Join-Path $Help 'sza-kit.css'))) { Add-Debt 'pictures: sza-kit.css differs from docs\kit\sza-kit.css (regenerate with --build-help)' }
 }
 $kitUiDir = Join-Path $root 'docs\kit\uikit'
 $helpUiDir = Join-Path $Help 'uikit'
 foreach ($f in @('COVERAGE.md','gallery.html','glyphs.css','LICENSE.txt','README.md','sza-uikit.css','sza-uikit.js','sza-uikit.mjs','tokens.css','VERSION.json')) {
-    if (-not (Test-Path -LiteralPath (Join-Path $kitUiDir $f) -PathType Leaf)) { Fail "uikit: docs\kit\uikit\$f is missing" }
+    if (-not (Test-FileDoPath -Path (Join-Path $kitUiDir $f) -PathType Leaf)) { Fail "uikit: docs\kit\uikit\$f is missing" }
 }
-$kitUiHashes = if (Test-Path -LiteralPath $kitUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $kitUiDir } else { @{} }
-$helpUiHashes = if (Test-Path -LiteralPath $helpUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $helpUiDir } else { @{} }
+$kitUiHashes = if (Test-FileDoPath -Path $kitUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $kitUiDir } else { @{} }
+$helpUiHashes = if (Test-FileDoPath -Path $helpUiDir -PathType Container) { Get-FileDoDirSha256Map -Path $helpUiDir } else { @{} }
 foreach ($f in @('tokens.css','glyphs.css','sza-uikit.css','sza-uikit.js','VERSION.json','LICENSE.txt')) {
     $srcUi = Join-Path $kitUiDir $f
     $dstUi = Join-Path $helpUiDir $f
-    if (-not (Test-Path -LiteralPath $dstUi -PathType Leaf)) { Fail "uikit: docs\help\uikit\$f is missing" }
-    elseif ((Test-Path -LiteralPath $srcUi -PathType Leaf) -and $kitUiHashes[$f] -ne $helpUiHashes[$f]) {
-        Fail "uikit: docs\help\uikit\$f differs from docs\kit\uikit\$f (regenerate with --build-help)"
+    if (-not (Test-FileDoPath -Path $dstUi -PathType Leaf)) { Add-Debt "uikit: docs\help\uikit\$f is missing" }
+    elseif ((Test-FileDoPath -Path $srcUi -PathType Leaf) -and $kitUiHashes[$f] -ne $helpUiHashes[$f]) {
+        Add-Debt "uikit: docs\help\uikit\$f differs from docs\kit\uikit\$f (regenerate with --build-help)"
     }
 }
-if (-not (Test-Path (Join-Path $Help 'help.css'))) { Fail 'pictures: help.css is not beside the pages' }
+if (-not (Test-Known (Join-Path $Help 'help.css'))) { Add-Debt 'pictures: help.css is not beside the pages' }
 
 # CONTEXT-HELP 0.2 section 7 item G (SP-0183): a help page carries noindex. The generator source is checked here;
 # the committed pages are checked against a fresh build with -Exe, and they carry the tag only after a release regenerates them.
@@ -198,16 +230,16 @@ $pagesSource = $null
 foreach ($pair in @(@('filedo-mark.svg', 'assets\identity\master\filedo-mark-medium.svg'), @('favicon.png', 'docs\assets\filedo.png'))) {
     $beside = Join-Path $Help $pair[0]
     $source = Join-Path $root $pair[1]
-    if (-not (Test-Path -LiteralPath $beside)) { Fail "identity: $($pair[0]) is not beside the pages - run assets\make-product-icons.ps1"; continue }
-    if ((Test-Path -LiteralPath $source) -and (Get-FileDoSha256 -Path $beside) -ne (Get-FileDoSha256 -Path $source)) {
-        Fail "identity: $($pair[0]) beside the pages differs from $($pair[1]) - run assets\make-product-icons.ps1"
+    if (-not (Test-Known $beside)) { Add-Debt "identity: $($pair[0]) is not beside the pages - run assets\make-product-icons.ps1"; continue }
+    if ((Test-Known $source) -and (Get-FileDoSha256 -Path $beside) -ne (Get-FileDoSha256 -Path $source)) {
+        Add-Debt "identity: $($pair[0]) beside the pages differs from $($pair[1]) - run assets\make-product-icons.ps1"
     }
 }
 
 foreach ($l in $langs) {
     foreach ($id in $expected) {
         $file = Join-Path $Help "$l\$id.html"
-        if (-not (Test-Path $file)) { Fail "pages: $l\$id.html is missing"; continue }
+        if (-not (Test-Known $file)) { Add-Debt "pages: $l\$id.html is missing"; continue }
         $pageCount++
         $raw = Get-Content $file -Raw
         $html = [regex]::Replace($raw, '<script>.*?</script>', '', 'Singleline')
@@ -216,10 +248,10 @@ foreach ($l in $langs) {
         foreach ($m4 in [regex]::Matches($html, '<details class="el" id="([^"]+)" data-absent="1">')) {
             $key = "$l $id $($m4.Groups[1].Value)"
             $seenAbsent.Add($key)
-            if ($key -notin $owedAbsent) { Fail "absent: $where does not show $($m4.Groups[1].Value) in this language (CONTEXT-HELP 0.2 section 7 item C) - fix the layout, or accept 'absent $key' on the baseline with its reason" }
+            if ($key -notin $owedAbsent) { Add-Debt "absent: $where does not show $($m4.Groups[1].Value) in this language (CONTEXT-HELP 0.2 section 7 item C) - fix the layout, or accept 'absent $key' on the baseline with its reason" }
         }
 
-        if ($html -notmatch ('<html lang="' + $l + '" dir="ltr">')) { Fail "anatomy: $where has the wrong lang or dir" }
+        if ($html -notmatch ('<html lang="' + $l + '" dir="ltr">')) { Add-Debt "anatomy: $where has the wrong lang or dir" }
         if ($html -notmatch '<meta name="referrer" content="no-referrer">') { Fail "requests: $where does not withhold the referrer" }
         if ($html -match '<(?!a )[^>]*\b(src|href)="https?:') { Fail "requests: $where loads a resource from another origin" }
         $badScriptSrc = @([regex]::Matches($html, '<script[^>]*\bsrc=([^\s>]+)') | Where-Object { $_.Groups[1].Value -ne '"../uikit/sza-uikit.js"' }).Count -gt 0
@@ -230,17 +262,17 @@ foreach ($l in $langs) {
         $at = -1
         foreach ($mk in $marks) {
             $i = $html.IndexOf($mk, $at + 1, [StringComparison]::Ordinal)
-            if ($i -lt 0) { Fail "anatomy: $where lacks '$mk' in its place"; break }
+            if ($i -lt 0) { Add-Debt "anatomy: $where lacks '$mk' in its place"; break }
             $at = $i
         }
         if (-not $isIndex) {
-            if ($html -notmatch '<img class="on-dark"[^>]* alt="[^"]+"') { Fail "anatomy: $where has no alt text on its picture" }
+            if ($html -notmatch '<img class="on-dark"[^>]* alt="[^"]+"') { Add-Debt "anatomy: $where has no alt text on its picture" }
             foreach ($th in 'dark', 'light') {
-                if (-not (Test-Path (Join-Path $Help "img\$id.$l.$th.png"))) { Fail "pictures: img\$id.$l.$th.png is missing" }
-                if ($html -notmatch [regex]::Escape("../img/$id.$l.$th.png")) { Fail "pictures: $where does not show its own $l $th picture" }
+                if (-not (Test-Known (Join-Path $Help "img\$id.$l.$th.png"))) { Add-Debt "pictures: img\$id.$l.$th.png is missing" }
+                if ($html -notmatch [regex]::Escape("../img/$id.$l.$th.png")) { Add-Debt "pictures: $where does not show its own $l $th picture" }
             }
             foreach ($m2 in [regex]::Matches($html, 'src="\.\./img/([^"]+)"')) {
-                if ($m2.Groups[1].Value -notmatch "^$([regex]::Escape($id))\.$l\.(dark|light)\.png$") { Fail "pictures: $where shows $($m2.Groups[1].Value), not a picture of its own page and language" }
+                if ($m2.Groups[1].Value -notmatch "^$([regex]::Escape($id))\.$l\.(dark|light)\.png$") { Add-Debt "pictures: $where shows $($m2.Groups[1].Value), not a picture of its own page and language" }
             }
         }
 
@@ -248,69 +280,81 @@ foreach ($l in $langs) {
         foreach ($m3 in [regex]::Matches($html, '(?:href|src)="([^"]+)"')) {
             $target = $m3.Groups[1].Value
             if ($target -match '^(https?:|mailto:|#)') {
-                if ($target.StartsWith('#') -and $target.Length -gt 1 -and $target.Substring(1) -notin $pageIds) { Fail "links: $where points at $target, which is no id of the page" }
+                if ($target.StartsWith('#') -and $target.Length -gt 1 -and $target.Substring(1) -notin $pageIds) { Add-Debt "links: $where points at $target, which is no id of the page" }
                 continue
             }
             $path, $frag = $target -split '#', 2
             $resolved = [IO.Path]::GetFullPath((Join-Path (Split-Path $file -Parent) $path))
-            if (-not (Test-Path $resolved)) { Fail "links: $where links $target, which is not there"; continue }
+            if (-not (Test-Known $resolved)) { Add-Debt "links: $where links $target, which is not there"; continue }
             if ($frag -and $resolved.EndsWith('.html')) {
                 $other = Get-Content $resolved -Raw
-                if ($other -notmatch ('\bid="' + [regex]::Escape($frag) + '"')) { Fail "links: $where links $target, which has no such id" }
+                if ($other -notmatch ('\bid="' + [regex]::Escape($frag) + '"')) { Add-Debt "links: $where links $target, which has no such id" }
             }
         }
     }
 }
 
 foreach ($a in $owedAbsent) {
-    if ($a -notin $seenAbsent) { Fail "baseline: 'absent $a' is stale - the element is shown in that language now; delete its line" }
+    if ($a -notin $seenAbsent) { Add-Debt "baseline: 'absent $a' is stale - the element is shown in that language now; delete its line" }
 }
 
 # ---- freshness (rung 2) -------------------------------------------------------------------------
 function Test-InteractiveDesktop {
     if (-not [Environment]::UserInteractive) { return $false }
-    try { return ((Get-Process -Id $PID).SessionId -ne 0) }
+    try { return ((Get-FileDoSessionId) -ne 0) }
     catch { return $false }
 }
 
 $fresh = ''
 if ($Exe) {
     if (-not (Test-InteractiveDesktop)) { Stop-Unverified 'check-help.ps1 -Exe requires an interactive desktop session' }
-    if (-not (Test-Path $Exe)) { Stop-Unverified "no $Exe" }
+    if (-not (Test-Known $Exe)) { Stop-Unverified "no $Exe" }
     $scratch = Join-Path ([IO.Path]::GetTempPath()) ('filedo_help_fresh_' + [guid]::NewGuid().ToString('N'))
     $out = Join-Path $scratch 'help'
+    # Commander's pages are drawn by filedo_commander.exe (FILEDO-0500): regenerate them when they are
+    # committed, and leave them out (no variable, none beside the copy) when they are not yet.
+    $commanderExe = $null
+    if (@(if (Test-Known (Join-Path $Help 'en')) { Get-FileDoListing -Path (Join-Path $Help 'en') -Name 'commander*.html' }).Count) {
+        $commanderExe = Join-Path (Split-Path (Resolve-Path $Exe).Path) 'filedo_commander.exe'
+        if (-not (Test-Known $commanderExe)) { Stop-Unverified "Commander pages are committed but there is no $commanderExe" }
+    }
+    $savedCommanderExe = $env:FILEDO_COMMANDER_EXE
     $hadStateDir = Test-Path Env:FILEDO_STATE_DIR
     $savedStateDir = $env:FILEDO_STATE_DIR
     $unverifiedReason = $null
     try {
-        New-Item -ItemType Directory -Force -Path $out, (Join-Path $scratch 'kit'), (Join-Path $scratch 'state') | Out-Null
-        if (Test-Path $kit) { Copy-FileDoItem -Source $kit -Destination (Join-Path $scratch 'kit\sza-kit.css') -Replace -Permanent }
-        if (Test-Path $kitUiDir) { Copy-FileDoItem -Source $kitUiDir -Destination (Join-Path $scratch 'kit\uikit') -Replace -Permanent }
+        foreach ($d in $out, (Join-Path $scratch 'kit'), (Join-Path $scratch 'state')) { New-FileDoDirectory -Path $d }
+        if (Test-Known $kit) { Copy-FileDoItem -Source $kit -Destination (Join-Path $scratch 'kit\sza-kit.css') -Replace -Permanent }
+        if (Test-Known $kitUiDir) { Copy-FileDoItem -Source $kitUiDir -Destination (Join-Path $scratch 'kit\uikit') -Replace -Permanent }
         $copy = Join-Path $scratch 'filedo_win_help.exe'
         Copy-FileDoItem -Source $Exe -Destination $copy -Replace -Permanent
-        if (Test-Path "$Exe.config") { Copy-FileDoItem -Source "$Exe.config" -Destination "$copy.config" -Replace -Permanent }
+        if (Test-Known "$Exe.config") { Copy-FileDoItem -Source "$Exe.config" -Destination "$copy.config" -Replace -Permanent }
         $env:FILEDO_STATE_DIR = Join-Path $scratch 'state'
+        $env:FILEDO_COMMANDER_EXE = $commanderExe
         $run = Start-Process $copy -ArgumentList '--build-help', $out -Wait -PassThru -WindowStyle Hidden
         if ($run.ExitCode -ne 0) {
             $unverifiedReason = "--build-help exited $($run.ExitCode)"
         } else {
             $stale = 0
-            foreach ($f in Get-ChildItem $out -Recurse -File -Filter *.html) {
+            foreach ($f in @(Get-FileDoListing -Path $out -Name '*.html' -Recurse | ForEach-Object { [IO.FileInfo]$_ })) {
                 $rel = [IO.Path]::GetRelativePath($out, $f.FullName)
                 $committed = Join-Path $Help $rel
-                $norm = { param($t) [regex]::Replace($t, 'Captured against FileDO [^<]*<', 'Captured<') }
-                if (-not (Test-Path $committed)) { Fail "freshness: $rel is generated but not committed"; $stale++; continue }
-                if ((& $norm (Get-Content $f.FullName -Raw)) -ne (& $norm (Get-Content $committed -Raw))) { Fail "freshness: $rel differs from the build"; $stale++ }
+                # The capture line names the build and its date in every language ("Captured against FileDO
+                # <stamp>, <date>.", "Снято с FileDO <stamp>, <date>.", ..): the stamp is not content (FILEDO-0375).
+                $norm = { param($t) [regex]::Replace($t, 'FileDO \d{10}, \d{4}-\d{2}-\d{2}', 'FileDO <stamp>') }
+                if (-not (Test-Known $committed)) { Add-Debt "freshness: $rel is generated but not committed"; $stale++; continue }
+                if ((& $norm (Get-Content $f.FullName -Raw)) -ne (& $norm (Get-Content $committed -Raw))) { Add-Debt "freshness: $rel differs from the build"; $stale++ }
             }
-            foreach ($f in Get-ChildItem (Join-Path $out 'img') -File -Filter *.png) {
+            foreach ($f in @(Get-FileDoListing -Path (Join-Path $out 'img') -Name '*.png' | ForEach-Object { [IO.FileInfo]$_ })) {
                 $committed = Join-Path $Help "img\$($f.Name)"
-                if (-not (Test-Path $committed)) { Fail "freshness: img\$($f.Name) is generated but not committed"; continue }
+                if (-not (Test-Known $committed)) { Add-Debt "freshness: img\$($f.Name) is generated but not committed"; continue }
                 $a = [IO.File]::ReadAllBytes($f.FullName); $b = [IO.File]::ReadAllBytes($committed)
-                if ([BitConverter]::ToString($a, 16, 8) -ne [BitConverter]::ToString($b, 16, 8)) { Fail "freshness: img\$($f.Name) has another size" }
+                if ([BitConverter]::ToString($a, 16, 8) -ne [BitConverter]::ToString($b, 16, 8)) { Add-Debt "freshness: img\$($f.Name) has another size" }
             }
             $fresh = ', regenerated and compared'
         }
     } finally {
+        $env:FILEDO_COMMANDER_EXE = $savedCommanderExe
         if ($hadStateDir) { $env:FILEDO_STATE_DIR = $savedStateDir }
         else { Remove-Item Env:FILEDO_STATE_DIR -ErrorAction SilentlyContinue }
         Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
@@ -318,8 +362,10 @@ if ($Exe) {
     if ($unverifiedReason) { Stop-Unverified $unverifiedReason }
 }
 
+if ($Release) { foreach ($d in $debt) { Fail $d } }
+else { foreach ($d in $debt) { Write-Host "  DEBT  $d" } }
 foreach ($f in $failures) { Write-Host "  FAIL  $f" }
-$summary = "$pageCount page files in $($langs.Count) languages, $(@($surfaces).Count) surfaces, $(@($owedPages).Count) pages on the baseline, $($seenAbsent.Count) absent element(s)$fresh"
+$summary = "$pageCount page files in $($langs.Count) languages, $(@($surfaces).Count) surfaces, $(@($owedPages).Count) pages on the baseline, $($seenAbsent.Count) absent element(s)$fresh, documentation debt $($debt.Count)$(if ($Release) { ' (release mode)' })"
 if ($failures.Count -gt 0) {
     Write-Host "help: FAIL ($($failures.Count) problem(s); $summary)"
     exit 1

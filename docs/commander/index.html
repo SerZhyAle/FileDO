@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander in the dark theme: two panels with demo folders and the F-key bar" />
+    <meta property="og:title" content="FileDO Commander: two-panel file manager" />
+    <meta property="og:description" content="FileDO Commander, the two-panel file manager in FileDO: who it is for, light and dark, setup, keys and how one undo covers each file run." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "FileDO Commander: two-panel file manager",
+        "headline": "FileDO Commander: two-panel file manager",
+        "description": "FileDO Commander, the two-panel file manager in FileDO: who it is for, light and dark, setup, keys and how one undo covers each file run.",
+        "url": "https://serzhyale.github.io/FileDO/commander/",
+        "inLanguage": [
+          "en"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/commander/"
+          }
+        ]
+      }
+    </script>
+    <title>FileDO Commander: two-panel file manager</title>
+    <meta
+      name="description"
+      content="FileDO Commander, the two-panel file manager in FileDO: who it is for, light and dark, setup, keys and how one undo covers each file run."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l =
+              n.indexOf("ru") === 0
+                ? "ru"
+                : n.indexOf("uk") === 0
+                  ? "ua"
+                  : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Language">
+        <button data-set-lang="ru">RU</button
+        ><button data-set-lang="en">EN</button
+        ><button data-set-lang="ua">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="en">Install</span><span data-l="ru">Установить</span><span data-l="ua">Встановити</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/commander/" hreflang="de" lang="de">DE</a><a href="../fr/commander/" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Breadcrumb"><a href="../">FileDO</a> / <span aria-current="page"><span data-l="en">FileDO Commander</span><span data-l="ru">FileDO Commander</span><span data-l="ua">FileDO Commander</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="en">Guide · FileDO Commander</span><span data-l="ru">Руководство · FileDO Commander</span><span data-l="ua">Посібник · FileDO Commander</span></p>
+        <h1><span data-l="en">FileDO Commander: two panels on top, FileDO underneath.</span><span data-l="ru">FileDO Commander: две панели сверху, FileDO внутри.</span><span data-l="ua">FileDO Commander: дві панелі зверху, FileDO всередині.</span></h1>
+        <p class="lead"><span data-l="en">FileDO Commander is the two-panel file manager that comes with FileDO. You browse folders in a left and a right panel, and every change to files - copy, move, delete, a new folder - runs as one FileDO run that one <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes.</span><span data-l="ru">FileDO Commander - двухпанельный файловый менеджер, который входит в FileDO. Вы просматриваете папки в левой и правой панели, а каждое изменение файлов - копирование, перемещение, удаление, новая папка - выполняется как один запуск FileDO, который отменяется одним <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</span><span data-l="ua">FileDO Commander - двопанельний файловий менеджер, що входить до FileDO. Ви переглядаєте теки в лівій і правій панелі, а кожна зміна файлів - копіювання, переміщення, видалення, нова тека - виконується як один запуск FileDO, який скасовується одним <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</span></p>
+      </section>
+      <section class="section" id="device-exchange">
+        <h2><span data-l="en">Your devices, together with Fast Media Sorter</span><span data-l="ru">Ваши устройства вместе с Fast Media Sorter</span><span data-l="ua">Ваші пристрої разом із Fast Media Sorter</span></h2>
+        <p class="intro"><span data-l="en">Fast Media Sorter &amp; Sharing connects the PCs, phones and tablets in your exchange account. Browse folders each device has chosen to share, send and receive files or clipboard content, and request selected commands or schedule changes on a Windows PC. The PC must enable exchange control; it sets access for each device, and a request can wait for approval on that PC. Files are not shared automatically. <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/" target="_blank" rel="noopener">See Fast Media Sorter for Windows</a>.</span><span data-l="ru">Fast Media Sorter &amp; Sharing связывает ПК, телефоны и планшеты в вашей учётной записи обмена. Просматривайте папки, которыми каждое устройство решило поделиться, отправляйте и получайте файлы или содержимое буфера обмена, запрашивайте отдельные команды и изменения расписания на ПК с Windows. На ПК нужно включить управление через обмен, настроить доступ для каждого устройства; запрос может ждать подтверждения на этом ПК. Файлы не открываются для обмена автоматически. <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/" target="_blank" rel="noopener">Fast Media Sorter для Windows</a>.</span><span data-l="ua">Fast Media Sorter &amp; Sharing з’єднує ПК, телефони й планшети у вашому обліковому записі обміну. Переглядайте теки, якими кожен пристрій вирішив поділитися, надсилайте й отримуйте файли або вміст буфера обміну, запитуйте окремі команди та зміни розкладу на ПК з Windows. На ПК треба ввімкнути керування через обмін і налаштувати доступ для кожного пристрою; запит може чекати на підтвердження на цьому ПК. Файли не відкриваються для обміну автоматично. <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/" target="_blank" rel="noopener">Fast Media Sorter для Windows</a>.</span></p>
+        <p class="intro"><span data-l="en">Alongside Fast Media Sorter &amp; Sharing for Windows, <a href="https://fastmediasorter.sza.od.ua/" target="_blank" rel="noopener">Fast Media Sorter &amp; Organizer</a> for Android extends this exchange across Android phones and tablets, Wear OS watches, Android TV, VR headsets, Windows PCs and browsers (FastMediaSorter for Web). On Android, opt-in External control accepts a command only when listening is enabled on that device and that controller and command type are allowed. For how the shared exchange works across your devices, see the <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener">Media Exchange Portal</a>.</span><span data-l="ru">Наряду с Fast Media Sorter &amp; Sharing for Windows приложение <a href="https://fastmediasorter.sza.od.ua/" target="_blank" rel="noopener">Fast Media Sorter &amp; Organizer</a> для Android расширяет этот обмен на телефоны и планшеты Android, часы Wear OS, Android TV, VR-гарнитуры, ПК с Windows и браузеры (FastMediaSorter for Web). На Android отдельная опция «Внешнее управление» принимает команду, только если на устройстве включён приём команд, а этот контроллер и тип команды разрешены. Подробнее о том, как работает общий обмен между вашими устройствами, смотрите на <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/index-ru.html" target="_blank" rel="noopener">портале обмена медиа</a>.</span><span data-l="ua">Поряд із Fast Media Sorter &amp; Sharing for Windows застосунок <a href="https://fastmediasorter.sza.od.ua/" target="_blank" rel="noopener">Fast Media Sorter &amp; Organizer</a> для Android розширює цей обмін на телефони й планшети Android, годинники Wear OS, Android TV, VR-гарнітури, ПК з Windows і браузери (FastMediaSorter for Web). На Android окрема опція «Зовнішнє керування» приймає команду, лише якщо на пристрої ввімкнено приймання команд, а цей контролер і тип команди дозволені. Докладніше про те, як працює спільний обмін між вашими пристроями, дивіться на <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/index-uk.html" target="_blank" rel="noopener">порталі обміну медіа</a>.</span></p>
+        <p class="intro"><span data-l="en">FileDO checks and works with storage; FileDO Commander is its two-panel file manager. Fast Media Sorter organizes and previews media and provides folder sharing and device exchange. SZA Windows Suite brings the Windows apps together in one catalog and installer. For sharing a FileDO virtual disk, see the <a href="../guides/fms-sharing.html">FileDO disk-sharing guide</a>; for the wider app catalog, see <a href="https://serzhyale.github.io/sza-windows-suite/" target="_blank" rel="noopener">SZA Windows Suite</a>.</span><span data-l="ru">FileDO проверяет носители и работает с хранилищем; FileDO Commander - его двухпанельный файловый менеджер. Fast Media Sorter упорядочивает и показывает медиа, а также обеспечивает общий доступ к папкам и обмен между устройствами. SZA Windows Suite объединяет приложения для Windows в одном каталоге и установщике. О том, как открыть виртуальный диск FileDO для обмена, читайте в <a href="../guides/fms-sharing.html">руководстве по общему доступу к дискам FileDO</a>; каталог приложений - в <a href="https://serzhyale.github.io/sza-windows-suite/" target="_blank" rel="noopener">SZA Windows Suite</a>.</span><span data-l="ua">FileDO перевіряє носії та працює зі сховищем; FileDO Commander - його двопанельний файловий менеджер. Fast Media Sorter упорядковує й показує медіа, а також надає спільний доступ до тек і обмін між пристроями. SZA Windows Suite об’єднує програми для Windows в одному каталозі й інсталяторі. Як відкрити віртуальний диск FileDO для спільного доступу, дивіться в <a href="../guides/fms-sharing.html">посібнику зі спільного доступу до дисків FileDO</a>; каталог програм - у <a href="https://serzhyale.github.io/sza-windows-suite/" target="_blank" rel="noopener">SZA Windows Suite</a>.</span></p>
+      </section>
+      <section class="section" id="who">
+        <h2><span data-l="en">Who it is for</span><span data-l="ru">Для кого он</span><span data-l="ua">Для кого він</span></h2>
+        <p class="intro"><span data-l="en">For anyone who likes to see two folders side by side. If you come from Total Commander or Norton Commander, the first start offers the keys you know; if two panels are new to you, start with the F-key bar at the bottom of the window, which names every key it uses.</span><span data-l="ru">Для всех, кому удобно видеть две папки рядом. Тем, кто пришёл из Total Commander или Norton Commander, первый запуск предложит привычные клавиши, а тем, кто впервые видит две панели, поможет строка F-клавиш внизу окна: она подписывает каждую клавишу.</span><span data-l="ua">Для всіх, кому зручно бачити дві теки поруч. Тим, хто прийшов із Total Commander або Norton Commander, перший запуск запропонує звичні клавіші, а тим, хто вперше бачить дві панелі, допоможе рядок F-клавіш унизу вікна: він підписує кожну клавішу.</span></p>
+      </section>
+      <section class="section" id="themes">
+        <h2><span data-l="en">Light and dark</span><span data-l="ru">Светлая и тёмная тема</span><span data-l="ua">Світла й темна тема</span></h2>
+        <p class="intro"><span data-l="en">Choose light or dark and a colour scheme at the first start, or later on the General page of Settings.</span><span data-l="ru">Светлую или тёмную тему и цветовую схему можно выбрать при первом запуске или позже на странице «Общие» в настройках.</span><span data-l="ua">Світлу чи темну тему й колірну схему можна вибрати під час першого запуску або пізніше на сторінці «Загальні» в налаштуваннях.</span></p>
+        <figure class="shot">
+          <span data-l="en"><img src="../assets/guides/commander-dark-en.png" width="1164" height="752" loading="lazy" alt="FileDO Commander in the dark theme: two panels with demo folders and the F-key bar" /></span>
+          <span data-l="ru"><img src="../assets/guides/commander-dark-ru.png" width="1164" height="752" loading="lazy" alt="FileDO Commander в тёмной теме: две панели с демонстрационными папками и строка F-клавиш" /></span>
+          <span data-l="ua"><img src="../assets/guides/commander-dark-ua.png" width="1164" height="752" loading="lazy" alt="FileDO Commander у темній темі: дві панелі з демонстраційними теками й рядок F-клавіш" /></span>
+          <figcaption><span data-l="en">Dark theme: the active panel has the green frame; the other panel is where copy and move go.</span><span data-l="ru">Тёмная тема: у активной панели зелёная рамка; другая панель - куда идут копирование и перемещение.</span><span data-l="ua">Темна тема: активна панель має зелену рамку; інша панель - куди йдуть копіювання й переміщення.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <span data-l="en"><img src="../assets/guides/commander-light-en.png" width="1164" height="752" loading="lazy" alt="FileDO Commander in the light theme: two panels with demo folders and the F-key bar" /></span>
+          <span data-l="ru"><img src="../assets/guides/commander-light-ru.png" width="1164" height="752" loading="lazy" alt="FileDO Commander в светлой теме: две панели с демонстрационными папками и строка F-клавиш" /></span>
+          <span data-l="ua"><img src="../assets/guides/commander-light-ua.png" width="1164" height="752" loading="lazy" alt="FileDO Commander у світлій темі: дві панелі з демонстраційними теками й рядок F-клавіш" /></span>
+          <figcaption><span data-l="en">Light theme, with the same panels and the F-key bar.</span><span data-l="ru">Светлая тема с теми же панелями и строкой F-клавиш.</span><span data-l="ua">Світла тема з тими самими панелями й рядком F-клавіш.</span></figcaption>
+        </figure>
+      </section>
+      <section class="section" id="window-and-cli">
+        <h2><span data-l="en">Commander, the FileDO window and the command line</span><span data-l="ru">Commander, окно FileDO и командная строка</span><span data-l="ua">Commander, вікно FileDO і командний рядок</span></h2>
+        <div class="grid guide-grid">
+          <article class="card">
+            <h3><a class="card-title" href="../guides/gui-command-builder.html"><span data-l="en">The FileDO window</span><span data-l="ru">Окно FileDO</span><span data-l="ua">Вікно FileDO</span></a></h3>
+            <p><span data-l="en">For drives and storage: capacity and speed tests, virtual disks, containers, wiping. With Commander installed, its left rail has a FileDO Commander button.</span><span data-l="ru">Для носителей и хранения: тесты ёмкости и скорости, виртуальные диски, контейнеры, затирание. Если Commander установлен, в левой панели окна есть кнопка FileDO Commander.</span><span data-l="ua">Для носіїв і зберігання: тести ємності та швидкості, віртуальні диски, контейнери, затирання. Якщо Commander встановлено, у лівій панелі вікна є кнопка FileDO Commander.</span></p>
+          </article>
+          <article class="card">
+            <h3><a class="card-title" href="../guides/commands.html"><span data-l="en">The filedo command</span><span data-l="ru">Команда filedo</span><span data-l="ua">Команда filedo</span></a></h3>
+            <p><span data-l="en">The same operations in a terminal or a script, with <code>--json</code> answers and exit codes.</span><span data-l="ru">Те же операции в терминале или скрипте, с ответами <code>--json</code> и кодами завершения.</span><span data-l="ua">Ті самі операції в терміналі чи скрипті, з відповідями <code>--json</code> і кодами завершення.</span></p>
+          </article>
+          <article class="card">
+            <h3><a class="card-title" href="first-steps.html#copy-move-delete"><span data-l="en">Commander</span><span data-l="ru">Commander</span><span data-l="ua">Commander</span></a></h3>
+            <p><span data-l="en">Two panels for everyday file work. Every change it makes to files is a FileDO run: copy keeps a differing file at the destination instead of overwriting it, and the run line above the F-key bar shows the run with Stop.</span><span data-l="ru">Две панели для повседневной работы с файлами. Каждое изменение файлов - запуск FileDO: копирование не перезаписывает отличающийся файл в папке назначения, а строка запуска над F-клавишами показывает его с кнопкой остановки.</span><span data-l="ua">Дві панелі для щоденної роботи з файлами. Кожна зміна файлів - запуск FileDO: копіювання не перезаписує відмінний файл у теці призначення, а рядок запуску над F-клавішами показує його з кнопкою зупинки.</span></p>
+          </article>
+        </div>
+      </section>
+      <section class="section" id="setup">
+        <h2><span data-l="en">Install and start</span><span data-l="ru">Установка и запуск</span><span data-l="ua">Встановлення й запуск</span></h2>
+        <p class="intro"><span data-l="en">Commander comes with FileDO and has no download of its own.</span><span data-l="ru">Commander входит в FileDO, отдельной загрузки у него нет.</span><span data-l="ua">Commander входить до FileDO, окремого завантаження в нього немає.</span></p>
+        <ol class="steps">
+          <li><span data-l="en">In the setup EXE and the MSI, FileDO Commander is a component that is ticked and can be unticked. winget, the ZIP, Scoop and the Microsoft Store build carry it too.</span><span data-l="ru">В установщике EXE и в MSI FileDO Commander - компонент, который отмечен и который можно снять. winget, ZIP, Scoop и сборка из Microsoft Store тоже его содержат.</span><span data-l="ua">В інсталяторі EXE і в MSI FileDO Commander - компонент, який позначено і який можна зняти. winget, ZIP, Scoop і збірка з Microsoft Store теж його містять.</span></li>
+          <li><span data-l="en">Start it from its own Start menu entry, FileDO Commander, or with the FileDO Commander button in the FileDO window.</span><span data-l="ru">Запускайте его из собственного пункта меню «Пуск» FileDO Commander или кнопкой FileDO Commander в окне FileDO.</span><span data-l="ua">Запускайте його з власного пункту меню «Пуск» FileDO Commander або кнопкою FileDO Commander у вікні FileDO.</span></li>
+          <li><span data-l="en">Which channel carries what is in the <a href="../guides/install-and-explorer.html">install guide</a>.</span><span data-l="ru">Что входит в каждый способ установки - в <a href="../guides/install-and-explorer.html">руководстве по установке</a>.</span><span data-l="ua">Що входить до кожного способу встановлення - у <a href="../guides/install-and-explorer.html">посібнику зі встановлення</a>.</span></li>
+        </ol>
+      </section>
+      <section class="section" id="keys">
+        <h2><span data-l="en">Keys to start with</span><span data-l="ru">Клавиши для начала</span><span data-l="ua">Клавіші для початку</span></h2>
+        <p class="intro"><span data-l="en">These keys are the same in the Total Commander and the Norton Commander scheme; the Keys page of Settings changes any of them.</span><span data-l="ru">Эти клавиши одинаковы в схемах Total Commander и Norton Commander; любую из них можно изменить на странице «Клавиши» в настройках.</span><span data-l="ua">Ці клавіші однакові в схемах Total Commander і Norton Commander; будь-яку з них можна змінити на сторінці «Клавіші» в налаштуваннях.</span></p>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead>
+              <tr>
+                <th><span data-l="en">Key</span><span data-l="ru">Клавиша</span><span data-l="ua">Клавіша</span></th>
+                <th><span data-l="en">What it does</span><span data-l="ru">Что делает</span><span data-l="ua">Що робить</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><kbd>F3</kbd></td><td><span data-l="en">View</span><span data-l="ru">Просмотр</span><span data-l="ua">Перегляд</span></td></tr>
+              <tr><td><kbd>F4</kbd></td><td><span data-l="en">Edit</span><span data-l="ru">Правка</span><span data-l="ua">Правка</span></td></tr>
+              <tr><td><kbd>F5</kbd></td><td><span data-l="en">Copy</span><span data-l="ru">Копировать</span><span data-l="ua">Копіювати</span></td></tr>
+              <tr><td><kbd>F6</kbd></td><td><span data-l="en">Move</span><span data-l="ru">Переместить</span><span data-l="ua">Перемістити</span></td></tr>
+              <tr><td><kbd>F7</kbd></td><td><span data-l="en">New folder</span><span data-l="ru">Новая папка</span><span data-l="ua">Нова тека</span></td></tr>
+              <tr><td><kbd>F8</kbd></td><td><span data-l="en">Delete: to the Recycle Bin when it is on</span><span data-l="ru">Удалить: в корзину, если она включена</span><span data-l="ua">Видалити: до кошика, якщо його ввімкнено</span></td></tr>
+              <tr><td><kbd>Shift</kbd>+<kbd>Delete</kbd></td><td><span data-l="en">Delete permanently, after one question</span><span data-l="ru">Удалить навсегда, после одного вопроса</span><span data-l="ua">Видалити назавжди, після одного запитання</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><span data-l="en">Undo the last run</span><span data-l="ru">Отменить последний запуск</span><span data-l="ua">Скасувати останній запуск</span></td></tr>
+              <tr><td><kbd>Tab</kbd></td><td><span data-l="en">Go to the other panel</span><span data-l="ru">Перейти в другую панель</span><span data-l="ua">Перейти до іншої панелі</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><span data-l="en">Hotlist</span><span data-l="ru">Избранные папки</span><span data-l="ua">Вибрані папки</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td><span data-l="en">New tab</span><span data-l="ru">Новая вкладка</span><span data-l="ua">Нова вкладка</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td><span data-l="en">Close the tab</span><span data-l="ru">Закрыть вкладку</span><span data-l="ua">Закрити вкладку</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td><span data-l="en">Command list</span><span data-l="ru">Список команд</span><span data-l="ua">Список команд</span></td></tr>
+              <tr><td><kbd>F1</kbd></td><td><span data-l="en">Help</span><span data-l="ru">Справка</span><span data-l="ua">Довідка</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="statistics">
+        <h2><span data-l="en">Statistics and logs</span><span data-l="ru">Статистика и журналы</span><span data-l="ua">Статистика й журнали</span></h2>
+        <p class="intro"><span data-l="en"><b>Commands &gt; FileDO tools &gt; Statistics and logs..</b> shows how you use Commander: starts, time in front, operations and items, in total or day by day. You can switch the counting off, trim it, reset it or save it as text. A log of what Commander did is off until you tick <b>Keep a log</b>; with <b>Main data only</b> it holds no names of files and folders, with <b>Full</b> it does, and passwords are written in neither mode. Both stay on this computer and are sent nowhere. <a href="../help/en/commander-statistics.html">Help for the window</a> - <a href="../privacy.html">privacy</a>.</span><span data-l="ru"><b>Команды &gt; Инструменты FileDO &gt; Статистика и журналы..</b> показывает, как вы пользуетесь Commander: запуски, время в работе, операции и элементы, итогом или по дням. Подсчёт можно выключить, обрезать, сбросить или сохранить в текст. Журнал действий Commander выключен, пока вы не отметите <b>Вести журнал</b>; в режиме <b>Только основные данные</b> в нём нет имён файлов и папок, в режиме <b>Полный</b> есть, а пароли не записываются ни в одном. Всё это остаётся на этом компьютере и никуда не отправляется. <a href="../help/ru/commander-statistics.html">Справка по окну</a> - <a href="../privacy.html">конфиденциальность</a>.</span><span data-l="ua"><b>Команди &gt; Інструменти FileDO &gt; Статистика й журнали..</b> показує, як ви користуєтеся Commander: запуски, час у роботі, операції та елементи, підсумком або за днями. Підрахунок можна вимкнути, обрізати, скинути або зберегти в текст. Журнал дій Commander вимкнений, доки ви не позначите <b>Вести журнал</b>; у режимі <b>Лише основні дані</b> в ньому немає імен файлів і тек, у режимі <b>Повний</b> є, а паролі не записуються в жодному. Усе це залишається на цьому комп’ютері й нікуди не надсилається. <a href="../help/uk/commander-statistics.html">Довідка про вікно</a> - <a href="../privacy.html">конфіденційність</a>.</span></p>
+      </section>
+      <section class="section" id="faq">
+        <h2><span data-l="en">Questions</span><span data-l="ru">Вопросы</span><span data-l="ua">Запитання</span></h2>
+        <h3><span data-l="en">Does taking over the settings change Total Commander?</span><span data-l="ru">Меняет ли перенос настроек сам Total Commander?</span><span data-l="ua">Чи змінює перенесення налаштувань сам Total Commander?</span></h3>
+        <p><span data-l="en">No. Commander only reads the Total Commander settings files and writes only its own settings folder. Its Undo puts back exactly what the take-over replaced.</span><span data-l="ru">Нет. Commander только читает файлы настроек Total Commander и пишет только в свою папку настроек. Отмена возвращает ровно то, что перенос заменил.</span><span data-l="ua">Ні. Commander лише читає файли налаштувань Total Commander і пише тільки у власну теку налаштувань. Скасування повертає саме те, що перенесення замінило.</span></p>
+        <h3><span data-l="en">Can I leave Commander out?</span><span data-l="ru">Можно ли не устанавливать Commander?</span><span data-l="ua">Чи можна не встановлювати Commander?</span></h3>
+        <p><span data-l="en">Yes: untick it in the setup. The FileDO window then shows no Commander button.</span><span data-l="ru">Да: снимите отметку в установщике. Тогда в окне FileDO не будет кнопки Commander.</span><span data-l="ua">Так: зніміть позначку в інсталяторі. Тоді у вікні FileDO не буде кнопки Commander.</span></p>
+        <h3><span data-l="en">Which language does Commander use?</span><span data-l="ru">На каком языке работает Commander?</span><span data-l="ua">Якою мовою працює Commander?</span></h3>
+        <p><span data-l="en">The language of FileDO: English, Russian, Ukrainian, German or French. The first start lets you choose it for both.</span><span data-l="ru">Язык FileDO: английский, русский, украинский, немецкий или французский. При первом запуске его можно выбрать для обоих.</span><span data-l="ua">Мова FileDO: англійська, російська, українська, німецька або французька. Під час першого запуску її можна вибрати для обох.</span></p>
+        <h3><span data-l="en">Does copying overwrite a file at the destination?</span><span data-l="ru">Перезаписывает ли копирование файл в папке назначения?</span><span data-l="ua">Чи перезаписує копіювання файл у теці призначення?</span></h3>
+        <p><span data-l="en">No. A file that differs is kept at the destination, and when the run ends Commander lists the destination paths that were already there.</span><span data-l="ru">Нет. Отличающийся файл в папке назначения сохраняется, а по окончании запуска Commander показывает список путей, которые там уже были.</span><span data-l="ua">Ні. Відмінний файл у теці призначення зберігається, а після завершення запуску Commander показує список шляхів, які там уже були.</span></p>
+        <h3><span data-l="en">Where is the full help?</span><span data-l="ru">Где полная справка?</span><span data-l="ua">Де повна довідка?</span></h3>
+        <p><span data-l="en">Press <kbd>F1</kbd> in Commander, or open <a href="../help/en/commander.html">the Commander help</a>.</span><span data-l="ru">Нажмите <kbd>F1</kbd> в Commander или откройте <a href="../help/ru/commander.html">справку Commander</a>.</span><span data-l="ua">Натисніть <kbd>F1</kbd> у Commander або відкрийте <a href="../help/uk/commander.html">довідку Commander</a>.</span></p>
+        <h3><span data-l="en">Can I reach my devices without an exchange server?</span><span data-l="ru">Можно ли достать до своих устройств без сервера обмена?</span><span data-l="ua">Чи можна дістатися своїх пристроїв без сервера обміну?</span></h3>
+        <p><span data-l="en">Yes, your own devices on one Google account. In Commander, open <strong>Devices</strong> on the drive bar, choose <strong>Sign in to Google Drive..</strong> and finish the sign-in in your browser. A device reached only this way is marked <strong>via GD</strong>: you can send files to it while it is on, and they arrive with a delay.</span><span data-l="ru">Да, если это ваши устройства в одном аккаунте Google. В Commander откройте <strong>Устройства</strong> на панели дисков, выберите <strong>Войти в Google Диск..</strong> и завершите вход в браузере. Устройство, доступное только так, отмечено <strong>через GD</strong>: пока оно в сети, на него можно отправлять файлы, и они приходят с задержкой.</span><span data-l="ua">Так, якщо це ваші пристрої в одному обліковому записі Google. У Commander відкрийте <strong>Пристрої</strong> на панелі дисків, виберіть <strong>Увійти до Google Диска..</strong> і завершіть вхід у браузері. Пристрій, доступний лише так, позначено <strong>через GD</strong>: поки він у мережі, на нього можна надсилати файли, і вони надходять із затримкою.</span></p>
+      </section>
+      <p><span data-l="en">Copy and move can start now, run in the background, or wait in a named queue. FileDO keeps jobs in its tray after this window closes and saves the queue on disk; the next Commander window shows the jobs again. <a href="jobs.html">See how jobs and queues work</a>.</span><span data-l="ru">Копирование и перемещение можно запустить сразу, выполнять в фоне или поставить в именованную очередь. После закрытия этого окна FileDO продолжает задания в трее и хранит очередь на диске; в следующем окне Commander задания снова будут видны. <a href="jobs.html">Как работают задания и очереди</a>.</span><span data-l="ua">Копіювання й переміщення можна запустити одразу, виконувати у фоні або поставити в іменовану чергу. Після закриття цього вікна FileDO продовжує завдання в треї та зберігає чергу на диску; у наступному вікні Commander завдання знову буде видно. <a href="jobs.html">Як працюють завдання й черги</a>.</span></p>
+      <section class="section" id="pages">
+        <h2><span data-l="en">Commander pages</span><span data-l="ru">Страницы о Commander</span><span data-l="ua">Сторінки про Commander</span></h2>
+        <ul class="steps">
+          <li><a href="first-steps.html"><span data-l="en">First steps in FileDO Commander</span><span data-l="ru">Первые шаги в FileDO Commander</span><span data-l="ua">Перші кроки у FileDO Commander</span></a></li>
+          <li><a href="sort-and-rename.html"><span data-l="en">Sort, sync and rename</span><span data-l="ru">Сортировка, синхронизация и переименование</span><span data-l="ua">Сортування, синхронізація та перейменування</span></a></li>
+          <li><a href="own-functions.html"><span data-l="en">Add your own functions</span><span data-l="ru">Добавьте свои функции</span><span data-l="ua">Додайте власні функції</span></a></li>
+          <li><a href="add-ons.html"><span data-l="en">Write an add-on</span><span data-l="ru">Написать дополнение</span><span data-l="ua">Написати доповнення</span></a></li>
+          <li><a href="add-on-reference.html"><span data-l="en">Add-on reference</span><span data-l="ru">Справочник по дополнениям (на английском)</span><span data-l="ua">Довідник з доповнень (англійською)</span></a></li>
+          <li><a href="your-programs.html"><span data-l="en">Your programs light up</span><span data-l="ru">Ваши программы оживают</span><span data-l="ua">Ваші програми оживають</span></a></li>
+          <li><a href="keys.html"><span data-l="en">Keys of FileDO Commander</span><span data-l="ru">Клавиши FileDO Commander</span><span data-l="ua">Клавіші FileDO Commander</span></a></li>
+          <li><a href="settings.html"><span data-l="en">Settings of FileDO Commander</span><span data-l="ru">Настройки FileDO Commander</span><span data-l="ua">Налаштування FileDO Commander</span></a></li>
+          <li><a href="jobs.html"><span data-l="en">Jobs: background and queue</span><span data-l="ru">Задания: фон и очередь</span><span data-l="ua">Завдання: фон і черга</span></a></li>
+          <li><a href="view-and-search.html"><span data-l="en">View and find</span><span data-l="ru">Просмотр и поиск</span><span data-l="ua">Перегляд і пошук</span></a></li>
+          <li><a href="archives-phone-network.html"><span data-l="en">Archives, containers, phone and network</span><span data-l="ru">Архивы, контейнеры, телефон и сеть</span><span data-l="ua">Архіви, контейнери, телефон і мережа</span></a></li>
+          <li><span data-l="en"><a href="../help/en/commander-first-start.html">Help: the first start screen</a></span><span data-l="ru"><a href="../help/ru/commander-first-start.html">Справка: экран первого запуска</a></span><span data-l="ua"><a href="../help/uk/commander-first-start.html">Довідка: екран першого запуску</a></span></li>
+          <li><span data-l="en"><a href="../help/en/commander-copy-move.html">Help: copy and move</a></span><span data-l="ru"><a href="../help/ru/commander-copy-move.html">Справка: копирование и перемещение</a></span><span data-l="ua"><a href="../help/uk/commander-copy-move.html">Довідка: копіювання та переміщення</a></span></li>
+          <li><span data-l="en"><a href="../help/en/commander-command-line.html">Help: the command line</a></span><span data-l="ru"><a href="../help/ru/commander-command-line.html">Справка: командная строка</a></span><span data-l="ua"><a href="../help/uk/commander-command-line.html">Довідка: командний рядок</a></span></li>
+          <li><span data-l="en"><a href="../help/en/commander-settings-total-commander.html">Help: taking over from Total Commander</a></span><span data-l="ru"><a href="../help/ru/commander-settings-total-commander.html">Справка: перенос из Total Commander</a></span><span data-l="ua"><a href="../help/uk/commander-settings-total-commander.html">Довідка: перенесення з Total Commander</a></span></li>
+          <li><span data-l="en"><a href="../help/en/commander-settings-hotlist.html">Help: the hotlist</a></span><span data-l="ru"><a href="../help/ru/commander-settings-hotlist.html">Справка: избранные папки</a></span><span data-l="ua"><a href="../help/uk/commander-settings-hotlist.html">Довідка: вибрані папки</a></span></li>
+        </ul>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span><a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        ru: {
+          title: "FileDO Commander: двухпанельный файловый менеджер",
+          description: "FileDO Commander, двухпанельный файловый менеджер в FileDO: для кого он, темы, установка, клавиши и отмена каждого запуска одним действием.",
+        },
+        en: {
+          title: "FileDO Commander: two-panel file manager",
+          description: "FileDO Commander, the two-panel file manager in FileDO: who it is for, light and dark, setup, keys and how one undo covers each file run.",
+        },
+        ua: {
+          title: "FileDO Commander: двопанельний файловий менеджер",
+          description: "FileDO Commander, двопанельний файловий менеджер у FileDO: для кого він, теми, встановлення, клавіші й скасування кожного запуску однією дією.",
+        },
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+  <script src="../guides/guide.js"></script>
+  </body>
+</html>

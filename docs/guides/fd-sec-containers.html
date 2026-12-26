@@ -530,9 +530,14 @@
             the same way an ordinary double-click on any other file would. The
             copy is removed when you close that console window; if the program
             still has the file open, the next FileDO start removes it. The
-            container itself is left in place. On Windows 11 the "File DO.." group lives under
-            "Show more options". The Microsoft Store build has no menu
-            entries, but it does claim the <code>.fd-sec</code> type: a
+            container itself is left in place. On Windows 11 both the installer
+            (setup EXE / MSI) and the Microsoft Store build include the
+            localized top-level "File DO.." menu (Unsecure entries appear only
+            for <code>.fd-sec</code> containers); the installer keeps a classic
+            fallback under "Show more options" for restricted installs, while
+            <code>fdsec register</code> (winget, Scoop, ZIP) places the classic
+            "File DO.." group under "Show more options". The Microsoft Store
+            build also claims the <code>.fd-sec</code> type: a
             double-click opens the FileDO window on its <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-nav.open-external"/></svg>"Open a secret file"
             page with that container already chosen, and the password is
             asked there.</span
@@ -548,9 +553,15 @@
             обычный двойной клик по любому другому файлу. Копия удаляется,
             когда вы закрываете это окно консоли; если программа всё ещё
             держит файл открытым, копию уберёт следующий запуск FileDO.
-            Контейнер при этом остаётся на месте. В Windows 11 группа «File DO..» живёт в «Показать
-            дополнительные параметры». В сборке из Microsoft Store пунктов
-            меню нет, но тип <code>.fd-sec</code> она назначает: двойной клик
+            Контейнер при этом остаётся на месте. В Windows 11 и установщик
+            (setup EXE / MSI), и сборка из Microsoft Store включают
+            локализованное меню верхнего уровня «File DO..» (пункты возврата
+            оригинала видны только для контейнеров <code>.fd-sec</code>);
+            установщик сохраняет классический резерв в «Показать дополнительные
+            параметры» для ограниченных установок, а <code>fdsec register</code>
+            (winget, Scoop, ZIP) помещает классическую группу «File DO..» в
+            «Показать дополнительные параметры». Сборка из Microsoft Store также
+            назначает тип <code>.fd-sec</code>: двойной клик
             открывает окно FileDO на странице <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-nav.open-external"/></svg>«Открыть секретный файл» с уже
             выбранным контейнером, и пароль спрашивается там.</span
           ><span data-l="ua"
@@ -565,9 +576,15 @@
             подвійний клік на будь-якому іншому файлі. Копія видаляється, коли
             ви закриваєте це вікно консолі; якщо програма ще тримає файл
             відкритим, копію прибере наступний запуск FileDO. Контейнер
-            лишається на місці. У Windows 11 група «File DO..» живе в «Показати додаткові
-            параметри». У збірці з Microsoft Store пунктів меню немає, але
-            тип <code>.fd-sec</code> вона призначає: подвійний клік відкриває
+            лишається на місці. У Windows 11 і інсталятор (setup EXE / MSI), і
+            збірка з Microsoft Store містять локалізоване меню верхнього рівня
+            «File DO..» (пункти повернення оригіналу показуються лише для
+            контейнерів <code>.fd-sec</code>); інсталятор зберігає класичний
+            резерв у «Показати додаткові параметри» для обмежених установлень,
+            а <code>fdsec register</code> (winget, Scoop, ZIP) додає класичну
+            групу «File DO..» у «Показати додаткові параметри». Збірка з
+            Microsoft Store також призначає тип <code>.fd-sec</code>: подвійний
+            клік відкриває
             вікно FileDO на сторінці <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-nav.open-external"/></svg>«Відкрити секретний файл» з уже вибраним
             контейнером, і пароль запитується там.</span
           >

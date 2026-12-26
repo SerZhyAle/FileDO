@@ -43,6 +43,11 @@ func TestClassifyIOError(t *testing.T) {
 		{wrap(errDeviceHardwareError), ioErrDevice},
 		{errors.New("something else"), ioErrOther},
 		{wrap(errOperationAborted), ioErrOther},
+		{wrap(errInvalidHandle), ioErrOther},
+		{&os.PathError{Op: "write", Path: `\\server\share\file.bin`, Err: errInvalidHandle}, ioErrEnvironment},
+		{&os.PathError{Op: "read", Path: `\\?\UNC\server\share\file.bin`, Err: errInvalidHandle}, ioErrEnvironment},
+		{&os.LinkError{Op: "rename", Old: `C:\local\a.bin`, New: `\\server\share\b.bin`, Err: errInvalidHandle}, ioErrEnvironment},
+		{errInvalidHandle, ioErrOther},
 	}
 	for _, c := range cases {
 		if got := classifyIOError(c.err); got != c.want {
@@ -56,6 +61,15 @@ func TestClassifyIOError(t *testing.T) {
 	}
 	if !isDiskFullError(wrap(errDiskFull)) || isDiskFullError(wrap(errIODevice)) {
 		t.Error("isDiskFullError misclassifies")
+	}
+	if !isInvalidHandleOnNetwork(&os.PathError{Op: "read", Path: `\\server\share\a.bin`, Err: errInvalidHandle}) {
+		t.Error("isInvalidHandleOnNetwork missed UNC PathError")
+	}
+	if !isInvalidHandleOnNetwork(&os.LinkError{Op: "rename", Old: `\\server\share\a.bin`, New: `C:\local\b.bin`, Err: errInvalidHandle}) {
+		t.Error("isInvalidHandleOnNetwork missed UNC LinkError")
+	}
+	if isInvalidHandleOnNetwork(nil) || isInvalidHandleOnNetwork(wrap(errInvalidHandle)) || isInvalidHandleOnNetwork(errInvalidHandle) {
+		t.Error("isInvalidHandleOnNetwork misclassified local or bare invalid handle")
 	}
 	if err := ioJudgement(wrap(errCRC), "reading file 3"); !errors.Is(err, errDefect) {
 		t.Errorf("a CRC error must judge as a defect: %v", err)

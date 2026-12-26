@@ -99,7 +99,7 @@ func (ih *InterruptHandler) handleSignal(sig os.Signal) {
 		switch {
 		case first:
 			// First Ctrl+C - graceful shutdown
-			fmt.Printf("\n\n⚠ Interrupt signal received (Ctrl+C). Cleaning up gracefully...\n")
+			decoratedf("\n\n⚠ Interrupt signal received (Ctrl+C). Cleaning up gracefully...\n")
 			fmt.Printf("Press Ctrl+C again within 3 seconds to force immediate exit.\n")
 			ih.interrupted.Store(true)
 			ih.cancel()
@@ -118,7 +118,7 @@ func (ih *InterruptHandler) handleSignal(sig os.Signal) {
 		case withinGrace && !ih.forceExit.Load():
 			// Second Ctrl+C within 3 seconds - immediate exit
 			ih.forceExit.Store(true)
-			fmt.Printf("\n🔥 Force exit requested! Terminating all processes immediately...\n")
+			decoratedf("\n🔥 Force exit requested! Terminating all processes immediately...\n")
 			// Execute cleanup functions to allow partial file cleanup, but never
 			// wait on them longer than the budget - except for a critical
 			// cleanup (a probe's sector restore), which gets a long, announced
@@ -136,11 +136,11 @@ func (ih *InterruptHandler) handleSignal(sig os.Signal) {
 			// stream here instead, with the rule-11 "could not be verified"
 			// vocabulary - or Failed, 1, when the run had already recorded a
 			// defect, which a forced exit does not erase (rule 15).
-			os.Exit(finishForcedRun())
+			exitMeasured(finishForcedRun())
 
 		default:
 			// Ctrl+C after grace period - treat as new first Ctrl+C
-			fmt.Printf("\n⚠ Interrupt signal received. Press Ctrl+C again within 3 seconds to force exit.\n")
+			decoratedf("\n⚠ Interrupt signal received. Press Ctrl+C again within 3 seconds to force exit.\n")
 		}
 		return
 	}

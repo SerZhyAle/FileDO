@@ -113,3 +113,12 @@ vd	open	C:\v.fdd	stdin	=>	vd	open	C:\v.fdd	stdin
 vd	open	C:\v.fdd	p:secret	=>	vd	open	C:\v.fdd	p:***
 vd	close	C:\v.fdd	wait	30	force	=>	vd	close	C:\v.fdd	wait	30	force
 C:\v.fdd	close	force	=>	C:\v.fdd	close	force
+# FILEDO-1095: what query past looks for in the history is hidden; --text of other verbs is not a secret.
+query	past	processes	--text	hunter2	--limit	5	=>	query	past	processes	--text	***	--limit	5
+--json	Query	Past	processes	--TEXT=two words	=>	--json	Query	Past	processes	--TEXT=***
+query	past	processes	--text	secure	--name	a.exe	=>	query	past	processes	--text	***	--name	a.exe
+write-text	a.txt	--text	hello	=>	write-text	a.txt	--text	hello
+# FILEDO-1481: sensitive fetch --header values and malformed colon-less values are masked; safe headers stay readable.
+fetch	get	https://api.github.com/repos/a/b/releases/latest	out.json	--header	User-Agent: FileDO	--header	Accept: application/vnd.github+json	--header	Authorization: Bearer ghp_secret123	=>	fetch	get	https://api.github.com/repos/a/b/releases/latest	out.json	--header	User-Agent: FileDO	--header	Accept: application/vnd.github+json	--header	Authorization: ***
+fetch	get	https://example.com/a	out.bin	--HEADER=X-Api-Key: secret456	--header	malformed-secret	=>	fetch	get	https://example.com/a	out.bin	--HEADER=X-Api-Key: ***	--header	***
+fetch	get	https://example.com/a	out.bin	--header	Cookie: sid=abc	--header	X-Custom: Bearer tok789	=>	fetch	get	https://example.com/a	out.bin	--header	Cookie: ***	--header	X-Custom: ***

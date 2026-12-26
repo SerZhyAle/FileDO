@@ -1,0 +1,84 @@
+{
+  "$comment": "FileDO Commander's remote verb manifest (REMOTE-CONTROL 0.25, FILEDO-0787). Embedded in filedo_commander.exe and printed by 'commands --json [--lang <tag>]'. Separate from catalog/commands.json and docs/cli-commands.json, so check-command-catalog.ps1 and write-cli-docs.ps1 stay out. 'titles' maps are Commander's own extension (a reader that does not know them ignores them): --lang writes the chosen language into remote.title and argument title, English fallback.",
+  "schemaVersion": 1,
+  "product": "FileDO Commander",
+  "exe": "filedo_commander.exe",
+  "commands": [
+    {
+      "name": "commands",
+      "summary": "List the commands this program takes from the account's other devices.",
+      "synopsis": "commands --json [--lang <tag>]",
+      "args": [
+        {"name": "lang", "kind": "string", "required": false, "title": "Language", "titles": {"en": "Language", "ru": "Язык", "uk": "Мова", "de": "Sprache", "fr": "Langue"}, "description": "language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English"}
+      ],
+      "returns": [],
+      "risk": "safe",
+      "remote": {"confirm": "grant", "title": "List commands"},
+      "titles": {"en": "List commands", "ru": "Показать команды", "uk": "Показати команди", "de": "Befehle auflisten", "fr": "Lister les commandes"},
+      "timeoutMs": 5000,
+      "idempotent": true
+    },
+    {
+      "name": "version",
+      "summary": "Report the FileDO Commander version.",
+      "synopsis": "version",
+      "args": [],
+      "returns": [
+        {"name": "product", "kind": "string", "description": "the program answering: FileDO Commander"},
+        {"name": "version", "kind": "string", "description": "its version"}
+      ],
+      "risk": "safe",
+      "remote": {"confirm": "grant", "title": "Show version"},
+      "titles": {"en": "Show version", "ru": "Показать версию", "uk": "Показати версію", "de": "Version anzeigen", "fr": "Afficher la version"},
+      "timeoutMs": 5000,
+      "idempotent": true
+    },
+    {
+      "name": "status",
+      "summary": "Report whether this program listens to commands from the person's other devices.",
+      "synopsis": "status",
+      "args": [],
+      "returns": [
+        {"name": "product", "kind": "string", "description": "the program answering: FileDO Commander"},
+        {"name": "version", "kind": "string", "description": "its version"},
+        {"name": "listening", "kind": "bool", "description": "whether this program listens to commands from the person's other devices (the switch of REMOTE-CONTROL rule 8)"}
+      ],
+      "risk": "safe",
+      "remote": {"confirm": "grant", "title": "Report status"},
+      "titles": {"en": "Report status", "ru": "Сообщить состояние", "uk": "Повідомити стан", "de": "Status melden", "fr": "Signaler l’état"},
+      "timeoutMs": 5000,
+      "idempotent": true
+    },
+    {
+      "name": "exchange status",
+      "summary": "Report whether an exchange account is set up and whether it is connected.",
+      "synopsis": "exchange status",
+      "args": [],
+      "returns": [
+        {"name": "connected", "kind": "bool", "description": "true while this program holds a usable exchange sign-in, else false (REMOTE-CONTROL rule 29)"},
+        {"name": "server", "kind": "string", "description": "server endpoint as <host>:<port> (IPv6 in square brackets); empty when none is known"},
+        {"name": "since", "kind": "string", "description": "UTC ISO 8601 session start ending in Z; empty while disconnected or unknown"},
+        {"name": "functions", "kind": "string", "description": "comma-separated active function tokens without spaces (commands, clipboard); empty when none is"}
+      ],
+      "risk": "safe",
+      "remote": {"confirm": "grant", "title": "Check exchange status"},
+      "titles": {"en": "Check exchange status", "ru": "Проверить состояние обмена", "uk": "Перевірити стан обміну", "de": "Exchange-Status prüfen", "fr": "Vérifier l’état de l’échange"},
+      "timeoutMs": 5000,
+      "idempotent": true
+    },
+    {
+      "name": "open-folder",
+      "summary": "Open a folder of this PC in the active panel.",
+      "synopsis": "open-folder <path>",
+      "args": [
+        {"name": "path", "kind": "string", "required": true, "title": "Folder", "titles": {"en": "Folder", "ru": "Папка", "uk": "Тека", "de": "Ordner", "fr": "Dossier"}, "description": "a folder of this PC to open in the active panel"}
+      ],
+      "returns": [],
+      "risk": "reads-user-data",
+      "remote": {"confirm": "device", "title": "Open a folder"},
+      "titles": {"en": "Open a folder", "ru": "Открыть папку", "uk": "Відкрити теку", "de": "Ordner öffnen", "fr": "Ouvrir un dossier"},
+      "timeoutMs": 60000,
+      "idempotent": true
+    }
+  ]
+}

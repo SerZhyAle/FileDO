@@ -27,9 +27,11 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+# FILEDO-1154: set-up, clean-up and questions go through the installed filedo; the checks stay native.
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $run = 'keep-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $out = Join-Path $root "temp\evidence\$run"
-New-Item -ItemType Directory -Force $out | Out-Null
+New-FileDoDirectory -Path $out
 $log = Join-Path $out 'proof.log'
 $exe = Join-Path $out 'filedo.exe'
 $scratch = Join-Path $out 'scratch.fdd'
@@ -43,11 +45,11 @@ function Verdict([int]$code, [string]$why = '') {
   $word = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
   $line = "keep-proof: $word (run=$($results.Count) skipped=0$(if ($code -eq 1) { " failed=$failedN" })$(if ($code -eq 2 -and $why) { ", $why" }))"
   Write-Host $line
-  Add-Content $log $line -ErrorAction SilentlyContinue
+  try { Add-FileDoLine $log $line } catch { }
   exit $code
 }
 
-function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-Content $log $l }
+function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-FileDoLine $log $l }
 function Step([string]$name, [bool]$ok, [string]$detail = '') {
   $results.Add([pscustomobject]@{ Step = $name; Pass = $ok; Detail = $detail })
   Say ('{0}: {1} {2}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $name, $detail)
@@ -56,7 +58,7 @@ function Filedo([string[]]$a) {
   Say ("filedo " + ($a -join ' '))
   $o = & $exe --no-history @a 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Add-Content $log $o
+  Add-FileDoLine $log $o
   [pscustomobject]@{ Code = $code; Text = $o }
 }
 function Rows { try { (Get-Content (Join-Path $stateDir 'vdisk-state.json') -Raw | ConvertFrom-Json).mounts } catch { @() } }
@@ -64,7 +66,7 @@ function RowOf([string]$path) { Rows | Where-Object { $_.path -ieq $path } | Sel
 function ServerUp($row) { if (-not $row) { return $false }; $p = Get-Process -Id $row.server_pid -ErrorAction SilentlyContinue; [bool]$p }
 function WaitFor([scriptblock]$cond, [int]$sec) {
   $end = (Get-Date).AddSeconds($sec)
-  while ((Get-Date) -lt $end) { if (& $cond) { return $true }; Start-Sleep -Milliseconds 500 }
+  while ((Get-Date) -lt $end) { if (& $cond) { return $true }; Wait-FileDoDelay -For '500ms' }
   return [bool](& $cond)
 }
 
@@ -109,7 +111,7 @@ try {
   Step 'B1 keep mounts the disk' $up "server pid $($first.server_pid), letter $($first.letter)"
   if (-not $up) { throw 'not mounted' }
 
-  Stop-Process -Id $first.server_pid -Force
+  Stop-FileDoProcess -ProcessId $first.server_pid -Name 'filedo.exe'
   Say "killed the block server pid $($first.server_pid)"
   $back = WaitFor { $x = RowOf $scratch; $x -and $x.server_pid -ne $first.server_pid -and (ServerUp $x) -and (Test-Path ($x.letter + '\')) } 180
   $second = RowOf $scratch
@@ -121,19 +123,19 @@ try {
   $w2 = Start-Process -FilePath $exe -ArgumentList @('--no-history', 'vd', 'mount', $scratch, 'keep') -PassThru -WindowStyle Hidden
   $w2Gone = WaitFor { $w2.Refresh(); $w2.HasExited } 30
   Step 'B4 a second watcher exits at once' $w2Gone
-  if (-not $w2Gone) { Stop-Process -Id $w2.Id -Force -ErrorAction SilentlyContinue }
+  if (-not $w2Gone) { Stop-FileDoProcess -ProcessId $w2.Id -Name 'filedo.exe' }
 
   $r = Filedo @('vd', 'unmount', $scratch)
   $ended = WaitFor { $watcher.Refresh(); $watcher.HasExited } 60
-  Start-Sleep -Seconds 15
+  Wait-FileDoDelay -For '15s'
   $stayed = -not (RowOf $scratch)
   Step 'B5 unmount ends the watcher and nothing remounts' ($r.Code -eq 0 -and $ended -and $stayed) "unmount exit $($r.Code), watcher ended=$ended, no row=$stayed"
 }
 catch { $stopped = "$_"; Say "stopped: $_" }
 finally {
-  if ($watcher -and -not $watcher.HasExited) { Stop-Process -Id $watcher.Id -Force -ErrorAction SilentlyContinue }
+  if ($watcher -and -not $watcher.HasExited) { Stop-FileDoProcess -ProcessId $watcher.Id -Name 'filedo.exe' }
   if (RowOf $scratch) { Filedo @('vd', 'unmount', $scratch, 'force') | Out-Null }
-  Remove-Item $scratch -Force -ErrorAction SilentlyContinue
+  Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors
 }
 
 $failed = @($results | Where-Object { -not $_.Pass }).Count

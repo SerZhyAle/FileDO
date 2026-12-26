@@ -10,14 +10,15 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"filedo/fileholders"
 )
 
 // Windows-native primitives for `filedo wait` (FILEDO-0301):
 //   - local vs network path classification (GetDriveTypeW + UNC check)
-//   - exclusive open probe and Windows Restart Manager (rstrtmgr.dll) holder lookup
+//   - exclusive open probe and holder lookup (package fileholders)
 //   - shared read open (FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE)
 //   - directory change notifications (FindFirstChangeNotificationW)
 //   - process wait handle and exit code query (OpenProcess / GetExitCodeProcess)
@@ -29,35 +30,6 @@ type waitHolder struct {
 	Name    string `json:"name"`
 	Service string `json:"service,omitempty"`
 }
-
-const (
-	rmCchMaxAppName = 255
-	rmCchMaxSvcName = 63
-	rmCchSessionKey = 32
-)
-
-type rmUniqueProcess struct {
-	ProcessId        uint32
-	ProcessStartTime windows.Filetime
-}
-
-type rmProcessInfo struct {
-	Process          rmUniqueProcess
-	AppName          [rmCchMaxAppName + 1]uint16
-	ServiceShortName [rmCchMaxSvcName + 1]uint16
-	ApplicationType  uint32
-	AppStatus        uint32
-	TSSessionId      uint32
-	Restartable      int32
-}
-
-var (
-	modRstrtMgr             = windows.NewLazySystemDLL("rstrtmgr.dll")
-	procRmStartSession      = modRstrtMgr.NewProc("RmStartSession")
-	procRmRegisterResources = modRstrtMgr.NewProc("RmRegisterResources")
-	procRmGetList           = modRstrtMgr.NewProc("RmGetList")
-	procRmEndSession        = modRstrtMgr.NewProc("RmEndSession")
-)
 
 // waitIsNetworkPath reports whether path targets a UNC share or a mapped network drive
 // (DRIVE_REMOTE). Local drives use OS directory notifications; network paths poll every 1 s
@@ -143,109 +115,17 @@ func waitProbeUnlocked(path string) (unlocked bool, locked bool, err error) {
 }
 
 // waitFindFileHolders asks Windows Restart Manager which processes currently hold path.
-// Best-effort: returns nil when Restart Manager is unavailable or reports no holders.
+// Best-effort: returns nil when the lookup is refused or reports no holders.
 func waitFindFileHolders(path string) []waitHolder {
-	if err := modRstrtMgr.Load(); err != nil {
+	found, err := fileholders.Find(path)
+	if err != nil || len(found) == 0 {
 		return nil
 	}
-	var session uint32
-	var sessionKey [rmCchSessionKey + 1]uint16
-	r1, _, _ := procRmStartSession.Call(
-		uintptr(unsafe.Pointer(&session)),
-		0,
-		uintptr(unsafe.Pointer(&sessionKey[0])),
-	)
-	if r1 != 0 {
-		return nil
-	}
-	defer procRmEndSession.Call(uintptr(session))
-
-	filePtr, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return nil
-	}
-	files := []*uint16{filePtr}
-	r1, _, _ = procRmRegisterResources.Call(
-		uintptr(session),
-		1,
-		uintptr(unsafe.Pointer(&files[0])),
-		0, 0,
-		0, 0,
-	)
-	if r1 != 0 {
-		return nil
-	}
-
-	var needed, count, reboot uint32
-	var infos []rmProcessInfo
-	for attempt := 0; attempt < 3; attempt++ {
-		var bufPtr uintptr
-		if len(infos) > 0 {
-			bufPtr = uintptr(unsafe.Pointer(&infos[0]))
-		}
-		count = uint32(len(infos))
-		r1, _, _ = procRmGetList.Call(
-			uintptr(session),
-			uintptr(unsafe.Pointer(&needed)),
-			uintptr(unsafe.Pointer(&count)),
-			bufPtr,
-			uintptr(unsafe.Pointer(&reboot)),
-		)
-		if r1 == uintptr(windows.ERROR_MORE_DATA) {
-			if needed == 0 {
-				return nil
-			}
-			infos = make([]rmProcessInfo, needed+4)
-			continue
-		}
-		if r1 != 0 {
-			return nil
-		}
-		break
-	}
-	if count == 0 || len(infos) == 0 {
-		return nil
-	}
-
-	selfPID := uint32(os.Getpid())
-	seen := make(map[uint32]bool, count)
-	out := make([]waitHolder, 0, count)
-	for i := uint32(0); i < count && int(i) < len(infos); i++ {
-		info := &infos[i]
-		pid := info.Process.ProcessId
-		if pid == 0 || pid == selfPID || seen[pid] {
-			continue
-		}
-		seen[pid] = true
-		name := strings.TrimSpace(windows.UTF16ToString(info.AppName[:]))
-		svc := strings.TrimSpace(windows.UTF16ToString(info.ServiceShortName[:]))
-		if name == "" {
-			name = waitProcessNameByPID(pid)
-		}
-		if name == "" {
-			name = "unknown"
-		}
-		out = append(out, waitHolder{
-			PID:     pid,
-			Name:    name,
-			Service: svc,
-		})
+	out := make([]waitHolder, 0, len(found))
+	for _, h := range found {
+		out = append(out, waitHolder{PID: h.PID, Name: h.Name, Service: h.Service})
 	}
 	return out
-}
-
-func waitProcessNameByPID(pid uint32) string {
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
-		return ""
-	}
-	defer windows.CloseHandle(h)
-	buf := make([]uint16, 1024)
-	size := uint32(len(buf))
-	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &size); err != nil || size == 0 {
-		return ""
-	}
-	return filepath.Base(windows.UTF16ToString(buf[:size]))
 }
 
 // waitOpenSharedRead opens path for reading while sharing read, write and delete so waiting

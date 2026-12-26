@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/add-ons.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/add-ons.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/add-ons.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/add-ons.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander avec deux volets de fichiers, prêt pour des extensions" />
+    <meta property="og:title" content="Écrire une extension - FileDO Commander" />
+    <meta property="og:description" content="Ajoutez à FileDO Commander des emplacements, colonnes, visionneuses et actions avec votre programme : délais, installation par vous seul." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Écrire une extension - FileDO Commander",
+        "headline": "Écrire une extension - FileDO Commander",
+        "description": "Ajoutez à FileDO Commander des emplacements, colonnes, visionneuses et actions avec votre programme : délais, installation par vous seul.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/add-ons.html",
+        "inLanguage": ["fr"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <title>Écrire une extension - FileDO Commander</title>
+    <meta name="description" content="Ajoutez à FileDO Commander des emplacements, colonnes, visionneuses et actions avec votre programme : délais, installation par vous seul." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          document.documentElement.dataset.lang = "fr";
+          document.documentElement.lang = "fr";
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="fr">Commander</span></a>
+        <a href="first-steps.html"><span data-l="fr">Premiers pas</span></a>
+        <a href="keys.html"><span data-l="fr">Touches</span></a>
+        <a href="settings.html"><span data-l="fr">Réglages</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="fr">Écrire une extension</span></h1>
+        <p class="lead"><span data-l="fr">Une extension est un programme à vous qui donne à FileDO Commander un nouvel emplacement, de nouvelles colonnes, une visionneuse ou une action. Écrivez-le dans n’importe quel langage capable de lire et d’écrire des lignes de texte.</span></p>
+      </div>
+
+      <section class="section" id="kinds">
+        <h2><span data-l="fr">Quatre types</span></h2>
+        <p><span data-l="fr">Un même programme peut réunir plusieurs types.</span></p>
+        <div class="tablewrap">
+          <table class="keytable keymap">
+            <thead><tr><th><span data-l="fr">Type</span></th><th><span data-l="fr">Ce que l’utilisateur obtient</span></th></tr></thead>
+            <tbody>
+              <tr><td><code>place</code></td><td><span data-l="fr">Un emplacement dans le menu des lecteurs, qui s’ouvre comme un dossier. <kbd>F5</kbd> copie des fichiers vers lui et depuis lui, <kbd>F8</kbd> y supprime après une question ; d’un emplacement en lecture seule, on ne peut que copier.</span></td></tr>
+              <tr><td><code>column</code></td><td><span data-l="fr">Des colonnes qui se remplissent en arrière-plan dans les vues de colonnes. La recherche, le renommage multiple et les règles de couleur peuvent utiliser leurs valeurs.</span></td></tr>
+              <tr><td><code>viewer</code></td><td><span data-l="fr"><kbd>F3</kbd> et l’aperçu rapide affichent le texte renvoyé par votre programme pour les types de fichiers nommés. La visionneuse choisie par l’utilisateur pour <kbd>F3</kbd> passe avant.</span></td></tr>
+              <tr><td><code>action</code></td><td><span data-l="fr">Une commande sous « Extensions » dans le menu du clic droit et dans la liste des commandes (<kbd>Ctrl</kbd>+<kbd>Maj</kbd>+<kbd>P</kbd>). Elle s’exécute comme une tâche dans la barre des tâches, affiche votre message et peut demander la relecture du volet.</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="how">
+        <h2><span data-l="fr">Un processus à part</span></h2>
+        <p><span data-l="fr">Commander lance votre programme sans fenêtre la première fois qu’il en a besoin et l’arrête à sa propre fermeture. Il écrit une requête par ligne sur l’entrée standard et lit une réponse par ligne sur la sortie standard, les deux en JSON et en UTF-8. Vos messages de diagnostic vont uniquement sur la sortie d’erreur.</span></p>
+        <p><span data-l="fr">Le programme s’exécute avec vos droits sur ce PC, comme tout programme que vous lancez : n’installez que des extensions auxquelles vous faites confiance.</span></p>
+      </section>
+
+      <section class="section" id="manifest">
+        <h2><span data-l="fr">Le fichier de description</span></h2>
+        <p><span data-l="fr">Chaque extension possède un fichier <code>addon.json</code> : son nom, ses types et le programme à lancer. Une extension de colonne qui compte les lignes :</span></p>
+<pre><code>{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "example.lines",
+  "name": "Line count",
+  "version": "1.0.0",
+  "kinds": ["column"],
+  "executable": "lines.exe",
+  "columns": [
+    { "id": "lines", "name": "Lines", "type": "number", "align": "right", "extensions": [".txt", ".md"] }
+  ]
+}</code></pre>
+        <p><span data-l="fr">Ce que Commander envoie et ce que votre programme répond, une ligne chacun :</span></p>
+<pre><code>{"v":1,"id":7,"op":"columns","paths":["C:\\docs\\a.txt"],"fields":["lines"],"path":"C:\\docs\\a.txt"}
+{"v":1,"id":7,"ok":true,"values":{"C:\\docs\\a.txt":{"lines":42}}}</code></pre>
+        <p><span data-l="fr">La nouvelle colonne s’appelle <code>addon.example.lines.lines</code> dans les réglages, page « Colonnes », et <code>[=addon.example.lines.lines]</code> dans le renommage multiple.</span></p>
+      </section>
+
+      <section class="section" id="limits">
+        <h2><span data-l="fr">Délais et plantages</span></h2>
+        <p><span data-l="fr">Chaque requête a un délai : 15 secondes, sauf indication du fichier ou de l’utilisateur, de 1 à 300 secondes. Il vaut par requête : chaque fichier copié vers un emplacement ou depuis lui doit donc y tenir ; les messages de progression ne le prolongent pas. À l’expiration, Commander arrête votre programme et le signale ; un programme qui s’arrête de lui-même est signalé aussi. Dans les deux cas, les volets continuent de fonctionner et le programme est relancé à la requête suivante.</span></p>
+      </section>
+
+      <section class="section" id="install">
+        <h2><span data-l="fr">Vous seul l’installez</span></h2>
+        <ol class="steps">
+          <li><span data-l="fr">Ouvrez les réglages, page « Extensions », sous « Programmes ».</span></li>
+          <li><span data-l="fr">Choisissez « Installer.. » et le fichier <code>addon.json</code>. Un fichier qui échoue au contrôle est refusé avec la raison.</span></li>
+          <li><span data-l="fr">La case active ou désactive une extension, « Délai.. » fixe son délai, et « Supprimer » la retire de la liste en laissant ses fichiers sur le disque.</span></li>
+        </ol>
+        <p><span data-l="fr">Déposer des fichiers dans un dossier n’installe rien, et un même id ne s’installe qu’une fois. Pour essayer une nouvelle version de votre programme, désactivez l’extension, remplacez les fichiers, appuyez sur « Recharger la liste » et réactivez-la. La version Microsoft Store de FileDO n’exécute que les extensions intégrées. Les plugins binaires de Total Commander (<code>.dll</code>, <code>.wdx</code>, <code>.wlx</code>, <code>.wcx</code>, <code>.wfx</code>) ne sont jamais chargés.</span></p>
+      </section>
+
+      <section class="section" id="test">
+        <h2><span data-l="fr">Comment la tester</span></h2>
+        <p><span data-l="fr">Lancez votre programme dans une console, tapez une requête sur une ligne et appuyez sur <kbd>Entrée</kbd> : la réponse doit revenir sur une ligne. Commander contient un exemple d’extension des quatre types, lancé par <code>filedo_commander.exe --addon-sample</code> ; installez-le avec <a href="../../commander/add-on-reference.html#sample">son fichier de description</a> pour voir chaque type, y compris un délai dépassé et un plantage.</span></p>
+      </section>
+
+      <section class="section" id="more">
+        <h2><span data-l="fr">Référence et aide</span></h2>
+        <p><span data-l="fr">Tous les champs d’<code>addon.json</code> et tous les messages figurent dans la <a href="../../commander/add-on-reference.html">référence des extensions</a> (en anglais). La fenêtre elle-même est décrite dans l’aide <a href="../../help/fr/commander-settings-add-ons.html">« Extensions »</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span>
+            <a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../../guides/support.html"><span data-l="fr">Assistance</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

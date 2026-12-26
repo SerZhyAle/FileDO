@@ -108,7 +108,8 @@ Public Module Program
             Dim legacyAt = Array.IndexOf(argv, spec.Legacy)
             If legacyAt >= 0 Then
                 Dim folder As String = Nothing
-                If spec.TakesFolder AndAlso legacyAt + 1 < argv.Length Then folder = argv(legacyAt + 1)
+                ' "--selftest colour-lab" hands the group name to the self-test.
+                If (spec.TakesFolder OrElse spec.Legacy = "--selftest") AndAlso legacyAt + 1 < argv.Length Then folder = argv(legacyAt + 1)
                 Return New ToolingCall(spec, folder, Nothing)
             End If
         Next
@@ -201,12 +202,13 @@ Public Module Program
                 If seenMode Then Return New OpenCall(Nothing, DiskRoute.StartMode.None, 10, "--mode is given twice")
                 seenMode = True
                 If Not hasValue Then
-                    If i + 1 >= argv.Length Then Return New OpenCall(Nothing, DiskRoute.StartMode.None, 10, "--mode needs one of mount, mount-ro, unmount")
+                    If i + 1 >= argv.Length Then Return New OpenCall(Nothing, DiskRoute.StartMode.None, 10, "--mode needs one of mount, mount-ro, unmount, info, verify, compact, password, seal, export")
                     i += 1
                     value = If(argv(i), "")
                 End If
-                If value <> "mount" AndAlso value <> "mount-ro" AndAlso value <> "unmount" Then
-                    Return New OpenCall(Nothing, DiskRoute.StartMode.None, 10, "--mode takes one of mount, mount-ro, unmount")
+                If value <> "mount" AndAlso value <> "mount-ro" AndAlso value <> "unmount" AndAlso value <> "info" AndAlso value <> "verify" AndAlso
+                   value <> "compact" AndAlso value <> "password" AndAlso value <> "seal" AndAlso value <> "export" Then
+                    Return New OpenCall(Nothing, DiskRoute.StartMode.None, 10, "--mode takes one of mount, mount-ro, unmount, info, verify, compact, password, seal, export")
                 End If
                 modeVal = value
             Else
@@ -232,6 +234,18 @@ Public Module Program
             startMode = DiskRoute.StartMode.MountReadOnly
         ElseIf modeVal = "unmount" Then
             startMode = DiskRoute.StartMode.Unmount
+        ElseIf modeVal = "info" Then
+            startMode = DiskRoute.StartMode.Info
+        ElseIf modeVal = "verify" Then
+            startMode = DiskRoute.StartMode.Verify
+        ElseIf modeVal = "compact" Then
+            startMode = DiskRoute.StartMode.Compact
+        ElseIf modeVal = "password" Then
+            startMode = DiskRoute.StartMode.ChangePassword
+        ElseIf modeVal = "seal" Then
+            startMode = DiskRoute.StartMode.Seal
+        ElseIf modeVal = "export" Then
+            startMode = DiskRoute.StartMode.Export
         End If
         Return New OpenCall(fullPath, startMode, 0, Nothing)
     End Function
@@ -304,6 +318,9 @@ Public Module Program
         System.Threading.SynchronizationContext.SetSynchronizationContext(
             New DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher))
 
+        Dim safeExit = SafeExitCli.Parse(argv)
+        If safeExit IsNot Nothing Then Return safeExit.Run()
+
         Dim toolingCall = ToolingCallOf(argv)
         If toolingCall IsNot Nothing Then
             Return toolingCall.Run()
@@ -327,6 +344,9 @@ Public Module Program
                         If(contextCall IsNot Nothing, contextCall.TargetPath, StartupTargetFrom(argv)))
         Dim disksOnly = openCall Is Nothing AndAlso contextCall Is Nothing AndAlso target Is Nothing AndAlso WantsDiskManager(argv)
         Dim first = If(openCall IsNot Nothing OrElse contextCall IsNot Nothing, False, ClaimSingleInstance())
+        ' A start for the tray alone asks for no window, so a copy that already runs is all it wanted: handing over
+        ' would raise FileDO's window above the program that only needed the tray (FILEDO-0382).
+        If openCall Is Nothing AndAlso contextCall Is Nothing AndAlso QuietSecondStart(target, first, argv) Then Return 0
         If openCall Is Nothing AndAlso contextCall Is Nothing AndAlso WantsHandOver(target, first) Then
             If disksOnly AndAlso AppHost.HandOverDisks() Then Return 0
             If Not disksOnly AndAlso AppHost.HandOverShell() Then Return 0
@@ -362,6 +382,7 @@ Public Module Program
             Dim dmController As New DiskManagerController(host)
             Dim catalog = ShellWindowSpec.CreateCatalog(host, jobController, dmController)
             KitApp.Ensure(host, catalog)
+            WpfControlKit.ApplyDialogStyleOverrides(Application.Current?.Resources)
             If Application.Current IsNot Nothing Then
                 Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown
                 AddHandler Application.Current.DispatcherUnhandledException, AddressOf OnDispatcherUnhandledException
@@ -370,19 +391,29 @@ Public Module Program
             Dim hiddenStart = (target Is Nothing AndAlso contextCall Is Nothing AndAlso StartupRegistration.HiddenStart(argv))
             If hiddenStart Then
                 appHostInstance = New AppHost(host, jobController, dmController, catalog,
-                                              openShell:=False, openManager:=False, hiddenStart:=True)
+                                              openShell:=False, openManager:=False, hiddenStart:=True, ownsQueue:=first)
             ElseIf disksOnly Then
                 appHostInstance = New AppHost(host, jobController, dmController, catalog,
-                                              openShell:=False, openManager:=True, hiddenStart:=False)
+                                              openShell:=False, openManager:=True, hiddenStart:=False, ownsQueue:=first)
+            ElseIf diskDecision IsNot Nothing AndAlso diskDecision.Action = DiskRoute.RouteAction.ManagerAction Then
+                appHostInstance = New AppHost(host, jobController, dmController, catalog,
+                                              openShell:=False, openManager:=True, hiddenStart:=False, ownsQueue:=first)
+                Dim started = appHostInstance
+                Dim dec = diskDecision
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                                                         New Action(Sub() started.RunDiskStartAction(dec)))
             Else
                 initialPage = ConfigureStartupTarget(jobController, target, diskDecision, contextCall, initialPage)
                 Dim plainStart = (target Is Nothing AndAlso contextCall Is Nothing)
                 appHostInstance = New AppHost(host, jobController, dmController, catalog,
                                               openShell:=True, openManager:=False, hiddenStart:=False,
-                                              initialPage:=initialPage, offerLeftoverCleanup:=plainStart)
+                                              initialPage:=initialPage, offerLeftoverCleanup:=plainStart, ownsQueue:=first)
             End If
 
-            If first Then CommandListener.Start()
+            If first Then
+                CommandListener.Start()
+                System.Threading.Tasks.Task.Run(Sub() ExplorerContextMenu.RemoveDoubledMenus())
+            End If
             Dim exitCode = If(Application.Current IsNot Nothing, Application.Current.Run(), 0)
             CommandListener.Shutdown(1500)
             Return exitCode
@@ -503,6 +534,10 @@ Public Module Program
 
     Public Function WantsHandOver(target As String, first As Boolean) As Boolean
         Return target Is Nothing AndAlso Not first
+    End Function
+
+    Public Function QuietSecondStart(target As String, first As Boolean, args As String()) As Boolean
+        Return WantsHandOver(target, first) AndAlso StartupRegistration.HiddenStart(args) AndAlso Not WantsDiskManager(args)
     End Function
 
     Private Function HandOverToRunningCopy(Optional wantsManager As Boolean = False) As Boolean

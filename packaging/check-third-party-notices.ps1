@@ -39,13 +39,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $Notices) { $Notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt' }
 
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) {
     Write-Host "third-party-notices: COULD NOT VERIFY ('go' is not on PATH)" -ForegroundColor Yellow
     exit 2
 }
-if (-not (Test-Path $Notices)) {
+if (-not (Test-FileDoPath -Path $Notices)) {
     Write-Host "third-party-notices: FAIL ($Notices is missing - every package must carry it)" -ForegroundColor Red
     exit 1
 }
@@ -98,6 +99,41 @@ try {
     }
 } finally {
     foreach ($k in @($saved.Keys)) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
+}
+
+# FILEDO-1432: fms-share-worker.exe ships prebuilt inside the vendored Sza.ExchangeKit package, so its
+# modules are read from the binary itself, not from a source tree.
+$project = Get-Content -LiteralPath (Join-Path $root 'filedo_commander\FileDOCommander.vbproj') -Raw
+if ($project -notmatch '<ExchangeKitPackageFile>\.\.\\([^<]+)</ExchangeKitPackageFile>') {
+    $unverified.Add('fms-share-worker.exe: FileDOCommander.vbproj names no ExchangeKitPackageFile')
+} else {
+    $package = Join-Path $root $Matches[1]
+    $probe = Join-Path ([IO.Path]::GetTempPath()) "filedo_worker_$([guid]::NewGuid().ToString('N')).exe"
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($package)
+        try {
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('tools/fms-share-worker/fms-share-worker.exe'), $probe)
+        } finally { $zip.Dispose() }
+        $info = @(& go version -m $probe 2>&1 | ForEach-Object { "$_" })
+        $deps = @($info | Where-Object { $_ -match '^\s+(dep|=>)\s' })
+        if ($LASTEXITCODE -ne 0 -or -not $deps) {
+            $unverified.Add('fms-share-worker.exe: go version -m lists no modules')
+        } else {
+            for ($i = 0; $i -lt $deps.Count; $i++) {
+                # A replaced module is followed by its "=>" line; only the replacement is linked.
+                if ($i + 1 -lt $deps.Count -and $deps[$i + 1] -match '^\s+=>\s') { continue }
+                $part = $deps[$i].Trim() -split '\s+'
+                $key = "$($part[1]) $($part[2])"
+                if (-not $linked.ContainsKey($key)) { $linked[$key] = [System.Collections.Generic.List[string]]::new() }
+                $linked[$key].Add('fms-share-worker.exe')
+            }
+        }
+    } catch {
+        $unverified.Add("fms-share-worker.exe: cannot be read from ${package}: $($_.Exception.Message)")
+    } finally {
+        Remove-FileDoItem -Path $probe -Permanent -IgnoreErrors
+    }
 }
 
 # Section headers: the line between two rules of '=' signs.

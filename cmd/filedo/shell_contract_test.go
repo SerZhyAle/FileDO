@@ -396,7 +396,10 @@ func TestShell_DestructiveDialogDefaultsToTheSafeAnswer(t *testing.T) {
 func TestShell_OnlyTheThemeNamesAColour(t *testing.T) {
 	named := regexp.MustCompile(`\bColor\.|\bColors\.|\bBrushes\.|\bFromArgb\b|\bFromRgb\b|\bRGB\(|\bBlend\(`)
 	for name, body := range shellSources(t) {
-		if name == "ThemePalette.vb" {
+		// SelfTestColourLab.vb is the WCAG contrast-measurement self-test harness:
+		// it composites translucent layers and builds one light-on-light negative
+		// control to prove the lab catches bad ink. It renders no shipped UI.
+		if name == "ThemePalette.vb" || name == "SelfTestColourLab.vb" {
 			continue
 		}
 		for n, ln := range codeLines(body) {

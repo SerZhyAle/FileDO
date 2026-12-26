@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Поиск</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Поиск</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Поиск</h1></div>
+    <p class="lead">Сохранённые поиски, кодировки и передача результатов</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-search.ru.dark.png" width="984" height="861" alt="Поиск: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-settings-search.ru.light.png" width="984" height="861" alt="">
+      <a class="pin" style="--x:28.6%;--y:7.0%" href="#e-search-saved-list" aria-label="1, Сохранённые поиски">1</a>
+      <a class="pin" style="--x:28.6%;--y:11.6%" href="#e-search-clear-saved" aria-label="2, Очистить сохранённые поиски">2</a>
+      <a class="pin" style="--x:28.6%;--y:18.0%" href="#e-search-everything" aria-label="3, Отправлять поиск по имени в Everything">3</a>
+      <a class="pin" style="--x:28.6%;--y:25.8%" href="#e-search-encodings" aria-label="4, Кодировка поиска текста">4</a>
+      <a class="pin" style="--x:28.6%;--y:34.0%" href="#e-search-feed-mode" aria-label="5, Что делает «Вывод на панель»">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="6, Справка">6</a>
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <p>Эти настройки можно менять в любом порядке.</p>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-search-saved-list">
+      <summary><span class="mk">1</span><span><span class="name">Сохранённые поиски</span><span class="one">Посмотрите названия сохранённых поисков.</span></span></summary>
+      <div class="full">
+        <p>Поиски сохраняются в окне поиска (Alt+F7). Запустить или удалить один из них можно там же.</p>
+      </div>
+    </details>
+    <details class="el" id="e-search-clear-saved">
+      <summary><span class="mk">2</span><span><span class="name">Очистить сохранённые поиски</span><span class="one">Удалите весь список сохранённых поисков.</span></span></summary>
+      <div class="full">
+        <p>Сразу очищает список сохранённых поисков, отменить это нельзя. Файлы не затрагиваются.</p>
+      </div>
+    </details>
+    <details class="el" id="e-search-everything">
+      <summary><span class="mk">3</span><span><span class="name">Отправлять поиск по имени в Everything</span><span class="one">Используйте программу Everything для быстрого поиска по имени.</span></span></summary>
+      <div class="full">
+        <p>Если включено, поиск только по имени открывается в Everything, если она установлена. Поиск с любым другим условием остаётся в Commander.</p>
+      </div>
+    </details>
+    <details class="el" id="e-search-encodings">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Кодировка поиска текста</span><span class="one">Выберите, как читать текст внутри файлов.</span></span></summary>
+      <div class="full">
+        <p>С этой кодировкой открывается окно поиска. «Авто» само определяет кодировку каждого файла; выберите другую, если известный текст не находится.</p>
+      </div>
+    </details>
+    <details class="el" id="e-search-feed-mode">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Что делает «Вывод на панель»</span><span class="one">Выберите, куда попадают результаты поиска.</span></span></summary>
+      <div class="full">
+        <p>«Вывод на панель» показывает найденные файлы в панели: в новой вкладке или вместо активной панели.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Общие</b><span class="pill">Окно</span><small>Язык, светлая или тёмная тема, цветовая схема и клавиши</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

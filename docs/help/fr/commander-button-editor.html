@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Éditeur de bouton</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Éditeur de bouton</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Éditeur de bouton</h1></div>
+    <p class="lead">Modifier le libellé, l'icône, le raccourci et l'action d'un bouton de barre</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-button-editor.fr.dark.png" width="508" height="293" alt="Éditeur de bouton : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-button-editor.fr.light.png" width="508" height="293" alt="">
+      <a class="pin" style="--x:22.2%;--y:4.8%" href="#e-caption" aria-label="1, Libellé et icône">1</a>
+      <a class="pin" style="--x:22.2%;--y:21.2%" href="#e-key" aria-label="2, Raccourci clavier">2</a>
+      <a class="pin" style="--x:22.2%;--y:32.8%" href="#e-target" aria-label="3, Ce que le bouton exécute">3</a>
+      <a class="pin" style="--x:22.2%;--y:45.7%" href="#e-parameters" aria-label="4, Dossier de travail et paramètres">4</a>
+      <a class="pin" style="--x:22.2%;--y:57.3%" href="#e-run-mode" aria-label="5, Mode d'exécution">5</a>
+      <a class="pin" style="--x:22.2%;--y:68.9%" href="#e-admin" aria-label="6, Exécuter en tant qu'administrateur">6</a>
+      <a class="pin" style="--x:22.2%;--y:80.5%" href="#e-clicks" aria-label="7, Maj-clic et Ctrl-clic">7</a>
+      <a class="pin" style="--x:2.8%;--y:88.4%" href="#e-help" aria-label="8, Aide">8</a>
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Choisissez ce que le bouton exécute <a class="ref" href="#e-target">3</a>, définissez son libellé <a class="ref" href="#e-caption">1</a> et son raccourci <a class="ref" href="#e-key">2</a>, puis son mode d'exécution <a class="ref" href="#e-run-mode">5</a>.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-caption">
+      <summary><span class="mk">1</span><span><span class="name">Libellé et icône</span><span class="one">Le texte et l'icône affichés sur la barre.</span></span></summary>
+      <div class="full">
+        <p>Laissez le libellé vide pour reprendre le nom de la commande. Le champ d'icône accepte un chemin de programme ou de fichier d'icône, ou reste vide pour l'icône par défaut.</p>
+      </div>
+    </details>
+    <details class="el" id="e-key">
+      <summary><span class="mk">2</span><span><span class="name">Raccourci clavier</span><span class="one">Une combinaison de touches qui déclenche ce bouton.</span></span></summary>
+      <div class="full">
+        <p>Saisissez une combinaison telle que Ctrl+Alt+B, ou laissez vide. Si la touche est réservée ou invalide, la raison s'affiche dessous et OK reste désactivé jusqu'à correction.</p>
+      </div>
+    </details>
+    <details class="el" id="e-target">
+      <summary><span class="mk">3</span><span><span class="name">Ce que le bouton exécute</span><span class="one">Une action Commander, un programme, un dossier, une commande utilisateur ou une chaîne.</span></span></summary>
+      <div class="full">
+        <p>Saisissez un identifiant d'action, un chemin de programme ou de dossier, une commande utilisateur ou un fichier de chaîne. Pour un bouton de chaîne, Modifier les étapes ouvre l'éditeur de chaîne après enregistrement ; Retirer supprime le bouton de la barre.</p>
+      </div>
+    </details>
+    <details class="el" id="e-parameters">
+      <summary><span class="mk">4</span><span><span class="name">Dossier de travail et paramètres</span><span class="one">Arguments transmis au lancement du bouton.</span></span></summary>
+      <div class="full">
+        <p>Le dossier de travail définit le répertoire de départ (vide utilise le panneau actif). Les paramètres acceptent les variables Total Commander (%P, %T, %N, %M, %O, %E, %S, %L, %UL et ? en tête pour un aperçu avant lancement). Les mots de passe dans les paramètres sont refusés.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run-mode">
+      <summary><span class="mk">5</span><span><span class="name">Mode d'exécution</span><span class="one">Démarrer, Arrière-plan ou une file nommée.</span></span></summary>
+      <div class="full">
+        <p>Affiché pour les boutons que le service de tâches de FileDO peut exécuter. Choisissez Démarrer pour lancer directement, Arrière-plan pour la barre des tâches ou File d'attente avec un nom de file.</p>
+      </div>
+    </details>
+    <details class="el" id="e-admin">
+      <summary><span class="mk">6</span><span><span class="name">Exécuter en tant qu'administrateur</span><span class="one">Demander les droits élevés à Windows avant le lancement.</span></span></summary>
+      <div class="full">
+        <p>Activé, Windows demande l'autorisation à chaque lancement du bouton. Les tâches nécessitant les droits d'administrateur ne démarrent jamais sans vous.</p>
+      </div>
+    </details>
+    <details class="el" id="e-clicks">
+      <summary><span class="mk">7</span><span><span class="name">Maj-clic et Ctrl-clic</span><span class="one">Actions secondaires facultatives sur le même bouton.</span></span></summary>
+      <div class="full">
+        <p>Indiquez un dossier ou un programme dans Maj-clic ou Ctrl-clic pour lancer une autre cible en maintenant Maj ou Ctrl. Laissez vide pour aucune action secondaire.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-settings-bars.html"><b>Barres</b><span class="pill">Fenêtre</span><small>Barres de commandes, taille des icônes, ordre des boutons et barres Total Commander</small></a></li>
+    <li><a href="commander-chain-editor.html"><b>Éditeur de chaîne</b><span class="pill">Fenêtre</span><small>Enchaîner plusieurs étapes FileDO depuis un seul bouton de barre</small></a></li>
+    <li><a href="commander-settings-user-commands.html"><b>Commandes utilisateur</b><span class="pill">Fenêtre</span><small>Programmes nommés avec variables Total Commander et modes d'exécution</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenêtre</span><small>Travaillez sur les fichiers et les dossiers dans deux panneaux.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

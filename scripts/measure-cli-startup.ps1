@@ -20,9 +20,10 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'filedo-cli.ps1')
 Push-Location $repoRoot
 try {
-    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    New-FileDoDirectory -Path $OutDir
     $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
     $BuildAPath = (Resolve-Path -LiteralPath $BuildA).Path
     $BuildBPath = (Resolve-Path -LiteralPath $BuildB).Path
@@ -325,7 +326,7 @@ internal static class CliBenchProbe
     }
 
     function Initialize-Fixtures([string]$FixtureRoot, [string]$PathRootInBatch) {
-        New-Item -ItemType Directory -Force -Path $FixtureRoot | Out-Null
+        New-FileDoDirectory -Path $FixtureRoot
         $smallPath = Join-Path $FixtureRoot 'fixture-small.txt'
         $secondPath = Join-Path $FixtureRoot 'fixture-second.txt'
         $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
@@ -354,15 +355,15 @@ internal static class CliBenchProbe
         [System.IO.File]::WriteAllLines((Join-Path $FixtureRoot 'batch.lst'), $batchLines, $utf8NoBom)
 
         $emptyRoot = Join-Path $FixtureRoot 'state-empty'
-        New-Item -ItemType Directory -Force -Path (Join-Path $emptyRoot 'state') | Out-Null
-        New-Item -ItemType Directory -Force -Path (Join-Path $emptyRoot 'localappdata\FileDO\reveal') | Out-Null
+        New-FileDoDirectory -Path (Join-Path $emptyRoot 'state')
+        New-FileDoDirectory -Path (Join-Path $emptyRoot 'localappdata\FileDO\reveal')
 
         $popRoot = Join-Path $FixtureRoot 'state-populated'
         $popState = Join-Path $popRoot 'state'
         $popUndo = Join-Path $popState 'undo'
         $popReveal = Join-Path $popRoot 'localappdata\FileDO\reveal'
-        New-Item -ItemType Directory -Force -Path $popUndo | Out-Null
-        New-Item -ItemType Directory -Force -Path $popReveal | Out-Null
+        New-FileDoDirectory -Path $popUndo
+        New-FileDoDirectory -Path $popReveal
 
         # 50 representative history entries (~25 KB)
         $histEntries = @()
@@ -405,12 +406,11 @@ internal static class CliBenchProbe
     }
 
     function Copy-StateTemplate([string]$TemplateRoot, [string]$DestRoot) {
-        if (Test-Path -LiteralPath $DestRoot) {
-            Remove-Item -LiteralPath $DestRoot -Recurse -Force
+        Remove-FileDoItem -Path $DestRoot -Permanent
+        New-FileDoDirectory -Path $DestRoot
+        foreach ($part in 'state', 'localappdata') {
+            Copy-FileDoItem -Source (Join-Path $TemplateRoot $part) -Destination (Join-Path $DestRoot $part) -Replace
         }
-        New-Item -ItemType Directory -Force -Path $DestRoot | Out-Null
-        Copy-Item -LiteralPath (Join-Path $TemplateRoot 'state') -Destination $DestRoot -Recurse -Force
-        Copy-Item -LiteralPath (Join-Path $TemplateRoot 'localappdata') -Destination $DestRoot -Recurse -Force
     }
 
     function Get-ScenarioDefs($Fix) {
@@ -455,7 +455,7 @@ internal static class CliBenchProbe
 
     if ($Mode -eq 'VerifyParity') {
         $verifyDir = Join-Path $OutDir 'verify-parity'
-        New-Item -ItemType Directory -Force -Path $verifyDir | Out-Null
+        New-FileDoDirectory -Path $verifyDir
         $results = [System.Collections.Generic.List[string]]::new()
         $failCount = 0
 
@@ -520,7 +520,7 @@ internal static class CliBenchProbe
         # --events parity
         $evA = Join-Path $verifyDir 'eventsA.jsonl'
         $evB = Join-Path $verifyDir 'eventsB.jsonl'
-        Remove-Item $evA, $evB -Force -ErrorAction SilentlyContinue
+        foreach ($ev in $evA, $evB) { Remove-FileDoItem -Path $ev -Permanent -IgnoreErrors }
         $rEvA = Invoke-Captured $BuildAPath @('hash', $fixturesHost.Small, '--no-history', '--events', $evA) (Join-Path $verifyDir 'envA\state') (Join-Path $verifyDir 'envA\localappdata')
         $rEvB = Invoke-Captured $BuildBPath @('hash', $fixturesHost.Small, '--no-history', '--events', $evB) (Join-Path $verifyDir 'envB\state') (Join-Path $verifyDir 'envB\localappdata')
         $evLinesA = @(Get-Content $evA | ForEach-Object { $_ | ConvertFrom-Json })
@@ -551,18 +551,18 @@ internal static class CliBenchProbe
         Copy-StateTemplate $fixturesHost.StateEmpty $recRoot
         $revRoot = Join-Path $recRoot 'localappdata\FileDO\reveal'
         $staleDir = Join-Path $revRoot 'rv-stale-0303'
-        New-Item -ItemType Directory -Force -Path $staleDir | Out-Null
+        New-FileDoDirectory -Path $staleDir
         Set-Content -Path (Join-Path $staleDir 'secret.txt') -Value 'stale' -Encoding ASCII
         Set-Content -Path ($staleDir + '.lock') -Value '' -Encoding ASCII
 
         $activeDir = Join-Path $revRoot 'rv-active-0303'
-        New-Item -ItemType Directory -Force -Path $activeDir | Out-Null
+        New-FileDoDirectory -Path $activeDir
         Set-Content -Path (Join-Path $activeDir 'secret.txt') -Value 'active' -Encoding ASCII
         $activeLockPath = $activeDir + '.lock'
         $lockStream = [System.IO.File]::Open($activeLockPath, [System.IO.FileMode]::OpenOrCreate, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
 
         $undoDir = Join-Path $recRoot 'state\undo'
-        New-Item -ItemType Directory -Force -Path $undoDir | Out-Null
+        New-FileDoDirectory -Path $undoDir
         $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
         # Stale undo journal (dead PID 999999)
         [System.IO.File]::WriteAllText((Join-Path $undoDir 'active-1'), '999999', $utf8NoBom)
@@ -597,8 +597,8 @@ internal static class CliBenchProbe
         # Companion launcher compatibility (filedo_check, filedo_fill, filedo_test delegating to Build B filedo.exe)
         $compatDir = Join-Path $OutDir 'compat'
         $compatCleanTarget = Join-Path $compatDir 'empty-target'
-        New-Item -ItemType Directory -Force -Path $compatCleanTarget | Out-Null
-        Copy-Item -LiteralPath $BuildBPath -Destination (Join-Path $compatDir 'filedo.exe') -Force
+        New-FileDoDirectory -Path $compatCleanTarget
+        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $compatDir 'filedo.exe') -Replace
         $compatCases = @(
             @{ exe = 'filedo_check.exe'; args = @($fixturesHost.Small, '--no-history') },
             @{ exe = 'filedo_fill.exe'; args = @($compatCleanTarget, 'clean', '--yes', '--no-history') },
@@ -608,7 +608,7 @@ internal static class CliBenchProbe
             $comp = $cc.exe
             $srcComp = Join-Path $repoRoot "dist\bin\$comp"
             $dstComp = Join-Path $compatDir $comp
-            Copy-Item -LiteralPath $srcComp -Destination $dstComp -Force
+            Copy-FileDoItem -Source $srcComp -Destination $dstComp -Replace
             $cRes = Invoke-Captured $dstComp $cc.args (Join-Path $compatDir 'state') (Join-Path $compatDir 'localappdata')
             $compCode = $cRes.Code
             $compOut = $cRes.Out
@@ -628,7 +628,7 @@ internal static class CliBenchProbe
     if ($Mode -eq 'HostWarm') {
         $samplesFile = Join-Path $OutDir 'host-warm-samples.jsonl'
         $summaryFile = Join-Path $OutDir 'host-warm-summary.json'
-        if (Test-Path -LiteralPath $samplesFile) { Remove-Item -LiteralPath $samplesFile -Force }
+        Remove-FileDoItem -Path $samplesFile -Permanent
 
         $scenarios = Get-ScenarioDefs $fixturesHost
         $envA = Join-Path $OutDir 'host-env-a'
@@ -797,11 +797,11 @@ internal static class CliBenchProbe
         }
 
         $shareDir = Join-Path $OutDir 'sandbox-share'
-        if (Test-Path -LiteralPath $shareDir) { Remove-Item -LiteralPath $shareDir -Recurse -Force }
-        New-Item -ItemType Directory -Force -Path $shareDir | Out-Null
-        Copy-Item -LiteralPath $BuildAPath -Destination (Join-Path $shareDir 'filedo-a.exe') -Force
-        Copy-Item -LiteralPath $BuildBPath -Destination (Join-Path $shareDir 'filedo-b.exe') -Force
-        Copy-Item -LiteralPath $probeExe -Destination (Join-Path $shareDir 'CliBenchProbe.exe') -Force
+        Remove-FileDoItem -Path $shareDir -Permanent
+        New-FileDoDirectory -Path $shareDir
+        Copy-FileDoItem -Source $BuildAPath -Destination (Join-Path $shareDir 'filedo-a.exe') -Replace
+        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $shareDir 'filedo-b.exe') -Replace
+        Copy-FileDoItem -Source $probeExe -Destination (Join-Path $shareDir 'CliBenchProbe.exe') -Replace
         $sbFixtures = Initialize-Fixtures (Join-Path $shareDir 'fixtures') 'C:\bench\fixtures'
 
         if ($Mode -eq 'Diagnostics') {
@@ -934,7 +934,7 @@ $out.ToString() | Set-Content C:\in\sb-diag.txt -Encoding UTF8
         if ($Mode -eq 'SandboxCold') {
             $coldFile = Join-Path $OutDir 'sandbox-cold-samples.jsonl'
             $coldSummaryFile = Join-Path $OutDir 'sandbox-cold-summary.json'
-            if (Test-Path -LiteralPath $coldFile) { Remove-Item -LiteralPath $coldFile -Force }
+            Remove-FileDoItem -Path $coldFile -Permanent
 
             $coldScenarios = @(
                 [ordered]@{ name = 'version'; args = @('version'); marker = '^\s*version:\s+'; usesState = $false },
@@ -988,7 +988,7 @@ for ($s = 1; $s -le __COLD_SAMPLES__; $s++) {
                             $exeInSb = if ($b -eq 'A') { 'C:\bench\filedo-a.exe' } else { 'C:\bench\filedo-b.exe' }
                             $outJsonSb = 'C:\in\one-result.json'
                             $outJsonHost = Join-Path $shareDir 'one-result.json'
-                            if (Test-Path -LiteralPath $outJsonHost) { Remove-Item -LiteralPath $outJsonHost -Force }
+                            Remove-FileDoItem -Path $outJsonHost -Permanent
 
                             $stateFlags = ''
                             if ($sc.usesState) {

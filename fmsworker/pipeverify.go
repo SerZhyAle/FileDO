@@ -36,7 +36,9 @@ type identityOps struct {
 	userSID      func(pid uint32) (string, error)
 	selfSID      func() (string, error)
 	image        func(pid uint32) (string, error)
+	serviceImage func() (string, error) // the program the service manager starts for the FMS worker service
 	programFiles func() []string
+	protected    func(image string) error // nil: the image and every folder above it are held by the system
 }
 
 var machineIdentity = identityOps{
@@ -45,7 +47,9 @@ var machineIdentity = identityOps{
 	userSID:      processUserSID,
 	selfSID:      currentUserSID,
 	image:        processImage,
+	serviceImage: func() (string, error) { return serviceProgram(workerServiceName) },
 	programFiles: programFilesRoots,
+	protected:    protectedImage,
 }
 
 // verifyPipeServer is the production ServerVerifier.
@@ -63,7 +67,8 @@ func verifyPipeServer(conn net.Conn, credential bool) error {
 //
 // Anything else - another account, a system process that is not the service, a process whose account
 // cannot be read - is refused. A request that carries a password also needs the server image to be the
-// FMS worker, and under Program Files when it is the service.
+// FMS worker and, when it is the service, to run from Program Files or from a protected folder
+// (DISK-SHARE-66).
 func checkPipeServer(conn net.Conn, credential bool, ops identityOps) error {
 	pid, err := ops.pipePID(conn)
 	if err != nil {
@@ -88,6 +93,11 @@ func checkPipeServer(conn net.Conn, credential bool, ops identityOps) error {
 	}
 	if credential {
 		img, e := ops.image(pid)
+		if e != nil && isService {
+			// The service runs as LocalSystem, whose process an ordinary caller may not open. The service
+			// manager started it from its own entry, which only an administrator can change (FILEDO-1234).
+			img, e = ops.serviceImage()
+		}
 		if e != nil {
 			return untrusted("the image of the pipe's server process could not be read: %v", e)
 		}
@@ -95,7 +105,9 @@ func checkPipeServer(conn net.Conn, credential bool, ops identityOps) error {
 			return untrusted("the pipe's server is not the FMS worker")
 		}
 		if isService && !underAny(img, ops.programFiles()) {
-			return untrusted("the service worker does not run from Program Files")
+			if e := ops.protected(img); e != nil {
+				return untrusted("the service worker does not run from Program Files or a protected folder: %v", e)
+			}
 		}
 	}
 	return nil
@@ -166,6 +178,44 @@ func workerServicePID() (uint32, error) {
 		return 0, err
 	}
 	return st.ProcessId, nil
+}
+
+// serviceProgram is the program in the service manager's entry of a service.
+func serviceProgram(service string) (string, error) {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return "", err
+	}
+	defer windows.CloseServiceHandle(m)
+	name, err := windows.UTF16PtrFromString(service)
+	if err != nil {
+		return "", err
+	}
+	s, err := windows.OpenService(m, name, windows.SERVICE_QUERY_CONFIG)
+	if err != nil {
+		return "", err
+	}
+	defer windows.CloseServiceHandle(s)
+	buf := make([]uint64, 1024) // 8 KB, the most QueryServiceConfig ever returns, aligned as it demands
+	conf := (*windows.QUERY_SERVICE_CONFIG)(unsafe.Pointer(&buf[0]))
+	var need uint32
+	if err = windows.QueryServiceConfig(s, conf, uint32(len(buf)*8), &need); err != nil {
+		return "", err
+	}
+	return commandProgram(windows.UTF16PtrToString(conf.BinaryPathName))
+}
+
+// commandProgram is the program of a service's command line. A path with spaces and no quotes is cut at the
+// first space, so it never passes for the worker.
+func commandProgram(line string) (string, error) {
+	args, err := windows.DecomposeCommandLine(line)
+	if err != nil {
+		return "", err
+	}
+	if len(args) == 0 || !filepath.IsAbs(args[0]) {
+		return "", errors.New("the service entry names no full program path")
+	}
+	return args[0], nil
 }
 
 func processUserSID(pid uint32) (string, error) {

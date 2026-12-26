@@ -76,14 +76,14 @@ unchanged for a `cmd.exe` prompt.
 - **The build is the release build.** The four Go executables are built
   exactly as `release.yml` builds them: `windows/amd64`, CGO off,
   `goversioninfo -64` (PE version plus `app.manifest`), `-trimpath`, and the Go
-  that `go.mod`'s `toolchain` line pins (`go1.26.8`). The gate's `go test`
+  that `go.mod`'s `toolchain` line pins (`go1.26.12`). The gate's `go test`
   runs are amd64 too, so what `-Test` proves is a build of the same source,
   toolchain and flags as the one that ships - not the shipped bytes: the
   workflow rebuilds every executable on its runner, re-runs the gate's go
   tests on the tagged source first and smoke-checks its own build, and the
   GUI selftest and the PE-shape checks run only here (AUD-68-F1).
   `dist\bin\` holds amd64 executables. Any installed Go will do: the
-  script runs every go command under `GOTOOLCHAIN=go1.26.8`, so go starts the
+  script runs every go command under `GOTOOLCHAIN=go1.26.12`, so go starts the
   pinned toolchain from the module cache (fetching it once) even when a newer
   Go is on PATH - `GOTOOLCHAIN=auto` alone would only ever switch up to the pin.
   Prerequisites that are missing or different end the run with exit 2 before
@@ -92,19 +92,13 @@ unchanged for a `cmd.exe` prompt.
   (`go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1`),
   or a Windows that cannot run amd64 programs. A missing .NET 10 SDK is exit 2 as
   well, unless `-SkipGui` said so.
-- `-Test` runs twelve gate steps, recorded under these names in this order
+- `-Test` runs fourteen gate steps, recorded under these names in this order
   (a failing run prints the names; a green one prints
-  `build-gate <stamp>: PASS (ran 12, skipped 0)`, and `-SkipGui` counts
-  `gui-selftest` as skipped: `ran 11, skipped 1`): `smoke` - stamped-executable
+  `build-gate <stamp>: PASS (ran 14, skipped 0)`, and `-SkipGui` counts
+  `gui-selftest` and `commander-selftest` as skipped: `ran 12, skipped 2`): `smoke` - stamped-executable
   smoke tests, which also read each exe's build info (amd64, `-trimpath`, the
-  pinned Go, the PE version, the manifest); `compile-test-module` - the tests of
-  the three companion modules (`cmd\filedo-test`, `cmd\filedo-check`,
-  `cmd\filedo-fill`, each its own module), the placement registry and the
-  gated-packages check, all three always run so one run names every failure;
-  `fdsec` - the fdsec short tests; `vdisk` - the vdisk, fmsworker and backupzip tests;
-  `filedo-cli-and-vet` - the fdsec command-surface tests plus its vet baseline;
-  `gui-selftest` - the GUI self-test (its log is deleted first, so a missing log
-  is `COULD NOT VERIFY`, never the previous run's); `third-party-notices` -
+  pinned Go, the PE version, the manifest); then the cheap steps, seconds each:
+  `third-party-notices` -
   `THIRD-PARTY-NOTICES.txt` against the Go modules each shipped executable links
   (`packaging\check-third-party-notices.ps1`); `release-pins` - `release.yml`'s
   Go pin against `go.mod`'s; `internal-docs` - the documentation corpus:
@@ -112,8 +106,28 @@ unchanged for a `cmd.exe` prompt.
   `external-docs` - the published site and READMEs: sitemap, SEO block, locales
   and translation freshness, termbase, screenshots
   (`packaging\check-external-docs.ps1`); `build-inputs` - no build input is
-  git-ignored (`packaging\check-build-inputs.ps1`); and `help-pages` - the
-  in-app help set, its map and its baseline (`packaging\check-help.ps1`). Every
+  git-ignored (`packaging\check-build-inputs.ps1`); `help-pages` - the
+  in-app help set, its map and its baseline (`packaging\check-help.ps1`;
+  missing or stale pages and pictures are counted as documentation debt and pass,
+  and fail with `-ReleaseDocs`, which `release.ps1` passes);
+  `command-catalog` - the command metadata database (`packaging\check-command-catalog.ps1`;
+  release preparation writes the README command tables and the site command pages from it with
+  `packaging\build-command-artifacts.ps1 -Published`, which the script leaves alone without that switch);
+  and with `-HelpFreshness` `help-freshness` - the help set regenerated from the
+  built GUI and compared (`packaging\check-help.ps1 -Exe`, an interactive desktop
+  session). Then the long steps: `compile-test-module` - the tests of
+  the three companion modules (`cmd\filedo-test`, `cmd\filedo-check`,
+  `cmd\filedo-fill`, each its own module), the placement registry and the
+  gated-packages check, all three always run so one run names every failure;
+  `fdsec` - the fdsec short tests; `vdisk` - the vdisk, fmsworker and backupzip tests;
+  `filedo-cli-and-vet` - the fdsec command-surface tests plus its vet baseline;
+  `gui-selftest` - the GUI self-test (its log is deleted first, so a missing log
+  is `COULD NOT VERIFY`, never the previous run's); `commander-selftest` - FileDO
+  Commander's self-test (`dist\bin\filedo_commander.exe --selftest`: settings
+  round-trip, FileDO's language and theme, the window's rows). `-FailFast` ends the gate
+  after the cheap steps when one of them did not pass; `-ChecksOnly` builds
+  nothing and ends there, judging the executables already in `dist\bin`
+  (release.ps1 passes it when it reuses a recorded gate, FILEDO-0375). Every
   gated `go test` run ends in its own test verdict line,
   `go test <package>: PASS (run=N skipped=M)`, with each skipped test named above
   it; a package that discovers no test, or whose tests all skip, is
@@ -182,12 +196,14 @@ unchanged for a `cmd.exe` prompt.
 Full pipeline. Cuts from `main` only, with a clean/committed tree.
 
 ```powershell
-.\release.ps1                 # version = now (yyMMddHHmm)
+.\release.ps1                 # version = now (yyMMddHHmm), or the stamp of an earlier run that failed before the tag
 .\release.ps1 -Version 2606271600
-.\release.ps1 -DryRun         # everything EXCEPT push tag / submit / Store
+.\release.ps1 -DryRun         # everything EXCEPT push tag / submit / Store; records the gate's verdicts
+.\release.ps1 -Fresh          # ignore every recorded verdict: a new stamp, every pre-tag step runs
 .\release.ps1 -SkipStore      # CLI + winget only
 .\release.ps1 -SkipWinget     # skip winget sync + submit
 .\release.ps1 -SkipScoop      # leave the own Scoop bucket at the release it carries
+.\release.ps1 -Resume -Version <stamp> -ChocolateyPush   # submit after the version-specific approval
 .\release.ps1 -SkipOpsMount   # operations run without its mounted-disk tier (no UAC prompt)
 .\release.ps1 -OpsRebaseline  # accept this operations run as the new baseline (an intended change)
 .\release.ps1 -WingetInstallTest   # also install the synced manifest here, then uninstall
@@ -217,21 +233,49 @@ What it does, in order:
    `ProductVersion` read from the latest release's MSI. Then
    `packaging\check-winget-manifests.ps1 -NoNetwork` over `winget\` - the
    frozen anchors, checked while there is still no tag.
-2. **Gate** - `build.ps1 -Test -Msi` when WiX is installed here, `-Test` alone
-   when it is not, then the full fdsec run (amd64), then
+2. **Gate** - first **CI parity**, `packaging\check-ci-parity.ps1`: the build and
+   packaging steps of `release.yml`, read from the file itself, run on a clean clone
+   of the commit to be tagged with the step environment the workflow sets (about 1.5 min;
+   a CI-only breaker stops the release here, not after the tag; `-ListOnly` prints what
+   it would run). Then `build.ps1 -Test -FailFast -HelpFreshness`, plus `-Msi` when WiX
+   is installed here: the smoke check, the cheap checks and the **in-app help freshness
+   (rung 2)** run right after the build and stop the gate there on a miss, before the
+   go tests and the GUI selftest. Then the full fdsec run (amd64), then
    `govulncheck -mode=binary` over the four Go executables - the scan the
    workflow repeats after the tag, so it has to pass before it
    (`go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`), then the
    **operations run**, `tests\prove-operations.ps1`: every kind of filedo
    operation on small data with the freshly built `dist\bin\filedo.exe`,
    each step timed and each result checked, the whole run compared with the last
-   passing runs for a loss of function or of speed (see "The operations run" below),
-   and then **in-app help freshness (rung 2)**, `packaging\check-help.ps1 -Exe`
+   passing runs for a loss of function or of speed (see "The operations run" below);
+   it removes from the Recycle Bin the files its own undoable steps put there, so runs
+   do not slow each other down. Help freshness is `packaging\check-help.ps1 -Exe`
    against `dist\bin\filedo_win.exe` (guarded by an interactive desktop
-   session check, failing closed with exit 2 when non-interactive).
+   session check, failing closed with exit 2 when non-interactive); it ignores the
+   capture line's stamp and date in every language.
    The gate's build records itself in the release ledger as a release build.
    Fails *before* anything is tagged, and so does a gate that changed any file
    outside `packaging/release-binaries.sha256`.
+
+   **Step records (FILEDO-0375).** Each long step that passed - CI parity, the
+   gate's long half, help freshness, the full fdsec run, govulncheck, the
+   operations run - is recorded in `temp\release-steps\<stamp>\<step>.json`
+   with a fingerprint of what it judges: the git blob ids of the tracked files it
+   reads (the preflight proved the tree clean), the stamp, the tool versions, and for
+   the steps that judge binaries the SHA-256 of `dist\bin\*.exe`. A rerun of the same
+   stamp reuses a verdict whose fingerprint is unchanged and prints the list of reused
+   steps with the run each came from; without `-Version` it takes the newest untagged
+   stamp whose gate record still matches the tree. The cheap checks are never reused:
+   on a reused gate `build.ps1 -Test -ChecksOnly` runs them on the binaries already
+   in `dist\bin`. govulncheck is reused on its day only (its database changes),
+   `-OpsRebaseline` always runs the operations run, `-Fresh` ignores every record.
+   The gate's inputs are every tracked file except `packaging\release-steps.ps1`'s
+   list of paths no long gate step reads (`tests\`, `release.ps1`, this file, ..);
+   the go tests read `docs\`, `msix\`, `winget\` and `release.yml`, so a change
+   there runs the gate again. Prove early: `.\release.ps1 -DryRun` any day records
+   the same verdicts, and the release later only checks them. After a change to
+   `packaging\release-steps.ps1` or its list run `tests\release-steps-selftest.ps1`
+   (about two seconds, a scratch repository).
 3. **Commit** - writes `packaging\release-binaries.sha256` (via
    `packaging\release-binary-manifest.ps1 -Mode Write`, recording the stamp, PE
    version and SHA-256 of the six freshly built outputs while keeping the
@@ -278,6 +322,23 @@ What it does, in order:
    the version is left alone, a newer one is never rolled back, and a failure is
    recorded like the winget step's. The bucket's own Excavator schedule (from
    the template) is not what keeps it current: GitHub never registered it.
+
+   **7c. Chocolatey** - `packaging\update-chocolatey-package.ps1 -Version <stamp>`
+   reads the portable x64 release ZIP's SHA256 from the GitHub asset digest and
+   its `.sha256` sidecar. When they agree, it renders the source into a fresh
+   directory under `temp\chocolatey\<stamp>\` and runs `choco pack`. The NuGet
+   version is `YY.int(MMDD).int(HHmm)`, for example `26.1216.1400` for `2612161400`.
+   The command prints the local package path for verification on STAGING.
+
+   Before submission, record the candidate's passing STAGING install and uninstall
+   results and obtain the owner's approval for that stamp. Register the version
+   mapping under PACKAGE-VERSIONING W2 before the first publication. The owner
+   configures the API key in Chocolatey for `https://push.chocolatey.org/` after
+   the first STAGING check. Use `-ChocolateyPush` only for the approved stamp.
+   The final checklist distinguishes a local package from a submission awaiting
+   moderation. A failed requested submission returns exit 1 after the other
+   channels finish. After moderation, verify the live package with
+   `choco info filedo --source https://community.chocolatey.org/api/v2/`.
 8. **Store** - builds the unsigned MSIX into `msix\out\`, **pinned to this
    release's stamp** (`filedo.exe` prints it; `filedo_win.exe` carries it as
    its PE version and `BuildStamp`), and **only from sources equal to the
@@ -526,7 +587,7 @@ the tag:
   failed before publishing (no release, or a release with none of the six)
   still goes through.
 - **Least privilege.** Every action is pinned to a commit SHA, checkout does
-  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.26.8`
+  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.26.12`
   (`GOTOOLCHAIN=local`, checked against `go.mod`). The Windows build job can
   only read the repository; a separate job that runs no project code takes
   the six verified files and is the only one allowed to write the release.
@@ -538,7 +599,7 @@ the tag:
 - `gh` authenticated (`gh auth login`) - used for push, release polling,
   asset download, and the winget submit token.
 - `wingetcreate` - `winget install Microsoft.WingetCreate`.
-- Go `1.26.8` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
+- Go `1.26.12` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
   gate refuses any other, because it must build what the workflow builds.
 - govulncheck - `go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`.
 - For the operations run's mounted-disk tier: the ability to accept one UAC prompt, and the Windows iSCSI
@@ -583,7 +644,9 @@ the result into the PR - a fresh install alone does not prove an upgrade:
    lists **one** FileDO, the shortcuts still work, and the feature selection
    made the first time is still in force. Do it once more with two builds
    stamped the same day (one at 12:00, one at 17:00): still one FileDO, and
-   `Get-CimInstance Win32_Product -Filter "Name='FileDO'"` returns one row.
+   `Get-CimInstance Win32_Product -Filter "Name='FileDO'"` returns one row
+   (native: `filedo query apps` hides system components and merges equal entries,
+   so it cannot count MSI registrations).
 2. **Change.** Apps and features > FileDO > Modify (Uninstall/Change in the
    classic Control Panel) opens the MSI's maintenance page; Change shows the
    feature tree, and turning Explorer integration off and on there takes the
@@ -609,7 +672,8 @@ the result into the PR - a fresh install alone does not prove an upgrade:
 5. **Deselecting works.** `msiexec /i <msi> /qn ADDLOCAL=Main` leaves no
    Explorer entries, no `.fdd` type and no desktop icon. The `.fdd` feature
    (`DiskContainerIntegration`) has its own checklist - install, deselect,
-   the double-click routes, uninstall with `reg query` before and after - in
+   the double-click routes, uninstall with `reg query` before and after (native:
+   the walk reads the keys on a machine with no FileDO installed) - in
    `tests/vd_manual.md`, sections 1 to 3.
 6. **Uninstall leaves nothing.** After a removal, `HKLM\Software\Classes\.fd-sec`
    and `...\FileDO.SecureContainer` are gone, and so is the `PATH` entry.
@@ -631,6 +695,11 @@ is a change to both, in the same commit.
 label and command line with what the wxs writes, in both directions.
 
 ### If something fails mid-release
+
+- **Failed before the tag** - fix the cause, commit, and run `.\release.ps1` again
+  without `-Version`: it takes the stamp of the failed run and repeats only the
+  steps whose inputs changed (the list of reused steps is printed). `-Fresh`
+  starts over with a new stamp.
 
 A release whose tag is out and whose CI failed before publishing is resumed,
 not re-cut. A release that was **published** and is broken is never repaired

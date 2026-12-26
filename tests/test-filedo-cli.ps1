@@ -12,7 +12,10 @@
   Exit codes (CHECK-VERDICT): 0 = PASS, 1 = FAIL, 2 = COULD NOT VERIFY.
 #>
 [CmdletBinding()]
-param()
+param(
+    # Only the FileDO-against-native parity of every step, with both times. Split off to keep each run under 5 s.
+    [switch]$Parity
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -41,6 +44,11 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 
 $scratch = Join-Path $repoRoot ("temp\FILEDO-0312\cli-selftest-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $savedDisable = $env:FILEDO_CLI_DISABLE
+$savedStats = $env:FILEDO_CLI_STATS_LOG
+$env:FILEDO_CLI_STATS_LOG = 'off'
+$savedProbeCache = $env:FILEDO_CLI_PROBE_CACHE
+# The run never reads or writes the user's own probe cache.
+$env:FILEDO_CLI_PROBE_CACHE = Join-Path $scratch 'probe-cache.tsv'
 Remove-Item Env:FILEDO_CLI_DISABLE -ErrorAction SilentlyContinue
 Reset-FileDoCliCache
 
@@ -55,12 +63,243 @@ try {
     [IO.File]::WriteAllText($f1, "alpha-content`n", [Text.UTF8Encoding]::new($false))
     [IO.File]::WriteAllText($f2, "beta-content`n", [Text.UTF8Encoding]::new($false))
 
+    if (-not $Parity) {
     # 1. Capability probing
     $cli = Resolve-FileDoCli
     Check 'Resolve-FileDoCli finds filedo.exe' ($null -ne $cli -and (Test-Path -LiteralPath $cli.Exe -PathType Leaf))
     foreach ($op in @('hash', 'copy', 'delete', 'backup', 'query processes', 'wait')) {
         Check "Capability '$op' discovered" (Test-FileDoCliOperation $op)
     }
+
+    # 1b. An existence question is answered by FileDO without a probe (FILEDO-1461)
+    Reset-FileDoCliCache
+    $gone = Join-Path $scratch 'not-there.txt'
+    Check 'Test-FileDoPath finds a file' (Test-FileDoPath -Path $f1 -PathType Leaf)
+    Check 'Test-FileDoPath finds a folder' (Test-FileDoPath -Path $srcDir -PathType Container)
+    Check 'Test-FileDoPath says a missing path is missing' (-not (Test-FileDoPath -Path $gone))
+    $missing = @(Get-FileDoMissingPath -Path @($f1, $gone))
+    Check 'Get-FileDoMissingPath names only the missing path' ($missing.Count -eq 1 -and $missing[0] -ceq $gone) ($missing -join ', ')
+    Check 'Existence questions made no probe' (-not $script:FileDoCliProbed)
+    Check 'Existence questions were answered by FileDO' ((Invoke-FileDoExists -Full @($f1)).Json.command -eq 'exists')
+    Check 'Existence questions left the probe for later' (-not $script:FileDoCliProbed)
+
+    # 1c. A program that does not answer `exists` changes no answer
+    $savedExe = $env:FILEDO_CLI_EXE
+    try {
+        $deaf = Join-Path $scratch 'deaf.cmd'
+        [IO.File]::WriteAllText($deaf, "@exit /b 10`r`n")
+        $env:FILEDO_CLI_EXE = $deaf
+        Reset-FileDoCliCache
+        Check 'A program without exists: a file is still found' (Test-FileDoPath -Path $f1 3>$null)
+        Check 'A program without exists: a missing path stays missing' (-not (Test-FileDoPath -Path $gone 3>$null))
+    } finally {
+        $env:FILEDO_CLI_EXE = $savedExe
+        Reset-FileDoCliCache
+    }
+
+    # 1d. Compact probe and disk cache, on a stand-in program that logs each call (FILEDO-1484)
+    $savedExe = $env:FILEDO_CLI_EXE
+    $savedCache = $env:FILEDO_CLI_PROBE_CACHE
+    try {
+        $calls = Join-Path $scratch 'fake-calls.txt'
+        $fake = Join-Path $scratch 'fake.cmd'
+        $json = '{"families":[{"name":"f","operations":[{"name":"hash","options":["--x","nohist"]},{"name":"wait","options":[]}]}],"commands":[{"name":"open","options":[]}]}'
+        $body = "@echo off`r`n>>`"%~dp0fake-calls.txt`" echo %*`r`necho $json`r`n"
+        [IO.File]::WriteAllText($fake, $body)
+        $env:FILEDO_CLI_EXE = $fake
+        $env:FILEDO_CLI_PROBE_CACHE = Join-Path $scratch 'fake-cache.tsv'
+        function Get-FakeCalls { if ([IO.File]::Exists($calls)) { @([IO.File]::ReadAllLines($calls)).Count } else { 0 } }
+
+        Reset-FileDoCliCache
+        $first = Resolve-FileDoCli
+        Check 'Probe asks for the compact list first' (([IO.File]::ReadAllLines($calls))[0] -match '^commands --compact --json')
+        Check 'Probe writes the disk cache' ([IO.File]::Exists($env:FILEDO_CLI_PROBE_CACHE))
+        Reset-FileDoCliCache
+        $second = Resolve-FileDoCli
+        Check 'Cache hit starts no program' ((Get-FakeCalls) -eq 1)
+        Check 'Cache hit holds the same operations' (($second.Ops.Count -eq $first.Ops.Count) -and $second.Ops.Contains('open') -and $second.NoHistOps.Contains('hash'))
+        Check 'Option lines stay unparsed until asked' ($second.ContainsKey('RawOptionLines'))
+        Check 'Cached option is found' (Test-FileDoCliOption 'hash' '--x')
+        Check 'Cached absent option is refused' (-not (Test-FileDoCliOption 'wait' '--x'))
+
+        [IO.File]::AppendAllText($fake, "rem longer`r`n")
+        Reset-FileDoCliCache
+        $null = Resolve-FileDoCli
+        Check 'A changed size invalidates the cache' ((Get-FakeCalls) -eq 2)
+        [IO.File]::SetLastWriteTimeUtc($fake, [DateTime]::UtcNow.AddHours(-1))
+        Reset-FileDoCliCache
+        $null = Resolve-FileDoCli
+        Check 'A changed write time invalidates the cache' ((Get-FakeCalls) -eq 3)
+
+        $env:FILEDO_CLI_PROBE_CACHE = 'off'
+        Reset-FileDoCliCache
+        $null = Resolve-FileDoCli
+        Check 'FILEDO_CLI_PROBE_CACHE=off probes again' ((Get-FakeCalls) -eq 4)
+
+        # A program without --compact: exit 10, then the full list, and no friction.
+        $old = Join-Path $scratch 'old.cmd'
+        [IO.File]::WriteAllText($old, "@echo off`r`nif `"%2`"==`"--compact`" exit /b 10`r`necho $json`r`n")
+        $env:FILEDO_CLI_EXE = $old
+        Reset-FileDoCliCache
+        $oldCli = Resolve-FileDoCli 3>&1
+        Check 'Exit 10 on compact falls back without friction' (@($oldCli).Count -eq 1 -and $oldCli.Ops.Contains('hash'))
+
+        $savedLog = $env:FILEDO_CLI_STATS_LOG
+        $env:FILEDO_CLI_STATS_LOG = Join-Path $scratch 'row.jsonl'
+        Write-FileDoStatRecord -Step "a`"b\c`td" -Way 'filedo' -Ms 1.5
+        $env:FILEDO_CLI_STATS_LOG = $savedLog
+        $row = [IO.File]::ReadAllText((Join-Path $scratch 'row.jsonl')) | ConvertFrom-Json
+        Check 'A statistics row is valid JSON' ($row.step -ceq "a`"b\c`td" -and $row.ms -eq 1.5 -and $row.pid -eq $PID)
+    } finally {
+        $env:FILEDO_CLI_EXE = $savedExe
+        $env:FILEDO_CLI_PROBE_CACHE = $savedCache
+        Reset-FileDoCliCache
+    }
+
+    # 1e. Resident MCP client for exists (FILEDO-1487)
+    $savedExe = $env:FILEDO_CLI_EXE
+    $savedMcp = $env:FILEDO_CLI_MCP
+    $savedMcpAfter = $env:FILEDO_CLI_MCP_AFTER
+    $savedLog = $env:FILEDO_CLI_STATS_LOG
+    try {
+        $mcpLog = Join-Path $scratch 'mcp-calls.txt'
+        $mcpServerScript = Join-Path $scratch 'fake-mcp.ps1'
+        $mcpServerCmd = Join-Path $scratch 'fake-mcp.cmd'
+        $hostExe = (Get-Process -Id $PID).Path
+        $fakeMcpBody = @'
+param([string]$Mode = 'ok', [string]$LogPath = '')
+$ErrorActionPreference = 'Stop'
+$utf8 = [Text.UTF8Encoding]::new($false)
+$writer = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), $utf8)
+$writer.AutoFlush = $true
+$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $utf8)
+if ($LogPath) { [IO.File]::AppendAllText($LogPath, "start:$Mode`n", $utf8) }
+while ($null -ne ($line = $reader.ReadLine())) {
+    if (-not $line.Trim()) { continue }
+    $msg = $line | ConvertFrom-Json
+    if (-not $msg.PSObject.Properties['id'] -or $null -eq $msg.id) { continue }
+    $id = [int]$msg.id
+    $method = [string]$msg.method
+    if ($LogPath) { [IO.File]::AppendAllText($LogPath, "req:$method`n", $utf8) }
+    if ($method -eq 'initialize') {
+        $writer.WriteLine('{"jsonrpc":"2.0","id":' + $id + ',"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"fake-filedo","version":"1"}}}')
+    } elseif ($method -eq 'tools/list') {
+        $tools = if ($Mode -eq 'no-exists') { '[{"name":"list"}]' } else { '[{"name":"list"},{"name":"exists"}]' }
+        $writer.WriteLine('{"jsonrpc":"2.0","id":' + $id + ',"result":{"tools":' + $tools + '}}')
+    } elseif ($method -eq 'tools/call') {
+        if ($Mode -eq 'unknown-tool') {
+            $writer.WriteLine('{"jsonrpc":"2.0","id":' + $id + ',"error":{"code":-32602,"message":"Unknown tool: exists"}}')
+        } else {
+            $paths = @($msg.params.arguments.paths)
+            $rows = New-Object System.Collections.Generic.List[string]
+            $there = 0; $missing = 0
+            foreach ($p in $paths) {
+                $ps = [string]$p
+                $ex = [IO.File]::Exists($ps) -or [IO.Directory]::Exists($ps)
+                $kind = if ([IO.Directory]::Exists($ps)) { 'folder' } elseif ([IO.File]::Exists($ps)) { 'file' } else { 'missing' }
+                if ($ex) { $there++ } else { $missing++ }
+                $ep = $ps.Replace('\', '\\').Replace('"', '\"')
+                [void]$rows.Add('{"path":"' + $ep + '","exists":' + ($ex.ToString().ToLowerInvariant()) + ',"kind":"' + $kind + '"}')
+            }
+            $allEx = ($there -eq $paths.Count).ToString().ToLowerInvariant()
+            $ans = '{"schemaVersion":1,"command":"exists","status":"done","verdict":"Done","exitCode":0,"elapsedMs":0,"numbers":{"existingPaths":' + $there + ',"missingPaths":' + $missing + ',"unknownPaths":0},"data":{"paths":[' + ([string]::Join(',', $rows)) + '],"allExist":' + $allEx + '}}'
+            $writer.WriteLine('{"jsonrpc":"2.0","id":' + $id + ',"result":{"structuredContent":' + $ans + ',"content":[{"type":"text","text":"ok"}],"isError":false}}')
+        }
+    }
+}
+'@
+        [IO.File]::WriteAllText($mcpServerScript, $fakeMcpBody, [Text.UTF8Encoding]::new($false))
+        $cmdBody = "@echo off`r`nif `"%1`"==`"mcp`" (`r`n  `"$hostExe`" -NoProfile -File `"$mcpServerScript`" -Mode `"%FAKE_MCP_MODE%`" -LogPath `"$mcpLog`"`r`n  exit /b %ERRORLEVEL%`r`n)`r`nif `"%1`"==`"exists`" (`r`n  >>`"$mcpLog`" echo oneshot:exists`r`n  `"$hostExe`" -NoProfile -Command `"`$p='%2'; `$d=[IO.Directory]::Exists(`$p); `$f=[IO.File]::Exists(`$p); `$ex=`$d -or `$f; `$k=if(`$d){'folder'}elseif(`$f){'file'}else{'missing'}; `$ep=`$p.Replace('\','\\'); Write-Output ('{""""schemaVersion"""":1,""""command"""":""""exists"""",""""status"""":""""done"""",""""verdict"""":""""Done"""",""""exitCode"""":0,""""numbers"""":{""""unknownPaths"""":0},""""data"""":{""""paths"""":[{""""path"""":""""'+`$ep+'"""",""""exists"""":'+`$ex.ToString().ToLowerInvariant()+',""""kind"""":""""'+`$k+'""""}]}}')`"`r`n  exit /b 0`r`n)`r`nexit /b 10`r`n"
+        [IO.File]::WriteAllText($mcpServerCmd, $cmdBody, [Text.UTF8Encoding]::new($false))
+
+        function Get-McpStarts {
+            if (-not [IO.File]::Exists($mcpLog)) { return 0 }
+            $n = 0
+            foreach ($l in [IO.File]::ReadAllLines($mcpLog)) { if ($l.StartsWith('start:')) { $n++ } }
+            return $n
+        }
+        function Get-OneShotCalls {
+            if (-not [IO.File]::Exists($mcpLog)) { return 0 }
+            $n = 0
+            foreach ($l in [IO.File]::ReadAllLines($mcpLog)) { if ($l -eq 'oneshot:exists') { $n++ } }
+            return $n
+        }
+
+        $mcpStats = Join-Path $scratch 'mcp-stats.jsonl'
+        $env:FILEDO_CLI_EXE = $mcpServerCmd
+        $env:FILEDO_CLI_STATS_LOG = $mcpStats
+        Remove-Item Env:FILEDO_CLI_MCP -ErrorAction SilentlyContinue
+        $env:FILEDO_CLI_MCP_AFTER = '3'
+        $env:FAKE_MCP_MODE = 'ok'
+        $mcpGone = Join-Path $scratch 'mcp-missing.txt'
+
+        # Threshold activation + reuse + parity + no probe + stats reason + cleanup
+        if ([IO.File]::Exists($mcpLog)) { [IO.File]::Delete($mcpLog) }
+        Reset-FileDoCliCache
+        $r1 = Test-FileDoPath -Path $f1 -PathType Leaf
+        $r2 = Test-FileDoPath -Path $srcDir -PathType Container
+        Check 'MCP does not start before threshold' ($r1 -and $r2 -and (Get-McpStarts) -eq 0 -and (Get-OneShotCalls) -eq 2) "starts=$(Get-McpStarts) oneshot=$(Get-OneShotCalls)"
+        $r3 = Test-FileDoPath -Path $f1 -PathType Container
+        $r4 = Test-FileDoPath -Path $mcpGone
+        $missMcp = @(Get-FileDoMissingPath -Path @($f1, $mcpGone, $srcDir))
+        $mcpPid = if ($null -ne $global:FileDoCliMcpClient -and $null -ne $global:FileDoCliMcpClient.Process) { $global:FileDoCliMcpClient.Process.Id } else { 0 }
+        Check 'MCP starts at threshold and is reused across calls' ((Get-McpStarts) -eq 1 -and (Get-OneShotCalls) -eq 2 -and $mcpPid -gt 0) "starts=$(Get-McpStarts) oneshot=$(Get-OneShotCalls) pid=$mcpPid"
+        Check 'MCP parity matches file/folder/missing/batch' ((-not $r3) -and (-not $r4) -and $missMcp.Count -eq 1 -and $missMcp[0] -ceq $mcpGone) ($missMcp -join ', ')
+        Check 'MCP exists calls made no capability probe' (-not $script:FileDoCliProbed)
+        $statLines = @(Get-Content -LiteralPath $mcpStats | ForEach-Object { $_ | ConvertFrom-Json })
+        Check 'MCP exists stats record reason=mcp' (@($statLines | Where-Object { $_.way -eq 'filedo' -and $_.reason -eq 'mcp' }).Count -eq 3)
+        Reset-FileDoCliCache
+        Check 'Reset-FileDoCliCache clears resident MCP client' ($null -eq $global:FileDoCliMcpClient)
+
+        # Opt-out via FILEDO_CLI_MCP=0
+        if ([IO.File]::Exists($mcpLog)) { [IO.File]::Delete($mcpLog) }
+        $env:FILEDO_CLI_MCP = '0'
+        $env:FILEDO_CLI_MCP_AFTER = '1'
+        Reset-FileDoCliCache
+        $opt1 = Test-FileDoPath -Path $f1
+        $opt2 = Test-FileDoPath -Path $mcpGone
+        Check 'FILEDO_CLI_MCP=0 keeps MCP disabled' ($opt1 -and (-not $opt2) -and (Get-McpStarts) -eq 0 -and (Get-OneShotCalls) -eq 2) "starts=$(Get-McpStarts)"
+
+        # Missing `exists` in tools/list -> silent fallback, no respawn
+        if ([IO.File]::Exists($mcpLog)) { [IO.File]::Delete($mcpLog) }
+        Remove-Item Env:FILEDO_CLI_MCP -ErrorAction SilentlyContinue
+        $env:FILEDO_CLI_MCP_AFTER = '1'
+        $env:FAKE_MCP_MODE = 'no-exists'
+        Reset-FileDoCliCache
+        $w1 = @(Test-FileDoPath -Path $f1 3>&1)
+        $w2 = @(Test-FileDoPath -Path $mcpGone 3>&1)
+        Check 'Missing exists in tools/list falls back silently once' (($w1.Count -eq 1 -and $w1[0] -eq $true) -and ($w2.Count -eq 1 -and $w2[0] -eq $false) -and (Get-McpStarts) -eq 1 -and $null -eq $global:FileDoCliMcpClient) "starts=$(Get-McpStarts) w1=$($w1 -join '|') w2=$($w2 -join '|')"
+
+        # `Unknown tool: exists` on tools/call -> silent fallback, no respawn
+        if ([IO.File]::Exists($mcpLog)) { [IO.File]::Delete($mcpLog) }
+        $env:FAKE_MCP_MODE = 'unknown-tool'
+        Reset-FileDoCliCache
+        $u1 = @(Test-FileDoPath -Path $f1 3>&1)
+        $u2 = @(Test-FileDoPath -Path $mcpGone 3>&1)
+        Check 'Unknown tool exists falls back silently once' (($u1.Count -eq 1 -and $u1[0] -eq $true) -and ($u2.Count -eq 1 -and $u2[0] -eq $false) -and (Get-McpStarts) -eq 1 -and $null -eq $global:FileDoCliMcpClient) "starts=$(Get-McpStarts) u1=$($u1 -join '|') u2=$($u2 -join '|')"
+
+        # Live filedo.exe fallback (whether current _APP exposes exists in MCP or not)
+        $env:FILEDO_CLI_EXE = $savedExe
+        $env:FILEDO_CLI_MCP_AFTER = '1'
+        Reset-FileDoCliCache
+        $liveOut = @(Test-FileDoPath -Path $f1 3>&1)
+        $liveOut2 = @(Test-FileDoPath -Path $mcpGone 3>&1)
+        Check 'Live filedo.exe exists works with MCP enabled and no warnings' (($liveOut.Count -eq 1 -and $liveOut[0] -eq $true) -and ($liveOut2.Count -eq 1 -and $liveOut2[0] -eq $false)) "o1=$($liveOut -join '|') o2=$($liveOut2 -join '|')"
+    } finally {
+        $env:FILEDO_CLI_EXE = $savedExe
+        $env:FILEDO_CLI_STATS_LOG = $savedLog
+        if ($null -ne $savedMcp) { $env:FILEDO_CLI_MCP = $savedMcp } else { Remove-Item Env:FILEDO_CLI_MCP -ErrorAction SilentlyContinue }
+        if ($null -ne $savedMcpAfter) { $env:FILEDO_CLI_MCP_AFTER = $savedMcpAfter } else { Remove-Item Env:FILEDO_CLI_MCP_AFTER -ErrorAction SilentlyContinue }
+        Remove-Item Env:FAKE_MCP_MODE -ErrorAction SilentlyContinue
+        Reset-FileDoCliCache
+    }
+
+    # 1e. File size and the Hidden attribute (FILEDO-1466)
+    Check 'Get-FileDoFileSize matches Get-Item' ((Get-FileDoFileSize -Path $f1) -eq (Get-Item -LiteralPath $f1).Length)
+    $hid = Join-Path $scratch 'hid'
+    [void][IO.Directory]::CreateDirectory($hid)
+    Set-FileDoHidden -Path $hid
+    Check 'Set-FileDoHidden hides a folder' (([IO.File]::GetAttributes($hid) -band [IO.FileAttributes]::Hidden) -ne 0)
 
     # 2. Single-file hash
     $native1 = (Get-FileHash -LiteralPath $f1 -Algorithm SHA256).Hash
@@ -110,6 +349,38 @@ try {
     $rootEntries = @($zr.Entries | ForEach-Object { $_.FullName })
     $zr.Dispose()
     Check 'New-FileDoZip -IncludeRoot prefixes entries with src/' (($rootEntries | Where-Object { $_ -like 'src/*' }).Count -ge 2) ($rootEntries -join ', ')
+    # A folder entry of its own is what `filedo backup` writes and a native zip of this tree does not.
+    Check 'New-FileDoZip -IncludeRoot is made by filedo backup' ($rootEntries -contains 'src/') ($rootEntries -join ', ')
+
+    # 5b. A non-ASCII name survives an OEM console
+    $uniDir = Join-Path $scratch 'uni'
+    [void][IO.Directory]::CreateDirectory($uniDir)
+    $uniName = -join [char[]](0x0444, 0x0430, 0x0439, 0x043B, 0x0451, 0x002E, 0x0074, 0x0078, 0x0074)
+    [IO.File]::WriteAllText((Join-Path $uniDir $uniName), 'u')
+    $savedEncoding = [Console]::OutputEncoding
+    try {
+        [Text.Encoding]::RegisterProvider([Text.CodePagesEncodingProvider]::Instance)
+        [Console]::OutputEncoding = [Text.Encoding]::GetEncoding(866)
+        $uniMap = Get-FileDoDirSha256Map -Path $uniDir
+        Check 'Non-ASCII name intact under cp866' ($uniMap.ContainsKey($uniName)) (($uniMap.Keys) -join ', ')
+        Check 'Console encoding restored after a call' ([Console]::OutputEncoding.CodePage -eq 866)
+    } finally {
+        [Console]::OutputEncoding = $savedEncoding
+    }
+
+    # 5c. An extensionless 'filedo' earlier on PATH is skipped. Selection only: running such a file would
+    # open the "Select an app" dialog.
+    $shimDir = Join-Path $scratch 'shim'
+    [void][IO.Directory]::CreateDirectory($shimDir)
+    [IO.File]::WriteAllText((Join-Path $shimDir 'filedo'), "#!/bin/sh`n")
+    $savedPath = $env:PATH
+    try {
+        $env:PATH = $shimDir + [IO.Path]::PathSeparator + $env:PATH
+        $picked = Get-FileDoPathCommand
+        Check 'Extensionless filedo on PATH is skipped' (-not $picked -or $picked -ne (Join-Path $shimDir 'filedo')) $picked
+    } finally {
+        $env:PATH = $savedPath
+    }
 
     # 6. Process detection (must pass without falling back or emitting friction)
     $procProbe = Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--name', 'pwsh.exe')
@@ -143,10 +414,87 @@ try {
     $fbZip = Join-Path $scratch 'fb.zip'
     New-FileDoZip -Source $srcDir -Destination $fbZip -IncludeRoot
     Check 'Fallback New-FileDoZip writes zip' (Test-Path -LiteralPath $fbZip -PathType Leaf)
+    $fbPlain = Join-Path $scratch 'fb-plain.zip'
+    New-FileDoZip -Source $srcDir -Destination $fbPlain
+    $zf = [IO.Compression.ZipFile]::OpenRead($fbPlain)
+    $fbEntries = @($zf.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+    $zf.Dispose()
+    Check 'Fallback New-FileDoZip plain keeps the contents at the root' ($fbEntries -contains 'alpha.txt' -and $fbEntries -contains 'nested/beta.txt') ($fbEntries -join ', ')
+    $fbTree = Join-Path $scratch 'fb-tree'
+    Copy-FileDoItem -Source $srcDir -Destination $fbTree -Replace -Permanent
+    Check 'Fallback Copy-FileDoItem copies a folder tree' (Test-Path -LiteralPath (Join-Path $fbTree 'nested\beta.txt') -PathType Leaf)
     Check 'Fallback Test-FileDoProcessRunning detects pwsh' (Test-FileDoProcessRunning -Name 'pwsh')
     Remove-FileDoItem -Path $fbCopy -Permanent
     Check 'Fallback Remove-FileDoItem deletes file' (-not (Test-Path -LiteralPath $fbCopy))
+    }
+    if ($Parity) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    # 10. The same answer through FileDO and natively, with both times (FILEDO-1137)
+    $env:FILEDO_CLI_STATS_LOG = Join-Path $scratch 'stats.jsonl'
+    [IO.File]::WriteAllText((Join-Path $srcDir 'hidden.txt'), "h`n")
+    (Get-Item -LiteralPath (Join-Path $srcDir 'hidden.txt')).Attributes = 'Hidden'
+    $other = Join-Path $scratch 'other'
+    [void][IO.Directory]::CreateDirectory((Join-Path $other 'nested'))
+    [IO.File]::WriteAllText((Join-Path $other 'alpha.txt'), "ALPHA-V2`n", [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $other 'extra.txt'), "extra`n")
+    [IO.File]::WriteAllText((Join-Path $scratch 'old.txt'), 'beta')
+    [IO.File]::WriteAllText((Join-Path $scratch 'new.txt'), 'gamma')
+    $cmpZip = Join-Path $scratch 'cmp.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($srcDir, $cmpZip)
+
+    $steps = [ordered]@{
+        'list'          = { (Get-FileDoListing -Path $srcDir) -join '|' }
+        'list-recurse'  = { (Get-FileDoListing -Path $srcDir -Recurse -Name '*.txt' -Newest) -join '|' }
+        'list-dirs'     = { (Get-FileDoListing -Path $srcDir -Type dir) -join '|' }
+        'list-set'      = {
+            $set = Get-FileDoListingSet -Query @(@{ Path = $srcDir }, @{ Path = $srcDir; Name = '*.none' }, @{ Path = $srcDir; Name = '*.txt'; Recurse = $true }, @{ Path = $srcDir; Type = 'dir' })
+            "$($set.Count):" + (($set | ForEach-Object { @($_) -join '|' }) -join ';')
+        }
+        'find-file'     = { (@(Find-FileDoFile -Root $srcDir -Name '*.txt') | Sort-Object) -join '|' }
+        'compare'       = { Compare-FileDoFolder -Left $srcDir -Right $other | ConvertTo-Json -Compress }
+        'mkdir'         = { $d = Join-Path $scratch "mk-$mode\a\b"; New-FileDoDirectory -Path $d; [string](Test-Path -LiteralPath $d) }
+        'move'          = {
+            $s = Join-Path $scratch "mv-$mode.txt"; [IO.File]::WriteAllText($s, 'm')
+            $d = Join-Path $scratch "mv-$mode\to.txt"
+            Move-FileDoItem -Source $s -Destination $d -Replace -Permanent
+            "$(Test-Path -LiteralPath $s)/$([IO.File]::ReadAllText($d))"
+        }
+        'archive-list'  = { (@(Get-FileDoZipEntry -Path $cmpZip) | ForEach-Object { "$($_.Name.Replace('\', '/')):$($_.Length)" } | Sort-Object) -join '|' }
+        'archive-text'  = { [string](Get-FileDoZipEntryText -Path $cmpZip -Entry 'alpha.txt') }
+        'text-info'     = { [string]@((Get-FileDoTextInfo -Path $srcDir).files).Count }
+        'replace-text'  = {
+            $t = Join-Path $scratch "rt-$mode.txt"; [IO.File]::WriteAllText($t, "beta beta`n")
+            $null = Invoke-FileDoReplaceText -Path @($t) -OldFile (Join-Path $scratch 'old.txt') -NewFile (Join-Path $scratch 'new.txt') -Expect '2'
+            [IO.File]::ReadAllText($t)
+        }
+        'wait-pid'      = { [string](Wait-FileDoPid -ProcessId 999999 -Timeout '1s') }
+        'wait-exists'   = { [string](Wait-FileDoPath -Path $f1 -Condition exists -Timeout '1s') }
+        'wait-delay'    = { $t = [Diagnostics.Stopwatch]::StartNew(); Wait-FileDoDelay -For '200ms'; [string]($t.ElapsedMilliseconds -ge 200) }
+        'wait-timeout'  = { [string](Wait-FileDoPath -Path (Join-Path $scratch 'never') -Condition exists -Timeout '300ms') }
+    }
+    foreach ($name in $steps.Keys) {
+        $answers = @{}
+        $times = @{}
+        foreach ($mode in 'filedo', 'native') {
+            if ($mode -eq 'native') { $env:FILEDO_CLI_DISABLE = '1' } else { Remove-Item Env:FILEDO_CLI_DISABLE -ErrorAction SilentlyContinue }
+            Reset-FileDoCliCache
+            $null = Resolve-FileDoCli
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $answers[$mode] = (& $steps[$name] | Out-String).Trim()
+            $times[$mode] = [Math]::Round($sw.Elapsed.TotalMilliseconds)
+        }
+        Check ("Same answer: {0} (filedo {1} ms, native {2} ms)" -f $name, $times.filedo, $times.native) ($answers.filedo -ceq $answers.native -and $answers.filedo -ne '') "filedo=[$($answers.filedo)] native=[$($answers.native)]"
+    }
+    $rows = @(Get-Content -LiteralPath $env:FILEDO_CLI_STATS_LOG | ForEach-Object { $_ | ConvertFrom-Json })
+    Check 'Statistics record every step both ways' (@($rows | Where-Object way -eq 'filedo').Count -gt 0 -and @($rows | Where-Object reason -eq 'disabled').Count -gt 0)
+    $rows | Where-Object { $_.way -eq 'fallback' -and $_.reason -ne 'disabled' } | ForEach-Object { Write-Host "  note  fallback: $($_.step) reason=$($_.reason)" }
+    $env:FILEDO_CLI_STATS_LOG = Join-Path $scratch 'no-such-dir-is-a-file'
+    [void][IO.Directory]::CreateDirectory($env:FILEDO_CLI_STATS_LOG)
+    Check 'An unwritable statistics log does not fail the caller' (Wait-FileDoPath -Path $f1 -Condition exists -Timeout '1s')
+    }
 } finally {
+    $env:FILEDO_CLI_STATS_LOG = $savedStats
+    $env:FILEDO_CLI_PROBE_CACHE = $savedProbeCache
     if ($null -ne $savedDisable) { $env:FILEDO_CLI_DISABLE = $savedDisable } else { Remove-Item Env:FILEDO_CLI_DISABLE -ErrorAction SilentlyContinue }
     Reset-FileDoCliCache
     Remove-Item -LiteralPath $scratch -Recurse -Force -ErrorAction SilentlyContinue

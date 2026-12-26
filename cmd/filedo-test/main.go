@@ -80,7 +80,7 @@ del, delete, d    -> delete the test files when the test passes
 clean, c          -> delete the test files a test or a fill left behind
 
 GLOBAL OPTIONS, handed to filedo.exe unchanged:
-  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist
+  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist  --json  --quiet
   -y  --yes  --force
 
 EXIT CODES: 0 passed or done; 1 defect found; 2 unclassified failure;

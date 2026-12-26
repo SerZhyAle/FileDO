@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Les outils FileDO sur la sélection</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Les outils FileDO sur la sélection</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>Les outils FileDO sur la sélection</h1></div>
+    <p class="lead">Sommes de contrôle, doublons, protection, effacement et plus</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-tools.fr.dark.png" width="1167" height="754" alt="Les outils FileDO sur la sélection : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-tools.fr.light.png" width="1167" height="754" alt="">
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Faites une sélection <a class="ref" href="#e-selection">1</a>, puis choisissez un outil dans le menu du clic droit.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-selection">
+      <summary><span class="mk">1</span><span><span class="name">Sélection</span><span class="one">Les outils portent sur la sélection.</span></span></summary>
+      <div class="full">
+        <p>Sélectionnez des éléments, ou placez-vous sur l'un d'eux, et faites un clic droit : les outils adaptés sont dans le menu et dans la liste des commandes. Ils ne sont pas proposés dans une archive ni dans un fichier protégé ouvert. Les longs s'exécutent en arrière-plan comme des tâches de la bande.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-sizes">
+      <summary><span class="mk">2</span><span><span class="name">Tailles de tous les dossiers</span><span class="one">Mesure tous les dossiers du panneau.</span></span></summary>
+      <div class="full">
+        <p>Les tailles apparaissent dans la ligne sous la liste. Rien n'est écrit.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-checksums">
+      <summary><span class="mk">3</span><span><span class="name">Sommes de contrôle</span><span class="one">Calcule les sommes de contrôle de la sélection.</span></span></summary>
+      <div class="full">
+        <p>Une tâche en arrière-plan lit les fichiers et dossiers sélectionnés et calcule leurs sommes de contrôle.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-duplicates">
+      <summary><span class="mk">4</span><span><span class="name">Trouver les doublons</span><span class="one">Cherche les fichiers au contenu identique.</span></span></summary>
+      <div class="full">
+        <p>La fenêtre « Fichiers en double » s'ouvre : la recherche se fait en arrière-plan et seul ce que vous choisissez est supprimé. F1 y ouvre sa propre aide.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-backup">
+      <summary><span class="mk">5</span><span><span class="name">Sauvegarder le dossier</span><span class="one">Crée un zip vérifié du dossier.</span></span></summary>
+      <div class="full">
+        <p>Le zip va dans le dossier de l'autre panneau, ou à côté du dossier si c'est le même endroit.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-offload">
+      <summary><span class="mk">6</span><span><span class="name">Déplacer avec vérification</span><span class="one">Copier, relire, puis mettre l'original à la corbeille.</span></span></summary>
+      <div class="full">
+        <p>Chaque élément est copié dans le dossier de l'autre panneau, la copie est relue et comparée par SHA-256, puis seulement l'original va à la corbeille. Une tâche par élément.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-secure">
+      <summary><span class="mk">7</span><span><span class="name">Protection par mot de passe (.fd-sec)</span><span class="one">Protéger, restaurer ou ouvrir un moment.</span></span></summary>
+      <div class="full">
+        <p>Protéger par mot de passe, Restaurer depuis .fd-sec et Ouvrir .fd-sec temporairement ouvrent FileDO dans sa propre fenêtre de console, qui demande le mot de passe. Il ne figure jamais dans une ligne de commande, l'historique ou un journal de tâche.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wipe">
+      <summary><span class="mk">8</span><span><span class="name">Effacer sans récupération</span><span class="one">Tapez WIPE pour confirmer.</span></span></summary>
+      <div class="full">
+        <p>Ce qui est effacé ne peut pas être récupéré. Rien ne se passe tant que vous n'avez pas tapé le mot WIPE. L'outil refuse la racine du lecteur système et le dossier Windows.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-drive">
+      <summary><span class="mk">9</span><span><span class="name">Outils du lecteur</span><span class="one">Seulement pour les cartes mémoire et lecteurs USB.</span></span></summary>
+      <div class="full">
+        <p>Faites un clic droit sur un lecteur amovible. Vérifier la taille réelle du lecteur teste s'il contient ce qu'il annonce. Supprimer les fichiers de test de FileDO du lecteur ne touche qu'aux fichiers FILL_ et speedtest_ laissés par FileDO, après confirmation ; Annuler est la réponse par défaut. Aucun des deux ne s'exécute sur le lecteur système.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-vdisks">
+      <summary><span class="mk">10</span><span><span class="name">Disques virtuels</span><span class="one">Les disques de FileDO dans la barre des lecteurs.</span></span></summary>
+      <div class="full">
+        <p>Le menu des lecteurs contient Disques virtuels : tous les disques enregistrés dans FileDO, montés ou non. Un clic en monte un, avec la demande de Windows si nécessaire, et ouvre le nouveau lecteur dans le panneau. Un clic sur un disque monté le démonte. La version du Microsoft Store n'a pas cette entrée : Windows ne permet pas à un programme du Store de connecter ces disques.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name">Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-duplicates.html"><b>Fichiers en double</b><span class="pill">Fenêtre</span><small>Trouvez les fichiers au contenu identique et gardez une copie de chacun.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Comparer les dossiers</b><span class="pill">Fenêtre</span><small>Voyez en quoi deux dossiers diffèrent et rendez-les identiques.</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Bande des tâches</b><span class="pill">Fenêtre</span><small>Ce qui tourne et attend, sous les panneaux</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenêtre</span><small>Travaillez sur les fichiers et les dossiers dans deux panneaux.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

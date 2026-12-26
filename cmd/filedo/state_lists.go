@@ -46,11 +46,18 @@ const (
 	checkGoodListName   = "check_files.list"   // check's files read cleanly
 	stateListTimeLayout = time.RFC3339Nano
 
+	// checkFullGoodListName: files read cleanly from start to end (check --mode full).
+	checkFullGoodListName = "check_files_full.list"
+
 	// stateListFormat is the line format this build writes and trusts.
 	stateListFormat = 2
 	// stateListHeaderPrefix opens the header line every list this build
 	// writes: the prefix, then the format number.
 	stateListHeaderPrefix = "# filedo-state-list "
+
+	// stateListCompactMinLines avoids rewriting small state lists when only
+	// a few paths are appended more than once.
+	stateListCompactMinLines = 256
 )
 
 // fileStamp is what a list remembers about one file.
@@ -135,6 +142,7 @@ func loadStateList(path string) (*fileStateList, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	sawHeader, sawLine := false, false
+	validLines := 0
 	for sc.Scan() {
 		line := strings.TrimRight(sc.Text(), "\r")
 		if strings.TrimSpace(line) == "" {
@@ -167,6 +175,7 @@ func loadStateList(path string) (*fileStateList, error) {
 			l.legacyIgnored++
 			continue
 		}
+		validLines++
 		l.entries[stateListKey(fields[0])] = fileStamp{size: size, mod: mod, vol: uint32(vol), fid: fid}
 	}
 	if l.newerFormat {
@@ -178,6 +187,9 @@ func loadStateList(path string) (*fileStateList, error) {
 		return l, sc.Err()
 	}
 	l.needsRewrite = l.legacyIgnored > 0 || (sawLine && !sawHeader)
+	if validLines > stateListCompactMinLines && validLines > len(l.entries)*2 {
+		l.needsRewrite = true
+	}
 	return l, sc.Err()
 }
 

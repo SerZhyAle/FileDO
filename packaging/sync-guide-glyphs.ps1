@@ -60,7 +60,9 @@ $glyphDir = Join-Path $root 'assets\glyphs'
 # that are not site pages.
 $docs = Join-Path $root 'docs'
 $skip = 'ua', 'kit', 'assets', 'help', 'contracts'
-$pages = Get-ChildItem -LiteralPath $docs -Filter '*.html' -File -Recurse |
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
+$global:LASTEXITCODE = 0
+$pages = @(Get-FileDoListing -Path $docs -Name '*.html' -Recurse | ForEach-Object { [IO.FileInfo]$_ }) |
     Where-Object { $skip -notcontains ([IO.Path]::GetRelativePath($docs, $_.FullName) -split '[\\/]')[0] } |
     Sort-Object FullName
 
@@ -74,7 +76,7 @@ $symbols = @{}
 function Get-Symbol([string]$id) {
     if (-not $symbols.ContainsKey($id)) {
         $file = Join-Path $glyphDir "$id.svg"
-        if (-not (Test-Path -LiteralPath $file)) { return $null }
+        if (-not (Test-FileDoPath -Path $file)) { return $null }
         $svg = [IO.File]::ReadAllText($file)
         $m = [regex]::Match($svg, '(?s)<svg\b[^>]*\bviewBox="([^"]+)"[^>]*>(.*)</svg>')
         if (-not $m.Success) { throw "assets/glyphs/$id.svg has no <svg viewBox=..> element" }

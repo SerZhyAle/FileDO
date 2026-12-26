@@ -48,8 +48,16 @@ func createSpeedSource(name string, sizeMB int, showProgress bool) (string, erro
 	return "", lastErr
 }
 
+// speedTestResult is what one speed test measured, in MB/s. A direction the
+// test did not reach stays 0.
+type speedTestResult struct {
+	WriteMBps float64
+	ReadMBps  float64
+}
+
 // runSpeedTest measures one target. kind is "Device", "Folder" or "Network".
-func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool, logger *HistoryLogger) error {
+func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool, logger *HistoryLogger) (speedTestResult, error) {
+	var speeds speedTestResult
 	lower := strings.ToLower(kind)
 	if logger != nil {
 		logger.SetCommand(lower, targetPath, "speed")
@@ -57,11 +65,11 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 		logger.SetParameter("noDelete", noDelete)
 		logger.SetParameter("shortFormat", shortFormat)
 	}
-	fail := func(err error) error {
+	fail := func(err error) (speedTestResult, error) {
 		if logger != nil {
 			logger.SetError(err)
 		}
-		return err
+		return speeds, err
 	}
 
 	sizeMB, err := parseSizeMB(sizeMBStr, 1, 10240)
@@ -86,9 +94,15 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 	if err := probeWritable(targetPath); err != nil {
 		return fail(err)
 	}
+	// Known before the start: the source file alone can take half a minute.
+	if free, _, ferr := capacityFreeSpace(targetPath); ferr == nil && free < int64(sizeMB)*capMiB {
+		return fail(withReason(exitClassf(13, "insufficient free space: the speed test writes a file of %d MB, but only %d MB is free on %s",
+			sizeMB, free/capMiB, targetPath), reasonVolumeFull, map[string]interface{}{
+			"requiredBytes": int64(sizeMB) * capMiB, "availableBytes": free}))
+	}
 
 	if !shortFormat {
-		fmt.Printf("✓ %s is accessible and writable\n\n", kind)
+		decoratedf("✓ %s is accessible and writable\n\n", kind)
 		fmt.Printf("Step 2: Creating test file (%d MB)..\n", sizeMB)
 	}
 
@@ -100,7 +114,7 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 	}
 	defer func() {
 		if err := os.Remove(localPath); err != nil && !shortFormat {
-			fmt.Printf("⚠ Warning: Could not remove local file: %v\n", err)
+			decoratedf("⚠ Warning: Could not remove local file: %v\n", err)
 		}
 	}()
 	createDuration := time.Since(startCreate)
@@ -109,7 +123,7 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 	downloadPath := filepath.Join(filepath.Dir(localPath), fmt.Sprintf("speedtest_download_%d_%d.txt", sizeMB, stamp))
 
 	if !shortFormat {
-		fmt.Printf("✓ Test file created in %s\n\n", formatDuration(createDuration))
+		decoratedf("✓ Test file created in %s\n\n", formatDuration(createDuration))
 		fmt.Printf("Step 3: Upload Speed Test - Copying file to the %s..\n", lower)
 		fmt.Printf("Source: %s\n", localPath)
 		fmt.Printf("Target: %s\n", targetFile)
@@ -128,13 +142,14 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 			return
 		}
 		if err := os.Remove(targetFile); err != nil && !shortFormat {
-			fmt.Printf("⚠ Warning: Could not remove the %s's test file: %v\n", lower, err)
+			decoratedf("⚠ Warning: Could not remove the %s's test file: %v\n", lower, err)
 		}
 	}()
 	uploadSpeedMBps := speedMBps(bytesUploaded, uploadDuration)
+	speeds.WriteMBps = uploadSpeedMBps
 
 	if !shortFormat {
-		fmt.Printf("\n✓ File uploaded successfully\n")
+		decoratedf("\n✓ File uploaded successfully\n")
 		fmt.Printf("Upload completed in %s\n", formatDuration(uploadDuration))
 		fmt.Printf("Upload Speed: %.2f MB/s (%.2f Mbps)\n\n", uploadSpeedMBps, uploadSpeedMBps*8)
 		fmt.Printf("Step 4: Download Speed Test - Copying file from the %s..\n", lower)
@@ -152,10 +167,11 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 	downloadDuration := time.Since(startDownload)
 	defer func() {
 		if err := os.Remove(downloadPath); err != nil && !shortFormat {
-			fmt.Printf("⚠ Warning: Could not remove downloaded file: %v\n", err)
+			decoratedf("⚠ Warning: Could not remove downloaded file: %v\n", err)
 		}
 	}()
 	downloadSpeedMBps := speedMBps(bytesDownloaded, downloadDuration)
+	speeds.ReadMBps = downloadSpeedMBps
 
 	if shortFormat {
 		fmt.Printf("Upload completed in   %s, Speed: %6.1f MB/s (%6.1f Mbps)\n",
@@ -163,14 +179,14 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 		fmt.Printf("Download completed in %s, Speed: %6.1f MB/s (%6.1f Mbps)\n",
 			formatDuration(downloadDuration), downloadSpeedMBps, downloadSpeedMBps*8)
 	} else {
-		fmt.Printf("\n✓ File downloaded successfully\n")
+		decoratedf("\n✓ File downloaded successfully\n")
 		fmt.Printf("Download completed in %s\n", formatDuration(downloadDuration))
 		fmt.Printf("Download Speed: %.2f MB/s (%.2f Mbps)\n\n", downloadSpeedMBps, downloadSpeedMBps*8)
 		fmt.Printf("Step 5: Cleaning up test files..\n")
 		if noDelete {
-			fmt.Printf("✓ %s test file kept: %s\n", kind, targetFile)
+			decoratedf("✓ %s test file kept: %s\n", kind, targetFile)
 		} else {
-			fmt.Printf("✓ Test files will be removed\n")
+			decoratedf("✓ Test files will be removed\n")
 		}
 		fmt.Printf("\nSpeed Test Summary:\n")
 		fmt.Printf("File size: %d MB\n", sizeMB)
@@ -198,7 +214,7 @@ func runSpeedTest(kind, targetPath, sizeMBStr string, noDelete, shortFormat bool
 		logger.SetResult("downloadTimeSec", downloadDuration.Seconds())
 		logger.SetSuccess()
 	}
-	return nil
+	return speeds, nil
 }
 
 // speedMBps is bytes over a duration in MB/s; a zero duration is one

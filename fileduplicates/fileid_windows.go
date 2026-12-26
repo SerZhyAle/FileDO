@@ -275,10 +275,10 @@ type preferDirMatcher struct {
 func pathWithinClean(childPath, parentDir string) bool {
 	c := filepath.Clean(childPath)
 	p := filepath.Clean(parentDir)
-	if abs, err := filepath.Abs(c); err == nil {
+	if abs, err := fsx.Abs(c); err == nil {
 		c = abs
 	}
-	if abs, err := filepath.Abs(p); err == nil {
+	if abs, err := fsx.Abs(p); err == nil {
 		p = abs
 	}
 	lc, lp := strings.ToLower(c), strings.ToLower(p)
@@ -305,7 +305,7 @@ func newPreferDirMatcher(dirs []string) *preferDirMatcher {
 			continue
 		}
 		abs := filepath.Clean(trimmed)
-		if a, err := filepath.Abs(abs); err == nil {
+		if a, err := fsx.Abs(abs); err == nil {
 			abs = a
 		}
 		t := preferDirTier{abs: abs}
@@ -411,10 +411,10 @@ func sameDirPath(a, b string) bool {
 		return same
 	}
 	ca, cb := filepath.Clean(a), filepath.Clean(b)
-	if aa, err := filepath.Abs(ca); err == nil {
+	if aa, err := fsx.Abs(ca); err == nil {
 		ca = aa
 	}
-	if ab, err := filepath.Abs(cb); err == nil {
+	if ab, err := fsx.Abs(cb); err == nil {
 		cb = ab
 	}
 	return strings.EqualFold(ca, cb)

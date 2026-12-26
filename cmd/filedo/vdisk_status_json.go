@@ -180,6 +180,8 @@ type vdSnapContainer struct {
 	LogicalSize   int64        `json:"logical_size"`
 	Clean         *bool        `json:"clean"`
 	LastGood      vdStamp      `json:"last_good_save"`
+	// SaveInProgress is an interrupted ram save (FDD-FORMAT 10.4), additive.
+	SaveInProgress bool `json:"save_in_progress,omitempty"`
 	Auto          bool         `json:"auto"`
 	Mount         *vdSnapMount `json:"mount"`
 	Shared        bool         `json:"shared,omitempty"`
@@ -556,6 +558,7 @@ func vdSnapFile(row *vdSnapContainer, wantID string) {
 	clean := info.Clean
 	row.Clean = &clean
 	row.LastGood = vdStamp(info.LastGoodSave)
+	row.SaveInProgress = info.SaveInProgress
 	if row.ContainerID == "" {
 		row.ContainerID = info.ContainerID
 	}

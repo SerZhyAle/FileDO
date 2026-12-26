@@ -72,7 +72,7 @@ jobs:
           # One toolchain for every channel (CI-03): equal to go.mod's `toolchain` line.
           # setup-go's go-version-file reads only the `go` line (the language floor), so the
           # version is spelled here, and build.ps1's gate fails when the two differ.
-          go-version: '1.26.8'
+          go-version: '1.26.12'
           # setup-go enables module/build caching by default but only keys off the
           # root go.sum. This repo has 4 modules, so list each go.sum to keep the
           # cache key correct (a stale key = silent cache misses on every release).
@@ -202,8 +202,64 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "go test ./fmsworker/ failed - nothing is built or published" }
           go test ./backupzip/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./backupzip/ failed - nothing is built or published" }
+          go test ./inspectrule/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./inspectrule/ failed - nothing is built or published" }
+          go test ./diskindex/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./diskindex/ failed - nothing is built or published" }
+          go test ./diskvolume/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./diskvolume/ failed - nothing is built or published" }
+          go test ./diskfollow/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./diskfollow/ failed - nothing is built or published" }
           go test ./rehash/ -count=1
           if ($LASTEXITCODE -ne 0) { throw "go test ./rehash/ failed - nothing is built or published" }
+          go test ./servwire/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./servwire/ failed - nothing is built or published" }
+          go test ./histstore/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./histstore/ failed - nothing is built or published" }
+          go test ./cmdmask/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./cmdmask/ failed - nothing is built or published" }
+          go test ./syswatch/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./syswatch/ failed - nothing is built or published" }
+          go test ./drivehealth/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./drivehealth/ failed - nothing is built or published" }
+          go test ./procinfo/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./procinfo/ failed - nothing is built or published" }
+          go test ./fileholders/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./fileholders/ failed - nothing is built or published" }
+          go test ./shadowcopy/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./shadowcopy/ failed - nothing is built or published" }
+          go test ./callstat/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./callstat/ failed - nothing is built or published" }
+          go test ./regread/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./regread/ failed - nothing is built or published" }
+          go test ./backupset/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./backupset/ failed - nothing is built or published" }
+          go test ./fileident/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./fileident/ failed - nothing is built or published" }
+          go test ./procstop/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./procstop/ failed - nothing is built or published" }
+          go test ./supervise/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./supervise/ failed - nothing is built or published" }
+          go test ./sizehist/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./sizehist/ failed - nothing is built or published" }
+          go test ./dirwatch/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./dirwatch/ failed - nothing is built or published" }
+          go test ./logtail/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./logtail/ failed - nothing is built or published" }
+          go test ./coordlock/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./coordlock/ failed - nothing is built or published" }
+          go test ./procwatch/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./procwatch/ failed - nothing is built or published" }
+          go test ./netdiag/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./netdiag/ failed - nothing is built or published" }
+          go test ./prune/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./prune/ failed - nothing is built or published" }
+          go test ./structdata/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./structdata/ failed - nothing is built or published" }
+          go test ./hvguests/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./hvguests/ failed - nothing is built or published" }
+          go test ./cmd/filedoserv/ -count=1
+          if ($LASTEXITCODE -ne 0) { throw "go test ./cmd/filedoserv/ failed - nothing is built or published" }
           # A package with tests that no gate runs is a regression that ships green (AUD-92-F1).
           & .\packaging\check-gated-packages.ps1
           if ($LASTEXITCODE -ne 0) { throw "packaging\check-gated-packages.ps1 failed - nothing is built or published" }
@@ -225,7 +281,7 @@ jobs:
           } finally {
             Remove-Item cmd\filedo\resource.syso -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "go test gate: PASS (cmd\filedo-test compile, fdsec -short, vdisk, fmsworker, backupzip, gated-package check, cmd\filedo)"
+          Write-Host "go test gate: PASS (cmd\filedo-test compile, fdsec -short, vdisk, fmsworker, backupzip, inspectrule, diskindex, diskvolume, diskfollow, servwire, histstore, cmdmask, syswatch, drivehealth, procinfo, fileholders, shadowcopy, callstat, regread, backupset, fileident, procstop, supervise, sizehist, dirwatch, logtail, coordlock, procwatch, netdiag, prune, structdata, hvguests, filedoserv, gated-package check, cmd\filedo)"
 
       - name: Build binaries
         shell: pwsh
@@ -314,6 +370,10 @@ jobs:
           # Not VERSION: dotnet reads that variable as the package Version, and a stamp does not fit one.
           BUILD_STAMP: ${{ steps.ver.outputs.version }}
           PE_VERSION: ${{ steps.ver.outputs.peVersion }}
+          # FILEDO-0570: Commander's Google Drive sign-in client (Desktop app), two repository secrets the
+          # owner sets. Unset, they are empty strings and the Commander is built with the Drive channel hidden.
+          FILEDO_COMMANDER_DRIVE_CLIENT_ID: ${{ secrets.FILEDO_COMMANDER_DRIVE_CLIENT_ID }}
+          FILEDO_COMMANDER_DRIVE_CLIENT_SECRET: ${{ secrets.FILEDO_COMMANDER_DRIVE_CLIENT_SECRET }}
         run: |
           $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
           $singleOut = Join-Path $env:GITHUB_WORKSPACE 'dist\gui-single'
@@ -323,12 +383,13 @@ jobs:
           $nugetConfig = Join-Path $env:GITHUB_WORKSPACE 'filedo_wpf\nuget.config'
           New-Item -ItemType Directory -Force -Path $singleOut, $looseOut | Out-Null
 
-          # 1. Single-file compressed self-contained publish for the Portable ZIP.
+          # 1. Single-file self-contained publish for the Portable ZIP.
+          #    FILEDO-1416: no bundle compression (as Commander, FILEDO-1413) - compressed assemblies sit in private memory.
           dotnet publish filedo_wpf\FileDOWpf.vbproj `
             -c Release -r win-x64 --self-contained true `
             --configfile $nugetConfig `
             -p:PublishSingleFile=true `
-            -p:EnableCompressionInSingleFile=true `
+            -p:EnableCompressionInSingleFile=false `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
             -p:DebugType=None -p:DebugSymbols=false `
@@ -355,6 +416,54 @@ jobs:
             if (-not (Test-Path (Join-Path $looseOut $req))) { throw "loose publish missing $req" }
           }
 
+          # 3. FileDO Commander (FILEDO-0508): single-file, like build.ps1 builds it, with its
+          #    colour schemes beside it. The ZIP carries both; the MSI puts them into Commander's
+          #    own folder.
+          $cmdOut = Join-Path $env:GITHUB_WORKSPACE 'dist\commander-single'
+          New-Item -ItemType Directory -Force -Path $cmdOut | Out-Null
+          #    Its Drive client pair reaches MSBuild as properties through these two variables, for this
+          #    publish only (as build.ps1 does); a missing secret builds the Drive channel hidden.
+          if ($env:FILEDO_COMMANDER_DRIVE_CLIENT_ID -and $env:FILEDO_COMMANDER_DRIVE_CLIENT_SECRET) {
+            $env:CommanderDriveClientId = $env:FILEDO_COMMANDER_DRIVE_CLIENT_ID
+            $env:CommanderDriveClientSecret = $env:FILEDO_COMMANDER_DRIVE_CLIENT_SECRET
+          } else {
+            Write-Host "::warning::FILEDO_COMMANDER_DRIVE_CLIENT_ID/_SECRET are not set: this Commander hides the Google Drive channel"
+          }
+          # FILEDO-1413: no bundle compression, as build.ps1: compressed assemblies sit in private memory.
+          dotnet publish filedo_commander\FileDOCommander.vbproj `
+            -c Release -r win-x64 --self-contained true `
+            --configfile (Join-Path $env:GITHUB_WORKSPACE 'filedo_commander\nuget.config') `
+            -p:PublishSingleFile=true `
+            -p:EnableCompressionInSingleFile=false `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+            -p:DebugType=None -p:DebugSymbols=false `
+            "-p:BuildStamp=$env:BUILD_STAMP" "-p:AssemblyVersion=$env:PE_VERSION" `
+            -o $cmdOut
+          $cmdPublishExit = $LASTEXITCODE
+          Remove-Item Env:CommanderDriveClientId, Env:CommanderDriveClientSecret -ErrorAction SilentlyContinue
+          if ($cmdPublishExit -ne 0) { throw "Commander publish failed" }
+          Copy-Item (Join-Path $cmdOut 'filedo_commander.exe') $stage -Force
+          Copy-Item (Join-Path $cmdOut 'schemes') (Join-Path $stage 'schemes') -Recurse -Force
+          # FILEDO-1534: the starter column add-on manifests, as build.ps1 stages them.
+          Copy-Item (Join-Path $cmdOut 'addons') (Join-Path $stage 'addons') -Recurse -Force
+          Copy-Item (Join-Path $cmdOut 'fms-share-worker') (Join-Path $stage 'fms-share-worker') -Recurse -Force
+          Remove-Item $cmdOut -Recurse -Force -ErrorAction SilentlyContinue
+
+      # FILEDO-0868: stage the 5-locale Win32 MUI string resource DLL beside filedo.exe in
+      # dist\FileDO so both the portable ZIP and the MSI (via msi-stage) carry it.
+      - name: Build FileDOShell.dll
+        shell: pwsh
+        env:
+          PE_VERSION: ${{ steps.ver.outputs.peVersion }}
+        run: |
+          $stage = Join-Path $env:GITHUB_WORKSPACE 'dist\FileDO'
+          $shellOut = Join-Path $env:GITHUB_WORKSPACE 'dist\shellext'
+          & .\shellext\build-shellext.ps1 -OutDir $shellOut -FileVersion $env:PE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw "shellext build failed" }
+          Copy-Item (Join-Path $shellOut 'FileDOShell.dll') (Join-Path $stage 'FileDOShell.dll') -Force
+          Remove-Item $shellOut -Recurse -Force -ErrorAction SilentlyContinue
+
       - name: Smoke staged release artifacts
         shell: pwsh
         env:
@@ -371,7 +480,23 @@ jobs:
           }
           $gui = (Get-Item (Join-Path $stage 'filedo_win.exe')).VersionInfo.FileVersion
           if ($gui -ne $env:PE_VERSION) { throw "filedo_win.exe PE version '$gui' does not match '$env:PE_VERSION'" }
-          Write-Host "release-artifacts ${version}: PASS (5 stamped executables)"
+          $cmd = (Get-Item (Join-Path $stage 'filedo_commander.exe')).VersionInfo.FileVersion
+          if ($cmd -ne $env:PE_VERSION) { throw "filedo_commander.exe PE version '$cmd' does not match '$env:PE_VERSION'" }
+          $shellDll = (Get-Item (Join-Path $stage 'FileDOShell.dll')).VersionInfo.FileVersion
+          if ($shellDll -ne $env:PE_VERSION) { throw "FileDOShell.dll PE version '$shellDll' does not match '$env:PE_VERSION'" }
+          foreach ($dir in 'schemes', 'addons') {
+            if (-not @(Get-ChildItem (Join-Path $stage $dir) -File -Recurse -ErrorAction SilentlyContinue).Count) { throw "the staged Commander has no $dir" }
+          }
+          $worker = Join-Path $stage 'fms-share-worker\fms-share-worker.exe'
+          $want = ((Get-Content -LiteralPath "$worker.sha256" -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash -Algorithm SHA256 $worker).Hash -ne $want) { throw "fms-share-worker.exe does not match its .sha256" }
+          Write-Host "release-artifacts ${version}: PASS (6 stamped executables + FileDOShell.dll)"
+
+      - name: Check the staged files carry no index service (FILEDO-1011)
+        shell: pwsh
+        run: |
+          packaging\check-no-filedoserv.ps1 -Path dist\FileDO
+          if ($LASTEXITCODE -ne 0) { throw "the index service is in dist\FileDO (exit $LASTEXITCODE)" }
 
       - name: Package zip
         id: pkg
@@ -403,7 +528,8 @@ jobs:
           # to the tool's own version: unpinned it resolves to the newest
           # release (7.x), which a WiX 5 tool refuses to load.
           $wixVersion = ((& "$tools\wix.exe" --version) | Select-Object -First 1) -replace '\+.*', ''
-          foreach ($ext in @("WixToolset.UI.wixext", "WixToolset.BootstrapperApplications.wixext")) {
+          # Util: the finish page's unelevated start of FileDO Commander (FILEDO-0508).
+          foreach ($ext in @("WixToolset.UI.wixext", "WixToolset.BootstrapperApplications.wixext", "WixToolset.Util.wixext")) {
             & "$tools\wix.exe" extension add --global "$ext/$wixVersion"
             if ($LASTEXITCODE -ne 0) { throw "wix extension install failed: $ext" }
           }
@@ -421,11 +547,23 @@ jobs:
           if (Test-Path $msiStage) { Remove-Item $msiStage -Recurse -Force }
           Copy-Item $zipStage $msiStage -Recurse -Force
           Move-Item (Join-Path $looseDir 'filedo_win.exe') (Join-Path $msiStage 'filedo_win.exe') -Force
+          # FILEDO-1011: the MSI and the sparse MSIX are packed from this folder; the index service must not be in it.
+          packaging\check-no-filedoserv.ps1 -Path $msiStage
+          if ($LASTEXITCODE -ne 0) { throw "the index service is in the MSI stage (exit $LASTEXITCODE)" }
+          # FILEDO-0880: pack and verify the unsigned desktop sparse MSIX into msi-stage only
+          # (after Package zip, so the portable ZIP stays free of MSI-only packaging artifacts).
+          & .\packaging\wix\build-sparse-msix.ps1 `
+            -ProductVersion $env:INSTALLER_VERSION `
+            -OutPath (Join-Path $msiStage 'FileDOShellSparse.msix')
+          if ($LASTEXITCODE -ne 0) { throw "sparse MSIX build failed" }
           $msiName = "FileDO-$env:VERSION-windows-x64.msi"
           $msiPath = Join-Path $env:GITHUB_WORKSPACE "dist\$msiName"
           $iconFile = Join-Path $env:GITHUB_WORKSPACE 'assets\icon.ico'
           $licenseRtf = Join-Path $env:GITHUB_WORKSPACE 'packaging\wix\License.rtf'
           $wixDir = Join-Path $env:GITHUB_WORKSPACE 'packaging\wix'
+          # FILEDO-0567: the install record's Version and ManifestVersion (SIBLING-INVOCATION rule 1).
+          $manifestVersion = [string]((Get-Content -Raw -Encoding UTF8 (Join-Path $env:GITHUB_WORKSPACE 'docs\cli-commands.json') | ConvertFrom-Json).cliVersion)
+          if ([string]::IsNullOrWhiteSpace($manifestVersion)) { throw "docs/cli-commands.json has no cliVersion" }
           # -loc and the two bitmaps are what make the wizard say what FileDO is
           # and look like it. Drop them here and the release ships the stock
           # blue WiX dialogs while a local build looks right - the worst kind of
@@ -433,7 +571,10 @@ jobs:
           wix build packaging\wix\FileDO.wxs `
             -arch x64 `
             -ext WixToolset.UI.wixext `
+            -ext WixToolset.Util.wixext `
             -d "ProductVersion=$env:INSTALLER_VERSION" `
+            -d "AppVersion=$env:VERSION" `
+            -d "ManifestVersion=$manifestVersion" `
             -d "StageDir=$msiStage" `
             -d "GuiRuntimeDir=$looseDir" `
             -d "IconFile=$iconFile" `

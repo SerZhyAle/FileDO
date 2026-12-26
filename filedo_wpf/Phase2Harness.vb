@@ -86,7 +86,12 @@ Public Module Phase2Harness
                 "vd_mgr_detail_rec_unclean_ro_other_fmt", "vd_mgr_detail_rec_unclean_retrying_fmt", "vd_mgr_detail_rec_unclean_failed_fmt",
                 "vd_mgr_detail_rec_remount_retrying_fmt", "vd_mgr_detail_rec_remount_recovered_fmt", "vd_mgr_detail_rec_remount_failed_fmt",
                 "vd_mgr_detail_rec_reconnect_retrying_fmt", "vd_mgr_detail_rec_reconnect_recovered_fmt", "vd_mgr_detail_part_reconnected_fmt",
-                "vd_mgr_part_reconnected_fmt"
+                "vd_mgr_part_reconnected_fmt",
+                "settings_group_vd_repair", "settings_vd_repair_mount", "settings_vd_repair_mount_hint",
+                "settings_vd_repair_sight", "settings_vd_repair_sight_hint", "vd_mgr_state_auto_clean_mounted",
+                "vd_mgr_state_auto_repaired_mounted", "vd_mgr_state_auto_failed", "vd_mgr_state_sight_clean",
+                "vd_mgr_state_sight_repaired", "vd_mgr_detail_rec_auto_clean_fmt", "vd_mgr_detail_rec_auto_repaired_fmt",
+                "vd_mgr_detail_rec_auto_failed_fmt"
             }
             requiredKeys.AddRange(PartitionCommands.AllKeys())
             requiredKeys.AddRange({"opguide_filter_object", "opguide_filter_safety", "opguide_filter_all", "opguide_filter_container",
@@ -230,6 +235,70 @@ Public Module Phase2Harness
             check("models:recovery-parse-and-repair", recOk,
                   $"prob='{recProb}', uncleanRO={If(recRow1?.Recovery?.State, "")}, remountAttempts={If(recRow2?.Recovery?.Attempts, 0)}")
 
+            ' A shared disk held open for writing has the marker down because it is in use: no warning, no Repair.
+            Dim heldOk = True
+            For Each held In {(State:="open", ReadOnlyShare:=False, Unclean:=False), (State:="open", ReadOnlyShare:=True, Unclean:=True),
+                              (State:="closed", ReadOnlyShare:=False, Unclean:=True), (State:="unknown", ReadOnlyShare:=False, Unclean:=True)}
+                Dim rec As New DiskRecord With {.Name = "Shared", .FileState = "ok", .Clean = False, .Shared = True,
+                                                .SharedState = held.State, .ShareReadOnly = held.ReadOnlyShare}
+                Dim st = DiskStates.StateOf(rec, "")
+                heldOk = heldOk AndAlso (st = DiskRowState.Unclean) = held.Unclean AndAlso DiskStates.NeedsRepair(rec, st) = held.Unclean
+            Next
+            check("models:shared-open-is-not-unclean", heldOk, "")
+
+            ' FILEDO-1428: auto_repair outcomes, the two settings and who is repaired on sight.
+            Dim autoOk = True
+            Dim enText = Localization.GetDict("en")
+            For Each c In {(State:="recovered", Check:="clean", Ro:="false", Row:="vd_mgr_state_auto_clean_mounted", Detail:="vd_mgr_detail_rec_auto_clean_fmt"),
+                           (State:="recovered", Check:="problems", Ro:="false", Row:="vd_mgr_state_auto_repaired_mounted", Detail:="vd_mgr_detail_rec_auto_repaired_fmt"),
+                           (State:="failed", Check:="failed", Ro:="true", Row:="vd_mgr_state_auto_failed", Detail:="vd_mgr_detail_rec_auto_failed_fmt")}
+                Dim autoJson = "{""schema"":""filedo.vd-status"",""version"":1,""at"":""2026-12-12T01:00:00Z"",""disks"":[{""kind"":""container"",""name"":""A"",""path"":""D:\\A.fdd"",""file"":""ok"",""clean"":false," &
+                               """mount"":{""letter"":""U:"",""read_only"":" & c.Ro & ",""server_alive"":true}," &
+                               """recovery"":{""kind"":""auto_repair"",""state"":""" & c.State & """,""check"":""" & c.Check & """,""report_tail"":""tail-line""}}]}"
+                Dim autoProb = ""
+                Dim autoSnap = DiskSnapshot.Parse(autoJson, autoProb)
+                Dim row = If(autoSnap Is Nothing OrElse autoSnap.Disks.Count = 0, Nothing, autoSnap.Disks(0))
+                If row Is Nothing Then
+                    autoOk = False
+                    Continue For
+                End If
+                Dim said = DiskStates.RecoveryDetailSentences(row, enText, Function(at) "now")
+                autoOk = autoOk AndAlso DiskStates.StateText(row, DiskStates.StateOf(row, ""), "", enText) = enText(c.Row) AndAlso
+                         said.Contains(Localization.Format(enText(c.Detail), "now")) AndAlso said.Contains("tail-line")
+            Next
+            check("models:auto-repair-render", autoOk, "")
+
+            Dim savedState = Environment.GetEnvironmentVariable("FILEDO_STATE_DIR")
+            Try
+                Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", Path.Combine(tempDir, "repair-state"))
+                Dim defaults = VdAutoRepair.Load()
+                VdAutoRepair.SetRepairOnSight(True)
+                VdAutoRepair.SetRepairOnMount(False)
+                Dim saved = VdAutoRepair.Load()
+                check("settings:auto-repair-defaults-and-save",
+                      defaults.RepairOnMount AndAlso Not defaults.RepairOnSight AndAlso Not saved.RepairOnMount AndAlso saved.RepairOnSight, "")
+            Finally
+                Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", savedState)
+            End Try
+
+            Dim unclean = Function() New DiskRecord With {.Name = "U", .FileState = "ok", .Clean = False}
+            Dim eligible = Function(r As DiskRecord) VdAutoRepair.EligibleOnSight(r, DiskStates.StateOf(r, ""))
+            Dim excluded = {unclean(), unclean(), unclean(), unclean(), unclean(), unclean(), unclean(), unclean()}
+            excluded(0).Profile = "sealed"
+            excluded(1).SaveInProgress = True
+            excluded(2).Carrier = "partition"
+            excluded(3).FileState = "missing"
+            excluded(4).Protection = DiskProtection.Encrypted
+            excluded(5).Recovery = New DiskRecoveryState With {.Kind = "auto_repair", .State = "failed"}
+            excluded(6).Shared = True
+            excluded(6).SharedState = "open"
+            excluded(7).Letter = "U:"
+            check("models:auto-repair-eligibility",
+                  eligible(unclean()) AndAlso Not excluded.Any(eligible) AndAlso
+                  VdAutoRepair.ChecksAtMount(unclean(), New VdAutoRepair.Settings()) AndAlso
+                  Not VdAutoRepair.ChecksAtMount(excluded(1), New VdAutoRepair.Settings()) AndAlso
+                  Not VdAutoRepair.ChecksAtMount(unclean(), New VdAutoRepair.Settings With {.RepairOnMount = False}), "")
+
             ' 7. LogReport archive redaction + ceiling + preview + discard.
             Dim logDir = Path.Combine(tempDir, "logs")
             Directory.CreateDirectory(logDir)
@@ -328,21 +397,27 @@ Public Module Phase2Harness
                     }
 
                     Dim fAbout = LayoutProbe.Check(shellWin, "rail_job_about", scDefault, host)
+                    SelfTest.DrainIdleForProbe()
                     check($"probe:about:{lang}:{themeName}", fAbout.Count = 0, FaultSummary(fAbout))
 
                     Dim fGuide = LayoutProbe.Check(shellWin, "rail_job_commands", scSelected, host)
+                    SelfTest.DrainIdleForProbe()
                     check($"probe:opguide:{lang}:{themeName}", fGuide.Count = 0, FaultSummary(fGuide))
 
                     Dim fDmDef = LayoutProbe.Check(dmWin, "disk-manager", scDefault, host)
+                    SelfTest.DrainIdleForProbe()
                     check($"probe:diskmgr-default:{lang}:{themeName}", fDmDef.Count = 0, FaultSummary(fDmDef))
 
                     Dim fDmSel = LayoutProbe.Check(dmWin, "disk-manager", scSelected, host)
+                    SelfTest.DrainIdleForProbe()
                     check($"probe:diskmgr-selected:{lang}:{themeName}", fDmSel.Count = 0, FaultSummary(fDmSel))
 
                     Dim fDsSet = LayoutProbe.Check(dsWin, "rail_job_settings", scDefault, host)
+                    SelfTest.DrainIdleForProbe()
                     check($"probe:disksettings-settings:{lang}:{themeName}", fDsSet.Count = 0, FaultSummary(fDsSet))
 
                     Dim fDsAbout = LayoutProbe.Check(dsWin, "rail_job_about", scDefault, host)
+                    SelfTest.DrainIdleForProbe(collect:=True)
                     check($"probe:disksettings-about:{lang}:{themeName}", fDsAbout.Count = 0, FaultSummary(fDsAbout))
 
                     ' 12. LayoutProbe.CheckDialog on every ported dialog.
@@ -366,8 +441,10 @@ Public Module Phase2Harness
                     }
                     For Each dlgKv In dialogs
                         Dim fDlg = LayoutProbe.CheckDialog(dlgKv.Value, scDefault, host)
+                        SelfTest.DrainIdleForProbe()
                         check($"probe:dlg:{dlgKv.Key}:{lang}:{themeName}", fDlg.Count = 0, FaultSummary(fDlg))
                     Next
+                    SelfTest.DrainIdleForProbe(collect:=True)
                 Next
             Next
 

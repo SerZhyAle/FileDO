@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Переглядач</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Переглядач</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Переглядач</h1></div>
+    <p class="lead">Текст, байти й швидкий перегляд</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-viewer.uk.dark.png" width="984" height="861" alt="Переглядач: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-settings-viewer.uk.light.png" width="984" height="861" alt="">
+      <a class="pin" style="--x:28.5%;--y:7.0%" href="#e-viewer-wrap" aria-label="1, Переносити довгі рядки">1</a>
+      <a class="pin" style="--x:28.5%;--y:11.6%" href="#e-viewer-width" aria-label="2, Ширина перенесення (символів)">2</a>
+      <a class="pin" style="--x:28.5%;--y:16.7%" href="#e-viewer-encoding" aria-label="3, Кодування тексту за замовчуванням">3</a>
+      <a class="pin" style="--x:28.5%;--y:25.0%" href="#e-viewer-hex-width" aria-label="4, Байт у рядку">4</a>
+      <a class="pin" style="--x:28.5%;--y:33.2%" href="#e-viewer-case" aria-label="5, Враховувати регістр під час пошуку">5</a>
+      <a class="pin" style="--x:28.5%;--y:37.9%" href="#e-viewer-whole-word" aria-label="6, Лише цілі слова">6</a>
+      <a class="pin" style="--x:28.5%;--y:45.6%" href="#e-viewer-quickview-mode" aria-label="7, Що показує швидкий перегляд">7</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="8, Довідка">8</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <p>Ці налаштування можна змінювати в будь-якому порядку.</p>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-viewer-wrap">
+      <summary><span class="mk">1</span><span><span class="name">Переносити довгі рядки</span><span class="one">Переносьте рядки по краю вікна перегляду.</span></span></summary>
+      <div class="full">
+        <p>Якщо перенесення ввімкнено, довгий рядок триває нижче. Якщо вимкнено, прокручуйте вбік.</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-width">
+      <summary><span class="mk">2</span><span><span class="name">Ширина перенесення (символів)</span><span class="one">Переносьте за заданою кількістю символів.</span></span></summary>
+      <div class="full">
+        <p>Вкажіть кількість символів до 512, щоб переносити за цією шириною. Нуль означає ширину вікна.</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-encoding">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Кодування тексту за замовчуванням</span><span class="one">Виберіть, як читати файли без BOM.</span></span></summary>
+      <div class="full">
+        <p>Застосовується до файлів без BOM, які не в UTF-8. Якщо літери виглядають неправильно, виберіть UTF-16, Windows-1251 або Windows-1252.</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-hex-width">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Байт у рядку</span><span class="one">Задайте кількість байтів у рядку hex-перегляду.</span></span></summary>
+      <div class="full">
+        <p>Виберіть 8, 16 або 32 байти в одному рядку hex-перегляду.</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-case">
+      <summary><span class="mk">5</span><span><span class="name">Враховувати регістр під час пошуку</span><span class="one">Розрізняйте великі та малі літери.</span></span></summary>
+      <div class="full">
+        <p>Якщо ввімкнено, пошук у переглядачі знаходить лише текст із тим самим регістром літер, що ви ввели.</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-whole-word">
+      <summary><span class="mk">6</span><span><span class="name">Лише цілі слова</span><span class="one">Знаходьте цілі слова, а не частини слів.</span></span></summary>
+      <div class="full">
+        <p>Якщо ввімкнено, пошук слова «кіт» не зупиняється всередині слова «кітель».</p>
+      </div>
+    </details>
+    <details class="el" id="e-viewer-quickview-mode">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Що показує швидкий перегляд</span><span class="one">Виберіть початковий режим швидкого перегляду.</span></span></summary>
+      <div class="full">
+        <p>«Авто» добирає перегляд за типом файлу. «Текст» або «Hex» завжди показують вибраний вигляд у сусідній панелі.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Загальні</b><span class="pill">Вікно</span><small>Мова, світла чи темна тема, колірна схема і клавіші</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

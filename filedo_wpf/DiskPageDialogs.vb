@@ -3,6 +3,8 @@ Option Explicit On
 Option Infer On
 
 Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Automation
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 
@@ -263,56 +265,80 @@ Public Module DiskPageDialogs
                                       commands:=cmds.ToArray())
     End Function
 
+    Private _helpHeightCapRegistered As Boolean = False
+
+    Public Function HelpDialogHeightCap(workAreaHeight As Double) As Double
+        If workAreaHeight <= 0 OrElse Double.IsNaN(workAreaHeight) OrElse Double.IsInfinity(workAreaHeight) Then Return 680.0
+        Return Math.Max(360.0, Math.Min(680.0, Math.Round(workAreaHeight * 0.72)))
+    End Function
+
+    Private Sub EnsureHelpDialogHeightCap()
+        If _helpHeightCapRegistered Then Return
+        _helpHeightCapRegistered = True
+        EventManager.RegisterClassHandler(GetType(Window), FrameworkElement.LoadedEvent,
+                                          New RoutedEventHandler(AddressOf OnDialogWindowLoaded))
+    End Sub
+
+    Private Sub OnDialogWindowLoaded(sender As Object, e As RoutedEventArgs)
+        Dim w = TryCast(sender, Window)
+        If w Is Nothing OrElse Not String.Equals(AutomationProperties.GetAutomationId(w), "disk-help", StringComparison.Ordinal) Then Return
+        Dim wa = SystemParameters.WorkArea
+        Dim cap = HelpDialogHeightCap(wa.Height)
+        If w.ActualHeight <= cap Then Return
+        w.SizeToContent = SizeToContent.Manual
+        w.Height = cap
+        Dim targetTop = wa.Top + (wa.Height - cap) / 2.0
+        If w.Owner IsNot Nothing AndAlso w.Owner.IsVisible AndAlso Not Double.IsNaN(w.Owner.Top) AndAlso w.Owner.ActualHeight > 0 Then
+            targetTop = w.Owner.Top + (w.Owner.ActualHeight - cap) / 2.0
+        End If
+        Dim minTop = wa.Top + 16.0
+        Dim maxTop = Math.Max(minTop, wa.Bottom - cap - 16.0)
+        w.Top = Math.Max(minTop, Math.Min(maxTop, Math.Round(targetTop)))
+    End Sub
+
     Public Sub ShowHelpDialog(ownerHandle As IntPtr, dict As Dictionary(Of String, String), packaged As Boolean)
+        EnsureHelpDialogHeightCap()
         KitDialogs.Show(ownerHandle, BuildHelpDialog(dict, packaged, ownerHandle))
     End Sub
 
     ' ---- DiskWelcomeDialog ----
 
-    Public Function BuildWelcomeDialog(dict As Dictionary(Of String, String), packaged As Boolean) As EditorDialog
-        Dim draft As New DraftValues()
-        draft.SetValue("choice", "create")
+    Public Function BuildWelcomeDialog(dict As Dictionary(Of String, String), packaged As Boolean) As QuestionDialog
+        Dim paragraphs As String() = {
+            T(dict, "vd_welcome_what"),
+            T(dict, "vd_facts_obfuscated"),
+            T(dict, "vd_facts_encrypted"),
+            T(dict, If(packaged, "vd_welcome_packaged", "vd_help_note_uac")) &
+                If(packaged, "", " " & T(dict, "vd_mgr_close_mounted")),
+            T(dict, "vd_welcome_hint")
+        }
+        Dim message = String.Join(Environment.NewLine & Environment.NewLine, paragraphs)
 
-        Dim rows As SettingBase() = {
-            New InfoSetting("welcome-what", "") With {.Value = Function() T(dict, "vd_welcome_what")},
-            New InfoSetting("welcome-obf", "") With {.Value = Function() T(dict, "vd_facts_obfuscated")},
-            New InfoSetting("welcome-enc", "") With {.Value = Function() T(dict, "vd_facts_encrypted")},
-            New InfoSetting("welcome-uac", "") With {.Value = Function() T(dict, If(packaged, "vd_welcome_packaged", "vd_help_note_uac")) &
-                                                                        If(packaged, "", " " & T(dict, "vd_mgr_close_mounted"))},
-            New InfoSetting("welcome-hint", "") With {.Value = Function() T(dict, "vd_welcome_hint")},
-            New ChoiceSetting("choice", T(dict, "vd_welcome_title")) With {
-                .Style = ChoiceStyle.Radio,
-                .Choices = Function() {
-                    New ChoiceItem("create", T(dict, "vd_welcome_create")),
-                    New ChoiceItem("add", T(dict, "vd_welcome_add")),
-                    New ChoiceItem("guide", T(dict, "vd_welcome_guide"))
-                },
-                .Read = Function() "create",
-                .Write = Sub(v)
-                         End Sub
-            }
-        }
-        Dim grp As New SettingGroup("welcome-body", "") With {
-            .Collapsible = False,
-            .InitiallyOpen = True,
-            .Flow = GroupFlow.OneColumn,
-            .Rows = rows
-        }
-        Return New EditorDialog("disk-welcome",
-                                T(dict, "vd_welcome_title"),
-                                {grp},
-                                Function(vals, ct) Task.FromResult(DraftResult.Applied)) With {
+        Return New QuestionDialog("disk-welcome", T(dict, "vd_welcome_title"), message) With {
+            .Severity = Tone.Info,
             .Width = DialogWidth.Wide,
-            .Draft = draft,
-            .SaveCaption = T(dict, "vd_mgr_btn_continue"),
-            .InitialFocus = "choice"
+            .Answers = {
+                New DialogAnswer("create", T(dict, "vd_welcome_create"), AnswerRole.Affirmative) With {
+                    .Glyph = DiskGlyphs.CreateDisk,
+                    .IsDefault = True
+                },
+                New DialogAnswer("add", T(dict, "vd_welcome_add"), AnswerRole.Other) With {
+                    .Glyph = DiskGlyphs.For(DiskAction.AddToList)
+                },
+                New DialogAnswer("guide", T(dict, "vd_welcome_guide"), AnswerRole.Other) With {
+                    .Glyph = DiskGlyphs.OpenExternal
+                },
+                New DialogAnswer("later", T(dict, "vd_welcome_later"), AnswerRole.Cancel) With {
+                    .Glyph = "action.cancel"
+                }
+            }
         }
     End Function
 
     Public Function ShowWelcomeDialog(ownerHandle As IntPtr, dict As Dictionary(Of String, String), packaged As Boolean) As DiskWelcomeAnswer
         Dim outcome = KitDialogs.Show(ownerHandle, BuildWelcomeDialog(dict, packaged))
-        If outcome Is Nothing OrElse Not outcome.IsAffirmative Then Return DiskWelcomeAnswer.NotNow
-        Select Case If(outcome.Values?.[Get](Of String)("choice"), "")
+        If outcome Is Nothing Then Return DiskWelcomeAnswer.NotNow
+        Select Case If(outcome.AnswerId, "")
             Case "create" : Return DiskWelcomeAnswer.CreateDisk
             Case "add" : Return DiskWelcomeAnswer.AddExisting
             Case "guide" : Return DiskWelcomeAnswer.OpenGuide

@@ -68,7 +68,17 @@ $glyphIds = @(
     'feature.capacity-test', 'feature.raw-probe', 'feature.speed-test',
     'nav.back', 'nav.close', 'nav.collapse', 'nav.dropdown', 'nav.exit', 'nav.expand', 'nav.forward', 'nav.go-to', 'nav.menu', 'nav.more', 'nav.open-external',
     'status.error', 'status.locked', 'status.not-proven', 'status.ok', 'status.stopped', 'status.unknown', 'status.warning',
-    'system.storage', 'view.table'
+    'system.storage', 'view.grid', 'view.table',
+    # Commander's Settings tree: one distinct picture per page (FILEDO-0574).
+    'action.favorite', 'action.import', 'app.colour', 'app.gestures', 'app.shortcuts', 'app.theme',
+    'content.apps', 'source.network-folder', 'system.split-screen', 'view.list',
+    # Commander's button bars: every built-in bar button is an icon with a tooltip (FILEDO-0576).
+    'action.convert-layout', 'action.create-folder', 'action.filter', 'action.move', 'app.schedule',
+    'action.send-to', 'action.swap', 'action.sync',
+    'content.document', 'content.image', 'content.time', 'media.zoom-in', 'source.camera-photos', 'system.ethernet',
+    # Commander's own window buttons in the title row (FILEDO-1082).
+    'media.exit-fullscreen', 'media.fullscreen', 'nav.maximize', 'nav.minimize', 'nav.restore',
+    'view.always-on-top', 'view.always-on-top--off'
 )
 $dataFiles = @('palette.json')
 
@@ -105,15 +115,14 @@ $iconography = Join-Path $CatalogRoot 'iconography'
 $sourceGlyphs = Join-Path $iconography 'glyphs'
 $sourceVocabulary = Join-Path $iconography 'vocabulary.jsonl'
 $sourceReadme = Join-Path $iconography 'README.md'
-foreach ($required in @($sourceGlyphs, $sourceVocabulary, $sourceReadme)) {
-    if (-not (Test-Path -LiteralPath $required)) {
-        Stop-Verdict 2 'COULD NOT VERIFY' @("the iconography catalog is unreachable: '$required' was not found")
-    }
+$unreachable = @(Get-FileDoMissingPath -Path $sourceGlyphs, $sourceVocabulary, $sourceReadme)
+if ($unreachable.Count) {
+    Stop-Verdict 2 'COULD NOT VERIFY' @("the iconography catalog is unreachable: '$($unreachable[0])' was not found")
 }
-$missingInCatalog = @(
-    $glyphIds | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sourceGlyphs ($_ + '.svg'))) }
-    $dataFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $iconography $_)) }
-)
+$catalogFiles = [ordered]@{}
+foreach ($id in $glyphIds) { $catalogFiles[(Join-Path $sourceGlyphs ($id + '.svg'))] = $id }
+foreach ($name in $dataFiles) { $catalogFiles[(Join-Path $iconography $name)] = $name }
+$missingInCatalog = @(Get-FileDoMissingPath -Path @($catalogFiles.Keys) | ForEach-Object { $catalogFiles[$_] })
 if ($missingInCatalog.Count -gt 0) {
     Stop-Verdict 2 'COULD NOT VERIFY' @($missingInCatalog | ForEach-Object { "declared file '$_' is missing from the catalog" })
 }
@@ -138,7 +147,8 @@ $provenancePath = Join-Path $destination 'PROVENANCE.txt'
 # The MAJOR the vendored set was mapped against, from the provenance on disk (none on a first import).
 $recordedMajor = $null
 $recorded = @{}
-if (Test-Path -LiteralPath $provenancePath) {
+$hasProvenance = Test-FileDoPath $provenancePath
+if ($hasProvenance) {
     foreach ($line in Get-Content -LiteralPath $provenancePath) {
         if ($line -match '^Catalog versions: ICON-SET (\d+)\.') { $recordedMajor = $Matches[1] }
         $parts = @($line -split '\s+' | Where-Object { $_ })
@@ -148,7 +158,7 @@ if (Test-Path -LiteralPath $provenancePath) {
 
 # The meanings the shell draws a stand-in for while the vocabulary has no record (GlyphRef.Waiting).
 $waiting = [System.Collections.Generic.SortedSet[string]]::new()
-foreach ($source in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'filedo_wpf') -Filter '*.vb') {
+foreach ($source in @(Get-FileDoListing -Path (Join-Path $repoRoot 'filedo_wpf') -Name '*.vb' | ForEach-Object { [IO.FileInfo]$_ })) {
     foreach ($m in [regex]::Matches((Get-Content -LiteralPath $source.FullName -Raw), 'GlyphRef\.Waiting\("([a-z0-9.-]+)"')) {
         [void]$waiting.Add($m.Groups[1].Value)
     }
@@ -157,7 +167,7 @@ foreach ($source in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'filedo_wpf'
 if ($Check) {
     $drift = [System.Collections.Generic.List[string]]::new()
 
-    if (-not (Test-Path -LiteralPath $provenancePath)) {
+    if (-not $hasProvenance) {
         $drift.Add('assets/glyphs/PROVENANCE.txt is missing')
     } else {
         if (-not (Select-String -LiteralPath $provenancePath -SimpleMatch "Catalog versions: $versionsText" -Quiet)) {
@@ -172,41 +182,47 @@ if ($Check) {
     }
 
     $sourceGlyphHashes = Get-FileDoDirSha256Map -Path $sourceGlyphs
-    $destHashes = if (Test-Path -LiteralPath $destination -PathType Container) { Get-FileDoDirSha256Map -Path $destination } else { @{} }
+    $destHashes = if (Test-FileDoPath $destination -PathType Container) { Get-FileDoDirSha256Map -Path $destination } else { @{} }
     $declared = @($glyphIds | ForEach-Object { $_ + '.svg' }) + $dataFiles
+    $provisional = @($provisionalIds | ForEach-Object { $_ + '.svg' })
+    $asked = @(
+        foreach ($name in $declared) { Join-Path $destination $name }
+        foreach ($name in $provisional) { Join-Path $destination $name; Join-Path $provisionalSources $name; Join-Path $sourceGlyphs $name }
+    )
+    $absent = @{}
+    foreach ($path in @(Get-FileDoMissingPath -Path $asked)) { $absent[$path] = $true }
     foreach ($name in $declared) {
         $target = Join-Path $destination $name
         $source = if ($name.EndsWith('.svg')) { Join-Path $sourceGlyphs $name } else { Join-Path $iconography $name }
-        if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared but not vendored"); continue }
+        if ($absent.ContainsKey($target)) { $drift.Add("$name is declared but not vendored"); continue }
         $vendored = if ($destHashes.ContainsKey($name)) { $destHashes[$name] } else { Get-Sha256 $target }
         $expected = if ($name.EndsWith('.svg') -and $sourceGlyphHashes.ContainsKey($name)) { $sourceGlyphHashes[$name] } else { Get-Sha256 $source }
         if ($vendored -ne $expected) { $drift.Add("$name differs from the catalog") }
         if (-not $recorded.ContainsKey($name)) { $drift.Add("$name has no line in PROVENANCE.txt") }
         elseif ($recorded[$name] -ne $vendored) { $drift.Add("$name does not match its PROVENANCE.txt line") }
     }
-    $provisional = @($provisionalIds | ForEach-Object { $_ + '.svg' })
     foreach ($name in $provisional) {
         $target = Join-Path $destination $name
         $source = Join-Path $provisionalSources $name
-        if (-not (Test-Path -LiteralPath $source)) { $drift.Add("$name has no master file in assets/glyph-sources/"); continue }
-        if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared but not vendored"); continue }
+        if ($absent.ContainsKey($source)) { $drift.Add("$name has no master file in assets/glyph-sources/"); continue }
+        if ($absent.ContainsKey($target)) { $drift.Add("$name is declared but not vendored"); continue }
         $vendored = Get-Sha256 $target
         if ($vendored -ne (Get-Sha256 $source)) { $drift.Add("$name differs from its assets/glyph-sources/ master") }
         if (-not $recorded.ContainsKey($name)) { $drift.Add("$name has no line in PROVENANCE.txt") }
         elseif ($recorded[$name] -ne $vendored) { $drift.Add("$name does not match its PROVENANCE.txt line") }
-        if (Test-Path -LiteralPath (Join-Path $sourceGlyphs $name)) {
+        if (-not $absent.ContainsKey((Join-Path $sourceGlyphs $name))) {
             $drift.Add("the catalog now has $name - fold the record in, drop the provisional copy and import from the catalog")
         }
     }
-    if (Test-Path -LiteralPath $destination) {
-        foreach ($file in Get-ChildItem -LiteralPath $destination -File) {
+    if (Test-FileDoPath $destination) {
+        foreach ($file in @(Get-FileDoListing -Path $destination | ForEach-Object { [IO.FileInfo]$_ })) {
             if ($file.Name -eq 'PROVENANCE.txt') { continue }
             if (($declared + $provisional) -notcontains $file.Name) { $drift.Add("$($file.Name) is vendored but not declared in this script") }
         }
     }
 
     foreach ($id in $waiting) {
-        if (Test-Path -LiteralPath (Join-Path $sourceGlyphs ($id + '.svg'))) {
+        if (Test-FileDoPath (Join-Path $sourceGlyphs ($id + '.svg'))) {
             $drift.Add("the shell still waits for '$id', and the catalog now has its glyph - map it (SP-0016 T1) and import")
         }
     }
@@ -222,11 +238,11 @@ if ($recordedMajor -ne $null -and $recordedMajor -ne $catalogMajor) {
         'a MAJOR changes a shape or a name: re-read every mapped meaning, then delete PROVENANCE.txt and import')
 }
 
-New-Item -ItemType Directory -Force -Path $destination | Out-Null
+New-FileDoDirectory -Path $destination
 
 # A vendored file the lists no longer declare would otherwise linger with no provenance line.
 $declaredNames = @($glyphIds | ForEach-Object { $_ + '.svg' }) + @($provisionalIds | ForEach-Object { $_ + '.svg' }) + $dataFiles + @('PROVENANCE.txt')
-foreach ($file in Get-ChildItem -LiteralPath $destination -File) {
+foreach ($file in @(Get-FileDoListing -Path $destination | ForEach-Object { [IO.FileInfo]$_ })) {
     if ($declaredNames -notcontains $file.Name) { Remove-FileDoItem -Path $file.FullName -Permanent }
 }
 

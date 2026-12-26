@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/first-steps.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/first-steps.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/first-steps.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander in the dark theme: two panels with demo folders and the F-key bar" />
+    <meta property="og:title" content="First steps in FileDO Commander" />
+    <meta property="og:description" content="Start FileDO Commander: first start, taking over Total Commander settings, hotlist, tabs, command line, and copy, move and delete with one undo." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "First steps in FileDO Commander",
+        "headline": "First steps in FileDO Commander",
+        "description": "Start FileDO Commander: first start, taking over Total Commander settings, hotlist, tabs, command line, and copy, move and delete with one undo.",
+        "url": "https://serzhyale.github.io/FileDO/commander/first-steps.html",
+        "inLanguage": [
+          "en"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "First steps",
+            "item": "https://serzhyale.github.io/FileDO/commander/first-steps.html"
+          }
+        ]
+      }
+    </script>
+    <title>First steps in FileDO Commander</title>
+    <meta
+      name="description"
+      content="Start FileDO Commander: first start, taking over Total Commander settings, hotlist, tabs, command line, and copy, move and delete with one undo."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l =
+              n.indexOf("ru") === 0
+                ? "ru"
+                : n.indexOf("uk") === 0
+                  ? "ua"
+                  : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Language">
+        <button data-set-lang="ru">RU</button
+        ><button data-set-lang="en">EN</button
+        ><button data-set-lang="ua">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="en">Install</span><span data-l="ru">Установить</span><span data-l="ua">Встановити</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/commander/first-steps.html" hreflang="de" lang="de">DE</a><a href="../fr/commander/first-steps.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container" data-ui-steps>
+      <nav class="kicker" aria-label="Breadcrumb"><a href="../">FileDO</a> / <a href="index.html"><span data-l="en">FileDO Commander</span><span data-l="ru">FileDO Commander</span><span data-l="ua">FileDO Commander</span></a> / <span aria-current="page"><span data-l="en">First steps</span><span data-l="ru">Первые шаги</span><span data-l="ua">Перші кроки</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="en">Guide · FileDO Commander</span><span data-l="ru">Руководство · FileDO Commander</span><span data-l="ua">Посібник · FileDO Commander</span></p>
+        <h1><span data-l="en">First steps in FileDO Commander</span><span data-l="ru">Первые шаги в FileDO Commander</span><span data-l="ua">Перші кроки у FileDO Commander</span></h1>
+        <p class="lead"><span data-l="en">From the first start to your first copy with one undo, in a few short parts.</span><span data-l="ru">От первого запуска до первого копирования с отменой - в нескольких коротких частях.</span><span data-l="ua">Від першого запуску до першого копіювання зі скасуванням - у кількох коротких частинах.</span></p>
+      </section>
+      <section class="section" id="first-start">
+        <h2><span data-l="en">The first start</span><span data-l="ru">Первый запуск</span><span data-l="ua">Перший запуск</span></h2>
+        <p class="intro"><span data-l="en">The first start opens Welcome to FileDO Commander: six questions, and each can wait - Later changes nothing.</span><span data-l="ru">Первый запуск открывает экран «Добро пожаловать в FileDO Commander»: шесть вопросов, любой можно отложить - «Позже» ничего не меняет.</span><span data-l="ua">Перший запуск відкриває екран «Ласкаво просимо до FileDO Commander»: шість запитань, будь-яке можна відкласти - «Пізніше» нічого не змінює.</span></p>
+        <ol class="steps">
+          <li><span data-l="en">Language: see it on this screen before it applies to FileDO and Commander.</span><span data-l="ru">Язык: посмотрите его на этом экране, прежде чем он применится к FileDO и Commander.</span><span data-l="ua">Мова: перегляньте її на цьому екрані, перш ніж вона застосується до FileDO і Commander.</span></li>
+          <li><span data-l="en">Look: select a colour scheme to preview the panel colours.</span><span data-l="ru">Вид: выберите цветовую схему, чтобы увидеть цвета панелей.</span><span data-l="ua">Вигляд: виберіть колірну схему, щоб побачити кольори панелей.</span></li>
+          <li><span data-l="en">Key map: the Total Commander or the Norton Commander scheme. Single keys can change later on the Keys page.</span><span data-l="ru">Раскладка клавиш: схема Total Commander или Norton Commander. Отдельные клавиши можно изменить позже на странице «Клавиши».</span><span data-l="ua">Розкладка клавіш: схема Total Commander або Norton Commander. Окремі клавіші можна змінити пізніше на сторінці «Клавіші».</span></li>
+          <li><span data-l="en">Take over from Total Commander: the preview opens after you finish (see below).</span><span data-l="ru">Перенос из Total Commander: предпросмотр откроется после завершения (см. ниже).</span><span data-l="ua">Перенесення з Total Commander: попередній перегляд відкриється після завершення (див. нижче).</span></li>
+          <li><span data-l="en">Where settings are kept: keep the folder or choose another one.</span><span data-l="ru">Где хранятся настройки: оставьте папку или выберите другую.</span><span data-l="ua">Де зберігаються налаштування: залиште теку або виберіть іншу.</span></li>
+          <li><span data-l="en">Corners of the bottom bar: Basic, Full or Nothing, with a picture of the result.</span><span data-l="ru">Углы нижней панели: «Базовый», «Полный» или «Ничего», результат виден на рисунке.</span><span data-l="ua">Кути нижньої панелі: «Базовий», «Повний» або «Нічого», результат видно на малюнку.</span></li>
+        </ol>
+        <p><span data-l="en">Finish applies your choices. The General page of Settings reopens this screen.</span><span data-l="ru">Завершение применяет выбор. Страница «Общие» в настройках снова открывает этот экран.</span><span data-l="ua">Завершення застосовує вибір. Сторінка «Загальні» в налаштуваннях знову відкриває цей екран.</span></p>
+        <figure class="shot">
+          <span data-l="en"><img src="../assets/guides/commander-first-start-en.png" width="748" height="676" loading="lazy" alt="The Welcome to FileDO Commander screen with its six questions" /></span>
+          <span data-l="ru"><img src="../assets/guides/commander-first-start-ru.png" width="748" height="676" loading="lazy" alt="Экран «Добро пожаловать в FileDO Commander» с шестью вопросами" /></span>
+          <span data-l="ua"><img src="../assets/guides/commander-first-start-ua.png" width="748" height="676" loading="lazy" alt="Екран «Ласкаво просимо до FileDO Commander» із шістьма запитаннями" /></span>
+          <figcaption><span data-l="en">The first start screen: choose now, or press All later.</span><span data-l="ru">Экран первого запуска: выберите сейчас или нажмите «Всё позже».</span><span data-l="ua">Екран першого запуску: виберіть зараз або натисніть «Усе пізніше».</span></figcaption>
+        </figure>
+        <p><span data-l="en">More in <a href="../help/en/commander-first-start.html">Welcome to FileDO Commander</a>.</span><span data-l="ru">Подробнее - в справке <a href="../help/ru/commander-first-start.html">«Добро пожаловать в FileDO Commander»</a>.</span><span data-l="ua">Докладніше - у довідці <a href="../help/uk/commander-first-start.html">«Ласкаво просимо до FileDO Commander»</a>.</span></p>
+      </section>
+      <section class="section" id="total-commander">
+        <h2><span data-l="en">Take over Total Commander settings</span><span data-l="ru">Перенос настроек Total Commander</span><span data-l="ua">Перенесення налаштувань Total Commander</span></h2>
+        <p class="intro"><span data-l="en">Commander finds the Total Commander settings file by itself; if it does not, choose the folder. It reads the hotlist, folder tabs, keys, colours, colour rules, font, selection masks, new-folder names, column views and what each file kind opens with, and shows a preview first: what it takes, and what it does not take with the reason.</span><span data-l="ru">Commander сам находит файл настроек Total Commander; если не нашёл, укажите папку. Он читает избранные папки, вкладки, клавиши, цвета, цветовые правила, шрифт, маски выделения, имена новых папок, наборы столбцов и то, чем открывается каждый тип файлов, и сначала показывает предпросмотр: что будет перенесено, а что нет и почему.</span><span data-l="ua">Commander сам знаходить файл налаштувань Total Commander; якщо не знайшов, укажіть теку. Він читає вибрані папки, вкладки, клавіші, кольори, колірні правила, шрифт, маски виділення, імена нових тек, набори стовпців і те, чим відкривається кожен тип файлів, і спершу показує попередній перегляд: що буде перенесено, а що ні й чому.</span></p>
+        <ol class="steps">
+          <li><span data-l="en">Nothing in the Total Commander folder is written: Total Commander keeps working as before.</span><span data-l="ru">В папку Total Commander ничего не записывается: Total Commander работает как прежде.</span><span data-l="ua">До теки Total Commander нічого не записується: Total Commander працює як раніше.</span></li>
+          <li><span data-l="en">Take over puts the choices in place, in Commander's own settings folder.</span><span data-l="ru">«Перенести» применяет выбранное в собственной папке настроек Commander.</span><span data-l="ua">«Перенести» застосовує вибране у власній теці налаштувань Commander.</span></li>
+          <li><span data-l="en">Undo puts back exactly what the take-over replaced.</span><span data-l="ru">Отмена возвращает ровно то, что перенос заменил.</span><span data-l="ua">Скасування повертає саме те, що перенесення замінило.</span></li>
+          <li><span data-l="en">Reading again after a take-over shows only what changed since then; Show full preview brings everything back.</span><span data-l="ru">Повторное чтение после переноса показывает только то, что изменилось с тех пор; «Показать полный предпросмотр» возвращает всё.</span><span data-l="ua">Повторне читання після перенесення показує лише те, що відтоді змінилося; «Показати повний попередній перегляд» повертає все.</span></li>
+          <li><span data-l="en">While you use both programs, a switch on the Total Commander page adds Open this folder in Total Commander.</span><span data-l="ru">Пока вы пользуетесь обеими программами, переключатель на странице Total Commander добавляет «Открыть эту папку в Total Commander».</span><span data-l="ua">Поки ви користуєтеся обома програмами, перемикач на сторінці Total Commander додає «Відкрити цю теку в Total Commander».</span></li>
+        </ol>
+        <p><span data-l="en">More in <a href="../help/en/commander-settings-total-commander.html">Total Commander</a>.</span><span data-l="ru">Подробнее - в справке <a href="../help/ru/commander-settings-total-commander.html">Total Commander</a>.</span><span data-l="ua">Докладніше - у довідці <a href="../help/uk/commander-settings-total-commander.html">Total Commander</a>.</span></p>
+      </section>
+      <section class="section" id="hotlist">
+        <h2><span data-l="en">The hotlist</span><span data-l="ru">Избранные папки</span><span data-l="ua">Вибрані папки</span></h2>
+        <p class="intro"><span data-l="en"><kbd>Ctrl</kbd>+<kbd>D</kbd> opens the hotlist, the folders you use often. Add a folder and keep the list in the order you want on the Hotlist page of Settings.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>D</kbd> открывает избранные папки - те, которыми вы пользуетесь часто. Добавляйте папки и расставляйте их в нужном порядке на странице «Избранные папки» в настройках.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>D</kbd> відкриває вибрані папки - ті, якими ви користуєтеся часто. Додавайте папки й розставляйте їх у потрібному порядку на сторінці «Вибрані папки» в налаштуваннях.</span></p>
+      </section>
+      <section class="section" id="tabs">
+        <h2><span data-l="en">Tabs</span><span data-l="ru">Вкладки</span><span data-l="ua">Вкладки</span></h2>
+        <p class="intro"><span data-l="en"><kbd>Ctrl</kbd>+<kbd>T</kbd> opens a new tab in the active panel, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> opens one in the background, <kbd>Ctrl</kbd>+<kbd>W</kbd> closes the tab and <kbd>Ctrl</kbd>+<kbd>Tab</kbd> goes to the next one. The Folders and tabs page of Settings decides where a new tab appears and which tabs are remembered.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>T</kbd> открывает новую вкладку в активной панели, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> - в фоне, <kbd>Ctrl</kbd>+<kbd>W</kbd> закрывает вкладку, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> переходит к следующей. Страница «Папки и вкладки» в настройках решает, где появляется новая вкладка и какие вкладки запоминаются.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>T</kbd> відкриває нову вкладку в активній панелі, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>T</kbd> - у фоні, <kbd>Ctrl</kbd>+<kbd>W</kbd> закриває вкладку, <kbd>Ctrl</kbd>+<kbd>Tab</kbd> переходить до наступної. Сторінка «Папки та вкладки» в налаштуваннях визначає, де з’являється нова вкладка і які вкладки запам’ятовуються.</span></p>
+      </section>
+      <section class="section" id="history-and-pins">
+        <h2><span data-l="en">Folder history and pinned folders</span><span data-l="ru">История папок и закреплённые папки</span><span data-l="ua">Історія тек і закріплені теки</span></h2>
+        <p class="intro"><span data-l="en">The button on a panel's path line, or <kbd>Alt</kbd>+<kbd>Down</kbd>, lists the folders you had open there. <em>All history..</em> at the end of the list shows the folders of both panels, newest first, with a filter. Pin a folder from the <kbd>Ctrl</kbd>+<kbd>D</kbd> menu, a tab's menu or the history window, and it stays as a button under the tabs of both panels.</span><span data-l="ru">Кнопка в строке пути панели или <kbd>Alt</kbd>+<kbd>Down</kbd> показывает папки, открытые в этой панели. <em>Вся история..</em> в конце списка показывает папки обеих панелей, сначала новые, с фильтром. Закрепите папку из меню <kbd>Ctrl</kbd>+<kbd>D</kbd>, из меню вкладки или в окне истории, и она останется кнопкой под вкладками обеих панелей.</span><span data-l="ua">Кнопка в рядку шляху панелі або <kbd>Alt</kbd>+<kbd>Down</kbd> показує теки, відкриті в цій панелі. <em>Уся історія..</em> наприкінці списку показує теки обох панелей, спочатку нові, з фільтром. Закріпіть теку з меню <kbd>Ctrl</kbd>+<kbd>D</kbd>, з меню вкладки або у вікні історії, і вона залишиться кнопкою під вкладками обох панелей.</span></p>
+        <p><span data-l="en">More in the <a href="../help/en/commander.html">Commander help</a>.</span><span data-l="ru">Подробнее - в <a href="../help/ru/commander.html">справке Commander</a>.</span><span data-l="ua">Докладніше - у <a href="../help/uk/commander.html">довідці Commander</a>.</span></p>
+      </section>
+      <section class="section" id="columns-and-colours">
+        <h2><span data-l="en">Columns and file colours</span><span data-l="ru">Столбцы и цвета файлов</span><span data-l="ua">Стовпці та кольори файлів</span></h2>
+        <p class="intro"><span data-l="en"><kbd>Ctrl</kbd>+<kbd>1</kbd> to <kbd>Ctrl</kbd>+<kbd>0</kbd> and <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> to <kbd>4</kbd> give a panel one of 14 column views, for example folder sizes, music tags or photo details; <kbd>Shift</kbd>+<kbd>F1</kbd> lists them (<kbd>Alt</kbd>+<kbd>K</kbd> with Norton or DOS keys). Values that take time fill in while you keep working, and the Columns page of Settings changes what each view lists.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>1</kbd> - <kbd>Ctrl</kbd>+<kbd>0</kbd> и <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> - <kbd>4</kbd> включают в панели один из 14 наборов столбцов, например размеры папок, теги музыки или сведения о фото; <kbd>Shift</kbd>+<kbd>F1</kbd> показывает их список (<kbd>Alt</kbd>+<kbd>K</kbd> с клавишами Norton или DOS). Значения, которые требуют времени, заполняются, пока вы продолжаете работать, а страница «Столбцы» в настройках меняет состав каждого набора.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>1</kbd> - <kbd>Ctrl</kbd>+<kbd>0</kbd> і <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> - <kbd>4</kbd> вмикають у панелі один із 14 наборів стовпців, наприклад розміри тек, теги музики чи відомості про фото; <kbd>Shift</kbd>+<kbd>F1</kbd> показує їхній список (<kbd>Alt</kbd>+<kbd>K</kbd> з клавішами Norton або DOS). Значення, що потребують часу, заповнюються, поки ви працюєте далі, а сторінка «Стовпці» в налаштуваннях змінює склад кожного набору.</span></p>
+        <p><span data-l="en">File colours are an ordered list of rules on the File colours page: add, edit, move, switch off or remove them. A rule looks at names, file or folder, attributes, age or a column value, and the first one that fits paints the file.</span><span data-l="ru">Цвета файлов - это упорядоченный список правил на странице «Цвета файлов»: добавляйте, меняйте, переставляйте, выключайте и удаляйте их. Правило смотрит на имена, файл это или папка, атрибуты, возраст или значение столбца; файл красит первое подошедшее.</span><span data-l="ua">Кольори файлів - це впорядкований список правил на сторінці «Кольори файлів»: додавайте, змінюйте, переставляйте, вимикайте й видаляйте їх. Правило дивиться на імена, файл це чи тека, атрибути, вік або значення стовпця; файл фарбує перше, що підходить.</span></p>
+        <p><span data-l="en">More in <a href="../help/en/commander-settings-columns.html">Columns</a> and <a href="../help/en/commander-settings-file-colours.html">File colours</a>.</span><span data-l="ru">Подробнее - в справках <a href="../help/ru/commander-settings-columns.html">«Столбцы»</a> и <a href="../help/ru/commander-settings-file-colours.html">«Цвета файлов»</a>.</span><span data-l="ua">Докладніше - у довідках <a href="../help/uk/commander-settings-columns.html">«Стовпці»</a> та <a href="../help/uk/commander-settings-file-colours.html">«Кольори файлів»</a>.</span></p>
+      </section>
+      <section class="section" id="command-line">
+        <h2><span data-l="en">The command line</span><span data-l="ru">Командная строка</span><span data-l="ua">Командний рядок</span></h2>
+        <p class="intro"><span data-l="en">Type a command on the line under the panels and press <kbd>Enter</kbd>: it runs in the folder of the active panel. <kbd>Shift</kbd>+<kbd>Enter</kbd> keeps a console open, <kbd>Up</kbd> and <kbd>Down</kbd> step through earlier commands, <kbd>Ctrl</kbd>+<kbd>Down</kbd> opens the history list, and <kbd>Esc</kbd> clears the line and returns to the panel.</span><span data-l="ru">Введите команду в строке под панелями и нажмите <kbd>Enter</kbd>: она выполнится в папке активной панели. <kbd>Shift</kbd>+<kbd>Enter</kbd> оставляет консоль открытой, <kbd>Up</kbd> и <kbd>Down</kbd> листают прежние команды, <kbd>Ctrl</kbd>+<kbd>Down</kbd> открывает список истории, а <kbd>Esc</kbd> очищает строку и возвращает в панель.</span><span data-l="ua">Введіть команду в рядку під панелями й натисніть <kbd>Enter</kbd>: вона виконається в теці активної панелі. <kbd>Shift</kbd>+<kbd>Enter</kbd> залишає консоль відкритою, <kbd>Up</kbd> і <kbd>Down</kbd> гортають попередні команди, <kbd>Ctrl</kbd>+<kbd>Down</kbd> відкриває список історії, а <kbd>Esc</kbd> очищує рядок і повертає до панелі.</span></p>
+        <p><span data-l="en">More in <a href="../help/en/commander-command-line.html">Command line</a>.</span><span data-l="ru">Подробнее - в справке <a href="../help/ru/commander-command-line.html">«Командная строка»</a>.</span><span data-l="ua">Докладніше - у довідці <a href="../help/uk/commander-command-line.html">«Командний рядок»</a>.</span></p>
+      </section>
+      <section class="section" id="copy-move-delete">
+        <h2><span data-l="en">Copy, move and delete with one undo</span><span data-l="ru">Копирование, перемещение и удаление с одной отменой</span><span data-l="ua">Копіювання, переміщення й видалення з одним скасуванням</span></h2>
+        <p class="intro"><span data-l="en">Each of these is one FileDO run, however many files you mark: the panels stay usable while it runs, and the run line above the F-key bar shows it with Stop.</span><span data-l="ru">Каждое из этих действий - один запуск FileDO, сколько бы файлов вы ни отметили: панели остаются доступными, а строка запуска над F-клавишами показывает его с кнопкой остановки.</span><span data-l="ua">Кожна з цих дій - один запуск FileDO, скільки б файлів ви не позначили: панелі залишаються доступними, а рядок запуску над F-клавішами показує його з кнопкою зупинки.</span></p>
+        <ol class="steps">
+          <li><span data-l="en">Mark files in the active panel with <kbd>Insert</kbd> or <kbd>Space</kbd>. The other panel is where copy and move go.</span><span data-l="ru">Отметьте файлы в активной панели клавишей <kbd>Insert</kbd> или <kbd>Space</kbd>. Другая панель - туда идут копирование и перемещение.</span><span data-l="ua">Позначте файли в активній панелі клавішею <kbd>Insert</kbd> або <kbd>Space</kbd>. Інша панель - туди йдуть копіювання й переміщення.</span></li>
+          <li><span data-l="en"><kbd>F5</kbd> Copy or <kbd>F6</kbd> Move: check the destination, type another one if you like, and press <kbd>Enter</kbd> to start. When copying, expand the Way of copying row to choose Smart, Safe or Verified copying.</span><span data-l="ru"><kbd>F5</kbd> «Копировать» или <kbd>F6</kbd> «Переместить»: проверьте папку назначения, при желании впишите другую и нажмите <kbd>Enter</kbd>. При копировании раскройте строку способа, чтобы выбрать умное, безопасное или проверяемое копирование.</span><span data-l="ua"><kbd>F5</kbd> «Копіювати» або <kbd>F6</kbd> «Перемістити»: перевірте теку призначення, за бажання впишіть іншу й натисніть <kbd>Enter</kbd>. Під час копіювання розгорніть рядок способу, щоб вибрати розумне, безпечне або перевірене копіювання.</span></li>
+          <li><span data-l="en"><kbd>F8</kbd> or <kbd>Delete</kbd> sends the files to the Recycle Bin when it is on. <kbd>Shift</kbd>+<kbd>Delete</kbd> deletes permanently after one question, and Cancel is selected when it opens.</span><span data-l="ru"><kbd>F8</kbd> или <kbd>Delete</kbd> отправляет файлы в корзину, если она включена. <kbd>Shift</kbd>+<kbd>Delete</kbd> удаляет навсегда после одного вопроса, в котором выбрана «Отмена».</span><span data-l="ua"><kbd>F8</kbd> або <kbd>Delete</kbd> надсилає файли до кошика, якщо його ввімкнено. <kbd>Shift</kbd>+<kbd>Delete</kbd> видаляє назавжди після одного запитання, у якому вибрано «Скасувати».</span></li>
+          <li><span data-l="en"><kbd>Ctrl</kbd>+<kbd>Z</kbd>, Undo the last run, takes the whole last run back: every file of that selection. Runs to undo.. in the command list (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) lists earlier runs.</span><span data-l="ru"><kbd>Ctrl</kbd>+<kbd>Z</kbd>, «Отменить последний запуск», отменяет весь последний запуск: каждый файл того выделения. «Запуски для отмены..» в списке команд (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) показывает более ранние запуски.</span><span data-l="ua"><kbd>Ctrl</kbd>+<kbd>Z</kbd>, «Скасувати останній запуск», скасовує весь останній запуск: кожен файл того виділення. «Запуски для скасування..» у списку команд (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>) показує раніші запуски.</span></li>
+        </ol>
+        <p><span data-l="en">More in <a href="../help/en/commander-copy-move.html">Copy and move</a>.</span><span data-l="ru">Подробнее - в справке <a href="../help/ru/commander-copy-move.html">«Копирование и перемещение»</a>.</span><span data-l="ua">Докладніше - у довідці <a href="../help/uk/commander-copy-move.html">«Копіювання та переміщення»</a>.</span></p>
+      </section>
+      <section class="section" id="next">
+        <h2><span data-l="en">Next</span><span data-l="ru">Дальше</span><span data-l="ua">Далі</span></h2>
+        <p><span data-l="en">For copy and move, choose Start to run now, Background to keep using Commander while it runs, or Queue to wait. F2 names a queue in the F5 and F6 dialog. FileDO keeps jobs and the queue on disk in its tray after Commander closes; open <a href="jobs.html">Jobs: background and queue</a> for the jobs strip, stopping and continuing, and undo by run number.</span><span data-l="ru">Для копирования и перемещения выберите «Запустить» для немедленного старта, «Фон» чтобы продолжать работать в Commander, или «Очередь», чтобы задание подождало. Клавиша F2 задаёт имя очереди в окне F5 и F6. После закрытия Commander FileDO в трее хранит задания и очередь на диске; в руководстве <a href="jobs.html">«Задания: фон и очередь»</a> описаны строка заданий, остановка и продолжение, а также отмена по номеру запуска.</span><span data-l="ua">Для копіювання й переміщення виберіть «Запустити» для негайного старту, «Фон», щоб і далі працювати в Commander, або «Черга», щоб завдання зачекало. Клавіша F2 задає назву черги у вікні F5 і F6. Після закриття Commander FileDO у треї зберігає завдання й чергу на диску; у посібнику <a href="jobs.html">«Завдання: фон і черга»</a> описано рядок завдань, зупинку та продовження, а також скасування за номером запуску.</span></p>
+        <p><span data-l="en">Keys, themes and the FAQ are on the <a href="index.html">FileDO Commander page</a>.</span><span data-l="ru">Клавиши, темы и вопросы - на <a href="index.html">странице FileDO Commander</a>.</span><span data-l="ua">Клавіші, теми й запитання - на <a href="index.html">сторінці FileDO Commander</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span><a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        ru: {
+          title: "Первые шаги в FileDO Commander",
+          description: "Начало работы с FileDO Commander: первый запуск, перенос настроек Total Commander, избранное, вкладки, командная строка и отмена операций.",
+        },
+        en: {
+          title: "First steps in FileDO Commander",
+          description: "Start FileDO Commander: first start, taking over Total Commander settings, hotlist, tabs, command line, and copy, move and delete with one undo.",
+        },
+        ua: {
+          title: "Перші кроки у FileDO Commander",
+          description: "Початок роботи з FileDO Commander: перший запуск, перенесення налаштувань Total Commander, обране, вкладки, командний рядок і скасування.",
+        },
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+  <script src="../guides/guide.js"></script>
+  </body>
+</html>

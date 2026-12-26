@@ -70,7 +70,7 @@ if ($BodyFile) {
             $mine = gh pr list --repo $upstream --author "@me" --state open --limit 20 --json number,title | ConvertFrom-Json
             if ($LASTEXITCODE -ne 0) { Write-Host "winget-pr-checklist: COULD NOT VERIFY (gh pr list exit $LASTEXITCODE)" -ForegroundColor Yellow; exit 2 }
             $hit = @($mine | Where-Object { $_.title -match [regex]::Escape("$package version $Version") })
-            if ($hit.Count) { $Pr = $hit[0].number } elseif ($try -lt 6) { Start-Sleep -Seconds 10 }
+            if ($hit.Count) { $Pr = $hit[0].number } elseif ($try -lt 6) { Wait-FileDoDelay -For '10s' }
         }
         if (-not $Pr) { Write-Host "winget-pr-checklist: COULD NOT VERIFY (no open PR titled '$package version $Version')" -ForegroundColor Yellow; exit 2 }
     }
@@ -114,7 +114,7 @@ function Get-Evidence([string]$item) {
         }
         'conforms to the \[(\d+\.\d+) schema' {
             $want = $Matches[1]
-            $bad = @(Get-ChildItem $wingetDir -Filter *.yaml | Where-Object {
+            $bad = @(@(Get-FileDoListing -Path $wingetDir -Name '*.yaml' | ForEach-Object { [IO.FileInfo]$_ }) | Where-Object {
                 (Get-Content $_.FullName -Raw) -notmatch "(?m)^ManifestVersion:\s*$([regex]::Escape($want))\.\d+\s*$" })
             if ($bad.Count -eq 0) { return $null }
             return "ManifestVersion is not $want.x in " + (($bad | ForEach-Object Name) -join ', ')

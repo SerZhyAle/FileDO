@@ -196,8 +196,17 @@ func TestParseVMArgs(t *testing.T) {
 	if err != nil || wait != vmDefaultWait {
 		t.Errorf("default wait: %v %v", wait, err)
 	}
+	for _, c := range []struct{ args, want string }{
+		{"save", "save"}, {"resume", "resume"}, {"restart", "restart"}, {"restart --force", vmOpForced},
+	} {
+		words := strings.Fields(c.args)
+		op, _, _, err := parseVMArgs(append(words, "A"))
+		if err != nil || op != c.want {
+			t.Errorf("parseVMArgs(%q): %q %v, want %q", c.args, op, err, c.want)
+		}
+	}
 	for _, bad := range [][]string{
-		{}, {"start"}, {"restart", "A"}, {"start", "A", "B"}, {"start", "A", "--wait"}, {"start", "A", "--wait", "0"},
+		{}, {"start"}, {"pause", "A"}, {"save", "A", "--force"}, {"restart", "A", "--force", "--force"}, {"start", "A", "B"}, {"start", "A", "--wait"}, {"start", "A", "--wait", "0"},
 		{"start", "A", "--wait", "5s", "--wait", "6s"}, {"start", "A", "--force"}, {"start", " "},
 	} {
 		if _, _, _, err := parseVMArgs(bad); failureExitCode(err) != 10 {
@@ -233,7 +242,7 @@ func TestVMSwitchGate(t *testing.T) {
 func TestVMRefusesWhileTheSwitchIsOff(t *testing.T) {
 	vmSwitchSeam(t, false, 0)
 	vmNoScript(t)
-	for _, op := range []string{"start", "stop"} {
+	for _, op := range []string{"start", "stop", "save", "restart", "resume"} {
 		resetRunOutcome()
 		err := handleVMCommand([]string{op, "NoSuchGuest"}, &HistoryLogger{})
 		if failureExitCode(err) != 12 || jsonRefusalReason(err) != reasonSwitchOff {
@@ -293,6 +302,9 @@ function Get-VMNetworkAdapter { [CmdletBinding()] param($VM) if ($VM.Name -eq 'S
 function Get-VMHardDiskDrive { [CmdletBinding()] param($VM) if ($VM.Name -eq 'STAGING') { [pscustomobject]@{ Path = 'P:\VM\staging.vhdx' } } }
 function Start-VM { [CmdletBinding(SupportsShouldProcess)] param($VM) $VM.State = 'Running' }
 function Stop-VM { [CmdletBinding(SupportsShouldProcess)] param($VM) $VM.State = 'Off' }
+function Save-VM { [CmdletBinding(SupportsShouldProcess)] param($VM) $VM.State = 'Saved' }
+function Resume-VM { [CmdletBinding(SupportsShouldProcess)] param($VM) $VM.State = 'Running' }
+function Restart-VM { [CmdletBinding(SupportsShouldProcess)] param($VM, [switch]$Force) $VM.State = 'Running' }
 `
 
 // withFakeHyperV runs vmRunScript through a real PowerShell with the fake module.
@@ -347,5 +359,20 @@ func TestVMScriptsAgainstFakeHyperV(t *testing.T) {
 	res, err = vmChangeState(ctx, "start", "OFFLINE", time.Minute)
 	if err != nil || !res.Changed || res.Was != "Off" || res.State != "Running" {
 		t.Errorf("start a stopped guest: %+v %v", res, err)
+	}
+	// Each script run starts from the invented states again.
+	for _, c := range []struct{ op, name, was, state string }{
+		{"save", "STAGING", "Running", "Saved"},
+		{"resume", `Gäst 'x"`, "Paused", "Running"},
+		{"restart", "STAGING", "Running", "Running"},
+		{vmOpForced, "STAGING", "Running", "Running"},
+	} {
+		res, err = vmChangeState(ctx, c.op, c.name, time.Minute)
+		if err != nil || !res.Changed || res.Was != c.was || res.State != c.state {
+			t.Errorf("%s %s: %+v %v", c.op, c.name, res, err)
+		}
+	}
+	if _, err = vmChangeState(ctx, "resume", "OFFLINE", time.Minute); err == nil {
+		t.Errorf("resume of a guest that is off must fail")
 	}
 }

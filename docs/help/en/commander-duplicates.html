@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Duplicate files</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Duplicate files</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Duplicate files</h1></div>
+    <p class="lead">Find files with the same content and keep one copy of each.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-duplicates.en.dark.png" width="988" height="525" alt="Duplicate files: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-duplicates.en.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:4.6%" href="#e-places" aria-label="1, Folders to search">1</a>
+      <a class="pin" style="--x:1.0%;--y:12.6%" href="#e-scan" aria-label="2, Search">2</a>
+      <a class="pin" style="--x:1.0%;--y:19.0%" href="#e-by-date" aria-label="3, Keep the newest or the oldest">3</a>
+      <a class="pin" style="--x:23.9%;--y:17.9%" href="#e-by-folder" aria-label="4, Keep from this folder">4</a>
+      <a class="pin" style="--x:1.0%;--y:28.5%" href="#e-groups" aria-label="5, Groups of identical files">5</a>
+      <a class="pin" style="--x:22.8%;--y:93.9%" href="#e-apply" aria-label="6, Send the other copies to the Recycle Bin">6</a>
+      <a class="pin" style="--x:12.7%;--y:12.6%" href="#e-help" aria-label="8, Help">8</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Check the folders to search <a class="ref" href="#e-places">1</a> and press Search <a class="ref" href="#e-scan">2</a>.</li>
+    <li>Choose the copy to keep in every group, with one rule for all <a class="ref" href="#e-by-date">3</a> or by hand <a class="ref" href="#e-groups">5</a>.</li>
+    <li>Send the other copies to the Recycle Bin <a class="ref" href="#e-apply">6</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-places">
+      <summary><span class="mk">1</span><span><span class="name">Folders to search</span><span class="one">At first these are the selected folders, one per line.</span></span></summary>
+      <div class="full">
+        <p>Add, change or remove lines. The copies are looked for across all the folders together, with everything inside them.</p>
+      </div>
+    </details>
+    <details class="el" id="e-scan">
+      <summary><span class="mk">2</span><span><span class="name">Search</span><span class="one">Look for duplicates while you keep working.</span></span></summary>
+      <div class="full">
+        <p>The search runs in the background and removes nothing. Stop ends it at any time. If some items could not be read, the groups are shown, but removal stays off.</p>
+      </div>
+    </details>
+    <details class="el" id="e-by-date">
+      <summary><span class="mk">3</span><span><span class="name">Keep the newest or the oldest</span><span class="one">Choose by date in every group at once.</span></span></summary>
+      <div class="full">
+        <p>The date is when the file was last changed. You can still pick another copy in any group afterwards.</p>
+      </div>
+    </details>
+    <details class="el" id="e-by-folder">
+      <summary><span class="mk">4</span><span><span class="name">Keep from this folder</span><span class="one">Keep the copies that are in the folder you name.</span></span></summary>
+      <div class="full">
+        <p>Type the full path of the folder, then press the button. If a group has several copies there, the newest one stays. A group with no copy there keeps the choice it had.</p>
+      </div>
+    </details>
+    <details class="el" id="e-groups">
+      <summary><span class="mk">5</span><span><span class="name">Groups of identical files</span><span class="one">Mark the copy that stays in each group.</span></span></summary>
+      <div class="full">
+        <p>Each row shows the date and the full path of one copy. Nothing is marked for you at the start. Up to 100 groups are shown at a time; turn the pages with the buttons below.</p>
+      </div>
+    </details>
+    <details class="el" id="e-apply">
+      <summary><span class="mk">6</span><span><span class="name">Send the other copies to the Recycle Bin</span><span class="one">Remove every copy you did not mark, as one job.</span></span></summary>
+      <div class="full">
+        <p>The button works when every group, on every page, has a copy to keep. It covers all the pages. If a file changed after the search, nothing is removed: search again.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Undo the removal</span><span class="one">Bring all the removed copies back in one step.</span></span></summary>
+      <div class="full">
+        <p>The result and Undo are on the jobs strip of the main window; Ctrl+Z there also undoes the last run. It works while the files are still in the Recycle Bin.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-tools.html"><b>FileDO's tools on the selection</b><span class="pill">Window</span><small>Checksums, duplicates, protection, wipe and more</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Jobs strip</b><span class="pill">Window</span><small>What runs and waits, under the panels</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

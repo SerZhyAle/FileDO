@@ -32,6 +32,17 @@ func (f *failingRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 	return f.fakeRecycleBackend.Recycle(absPath)
 }
 
+// RecycleBatch keeps the embedded fake's batch path from bypassing the
+// simulated failure: every path goes through the override above.
+func (f *failingRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord, []error) {
+	recs := make([]recycleRecord, len(absPaths))
+	errs := make([]error, len(absPaths))
+	for i, p := range absPaths {
+		recs[i], errs[i] = f.Recycle(p)
+	}
+	return recs, errs
+}
+
 func writeArchiveFixtureFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -532,5 +543,43 @@ func TestArchiveDryRun(t *testing.T) {
 	}
 	if _, err := os.Stat(src); err != nil {
 		t.Fatalf("dry-run must not remove source: %v", err)
+	}
+}
+
+// TestArchiveExtractMissingEntryIsTargetMissing (FILEDO-0391): an entry the archive does not hold is a missing
+// target (exit 11, target-missing), not a wrong command line (exit 10, bad-argument), so a script need not list
+// the archive first. Entry names stay case-sensitive; the existing entry is the control that keeps this honest.
+func TestArchiveExtractMissingEntryIsTargetMissing(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	root := t.TempDir()
+	apks, _ := seedApks(t, root)
+	out := filepath.Join(root, "out", "x.bin")
+
+	for _, c := range []struct {
+		name   string
+		args   []string
+		code   int
+		reason string
+	}{
+		{"missing entry", []string{"archive", "extract", apks, "--entry", "nope.xml", "--out", out, "--json"}, 11, "target-missing"},
+		{"entry name is case-sensitive", []string{"archive", "extract", apks, "--entry", "Base.apk", "--out", out, "--json"}, 11, "target-missing"},
+		{"no --entry", []string{"archive", "extract", apks, "--out", out, "--json"}, 10, "bad-argument"},
+		{"no --out", []string{"archive", "extract", apks, "--entry", "base.apk", "--json"}, 10, "bad-argument"},
+		{"unknown option", []string{"archive", "extract", apks, "--entry", "base.apk", "--out", out, "--bogus", "--json"}, 10, "bad-argument"},
+	} {
+		ans, raw, code := runJSONDispatch(t, c.args...)
+		if code != c.code || ans.Reason != c.reason {
+			t.Errorf("%s: code=%d reason=%q, want %d %s; raw=%s", c.name, code, ans.Reason, c.code, c.reason, raw)
+		}
+		if _, err := os.Stat(out); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s: a refused extract wrote the output: %v", c.name, err)
+		}
+	}
+
+	if _, raw, code := runJSONDispatch(t, "archive", "extract", apks, "--entry", "base.apk", "--out", out, "--json"); code != 0 {
+		t.Fatalf("control: the existing entry did not extract: code=%d raw=%s", code, raw)
+	}
+	if b, _ := os.ReadFile(out); string(b) != "base-apk-bytes" {
+		t.Errorf("control: extracted bytes = %q, want %q", b, "base-apk-bytes")
 	}
 }

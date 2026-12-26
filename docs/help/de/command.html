@@ -47,7 +47,7 @@
       <a class="pin" style="--x:33.1%;--y:60.5%" href="#e-stop" aria-label="7, Anhalten">7</a>
       <a class="pin" style="--x:41.7%;--y:60.5%" href="#e-copy" aria-label="8, Befehl kopieren">8</a>
       <a class="pin" style="--x:53.2%;--y:60.5%" href="#e-shortcut" aria-label="9, Verknüpfung erstellen">9</a>
-      <a class="pin" style="--x:21.0%;--y:68.1%" href="#e-output" aria-label="10, Ausgabe">10</a>
+      <a class="pin" style="--x:21.0%;--y:71.9%" href="#e-output" aria-label="10, Ausgabe">10</a>
     </div>
     <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
   </figure>
@@ -170,24 +170,29 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Laufwerk, Ordner, Datei, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
-          <dt><code>--hash</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Hash berechnen (--hash) (Werte: `sha256, sha1, md5`).</dd>
+          <dt><code>--hash</code> <code>sha256, sha384, sha512, sha1, md5, crc32 (sha256)</code></dt><dd>Hash berechnen (--hash) (Werte: `sha256, sha384, sha512, sha1, md5, crc32`).</dd>
           <dt><code>--text</code></dt><dd>Text prüfen (--text).</dd>
+          <dt><code>--acl</code></dt><dd>Besitzer und alle Berechtigungseinträge anzeigen (--acl).</dd>
+          <dt><code>--also</code> <code>path</code></dt><dd>Weitere Datei oder Ordner für --acl (--also).</dd>
           <dt><code>short</code></dt><dd>Kurzausgabe (short).</dd>
+          <dt><code>health</code></dt><dd>Nur die Zustandswerte des Laufwerks, ohne Dateien zu zählen.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Liest jede Datei, um unlesbare oder auffällig langsame zu finden. Markiert sie als beschädigt.</span></span></summary>
+    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Liest Teile jeder Datei, um unlesbare oder auffällig langsame zu finden. Markiert sie als beschädigt.</span></span></summary>
       <div class="full">
-        <p>Liest jede Datei in einem Ordner oder auf einem Laufwerk von Anfang bis Ende, um Dateien zu finden, die sich nicht lesen lassen oder auffällig langsam gelesen werden. Eine Datei, die durchfällt, wird als beschädigt markiert. Sie können die Prüfung anhalten und später fortsetzen. Für eine alte Platte, eine Kamerakarte oder eine Sicherung, auf die Sie sich gleich verlassen wollen. Es liest nur und führt seine Notizen in einem eigenen Ordner, nie neben Ihren Dateien. Eine Datei, die sich gar nicht öffnen lässt, wird als nicht prüfbar gemeldet, nie als beschädigt.</p>
+        <p>Öffnet jede Datei in einem Ordner oder auf einem Laufwerk und liest Teile davon (die ganze Datei nur im Modus full), um Dateien zu finden, die sich nicht lesen lassen oder auffällig langsam gelesen werden. Schäden in einem nicht gelesenen Teil bleiben unbemerkt. Eine Datei, die durchfällt, wird als beschädigt markiert. Sie können die Prüfung anhalten und später fortsetzen. Für eine alte Platte, eine Kamerakarte oder eine Sicherung, auf die Sie sich gleich verlassen wollen. Es liest nur und führt seine Notizen in einem eigenen Ordner, nie neben Ihren Dateien. Eine Datei, die sich gar nicht öffnen lässt, wird als nicht prüfbar gemeldet, nie als beschädigt.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Ordner, Datei, Laufwerk, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
-          <dt><code>--mode</code> <code>quick, balanced, deep (quick)</code></dt><dd>Modus (--mode) (Werte: `quick, balanced, deep`).</dd>
+          <dt><code>--mode</code> <code>quick, balanced, deep, full (quick)</code></dt><dd>Modus (--mode) (Werte: `quick, balanced, deep, full`).</dd>
           <dt><code>--threshold</code> <code>1.. s</code></dt><dd>Verzögerungsschwelle (--threshold) (min. 1).</dd>
           <dt><code>--max-seconds</code> <code>1.. s</code></dt><dd>Max. Sekunden (--max-seconds) (min. 1).</dd>
           <dt><code>--workers</code> <code>1..64</code></dt><dd>Anzahl Threads (--workers) (Bereich 1..64).</dd>
@@ -204,6 +209,7 @@
           <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stoppt sauber nach Ablauf der Dauer (z. B. 30s, 5m; &gt;= 1ms).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -213,6 +219,8 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Ordner, Laufwerk, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Ordner aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--full-walk</code></dt><dd>Den Datenträger selbst lesen (--full-walk).</dd>
           <dt><code>--name</code> <code>glob</code></dt><dd>Namensmuster (--name).</dd>
           <dt><code>--newer</code> <code>string</code></dt><dd>Neuer als (--newer).</dd>
           <dt><code>--older</code> <code>string</code></dt><dd>Älter als (--older).</dd>
@@ -225,11 +233,18 @@
           <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max. Tiefe (--depth) (min. 1).</dd>
           <dt><code>--type</code> <code>file, dir, all (file)</code></dt><dd>Eintragstyp (--type) (Werte: `file, dir, all`).</dd>
           <dt><code>--dirs</code></dt><dd>Nur Ordner (--dirs).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--links</code></dt><dd>Auch Verknüpfungen zu Ordnern und Dateien auflisten, ohne sie zu betreten (--links).</dd>
+          <dt><code>--exclude-hidden</code></dt><dd>Versteckte Dateien und Ordner auslassen (--exclude-hidden).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -239,28 +254,64 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Ordner, Laufwerk, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--full-walk</code></dt><dd>Den Datenträger selbst lesen (--full-walk).</dd>
           <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Max. Tiefe (--depth) (min. 1).</dd>
           <dt><code>--limit</code> <code>1.. items</code></dt><dd>Max. Einträge (--limit) (min. 1).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-hash"><summary><span><span class="name">hash</span><span class="one">Berechnet SHA-256-, SHA-1- oder MD5-Prüfsummen, prüft gegen Wert oder Liste oder schreibt eine Liste.</span></span></summary>
+    <details class="el op" id="op-exists"><summary><span><span class="name">exists</span><span class="one">Sagt, ob Dateien und Ordner existieren und was davon was ist. Ändert nichts.</span></span></summary>
       <div class="full">
-        <p>Berechnet SHA-256-, SHA-1- oder MD5-Prüfsummen für eine Datei oder einen ganzen Ordner, vergleicht eine Datei mit einem erwarteten Wert (--expect), prüft einen Ordner gegen eine gespeicherte Liste (--check) oder schreibt eine solche Liste (--write). Nützlich zum Prüfen eines Downloads anhand einer veröffentlichten Prüfsumme oder zum Erkennen geänderter, fehlender oder neuer Dateien. Um Dateien vor Ort mit einem neuen SHA-256 neu zu schreiben, verwenden Sie rehash. Ihre Dateien werden nur gelesen. Nur --write erstellt eine Prüfsummenliste und überschreibt keine vorhandene Datei ohne --force.</p>
+        <p>Antwortet sofort für einen Pfad oder für viele: Datei, Ordner oder nicht vorhanden, bei einer Datei mit Größe und Zeit. Auch ein fehlender Pfad ist eine Antwort, der Exitcode ist dann ebenfalls 0. In einem Skript statt einer Frage pro Pfad; eine lange Liste kommt als Datei über --items-from. Liest nur. Verweigert Windows die Auskunft über einen Pfad, heißt das „unbekannt“, nie „nicht vorhanden“.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei, Ordner</dd>
+          <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Pfade aus einer UTF-8-Datei, einen pro Zeile.</dd>
+          <dt><code>--resolve</code></dt><dd>Auch den echten Pfad angeben.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-holders"><summary><span><span class="name">holders</span><span class="one">Nennt die Programme, die eine Datei oder die Dateien eines Ordners festhalten. Ändert nichts.</span></span></summary>
+      <div class="full">
+        <p>Fragt Windows, welche Programme eine Datei oder die Dateien eines Ordners festhalten (bis --max-files, Vorgabe 5000), und zeigt zu jedem Name, Prozessnummer, Programmpfad, Desktopsitzung und Dienstname. Damit findet man heraus, was eine Datei offen hält, bevor man sie löscht, verschiebt oder ersetzt. Liest nur. Verweigert Windows die Auskunft, heißt das „nicht prüfbar“, nie „niemand“. Bei einem Ordner wird ein Programm nicht gesehen, dessen aktueller Ordner er ist.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei, Ordner</dd>
+          <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Begrenzt oder bricht ab, wenn mehr als N Dateien betroffen sind (&gt;= 1).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-hash"><summary><span><span class="name">hash</span><span class="one">Berechnet SHA-256-, SHA-1-, MD5- oder CRC32-Prüfsummen, prüft gegen Wert oder Liste oder schreibt eine Liste.</span></span></summary>
+      <div class="full">
+        <p>Berechnet SHA-256-, SHA-384-, SHA-512-, SHA-1-, MD5- oder CRC32-Prüfsummen für eine Datei oder einen ganzen Ordner, vergleicht eine Datei mit einem erwarteten Wert (--expect), prüft einen Ordner gegen eine gespeicherte Liste (--check) oder schreibt eine solche Liste (--write). Nützlich zum Prüfen eines Downloads anhand einer veröffentlichten Prüfsumme oder zum Erkennen geänderter, fehlender oder neuer Dateien. Um Dateien vor Ort mit einem neuen SHA-256 neu zu schreiben, verwenden Sie rehash. Ihre Dateien werden nur gelesen. Nur --write erstellt eine Prüfsummenliste und überschreibt keine vorhandene Datei ohne --force.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Datei, Ordner, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
-          <dt><code>--algo</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Hash-Algorithmus (--algo) (Werte: `sha256, sha1, md5`).</dd>
+          <dt><code>--algo</code> <code>sha256, sha384, sha512, sha1, md5, crc32 (sha256)</code></dt><dd>Hash-Algorithmus (--algo) (Werte: `sha256, sha384, sha512, sha1, md5, crc32`).</dd>
           <dt><code>--expect</code> <code>string</code></dt><dd>Erwarteter Wert (--expect).</dd>
           <dt><code>--write</code> <code>path</code></dt><dd>Prüfsummendatei schreiben (--write).</dd>
           <dt><code>--check</code> <code>path</code></dt><dd>Prüfsummendatei prüfen (--check).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -270,6 +321,7 @@
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -289,9 +341,11 @@
           <dt><code>--encoding</code> <code>string</code></dt><dd>Zeichenkodierung (--encoding).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -301,14 +355,58 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Datei</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
-          <dt><code>--lines</code> <code>string</code></dt><dd>Inklusiver Zeilenbereich ab 1 (--lines &lt;von&gt;-&lt;bis&gt;, &lt;N&gt; oder &lt;von&gt;-).</dd>
+          <dt><code>--lines</code> <code>string</code></dt><dd>Zeilenbereich ab 1, inklusiv (--lines &lt;von&gt;-&lt;bis&gt;, &lt;N&gt; oder &lt;von&gt;-; mehrere durch Kommas getrennt).</dd>
           <dt><code>--head</code> <code>1.. lines</code></dt><dd>Die ersten N Zeilen ausgeben (--head &lt;N&gt;, min. 1).</dd>
           <dt><code>--tail</code> <code>1.. lines</code></dt><dd>Die letzten N Zeilen ausgeben (--tail &lt;N&gt;, min. 1).</dd>
           <dt><code>--encoding</code> <code>string</code></dt><dd>Explizite Eingabekodierung (--encoding &lt;Name&gt;).</dd>
+          <dt><code>--offset</code> <code>string</code></dt><dd>Bei diesem Byte beginnen; mit Minus vom Ende zählen (--offset &lt;N&gt;).</dd>
+          <dt><code>--length</code> <code>string</code></dt><dd>Höchstens so viel lesen (--length &lt;Größe&gt;).</dd>
+          <dt><code>--base64</code></dt><dd>Die genauen Bytes als base64 ausgeben, auch bei Binärdateien.</dd>
+          <dt><code>--keep-eol</code></dt><dd>Zeilenenden so lassen, wie sie in der Datei sind.</dd>
+          <dt><code>--only</code> <code>text, lines</code></dt><dd>Nur den Text oder nur die Zeilen in die JSON-Antwort aufnehmen (--only text|lines).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Die Dateinamen aus einer UTF-8-Datei lesen, einen pro Zeile.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Begrenzt oder verweigert bei Überschreitung der Bytegröße (z. B. 50MB, 2GB).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-find-text"><summary><span><span class="name">find-text</span><span class="one">Durchsucht einen Ordnerbaum in jeder unterstützten Kodierung und streamt Treffer live. Ändert nichts.</span></span></summary>
+      <div class="full">
+        <p>Durchläuft einen oder mehrere Ordner oder Dateien, überspringt Binärdateien, erkennt oder erzwingt die Kodierung (UTF-8, UTF-16LE/BE, Windows-1251, Windows-1252, CP866, KOI8-R oder ISO-8859-1), sucht nach Text oder .NET-Regex, sendet Fortschritts- und Trefferereignisse live, zählt unlesbare oder gesperrte Dateien ohne Abbruch und schreibt optional gefundene Pfade in UTF-8. Nützlich zum Durchsuchen von kyrillischen, UTF-16- und älteren Windows-Dateien aus Skripten, Agenten oder FileDO Commander ohne Abbruch bei gesperrten Dateien. Es wird nur gelesen, sofern --list-out keine Dateiliste schreibt.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Ordner, Datei</dd>
+          <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--pattern</code> <code>string</code></dt><dd>Literaler Text oder .NET-Regex (--pattern &lt;Text&gt;).</dd>
+          <dt><code>--context</code> <code>0..1000 items</code></dt><dd>Zeilen rund um jeden Treffer (--context &lt;N&gt;).</dd>
+          <dt><code>--regex</code></dt><dd>--pattern als .NET-Regex behandeln (--regex).</dd>
+          <dt><code>--ignore-case</code></dt><dd>Suche ohne Beachtung der Groß-/Kleinschreibung (--ignore-case, -i).</dd>
+          <dt><code>--name</code> <code>string</code></dt><dd>Nur passende Dateien durchsuchen (--name &lt;Glob&gt;).</dd>
+          <dt><code>--exclude</code> <code>string</code></dt><dd>Dateien und Ordner per Glob überspringen (--exclude &lt;Glob&gt;).</dd>
+          <dt><code>--exclude-dir</code> <code>string</code></dt><dd>Ordner per Glob überspringen (--exclude-dir &lt;Glob&gt;).</dd>
+          <dt><code>--exclude-file</code> <code>string</code></dt><dd>Dateien per Glob überspringen (--exclude-file &lt;Glob&gt;).</dd>
+          <dt><code>--keep-dir</code> <code>string</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--depth</code> <code>0.. levels</code></dt><dd>Ordnertiefe begrenzen (--depth &lt;N&gt;, 0 = unbegrenzt).</dd>
+          <dt><code>--min-size</code> <code>size</code></dt><dd>Nur Dateien ab dieser Größe durchsuchen (--min-size &lt;Größe&gt;).</dd>
+          <dt><code>--max-size</code> <code>size</code></dt><dd>Nur Dateien bis zu dieser Größe durchsuchen (--max-size &lt;Größe&gt;).</dd>
+          <dt><code>--newer</code> <code>string</code></dt><dd>Nur Dateien neuer als Alter oder Datum (--newer &lt;Dauer|Datum&gt;).</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Nur Dateien älter als Alter oder Datum (--older &lt;Dauer|Datum&gt;).</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Explizite Eingabekodierung (--encoding &lt;Name&gt;).</dd>
+          <dt><code>--max-matches</code> <code>0.. items</code></dt><dd>Nach N Treffern stoppen (--max-matches &lt;N&gt;, 0 = unbegrenzt).</dd>
+          <dt><code>--max-file-bytes</code> <code>size</code></dt><dd>Dateien über diesem Leselimit überspringen (--max-file-bytes &lt;Größe&gt;).</dd>
+          <dt><code>--files-only</code></dt><dd>Jede passende Datei nur einmal melden (--files-only).</dd>
+          <dt><code>--binary</code></dt><dd>Auch die Bytes von Binärdateien durchsuchen (--binary).</dd>
+          <dt><code>--include-git</code></dt><dd>In .git-Ordner absteigen (--include-git).</dd>
+          <dt><code>--list-out</code> <code>path</code></dt><dd>Eindeutige gefundene Dateipfade speichern (--list-out &lt;Pfad&gt;).</dd>
+          <dt><code>--overwrite</code></dt><dd>Vorhandene --list-out-Datei ersetzen (--overwrite).</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -324,7 +422,9 @@
           <dt><code>short</code></dt><dd>Kurzausgabe (short).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -338,9 +438,11 @@
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -353,8 +455,10 @@
           <dt><code>fix</code></dt><dd>Reparatur versuchen (fix).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -367,8 +471,10 @@
           <dt><code>format</code></dt><dd>Schnellformatierung (format).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -383,8 +489,13 @@
           <dt><code>del</code> <code>source, target, old, new, small, big</code></dt><dd>Löschen (del) (Werte: `source, target, old, new, small, big`).</dd>
           <dt><code>side</code> <code>source, target</code></dt><dd>Seite (source|target) (Werte: `source, target`).</dd>
           <dt><code>--allow-mismatch</code></dt><dd>Abweichungen erlauben (--allow-mismatch).</dd>
+          <dt><code>--no-report</code></dt><dd>Keine Datei compare_report_&lt;Datum&gt;.log in den aktuellen Ordner schreiben.</dd>
+          <dt><code>--sync-plan</code></dt><dd>Einen reinen Leseplan der Unterschiede beider Ordner schreiben (benötigt --plan-out).</dd>
+          <dt><code>--quick</code></dt><dd>Im Synchronisationsplan Größe und Änderungszeit statt des Inhalts vergleichen.</dd>
+          <dt><code>--recurse</code></dt><dd>Unterordner in den Synchronisationsplan einbeziehen.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
@@ -399,6 +510,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -412,9 +524,11 @@
           <dt><code>move-dir</code> <code>path</code></dt><dd>Zielordner für Verschieben.</dd>
           <dt><code>from list</code> <code>path</code></dt><dd>Aus Listendatei.</dd>
           <dt><code>from plan</code> <code>path</code></dt><dd>Aus JSON-Plan.</dd>
+          <dt><code>--require-unchanged</code></dt><dd>Plan nur anwenden, wenn alle Dateien noch dem Suchstand entsprechen; sonst nichts entfernen.</dd>
           <dt><code>old|new|abc|xyz</code> <code>old, new, abc, xyz (old)</code></dt><dd>Welche Kopien entfernt werden (Werte: `old, new, abc, xyz`; Standard `old`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
@@ -429,6 +543,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -438,8 +553,11 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar - Bestätigung erforderlich (DELETE)</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--empty-only</code></dt><dd>Einen Ordner nur löschen, wenn nichts darin ist.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
@@ -452,6 +570,33 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-prune"><summary><span><span class="name">prune</span><span class="one">Entfernt alte oder überzählige Dateien eines Ordners nach Aufbewahrungsregeln; zeigt zuerst den Plan.</span></span></summary>
+      <div class="full">
+        <p>Ermittelt, welche Dateien oder mit --units welche ganzen Ordner der obersten Ebene die Regeln verletzen, und nennt je Eintrag den Grund. Ohne --apply wird nichts entfernt. Gesperrte Einträge werden übersprungen und gemeldet. Laufwerkswurzeln, System- und Profilordner sowie Projektwurzeln werden immer abgelehnt. Um Caches, Protokolle, Downloads und datierte Ablaufordner zu kürzen, ohne Dateien einzeln zu wählen. Ohne --apply nichts. Mit --apply kommen die Kandidaten in den Papierkorb und ein Rückgängig-Lauf wird aufgezeichnet; mit --permanent werden sie endgültig gelöscht.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Ordner</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--older</code> <code>string</code></dt><dd>Einträge entfernen, die älter sind, etwa 24h oder 14d.</dd>
+          <dt><code>--keep-newest</code> <code>0.. items</code></dt><dd>Immer so viele neueste Einträge behalten.</dd>
+          <dt><code>--max-size</code> <code>size</code></dt><dd>Die ältesten entfernen, bis der Ordner diese Größe einhält.</dd>
+          <dt><code>--units</code></dt><dd>Jeden Ordner der obersten Ebene als einen Eintrag behandeln.</dd>
+          <dt><code>--dated-only</code></dt><dd>Mit --units: nur Ordner mit Datum im Namen.</dd>
+          <dt><code>--exclude</code> <code>string</code></dt><dd>Namen nach diesem Muster behalten; wiederholbar.</dd>
+          <dt><code>--pin</code> <code>string</code></dt><dd>Diesen genauen Namen behalten; wiederholbar.</dd>
+          <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Wie viele Ordnerebenen durchsucht werden.</dd>
+          <dt><code>--apply</code></dt><dd>Die genannten Einträge entfernen; sonst nur Vorschau.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -463,6 +608,7 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
@@ -473,6 +619,95 @@
           <dt><code>--atomic</code></dt><dd>Macht bei Fehlern alle Änderungen rückgängig (nicht mit --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-link"><summary><span><span class="name">link</span><span class="one">Erstellt eine Verzweigung oder symbolische Verknüpfung mit Vorschau und nummeriertem Rückgängig.</span></span></summary>
+      <div class="full">
+        <p>Legt einen neuen Namen an, der zum Ziel führt: eine Verzweigung für einen lokalen Ordner, eine symbolische Verknüpfung für eine Datei oder einen Netzwerkordner oder die gewünschte Art. Ein belegter Name wird nie ersetzt; ein fehlendes Ziel, eine Ordnerverknüpfung, die in sich selbst zurückführt, und eine Verzweigung auf eine Datei oder einen Netzwerkpfad werden abgelehnt. Windows kann eine symbolische Verknüpfung verweigern, wenn weder der Entwicklermodus aktiv ist noch die Konsole als Administrator läuft. Damit erreicht man einen Ordner oder eine Datei von einer zweiten Stelle aus, ohne zu kopieren, aus Konsole oder Skript, mit Vorschau und Rückweg über undo. Erstellt eine Verknüpfung und zeichnet einen Rückgängig-Lauf auf, der nur diese Verknüpfung entfernt und nichts im Ziel, außer bei --no-undo oder --permanent.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Ordner, Datei, Netzwerkfreigabe</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--symlink</code></dt><dd>Eine symbolische Verknüpfung anlegen.</dd>
+          <dt><code>--junction</code></dt><dd>Eine Verzweigung anlegen (nur lokale Ordner).</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-attrib"><summary><span><span class="name">attrib</span><span class="one">Setzt oder entfernt die Attribute schreibgeschützt, versteckt, System und Archiv an Dateien und Ordnern mit einer nummerierten Rückgängig-Ausführung.</span></span></summary>
+      <div class="full">
+        <p>Setzt (+r +h +s +a) oder entfernt (-r -h -s -a) die Attribute einer oder vieler Dateien, Ordner und Masken in einem Lauf, mit --recurse auch in Unterordnern, und gibt in einer Zeile aus, was sich geändert hat. Laufwerks- und Freigabewurzeln, geschützte Systemordner und Analysepunkte werden abgelehnt, bevor sich etwas ändert. Damit machen Sie Dateien schreibgeschützt, verstecken oder zeigen sie oder löschen das Archivbit aus Skripten, Ketten oder der Konsole, mit einem Weg zurück über undo. Ändert nur die genannten Attribute und zeichnet eine Rückgängig-Ausführung auf, die die alten Attribute zurückschreibt, außer bei --no-undo oder --permanent.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--recurse</code></dt><dd>Auch alles in den gefundenen Ordnern ändern.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
+          <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Begrenzt oder bricht ab, wenn mehr als N Dateien betroffen sind (&gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stoppt sauber nach Ablauf der Dauer (z. B. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-touch"><summary><span><span class="name">touch</span><span class="one">Setzt das Änderungs-, Erstellungs- oder Zugriffsdatum von Dateien und Ordnern mit einer nummerierten Rückgängig-Ausführung.</span></span></summary>
+      <div class="full">
+        <p>Setzt das Änderungsdatum (mit --created, --accessed oder --all auch die anderen Daten) einer oder vieler Dateien, Ordner und Masken auf das --date, auf die Daten der --from-Datei oder auf jetzt, mit --recurse auch in Unterordnern. Laufwerks- und Freigabewurzeln, geschützte Systemordner und Analysepunkte werden abgelehnt, bevor sich etwas ändert. Damit korrigieren Sie Daten nach dem Kopieren, geben einer Dateigruppe ein Datum oder übertragen die Daten einer Datei auf andere, mit einem Weg zurück über undo. Ändert nur die gewählten Daten und zeichnet eine Rückgängig-Ausführung auf, die die alten Daten zurückschreibt, außer bei --no-undo oder --permanent.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--date</code> <code>string</code></dt><dd>Datum und Uhrzeit (JJJJ-MM-TT[ HH:MM[:SS]]); ohne --date und --from gilt jetzt.</dd>
+          <dt><code>--from</code> <code>path</code></dt><dd>Datei, deren Daten übernommen werden.</dd>
+          <dt><code>--modified</code></dt><dd>Änderungsdatum setzen (Standard).</dd>
+          <dt><code>--created</code></dt><dd>Erstellungsdatum setzen.</dd>
+          <dt><code>--accessed</code></dt><dd>Zugriffsdatum setzen.</dd>
+          <dt><code>--all</code></dt><dd>Änderungs-, Erstellungs- und Zugriffsdatum setzen.</dd>
+          <dt><code>--recurse</code></dt><dd>Auch alles in den gefundenen Ordnern ändern.</dd>
+          <dt><code>--create</code></dt><dd>Eine fehlende Datei leer anlegen.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
+          <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Begrenzt oder bricht ab, wenn mehr als N Dateien betroffen sind (&gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stoppt sauber nach Ablauf der Dauer (z. B. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-unblock"><summary><span><span class="name">unblock</span><span class="one">Entfernt die Download-Markierung von Dateien; ein nummerierter Rückgängig-Lauf setzt sie wieder.</span></span></summary>
+      <div class="full">
+        <p>Entfernt nur die Download-Markierung einer oder vieler Dateien und Masken, mit --recurse auch in Unterordnern; Größe, Inhalt, Attribute und die drei Datumsangaben bleiben. Danach warnt Windows bei diesen Dateien nicht mehr. Laufwerks- und Freigabewurzeln, geschützte Systemordner und Analysepunkte werden vor jeder Änderung abgelehnt. Für eine geprüfte und vertrauenswürdige Datei, bei der Windows weiter warnt, dass sie heruntergeladen wurde. Entfernt nur die Download-Markierung und speichert einen Rückgängig-Lauf, der dieselbe Markierung wieder setzt, außer bei --no-undo oder --permanent. Die Markierung bleibt im lokalen Rückgängig-Journal und wird nie ausgegeben.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--recurse</code></dt><dd>Auch die Dateien in den gefundenen Ordnern bearbeiten.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
+          <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--max-files</code> <code>1.. files</code></dt><dd>Begrenzt oder bricht ab, wenn mehr als N Dateien betroffen sind (&gt;= 1).</dd>
+          <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>Stoppt sauber nach Ablauf der Dauer (z. B. 30s, 5m; &gt;= 1ms).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -488,11 +723,13 @@
           <dt><code>run-id</code> <code>1..</code></dt><dd>Undo-Laufnummer (run-id) (min. 1).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -518,6 +755,7 @@
           <dt><code>--then</code> <code>archive, copy, move, delete, hash, replace-text</code></dt><dd>Folgeaktion (--then) (Werte: `archive, copy, move, delete, hash, replace-text`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -531,6 +769,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -542,10 +781,12 @@
           <dt>Sicherheit</dt><dd>Dauerhaft - Bestätigung erforderlich (CLEAN)</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -560,8 +801,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -578,6 +825,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -592,8 +840,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -610,6 +864,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -624,8 +879,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -642,6 +903,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -656,8 +918,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -674,6 +942,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -688,8 +957,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -706,6 +981,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -720,8 +996,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -738,6 +1020,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -752,8 +1035,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Leere Unterordner standardmäßig behalten; --no-keep-empty-dirs überspringt sie.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Stellt im Ziel den Pfad jedes gewählten Elements relativ zum Basisordner wieder her.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Ordner, von dem aus die relativen Pfade gemessen werden (mit --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -770,6 +1059,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -785,6 +1075,7 @@
           <dt><code>--keep-empty-dirs</code></dt><dd>Leere Ordner behalten (--keep-empty-dirs).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -796,6 +1087,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -814,6 +1106,7 @@
           <dt><code>--keep-empty-dirs</code></dt><dd>Leere Ordner behalten (--keep-empty-dirs).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -825,6 +1118,43 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-split"><summary><span><span class="name">split</span><span class="one">Zerlegt eine große Datei in nummerierte Teile und legt eine Prüfsummenliste daneben.</span></span></summary>
+      <div class="full">
+        <p>Schreibt die Datei als Teile mit den Namen movie.mkv.001, movie.mkv.002 und so weiter und daneben die Liste movie.mkv.parts.sha256 mit der Prüfsumme jedes Teils und der ganzen Datei. Vor dem Schreiben werden der freie Platz, die größte erlaubte Dateigröße des Laufwerks und alle benötigten Namen geprüft. Die Teile bekommen ihre Namen erst, wenn alle vollständig sind. Nützlich, wenn ein Video, ein Archiv oder ein Datenträgerabbild zu groß für ein FAT32-Laufwerk (keine Datei über 4 GB), für eine Disc oder für einen Upload ist. Mit filedo combine werden die Teile wieder zusammengesetzt. Legt die Teile und die Liste im angegebenen Ordner oder neben der Datei an und zeichnet einen Lauf auf, mit dem sie sich wieder entfernen lassen. Das Original wird nur gelesen. Ein vorhandener Name wird nie ersetzt: Der Befehl hält an, bevor er schreibt.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--size</code> <code>string</code></dt><dd>Wie groß ein Teil sein darf: fat32, dvd oder eine Größe wie 100MB oder 2GB.</dd>
+          <dt><code>--no-checksum</code></dt><dd>Nur die Teile schreiben.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-combine"><summary><span><span class="name">combine</span><span class="one">Setzt die Teile einer zerlegten Datei wieder zusammen und prüft jeden davon.</span></span></summary>
+      <div class="full">
+        <p>Nimmt den ersten Teil (movie.mkv.001) oder die Prüfsummenliste, findet die übrigen Teile daneben und schreibt sie nacheinander in eine Datei. Mit einer Liste werden jeder Teil und die ganze Datei mit ihren Prüfsummen verglichen, und das Datum des Originals kommt zurück. Die Datei bekommt ihren Namen erst, wenn alles stimmt. Auch Teile aus anderen Programmen lassen sich zusammensetzen. Nützlich nach filedo split oder wenn Sie eine Datei in nummerierten Teilen erhalten haben. Um das Ergebnis woanders abzulegen, geben Sie nach dem Teil einen Ordner oder eine Datei an; ein Name ohne Endung steht für einen Ordner. Legt eine Datei neben den Teilen oder am angegebenen Ort an und zeichnet einen Lauf auf, mit dem sie sich wieder entfernen lässt. Ein fehlender oder beschädigter Teil wird genannt, und es bleibt nichts Halbes zurück. Die Teile werden nur gelesen, und eine vorhandene Datei wird nie ersetzt.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Datei</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -835,8 +1165,12 @@
           <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar - Bestätigung erforderlich (DELETE)</dd>
           <dt><code>--replace</code></dt><dd>Vorhandene ersetzen.</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Zielordner erhalten die Änderungszeit der Quellordner.</dd>
+          <dt><code>--exact</code></dt><dd>Das Ziel ist der endgültige Pfad, nie ein übergeordneter Ordner.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -851,6 +1185,8 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -862,12 +1198,14 @@
           <dt>Sicherheit</dt><dd>Teilweise umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -877,8 +1215,10 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Ordner, Datei, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Dauerhaft - Bestätigung erforderlich (WIPE)</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -888,6 +1228,7 @@
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -901,31 +1242,37 @@
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-backup"><summary><span><span class="name">backup</span><span class="one">Packt einen Ordner, ein Laufwerk oder eine Freigabe in eine Zip-Datei namens Quelle-Datum-Uhrzeit, etwa Photos-2611171652.zip.</span></span></summary>
       <div class="full">
-        <p>Packt einen Ordner, ein Laufwerk oder eine Netzwerkfreigabe in eine einzige gewöhnliche Zip-Datei, die jedes Zip-Programm öffnen kann. FileDO sieht sich zuerst eine Stichprobe Ihrer Daten an, um zu entscheiden, wie stark komprimiert wird. Eine einfache Zip-Datei darf mit to auch als .apk, .apks, .aab, .jar, .msix oder .appx benannt werden; die Antwort nennt dann ZIP format (mit --json data.format = zip). Eine versiegelte Sicherung ist immer .fd-sec. Für eine wiederherstellbare Kopie in einer Datei. Der Dateiname setzt sich aus Quelle, Datum und Uhrzeit zusammen: Photos-2611171652.zip ist eine Sicherung des Ordners Photos vom 17. November 2026, 16:52 Uhr. Standardmäßig liegt die Zip-Datei neben dem Ordner; Sie können einen anderen Ordner angeben, und die Datei bekommt dort denselben Namensaufbau. Es liest den Ordner nur und schreibt die Zip-Datei. Bei einem ganzen Laufwerk zeigt es zuerst die Größe und fragt, und das Windows-Laufwerk selbst lehnt es ab.</p>
+        <p>Packt einen Ordner, ein Laufwerk oder eine Netzwerkfreigabe in eine einzige gewöhnliche Zip-Datei, die jedes Zip-Programm öffnen kann. FileDO sieht sich zuerst eine Stichprobe Ihrer Daten an, um zu entscheiden, wie stark komprimiert wird. Eine einfache Zip-Datei darf mit to auch als .apk, .apks, .aab, .jar, .msix oder .appx benannt werden; die Antwort nennt dann ZIP format (mit --json data.format = zip). Eine versiegelte Sicherung ist immer .fd-sec. Ordner und Dateien, die Sie mit --exclude-dir und --exclude-file angeben, bleiben draußen. Eine Datei, die ein anderes Programm sperrt oder ständig ändert, wird zweimal versucht, dann ausgelassen und aufgelistet; die Sicherung wird dann als unvollständig veröffentlicht und endet mit dem Exit-Code 2. Das Zip enthält außer einem Eintrag je Datei auch einen Eintrag je Ordner (ein Ordnereintrag endet auf /), damit leere Ordner und Ordnerdaten zurückkommen; ein Programm, das Dateien zählt, muss die Ordnereinträge auslassen (archive list --json kennzeichnet sie mit dir). Für eine wiederherstellbare Kopie in einer Datei. Der Dateiname setzt sich aus Quelle, Datum und Uhrzeit zusammen: Photos-2611171652.zip ist eine Sicherung des Ordners Photos vom 17. November 2026, 16:52 Uhr. Standardmäßig liegt die Zip-Datei neben dem Ordner; Sie können einen anderen Ordner angeben, und die Datei bekommt dort denselben Namensaufbau. Es liest den Ordner nur und schreibt die Zip-Datei. Bei einem ganzen Laufwerk zeigt es zuerst die Größe und fragt, und das Windows-Laufwerk selbst lehnt es ab.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Ordner, Laufwerk, Netzwerkfreigabe</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Ziel (to).</dd>
-          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Kompressionsstufe (0..9) (Bereich 0..9).</dd>
+          <dt><code>level</code> <code>0..9</code></dt><dd>Kompressionsstufe (0..9) (Bereich 0..9).</dd>
           <dt><code>sec</code></dt><dd>Als .fd-sec sichern (sec).</dd>
-          <dt><code>root</code></dt><dd>Stammordner einschließen (root).</dd>
+          <dt><code>root</code></dt><dd>Laufwerks- oder Freigabestamm erlauben (root).</dd>
+          <dt><code>--include-root</code></dt><dd>Ordnername als Präfix (--include-root).</dd>
           <dt><code>skip-links</code></dt><dd>Links überspringen (skip-links).</dd>
           <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Generationen behalten (1..999) (Bereich 1..999).</dd>
           <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Tage behalten (1..999) (Bereich 1..999).</dd>
           <dt><code>keep-monthly</code></dt><dd>Monatliche behalten (keep-monthly).</dd>
           <dt><code>stem</code> <code>string</code></dt><dd>Namensstamm (stem).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Passende Unterordner nach Namen oder Muster auslassen (wiederholbar).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Passende Dateien nach Namen oder Muster auslassen (wiederholbar).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -937,6 +1284,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -948,10 +1296,12 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -962,7 +1312,9 @@
           <dt>Arbeitet mit</dt><dd>Datei, Ordner, Dateimaske</dd>
           <dt>Sicherheit</dt><dd>Teilweise umkehrbar - Bestätigung erforderlich (WIPE)</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Ziel (to).</dd>
-          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Kompressionsstufe (0..9) (Bereich 0..9).</dd>
+          <dt><code>mode</code> <code>string</code></dt><dd>Unix-Modus für .tar.gz-Einträge: &lt;Muster&gt;=&lt;oktal&gt;, z. B. *.sh=0755.</dd>
+          <dt><code>mtime</code> <code>string</code></dt><dd>Eine Zeit für alle .zip- oder .tar.gz-Einträge, für bytegleiche Ausgabe.</dd>
+          <dt><code>level</code> <code>0..9</code></dt><dd>Kompressionsstufe (0..9) (Bereich 0..9).</dd>
           <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Generationen behalten (1..999) (Bereich 1..999).</dd>
           <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Tage behalten (1..999) (Bereich 1..999).</dd>
           <dt><code>keep-monthly</code></dt><dd>Monatliche behalten (keep-monthly).</dd>
@@ -973,8 +1325,10 @@
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
           <dt><code>wipe</code></dt><dd>Quellen überschreiben (wipe).</dd>
           <dt><code>skip-links</code></dt><dd>Links überspringen (skip-links).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -987,6 +1341,7 @@
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -999,8 +1354,10 @@
           <dt><code>to</code> <code>path</code></dt><dd>Ziel (to).</dd>
           <dt><code>suffix</code></dt><dd>Zeitstempel anhängen (suffix).</dd>
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
+          <dt><code>into-existing</code></dt><dd>Legt den Inhalt direkt in den vorhandenen Ordner aus to, ohne neuen Ordner; überschreibt nichts (into-existing).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1015,6 +1372,8 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1029,8 +1388,10 @@
           <dt><code>suite2</code></dt><dd>Kopfloses stilles Format (suite2).</dd>
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
           <dt><code>wipe</code></dt><dd>Quellen überschreiben (wipe).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1038,6 +1399,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1047,13 +1409,14 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Sicherer Container (.fd-sec), Dateimaske</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>here</code></dt><dd>Neben Container entpacken (here).</dd>
+          <dt><code>here</code></dt><dd>In aktuellen Ordner entpacken (here).</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Ziel (to).</dd>
-          <dt><code>rename</code></dt><dd>Umbenennen (rename).</dd>
+          <dt><code>rename</code></dt><dd>Zufälliger Dateiname beim Wiederherstellen (rename).</dd>
           <dt><code>start</code></dt><dd>Nach Entpacken öffnen (start).</dd>
           <dt><code>del</code></dt><dd>Löschen (del).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1061,6 +1424,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1070,13 +1434,15 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Sicherer Container (.fd-sec)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>-rw</code></dt><dd>Schreibzugriff (-rw).</dd>
+          <dt><code>-rw</code></dt><dd>Normale Wiederherstellung (-rw).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
           <dt><code>--stop-file</code> <code>path</code></dt><dd>Pfad einer Steuerdatei für sauberen Abbruch.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1088,8 +1454,10 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1101,9 +1469,41 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-fdsec-list"><summary><span><span class="name">fdsec list</span><span class="one">Zeigt, was ein .fd-sec-Container enthält. Braucht das Passwort.</span></span></summary>
+      <div class="full">
+        <p>Listet die Dateien und Ordner in einem .fd-sec-Container mit Größe und Datum auf, ohne etwas zu entpacken. Braucht das Passwort, das nie auf der Befehlszeile steht. Um den Inhalt anzusehen, bevor Sie Dateien herausholen. Liest nur. Schreibt nichts auf den Datenträger.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Sicherer Container (.fd-sec)</dd>
+          <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-eject"><summary><span><span class="name">eject</span><span class="one">Gibt einen USB-Stick, eine Speicherkarte oder eine externe Festplatte frei, damit Sie das Laufwerk gefahrlos abziehen können.</span></span></summary>
+      <div class="full">
+        <p>Bittet Windows, das Laufwerk freizugeben, so wie das Symbol „Hardware sicher entfernen“. Hält Windows es fest, werden die Programme mit ihren Nummern genannt, die dort eine Datei geöffnet haben: So sehen Sie, was zu schließen ist. Auch ein FileDO-Auftrag, der noch mit dem Laufwerk arbeitet, wird genannt, und das Laufwerk bleibt. Ein Gerät kann mehrere Laufwerksbuchstaben haben: Alle werden getrennt, und die Antwort zählt sie auf. Nützlich, bevor Sie einen USB-Stick, eine Karte oder eine externe Festplatte abziehen, von Hand oder am Ende eines Skripts, das etwas darauf kopiert hat. Mit --retry-locked 30s wartet der Befehl so lange, bis das Laufwerk frei wird. Trennt das Laufwerk; die Dateien darauf bleiben unverändert. Zum Zurückholen stecken Sie es wieder ein. Der Datenträger mit Windows und interne Laufwerke werden abgelehnt, kein Programm wird geschlossen und nichts erzwungen. Ein virtuelles Laufwerk von FileDO wird mit filedo vd unmount getrennt.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Laufwerk</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--record-history</code></dt><dd>Protokolliert einen Testlauf in history.json (erfordert --dry-run).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1113,17 +1513,17 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd), GPT-Partition</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Größe (1MB..10GB) (min. 16MB).</dd>
-          <dt><code>profile</code> <code>plain, fast, ram, vault (fast)</code></dt><dd>Container-Profil (Werte: `plain, fast, ram, vault`).</dd>
-          <dt><code>part</code></dt><dd>GPT-Partition nutzen (part).</dd>
-          <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
+          <dt><code>size</code> <code>size</code></dt><dd>Größe des Volumes, z. B. 20G, 512M oder 1.5T; eine Zahl ohne Einheit bedeutet MB.</dd>
+          <dt><code>profile</code> <code>plain, fast, ram, vault (plain)</code></dt><dd>Container-Profil (Werte: `plain, fast, ram, vault`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1133,12 +1533,15 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar - Erfordert Administratorrechte</dd>
-          <dt><code>letter</code> <code>string</code></dt><dd>Laufwerksbuchstabe (D:..Z:).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Laufwerksbuchstabe (D:..Z:).</dd>
           <dt><code>ro</code></dt><dd>Nur-Lesen-Einbindung (ro).</dd>
+          <dt><code>norepair</code></dt><dd>Ohne automatische Prüfung (norepair).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1152,7 +1555,9 @@
           <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1164,7 +1569,9 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1176,9 +1583,11 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1188,13 +1597,16 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>format</code> <code>raw, vhd</code></dt><dd>Abbildformat (Werte: `raw, vhd`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1206,7 +1618,9 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1218,10 +1632,12 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1231,12 +1647,14 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Größe (1MB..10GB) (min. 16MB).</dd>
+          <dt><code>size</code> <code>size</code></dt><dd>Größe: Neue Größe des Volumes, z. B. 40G. Sie muss größer als die jetzige sein. Eine Zahl ohne Einheit bedeutet MB.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1248,10 +1666,13 @@
           <dt>Sicherheit</dt><dd>Dauerhaft - Erfordert Administratorrechte - Bestätigung erforderlich (FORMAT)</dd>
           <dt><code>fs</code> <code>ntfs, exfat (ntfs)</code></dt><dd>Dateisystem (ntfs|exfat) (Werte: `ntfs, exfat`).</dd>
           <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
+          <dt><code>label</code> <code>string</code></dt><dd>Name des Volumes (label).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1265,8 +1686,10 @@
           <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1276,13 +1699,16 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>nopass</code></dt><dd>Ohne Passwort (nopass).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1292,13 +1718,16 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>nopass</code></dt><dd>Ohne Passwort (nopass).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1308,10 +1737,13 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>new</code> <code>credential</code></dt><dd>Neues Passwort (new).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1322,9 +1754,12 @@
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd), GPT-Partition</dd>
           <dt>Sicherheit</dt><dd>Dauerhaft - Bestätigung erforderlich (DESTROY)</dd>
           <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
+          <dt><code>wipe</code></dt><dd>Vorher überschreiben (wipe).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1336,7 +1771,9 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1348,7 +1785,9 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1358,10 +1797,12 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>name</code> <code>string</code></dt><dd>Namensmuster (--name).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Name (as).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1373,20 +1814,24 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-vd-auto"><summary><span><span class="name">vd auto</span><span class="one">Bindet einen Datenträger bei jeder Anmeldung an Windows automatisch ein.</span></span></summary>
       <div class="full">
-        <p>Schaltet das automatische Einbinden eines registrierten Datenträgers ein oder aus. Ist es eingeschaltet, bindet eine geplante Aufgabe den Datenträger bei jeder Anmeldung ein; mit off wird die Aufgabe entfernt. Es funktioniert nur bei einem verschleierten Datenträger: Bei einem verschlüsselten müsste FileDO das Passwort dort speichern, wo der Computer es ohne Sie lesen kann, und es speichert keines. Für einen Datenträger, den Sie nach der Anmeldung immer bereit haben wollen, etwa einen Arbeitsdatenträger. Zum Einrichten der Aufgabe fragt Windows nach der Zustimmung eines Administrators. Es fügt eine einzelne geplante Aufgabe Ihres Kontos hinzu oder entfernt sie. Der Datenträger selbst wird nicht geändert.</p>
+        <p>Richtet das automatische Einbinden eines registrierten Datenträgers ein: Eine geplante Aufgabe bindet ihn bei jeder Anmeldung ein. Der Konsolenbefehl vd auto off &lt;name&gt; entfernt die Aufgabe. Es funktioniert nur bei einem verschleierten Datenträger: Bei einem verschlüsselten müsste FileDO das Passwort dort speichern, wo der Computer es ohne Sie lesen kann, und es speichert keines. Für einen Datenträger, den Sie nach der Anmeldung immer bereit haben wollen, etwa einen Arbeitsdatenträger. Zum Einrichten der Aufgabe fragt Windows nach der Zustimmung eines Administrators. Es fügt eine einzelne geplante Aufgabe Ihres Kontos hinzu oder entfernt sie. Der Datenträger selbst wird nicht geändert.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Virtueller Datenträger (.fdd)</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
-          <dt><code>state</code> <code>on, off</code></dt><dd>Zustand (on|off) (Werte: `on, off`).</dd>
+          <dt><code>trigger</code> <code>logon</code></dt><dd>Auslöser (Werte: `logon`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1398,9 +1843,12 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>state</code> <code>on, off</code></dt><dd>Zustand (on|off) (Werte: `on, off`).</dd>
           <dt><code>ro</code></dt><dd>Nur-Lesen-Einbindung (ro).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Freigabename (as).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1412,8 +1860,10 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1426,7 +1876,9 @@
           <dt><code>force</code></dt><dd>Erzwingen (force).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1439,7 +1891,9 @@
           <dt><code>state</code> <code>on, off</code></dt><dd>Zustand (on|off) (Werte: `on, off`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1451,7 +1905,26 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-vd-autorepair"><summary><span><span class="name">vd autorepair</span><span class="one">Zeigt oder ändert, wann ein virtueller Datenträger von selbst repariert wird.</span></span></summary>
+      <div class="full">
+        <p>Zeigt die beiden Schalter der automatischen Reparatur und ändert sie: beim Einbinden reparieren, standardmäßig an, und Datenträger reparieren, sobald FileDO sie sieht, standardmäßig aus. Um die automatische Prüfung abzuschalten oder ihre Einstellung nachzusehen. Ändert nur eine Einstellung von FileDO. Keine Datenträgerdatei wird berührt.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>status</code></dt><dd>Einstellungen zeigen (status).</dd>
+          <dt><code>mount</code> <code>on, off (on)</code></dt><dd>Beim Einbinden reparieren (Werte: `on, off`).</dd>
+          <dt><code>sight</code> <code>on, off (off)</code></dt><dd>Sofort reparieren (Werte: `on, off`).</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1463,7 +1936,9 @@
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1475,11 +1950,12 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
-          <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Liest das Passwort aus Umgebungsvariable (pe:), Datei (pf:) oder Schlüsseldatei (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1489,23 +1965,27 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>GPT-Partition</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar - Erfordert Administratorrechte</dd>
-          <dt><code>name</code> <code>string</code></dt><dd>Namensmuster (--name).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Name (as).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-vd-guard"><summary><span><span class="name">vd guard</span><span class="one">Richtet die Abschaltwache ein, die Datenträger speichert und trennt, wenn Ihre Sitzung endet.</span></span></summary>
       <div class="full">
-        <p>Mit install fügt es eine Aufgabe hinzu, die läuft, wenn Ihre Sitzung endet, bei einem Herunterfahren, einem Neustart oder einer Abmeldung, nie im Standbymodus. Sie speichert zuerst die ram-Datenträger und trennt dann jeden eingebundenen Datenträger, sodass jeder sauber geschlossen wird. status zeigt den letzten Lauf, und remove entfernt die Aufgabe. Wenn Sie Datenträger eingebunden lassen, vor allem ram-Datenträger, und nicht wollen, dass ein Herunterfahren je einen nicht sauber geschlossen zurücklässt. Zum Einrichten fragt Windows nach der Zustimmung eines Administrators. In der Microsoft-Store-Version ist es nicht verfügbar. Es fügt eine einzelne Aufgabe Ihres Kontos hinzu oder entfernt sie. Datenträger werden erst berührt, wenn eine Sitzung endet.</p>
+        <p>Mit on fügt es eine Aufgabe hinzu, die bei der Anmeldung einen verborgenen Wächter startet. Wenn Ihre Sitzung endet, bei einem Herunterfahren, einem Neustart oder einer Abmeldung, nie im Standbymodus, speichert der Wächter zuerst die ram-Datenträger und trennt dann jeden eingebundenen Datenträger, sodass jeder sauber geschlossen wird. status zeigt den letzten Lauf, off entfernt die Aufgabe, und run ist der Wächter selbst, den die Aufgabe startet. Wenn Sie Datenträger eingebunden lassen, vor allem ram-Datenträger, und nicht wollen, dass ein Herunterfahren je einen nicht sauber geschlossen zurücklässt. Zum Einrichten fragt Windows nach der Zustimmung eines Administrators. In der Microsoft-Store-Version ist es nicht verfügbar. Es fügt eine einzelne Aufgabe Ihres Kontos hinzu oder entfernt sie. Datenträger werden erst berührt, wenn eine Sitzung endet.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar - Erfordert Administratorrechte</dd>
-          <dt><code>action</code> <code>status, install, remove</code></dt><dd>Aktion (Werte: `status, install, remove`).</dd>
+          <dt><code>action</code> <code>on, off, run, status</code></dt><dd>Aktion (Werte: `on, off, run, status`).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1518,7 +1998,9 @@
           <dt><code>-all-users</code></dt><dd>Systemweit HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1531,19 +2013,51 @@
           <dt><code>-all-users</code></dt><dd>Systemweit HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-assistant"><summary><span><span class="name">assistant</span><span class="one">Übergibt einen vorhandenen Ordner aus der Befehlszeile an einen installierten KI-Assistenten.</span></span></summary>
+      <div class="full">
+        <p>Prüft, dass der Ordner ein vorhandenes absolutes Verzeichnis ist, ohne seine Inhalte zu lesen, findet die installierten Assistenten und öffnet den Ordner im angehefteten, einzigen oder per --use gewählten Assistenten; sind mehrere Assistenten installiert und keiner angeheftet, wird gefragt, welcher zu verwenden ist. Assistenten ohne Ordnerargument erhalten den normalisierten Ordnerpfad über die Zwischenablage mit einer ausdrücklichen Bestätigung zum manuellen Einfügen. Verwenden Sie es, um den aktuellen Ordner an Claude Code, Gemini CLI oder einen anderen installierten Assistenten zu übergeben, ohne die Konsole zu verlassen, oder mit --list, um die verfügbaren Assistenten zu sehen. Im Windows-Explorer steht File DO.. &gt; Open in AI assistant (10OpenAssistant) bereit, in FileDO Commander das Ordner-Kontextmenü oder Shift+F10 (assistant.&lt;key&gt;). Startet den gewählten Assistenten und schreibt bei Übergabe über die Zwischenablage den normalisierten Ordnerpfad dorthin; die Ordnerinhalte werden weder aufgelistet noch geändert.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Ordner</dd>
+          <dt>Sicherheit</dt><dd>Umkehrbar</dd>
+          <dt><code>--use</code> <code>string</code></dt><dd>Schlüssel des Assistenten, mit dem der Ordner geöffnet wird (siehe --list).</dd>
+          <dt><code>--list</code></dt><dd>Installierte Assistenten auflisten statt den Ordner zu öffnen.</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--dry-run</code></dt><dd>Simuliert den Vorgang ohne Dateien zu ändern (nicht mit --verified).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-tempdir"><summary><span><span class="name">tempdir</span><span class="one">Zeigt, wohin TEMP verweist und welche Laufwerke TEMP aufnehmen können. Ändert nichts.</span></span></summary>
+      <div class="full">
+        <p>Meldet die gespeicherten Werte TEMP und TMP des Benutzers und des Computers, die Werte, mit denen dieser Prozess gestartet wurde, ob der Benutzerordner vorhanden und beschreibbar ist, Laufwerkstyp und freien Speicher sowie die lokalen Laufwerke, die TEMP aufnehmen können, die schnellsten zuerst. Vor dem Verlegen von TEMP auf ein schnelleres Laufwerk, oder wenn ein Programm noch in den alten Ordner schreibt. Liest nur. Die Werte des Computers werden angezeigt und nie geändert.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
+          <dt>Sicherheit</dt><dd>Nur Lesen</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-replace-text"><summary><span><span class="name">replace-text</span><span class="one">Ersetzt Klartext oder .NET-Muster und fügt Zeilen ein, an oder entfernt sie atomar.</span></span></summary>
       <div class="full">
-        <p>Ersetzt exakten Klartext oder reguläre .NET-Ausdrücke (--regex mit $1/${name}-Gruppen) und führt Zeilenoperationen (--insert-after, --insert-before, --append, --delete-lines) aus Dateien oder einer JSON-Paarliste (--pairs) unter Erhalt von Kodierung, BOM, Zeilenenden und abschließendem Umbruch aus. Nützlich für sichere Skript-Bearbeitungen ohne Shell-Quoting-Fehler. Prüft erwartete Trefferzahlen, lehnt Binärdateien, unerwartetes Schrumpfen oder leere Ergebnisse ab und schreibt atomar für alle Ziele oder für keines. Geänderte Dateien werden atomar aktualisiert und im Rückgängig-Protokoll vermerkt, sofern nicht --dry-run oder --no-undo gesetzt ist.</p>
+        <p>Ersetzt exakten Klartext oder reguläre .NET-Ausdrücke (--regex mit $1/${name}-Gruppen) und führt Zeilenoperationen (--insert-after, --insert-before, --append, --delete-lines) aus Dateien oder einer JSON-Paarliste (--pairs) unter Erhalt von Kodierung, BOM, Zeilenenden und abschließendem Umbruch aus. Ein Änderungsplan (--plan, JSON-Datei oder Standardeingabe) bringt verschiedene Änderungen für mehrere Dateien in einem Aufruf nach dem Prinzip alles oder nichts mit: {&quot;files&quot;:[{&quot;path&quot;:..,&quot;edits&quot;:[{&quot;old&quot;:..,&quot;new&quot;:..,&quot;expect&quot;:1}]}]}. Nützlich für sichere Skript-Bearbeitungen ohne Shell-Quoting-Fehler. Prüft erwartete Trefferzahlen, lehnt Binärdateien, unerwartetes Schrumpfen oder leere Ergebnisse ab und schreibt atomar für alle Ziele oder für keines. Geänderte Dateien werden atomar aktualisiert und im Rückgängig-Protokoll vermerkt, sofern nicht --dry-run oder --no-undo gesetzt ist.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Datei, Ordner</dd>
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>--old-file</code> <code>path</code></dt><dd>Alte Text- oder Musterdatei (--old-file).</dd>
           <dt><code>--new-file</code> <code>path</code></dt><dd>Neue oder einzufügende Textdatei (--new-file).</dd>
           <dt><code>--pairs</code> <code>path</code></dt><dd>Paar-JSON-Datei mit optionalem Modus pro Paar (--pairs).</dd>
+          <dt><code>--plan</code> <code>path</code></dt><dd>JSON-Plan mit Änderungen je Datei; - liest die Standardeingabe (--plan).</dd>
           <dt><code>--regex</code></dt><dd>Alten Text oder Anker als regulären .NET-Ausdruck behandeln (--regex).</dd>
           <dt><code>--insert-after</code> <code>string</code></dt><dd>Text aus --new-file nach einer 1-basierten Zeilennummer oder einem Treffer einfügen (--insert-after).</dd>
           <dt><code>--insert-before</code> <code>string</code></dt><dd>Text aus --new-file vor einer 1-basierten Zeilennummer oder einem Treffer einfügen (--insert-before).</dd>
@@ -1554,8 +2068,10 @@
           <dt><code>--max-shrink</code> <code>1..99 percent</code></dt><dd>Max. Verkleinerung % (--max-shrink) (Bereich 1..99).</dd>
           <dt><code>--allow-empty</code></dt><dd>Leere Datei erlauben (--allow-empty).</dd>
           <dt><code>--encoding</code> <code>string</code></dt><dd>Zeichenkodierung (--encoding).</dd>
+          <dt><code>--literal-newlines</code></dt><dd>Die Zeilenumbrüche des neuen Textes genau wie angegeben schreiben (--literal-newlines).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1566,12 +2082,39 @@
           <dt><code>--atomic</code></dt><dd>Macht bei Fehlern alle Änderungen rückgängig (nicht mit --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-wait"><summary><span><span class="name">wait</span><span class="one">Wartet innerhalb eines Zeitlimits auf eine Datei-, Ordner-, Protokoll- oder Prozessbedingung.</span></span></summary>
+    <details class="el op" id="op-write-text"><summary><span><span class="name">write-text</span><span class="one">Schreibt Text aus --text oder stdin in eine Datei oder fügt ihn am Ende an. Überschreibt nur mit --replace.</span></span></summary>
       <div class="full">
-        <p>Wartet innerhalb eines verpflichtenden --timeout, bis eine Datei, ein Ordner, eine Protokollzeile oder ein Prozess eine Bedingung erfüllt - --exists, --absent, --stable, --unlocked, --contains oder --pid. Nützlich in Skripten und Automatisierung statt fester Wartezeiten: nutzt lokal Windows-Änderungsbenachrichtigungen, nennt bei --unlocked sperrende Programme und meldet bei Zeitüberschreitung den letzten Zustand. Es wird nur gelesen und beobachtet. Nichts wird erstellt oder verändert.</p>
+        <p>Schreibt exakte UTF-8-Bytes ohne BOM und ohne angehängten Zeilenumbruch über eine temporäre Datei im selben Ordner und atomares Umbenennen. Als Quelle dient entweder --text oder --stdin. Standardmäßig wird ein bestehendes Ziel abgelehnt; --replace erlaubt das atomare Ersetzen einer regulären Datei, während Ordner, Reparse-Punkte und geschützte Pfade weiter abgelehnt werden. Andere Formen schreiben in die Datei selbst: --append fügt am Ende an, --at überschreibt einen Teil, und &lt;Datei&gt;:&lt;Stream&gt; schreibt einen benannten Stream. --writes-from schreibt viele Dateien aus einem Manifest in einem Lauf. Nützlich für Skripte und Agenten, wenn eine UTF-8-Textdatei mit dem einheitlichen --json-Ergebnis und Exitcode-Vertrag von FileDO statt per Shell-Umleitung erstellt oder ersetzt werden soll. Erstellt die Zieldatei, ersetzt sie mit --replace atomar oder ändert einen Teil davon, oder fügt mit --append am Ende an. Es gibt keinen Rückgängig-Eintrag.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
+          <dt>Sicherheit</dt><dd>Dauerhaft</dd>
+          <dt><code>--text</code> <code>string</code></dt><dd>Exakter UTF-8-Text zum Schreiben (--text &lt;Zeichenkette&gt;).</dd>
+          <dt><code>--stdin</code></dt><dd>Exakte UTF-8-Bytes aus der Standardeingabe lesen (--stdin).</dd>
+          <dt><code>--replace</code></dt><dd>Atomares Ersetzen einer vorhandenen regulären Datei erlauben (--replace).</dd>
+          <dt><code>--append</code></dt><dd>Am Ende der Datei anfügen oder sie anlegen (--append).</dd>
+          <dt><code>--at</code> <code>string</code></dt><dd>Die Datei ab diesem Byte überschreiben; mit Minus vom Ende zählen (--at &lt;N&gt;).</dd>
+          <dt><code>--truncate</code></dt><dd>Die Datei nach dem mit --at Geschriebenen beenden.</dd>
+          <dt><code>--encoding</code> <code>string</code></dt><dd>Kodierung beim Schreiben, sonst UTF-8 (--encoding &lt;Name&gt;).</dd>
+          <dt><code>--bom</code></dt><dd>Die Datei mit einer Byte-Order-Mark beginnen.</dd>
+          <dt><code>--base64</code></dt><dd>Die Eingabe ist base64 der zu schreibenden Bytes.</dd>
+          <dt><code>--writes-from</code> <code>path</code></dt><dd>Viele Dateien aus einem Manifest schreiben (--writes-from &lt;Datei|-&gt;).</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--max-bytes</code> <code>1B..</code></dt><dd>Begrenzt oder verweigert bei Überschreitung der Bytegröße (z. B. 50MB, 2GB).</dd>
+          <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Wiederholt Zugriffe auf gesperrte Dateien bis zur Dauer (0s oder z. B. 5s).</dd>
+          <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-wait"><summary><span><span class="name">wait</span><span class="one">Wartet innerhalb eines Zeitlimits auf eine Datei-, Ordner-, Protokoll-, Prozess- oder Gerätebedingung.</span></span></summary>
+      <div class="full">
+        <p>Wartet innerhalb eines verpflichtenden --timeout, bis eine Datei, ein Ordner, eine Protokollzeile oder ein Prozess eine Bedingung erfüllt - --exists, --absent, --stable, --unlocked, --contains oder --pid. Mit --device wartet es, bis ein passendes Gerät angeschlossen ist, mit --device und --absent, bis es weg ist. Mit --for allein ist es eine reine Pause. Nützlich in Skripten und Automatisierung statt fester Wartezeiten: nutzt lokal Windows-Änderungsbenachrichtigungen, nennt bei --unlocked sperrende Programme und meldet bei Zeitüberschreitung den letzten Zustand. Es wird nur gelesen und beobachtet. Nichts wird erstellt oder verändert.</p>
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Datei, Ordner</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
@@ -1582,11 +2125,55 @@
           <dt><code>--contains</code> <code>string</code></dt><dd>Auf Text warten (--contains).</dd>
           <dt><code>--from-start</code></dt><dd>Ab Anfang lesen (--from-start).</dd>
           <dt><code>--pid</code> <code>1.. pid</code></dt><dd>Auf PID-Ende warten (--pid) (min. 1).</dd>
+          <dt><code>--allow-missing</code></dt><dd>Eine PID, die nicht läuft, gilt als bereits beendet (--allow-missing, zusammen mit --pid).</dd>
+          <dt><code>--device</code> <code>string</code></dt><dd>Teil des Gerätenamens oder der Kennung.</dd>
           <dt><code>--timeout</code> <code>1ms..</code></dt><dd>Zeitlimit (--timeout) (min. 1ms).</dd>
+          <dt><code>--for</code> <code>1ms..</code></dt><dd>Eine reine Pause ohne Bedingung (--for, ab 1 ms).</dd>
           <dt><code>--poll</code> <code>10ms.. (200ms)</code></dt><dd>Abfrageintervall (--poll) (min. 10ms).</dd>
+          <dt><code>--name</code> <code>string</code></dt><dd>Name des Programms; * und ? sind erlaubt.</dd>
+          <dt><code>--port</code> <code>string</code></dt><dd>Ziel host:port, [ipv6]:port oder lokaler Port.</dd>
+          <dt><code>--closed</code></dt><dd>Kehrt --port um: wartet, bis der Port geschlossen ist.</dd>
+          <dt><code>--probe-timeout</code> <code>1ms.. (1s)</code></dt><dd>Zeitlimit je TCP-Verbindungsversuch (min. 1ms).</dd>
+          <dt><code>--url</code> <code>string</code></dt><dd>HTTP- oder HTTPS-Adresse bis zur Bereitschaft abfragen.</dd>
+          <dt><code>--status</code> <code>string</code></dt><dd>HTTP-Statuscodes oder Bereiche, etwa 200,204 oder 200-299.</dd>
+          <dt><code>--method</code> <code>HEAD, GET (HEAD)</code></dt><dd>HEAD oder GET (Standard HEAD mit GET-Rückfall bei 405/501).</dd>
+          <dt><code>--no-follow</code></dt><dd>Bei der ersten Weiterleitungsantwort stoppen.</dd>
+          <dt><code>--request-timeout</code> <code>1ms.. (5s)</code></dt><dd>Zeitlimit je HTTP-Anfrage (min. 1ms).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
+        </dl>
+      </div>
+    </details>
+    <details class="el op" id="op-run"><summary><span><span class="name">run</span><span class="one">Führt einen langen Befehl überwacht aus: Protokoll, Zeitgrenzen und Hintergrundmodus.</span></span></summary>
+      <div class="full">
+        <p>Startet das Programm nach --, schreibt seine gesamte Ausgabe in eine Protokolldatei und meldet Status, Exitcode, Zeiten, Speicherspitze, letzte Zeilen und Fehlerzeilen. Eine Zeit- oder Stillegrenze beendet das Programm und alles, was es gestartet hat. Mit --detach kommt sofort eine Laufnummer für status, wait, cancel und list zurück. Mit --lock hält es eine Koordinations-Sperrdatei, solange das Programm läuft, sodass sich zwei solche Läufe nie überschneiden. Für Builds, Tests und andere lange Befehle, deren Ergebnis und Protokoll nicht verloren gehen dürfen. FileDO schreibt nur sein Protokoll und die Laufdaten (14 Tage). Das gestartete Programm ändert, was es selbst ändert.</p>
+        <dl class="facts">
+          <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
+          <dt>Sicherheit</dt><dd>Teilweise umkehrbar</dd>
+          <dt><code>--timeout</code> <code>1ms..</code></dt><dd>Zeitgrenze (--timeout).</dd>
+          <dt><code>--silence-timeout</code> <code>1ms..</code></dt><dd>Stillegrenze (--silence-timeout).</dd>
+          <dt><code>--log</code> <code>string</code></dt><dd>Protokolldatei (--log).</dd>
+          <dt><code>--err-log</code> <code>string</code></dt><dd>Protokoll der Fehlerausgabe (--err-log).</dd>
+          <dt><code>--max-log-bytes</code> <code>1.. (50MB)</code></dt><dd>Größengrenze des Protokolls (--max-log-bytes).</dd>
+          <dt><code>--tail</code> <code>1.. (20)</code></dt><dd>Anzahl letzter Zeilen (--tail).</dd>
+          <dt><code>--max-errors</code> <code>1.. (20)</code></dt><dd>Anzahl Fehlerzeilen (--max-errors).</dd>
+          <dt><code>--error-pattern</code> <code>string</code></dt><dd>Eigenes Fehlermuster (--error-pattern).</dd>
+          <dt><code>--cwd</code> <code>string</code></dt><dd>Arbeitsordner (--cwd).</dd>
+          <dt><code>--keep-descendants</code></dt><dd>Gestartete Prozesse behalten (--keep-descendants).</dd>
+          <dt><code>--detach</code></dt><dd>Im Hintergrund ausführen (--detach).</dd>
+          <dt><code>--lock</code> <code>string</code></dt><dd>Diese Sperre halten, solange das Programm läuft; nicht mit --detach.</dd>
+          <dt><code>--lock-wait</code> <code>1ms..</code></dt><dd>Wie lange auf eine belegte Sperre gewartet wird, zum Beispiel 30s oder 5m. Ohne diese Angabe kommt die Antwort sofort und das Programm wird nicht gestartet.</dd>
+          <dt><code>--lock-reason</code> <code>string</code></dt><dd>Text, der in der Sperre gespeichert wird.</dd>
+          <dt><code>--running</code></dt><dd>Nur laufende (--running).</dd>
+          <dt><code>--limit</code> <code>1..</code></dt><dd>Neueste Läufe (--limit).</dd>
+          <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
+          <dt><code>--stop-file</code> <code>path</code></dt><dd>Pfad einer Steuerdatei für sauberen Abbruch.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1600,6 +2187,7 @@
           <dt><code>--stop-on-error</code></dt><dd>Bei Fehler stoppen (--stop-on-error).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1609,6 +2197,7 @@
           <dt><code>--atomic</code></dt><dd>Macht bei Fehlern alle Änderungen rückgängig (nicht mit --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--resume</code></dt><dd>Setzt ab dem letzten Prüfpunkt oder Teilzustand fort.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1625,10 +2214,13 @@
           <dt><code>--file</code> <code>path</code></dt><dd>Schritte aus Datei lesen (--file).</dd>
           <dt><code>--detail-file</code> <code>path</code></dt><dd>Detail-JSON-Datei (--detail-file).</dd>
           <dt><code>--overwrite</code></dt><dd>Datei überschreiben (--overwrite).</dd>
+          <dt><code>--with-data</code></dt><dd>Schrittdaten in der Antwort (--with-data).</dd>
           <dt><code>--continue-on-error</code></dt><dd>Bei Fehler fortfahren (--continue-on-error).</dd>
           <dt><code>--stop-on-error</code> <code>(true)</code></dt><dd>Bei Fehler stoppen (--stop-on-error).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Listendatei der Elemente (--items-from).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1638,6 +2230,7 @@
           <dt><code>--atomic</code></dt><dd>Macht bei Fehlern alle Änderungen rückgängig (nicht mit --permanent).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1651,6 +2244,7 @@
           <dt><code>move-dir</code> <code>path</code></dt><dd>Zielordner für Verschieben.</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--turbo</code></dt><dd>Maximiert Puffer und Threads (nicht mit --background).</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Leert Caches und prüft geschriebene Bytes per SHA-256 (nicht mit --dry-run).</dd>
@@ -1664,6 +2258,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
           <dt><code>--yes</code></dt><dd>Überspringt Rückfragen (Sicherheitsprüfungen bleiben aktiv).</dd>
           <dt><code>--permanent</code></dt><dd>Direkt ohne Papierkorb löschen (nicht mit --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1676,8 +2271,10 @@
           <dt><code>--check-files</code></dt><dd>Dateien auf Datenträger prüfen (--check-files).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--background</code></dt><dd>Senkt CPU-, E/A- und Speicherpriorität (nicht mit --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1687,10 +2284,12 @@
         <dl class="facts">
           <dt>Arbeitet mit</dt><dd>Kein Ziel</dd>
           <dt>Sicherheit</dt><dd>Nur Lesen</dd>
-          <dt><code>count</code> <code>1.. entries (20)</code></dt><dd>Anzahl der Dateien / Einträge (min. 1).</dd>
+          <dt><code>count</code> <code>1.. entries (10)</code></dt><dd>Anzahl der Dateien / Einträge (min. 1).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
           <dt><code>nohist</code></dt><dd>Diesen Lauf nicht in history.json speichern.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1702,7 +2301,9 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>-all-users</code></dt><dd>Systemweit HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1714,7 +2315,9 @@
           <dt>Sicherheit</dt><dd>Umkehrbar</dd>
           <dt><code>-all-users</code></dt><dd>Systemweit HKLM (-all-users).</dd>
           <dt><code>--json</code></dt><dd>Gibt das Ergebnis als einzelne JSON-Zeile aus.</dd>
+          <dt><code>--quiet</code></dt><dd>Nur das Ergebnis ausgeben: ohne Kopfzeile, Hinweise, Fortschritt und Abschlusszeilen.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Schreibt eine SHA-256-versiegelte JSON-Quittung an den Pfad.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Pfad des JSON-Lines-Ereignisstroms eines überwachten Laufs.</dd>
         </dl>
       </div>
     </details>
@@ -1730,7 +2333,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Aufgenommen mit FileDO 2612161400, 2026-12-16.</span>
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Hilfe-Übersicht</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

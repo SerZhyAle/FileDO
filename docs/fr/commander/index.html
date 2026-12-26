@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander en thème sombre : deux panneaux avec des dossiers de démonstration et la barre des touches F" />
+    <meta property="og:title" content="FileDO Commander : gestionnaire à deux panneaux" />
+    <meta property="og:description" content="FileDO Commander, le gestionnaire de fichiers à deux panneaux de FileDO : pour qui, thèmes, installation, touches et annulation de chaque exécution." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "FileDO Commander : gestionnaire à deux panneaux",
+        "headline": "FileDO Commander : gestionnaire à deux panneaux",
+        "description": "FileDO Commander, le gestionnaire de fichiers à deux panneaux de FileDO : pour qui, thèmes, installation, touches et annulation de chaque exécution.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/",
+        "inLanguage": [
+          "fr"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/fr/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/fr/commander/"
+          }
+        ]
+      }
+    </script>
+    <title>FileDO Commander : gestionnaire à deux panneaux</title>
+    <meta
+      name="description"
+      content="FileDO Commander, le gestionnaire de fichiers à deux panneaux de FileDO : pour qui, thèmes, installation, touches et annulation de chaque exécution."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Langue">
+        <button data-set-lang="ru" data-go="../../commander/">RU</button
+        ><button data-set-lang="en" data-go="../../commander/">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="fr">Installer</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Langues"><a href="../../commander/" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><a href="../../de/commander/" hreflang="de" lang="de">DE</a><span aria-current="page" lang="fr">FR</span></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Fil d’Ariane"><a href="../">FileDO</a> / <span aria-current="page"><span data-l="fr">FileDO Commander</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="fr">Guide · FileDO Commander</span></p>
+        <h1><span data-l="fr">FileDO Commander : deux panneaux en haut, FileDO en dessous.</span></h1>
+        <p class="lead"><span data-l="fr">FileDO Commander est le gestionnaire de fichiers à deux panneaux livré avec FileDO. Vous parcourez les dossiers dans un panneau gauche et un panneau droit, et chaque modification de fichiers - copie, déplacement, suppression, nouveau dossier - s’exécute comme une seule exécution FileDO qu’un seul <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule.</span></p>
+      </section>
+      <section class="section" id="device-exchange">
+        <h2><span data-l="fr">Relier vos appareils, échanger fichiers et commandes</span></h2>
+        <p class="intro"><span data-l="fr">Fast Media Sorter &amp; Sharing relie les PC, téléphones et tablettes de votre compte d’échange. Parcourez les dossiers partagés depuis chaque appareil, envoyez et recevez des fichiers ou le contenu du presse-papiers, et demandez certaines commandes ou modifications de planning sur un PC Windows. Le PC doit activer le contrôle par échange et définir l’accès de chaque appareil ; une demande peut attendre l’approbation sur ce PC. Les fichiers ne sont pas partagés automatiquement. <a href="https://serzhyale.github.io/FastMediaSorter_Lite/docs/" target="_blank" rel="noopener">Fast Media Sorter pour Windows</a>.</span></p>
+        <p class="intro"><span data-l="fr">Aux côtés de Fast Media Sorter &amp; Sharing for Windows, <a href="https://fastmediasorter.sza.od.ua/" target="_blank" rel="noopener">Fast Media Sorter &amp; Organizer</a> pour Android étend cet échange aux téléphones et tablettes Android, montres Wear OS, Android TV, casques VR, PC Windows et navigateurs (FastMediaSorter for Web). Sur Android, le contrôle externe (External control), activable à la demande, n’accepte une commande que si l’écoute est activée sur cet appareil et si ce contrôleur et ce type de commande sont autorisés. Pour voir comment fonctionne l’échange partagé entre vos appareils, consultez le <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/docs/media-exchange-portal/" target="_blank" rel="noopener">Media Exchange Portal</a>.</span></p>
+        <p class="intro"><span data-l="fr">FileDO vérifie les supports de stockage et les gère ; FileDO Commander est son gestionnaire à deux panneaux. Fast Media Sorter organise et affiche les médias, et fournit le partage de dossiers et l’échange entre appareils. SZA Windows Suite réunit les applications Windows dans un catalogue et un programme d’installation. Pour partager un disque virtuel FileDO, consultez le <a href="../guides/fms-sharing.html">guide de partage des disques FileDO</a> ; le catalogue complet est sur <a href="https://serzhyale.github.io/sza-windows-suite/" target="_blank" rel="noopener">SZA Windows Suite</a>.</span></p>
+      </section>
+      <section class="section" id="who">
+        <h2><span data-l="fr">Pour qui</span></h2>
+        <p class="intro"><span data-l="fr">Pour tous ceux qui aiment voir deux dossiers côte à côte. Si vous venez de Total Commander ou de Norton Commander, le premier démarrage vous propose les touches que vous connaissez ; si les deux panneaux sont nouveaux pour vous, commencez par la barre des touches F en bas de la fenêtre, qui nomme chaque touche.</span></p>
+      </section>
+      <section class="section" id="themes">
+        <h2><span data-l="fr">Clair et sombre</span></h2>
+        <p class="intro"><span data-l="fr">Choisissez clair ou sombre et un jeu de couleurs au premier démarrage, ou plus tard dans les paramètres, à la page « Général ».</span></p>
+        <figure class="shot">
+          <span data-l="fr"><img src="../../assets/guides/commander-dark-fr.png" width="1164" height="752" loading="lazy" alt="FileDO Commander en thème sombre : deux panneaux avec des dossiers de démonstration et la barre des touches F" /></span>
+          <figcaption><span data-l="fr">Thème sombre : le panneau actif a le cadre vert ; l’autre panneau est la destination de la copie et du déplacement.</span></figcaption>
+        </figure>
+        <figure class="shot">
+          <span data-l="fr"><img src="../../assets/guides/commander-light-fr.png" width="1164" height="752" loading="lazy" alt="FileDO Commander en thème clair : deux panneaux avec des dossiers de démonstration et la barre des touches F" /></span>
+          <figcaption><span data-l="fr">Thème clair, avec les mêmes panneaux et la barre des touches F.</span></figcaption>
+        </figure>
+      </section>
+      <section class="section" id="window-and-cli">
+        <h2><span data-l="fr">Commander, la fenêtre FileDO et la ligne de commande</span></h2>
+        <div class="grid guide-grid">
+          <article class="card">
+            <h3><a class="card-title" href="../guides/gui-command-builder.html"><span data-l="fr">La fenêtre FileDO</span></a></h3>
+            <p><span data-l="fr">Pour les disques et le stockage : tests de capacité et de vitesse, disques virtuels, conteneurs, effacement. Si Commander est installé, la barre de gauche a un bouton FileDO Commander.</span></p>
+          </article>
+          <article class="card">
+            <h3><a class="card-title" href="../guides/commands.html"><span data-l="fr">La commande filedo</span></a></h3>
+            <p><span data-l="fr">Les mêmes opérations dans un terminal ou un script, avec des réponses <code>--json</code> et des codes de sortie.</span></p>
+          </article>
+          <article class="card">
+            <h3><a class="card-title" href="first-steps.html#copy-move-delete"><span data-l="fr">Commander</span></a></h3>
+            <p><span data-l="fr">Deux panneaux pour le travail quotidien sur les fichiers. Chaque modification de fichiers est une exécution FileDO : la copie n’écrase pas un fichier différent à la destination, et la ligne d’exécution au-dessus de la barre des touches F montre l’exécution avec un bouton d’arrêt.</span></p>
+          </article>
+        </div>
+      </section>
+      <section class="section" id="setup">
+        <h2><span data-l="fr">Installer et démarrer</span></h2>
+        <p class="intro"><span data-l="fr">Commander est livré avec FileDO et n’a pas de téléchargement à part.</span></p>
+        <ol class="steps">
+          <li><span data-l="fr">Dans le programme d’installation EXE et le MSI, FileDO Commander est un composant coché que vous pouvez décocher. winget, le ZIP, Scoop et la version du Microsoft Store le contiennent aussi.</span></li>
+          <li><span data-l="fr">Lancez-le depuis sa propre entrée du menu Démarrer, FileDO Commander, ou avec le bouton FileDO Commander de la fenêtre FileDO.</span></li>
+          <li><span data-l="fr">Ce que contient chaque mode d’installation est dans le <a href="../guides/install-and-explorer.html">guide d’installation</a>.</span></li>
+        </ol>
+      </section>
+      <section class="section" id="keys">
+        <h2><span data-l="fr">Touches pour commencer</span></h2>
+        <p class="intro"><span data-l="fr">Ces touches sont les mêmes dans le schéma Total Commander et le schéma Norton Commander ; la page « Touches » des paramètres change chacune d’elles.</span></p>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead>
+              <tr>
+                <th><span data-l="fr">Touche</span></th>
+                <th><span data-l="fr">Ce qu’elle fait</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><kbd>F3</kbd></td><td><span data-l="fr">Voir</span></td></tr>
+              <tr><td><kbd>F4</kbd></td><td><span data-l="fr">Modifier</span></td></tr>
+              <tr><td><kbd>F5</kbd></td><td><span data-l="fr">Copier</span></td></tr>
+              <tr><td><kbd>F6</kbd></td><td><span data-l="fr">Déplacer</span></td></tr>
+              <tr><td><kbd>F7</kbd></td><td><span data-l="fr">Nouveau dossier</span></td></tr>
+              <tr><td><kbd>F8</kbd></td><td><span data-l="fr">Supprimer : vers la Corbeille si elle est activée</span></td></tr>
+              <tr><td><kbd>Shift</kbd>+<kbd>Delete</kbd></td><td><span data-l="fr">Supprimer définitivement, après une question</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td><span data-l="fr">Annuler la dernière exécution</span></td></tr>
+              <tr><td><kbd>Tab</kbd></td><td><span data-l="fr">Passer à l’autre panneau</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td><span data-l="fr">Dossiers favoris</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td><span data-l="fr">Nouvel onglet</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd></td><td><span data-l="fr">Fermer l’onglet</span></td></tr>
+              <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd></td><td><span data-l="fr">Liste des commandes</span></td></tr>
+              <tr><td><kbd>F1</kbd></td><td><span data-l="fr">Aide</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section" id="statistics">
+        <h2><span data-l="fr">Statistiques et journaux</span></h2>
+        <p class="intro"><span data-l="fr"><b>Commandes &gt; Outils FileDO &gt; Statistiques et journaux..</b> montre comment vous utilisez Commander : lancements, temps au premier plan, opérations et éléments, au total ou jour par jour. Vous pouvez arrêter le comptage, le couper, le réinitialiser ou l’enregistrer en texte. Un journal des actions de Commander reste désactivé tant que vous ne cochez pas <b>Tenir un journal</b> ; avec <b>Données principales seulement</b> il ne contient aucun nom de fichier ni de dossier, avec <b>Complet</b> il les contient, et les mots de passe ne sont écrits dans aucun mode. Les deux restent sur cet ordinateur et ne sont envoyés nulle part. <a href="../../help/fr/commander-statistics.html">Aide sur la fenêtre</a> - <a href="../privacy.html">confidentialité</a>.</span></p>
+      </section>
+      <section class="section" id="faq">
+        <h2><span data-l="fr">Questions</span></h2>
+        <h3><span data-l="fr">La reprise des réglages modifie-t-elle Total Commander ?</span></h3>
+        <p><span data-l="fr">Non. Commander lit seulement les fichiers de réglages de Total Commander et n’écrit que dans son propre dossier de paramètres. Son annulation remet exactement ce que la reprise a remplacé.</span></p>
+        <h3><span data-l="fr">Puis-je ne pas installer Commander ?</span></h3>
+        <p><span data-l="fr">Oui : décochez-le dans le programme d’installation. La fenêtre FileDO n’affiche alors pas de bouton Commander.</span></p>
+        <h3><span data-l="fr">Quelle langue Commander utilise-t-il ?</span></h3>
+        <p><span data-l="fr">La langue de FileDO : anglais, russe, ukrainien, allemand ou français. Le premier démarrage permet de la choisir pour les deux.</span></p>
+        <h3><span data-l="fr">La copie écrase-t-elle un fichier à la destination ?</span></h3>
+        <p><span data-l="fr">Non. Un fichier différent est conservé à la destination, et à la fin de l’exécution Commander liste les chemins de destination qui existaient déjà.</span></p>
+        <h3><span data-l="fr">Où est l’aide complète ?</span></h3>
+        <p><span data-l="fr">Appuyez sur <kbd>F1</kbd> dans Commander ou ouvrez <a href="../../help/fr/commander.html">l’aide de Commander</a>.</span></p>
+        <h3><span data-l="fr">Puis-je joindre mes appareils sans serveur d’échange ?</span></h3>
+        <p><span data-l="fr">Oui, vos propres appareils d’un même compte Google. Dans Commander, ouvrez <strong>Appareils</strong> sur la barre des lecteurs, choisissez <strong>Se connecter à Google Drive..</strong> et terminez la connexion dans votre navigateur. Un appareil joignable seulement ainsi est marqué <strong>via GD</strong> : tant qu’il est allumé, vous pouvez lui envoyer des fichiers, qui arrivent avec un délai.</span></p>
+      </section>
+      <p><span data-l="fr">Les copies et déplacements peuvent démarrer tout de suite, s’exécuter en arrière-plan ou attendre dans une file nommée. Après la fermeture de cette fenêtre, FileDO poursuit les tâches dans la zone de notification et conserve la file sur le disque. La prochaine fenêtre Commander les affiche de nouveau. <a href="jobs.html">Voir le fonctionnement des tâches et des files</a>.</span></p>
+      <section class="section" id="pages">
+        <h2><span data-l="fr">Pages sur Commander</span></h2>
+        <ul class="steps">
+          <li><a href="first-steps.html"><span data-l="fr">Premiers pas avec FileDO Commander</span></a></li>
+          <li><a href="sort-and-rename.html"><span data-l="fr">Trier, synchroniser et renommer</span></a></li>
+          <li><a href="own-functions.html"><span data-l="fr">Ajouter vos propres fonctions</span></a></li>
+          <li><a href="add-ons.html"><span data-l="fr">Écrire une extension</span></a></li>
+          <li><a href="../../commander/add-on-reference.html"><span data-l="fr">Référence des extensions (en anglais)</span></a></li>
+          <li><a href="your-programs.html"><span data-l="fr">Vos programmes s'illuminent</span></a></li>
+          <li><a href="keys.html"><span data-l="fr">Les touches de FileDO Commander</span></a></li>
+          <li><a href="settings.html"><span data-l="fr">Les paramètres de FileDO Commander</span></a></li>
+          <li><a href="jobs.html"><span data-l="fr">Tâches : arrière-plan et file</span></a></li>
+          <li><a href="view-and-search.html"><span data-l="fr">Afficher et rechercher</span></a></li>
+          <li><a href="archives-phone-network.html"><span data-l="fr">Archives, conteneurs, téléphone et réseau</span></a></li>
+          <li><span data-l="fr"><a href="../../help/fr/commander-first-start.html">Aide : l’écran du premier démarrage</a></span></li>
+          <li><span data-l="fr"><a href="../../help/fr/commander-copy-move.html">Aide : copier et déplacer</a></span></li>
+          <li><span data-l="fr"><a href="../../help/fr/commander-command-line.html">Aide : la ligne de commande</a></span></li>
+          <li><span data-l="fr"><a href="../../help/fr/commander-settings-total-commander.html">Aide : reprise depuis Total Commander</a></span></li>
+          <li><span data-l="fr"><a href="../../help/fr/commander-settings-hotlist.html">Aide : dossiers favoris</a></span></li>
+        </ul>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span><a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="fr">Assistance</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        fr: {
+          title: "FileDO Commander : gestionnaire à deux panneaux",
+          description: "FileDO Commander, le gestionnaire de fichiers à deux panneaux de FileDO : pour qui, thèmes, installation, touches et annulation de chaque exécution.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+  <script src="../../guides/guide.js"></script>
+  </body>
+</html>

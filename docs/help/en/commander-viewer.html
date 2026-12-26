@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - View a file</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>View a file</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>View a file</h1></div>
+    <p class="lead">Read text, logs and bytes without changing the file</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-viewer.en.dark.png" width="1496" height="854" alt="View a file: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-viewer.en.light.png" width="1496" height="854" alt="">
+      <a class="pin" style="--x:72.9%;--y:0.9%" href="#e-help" aria-label="6, Help">6</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Press F3 on a file to view it <a class="ref" href="#e-text">1</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-text">
+      <summary><span class="mk">1</span><span><span class="name">Text and log view</span><span class="one">Read a file in a window that loads only the part you need.</span></span></summary>
+      <div class="full">
+        <p>Use the arrow and page keys to move through a large file. The viewer reads plain text documents (.txt, .log, .md, source files) in small windows without changing them, so a multi-gigabyte log does not need to fit in memory. Press F4 to edit the file in the configured editor (or Notepad when none is set).</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F3</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-encoding">
+      <summary><span class="mk">2</span><span><span class="name">Text encoding</span><span class="one">Choose how the bytes become letters.</span></span></summary>
+      <div class="full">
+        <p>Auto detects common text encodings. If letters look wrong, choose UTF-8, UTF-16 or a Windows code page in Settings &gt; Programs &gt; Viewer.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wrap">
+      <summary><span class="mk">3</span><span><span class="name">Line wrapping</span><span class="one">Wrap long lines or keep their full width.</span></span></summary>
+      <div class="full">
+        <p>When wrapping is off, use the horizontal scroll bar to read the rest of a long line. The Viewer settings page can set wrapping and a preferred width.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-hex">
+      <summary><span class="mk">4</span><span><span class="name">Hex view</span><span class="one">Read bytes when the file is not ordinary text.</span></span></summary>
+      <div class="full">
+        <p>Each row shows byte values and their readable characters. Change the number of bytes per row in Settings &gt; Programs &gt; Viewer.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-find">
+      <summary><span class="mk">5</span><span><span class="name">Find text</span><span class="one">Find the next or previous matching text.</span></span></summary>
+      <div class="full">
+        <p>Type a search and use the next and previous buttons to move between matches. Search options are on the Viewer settings page.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Ctrl</kbd> + <kbd>F</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-quick-view.html"><b>Quick view</b><span class="pill">Window</span><small>Preview the file beside the panels or in its own window</small></a></li>
+    <li><a href="commander-settings-viewer.html"><b>Viewer</b><span class="pill">Window</span><small>Text, hex and quick view preferences</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

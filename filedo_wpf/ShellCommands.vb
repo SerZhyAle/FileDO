@@ -16,6 +16,7 @@ Public Enum ShellCommandId
     UnmountAll
     StopAll
     ExitApp
+    SafeExit
 End Enum
 
 Public NotInheritable Class ShellCommand
@@ -45,6 +46,7 @@ Public Module ShellCommands
         New ShellCommand("help.index", ShellCommandId.HelpIndex, "tray_help"),
         New ShellCommand("disks.unmount-all", ShellCommandId.UnmountAll, "tray_unmount"),
         New ShellCommand("jobs.stop-all", ShellCommandId.StopAll, "tray_stop"),
+        New ShellCommand("jobs.safe-exit", ShellCommandId.SafeExit, "tray_safe_exit"),
         New ShellCommand("app.exit", ShellCommandId.ExitApp, "tray_exit")
     }
 
@@ -85,6 +87,8 @@ Public Module ShellCommands
                 host.StopJobs()
             Case ShellCommandId.ExitApp
                 host.RequestExit()
+            Case ShellCommandId.SafeExit
+                host.StopAtSafePointAndExit()
         End Select
     End Sub
 

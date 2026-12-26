@@ -96,6 +96,8 @@ var globalSwitches = map[string]bool{
 	"/pause":       true,
 	"--no-history": true,
 	"--no-ui":      true,
+	"--json":       true,
+	"--quiet":      true,
 	"nohist":       true,
 	"no_history":   true,
 }

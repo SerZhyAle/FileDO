@@ -767,6 +767,98 @@ func TestUndo_RealWindowsRecycleBinRoundTrip(t *testing.T) {
 	}
 }
 
+// FILEDO-1277: from 260 characters on the shell deletes for good what it is told to recycle, with everything
+// else of the same call.
+func TestUndo_LongPathsGoToTheRecycleBinAndComeBack(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, filepath.Join(t.TempDir(), "state"))
+	work := t.TempDir()
+	vol, err := volumeRootForUndoPath(work)
+	if err != nil || vol == "" {
+		t.Skip("no local volume root for temp dir")
+	}
+	rb := windowsRecycleBackend{}
+	vinfo, err := rb.CheckVolume(vol)
+	if err != nil || !vinfo.Supported {
+		t.Skipf("Windows Recycle Bin unavailable on %s: %s (%v)", vol, vinfo.Reason, err)
+	}
+	if _, err := os.Lstat(vinfo.RecycleBinDir); err != nil {
+		t.Skipf("no bin folder of this user on %s yet", vol)
+	}
+	file := func(top string, length int) (string, string) {
+		p := filepath.Join(work, top)
+		for len(p)+20 < length {
+			p = filepath.Join(p, strings.Repeat("d", min(40, length-len(p)-12)))
+		}
+		p = filepath.Join(p, "a.txt")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(top), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(work, top), p
+	}
+	var tops, files []string
+	for _, c := range []struct {
+		top    string
+		length int
+	}{{"short", 0}, {"long", 300}, {"other", 0}, {"byname", 400}} {
+		top, p := file(c.top, c.length)
+		if c.top == "byname" {
+			top = p
+		}
+		tops, files = append(tops, top), append(files, p)
+	}
+	if shellWouldDestroy(tops[0]) || !shellWouldDestroy(tops[1]) || !shellWouldDestroy(tops[3]) {
+		t.Fatal("wrong idea of what the shell destroys")
+	}
+	recs, errs := rb.RecycleBatch(tops)
+	for i, top := range tops {
+		if errs[i] != nil {
+			t.Fatalf("%s: %v", top, errs[i])
+		}
+		if fileExists(top) || !rb.Exists(recs[i]) {
+			t.Fatalf("%s: not in the bin: %+v", top, recs[i])
+		}
+		if found, ok := rb.FindRecycled(top, time.Now().Add(-time.Minute)); !ok || found.DataPath != recs[i].DataPath {
+			t.Errorf("%s: crash recovery does not find it: %+v", top, found)
+		}
+		if err := rb.RestoreFile(recs[i], top); err != nil {
+			t.Fatalf("%s: %v", top, err)
+		}
+	}
+	for i, p := range files {
+		if got, err := os.ReadFile(p); err != nil || string(got) != []string{"short", "long", "other", "byname"}[i] {
+			t.Errorf("%s: %q %v", p, got, err)
+		}
+	}
+	small := vinfo
+	small.MaxCapacityBytes = 2
+	if _, err := recycleByRename(small, tops[1]); err == nil || !fileExists(files[1]) {
+		t.Errorf("more than the bin takes: err=%v, still there=%v", err, fileExists(files[1]))
+	}
+	none := vinfo
+	none.RecycleBinDir = filepath.Join(work, "none")
+	if _, err := recycleByRename(none, tops[1]); err == nil || !fileExists(files[1]) {
+		t.Errorf("no bin: err=%v, still there=%v", err, fileExists(files[1]))
+	}
+}
+
+func TestUndo_FailedDeleteWhoseItemIsGoneIsLost(t *testing.T) {
+	here := filepath.Join(t.TempDir(), "here.txt")
+	if err := os.WriteFile(here, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gone := filepath.Join(filepath.Dir(here), "gone.txt")
+	st := &undoRunState{Entries: []*undoEntryState{
+		{Seq: 1, Op: undoOpDelete, Phase: undoPhaseAborted, Src: here},
+		{Seq: 2, Op: undoOpDelete, Phase: undoPhaseAborted, Src: gone},
+	}}
+	if res := executeUndoRun(1, st, nil); res.lost != 1 || len(res.lostPaths) != 1 || res.lostPaths[0] != gone || res.failed+res.conflicts+res.restored != 0 {
+		t.Fatalf("%+v", res)
+	}
+}
+
 // The verbs recycle from several workers at once; unserialised shell calls
 // crashed the process with an access violation (cmp .. del).
 func TestUndo_RealRecycleBinConcurrentCalls(t *testing.T) {
@@ -874,8 +966,38 @@ func TestUndo_MoveNoUndoSkipsJournal(t *testing.T) {
 	}
 }
 
+func chdirTempCheckingDeleteReports(t *testing.T, work string) {
+	t.Helper()
+	pkgDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := filepath.Glob(filepath.Join(pkgDir, "delete_report_*.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeSet := make(map[string]struct{}, len(before))
+	for _, p := range before {
+		beforeSet[p] = struct{}{}
+	}
+	t.Chdir(work)
+	t.Cleanup(func() {
+		after, err := filepath.Glob(filepath.Join(pkgDir, "delete_report_*.log"))
+		if err != nil {
+			t.Errorf("glob delete_report_*.log in %s: %v", pkgDir, err)
+			return
+		}
+		for _, p := range after {
+			if _, existed := beforeSet[p]; !existed {
+				t.Errorf("test left delete report in package folder: %s", p)
+			}
+		}
+	})
+}
+
 func TestRecycleBatch_CompareDeleteUsesBatchAndRestores(t *testing.T) {
 	work, fb := setupUndoTestEnv(t)
+	chdirTempCheckingDeleteReports(t, work)
 	src := filepath.Join(work, "src")
 	dst := filepath.Join(work, "dst")
 	if err := os.MkdirAll(src, 0o755); err != nil {
@@ -936,6 +1058,7 @@ func TestRecycleBatch_CompareDeleteUsesBatchAndRestores(t *testing.T) {
 
 func TestRecycleBatch_CompareDeletePartialFailureIsolatesError(t *testing.T) {
 	work, fb := setupUndoTestEnv(t)
+	chdirTempCheckingDeleteReports(t, work)
 	src := filepath.Join(work, "src")
 	dst := filepath.Join(work, "dst")
 	if err := os.MkdirAll(src, 0o755); err != nil {
@@ -1061,5 +1184,181 @@ func TestCopyUndoRecorder_BatchedFlushAndInlineHash(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "f000.txt")); !os.IsNotExist(err) {
 		t.Fatalf("expected unmodified copied file f000.txt removed on undo")
+	}
+}
+
+func TestMoveCaseOnlyRename(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+
+	dirEntryNames := func(dir string) []string {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("ReadDir(%s): %v", dir, err)
+		}
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			names = append(names, e.Name())
+		}
+		return names
+	}
+	hasExactName := func(dir, want string) bool {
+		for _, n := range dirEntryNames(dir) {
+			if n == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	// 1. File case-only rename succeeds and updates on-disk casing.
+	srcFile := filepath.Join(work, "sample.txt")
+	dstFile := filepath.Join(work, "SAMPLE.txt")
+	if err := os.WriteFile(srcFile, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ans, raw, code := runJSONDispatch(t, "move", srcFile, dstFile, "--yes", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("file case-only rename failed: code=%d status=%q raw=%s", code, ans.Status, raw)
+	}
+	if !hasExactName(work, "SAMPLE.txt") {
+		t.Fatalf("expected exact name SAMPLE.txt in %v", dirEntryNames(work))
+	}
+	if data, err := os.ReadFile(dstFile); err != nil || string(data) != "hello" {
+		t.Fatalf("content after rename = %q, err=%v", data, err)
+	}
+
+	// 2. Dry-run of case-only rename reports 0 conflicts and leaves name unchanged.
+	mixedFile := filepath.Join(work, "Sample.txt")
+	dAns, dRaw, dCode := runJSONDispatch(t, "move", dstFile, mixedFile, "--dry-run", "--yes", "--json")
+	if dCode != 0 {
+		t.Fatalf("dry-run case-only rename failed: code=%d raw=%s", dCode, dRaw)
+	}
+	if c, ok := dAns.Numbers["conflicts"].(float64); !ok || c != 0 {
+		t.Fatalf("expected 0 conflicts in dry-run, got %v raw=%s", dAns.Numbers["conflicts"], dRaw)
+	}
+	if !hasExactName(work, "SAMPLE.txt") {
+		t.Fatalf("dry-run changed name: %v", dirEntryNames(work))
+	}
+
+	// 3. Exact same case is still refused with exit 10.
+	_, sRaw, sCode := runJSONDispatch(t, "move", dstFile, dstFile, "--yes", "--json")
+	if sCode != 10 {
+		t.Fatalf("exact-same-case move should return 10, got %d raw=%s", sCode, sRaw)
+	}
+
+	// 4. Directory case-only rename succeeds and preserves children.
+	srcDir := filepath.Join(work, "subDir")
+	dstDir := filepath.Join(work, "SUBDIR")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(srcDir, "child.txt"), []byte("inside"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dirAns, dirRaw, dirCode := runJSONDispatch(t, "move", srcDir, dstDir, "--yes", "--json")
+	if dirCode != 0 || dirAns.Status != "done" {
+		t.Fatalf("dir case-only rename failed: code=%d status=%q raw=%s", dirCode, dirAns.Status, dirRaw)
+	}
+	if !hasExactName(work, "SUBDIR") {
+		t.Fatalf("expected exact dir name SUBDIR in %v", dirEntryNames(work))
+	}
+	if data, err := os.ReadFile(filepath.Join(dstDir, "child.txt")); err != nil || string(data) != "inside" {
+		t.Fatalf("child after dir rename = %q, err=%v", data, err)
+	}
+}
+
+func TestUndoMoveCaseOnlyRename(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+
+	hasExactName := func(dir, want string) bool {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("ReadDir(%s): %v", dir, err)
+		}
+		for _, entry := range entries {
+			if entry.Name() == want {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, tc := range []struct {
+		name string
+		src  string
+		dst  string
+		dir  bool
+	}{
+		{name: "file", src: "old-name.txt", dst: "OLD-NAME.txt"},
+		{name: "folder", src: "old-folder", dst: "OLD-FOLDER", dir: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := filepath.Join(work, tc.src)
+			dst := filepath.Join(work, tc.dst)
+			if tc.dir {
+				if err := os.Mkdir(src, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(src, "child.txt"), []byte("payload"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(src, []byte("payload"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			moved, raw, code := runJSONDispatch(t, "move", src, dst, "--yes", "--json")
+			if code != 0 || moved.Status != "done" || !hasExactName(work, tc.dst) {
+				t.Fatalf("case-only move failed: code=%d status=%q raw=%s", code, moved.Status, raw)
+			}
+			uAns, uRaw, uCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", moved.Undo.RunID), "--json")
+			if uCode != 0 || int(uAns.Numbers["restoredCount"].(float64)) != 1 || int(uAns.Numbers["conflictCount"].(float64)) != 0 {
+				t.Fatalf("case-only undo failed: code=%d restored=%v conflicts=%v raw=%s", uCode, uAns.Numbers["restoredCount"], uAns.Numbers["conflictCount"], uRaw)
+			}
+			if !hasExactName(work, tc.src) || hasExactName(work, tc.dst) {
+				t.Fatalf("undo did not restore original casing: %v", func() []string {
+					entries, _ := os.ReadDir(work)
+					names := make([]string, 0, len(entries))
+					for _, e := range entries {
+						names = append(names, e.Name())
+					}
+					return names
+				}())
+			}
+			if tc.dir {
+				if data, err := os.ReadFile(filepath.Join(src, "child.txt")); err != nil || string(data) != "payload" {
+					t.Fatalf("restored folder child = %q, err=%v", data, err)
+				}
+			} else if data, err := os.ReadFile(src); err != nil || string(data) != "payload" {
+				t.Fatalf("restored file = %q, err=%v", data, err)
+			}
+		})
+	}
+}
+
+func TestUndoMoveCaseOnlyRenameConflict(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	src := filepath.Join(work, "original.txt")
+	dst := filepath.Join(work, "renamed.txt")
+	if err := os.WriteFile(src, []byte("moved payload"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved, raw, code := runJSONDispatch(t, "move", src, dst, "--yes", "--json")
+	if code != 0 || moved.Undo == nil || !moved.Undo.Available {
+		t.Fatalf("move failed: code=%d raw=%s", code, raw)
+	}
+	if err := os.WriteFile(src, []byte("user data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uAns, uRaw, uCode := runJSONDispatch(t, "undo", fmt.Sprintf("%d", moved.Undo.RunID), "--json")
+	if uCode == 0 || int(uAns.Numbers["restoredCount"].(float64)) != 0 || int(uAns.Numbers["conflictCount"].(float64)) != 1 {
+		t.Fatalf("expected occupied original path conflict: code=%d restored=%v conflicts=%v raw=%s", uCode, uAns.Numbers["restoredCount"], uAns.Numbers["conflictCount"], uRaw)
+	}
+	if data, err := os.ReadFile(src); err != nil || string(data) != "user data" {
+		t.Fatalf("user file was not preserved: %q err=%v", data, err)
+	}
+	if data, err := os.ReadFile(dst); err != nil || string(data) != "moved payload" {
+		t.Fatalf("moved file was changed: %q err=%v", data, err)
 	}
 }

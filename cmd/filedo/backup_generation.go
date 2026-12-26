@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"filedo/backupzip"
+	"filedo/fsx"
 )
 
 // The generation set of `backup` (SP-0208, CLI-EVENT-STREAM 0.17 item D):
@@ -50,6 +51,8 @@ type backupGen struct {
 	ext      string // ".zip", or the container's extension when the run seals
 	number   int    // the generation this run builds, 1..keep
 	occupied bool   // that number is taken by a file of the set: retired by replacement
+	// livePrior is this run's staged --resume prior, not a stale leftover.
+	livePrior string
 }
 
 func backupGenName(stem string, n int, ext string) string {
@@ -169,7 +172,7 @@ func backupResolveSetFolder(o *backupOpts, stem, defaultDir, option string) (str
 	if !o.haveTo {
 		return defaultDir, nil
 	}
-	to, err := filepath.Abs(o.to)
+	to, err := fsx.Abs(o.to)
 	if err != nil {
 		return "", err
 	}
@@ -319,6 +322,8 @@ func backupGenFinishPlain(res backupzip.PackResult, abs string, level int, g *ba
 	runArtifact("archive", g.path())
 	recordReceiptFileFromDisk("archived", abs, g.path(), true)
 	backupGenReport(g, retired)
+	backupDropIncomplete(g, nil)
+	backupClearPartials(g, nil)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, g.path(), backupGenNote(g, retired), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", g.path())
 	return nil

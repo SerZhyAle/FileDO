@@ -61,7 +61,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'store-logos' }
 if (-not $Svg) { $Svg = Join-Path $root 'assets\identity\master\filedo-mark.svg' }
 $svgPath = $Svg
-if (-not (Test-Path $svgPath)) { throw "the mark is missing: $svgPath (run assets\make-product-icons.ps1)" }
+if (-not (Test-FileDoPath $svgPath)) { throw "the mark is missing: $svgPath (run assets\make-product-icons.ps1)" }
 
 # Use the manifest background for a direct call; the master generator passes its current colour.
 if (-not $Background) {
@@ -74,15 +74,17 @@ $wanted = @($Locale -split '[,\s]+' | Where-Object { $_ })
 foreach ($c in $wanted) { if ($c -notin $locales) { throw "unknown locale '$c'; known: $($locales -join ', ')." } }
 
 if (-not $Edge) {
-    $Edge = @(
+    $edgeCandidates = @(
         "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
         "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
-    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    )
+    $absentEdge = @(Get-FileDoMissingPath -Path $edgeCandidates)
+    $Edge = $edgeCandidates | Where-Object { $_ -notin $absentEdge } | Select-Object -First 1
 }
-if (-not $Edge -or -not (Test-Path $Edge)) { throw "msedge.exe not found; pass -Edge <path>." }
+if (-not $Edge -or -not (Test-FileDoPath $Edge)) { throw "msedge.exe not found; pass -Edge <path>." }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("filedo-store-logos-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force $work | Out-Null
+New-FileDoDirectory -Path $work
 
 # The mark, as inline SVG that fills its box. $viewBox crops the plate: the full icon has a 14 px
 # margin that is right for the package logos and wasted at 71 px.
@@ -137,7 +139,7 @@ function Save-Page([string]$html, [string]$name, [int]$w, [int]$h, [int]$scale, 
         ([Uri]$page).AbsoluteUri
     )
     $p = Start-Process -FilePath $Edge -ArgumentList $edgeArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $work 'edge.err') -RedirectStandardOutput (Join-Path $work 'edge.out')
-    if (-not (Test-Path $dst)) { throw "Edge produced no file for $name (exit $($p.ExitCode))." }
+    if (-not (Test-FileDoPath $dst)) { throw "Edge produced no file for $name (exit $($p.ExitCode))." }
 
     $want = "$($w * $scale)x$($h * $scale)"
     $img = [System.Drawing.Bitmap]::FromFile($dst)
@@ -151,7 +153,7 @@ function Save-Page([string]$html, [string]$name, [int]$w, [int]$h, [int]$scale, 
 try {
     # The tiles carry no words: render them once, copy into every language folder.
     $tileDir = Join-Path $work 'tiles'
-    New-Item -ItemType Directory -Force $tileDir | Out-Null
+    New-FileDoDirectory -Path $tileDir
     foreach ($px in 300, 150, 71) {
         $n = "tile-${px}x${px}.png"
         [void](Save-Page (Get-TileHtml $px) $n $px $px 1 (Join-Path $tileDir $n))
@@ -160,7 +162,7 @@ try {
     $count = 0
     foreach ($code in $wanted) {
         $dir = Join-Path $OutDir $code
-        New-Item -ItemType Directory -Force $dir | Out-Null
+        New-FileDoDirectory -Path $dir
         Write-Host "[$code]"
 
         $poster = Get-ArtHtml 720 1080 '460px' '118px' '150px' '56px'
@@ -176,7 +178,7 @@ try {
             Write-Host ("  {0,-22} {1}" -f $a.File, $size)
             $count++
         }
-        foreach ($t in Get-ChildItem $tileDir -Filter 'tile-*.png') {
+        foreach ($t in Get-FileDoListing -Path $tileDir -Name 'tile-*.png' | ForEach-Object { Get-Item -LiteralPath $_ }) {
             Copy-FileDoItem -Source $t.FullName -Destination (Join-Path $dir $t.Name) -Replace -Permanent
             Write-Host ("  {0,-22} (shared)" -f $t.Name)
             $count++

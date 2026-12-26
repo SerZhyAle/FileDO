@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"golang.org/x/term"
 
+	"filedo/callstat"
 	"filedo/fdsec"
 )
 
@@ -256,7 +258,7 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 			map[string]interface{}{"freeBytes": free, "neededBytes": fi.Size()})
 	}
 
-	cred, err := resolveFdsecCredential(o, false)
+	cred, err := resolveFdsecOpenCredential(o, path)
 	if err != nil {
 		return err
 	}
@@ -339,7 +341,7 @@ func fdsecReveal(path string, args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", tmp); err != nil {
 		return err
 	}
 	if err := tmp.Close(); err != nil {
@@ -619,12 +621,20 @@ func fdsecTryRemoveSandbox(dir string) bool {
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
 		return true
 	}
-	if entries, err := os.ReadDir(dir); err == nil {
-		for _, e := range entries {
-			_ = os.Chmod(filepath.Join(dir, e.Name()), 0o444)
-		}
-	}
+	fdsecChmodFiles(dir, 0o444)
 	return false
+}
+
+// fdsecChmodFiles sets or clears the read-only mark on every file of a sandbox,
+// sub-folders included (extracted entries keep their tree). WalkDir does not
+// follow a link.
+func fdsecChmodFiles(dir string, mode os.FileMode) {
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			_ = os.Chmod(p, mode)
+		}
+		return nil
+	})
 }
 
 // fdsecHoldAndWatch is mechanism 1. It reports true only for a hold it
@@ -687,12 +697,7 @@ func fdsecAwaitSustainedHold(path string) bool {
 // fdsecRemoveSandbox removes a reveal sandbox and everything in it. The copy
 // is read-only by design, so the attributes come off first.
 func fdsecRemoveSandbox(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err == nil {
-		for _, e := range entries {
-			_ = os.Chmod(filepath.Join(dir, e.Name()), 0o666)
-		}
-	}
+	fdsecChmodFiles(dir, 0o666)
 	_ = os.RemoveAll(dir)
 }
 
@@ -763,6 +768,8 @@ func fdsecSandboxKind(name string) (string, bool) {
 		return "reveal", true
 	case strings.HasPrefix(name, fdsecStartDirPrefix):
 		return "unsecure-start copy", true
+	case strings.HasPrefix(name, fdsecExtractDirPrefix):
+		return "extracted-entries copy", true
 	}
 	return "", false
 }

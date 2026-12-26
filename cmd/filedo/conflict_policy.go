@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"filedo/fsx"
 )
 
 // Uniform conflict-resolution policies across FileDO transfer and restore
@@ -187,12 +189,12 @@ func conflictRenamePath(dstPath string, isDir bool, reserved map[string]bool) (s
 		if !errors.Is(err1, os.ErrNotExist) {
 			return "", fmt.Errorf("cannot examine destination %q for a free numbered name: %w", cand, err1)
 		}
-		_, err2 := os.Lstat(cand + partialSuffix)
+		_, err2 := os.Lstat(fsx.PartialName(cand))
 		if err2 == nil {
 			continue
 		}
 		if !errors.Is(err2, os.ErrNotExist) {
-			return "", fmt.Errorf("cannot examine destination %q for a free numbered name: %w", cand+partialSuffix, err2)
+			return "", fmt.Errorf("cannot examine destination %q for a free numbered name: %w", fsx.PartialName(cand), err2)
 		}
 		if reserved != nil {
 			reserved[key] = true
@@ -233,7 +235,7 @@ func pathLatestModTime(path string, info os.FileInfo) time.Time {
 		return latest
 	}
 	var newestFile time.Time
-	_ = filepath.Walk(path, func(p string, fi os.FileInfo, werr error) error {
+	_ = fsx.Walk(path, func(p string, fi os.FileInfo, werr error) error {
 		if werr != nil || fi == nil {
 			return nil
 		}

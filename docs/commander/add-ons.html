@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/add-ons.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/add-ons.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/add-ons.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander with two file panels, ready for add-ons" />
+    <meta property="og:title" content="Write an add-on - FileDO Commander" />
+    <meta property="og:description" content="Add places, columns, viewers and actions to FileDO Commander with your own program: time limits, install only by you, and how to test it." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Write an add-on - FileDO Commander",
+        "headline": "Write an add-on - FileDO Commander",
+        "description": "Add places, columns, viewers and actions to FileDO Commander with your own program: time limits, install only by you, and how to test it.",
+        "url": "https://serzhyale.github.io/FileDO/commander/add-ons.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "FileDO", "item": "https://serzhyale.github.io/FileDO/" },
+          { "@type": "ListItem", "position": 2, "name": "FileDO Commander", "item": "https://serzhyale.github.io/FileDO/commander/" },
+          { "@type": "ListItem", "position": 3, "name": "Write an add-on", "item": "https://serzhyale.github.io/FileDO/commander/add-ons.html" }
+        ]
+      }
+    </script>
+    <title>Write an add-on - FileDO Commander</title>
+    <meta name="description" content="Add places, columns, viewers and actions to FileDO Commander with your own program: time limits, install only by you, and how to test it." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l = n.indexOf("ru") === 0 ? "ru" : n.indexOf("uk") === 0 ? "ua" : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="en">Commander</span><span data-l="ru">Commander</span><span data-l="ua">Commander</span></a>
+        <a href="first-steps.html"><span data-l="en">First steps</span><span data-l="ru">Первые шаги</span><span data-l="ua">Перші кроки</span></a>
+        <a href="keys.html"><span data-l="en">Keys</span><span data-l="ru">Клавиши</span><span data-l="ua">Клавіші</span></a>
+        <a href="settings.html"><span data-l="en">Settings</span><span data-l="ru">Настройки</span><span data-l="ua">Налаштування</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-set-lang="ua">UA</button>
+        </div>
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/commander/add-ons.html" hreflang="de" lang="de">DE</a><a href="../fr/commander/add-ons.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="en">Write an add-on</span><span data-l="ru">Написать дополнение</span><span data-l="ua">Написати доповнення</span></h1>
+        <p class="lead"><span data-l="en">An add-on is a program of yours that gives FileDO Commander a new place, new columns, a viewer or an action. Write it in any language that can read and write lines of text.</span><span data-l="ru">Дополнение - это ваша программа, которая даёт FileDO Commander новое место, новые столбцы, просмотрщик или действие. Напишите её на любом языке, который умеет читать и писать строки текста.</span><span data-l="ua">Доповнення - це ваша програма, яка дає FileDO Commander нове місце, нові стовпці, переглядач або дію. Напишіть її будь-якою мовою, що вміє читати й писати рядки тексту.</span></p>
+      </div>
+
+      <section class="section" id="kinds">
+        <h2><span data-l="en">Four kinds</span><span data-l="ru">Четыре вида</span><span data-l="ua">Чотири види</span></h2>
+        <p><span data-l="en">One program can be several kinds at once.</span><span data-l="ru">Одна программа может быть сразу нескольких видов.</span><span data-l="ua">Одна програма може бути відразу кількох видів.</span></p>
+        <div class="tablewrap">
+          <table class="keytable keymap">
+            <thead><tr><th><span data-l="en">Kind</span><span data-l="ru">Вид</span><span data-l="ua">Вид</span></th><th><span data-l="en">What the user gets</span><span data-l="ru">Что получает пользователь</span><span data-l="ua">Що отримує користувач</span></th></tr></thead>
+            <tbody>
+              <tr><td><code>place</code></td><td><span data-l="en">A place in the drive menu that opens like a folder. <kbd>F5</kbd> copies files into and out of it and <kbd>F8</kbd> deletes there after a question; a read-only place only lets you copy out.</span><span data-l="ru">Место в меню дисков, которое открывается как папка. <kbd>F5</kbd> копирует файлы туда и оттуда, <kbd>F8</kbd> удаляет там после вопроса; из места только для чтения можно лишь копировать.</span><span data-l="ua">Місце в меню дисків, яке відкривається як тека. <kbd>F5</kbd> копіює файли туди й звідти, <kbd>F8</kbd> видаляє там після запитання; з місця лише для читання можна тільки копіювати.</span></td></tr>
+              <tr><td><code>column</code></td><td><span data-l="en">Columns that fill in the background in the column views. Search, multi-rename and colour rules can use their values.</span><span data-l="ru">Столбцы, которые заполняются в фоне в наборах столбцов. Поиск, групповое переименование и цветовые правила могут использовать их значения.</span><span data-l="ua">Стовпці, які заповнюються у фоні в наборах стовпців. Пошук, групове перейменування та колірні правила можуть використовувати їхні значення.</span></td></tr>
+              <tr><td><code>viewer</code></td><td><span data-l="en"><kbd>F3</kbd> and Quick view show the text your program returns for the file types you name. A viewer the user set for <kbd>F3</kbd> comes first.</span><span data-l="ru"><kbd>F3</kbd> и быстрый просмотр показывают текст, который возвращает ваша программа, для названных вами типов файлов. Свой просмотрщик пользователя для <kbd>F3</kbd> идёт первым.</span><span data-l="ua"><kbd>F3</kbd> і швидкий перегляд показують текст, який повертає ваша програма, для названих вами типів файлів. Власний переглядач користувача для <kbd>F3</kbd> має перевагу.</span></td></tr>
+              <tr><td><code>action</code></td><td><span data-l="en">A command under Add-ons in the right-click menu and in the command list (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>). It runs as a job in the jobs strip, shows your message and can ask for the panel to be read again.</span><span data-l="ru">Команда в разделе «Дополнения» меню правой кнопки и в списке команд (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>). Она выполняется как задание в строке заданий, показывает ваше сообщение и может попросить перечитать панель.</span><span data-l="ua">Команда в розділі «Доповнення» меню правої кнопки та в списку команд (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>). Вона виконується як завдання в рядку завдань, показує ваше повідомлення та може попросити перечитати панель.</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="how">
+        <h2><span data-l="en">Its own process</span><span data-l="ru">Отдельный процесс</span><span data-l="ua">Окремий процес</span></h2>
+        <p><span data-l="en">Commander starts your program without a window the first time it needs it, and stops it when Commander closes. It sends one request per line to the standard input and reads one answer per line from the standard output, both as JSON in UTF-8. Send your own diagnostics to the standard error only.</span><span data-l="ru">Commander запускает вашу программу без окна, когда она понадобилась впервые, и останавливает при закрытии Commander. Он передаёт по одному запросу в строке на стандартный ввод и читает по одному ответу в строке со стандартного вывода - оба в JSON и UTF-8. Свои диагностические сообщения пишите только в стандартный поток ошибок.</span><span data-l="ua">Commander запускає вашу програму без вікна, коли вона знадобилася вперше, і зупиняє під час закриття Commander. Він передає по одному запиту в рядку на стандартний ввід і читає по одній відповіді в рядку зі стандартного виводу - обидва в JSON та UTF-8. Власні діагностичні повідомлення пишіть лише в стандартний потік помилок.</span></p>
+        <p><span data-l="en">The program runs with your rights on this PC, like any program you start: install only add-ons you trust.</span><span data-l="ru">Программа работает с вашими правами на этом ПК, как любая запущенная вами программа: устанавливайте только те дополнения, которым доверяете.</span><span data-l="ua">Програма працює з вашими правами на цьому ПК, як будь-яка запущена вами програма: установлюйте лише ті доповнення, яким довіряєте.</span></p>
+      </section>
+
+      <section class="section" id="manifest">
+        <h2><span data-l="en">The description file</span><span data-l="ru">Файл описания</span><span data-l="ua">Файл опису</span></h2>
+        <p><span data-l="en">Each add-on has a file <code>addon.json</code> that names it, its kinds and the program to start. A column add-on that counts lines:</span><span data-l="ru">У каждого дополнения есть файл <code>addon.json</code>: имя, виды и программа для запуска. Дополнение-столбец, считающее строки:</span><span data-l="ua">Кожне доповнення має файл <code>addon.json</code>: назву, види та програму для запуску. Доповнення-стовпець, що рахує рядки:</span></p>
+<pre><code>{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "example.lines",
+  "name": "Line count",
+  "version": "1.0.0",
+  "kinds": ["column"],
+  "executable": "lines.exe",
+  "columns": [
+    { "id": "lines", "name": "Lines", "type": "number", "align": "right", "extensions": [".txt", ".md"] }
+  ]
+}</code></pre>
+        <p><span data-l="en">What Commander sends, and what your program answers, one line each:</span><span data-l="ru">Что присылает Commander и что отвечает ваша программа, по одной строке:</span><span data-l="ua">Що надсилає Commander і що відповідає ваша програма, по одному рядку:</span></p>
+<pre><code>{"v":1,"id":7,"op":"columns","paths":["C:\\docs\\a.txt"],"fields":["lines"],"path":"C:\\docs\\a.txt"}
+{"v":1,"id":7,"ok":true,"values":{"C:\\docs\\a.txt":{"lines":42}}}</code></pre>
+        <p><span data-l="en">The new column is <code>addon.example.lines.lines</code> in Settings, page Columns, and <code>[=addon.example.lines.lines]</code> in multi-rename.</span><span data-l="ru">Новый столбец называется <code>addon.example.lines.lines</code> на странице «Столбцы» настроек и <code>[=addon.example.lines.lines]</code> в групповом переименовании.</span><span data-l="ua">Новий стовпець називається <code>addon.example.lines.lines</code> на сторінці «Стовпці» налаштувань і <code>[=addon.example.lines.lines]</code> у груповому перейменуванні.</span></p>
+      </section>
+
+      <section class="section" id="limits">
+        <h2><span data-l="en">Time limits and crashes</span><span data-l="ru">Лимиты времени и сбои</span><span data-l="ua">Ліміти часу та збої</span></h2>
+        <p><span data-l="en">Every request has a time limit: 15 seconds unless the file or the user says otherwise, from 1 to 300 seconds. It covers each request, so each single file copied to or from a place must fit in it; progress messages do not extend it. When the time runs out, Commander stops your program and says so; a program that ends by itself is reported too. In both cases the panels keep working and the program is started again on the next request.</span><span data-l="ru">У каждого запроса есть лимит времени: 15 секунд, если файл описания или пользователь не задали другое, от 1 до 300 секунд. Он действует на каждый запрос, так что копирование каждого отдельного файла в место или из него должно в него уложиться; сообщения о ходе работы лимит не продлевают. По истечении времени Commander останавливает вашу программу и сообщает об этом; о самостоятельно завершившейся программе он тоже сообщает. В обоих случаях панели продолжают работать, а программа запускается заново при следующем запросе.</span><span data-l="ua">Кожен запит має ліміт часу: 15 секунд, якщо файл опису або користувач не задали інше, від 1 до 300 секунд. Він діє на кожен запит, тож копіювання кожного окремого файлу в місце або з нього має в нього вкластися; повідомлення про перебіг роботи ліміт не подовжують. Коли час спливає, Commander зупиняє вашу програму та повідомляє про це; про програму, що завершилася сама, він теж повідомляє. В обох випадках панелі працюють далі, а програма запускається знову під час наступного запиту.</span></p>
+      </section>
+
+      <section class="section" id="install">
+        <h2><span data-l="en">Only you install it</span><span data-l="ru">Устанавливаете только вы</span><span data-l="ua">Установлюєте лише ви</span></h2>
+        <ol class="steps">
+          <li><span data-l="en">Open Settings, page Add-ons, under Programs.</span><span data-l="ru">Откройте настройки, страницу «Дополнения» в группе «Программы».</span><span data-l="ua">Відкрийте налаштування, сторінку «Доповнення» в групі «Програми».</span></li>
+          <li><span data-l="en">Choose Install.. and pick the <code>addon.json</code> file. A file that does not pass the check is refused with the reason.</span><span data-l="ru">Выберите «Установить..» и укажите файл <code>addon.json</code>. Файл, не прошедший проверку, отклоняется с указанием причины.</span><span data-l="ua">Виберіть «Встановити..» і вкажіть файл <code>addon.json</code>. Файл, що не пройшов перевірку, відхиляється із зазначенням причини.</span></li>
+          <li><span data-l="en">The tick switches an add-on on or off, Time limit.. sets its limit, and Remove takes it off the list and leaves its files on disk.</span><span data-l="ru">Отметка включает и выключает дополнение, «Лимит времени..» задаёт его лимит, а «Удалить» убирает из списка и оставляет файлы на диске.</span><span data-l="ua">Позначка вмикає та вимикає доповнення, «Ліміт часу..» задає його ліміт, а «Видалити» прибирає зі списку й залишає файли на диску.</span></li>
+        </ol>
+        <p><span data-l="en">Nothing is installed by dropping files into a folder, and an id can be installed once. To try a new build of your program, switch the add-on off, replace the files, press Reload list and switch it on again. The Microsoft Store version of FileDO runs only the built-in add-ons. Total Commander binary plugins (<code>.dll</code>, <code>.wdx</code>, <code>.wlx</code>, <code>.wcx</code>, <code>.wfx</code>) are never loaded.</span><span data-l="ru">Ничего не устанавливается простым копированием файлов в папку, а один и тот же id устанавливается один раз. Чтобы проверить новую сборку программы, выключите дополнение, замените файлы, нажмите «Обновить список» и включите снова. Версия FileDO из Microsoft Store запускает только встроенные дополнения. Двоичные плагины Total Commander (<code>.dll</code>, <code>.wdx</code>, <code>.wlx</code>, <code>.wcx</code>, <code>.wfx</code>) не загружаются никогда.</span><span data-l="ua">Нічого не встановлюється простим копіюванням файлів у теку, а той самий id установлюється один раз. Щоб перевірити нову збірку програми, вимкніть доповнення, замініть файли, натисніть «Оновити список» і ввімкніть знову. Версія FileDO з Microsoft Store запускає лише вбудовані доповнення. Двійкові плагіни Total Commander (<code>.dll</code>, <code>.wdx</code>, <code>.wlx</code>, <code>.wcx</code>, <code>.wfx</code>) не завантажуються ніколи.</span></p>
+      </section>
+
+      <section class="section" id="test">
+        <h2><span data-l="en">How to test it</span><span data-l="ru">Как проверить</span><span data-l="ua">Як перевірити</span></h2>
+        <p><span data-l="en">Run your program in a console, type a request on one line and press <kbd>Enter</kbd>: the answer must come back on one line. Commander carries a sample add-on of all four kinds, started as <code>filedo_commander.exe --addon-sample</code>; install it with <a href="add-on-reference.html#sample">its description file</a> to see what each kind looks like, including a time limit and a crash.</span><span data-l="ru">Запустите свою программу в консоли, введите запрос одной строкой и нажмите <kbd>Enter</kbd>: ответ должен прийти одной строкой. В Commander есть пример дополнения всех четырёх видов, он запускается как <code>filedo_commander.exe --addon-sample</code>; установите его с <a href="add-on-reference.html#sample">его файлом описания</a>, чтобы увидеть, как выглядит каждый вид, включая лимит времени и сбой.</span><span data-l="ua">Запустіть свою програму в консолі, введіть запит одним рядком і натисніть <kbd>Enter</kbd>: відповідь має прийти одним рядком. У Commander є приклад доповнення всіх чотирьох видів, він запускається як <code>filedo_commander.exe --addon-sample</code>; установіть його з <a href="add-on-reference.html#sample">його файлом опису</a>, щоб побачити, як виглядає кожен вид, включно з лімітом часу та збоєм.</span></p>
+      </section>
+
+      <section class="section" id="more">
+        <h2><span data-l="en">Reference and help</span><span data-l="ru">Справочник и справка</span><span data-l="ua">Довідник і довідка</span></h2>
+        <p><span data-l="en">Every field of <code>addon.json</code> and every message is in the <a href="add-on-reference.html">Add-on reference</a> (English). The window itself is described in <a href="../help/en/commander-settings-add-ons.html">Add-ons</a>.</span><span data-l="ru">Все поля <code>addon.json</code> и все сообщения - в <a href="add-on-reference.html">справочнике по дополнениям</a> (на английском). Само окно описано в справке <a href="../help/ru/commander-settings-add-ons.html">«Дополнения»</a>.</span><span data-l="ua">Усі поля <code>addon.json</code> і всі повідомлення - у <a href="add-on-reference.html">довіднику з доповнень</a> (англійською). Саме вікно описано в довідці <a href="../help/uk/commander-settings-add-ons.html">«Доповнення»</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span>
+            <a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> ·
+            <a href="../">FileDO</a> ·
+            <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> ·
+            <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: { title: "Write an add-on - FileDO Commander", description: "Add places, columns, viewers and actions to FileDO Commander with your own program: time limits, install only by you, and how to test it." },
+        ru: { title: "Написать дополнение - FileDO Commander", description: "Добавьте в FileDO Commander места, столбцы, просмотрщики и действия своей программой: лимиты времени, установка только вами, проверка." },
+        ua: { title: "Написати доповнення - FileDO Commander", description: "Додайте до FileDO Commander місця, стовпці, переглядачі та дії власною програмою: ліміти часу, установлення лише вами, перевірка." }
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

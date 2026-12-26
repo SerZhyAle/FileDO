@@ -538,3 +538,30 @@ func TestBackupGen_DefinitionRefusalsCarryTheirToken(t *testing.T) {
 		t.Errorf("a refused run wrote something: %q", got)
 	}
 }
+
+// CLI-EVENT-STREAM 0.24 item W.3: a complete numbered run, plain and sealed,
+// clears the set's stale partials, above the keep-count too.
+func TestBackupGen_ClearsStalePartials(t *testing.T) {
+	for _, sealed := range []bool{false, true} {
+		e := newGenEnv(t)
+		ext, more := ".zip", []string{"stem", "X"}
+		if sealed {
+			ext, more = fdsecExtension, append(more, "sec", "p:pw")
+		}
+		stale := []string{"X_002" + ext + ".filedo-partial", "X_999" + ext + ".prior.filedo-partial", "X_incomplete" + ext + ".filedo-partial"}
+		kept := []string{"Y_002" + ext + ".filedo-partial", "X_000" + ext + ".filedo-partial", "X-2601011200" + ext + ".filedo-partial"}
+		writeSetFiles(t, e.dest, append(append([]string{}, stale...), kept...)...)
+		nums, err := e.run(t, 3, more...)
+		if err != nil {
+			t.Fatalf("sealed=%v: %v", sealed, err)
+		}
+		if nums["clearedPartials"] != len(stale) {
+			t.Errorf("sealed=%v: clearedPartials = %v, want %d", sealed, nums["clearedPartials"], len(stale))
+		}
+		want := append(append([]string{}, kept...), "X_001"+ext)
+		sort.Strings(want)
+		if got := e.names(t); !reflect.DeepEqual(got, want) {
+			t.Errorf("sealed=%v: destination holds %q, want %q", sealed, got, want)
+		}
+	}
+}

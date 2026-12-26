@@ -15,9 +15,13 @@
 #    1. preflight  - tools present, gh authed, on main, tree clean (nothing outside
 #                    packaging\release-binaries.sha256, docs\releases\, and dev\releases\), the stamp a real date newer than every v* tag,
 #                    the MSI version newer than the last published one, winget anchors intact
-#    2. gate       - build.ps1 -Test, the full fdsec run, govulncheck, the operations run
-#                    (every verb on small data, timed and checked), and the in-app help
-#                    freshness check (check-help.ps1 -Exe) - fail fast BEFORE tagging
+#    2. gate       - CI parity (release.yml's build steps on a clean clone, check-ci-parity.ps1),
+#                    build.ps1 -Test -FailFast -HelpFreshness (the cheap checks and the in-app help
+#                    freshness first, then the go tests), the full fdsec run, govulncheck and the
+#                    operations run (every verb on small data, timed and checked) - BEFORE tagging.
+#                    Each long step that passed is recorded with a fingerprint of its inputs
+#                    (packaging\release-steps.ps1, temp\release-steps\<stamp>\); a rerun of the same
+#                    stamp reuses a verdict whose inputs did not change and prints the list
 #    3. commit     - write and commit packaging\release-binaries.sha256 - and nothing else - binding the tag to the gate (compiled binaries stay local-only in dist\bin\)
 #    4. push       - push main, then create + push tag v<version>  <-- triggers CI
 #    5. wait       - poll until the GitHub Release + all six assets exist
@@ -26,6 +30,8 @@
 #   7b. scoop      - bring bucket/filedo.json in the own Scoop bucket (SerZhyAle/scoop-bucket) to this
 #                    release: SHA256 from the .sha256 file and GitHub's digest, one commit, read back
 #                    (packaging\update-scoop-bucket.ps1)
+#   7c. chocolatey - render + pack the Chocolatey package for this release (packaging\update-chocolatey-package.ps1);
+#                    pushed to the community feed only with -ChocolateyPush (the owner's go per release)
 #    8. store      - build the MSIX for Microsoft Store (upload stays manual), only from
 #                    sources equal to the tag (HEAD = tag outside winget\, tree clean)
 #    9. site       - write packaging\release-manifest.json from the published release,
@@ -40,7 +46,12 @@
 #  Usage (from the repo root):
 #    .\release.ps1                 # full release with version = now (yyMMddHHmm)
 #    .\release.ps1 -Version 2606271600
-#    .\release.ps1 -DryRun         # do everything EXCEPT push tag / submit / Store
+#    .\release.ps1 -DryRun         # do everything EXCEPT push tag / submit / Store - and record
+#                                  # the gate's verdicts: prove early, release later on them
+#    .\release.ps1                 # after a failure before the tag: without -Version it takes the
+#                                  # newest untagged stamp whose gate record still matches the tree
+#                                  # and reruns only the steps whose inputs changed
+#    .\release.ps1 -Fresh          # ignore every recorded verdict: a new stamp, every step runs
 #    .\release.ps1 -SkipStore      # skip the MSIX build (CLI + winget only)
 #    .\release.ps1 -SkipWinget     # skip winget sync + submit
 #    .\release.ps1 -SkipScoop      # skip the Scoop bucket update (step 7b)
@@ -83,11 +94,18 @@ param(
     [switch]$SkipWinget,
     # Leave the own Scoop bucket (SerZhyAle/scoop-bucket) at the release it carries (step 7b).
     [switch]$SkipScoop,
+    # Push the Chocolatey package (step 7c) to the community feed - one-way and public, the owner's go only.
+    [switch]$ChocolateyPush,
     # Leave the mounted-virtual-disk tier out of the operations run (it needs administrator rights).
     [switch]$SkipOpsMount,
+    # Leave the FileDO Commander STAGING load and regression suite out of the pre-tag gate.
+    [switch]$SkipCommanderStage,
     # The operations run compares itself with the last passing runs (function and speed); this
     # accepts what it shows as the new baseline instead of failing on an intended change.
     [switch]$OpsRebaseline,
+    # Ignore the recorded verdicts of earlier runs (packaging\release-steps.ps1): every pre-tag step runs,
+    # and without -Version the stamp is now, not the newest recorded one.
+    [switch]$Fresh,
     [string]$StoreIdentityName,
     [string]$StorePublisher,
     [string]$StorePublisherDisplayName,
@@ -113,18 +131,22 @@ $script:inPreflight = $true
 $storeFailure = $null
 $wingetFailure = $null
 $scoopFailure = $null
+$chocolateyFailure = $null
 $siteFailure = $null
 if ($Resume -and -not $Version) {
     Write-Host "release-preflight: COULD NOT VERIFY (-Resume needs -Version <stamp> - the tag it resumes)" -ForegroundColor Yellow
     exit 2
 }
+$versionGiven = [bool]$Version
 if (-not $Version) { $Version = Get-Date -Format "yyMMddHHmm" }
 
 # The six assets release.yml publishes. The site and winget read them by these names.
-$assetNames = @(
-    "FileDO-$Version-setup.exe", "FileDO-$Version-setup.exe.sha256",
-    "FileDO-$Version-windows-x64.zip", "FileDO-$Version-windows-x64.zip.sha256",
-    "FileDO-$Version-windows-x64.msi", "FileDO-$Version-windows-x64.msi.sha256")
+function Get-AssetNames([string]$v) {
+    @("FileDO-$v-setup.exe", "FileDO-$v-setup.exe.sha256",
+      "FileDO-$v-windows-x64.zip", "FileDO-$v-windows-x64.zip.sha256",
+      "FileDO-$v-windows-x64.msi", "FileDO-$v-windows-x64.msi.sha256")
+}
+$assetNames = Get-AssetNames $Version
 
 function Fail([string]$msg, [int]$code = 1) {
     $subject = if ($script:inPreflight) { "release-preflight $Version" } else { "release $Version" }
@@ -182,20 +204,23 @@ function Get-InstallerVersion([datetime]$when) {
     [version]("{0}.{1}.{2}" -f ($when.Year % 100), $when.Month, (($when.Day - 1) * 1440 + $when.Hour * 60 + $when.Minute))
 }
 
+. (Join-Path $PSScriptRoot 'scripts\filedo-cli.ps1')
+
 # Shared sza plugin tool lookup: prefers $env:CLAUDE_PLUGIN_ROOT, then the newest cached sza
 # plugin copy under ~/.claude/plugins/cache. $null when none is installed.
 function Get-SzaPluginTool([string]$relativePath) {
     if ($env:CLAUDE_PLUGIN_ROOT) {
         $inEnv = Join-Path $env:CLAUDE_PLUGIN_ROOT $relativePath
-        if (Test-Path -LiteralPath $inEnv) { return $inEnv }
+        if (Test-FileDoPath -Path $inEnv) { return $inEnv }
     }
     $cache = Join-Path $env:USERPROFILE '.claude\plugins\cache\sza-unified-rules\sza'
-    $newest = Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue |
+    $newest = @(if (Test-FileDoPath -Path $cache) { Get-FileDoListing -Path $cache -Type dir }) |
+        ForEach-Object { [IO.DirectoryInfo]$_ } |
         Where-Object { $_.Name -match '^\d+(\.\d+)+$' } |
         Sort-Object { [version]$_.Name } | Select-Object -Last 1
     if (-not $newest) { return $null }
     $found = Join-Path $newest.FullName $relativePath
-    if (Test-Path -LiteralPath $found) { return $found }
+    if (Test-FileDoPath -Path $found) { return $found }
     return $null
 }
 
@@ -226,7 +251,7 @@ function Invoke-ContractCatchupPreflight {
         Fail "contract-lag preflight returned invalid JSON: $($_.Exception.Message)" 2
     }
     $catalogPath = [string]$lag.catalog
-    if (-not $catalogPath -or -not (Test-Path -LiteralPath (Join-Path $catalogPath '_meta\REGISTRY.md'))) {
+    if (-not $catalogPath -or -not (Test-FileDoPath -Path (Join-Path $catalogPath '_meta\REGISTRY.md'))) {
         Fail "contract catch-up preflight could not reach the catalog registry from '$catalogPath' - nothing tagged." 2
     }
     $regLines = Get-Content -LiteralPath (Join-Path $catalogPath '_meta\REGISTRY.md')
@@ -265,7 +290,7 @@ function Invoke-ContractCatchupPreflight {
     # renderedFrom differs from master.sha256 (such as the 21 Store logo files before assets\make-product-icons.ps1
     # -StoreLogos runs) from a between-releases NOTE into a pre-flight finding, stopping the release before the tag.
     $identityChecker = Join-Path $catalogPath 'product-identity\reference\Test-ProductIdentity.ps1'
-    if (-not (Test-Path -LiteralPath $identityChecker -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $identityChecker -PathType Leaf)) {
         Fail "product-identity preflight could not find '$identityChecker' in the catalog - nothing tagged." 2
     }
     $identityOut = @(& pwsh -NoProfile -File $identityChecker -RepoRoot $root -Release 2>&1)
@@ -288,6 +313,13 @@ function Get-StoreVersion([datetime]$when) {
 # the version back from the MSI and the setup EXE it builds (PACKAGE-VERSIONING P5 / W4); the file
 # holds functions only, so dot-sourcing it runs nothing.
 . (Join-Path $PSScriptRoot 'packaging\wix\installer-version.ps1')
+
+# FILEDO-0375: the records of the pre-tag steps that passed (functions only, like the file above).
+. (Join-Path $PSScriptRoot 'packaging\release-steps.ps1')
+function Get-StepFingerprint([string[]]$Include, [string[]]$Exclude, [System.Collections.IDictionary]$Extra) {
+    try { Get-ReleaseTreeFingerprint $root $Include $Exclude $Extra }
+    catch { Fail "could not fingerprint the inputs of a release step: $($_.Exception.Message)" 2 }
+}
 
 # Git status lines for anything outside the given allowed paths (a top-level folder or an exact
 # repo-relative file path). Untracked files count: an unignored *.pfx at the root is exactly what
@@ -343,7 +375,7 @@ if (-not $Resume -and -not (Get-Command govulncheck -ErrorAction SilentlyContinu
 
 function Test-InteractiveDesktop {
     if (-not [Environment]::UserInteractive) { return $false }
-    try { return ((Get-Process -Id $PID).SessionId -ne 0) }
+    try { return ((Get-FileDoSessionId) -ne 0) }
     catch { return $false }
 }
 
@@ -360,10 +392,6 @@ try {
     $branch = (git symbolic-ref --short -q HEAD)
     if ($branch -ne 'main') { Fail "Releases must be cut from 'main' (you are on '$branch')." }
 
-    # Version + tag. REL-05: ten digits AND a real yyMMddHHmm date.
-    $stampDate = Get-StampDate $Version
-    if (-not $stampDate) { Fail "Version must be a real yyMMddHHmm date (10 digits); got '$Version'." }
-    $tag = "v$Version"
 
     # REL-01: the tree is clean. The only thing a release commits before the tag is
     # packaging/release-binaries.sha256 (the SHA-256 manifest of the binaries the gate
@@ -381,11 +409,37 @@ try {
         Fail "the working tree has $($dirty.Count) change(s) outside $($allowedDirty -join ', ') - commit, stash or ignore them first. Nothing tagged."
     }
 
+    # FILEDO-0375: the tools a gate verdict depends on and the gate's fingerprint for a stamp - here, after
+    # the clean-tree check, because a fingerprint reads the index as the disk. Without -Version (and -Fresh)
+    # the newest untagged stamp whose gate record still matches the tree is taken again, so a rerun after a
+    # failure reuses what passed instead of minting a stamp that every binary would have to carry anew.
+    if (-not $Resume) {
+        $goVersion = (& go env GOVERSION 2>$null | Out-String).Trim()
+        $dotnetVersion = if (Get-Command dotnet -ErrorAction SilentlyContinue) { (& dotnet --version 2>$null | Out-String).Trim() } else { 'none' }
+        $wixVersion = if (Get-Command wix -ErrorAction SilentlyContinue) { (& wix --version 2>$null | Out-String).Trim() } else { 'none' }
+        $global:LASTEXITCODE = 0
+        $toolKey = "go=$goVersion; dotnet=$dotnetVersion; wix=$wixVersion"
+        $gateFingerprint = { param($v) Get-StepFingerprint @('.') $script:ReleaseGateExcludes ([ordered]@{ step = 'gate'; version = $v; tools = $toolKey }) }
+        if (-not $versionGiven -and -not $Fresh) {
+            $proven = Find-ProvenReleaseVersion $root $gateFingerprint
+            if ($proven) {
+                $Version = $proven
+                $assetNames = Get-AssetNames $Version
+                Write-Host "  reuse   : stamp $Version - an earlier run passed its gate on these same inputs (temp\release-steps\$Version; -Fresh starts anew)" -ForegroundColor DarkCyan
+            }
+        }
+    }
+
+    # Version + tag. REL-05: ten digits AND a real yyMMddHHmm date.
+    $stampDate = Get-StampDate $Version
+    if (-not $stampDate) { Fail "Version must be a real yyMMddHHmm date (10 digits); got '$Version'." }
+    $tag = "v$Version"
+
     Write-Host "  repo    : $repo"
     Write-Host "  branch  : $branch"
     Write-Host "  version : $Version   (MSI $(Get-InstallerVersion $stampDate))"
     Write-Host "  tag     : $tag"
-    if (-not $SkipStore -and -not $StoreIdentityName -and -not (Test-Path (Join-Path $root 'msix\identity.json'))) {
+    if (-not $SkipStore -and -not $StoreIdentityName -and -not (Test-FileDoPath -Path (Join-Path $root 'msix\identity.json'))) {
         Write-Host "  Store   : no reserved identity (msix\identity.json is missing, no -StoreIdentityName) - step 8 will not build the MSIX." -ForegroundColor Yellow
         Write-Host "            Restore msix\identity.json (SZA.FileDO), or pass -SkipStore." -ForegroundColor Yellow
     }
@@ -428,10 +482,10 @@ try {
             Fail "could not read the latest GitHub release to compare MSI versions: $latestTag" 2
         } else {
             $msiDir = Join-Path ([IO.Path]::GetTempPath()) "filedo-rel-msi-$Version"
-            New-Item -ItemType Directory -Force -Path $msiDir | Out-Null
+            New-FileDoDirectory -Path $msiDir
             try {
                 Invoke-Checked "gh release download $latestTag" { gh release download $latestTag --repo $repo --pattern '*-windows-x64.msi' --dir $msiDir --clobber } 2 | Out-Null
-                $lastMsi = @(Get-ChildItem $msiDir -Filter '*-windows-x64.msi')
+                $lastMsi = @(Get-FileDoListing -Path $msiDir -Name '*-windows-x64.msi' | ForEach-Object { [IO.FileInfo]$_ })
                 if ($lastMsi.Count -ne 1) { Fail "the $latestTag release carries $($lastMsi.Count) '*-windows-x64.msi' assets, expected 1." 2 }
                 try { $lastVersion = Get-MsiProductVersion $lastMsi[0].FullName } catch { Fail "could not read the ProductVersion of $($lastMsi[0].Name): $($_.Exception.Message)" 2 }
                 $lastTriple = [version]("{0}.{1}.{2}" -f $lastVersion.Major, $lastVersion.Minor, [Math]::Max(0, $lastVersion.Build))
@@ -441,7 +495,7 @@ try {
                 }
                 Write-Host "  MSI     : $newTriple > $lastTriple ($latestTag, $lastVersion) - upgrades"
             } finally {
-                Remove-Item $msiDir -Recurse -Force -ErrorAction SilentlyContinue
+                Remove-FileDoItem -Path $msiDir -Permanent -IgnoreErrors
             }
         }
     }
@@ -462,7 +516,7 @@ try {
             $storeCode = $LASTEXITCODE
             $storeJson = @($storeOut | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1
             if (-not $storeJson) { Fail "the Store preflight printed no evidence (exit $storeCode) - nothing tagged." 1 }
-            if (Test-Path -LiteralPath $storeIdentityFile) {
+            if (Test-FileDoPath -Path $storeIdentityFile) {
                 $storeIdentity = Get-Content -LiteralPath $storeIdentityFile -Raw | ConvertFrom-Json
                 if ($storeIdentity.PSObject.Properties['StoreId']) { $storeRecord['storeId'] = [string]$storeIdentity.StoreId }
             }
@@ -473,8 +527,8 @@ try {
             $storeRecord['reason'] = 'the shared Store preflight is not installed'
         }
         $storeLogDir = Join-Path $root 'temp\evidence'
-        New-Item -ItemType Directory -Force -Path $storeLogDir | Out-Null
-        Add-Content -LiteralPath (Join-Path $storeLogDir 'store-preflight.log') -Value (ConvertTo-Json $storeRecord -Compress) -Encoding UTF8
+        New-FileDoDirectory -Path $storeLogDir
+        Add-FileDoLine -Path (Join-Path $storeLogDir 'store-preflight.log') -Text (ConvertTo-Json $storeRecord -Compress)
         if ($storeCode -eq 2) {
             Write-Host "  Store   : manual - the Store channel is unavailable; the Store step is yours (temp\evidence\store-preflight.log). The release goes on." -ForegroundColor Yellow
         } elseif ($storeCode -ne 0) {
@@ -504,64 +558,147 @@ try {
     # 2. Build + test gate (fail BEFORE we tag anything)
     # -----------------------------------------------------------------------
     Step "2/10 Build + test gate"
-    # build.ps1 builds the installer on any plain run; -Msi is what makes a
+    # FILEDO-0375: every long step below is recorded when it passes (packaging\release-steps.ps1) with a
+    # fingerprint of what it judges - the tracked files it reads, the stamp, the tools, the binaries. A rerun
+    # of the same stamp reuses a verdict whose inputs did not change and says so; -Fresh runs everything.
+    # The cheap checks are never reused: build.ps1 runs them on every pass (with -ChecksOnly when the long
+    # steps of the gate are reused), and runs them before its long steps (-FailFast).
+    # Order: CI parity first (about 1.5 min, it catches what only the tagged run would see), then the gate
+    # (build, cheap checks, help freshness, go tests, GUI selftest, installer), then the full fdsec run,
+    # govulncheck and the operations run.
+    $binDir = Join-Path $root 'dist\bin'
+    $reusedSteps = [System.Collections.Generic.List[string]]::new()
+    function Get-ReusedStep([string]$StepName, [string]$Fingerprint) {
+        if ($Fresh) { return $null }
+        Read-ReleaseStep $root $Version $StepName $Fingerprint
+    }
+    function Show-ReusedStep([string]$StepName, $Record) {
+        $head = [string]$Record.head
+        $line = "{0,-15} passed {1} at {2} (temp\release-steps\{3}\{0}.json)" -f $StepName, $Record.passedAt, $head.Substring(0, [Math]::Min(7, $head.Length)), $Version
+        Write-Host "  reused  : $line" -ForegroundColor DarkCyan
+        $script:reusedSteps.Add($line)
+    }
+    function Get-HelpFingerprint($Bins) {
+        $extra = [ordered]@{ step = 'help-freshness'; version = $Version }
+        foreach ($e in (Get-ReleaseBinKeys $Bins @('filedo_win.exe')).GetEnumerator()) { $extra[$e.Key] = $e.Value }
+        Get-StepFingerprint @('docs/help', 'packaging/check-help.ps1') @() $extra
+    }
+
+    # -- CI parity: release.yml's build and packaging steps on a clean clone of HEAD (the commit to be tagged).
+    $ciFp = Get-StepFingerprint @('.') $script:ReleaseGateExcludes ([ordered]@{ step = 'ci-parity'; version = $Version; tools = $toolKey })
+    $ciRec = Get-ReusedStep 'ci-parity' $ciFp
+    if ($ciRec) {
+        Show-ReusedStep 'ci-parity' $ciRec
+    } else {
+        Write-Host "CI parity (packaging\check-ci-parity.ps1: release.yml's build steps on a clean clone) ..."
+        & pwsh -NoProfile -File "$root\packaging\check-ci-parity.ps1" -Version $Version
+        $ciCode = $LASTEXITCODE
+        if ($ciCode -ne 0) { Fail "CI parity did not pass: the tagged run would stop the same way (log: temp\evidence\ci-parity-$Version-*.log). Nothing tagged." $ciCode }
+        Save-ReleaseStep $root $Version 'ci-parity' $ciFp
+    }
+
+    # -- The gate. build.ps1 builds the installer on any plain run; -Msi is what makes a
     # missing WiX exit 2 instead of a printed skip. For a release that
     # distinction matters: the installer is what most users actually get, and a
     # wxs that does not compile must surface here and not inside the tagged CI
     # run, after the one irreversible step. On a machine with no WiX the gate
     # still runs - the workflow builds the real artifacts on the runner.
     # The ledger records this build as a release build (build.ps1 reads FILEDO_BUILD_KIND).
-    $env:FILEDO_BUILD_KIND = 'release'
-    if (Get-Command wix -ErrorAction SilentlyContinue) {
-        & "$root\build.ps1" -Test -Msi -Version $Version
-        $gateCode = $LASTEXITCODE
-        if ($gateCode -ne 0) { Fail "build.ps1 -Test -Msi did not pass. Nothing tagged." $gateCode }
+    # A reused gate still needs the very binaries it judged: dist\bin is hashed again, and anything that
+    # rebuilt them since (another build.ps1 run) makes this run build and test again.
+    $wixPresent = [bool](Get-Command wix -ErrorAction SilentlyContinue)
+    $gateFp = & $gateFingerprint $Version
+    $gateRec = Get-ReusedStep 'gate' $gateFp
+    $binsNow = Get-ReleaseBinHashes $binDir
+    if ($gateRec -and -not (Test-ReleaseBinsMatch $gateRec.outputs $binsNow)) {
+        Write-Host "  gate    : an earlier pass of these inputs is recorded, but dist\bin was rebuilt since - building again" -ForegroundColor Yellow
+        $gateRec = $null
+    }
+    # ReleaseDocs: documentation debt refuses the release (FILEDO-0988), a reused gate included.
+    $gateArgs = @{ Test = $true; FailFast = $true; Version = $Version; ReleaseDocs = $true }
+    $helpRan = $true
+    if ($gateRec) {
+        Show-ReusedStep 'gate' $gateRec
+        $gateArgs['ChecksOnly'] = $true
+        $helpRec = Get-ReusedStep 'help-freshness' (Get-HelpFingerprint $binsNow)
+        if ($helpRec) { Show-ReusedStep 'help-freshness' $helpRec; $helpRan = $false } else { $gateArgs['HelpFreshness'] = $true }
     } else {
-        & "$root\build.ps1" -Test -Version $Version
-        $gateCode = $LASTEXITCODE
-        if ($gateCode -ne 0) { Fail "build.ps1 -Test did not pass. Nothing tagged." $gateCode }
+        $gateArgs['HelpFreshness'] = $true
+        if ($wixPresent) { $gateArgs['Msi'] = $true }
+    }
+    if ($helpRan -and -not (Test-InteractiveDesktop)) {
+        Fail "in-app help freshness check (packaging\check-help.ps1 -Exe) requires an interactive desktop session. Nothing tagged." 2
+    }
+    $env:FILEDO_BUILD_KIND = 'release'
+    & "$root\build.ps1" @gateArgs
+    $gateCode = $LASTEXITCODE
+    Remove-Item Env:FILEDO_BUILD_KIND -ErrorAction SilentlyContinue
+    $gateLine = 'build.ps1 ' + (@($gateArgs.Keys | Sort-Object | ForEach-Object { if ($_ -eq 'Version') { "-Version $Version" } else { "-$_" } }) -join ' ')
+    if ($gateCode -ne 0) { Fail "$gateLine did not pass. Nothing tagged." $gateCode }
+    if (-not $gateRec -and -not $wixPresent) {
         Write-Host "  note: WiX is not installed here, so the MSI was not built locally." -ForegroundColor Yellow
         Write-Host "        dotnet tool install --global wix --version 5.0.2" -ForegroundColor Yellow
     }
-    Remove-Item Env:FILEDO_BUILD_KIND -ErrorAction SilentlyContinue
+    $binsNow = Get-ReleaseBinHashes $binDir
+    if (-not $gateRec) { Save-ReleaseStep $root $Version 'gate' $gateFp $binsNow }
+    if ($helpRan) { Save-ReleaseStep $root $Version 'help-freshness' (Get-HelpFingerprint $binsNow) }
+
     # The full round trip, as the architecture that ships (REL-04): build.ps1 puts its own
     # Go environment back when it ends, so this run sets windows/amd64 again.
-    Write-Host "go test ./fdsec/ (full release run, windows/amd64) ..." -NoNewline
-    $savedArch = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED }
-    $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
-    try {
-        $fullFdsec = go test ./fdsec/ -count=1 2>&1 | Out-String
-        $fullCode = $LASTEXITCODE
-    } finally {
-        foreach ($k in @($savedArch.Keys)) { [Environment]::SetEnvironmentVariable($k, $savedArch[$k], 'Process') }
+    $fdsecFp = Get-StepFingerprint @('fdsec', 'go.mod', 'go.sum') @() ([ordered]@{ step = 'fdsec-full'; version = $Version; go = $goVersion })
+    $fdsecRec = Get-ReusedStep 'fdsec-full' $fdsecFp
+    if ($fdsecRec) {
+        Show-ReusedStep 'fdsec-full' $fdsecRec
+    } else {
+        Write-Host "go test ./fdsec/ (full release run, windows/amd64) ..." -NoNewline
+        $savedArch = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED }
+        $env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
+        try {
+            $fullFdsec = go test ./fdsec/ -count=1 2>&1 | Out-String
+            $fullCode = $LASTEXITCODE
+        } finally {
+            foreach ($k in @($savedArch.Keys)) { [Environment]::SetEnvironmentVariable($k, $savedArch[$k], 'Process') }
+        }
+        if ($fullCode -ne 0) {
+            Write-Host " FAILED" -ForegroundColor Red
+            Write-Host $fullFdsec
+            Fail "the full fdsec release run found a defect. Nothing tagged."
+        }
+        Write-Host " OK"
+        Save-ReleaseStep $root $Version 'fdsec-full' $fdsecFp
     }
-    if ($fullCode -ne 0) {
-        Write-Host " FAILED" -ForegroundColor Red
-        Write-Host $fullFdsec
-        Fail "the full fdsec release run found a defect. Nothing tagged."
-    }
-    Write-Host " OK"
 
     # CI-03: release.yml refuses to publish a build in which govulncheck finds reachable
     # vulnerable code - but that runs after the tag. The same scan runs here first, on the
-    # executables the gate just built the way the workflow builds them.
+    # executables the gate just built the way the workflow builds them. Its database changes
+    # daily, so a recorded scan is reused on the day it ran only.
     $gvc = Get-Command govulncheck -ErrorAction SilentlyContinue
     if (-not $gvc) {
         Fail "govulncheck is not on PATH (go install golang.org/x/vuln/cmd/govulncheck@v1.8.0); the workflow runs it after the tag, so it must pass here first." 2
     }
-    foreach ($exe in 'filedo.exe', 'filedo_fill.exe', 'filedo_check.exe', 'filedo_test.exe') {
-        Write-Host "govulncheck -mode=binary $exe ..." -NoNewline
-        $vulnOut = & $gvc.Source -mode=binary (Join-Path $root "dist\bin\$exe") 2>&1 | Out-String
-        $vulnCode = $LASTEXITCODE
-        if ($vulnCode -eq 3) {
-            Write-Host " VULNERABLE" -ForegroundColor Red
-            Write-Host $vulnOut
-            Fail "govulncheck: $exe links reachable vulnerable code - the workflow would refuse to publish it. Bump the module (or the toolchain pin) first. Nothing tagged."
-        } elseif ($vulnCode -ne 0) {
-            Write-Host " COULD NOT VERIFY" -ForegroundColor Yellow
-            Fail "govulncheck could not scan $exe (exit $vulnCode): $($vulnOut.Trim())" 2
+    $vulnExes = @('filedo.exe', 'filedo_fill.exe', 'filedo_check.exe', 'filedo_test.exe')
+    $vulnExtra = [ordered]@{ step = 'govulncheck'; version = $Version; day = (Get-Date -Format 'yyyy-MM-dd'); tool = (Get-FileDoSha256 -Path $gvc.Source -Upper) }
+    foreach ($e in (Get-ReleaseBinKeys $binsNow $vulnExes).GetEnumerator()) { $vulnExtra[$e.Key] = $e.Value }
+    $vulnFp = Get-StepFingerprint @('go.mod') @() $vulnExtra
+    $vulnRec = Get-ReusedStep 'govulncheck' $vulnFp
+    if ($vulnRec) {
+        Show-ReusedStep 'govulncheck' $vulnRec
+    } else {
+        foreach ($exe in $vulnExes) {
+            Write-Host "govulncheck -mode=binary $exe ..." -NoNewline
+            $vulnOut = & $gvc.Source -mode=binary (Join-Path $binDir $exe) 2>&1 | Out-String
+            $vulnCode = $LASTEXITCODE
+            if ($vulnCode -eq 3) {
+                Write-Host " VULNERABLE" -ForegroundColor Red
+                Write-Host $vulnOut
+                Fail "govulncheck: $exe links reachable vulnerable code - the workflow would refuse to publish it. Bump the module (or the toolchain pin) first. Nothing tagged."
+            } elseif ($vulnCode -ne 0) {
+                Write-Host " COULD NOT VERIFY" -ForegroundColor Yellow
+                Fail "govulncheck could not scan $exe (exit $vulnCode): $($vulnOut.Trim())" 2
+            }
+            Write-Host " OK"
         }
-        Write-Host " OK"
+        Save-ReleaseStep $root $Version 'govulncheck' $vulnFp
     }
 
     # Every kind of operation, run on small data with the shipped filedo.exe: each one timed and its
@@ -569,26 +706,59 @@ try {
     # the last passing runs: a step that vanished, a changed result or a confirmed loss of speed fails
     # it. The mounted-disk tier needs administrator rights and asks once (UAC); -SkipOpsMount drops
     # that tier and the run says so. A step that outlives its budget, or any wrong result, stops the
-    # release before the tag; -OpsRebaseline accepts an intended change of behaviour or speed.
-    $opsArgs = @('-Version', $Version)
-    if ($SkipOpsMount) { $opsArgs += '-SkipMount' }
-    if ($OpsRebaseline) { $opsArgs += '-Rebaseline' }
-    Write-Host "operations run (tests\prove-operations.ps1$(if ($SkipOpsMount) { ' -SkipMount' })$(if ($OpsRebaseline) { ' -Rebaseline' })) ..."
-    & pwsh -NoProfile -File "$root\tests\prove-operations.ps1" @opsArgs
-    $opsCode = $LASTEXITCODE
-    if ($opsCode -ne 0) { Fail "the operations run did not pass (a wrong result, or its comparison with the last passing runs; an intended change is accepted with -OpsRebaseline). Nothing tagged." $opsCode }
-
-    # CONTEXT-HELP 0.5 section 7 item D rung 2: regenerate the in-app help set from the freshly built
-    # filedo_win.exe and compare it with docs\help\. Needs an interactive desktop session.
-    if (-not (Test-InteractiveDesktop)) {
-        Fail "in-app help freshness check (packaging\check-help.ps1 -Exe) requires an interactive desktop session. Nothing tagged." 2
+    # release before the tag; -OpsRebaseline accepts an intended change of behaviour or speed (and is
+    # never answered from a record). Its inputs: the five binaries, tests\ and the mount switch.
+    $opsExtra = [ordered]@{ step = 'operations'; version = $Version; skipMount = [bool]$SkipOpsMount }
+    foreach ($e in (Get-ReleaseBinKeys $binsNow).GetEnumerator()) { $opsExtra[$e.Key] = $e.Value }
+    $opsFp = Get-StepFingerprint @('tests') @() $opsExtra
+    $opsRec = if ($OpsRebaseline) { $null } else { Get-ReusedStep 'operations' $opsFp }
+    if ($opsRec) {
+        Show-ReusedStep 'operations' $opsRec
+    } else {
+        $opsArgs = @('-Version', $Version)
+        if ($SkipOpsMount) { $opsArgs += '-SkipMount' }
+        if ($OpsRebaseline) { $opsArgs += '-Rebaseline' }
+        Write-Host "operations run (tests\prove-operations.ps1$(if ($SkipOpsMount) { ' -SkipMount' })$(if ($OpsRebaseline) { ' -Rebaseline' })) ..."
+        & pwsh -NoProfile -File "$root\tests\prove-operations.ps1" @opsArgs
+        $opsCode = $LASTEXITCODE
+        if ($opsCode -ne 0) { Fail "the operations run did not pass (a wrong result, or its comparison with the last passing runs; an intended change is accepted with -OpsRebaseline). Nothing tagged." $opsCode }
+        Save-ReleaseStep $root $Version 'operations' $opsFp
     }
-    $guiExe = Join-Path $root 'dist\bin\filedo_win.exe'
-    Write-Host "in-app help freshness (packaging\check-help.ps1 -Exe) ..."
-    & pwsh -NoProfile -File "$root\packaging\check-help.ps1" -Exe $guiExe
-    $helpFreshCode = $LASTEXITCODE
-    if ($helpFreshCode -ne 0) {
-        Fail "in-app help freshness check did not pass (regenerate docs\help with filedo_win.exe --build-help if the UI or strings changed). Nothing tagged." $helpFreshCode
+
+    # FileDO Commander STAGING coverage guard (release tier: every RunKind, planner verb, action and scheme has a
+    # test, and every past defect's detector is present and its static guard is clean).
+    Write-Host "commander stage coverage (tests\check-commander-stage-coverage.ps1) ..."
+    & pwsh -NoProfile -File "$root\tests\check-commander-stage-coverage.ps1"
+    $cmdCovCode = $LASTEXITCODE
+    if ($cmdCovCode -ne 0) { Fail "commander stage coverage/regression check did not pass (expand tests\commander-stage-inventory.json and tests\prove-commander-stage.ps1 for new features, or fix the reported regression). Nothing tagged." $cmdCovCode }
+
+    # Full FileDO Commander STAGING suite (every RunKind and planner verb under load in Commander's command shapes,
+    # selftests under four cultures, the live window across languages/looks/key schemes, the action sweep, leaks,
+    # lifecycle, 150 % context menus, installer; findings.md maps every past defect to its detectors).
+    # Skipped only with -SkipCommanderStage.
+    if ($SkipCommanderStage) {
+        Write-Host "commander stage suite ... SKIPPED (-SkipCommanderStage)" -ForegroundColor Yellow
+    } else {
+        $stageExtra = [ordered]@{ step = 'commander-stage'; version = $Version }
+        foreach ($e in (Get-ReleaseBinKeys $binsNow).GetEnumerator()) { $stageExtra[$e.Key] = $e.Value }
+        $stageFp = Get-StepFingerprint @('tests/commander-stage-inventory.json', 'tests/prove-commander-stage.ps1', 'tests/commander-stage-lib.ps1', 'tests/run-commander-stage.ps1', 'filedo_commander/schemes', 'filedo_commander/KeySchemes.vb', 'filedo_commander/CommanderActions.vb', 'filedo_commander/ActionTexts.vb', 'filedo_commander/CommanderText.vb') @() $stageExtra
+        $stageRec = Get-ReusedStep 'commander-stage' $stageFp
+        if ($stageRec) {
+            Show-ReusedStep 'commander-stage' $stageRec
+        } else {
+            Write-Host "commander stage suite (tests\run-commander-stage.ps1 -Version $Version -WithInstaller) ..."
+            & pwsh -NoProfile -File "$root\tests\run-commander-stage.ps1" -Version $Version -WithInstaller
+            $stageCode = $LASTEXITCODE
+            if ($stageCode -ne 0) { Fail "commander stage suite did not pass (evidence: temp\evidence\commander-stage-$Version). Nothing tagged." $stageCode }
+            Save-ReleaseStep $root $Version 'commander-stage' $stageFp
+        }
+    }
+
+    if ($reusedSteps.Count) {
+        Write-Host "  reused $($reusedSteps.Count) step(s) that passed earlier on the same inputs (-Fresh runs them again):"
+        $reusedSteps | ForEach-Object { Write-Host "    $_" }
+    } else {
+        Write-Host "  reused nothing$(if ($Fresh) { ' (-Fresh)' } else { " (no earlier pass of $Version on the same inputs)" })."
     }
 
     # The gate built from the tree the preflight saw. Anything it changed outside
@@ -662,7 +832,7 @@ try {
             if ($missingAssets.Count -eq 0) { $ready = $true; break }
         }
         Write-Host "  ...waiting for $tag assets (CI ~10 min)"
-        Start-Sleep -Seconds 20
+        Wait-FileDoDelay -For '20s'
     }
     if (-not $ready) {
         Fail "Release $tag is not complete after $WaitMinutes min (missing: $($missingAssets -join ', ')). Check: gh run list --repo $repo - then re-run with -Resume -Version $Version."
@@ -687,7 +857,7 @@ try {
     if (-not $SkipWinget) {
         Step "6/10 Sync winget manifests"
         $tmp = Join-Path $env:TEMP "filedo-rel-$Version"
-        New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+        New-FileDoDirectory -Path $tmp
         $wd = Join-Path $root "winget"
         $dlCode = Invoke-Native { gh release download $tag --repo $repo --pattern "$zipName.sha256" --dir $tmp --clobber }
         if ($dlCode -ne 0) {
@@ -699,25 +869,19 @@ try {
             $url  = "https://github.com/$repo/releases/download/$tag/$zipName"
             $date = Get-Date -Format "yyyy-MM-dd"
 
-            # version bump in all three manifests
-            foreach ($f in 'SerZhyAle.FileDO.yaml','SerZhyAle.FileDO.locale.en-US.yaml','SerZhyAle.FileDO.installer.yaml') {
-                $p = Join-Path $wd $f
-                $c = Get-Content $p -Raw
-                $c = $c -replace 'PackageVersion:\s*"\d{10}"', "PackageVersion: `"$Version`""
-                Set-Content $p $c -NoNewline -Encoding UTF8
-            }
+            # version bump in all three manifests, one call each
+            $bump = @('PackageVersion:\s*"\d{10}"', "PackageVersion: `"$Version`"")
+            Edit-FileDoRegex -Path (Join-Path $wd 'SerZhyAle.FileDO.yaml') -Pairs @(, $bump)
             # installer: url + sha + release date
-            $pi = Join-Path $wd 'SerZhyAle.FileDO.installer.yaml'
-            $ci = Get-Content $pi -Raw
-            $ci = $ci -replace 'InstallerUrl:\s*\S+',    "InstallerUrl: $url"
-            $ci = $ci -replace 'InstallerSha256:\s*\S+', "InstallerSha256: $sha"
-            $ci = $ci -replace 'ReleaseDate:\s*\S+',     "ReleaseDate: $date"
-            Set-Content $pi $ci -NoNewline -Encoding UTF8
+            Edit-FileDoRegex -Path (Join-Path $wd 'SerZhyAle.FileDO.installer.yaml') -Pairs @(
+                $bump,
+                @('InstallerUrl:\s*\S+', "InstallerUrl: $url"),
+                @('InstallerSha256:\s*\S+', "InstallerSha256: $sha"),
+                @('ReleaseDate:\s*\S+', "ReleaseDate: $date"))
             # locale: release notes url -> this tag
-            $pl = Join-Path $wd 'SerZhyAle.FileDO.locale.en-US.yaml'
-            $cl = Get-Content $pl -Raw
-            $cl = $cl -replace 'ReleaseNotesUrl:\s*\S+', "ReleaseNotesUrl: https://github.com/$repo/releases/tag/$tag"
-            Set-Content $pl $cl -NoNewline -Encoding UTF8
+            Edit-FileDoRegex -Path (Join-Path $wd 'SerZhyAle.FileDO.locale.en-US.yaml') -Pairs @(
+                $bump,
+                @('ReleaseNotesUrl:\s*\S+', "ReleaseNotesUrl: https://github.com/$repo/releases/tag/$tag"))
 
             # Gate the synced manifests BEFORE committing them. microsoft/winget-pkgs re-validates
             # every PR in its own CI, which is after the tag is already pushed - the one place a
@@ -827,6 +991,17 @@ try {
         }
     } else {
         Step "7b/10 Scoop bucket"; Write-Host "  skipped (-SkipScoop)."
+    }
+
+    # 7c. Chocolatey package (FILEDO-0380): rendered and packed every release, pushed only on -ChocolateyPush.
+    # Continue with the remaining channels if Chocolatey fails.
+    Step "7c/10 Chocolatey package"
+    $chocoArgs = @('-NoProfile', '-File', "$root\packaging\update-chocolatey-package.ps1", '-Version', $Version)
+    if ($ChocolateyPush) { $chocoArgs += '-Push' }
+    $chocoCode = Invoke-Native { pwsh @chocoArgs }
+    if ($chocoCode -ne 0) {
+        $chocolateyFailure = "update-chocolatey-package.ps1 exited $chocoCode"
+        Write-Host "  Chocolatey FAILED: $chocolateyFailure" -ForegroundColor Yellow
     }
 
     # -----------------------------------------------------------------------
@@ -939,11 +1114,13 @@ try {
     Step "10/10 Done"
     $wTxt = if ($SkipWinget) { "skipped" } elseif ($wingetFailure) { "FAILED - $wingetFailure" } else { "synced + PR submitted" }
     $scoopTxt = if ($SkipScoop) { "skipped" } elseif ($scoopFailure) { "FAILED - $scoopFailure" } else { "SerZhyAle/scoop-bucket serves $Version" }
+    $chocoTxt = if ($chocolateyFailure) { "FAILED - $chocolateyFailure" } elseif ($ChocolateyPush) { "submitted for moderation" } else { "packed locally" }
     $sTxt = if ($SkipStore) { "skipped" } elseif ($storeFailure) { "NOT BUILT - $storeFailure" } else { "built into msix\out\ (unsigned, stamp $Version)" }
     $siteTxt = if ($siteFailure) { "FAILED - $siteFailure" } else { "manifest + 5 landing pages synced to $tag" }
     Write-Host "  [x] GitHub Release : https://github.com/$repo/releases/tag/$tag"
     Write-Host "  [$(if ($wingetFailure -or $SkipWinget) { ' ' } else { 'x' })] winget/ : $wTxt"
     Write-Host "  [$(if ($scoopFailure -or $SkipScoop) { ' ' } else { 'x' })] Scoop  : $scoopTxt"
+    Write-Host "  [$(if ($chocolateyFailure) { ' ' } else { 'x' })] Chocolatey : $chocoTxt"
     Write-Host "  [$(if ($storeFailure -or $SkipStore) { ' ' } else { 'x' })] Store MSIX : $sTxt"
     Write-Host "  [$(if ($siteFailure) { ' ' } else { 'x' })] site   : $siteTxt"
     Write-Host ""
@@ -975,6 +1152,7 @@ try {
     $failedChannels = @()
     if ($wingetFailure) { $failedChannels += 'winget' }
     if ($scoopFailure)  { $failedChannels += 'Scoop bucket' }
+    if ($ChocolateyPush -and $chocolateyFailure) { $failedChannels += 'Chocolatey' }
     if ($storeFailure)  { $failedChannels += 'Store MSIX' }
     if ($siteFailure)   { $failedChannels += 'site' }
     if ($failedChannels.Count) {

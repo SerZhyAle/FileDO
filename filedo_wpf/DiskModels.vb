@@ -107,6 +107,7 @@ Public NotInheritable Class DiskRecoveryState
     Public Property At As DateTimeOffset? = Nothing
     Public Property Attempts As Integer = 0
     Public Property Reason As String = ""
+    Public Property ReportTail As String = ""
 End Class
 
 Public NotInheritable Class DiskRecord
@@ -121,6 +122,7 @@ Public NotInheritable Class DiskRecord
     Public Property Protection As DiskProtection = DiskProtection.Unknown
     Public Property LogicalSize As Long = 0
     Public Property Clean As Boolean? = Nothing
+    Public Property SaveInProgress As Boolean = False
     Public Property LastGoodSave As DateTimeOffset? = Nothing
     Public Property AutoMount As Boolean = False
     Public Property Letter As String = ""
@@ -380,6 +382,7 @@ Public NotInheritable Class DiskSnapshot
             Case "obfuscated" : r.Protection = DiskProtection.Obfuscated
             Case "encrypted" : r.Protection = DiskProtection.Encrypted
         End Select
+        r.SaveInProgress = Bool(d, "save_in_progress")
         Dim cleanEl As JsonElement
         If d.TryGetProperty("clean", cleanEl) AndAlso (cleanEl.ValueKind = JsonValueKind.True OrElse cleanEl.ValueKind = JsonValueKind.False) Then
             r.Clean = cleanEl.GetBoolean()
@@ -392,7 +395,8 @@ Public NotInheritable Class DiskSnapshot
                 .Check = Str(recEl, "check"),
                 .At = Stamp(recEl, "at"),
                 .Attempts = CInt(Num(recEl, "attempts")),
-                .Reason = Str(recEl, "reason")
+                .Reason = Str(recEl, "reason"),
+                .ReportTail = Str(recEl, "report_tail")
             }
         End If
         If r.IsImage Then
@@ -626,7 +630,7 @@ Public Module DiskCommands
                     a.Add("label")
                     a.Add(o.Label.Trim())
                 End If
-                a.Add(If(o.HasCredential, "pe:" & CredentialEnvName, "p:"))
+                If o.HasCredential Then a.Add("pe:" & CredentialEnvName)
                 Return a
             Case "auto"
                 a.AddRange(New String() {"vd", "auto"})
@@ -886,8 +890,16 @@ Public Module DiskStates
             Case "different" : Return DiskRowState.Different
             Case "unreadable" : Return DiskRowState.Unreadable
         End Select
-        If r.Clean.HasValue AndAlso Not r.Clean.Value Then Return DiskRowState.Unclean
+        If r.Clean.HasValue AndAlso Not r.Clean.Value AndAlso Not HeldForWriting(r) Then Return DiskRowState.Unclean
         Return DiskRowState.NotMounted
+    End Function
+
+    ''' <summary>A disk the FMS worker holds open for writing has its clean marker down because it is in use
+    ''' (FDD-BEHAVIOUR section 5), not because it was not closed cleanly. A read-only share writes nothing,
+    ''' so there the marker still speaks about an earlier session.</summary>
+    Private Function HeldForWriting(r As DiskRecord) As Boolean
+        Return r.IsShared AndAlso Not r.ShareReadOnly AndAlso
+               (r.SharedState = "open" OrElse r.SharedState = "opening" OrElse r.SharedState = "closing")
     End Function
 
     Public Function StateText(r As DiskRecord, state As DiskRowState, busyVerb As String, dict As Dictionary(Of String, String)) As String
@@ -927,6 +939,10 @@ Public Module DiskStates
             Case DiskRowState.Unsaved
                 Return Localization.Format(T(dict, If(r.RamSaveError <> "", "vd_mgr_state_save_failing_row_fmt", "vd_mgr_state_unsaved_row_fmt")), SizeText(r.RamDirty))
             Case DiskRowState.Mounted
+                If VdAutoRepair.Failed(r) Then Return T(dict, "vd_mgr_state_auto_failed")
+                If rec IsNot Nothing AndAlso rec.Kind = VdAutoRepair.RecoveryKind AndAlso rec.State = "recovered" Then
+                    Return T(dict, If(rec.Check = "problems", "vd_mgr_state_auto_repaired_mounted", "vd_mgr_state_auto_clean_mounted"))
+                End If
                 If r.ReadOnly AndAlso r.Clean.HasValue AndAlso Not r.Clean.Value Then
                     If rec IsNot Nothing AndAlso rec.Kind = "unclean_ro" AndAlso rec.State = "mounted_ro" Then
                         If rec.Check = "clean" Then Return T(dict, "vd_mgr_state_unclean_ro_clean")
@@ -953,6 +969,7 @@ Public Module DiskStates
             Case DiskRowState.Different : Return T(dict, If(r.IsPartition, "vd_part_state_different_row", "vd_mgr_state_different_row"))
             Case DiskRowState.Unreadable : Return T(dict, "vd_mgr_state_unreadable_row")
             Case DiskRowState.Unclean
+                If VdAutoRepair.Failed(r) Then Return T(dict, "vd_mgr_state_auto_failed")
                 If rec IsNot Nothing AndAlso rec.Kind = "unclean_ro" AndAlso rec.State = "retrying" Then
                     Return T(dict, "vd_mgr_state_unclean_checking")
                 End If
@@ -1069,6 +1086,18 @@ Public Module DiskStates
         If rec Is Nothing OrElse rec.Kind = "" OrElse rec.State = "" Then Return out
         Dim ts = fmtWhen(rec.At)
         Select Case rec.Kind
+            Case VdAutoRepair.RecoveryKind
+                Dim key = ""
+                If rec.State = "failed" Then
+                    key = "vd_mgr_detail_rec_auto_failed_fmt"
+                ElseIf rec.State = "recovered" Then
+                    key = If(rec.Check = "problems", "vd_mgr_detail_rec_auto_repaired_fmt", "vd_mgr_detail_rec_auto_clean_fmt")
+                End If
+                If key <> "" Then
+                    out.Add(Localization.Format(T(dict, key), ts))
+                    If rec.Reason <> "" Then out.Add(rec.Reason)
+                    If rec.ReportTail <> "" Then out.Add(rec.ReportTail)
+                End If
             Case "unclean_ro"
                 Select Case rec.State
                     Case "mounted_ro"
@@ -1880,11 +1909,18 @@ Public Module DiskRoute
         Mount
         MountReadOnly
         Unmount
+        Info
+        Verify
+        Compact
+        ChangePassword
+        Seal
+        Export
     End Enum
 
     Public Enum RouteAction
         OpenDrive
         OpenPage
+        ManagerAction
     End Enum
 
     Public NotInheritable Class Decision
@@ -1895,6 +1931,8 @@ Public Module DiskRoute
         Public Property [ReadOnly] As Boolean = False
         Public Property AutoRun As Boolean = False
         Public Property Facts As ContainerFacts
+        ' Set only with RouteAction.ManagerAction.
+        Public Property ManagerAction As DiskAction = DiskAction.Info
     End Class
 
     Public Function ModeFrom(args As String()) As StartMode
@@ -1904,6 +1942,12 @@ Public Module DiskRoute
                 Case "--mount-ro" : Return StartMode.MountReadOnly
                 Case "--unmount" : Return StartMode.Unmount
                 Case "--mount" : Return StartMode.Mount
+                Case "--info" : Return StartMode.Info
+                Case "--verify" : Return StartMode.Verify
+                Case "--compact" : Return StartMode.Compact
+                Case "--password" : Return StartMode.ChangePassword
+                Case "--seal" : Return StartMode.Seal
+                Case "--export" : Return StartMode.Export
             End Select
         Next
         Return StartMode.None
@@ -1919,6 +1963,14 @@ Public Module DiskRoute
             Return d
         End If
 
+        ' These operations run through Disk Manager, which also says why one of them cannot run.
+        Dim managed = ManagerActionOf(mode)
+        If managed.HasValue Then
+            d.Action = RouteAction.ManagerAction
+            d.ManagerAction = managed.Value
+            Return d
+        End If
+
         If facts.IsMounted Then
             d.Action = RouteAction.OpenDrive
             d.Letter = facts.MountedLetter
@@ -1930,6 +1982,18 @@ Public Module DiskRoute
         d.AutoRun = facts.Read AndAlso facts.Clean.HasValue AndAlso facts.Clean.Value AndAlso
                     facts.Protection = DiskProtection.Obfuscated AndAlso Not packaged
         Return d
+    End Function
+
+    Private Function ManagerActionOf(mode As StartMode) As DiskAction?
+        Select Case mode
+            Case StartMode.Info : Return DiskAction.Info
+            Case StartMode.Verify : Return DiskAction.Verify
+            Case StartMode.Compact : Return DiskAction.Compact
+            Case StartMode.ChangePassword : Return DiskAction.ChangePassword
+            Case StartMode.Seal : Return DiskAction.Seal
+            Case StartMode.Export : Return DiskAction.Export
+        End Select
+        Return Nothing
     End Function
 
     Public Function IsContainer(path As String) As Boolean

@@ -119,6 +119,15 @@ func TestParseCopyFlags_EmptyDirsAndExcludeValidation(t *testing.T) {
 		t.Fatal("case-insensitive file glob match failed")
 	}
 
+	if err := parseCopyFlags("copy", []string{"--exclude-dir", "backup[1]"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"Backup[1]": true, "backup1": true, "backup": false} {
+		if got := copyExcludes.matchesDir(name, name); got != want {
+			t.Errorf("--exclude-dir backup[1] leaves out %s: %v, want %v", name, got, want)
+		}
+	}
+
 	for _, bad := range [][]string{
 		{"--exclude-dir"},
 		{"--exclude-file"},
@@ -349,4 +358,316 @@ func TestCopy_ExcludeBatchLinesDoNotLeakFlags(t *testing.T) {
 	assertPathExists(t, filepath.Join(dstFull, "src", "signing.jks"), false)
 	assertPathExists(t, filepath.Join(dstFull, "empty-top"), true)
 	assertPathExists(t, filepath.Join(dstFull, "empty-parent", "empty-child"), true)
+}
+
+func TestExcludeFilter_GlobstarAndKeepDirMatching(t *testing.T) {
+	// Relative-path ** globs on --exclude-dir and --exclude-file.
+	f := newCopyExcludeFilter()
+	for _, pat := range []string{"**/build", "a/**/out", "docs/**", "backup[1]"} {
+		if err := f.addDir("--exclude-dir", pat); err != nil {
+			t.Fatalf("addDir(%q): %v", pat, err)
+		}
+	}
+	if err := f.addFile("--exclude-file", "**/*.tmp"); err != nil {
+		t.Fatalf("addFile: %v", err)
+	}
+
+	dirCases := []struct {
+		base, rel string
+		want      bool
+	}{
+		{"build", "build", true},
+		{"build", "app/build", true},
+		{"build", "modules/player/build", true},
+		{"sub", "build/sub", false},
+		{"out", "a/out", true},
+		{"out", "a/x/y/out", true},
+		{"out", "b/out", false},
+		{"docs", "docs", false},
+		{"gen", "docs/gen", true},
+		{"deep", "docs/a/b/deep", true},
+		{"Backup[1]", "Backup[1]", true},
+		{"backup1", "nested/backup1", true},
+		{"build", ".", false},
+	}
+	for _, tc := range dirCases {
+		if got := f.matchesDir(tc.base, tc.rel); got != tc.want {
+			t.Errorf("matchesDir(%q, %q) = %v, want %v", tc.base, tc.rel, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		base, rel string
+		want      bool
+	}{
+		{"a.tmp", "a.tmp", true},
+		{"b.TMP", "x/y/b.TMP", true},
+		{"c.txt", "x/y/c.txt", false},
+	} {
+		if got := f.matchesFile(tc.base, tc.rel); got != tc.want {
+			t.Errorf("matchesFile(%q, %q) = %v, want %v", tc.base, tc.rel, got, tc.want)
+		}
+	}
+
+	// --keep-dir plain name vs slash / ** globs.
+	for _, tc := range []struct {
+		name    string
+		keep    string
+		kept    []string
+		dropped []string
+	}{
+		{
+			name:    "plain folder name src",
+			keep:    "src",
+			kept:    []string{"src/build", "app/src/main/java/com/sza/build", "app/src/test/bin"},
+			dropped: []string{"build", "app/build", "my-src/build"},
+		},
+		{
+			name:    "globstar **/src/**",
+			keep:    "**/src/**",
+			kept:    []string{"src/build", "app/src/build", "app/src/main/java/com/sza/build"},
+			dropped: []string{"build", "app/build", "modules/core/bin"},
+		},
+		{
+			name:    "anchored src/**",
+			keep:    "src/**",
+			kept:    []string{"src/build", "src/main/java/bin"},
+			dropped: []string{"build", "app/src/build"},
+		},
+		{
+			name:    "specific path app/src",
+			keep:    "app/src",
+			kept:    []string{"app/src/main/java/build", "app/src/bin"},
+			dropped: []string{"build", "app/build", "tools/src/build"},
+		},
+		{
+			name:    "single-star */src",
+			keep:    "*/src",
+			kept:    []string{"app/src/build", "core/src/main/bin"},
+			dropped: []string{"src/build", "a/b/src/build", "app/build"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kf := newCopyExcludeFilter()
+			for _, ex := range []string{"build", "bin"} {
+				if err := kf.addDir("--exclude-dir", ex); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := kf.addKeepDir("--keep-dir", tc.keep); err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range tc.kept {
+				base := rel
+				if idx := strings.LastIndex(rel, "/"); idx >= 0 {
+					base = rel[idx+1:]
+				}
+				if kf.matchesDir(base, rel) {
+					t.Errorf("keep=%q: expected %q to be kept, but it was excluded", tc.keep, rel)
+				}
+			}
+			for _, rel := range tc.dropped {
+				base := rel
+				if idx := strings.LastIndex(rel, "/"); idx >= 0 {
+					base = rel[idx+1:]
+				}
+				if !kf.matchesDir(base, rel) {
+					t.Errorf("keep=%q: expected %q to be excluded, but it was kept", tc.keep, rel)
+				}
+			}
+		})
+	}
+
+	// Validation: bad --keep-dir patterns must fail with exit code 10.
+	saved := snapshotCopyFlags()
+	t.Cleanup(func() { restoreCopyFlags(saved) })
+	for _, bad := range [][]string{
+		{"--keep-dir"},
+		{"--keep-dir", ""},
+		{"--keep-dir", "   "},
+		{"--keep-dir", "./"},
+		{"--keep-dir", "[bad"},
+		{"--keep-dir", "src/[bad/**"},
+		{"--exclude-dir", "**/[bad"},
+	} {
+		err := parseCopyFlags("copy", bad)
+		if err == nil {
+			t.Errorf("parseCopyFlags(%v) unexpectedly succeeded", bad)
+			continue
+		}
+		if code := failureExitCode(err); code != 10 {
+			t.Errorf("parseCopyFlags(%v) exit=%d, want 10 (err=%v)", bad, code, err)
+		}
+	}
+
+	// --keep-dir alone must not activate exclude tracking or emit bogus counts.
+	if err := parseCopyFlags("copy", []string{"--keep-dir", "src"}); err != nil {
+		t.Fatalf("parseCopyFlags(--keep-dir src): %v", err)
+	}
+	if tracker := newCopyExcludeTracker(copyExcludes); tracker.active() {
+		t.Fatal("tracker should not be active when only --keep-dir is configured")
+	}
+}
+
+func buildGradleKeepDirTree(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "gradle-proj")
+	files := map[string]string{
+		"settings.gradle.kts":                                                             "MARKER root settings\n",
+		filepath.Join("build", "out.bin"):                                                 "MARKER root build output\n",
+		filepath.Join("build", "src", "generated.kt"):                                     "MARKER generated inside pruned build\n",
+		filepath.Join(".gradle", "cache.lock"):                                            "MARKER gradle cache\n",
+		filepath.Join("app", "build", "debug.apk"):                                        "MARKER module build output\n",
+		filepath.Join("app", ".kotlin", "sessions.bin"):                                   "MARKER kotlin cache\n",
+		filepath.Join("app", ".cxx", "cmake.log"):                                         "MARKER cxx output\n",
+		filepath.Join("app", "bin", "tool.exe"):                                           "MARKER module bin output\n",
+		filepath.Join("app", "src", "main", "java", "com", "sza", "build", "Builder.kt"):  "MARKER source package build\n",
+		filepath.Join("app", "src", "main", "java", "com", "sza", "bin", "Binary.kt"):     "MARKER source package bin\n",
+		filepath.Join("app", "src", "main", "java", "com", "sza", "build", "scratch.tmp"): "MARKER excluded temp inside kept dir\n",
+		filepath.Join("src", "build", "RootSrcBuild.kt"):                                  "MARKER top src build package\n",
+	}
+	for rel, body := range files {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestKeepDir_GradleTreeAcrossListFindTextAndCopy(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	src := buildGradleKeepDirTree(t)
+
+	commonExcludes := []string{
+		"--exclude-dir", "build",
+		"--exclude-dir", ".gradle",
+		"--exclude-dir", ".kotlin",
+		"--exclude-dir", ".cxx",
+		"--exclude-dir", "bin",
+		"--exclude-file", "*.tmp",
+	}
+	wantFiles := []string{
+		"app/src/main/java/com/sza/bin/Binary.kt",
+		"app/src/main/java/com/sza/build/Builder.kt",
+		"settings.gradle.kts",
+		"src/build/RootSrcBuild.kt",
+	}
+
+	// 1. filedo list with --keep-dir src AND with --keep-dir **/src/**
+	for _, keepSpec := range []string{"src", "**/src/**"} {
+		t.Run("list keep="+keepSpec, func(t *testing.T) {
+			args := append([]string{"list", src}, commonExcludes...)
+			args = append(args, "--keep-dir", keepSpec, "--sort", "name", "--json")
+			ans, raw, code := runJSONDispatch(t, args...)
+			if code != 0 {
+				t.Fatalf("list exited %d: %s", code, raw)
+			}
+			rawFiles, ok := ans.Data["files"].([]interface{})
+			if !ok {
+				t.Fatalf("list missing data.files: %s", raw)
+			}
+			var got []string
+			for _, item := range rawFiles {
+				m, _ := item.(map[string]interface{})
+				got = append(got, m["path"].(string))
+			}
+			if strings.Join(got, "|") != strings.Join(wantFiles, "|") {
+				t.Fatalf("list paths = %v, want %v (%s)", got, wantFiles, raw)
+			}
+		})
+	}
+
+	// 2. filedo find-text with --keep-dir src
+	t.Run("find-text", func(t *testing.T) {
+		args := append([]string{"find-text", src, "--pattern", "MARKER", "--files-only"}, commonExcludes...)
+		args = append(args, "--keep-dir", "src", "--json")
+		ans, raw, code := runJSONDispatch(t, args...)
+		if code != 0 {
+			t.Fatalf("find-text exited %d: %s", code, raw)
+		}
+		if got := jsonFloat64(ans.Numbers, "matchedFiles"); got != float64(len(wantFiles)) {
+			t.Fatalf("find-text matchedFiles=%v, want %d (%s)", got, len(wantFiles), raw)
+		}
+		for _, mustHave := range []string{"Builder.kt", "Binary.kt", "RootSrcBuild.kt", "settings.gradle.kts"} {
+			if !strings.Contains(raw, mustHave) {
+				t.Errorf("find-text output missing %q: %s", mustHave, raw)
+			}
+		}
+		for _, mustSkip := range []string{"out.bin", "generated.kt", "debug.apk", "sessions.bin", "cmake.log", "tool.exe", "scratch.tmp"} {
+			if strings.Contains(raw, mustSkip) {
+				t.Errorf("find-text output unexpectedly included %q: %s", mustSkip, raw)
+			}
+		}
+	})
+
+	// 3. filedo copy and fastcopy with --keep-dir src (and --dry-run)
+	for _, verb := range []string{"copy", "fastcopy"} {
+		t.Run(verb, func(t *testing.T) {
+			dst := filepath.Join(work, "dst-"+verb)
+			args := append([]string{verb, src, dst}, commonExcludes...)
+			args = append(args, "--keep-dir", "src", "--json")
+			ans, raw, code := runJSONDispatch(t, args...)
+			if code != 0 {
+				t.Fatalf("%s exited %d: %s", verb, code, raw)
+			}
+			if got := jsonFloat64(ans.Numbers, "copiedFiles"); got != float64(len(wantFiles)) {
+				t.Errorf("%s copiedFiles=%v, want %d (%s)", verb, got, len(wantFiles), raw)
+			}
+			// 6 excluded dirs: build, .gradle, app/build, app/.kotlin, app/.cxx, app/bin
+			if got := jsonFloat64(ans.Numbers, "excludedDirs"); got != 6 {
+				t.Errorf("%s excludedDirs=%v, want 6 (%s)", verb, got, raw)
+			}
+			// 1 excluded file inside kept dir: scratch.tmp
+			if got := jsonFloat64(ans.Numbers, "excludedFiles"); got != 1 {
+				t.Errorf("%s excludedFiles=%v, want 1 (%s)", verb, got, raw)
+			}
+			assertPathExists(t, filepath.Join(dst, "settings.gradle.kts"), false)
+			assertPathExists(t, filepath.Join(dst, "app", "src", "main", "java", "com", "sza", "build", "Builder.kt"), false)
+			assertPathExists(t, filepath.Join(dst, "app", "src", "main", "java", "com", "sza", "bin", "Binary.kt"), false)
+			assertPathExists(t, filepath.Join(dst, "src", "build", "RootSrcBuild.kt"), false)
+			assertPathMissing(t, filepath.Join(dst, "build"))
+			assertPathMissing(t, filepath.Join(dst, ".gradle"))
+			assertPathMissing(t, filepath.Join(dst, "app", "build"))
+			assertPathMissing(t, filepath.Join(dst, "app", ".kotlin"))
+			assertPathMissing(t, filepath.Join(dst, "app", ".cxx"))
+			assertPathMissing(t, filepath.Join(dst, "app", "bin"))
+			assertPathMissing(t, filepath.Join(dst, "app", "src", "main", "java", "com", "sza", "build", "scratch.tmp"))
+		})
+	}
+
+	// 4. dry-run plan records keepDir option and matches file count
+	t.Run("copy dry-run plan", func(t *testing.T) {
+		dst := filepath.Join(work, "dst-dry-keep")
+		planPath := filepath.Join(work, "keep-plan.json")
+		args := append([]string{"copy", src, dst, "--dry-run", "--plan-out", planPath}, commonExcludes...)
+		args = append(args, "--keep-dir", "src", "--json")
+		ans, raw, code := runJSONDispatch(t, args...)
+		if code != 0 {
+			t.Fatalf("dry-run exited %d: %s", code, raw)
+		}
+		if got := jsonFloat64(ans.Numbers, "plannedFiles"); got != float64(len(wantFiles)) {
+			t.Errorf("dry-run plannedFiles=%v, want %d (%s)", got, len(wantFiles), raw)
+		}
+		planBytes, err := os.ReadFile(planPath)
+		if err != nil {
+			t.Fatalf("read plan: %v", err)
+		}
+		if !strings.Contains(string(planBytes), `"keepDir"`) {
+			t.Errorf("plan JSON missing keepDir: %s", string(planBytes))
+		}
+	})
+
+	// 5. Invalid --keep-dir on list and find-text returns exit 10
+	for _, cmd := range [][]string{
+		{"list", src, "--keep-dir", "[bad", "--json"},
+		{"find-text", src, "--pattern", "MARKER", "--keep-dir", "", "--json"},
+	} {
+		_, raw, code := runJSONDispatch(t, cmd...)
+		if code != 10 {
+			t.Errorf("%v exited %d, want 10 (%s)", cmd, code, raw)
+		}
+	}
 }

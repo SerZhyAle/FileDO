@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -63,17 +64,40 @@ func verbOf(word string) string {
 		{"sizes", list_of_flags_for_sizes},
 		{"hash", list_of_flags_for_hash},
 		{"delete", list_of_flags_for_delete},
+		{"prune", list_of_flags_for_prune},
 		{"move", list_of_flags_for_move},
 		{"undo", list_of_flags_for_undo},
 		{"replace-text", list_of_flags_for_replace_text},
 		{"text-info", list_of_flags_for_text_info},
 		{"read-text", list_of_flags_for_read_text},
+		{"write-text", list_of_flags_for_write_text},
+		{"find-text", list_of_flags_for_find_text},
+		{"data", list_of_flags_for_data},
 		{"wait", list_of_flags_for_wait},
+		{"probe", list_of_flags_for_probe},
+		{"checkup", list_of_flags_for_checkup},
+		{"fetch", list_of_flags_for_fetch},
+		{"run", list_of_flags_for_run},
 		{"query", list_of_flags_for_query},
 		{"apply", list_of_flags_for_apply},
 		{"receipt", list_of_flags_for_receipt},
 		{"vm", list_of_flags_for_vm},
 		{"mkdir", list_of_flags_for_mkdir},
+		{"link", list_of_flags_for_link},
+		{"split", list_of_flags_for_split},
+		{"combine", list_of_flags_for_combine},
+		{"eject", list_of_flags_for_eject},
+		{"attrib", list_of_flags_for_attrib},
+		{"touch", list_of_flags_for_touch},
+		{"unblock", list_of_flags_for_unblock},
+		{"assistant", list_of_flags_for_assistant},
+		{"holders", list_of_flags_for_holders},
+		{"lock", list_of_flags_for_lock},
+		{"watch", list_of_flags_for_watch},
+		{"tail", list_of_flags_for_tail},
+		{"exists", list_of_flags_for_exists},
+		{"tempdir", list_of_flags_for_tempdir},
+		{"process", list_of_flags_for_process},
 	} {
 		if contains(v.aliases, w) {
 			return v.name
@@ -94,18 +118,67 @@ func isHelpWord(word string) bool {
 //   - `\\?\X:\..` and `\\.\X:\..` name a local path: the drive root is the
 //     device X:, anything below it is the folder or file it names. `\\.\`
 //     followed by anything else (a raw disk, a device object) is refused.
-//   - Only an ASCII letter, alone or followed by `:`, `:\` or `:/`, is a
-//     device. `.` is a folder, and a one-character name in another script
-//     is a name, not a drive (the old byte test panicked on `я`).
+//   - Only an ASCII letter, alone (when no folder or file of that name exists
+//     in the current directory) or followed by `:`, `:\` or `:/`, is a device.
+//     `.` is a folder, and a one-character name in another script is a name,
+//     not a drive (the old byte test panicked on `я`).
 //   - Anything else is a folder or a file if it exists.
 //
 // A word that names nothing is an error: "does not exist" when it looks like
 // a path, "unknown command" when it does not.
+// isRawDevicePath reports whether word names a raw device or device object
+// in the Windows device namespace (\\.\PhysicalDrive0, \\?\PhysicalDrive99,
+// \\.\NUL, \\.\pipe\..., \\?\GLOBALROOT\..., \\.\X:, \\?\X:, or
+// \\?\Volume{guid} without a trailing separator). Mounted paths
+// (\\?\X:\..., \\.\X:\..., \\?\UNC\..., \\?\Volume{guid}\...) return false.
+func isRawDevicePath(word string) bool {
+	p := strings.TrimSpace(word)
+	if len(p) < 4 {
+		return false
+	}
+	normPrefix := strings.ReplaceAll(p[:4], "/", `\`)
+	if normPrefix != `\\.\` && normPrefix != `\\?\` {
+		return false
+	}
+	rest := strings.ReplaceAll(p[4:], "/", `\`)
+	if len(rest) >= 3 && isASCIILetter(rest[:1]) && rest[1] == ':' && rest[2] == '\\' {
+		return false
+	}
+	if hasPrefixFold(rest, `UNC\`) {
+		return false
+	}
+	if normPrefix == `\\?\` && hasPrefixFold(rest, `Volume{`) && strings.Contains(rest, `}\`) {
+		return false
+	}
+	return true
+}
+
+func refuseRawDevicePath(word string) error {
+	if !isRawDevicePath(word) {
+		return nil
+	}
+	return exitClassf(10, "%s names a raw device or a device object; FileDO works on drive letters, folders, files and shares", word)
+}
+
+func refuseRawDeviceOrAbs(word string) error {
+	if strings.TrimSpace(word) == "" {
+		return nil
+	}
+	if err := refuseRawDevicePath(word); err != nil {
+		return err
+	}
+	if abs, err := filepath.Abs(word); err == nil && isRawDevicePath(abs) {
+		return exitClassf(10, "%s names a raw device or a device object; FileDO works on drive letters, folders, files and shares", word)
+	}
+	return nil
+}
+
 func classifyTarget(word string) (kind, target string, err error) {
 	switch {
-	case hasPrefixFold(word, `\\?\UNC\`):
+	case hasPrefixFold(word, `\\?\UNC\`) || hasPrefixFold(word, `//?/UNC/`):
 		return "network", word, nil
-	case strings.HasPrefix(word, `\\?\`) || strings.HasPrefix(word, `\\.\`):
+	case strings.HasPrefix(word, `\\?\`) || strings.HasPrefix(word, `\\.\`) ||
+		strings.HasPrefix(word, `//?/`) || strings.HasPrefix(word, `//./`):
 		rest := word[4:]
 		if driveRootSpelling.MatchString(rest) {
 			return "device", deviceRootPath(rest), nil
@@ -113,13 +186,19 @@ func classifyTarget(word string) (kind, target string, err error) {
 		if len(rest) >= 3 && isASCIILetter(rest[:1]) && rest[1] == ':' && (rest[2] == '\\' || rest[2] == '/') {
 			return statKind(word)
 		}
-		if strings.HasPrefix(word, `\\?\`) && hasPrefixFold(rest, `Volume{`) {
+		if !isRawDevicePath(word) {
 			return statKind(word)
 		}
-		return "", word, exitClassf(10, "%s names a raw device or a device object; FileDO works on drive letters, folders, files and shares", word)
+		return "", word, refuseRawDevicePath(word)
 	case strings.HasPrefix(word, `\\`) || strings.HasPrefix(word, "//"):
 		return "network", word, nil
 	case isASCIILetter(word):
+		if info, statErr := os.Stat(word); statErr == nil {
+			if info.IsDir() {
+				return "folder", word, nil
+			}
+			return "file", word, nil
+		}
 		return "device", word + ":", nil
 	case driveRootSpelling.MatchString(word):
 		return "device", word, nil
@@ -189,10 +268,43 @@ func refuseCrossCuttingOnHelp(args []string, receiptOpts ReceiptOptions, rOpts R
 			return true, errLineFailed
 		}
 	}
-	if jsonOutputMode {
-		return true, refuseUnsupportedJSON("help", args, "help does not support --json; run filedo commands --json instead")
-	}
 	return false, nil
+}
+
+// targetReadVerbs read a target and change nothing, so the word order cannot
+// name a wrong target: `filedo <path> check` is `filedo check <path>`.
+var targetReadVerbs = map[string]bool{"list": true, "sizes": true, "check": true, "hash": true, "text-info": true,
+	"read-text": true, "find-text": true, "wait": true, "holders": true, "exists": true}
+
+// readVerbFirst puts such a verb before its target, or returns nil.
+func readVerbFirst(args []string) []string {
+	if len(args) < 2 || verbOf(args[0]) != "" || !targetReadVerbs[verbOf(args[1])] || isOperationWord(args[1]) || isFdsecOp(args[1]) || vdClaims(args) {
+		return nil
+	}
+	if _, err := os.Stat(args[0]); err != nil {
+		return nil
+	}
+	return append([]string{args[1], args[0]}, args[2:]...)
+}
+
+// infoTargetFirst turns `info <target> ..` into `<target> info ..`: the other
+// reading verbs take the word first (FILEDO-1169). A file or a folder called
+// info stays the target it always was. nil means the line is something else.
+func infoTargetFirst(args []string) []string {
+	if len(args) < 2 || !strings.EqualFold(args[0], "info") {
+		return nil
+	}
+	if _, err := os.Lstat(args[0]); err == nil {
+		return nil
+	}
+	for i, a := range args[1:] {
+		if strings.HasPrefix(a, "-") || isNoHistToken(a) {
+			continue
+		}
+		out := append([]string{a, args[0]}, args[1:i+1]...)
+		return append(out, args[i+2:]...)
+	}
+	return nil
 }
 
 // dispatchLine runs one command line - the arguments after the program name,
@@ -316,6 +428,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	}
 
 	if batch {
+		if !lineIsUTF8(strings.Join(args, " ")) {
+			usageFailure("batch", args, "%s", notUTF8Text)
+			return errLineFailed
+		}
 		for _, a := range args {
 			low := strings.ToLower(a)
 			if low == "--json" || strings.HasPrefix(low, "--json=") {
@@ -331,13 +447,28 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		if blocked, err := refuseCrossCuttingOnHelp(args, receiptOpts, rOpts, gCaps, dryOpts, hl); blocked {
 			return err
 		}
+		args = slices.DeleteFunc(slices.Clone(args), isNoHistSwitch) // help is never recorded
 		if len(args) > 1 {
+			if jsonOutputMode {
+				found, err := recordHelpQueryJSON(args[1:], args)
+				if err != nil {
+					return err
+				}
+				if found {
+					return nil
+				}
+				usageFailure("help", args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' to list commands.", strings.Join(args[1:], " "))
+				return errUnknownCommand
+			}
 			if text, ok := renderHelpForQuery(args[1:]); ok {
 				fmt.Println(text)
 				return nil
 			}
 			usageFailure("help", args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' to list commands.", strings.Join(args[1:], " "))
 			return errUnknownCommand
+		}
+		if jsonOutputMode {
+			return recordHelpOverviewJSON(contains(list_fo_flags_for_short_help, lower), args)
 		}
 		if contains(list_fo_flags_for_short_help, lower) {
 			fmt.Println(shortUsage)
@@ -347,9 +478,25 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		return nil
 	}
 
+	// `task help` is the help of the task commands.
+	if taskClaims(args) && strings.EqualFold(args[1], "help") && !slices.ContainsFunc(args[2:], func(a string) bool { return !isNoHistToken(a) }) {
+		args = []string{"task", "show", "--help"}
+	}
+
 	if helpQuery, ok := extractCommandHelpQuery(args); ok {
 		if blocked, err := refuseCrossCuttingOnHelp(args, receiptOpts, rOpts, gCaps, dryOpts, hl); blocked {
 			return err
+		}
+		if jsonOutputMode {
+			found, err := recordHelpQueryJSON(helpQuery, args)
+			if err != nil {
+				return err
+			}
+			if found {
+				return nil
+			}
+			usageFailure("help", args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' to list commands.", strings.Join(helpQuery, " "))
+			return errUnknownCommand
 		}
 		if text, found := renderHelpForQuery(helpQuery); found {
 			fmt.Println(text)
@@ -357,6 +504,27 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		usageFailure("help", args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' to list commands.", strings.Join(helpQuery, " "))
 		return errUnknownCommand
+	}
+
+	// `task` is a verb only before its own subcommands (taskClaims), so it is
+	// not in verbOf: a folder of that name stays a target.
+	if taskClaims(args) {
+		if gErr := refuseUnsupportedGuardrails("task", gCaps); gErr != nil {
+			usageFailure("task", args, "%v", gErr)
+			return errLineFailed
+		}
+		if rErr := refuseUnsupportedResume("task", rOpts); rErr != nil {
+			usageFailure("task", args, "%v", rErr)
+			return errLineFailed
+		}
+		if strings.EqualFold(args[1], "show") {
+			if aErr := refuseAtomicOnReadOnly("task", "reading a scheduled task is read-only"); aErr != nil {
+				beginRun(runActs, "task", "", args)
+				reportRunError(aErr, hl)
+				return aErr
+			}
+		}
+		return finishVerb(handleTaskCommand(args[1:], hl), hl)
 	}
 
 	// Target-first caps: a cap is never dropped silently (FILEDO-0324). The
@@ -392,6 +560,15 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 	}
 
+	t := infoTargetFirst(args)
+	if t == nil {
+		t = readVerbFirst(args)
+	}
+	if t != nil {
+		args = t
+		first, lower = args[0], strings.ToLower(args[0])
+	}
+
 	if rOpts.Any() && verbOf(first) == "" {
 		if len(args) >= 2 && isFdsecOp(args[1]) {
 			op := strings.ToLower(args[1])
@@ -422,6 +599,17 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		return nil
 	}
 
+	if itemsFromRequested(args[1:]) {
+		switch {
+		case verbOf(first) == "hash":
+			return dispatchItemSelection("hash", args, hl)
+		case lower == "secure" || lower == "sec":
+			return dispatchItemSelection("secure", args, hl)
+		case contains(list_of_flags_for_wipe, lower):
+			return dispatchItemSelection("wipe", args, hl)
+		}
+	}
+
 	// Virtual disks claim every container verb on a .fdd target (`x.fdd info`,
 	// `*.fdd verify`, ..) and `X: unmount|save` before the generic chain reads
 	// a sub-operation (SP-0004 spec 5.3 row 3; the verbs are vdisk_verbs.go's).
@@ -437,12 +625,43 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	verb := verbOf(first)
 	var kind, target string
 	rest := args[1:]
+	// A list file of items (FILEDO-0413) becomes the verb's own item list
+	// here, in-process, so a selection of any size never meets the Windows
+	// command-line limit and stays one run, one undo and one Recycle Bin batch.
+	// `chain` hands its list file to its steps itself (chain_saved.go).
+	listUsed := verb != "chain" && itemsFromRequested(args)
+	if listUsed {
+		if verb == "" {
+			xerr := exitClassf(10, "%s goes with the command word first: filedo copy %s <file> <dst>, filedo delete %s <file>", itemsFromFlag, itemsFromFlag, itemsFromFlag)
+			beginRun(runActs, lower, "", args)
+			reportRunError(xerr, hl)
+			return xerr
+		}
+		expanded, xerr := expandItemsFrom(verb, rest)
+		if xerr != nil {
+			beginRun(runActs, verb, "", args)
+			reportRunError(xerr, hl)
+			return xerr
+		}
+		rest = expanded
+		if listSelectionVerbs[verb] {
+			// Move, delete and archive list a missing or refused item of the
+			// list and go on with the rest (items_from_select.go).
+			defer beginListSelection(verb)()
+		}
+	}
 	// The verbs of the command manifest (appcmd.go) are reserved first words:
 	// a folder of that name is not their target. They ask the running window
 	// program and answer with an exit code of their own, so a batch line
 	// cannot carry one.
 	if verb == "" && batch && isAppCommandWord(first) {
 		usageFailure(lower, args, "%s is a command for the running FileDO window program; run filedo %s on its own, not from a batch file", lower, lower)
+		return errLineFailed
+	}
+	// `can` and `copies` answer outside the run machinery (can_cmd.go), so a batch
+	// line cannot carry one either.
+	if verb == "" && batch && isProbeWord(first) {
+		usageFailure(lower, args, "%s answers about FileDO itself; run filedo %s on its own, not from a batch file", lower, lower)
 		return errLineFailed
 	}
 	if verb == "" {
@@ -464,13 +683,21 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		kind, target, err = classifyTarget(first)
 		if err != nil {
 			if errors.Is(err, errUnknownCommand) {
-				if len(args) >= 2 && isOperationWord(args[1]) {
+				if len(args) >= 2 && isOperationWord(args[1]) && !isNoHistToken(args[1]) { // a history switch is no operation, so `zzqqnone nohist` is an unknown command (FILEDO-0462)
 					op, rk := canonicalGenericOp(args[1], args[2:])
 					beginRun(rk, op, first, args)
 					hl.SetCommand(op, first, op)
 					missErr := exitClassf(11, "target %q does not exist", first)
 					reportRunError(missErr, hl)
 					return missErr
+				}
+				if (isOperationWord(first) || isFdsecOp(first)) && !isNoHistToken(first) {
+					named := "<target>"
+					if len(args) >= 2 && !isNoHistSwitch(args[1]) {
+						named = quoteCommandArg(args[1])
+					}
+					usageFailure(lower, args, "%s goes after its target: filedo %s %s (filedo help %s)", lower, named, lower, lower)
+					return err
 				}
 				usageFailure(lower, args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' for help.", first)
 				return err
@@ -497,6 +724,9 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		if verb == "vd" && len(rest) >= 1 && strings.EqualFold(rest[0], "run") {
 			capVerb = "vd run"
 		}
+		if verb == "fetch" && len(rest) >= 1 {
+			capVerb = "fetch " + strings.ToLower(rest[0])
+		}
 		if gErr := refuseUnsupportedGuardrails(capVerb, gCaps); gErr != nil {
 			usageFailure(capVerb, args, "%v", gErr)
 			return errLineFailed
@@ -509,6 +739,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 	}
 
+	rest = wholeDrives(verb, rest)
 	switch verb {
 	case "device", "folder", "file", "network":
 		// `folder <src> copy <dst>` is a copy: the operation says what can
@@ -535,6 +766,26 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		} else if gErr := refuseUnsupportedGuardrails("info", gCaps); gErr != nil {
 			usageFailure(verb, args, "%v", gErr)
 			return errLineFailed
+		}
+		if len(rest) >= 1 && isRawDevicePath(rest[0]) {
+			allowedDriveRoot := false
+			if verb == "device" && len(rest[0]) >= 4 {
+				prefix := strings.ReplaceAll(rest[0][:4], "/", `\`)
+				if (prefix == `\\.\` || prefix == `\\?\`) && driveRootSpelling.MatchString(rest[0][4:]) {
+					allowedDriveRoot = true
+				}
+			}
+			if !allowedDriveRoot {
+				opName, rk := "info", runActs
+				if len(rest) >= 2 && isOperationWord(rest[1]) {
+					opName, rk = canonicalGenericOp(rest[1], rest[2:])
+				}
+				err := refuseRawDevicePath(rest[0])
+				beginRun(rk, opName, rest[0], args)
+				hl.SetCommand(opName, rest[0], opName)
+				reportRunError(err, hl)
+				return err
+			}
 		}
 		// No flag of the set is defined, and ExitOnError used to exit past the
 		// result, the history and --pause on a folder named `-old` (CLI-23).
@@ -596,6 +847,12 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		hl.SetCommand("check-duplicates", targetLabel, "check-duplicates")
 		hl.SetParameter("args", redactCredentialArgs(args))
 		beginRun(runJudges, "check-duplicates", targetLabel, args)
+		for _, root := range roots {
+			if err := refuseRawDeviceOrAbs(root); err != nil {
+				reportRunError(err, hl)
+				return err
+			}
+		}
 		restoreModes, rmErr := applyPendingRunModes("check-duplicates")
 		if rmErr != nil {
 			reportRunError(rmErr, hl)
@@ -747,7 +1004,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		return finishVerb(handleBackupCommand(rest, hl), hl)
 
 	case "archive":
-		return finishVerb(handleArchiveCommand(rest, hl), hl)
+		return finishVerb(finishListSelection(handleArchiveCommand(rest, hl)), hl)
 
 	case "offload":
 		return finishVerb(handleOffloadCommand(rest, hl), hl)
@@ -767,7 +1024,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			reportRunError(aErr, hl)
 			return aErr
 		}
-		return finishVerb(handleListCommand(rest, hl), hl)
+		return finishVerb(handleListCommand(rest, listUsed, hl), hl)
 
 	case "select":
 		return finishVerb(handleSelectCommand(rest, hl), hl)
@@ -788,14 +1045,115 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		return finishVerb(handleHashCommand(rest, hl), hl)
 
+	case "checkup":
+		if isAtomicMode() {
+			aErr := refuseAtomicIrreversible("checkup", "written test data cannot be rolled back")
+			beginRun(runJudges, "checkup", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleCheckupCommand(rest, hl), hl)
+
+	case "exists":
+		if aErr := refuseAtomicOnReadOnly("exists", "asking whether a path exists is read-only"); aErr != nil {
+			beginRun(runActs, "exists", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleExistsCommand(rest, hl), hl)
+
+	case "tempdir":
+		if aErr := refuseAtomicOnReadOnly("tempdir", "TEMP settings are not a file transaction"); aErr != nil {
+			beginRun(runActs, "tempdir", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleTempdirCommand(rest, hl), hl)
+
+	case "holders":
+		if aErr := refuseAtomicOnReadOnly("holders", "looking up who holds a file is read-only"); aErr != nil {
+			beginRun(runActs, "holders", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleHoldersCommand(rest, hl), hl)
+
+	case "lock":
+		if aErr := refuseAtomicOnReadOnly("lock", "a lock is taken and released on its own, not as a file transaction"); aErr != nil {
+			beginRun(runActs, "lock", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleLockCommand(rest, hl), hl)
+
+	case "watch", "tail":
+		verb := verbOf(lower)
+		if aErr := refuseAtomicOnReadOnly(verb, "watching changes is read-only"); aErr != nil {
+			beginRun(runActs, verb, "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		if verb == "watch" {
+			return finishVerb(handleWatchCommand(rest, hl), hl)
+		}
+		return finishVerb(handleTailCommand(rest, hl), hl)
+
+	case "process":
+		if aErr := refuseAtomicOnReadOnly("process", "stopping processes cannot be rolled back as a file transaction"); aErr != nil {
+			beginRun(runActs, "process", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleProcessCommand(rest, hl), hl)
+
 	case "delete":
-		return finishVerb(handleDeleteCommand(rest, hl), hl)
+		defer beginTargetSelection("delete")()
+		return finishVerb(finishListSelection(handleDeleteCommand(rest, hl)), hl)
+
+	case "prune":
+		if isAtomicMode() {
+			aErr := refuseAtomicIrreversible("prune", "a retention cleanup is not an atomic file transaction")
+			beginRun(runActs, "prune", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handlePruneCommand(rest, hl), hl)
 
 	case "mkdir":
 		return finishVerb(handleMkdirCommand(rest, hl), hl)
 
+	case "link":
+		return finishVerb(handleLinkCommand(rest, hl), hl)
+
+	case "split":
+		return finishVerb(handleSplitCommand(rest, hl), hl)
+
+	case "combine":
+		return finishVerb(handleCombineCommand(rest, hl), hl)
+
+	case "eject":
+		return finishVerb(handleEjectCommand(rest, hl), hl)
+
+	case "attrib":
+		return finishVerb(handleAttribCommand(rest, hl), hl)
+
+	case "touch":
+		return finishVerb(handleTouchCommand(rest, hl), hl)
+
+	case "unblock":
+		return finishVerb(handleUnblockCommand(rest, hl), hl)
+
+	case "assistant":
+		if isAtomicMode() {
+			aErr := refuseAtomicIrreversible("assistant", "starting an assistant cannot be rolled back")
+			beginRun(runActs, "assistant", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleAssistantCommand(rest, hl), hl)
+
 	case "move":
-		return finishVerb(handleMoveCommand(rest, hl), hl)
+		return finishVerb(finishListSelection(handleMoveCommand(rest, hl)), hl)
 
 	case "undo":
 		if aErr := refuseAtomicOnReadOnly("undo", "undo itself reverses an earlier run; it does not take --atomic"); aErr != nil {
@@ -824,6 +1182,20 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		return finishVerb(handleReadTextCommand(rest, hl), hl)
 
+	case "write-text":
+		return finishVerb(handleWriteTextCommand(rest, hl), hl)
+
+	case "find-text":
+		if aErr := refuseAtomicOnReadOnly("find-text", "searching text files is read-only"); aErr != nil {
+			beginRun(runActs, "find-text", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleFindTextCommand(rest, hl), hl)
+
+	case "data":
+		return finishVerb(handleDataCommand(rest, hl), hl)
+
 	case "wait":
 		if aErr := refuseAtomicOnReadOnly("wait", "waiting on locks is read-only"); aErr != nil {
 			beginRun(runActs, "wait", "", args)
@@ -831,6 +1203,22 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			return aErr
 		}
 		return finishVerb(handleWaitCommand(rest, hl), hl)
+	case "probe":
+		if aErr := refuseAtomicOnReadOnly("probe", "probing TCP ports is read-only"); aErr != nil {
+			beginRun(runJudges, "probe", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleProbeCommand(rest, hl), hl)
+	case "fetch":
+		return finishVerb(handleFetchCommand(rest, hl), hl)
+	case "run":
+		if aErr := refuseAtomicOnReadOnly("run", "what an external program changes cannot be rolled back"); aErr != nil {
+			beginRun(runActs, "run", "", args)
+			reportRunError(aErr, hl)
+			return aErr
+		}
+		return finishVerb(handleRunCommand(rest, hl), hl)
 	case "query":
 		if aErr := refuseAtomicOnReadOnly("query", "querying host or drive state is read-only"); aErr != nil {
 			beginRun(runActs, "query", "", args)
@@ -867,6 +1255,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 		hl.SetCommand("check", rest[0], "check")
 		beginRun(runJudges, "check", rest[0], args)
+		if err := refuseRawDeviceOrAbs(rest[0]); err != nil {
+			reportRunError(err, hl)
+			return err
+		}
 		restoreModes, rmErr := applyPendingRunModes("check")
 		if rmErr != nil {
 			reportRunError(rmErr, hl)
@@ -899,6 +1291,7 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	}{
 		"compare": {"compare", compareStrictRequested, func(s, d string, x []string) error { return handleCompareCommand(s, d, x...) }},
 		"copy": {"auto-copy", nil, func(s, d string, x []string) error {
+			defer allowShadowRead()()
 			return runTwoPathCopy("copy", s, d, x, handleAutoCopyCommand)
 		}},
 		"fastcopy": {"fastcopy", nil, func(s, d string, x []string) error {
@@ -921,6 +1314,43 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}},
 	}
 	if tp, ok := twoPath[verb]; ok {
+		if verb != "compare" {
+			pos, extras := splitCopyPositionals(rest)
+			expanded, used, err := expandCopyMasks(verb, pos)
+			if err != nil {
+				beginRun(runActs, tp.op, summarizeTargetList(pos), args)
+				reportRunError(err, hl)
+				return err
+			}
+			if used {
+				rest, listUsed = append(expanded, extras...), true
+			}
+		}
+		if pos, extras := splitCopyPositionals(rest); verb != "compare" && wantsManySourceCopy(listUsed, pos) {
+			sources, dst := pos[:len(pos)-1], pos[len(pos)-1]
+			hl.SetCommand(tp.op, summarizeTargetList(sources), tp.op)
+			beginRun(runActs, tp.op, summarizeTargetList(sources), args)
+			for _, p := range sources {
+				if err := refuseRawDeviceOrAbs(p); err != nil {
+					return finishVerb(err, hl)
+				}
+			}
+			if err := refuseRawDeviceOrAbs(dst); err != nil {
+				return finishVerb(err, hl)
+			}
+			restoreModes, rmErr := applyPendingRunModes(tp.op)
+			if rmErr != nil {
+				reportRunError(rmErr, hl)
+				return rmErr
+			}
+			defer restoreModes()
+			return finishVerb(runCopyMany(verb, tp.op, tp.run, sources, dst, extras), hl)
+		} else if listUsed && verb != "compare" {
+			err := exitClassf(10, "%s needs a destination folder after the list file: filedo %s %s <file> <dst>", verb, verb, itemsFromFlag)
+			beginRun(runActs, tp.op, "", args)
+			reportRunError(err, hl)
+			return err
+		}
 		if len(rest) < 2 {
 			usageFailure(lower, args, "%s requires source and target paths", verb)
 			return errLineFailed
@@ -931,6 +1361,12 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 			kind = runJudges
 		}
 		beginRun(kind, tp.op, rest[0], args)
+		if err := refuseRawDeviceOrAbs(rest[0]); err != nil {
+			return finishVerb(err, hl)
+		}
+		if err := refuseRawDeviceOrAbs(rest[1]); err != nil {
+			return finishVerb(err, hl)
+		}
 		restoreModes, rmErr := applyPendingRunModes(tp.op)
 		if rmErr != nil {
 			reportRunError(rmErr, hl)
@@ -951,6 +1387,9 @@ func runTwoPathCopy(verb, s, d string, x []string, direct func(string, string) e
 	if err := parseCopyFlags(verb, x); err != nil {
 		return err
 	}
+	if copyKeepTree {
+		return exitClassf(10, "%s --keep-tree takes more than one source; give several paths or --items-from <file>", verb)
+	}
 	if scope := activeGuardrails().scope(); scope.MaxFiles > 0 || scope.MaxBytes > 0 {
 		files, bytes, cerr := countGuardTreeFiltered(s, copyExcludes)
 		if cerr != nil {
@@ -963,10 +1402,12 @@ func runTwoPathCopy(verb, s, d string, x []string, direct func(string, string) e
 	if isDryRun() {
 		return runCopyDryRun(verb, s, d, copyConflictPolicy, copyAllowPermanent, activeDryRun().PlanOut)
 	}
-	if copyConflictPolicy != ConflictDefault && copyConflictPolicy != ConflictKeep {
-		return runCopyWithPolicy(verb, s, d, copyConflictPolicy, copyAllowPermanent)
-	}
-	return direct(s, d)
+	return runKeepingFolderDates(s, d, func() error {
+		if copyConflictPolicy != ConflictDefault && copyConflictPolicy != ConflictKeep {
+			return runCopyWithPolicy(verb, s, d, copyConflictPolicy, copyAllowPermanent)
+		}
+		return direct(s, d)
+	})
 }
 
 var errLineFailed = errors.New("the command failed")
@@ -1103,6 +1544,10 @@ func executeBatchStepWithHistory(stepNum int, args []string, hiddenPaths []strin
 		}
 	}
 	savedHist := activeHistoryLogger
+	// nohist on the chain or list covers its steps; each recorded step rewrites the history file (FILEDO-1196).
+	if savedHist != nil && !savedHist.enabled {
+		internalLogger.enabled = false
+	}
 	activeHistoryLogger = internalLogger
 	defer func() {
 		activeHistoryLogger = savedHist
@@ -1131,6 +1576,8 @@ func executeBatchStepWithHistory(stepNum int, args []string, hiddenPaths []strin
 	copyReplace = false
 	copyConflictPolicy = ConflictDefault
 	copyAllowPermanent = false
+	copyKeepTree = false
+	copyBaseRoot = ""
 
 	beginBatchLine()
 	var lineErr error

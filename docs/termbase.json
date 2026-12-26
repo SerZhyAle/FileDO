@@ -2,9 +2,37 @@
   "_about": "Termbase of the external corpus (DOC-EXTERNAL-QUALITY rule 4): the site and the five READMEs. 'forms' is the word each locale uses for the concept - a stem, matched from a word start, and it must be in use. 'forbidden' are regular-expression fragments, matched case-insensitively from a word start, that must not appear in that locale's prose (code is not prose). Checked by packaging/check-external-docs.ps1; the glossary page (docs/guides/glossary.html) has one entry per term, id=\"term-<id>\".",
   "familyTypes": {
     "Tourist": {"en": "Android and Wear OS hiking kit", "ru": "Набор для походов на Android и Wear OS", "ua": "Набір для походів на Android і Wear OS", "de": "Wanderpaket für Android und Wear OS", "fr": "Kit de randonnée pour Android et Wear OS"},
-    "Filler": {"en": "Android and Wear OS storage filler", "ru": "Заполнитель накопителя на Android и Wear OS", "ua": "Заповнювач накопичувача на Android і Wear OS", "de": "Speicherfüller für Android und Wear OS", "fr": "Outil de remplissage de stockage pour Android et Wear OS"}
+    "Filler": {"en": "Android and Wear OS storage filler", "ru": "Заполнитель накопителя на Android и Wear OS", "ua": "Заповнювач накопичувача на Android і Wear OS", "de": "Speicherfüller für Android und Wear OS", "fr": "Outil de remplissage de stockage pour Android et Wear OS"},
+    "IP Manager": {"en": "Windows local network device manager", "ru": "Менеджер устройств локальной сети для Windows", "ua": "Менеджер пристроїв локальної мережі для Windows", "de": "Windows-Manager für lokale Netzwerkgeräte", "fr": "Gestionnaire d'appareils réseau local pour Windows"}
   },
   "terms": [
+    {
+      "id": "filedo-commander",
+      "concept": "FileDO Commander: the two-panel file manager for browsing folders, organizing and moving files.",
+      "forms": { "en": "FileDO Commander", "ru": "FileDO Commander", "ua": "FileDO Commander", "de": "FileDO Commander", "fr": "FileDO Commander" },
+      "forbidden": {
+        "en": ["File[- ]DO Commander", "FileDO[-_]Commander", "FileDO Commandant"],
+        "ru": ["(?:FileDO|ФайлДО) Комм?анд(?:ер|ир)"],
+        "ua": ["(?:FileDO|ФайлДО) Комм?анд(?:ер|ир)"],
+        "de": ["FileDO Kommand(?:er|ant)"],
+        "fr": ["FileDO Commandeur", "Commandeur FileDO"]
+      }
+    },
+    {
+      "id": "panel",
+      "concept": "One of the two folder views in FileDO Commander.",
+      "forms": {"en": "Panel", "ru": "Панель", "ua": "Панель", "de": "Dateiliste", "fr": "Volet"}
+    },
+    {
+      "id": "hotlist",
+      "concept": "The list of frequently used folders in FileDO Commander.",
+      "forms": {"en": "Hotlist", "ru": "Избранные папки", "ua": "Вибрані папки", "de": "Ordnerfavoriten", "fr": "Dossiers favoris"}
+    },
+    {
+      "id": "command-list",
+      "concept": "The list of actions in FileDO Commander, opened with Ctrl+Shift+P.",
+      "forms": {"en": "Command list", "ru": "Список команд", "ua": "Список команд", "de": "Befehlsliste", "fr": "Liste des commandes"}
+    },
     {
       "id": "container",
       "concept": "A .fd-sec file (one file or folder packed under a password) or a .fdd disk container (one file holding a whole volume).",
@@ -115,6 +143,21 @@
         "de": "All-in-one-Speicherwerkzeug",
         "fr": "boîte à outils tout-en-un pour le stockage"
       }
+    },
+    {
+      "id": "job",
+      "concept": "One operation started in Commander, identified by its run number.",
+      "forms": { "en": "job", "ru": "задан", "ua": "завдан", "de": "Auftrag", "fr": "tâche" }
+    },
+    {
+      "id": "background",
+      "concept": "A job that starts at once while the user continues using Commander.",
+      "forms": { "en": "background", "ru": "фон", "ua": "фон", "de": "Hintergrund", "fr": "arrière-plan" }
+    },
+    {
+      "id": "queue",
+      "concept": "A named line of jobs waiting to start, kept on disk by FileDO's tray.",
+      "forms": { "en": "queue", "ru": "очеред", "ua": "черг", "de": "Warteschlange", "fr": "file" }
     }
   ]
 }

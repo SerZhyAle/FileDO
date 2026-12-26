@@ -27,6 +27,7 @@ Public NotInheritable Class CliProgressInfo
     Public Property DoneBytes As Long
     Public Property TotalBytes As Long
     Public Property SpeedBps As Double
+    Public Property SecondsLeft As Double?
     Public Property Message As String = ""
 
     Public Function Percent() As Integer
@@ -53,10 +54,18 @@ Public NotInheritable Class CliRunResult
     Public Property Output As String = ""
     Public Property Duration As TimeSpan
     Public Property ResultInfo As CliResultInfo
+    ' The whole `--json` answer line of the run, `data` included; empty without `--json`. The event
+    ' stream carries no `data`, and Output shortens long lines, so it is kept apart (FILEDO-1327).
+    Public Property AnswerLine As String = ""
     Public Property TimedOut As Boolean
     Public Property ErrorReason As String = ""
     Public Property ErrorDetails As Dictionary(Of String, Object)
     Public Property Findings As List(Of CliFindingInfo) = New List(Of CliFindingInfo)()
+    Public Property ReportPath As String = ""
+    Public Property DuplicatePlan As DuplicatePreviewPlan = Nothing
+    Public Property CompareSummary As CompareReportSummary = Nothing
+    Public Property FileFacts As FileFacts = Nothing
+    Public Property Checkup As CheckupCard = Nothing
 End Class
 
 Public NotInheritable Class CliRunner
@@ -87,6 +96,7 @@ Public NotInheritable Class CliRunner
     Private spool As StreamWriter
     Private spoolBroken As Boolean = False
     Private latestResultInfo As CliResultInfo
+    Private answerLine As String = ""
     Private firstErrorReason As String = ""
     Private firstErrorDetails As Dictionary(Of String, Object)
     Private collectedFindings As New List(Of CliFindingInfo)()
@@ -96,6 +106,11 @@ Public NotInheritable Class CliRunner
     Private lastReport As String = ""
     Private eventOffset As Long = 0
     Private disposed As Boolean = False
+
+    ' False for a page's own reads: they leave no run report and so no History row (FILEDO-1328).
+    Public Property KeepReport As Boolean = True
+    ' False: the report names the run but holds none of its output, and the event file is removed.
+    Public Property KeepOutput As Boolean = True
 
     Public ReadOnly Property IsActive As Boolean
         Get
@@ -244,7 +259,7 @@ Public NotInheritable Class CliRunner
             fullArgs.Add(currentStopFile)
             If args IsNot Nothing Then fullArgs.AddRange(args)
 
-            If ShellSettings.HistoryEnabled() AndAlso Not IsSensitiveRun(fullArgs) Then
+            If KeepReport AndAlso ShellSettings.HistoryEnabled() AndAlso KeepOutput AndAlso Not IsSensitiveRun(fullArgs) Then
                 spoolPath = Path.Combine(runsDir, runId & ".out")
                 spool = New StreamWriter(spoolPath, False, New UTF8Encoding(False))
             End If
@@ -296,6 +311,8 @@ Public NotInheritable Class CliRunner
                     Dim verdict = Judge(exitCode, latestResultInfo, File.Exists(currentStopFile), channelRefusedVersion, reason)
                     CloseSpool()
                     SaveReport(runId, fullArgs, verdict, exitCode, duration, spoolPath)
+                    ' A parser finding can quote the file.
+                    If Not KeepOutput Then DeleteQuietly(eventPath)
 
                     Return New CliRunResult With {
                         .ExitCode = exitCode,
@@ -306,7 +323,9 @@ Public NotInheritable Class CliRunner
                         .ResultInfo = latestResultInfo,
                         .ErrorReason = firstErrorReason,
                         .ErrorDetails = firstErrorDetails,
-                        .Findings = New List(Of CliFindingInfo)(collectedFindings)
+                        .Findings = New List(Of CliFindingInfo)(collectedFindings),
+                        .ReportPath = lastReport,
+                        .AnswerLine = answerLine
                     }
                 Catch ex As System.ComponentModel.Win32Exception When ex.NativeErrorCode = ErrorCancelled
                     Return New CliRunResult With {
@@ -458,6 +477,7 @@ Public NotInheritable Class CliRunner
                             .DoneBytes = JsonLong(dataEl, "doneBytes"),
                             .TotalBytes = JsonLong(dataEl, "totalBytes"),
                             .SpeedBps = JsonDouble(dataEl, "speedBps"),
+                            .SecondsLeft = JsonNullableDouble(dataEl, "secondsLeft"),
                             .Message = JsonStr(dataEl, "message")
                         }
                         runPercent = p.Percent()
@@ -541,6 +561,16 @@ Public NotInheritable Class CliRunner
         Return 0.0
     End Function
 
+    Private Shared Function JsonNullableDouble(obj As JsonElement, name As String) As Double?
+        Dim el As JsonElement
+        Dim v As Double = 0
+        If obj.TryGetProperty(name, el) AndAlso el.ValueKind = JsonValueKind.Number AndAlso el.TryGetDouble(v) AndAlso
+           Double.IsFinite(v) Then
+            Return v
+        End If
+        Return Nothing
+    End Function
+
     Private Shared Function ToObjectDictionary(obj As JsonElement) As Dictionary(Of String, Object)
         Dim dict As New Dictionary(Of String, Object)(StringComparer.Ordinal)
         For Each prop In obj.EnumerateObject()
@@ -578,6 +608,7 @@ Public NotInheritable Class CliRunner
             outputTail.Clear()
             outputTailCharsCount = 0
             outputDroppedLines = 0
+            answerLine = ""
             spoolBroken = False
         End SyncLock
     End Sub
@@ -585,6 +616,7 @@ Public NotInheritable Class CliRunner
     Private Sub OnOutput(line As String, isError As Boolean)
         If line Is Nothing Then Return
         SyncLock outputLock
+            If Not isError AndAlso line.StartsWith("{""schemaVersion"":", StringComparison.Ordinal) Then answerLine = line
             Dim safeLine = If(line.Length > 16384, line.Substring(0, 16384) & " [..]", line)
             If outputTail.Count = 0 AndAlso outputHead.Length + safeLine.Length + 2 <= OutputHeadChars Then
                 outputHead.AppendLine(safeLine)
@@ -644,7 +676,7 @@ Public NotInheritable Class CliRunner
     Private Sub SaveReport(runId As String, args As IList(Of String), verdict As String, exitCode As Integer,
                            duration As TimeSpan, spoolPath As String)
         lastReport = ""
-        If Not ShellSettings.HistoryEnabled() Then Return
+        If Not KeepReport OrElse Not ShellSettings.HistoryEnabled() Then Return
         Try
             Dim reportFile = Path.Combine(ShellLog.GetReportsDir(), "report_" & runId & ".log")
             Dim sensitive = IsSensitiveRun(args)
@@ -657,7 +689,9 @@ Public NotInheritable Class CliRunner
                 w.WriteLine("Exit Code: " & exitCode.ToString(CultureInfo.InvariantCulture))
                 w.WriteLine("Duration: " & duration.ToString("hh\:mm\:ss", CultureInfo.InvariantCulture))
                 w.WriteLine(New String("-"c, 60))
-                If sensitive Then
+                If Not KeepOutput Then
+                    w.WriteLine("(The output of a file preview is not kept: it holds what is in the file.)")
+                ElseIf sensitive Then
                     w.WriteLine("(The output of this run is not kept: it can name the file a container keeps sealed.)")
                 ElseIf Not spoolBroken AndAlso Not String.IsNullOrEmpty(spoolPath) AndAlso File.Exists(spoolPath) Then
                     Using r As New StreamReader(spoolPath, New UTF8Encoding(False))
@@ -672,6 +706,7 @@ Public NotInheritable Class CliRunner
                 End If
             End Using
             lastReport = reportFile
+            RunSidecar.RecordUndo(reportFile, RedactCommandArgs(args), DateTime.Now - duration)
         Catch ex As Exception
             ShellLog.Write("save the run report", ex)
         End Try
@@ -687,14 +722,14 @@ Public NotInheritable Class CliRunner
         "new", "create", "mount", "mnt", "attach", "unmount", "umount", "detach", "save", "seal",
         "info", "i", "pass", "export", "extract", "ext", "verify", "vfy", "compact", "shrink", "grow", "resize",
         "format", "chkdsk", "destroy", "erase", "clone", "add", "forget", "list", "ls", "auto", "guard", "status", "stop",
-        "register", "unregister", "share", "autostart", "open", "close", "disks", "image", "adopt", "run"}
+        "register", "unregister", "share", "autostart", "open", "close", "disks", "image", "adopt", "run", "autorepair"}
     Public Shared ReadOnly VdRedactKeeps As String() = {
         "plain", "fast", "ram", "vault", "sealed", "ro", "readonly", "noscan", "force", "-y", "y",
-        "nosave", "off", "on", "logon", "short", "-all-users", "nopass", "new", "raw", "vhd", "wipe",
-        "fs", "ntfs", "exfat", "run", "noletter", "worker", "keep", "stdin", "consent", "part", "max", "fix", "nohist", "no_history"}
+        "nosave", "off", "on", "logon", "short", "health", "-all-users", "nopass", "new", "raw", "vhd", "wipe",
+        "fs", "ntfs", "exfat", "run", "noletter", "worker", "keep", "stdin", "consent", "part", "max", "fix", "nohist", "no_history", "norepair"}
     Public Shared ReadOnly VdRedactValueWords As String() = {"as", "label", "to", "wait", "size", "at"}
-    Public Shared ReadOnly VdMountWords As String() = {"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history"}
-    Public Shared ReadOnly VdSubjectless As String() = {"list", "ls", "status", "stop", "register", "unregister", "disks"}
+    Public Shared ReadOnly VdMountWords As String() = {"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history", "norepair"}
+    Public Shared ReadOnly VdSubjectless As String() = {"list", "ls", "status", "stop", "register", "unregister", "disks", "autorepair"}
 
     Private Shared Function IsOneOf(token As String, words As String()) As Boolean
         Return Array.IndexOf(words, token) >= 0
@@ -818,11 +853,86 @@ Public NotInheritable Class CliRunner
             ElseIf IsOneOf(lt, VdRedactKeeps) OrElse VdContainerLike(t) OrElse VdDriveSpelling(t) Then
             ElseIf sizeFree AndAlso VdSizeShaped(t) Then
                 sizeFree = False
+            ElseIf verb = "autorepair" AndAlso (lt = "mount" OrElse lt = "sight" OrElse lt = "status") Then
             ElseIf verb = "status" AndAlso lt = "json" Then
             Else
                 out(i) = "***"
             End If
         Next
+    End Sub
+
+    ' What `query past --text` looks for may be a secret; the twin of redactQueryPastText in cmd/filedo.
+    Private Shared Sub RedactQueryPastText(out As List(Of String))
+        Dim query = False, past = False
+        Dim i = 0
+        While i < out.Count
+            Dim lt = out(i).ToLowerInvariant()
+            If past AndAlso lt = "--text" AndAlso i + 1 < out.Count Then
+                i += 1
+                out(i) = "***"
+            ElseIf past AndAlso lt.StartsWith("--text=", StringComparison.Ordinal) Then
+                out(i) = out(i).Substring(0, "--text=".Length) & "***"
+            ElseIf query AndAlso lt = "past" Then
+                past = True
+            ElseIf lt = "query" Then
+                query = True
+            End If
+            i += 1
+        End While
+    End Sub
+
+    Private Shared ReadOnly SensitiveHeaderSubstrings As String() = {
+        "auth", "cookie", "token", "secret", "password", "passwd",
+        "api-key", "apikey", "credential", "session", "signature",
+        "x-amz-security", "bearer", "private-key"
+    }
+
+    Private Shared Function IsSensitiveHeader(name As String, value As String) As Boolean
+        Dim lower = If(name, "").Trim().ToLowerInvariant()
+        If lower.Length = 0 Then Return True
+        If lower = "key" OrElse lower.EndsWith("-key", StringComparison.Ordinal) OrElse lower.EndsWith("_key", StringComparison.Ordinal) Then
+            Return True
+        End If
+        For Each s In SensitiveHeaderSubstrings
+            If lower.Contains(s) Then Return True
+        Next
+        Dim lv = If(value, "").Trim().ToLowerInvariant()
+        Return lv.StartsWith("bearer ", StringComparison.Ordinal) OrElse
+               lv.StartsWith("basic ", StringComparison.Ordinal) OrElse
+               lv.StartsWith("token ", StringComparison.Ordinal) OrElse
+               lv.StartsWith("digest ", StringComparison.Ordinal)
+    End Function
+
+    Private Shared Function RedactFetchHeaderValue(raw As String) As String
+        Dim colon = If(raw, "").IndexOf(":"c)
+        If colon <= 0 Then Return "***"
+        Dim name = raw.Substring(0, colon)
+        Dim val = raw.Substring(colon + 1)
+        If IsSensitiveHeader(name, val) Then
+            Return name.TrimEnd(" "c, ChrW(9)) & ": ***"
+        End If
+        Return raw
+    End Function
+
+    ' Sensitive header values passed to `fetch --header` are masked; the twin of redactFetchHeaders in cmd/filedo.
+    Private Shared Sub RedactFetchHeaders(out As List(Of String))
+        Dim seenFetch = False
+        Dim i = 0
+        While i < out.Count
+            Dim t = out(i)
+            Dim lt = t.ToLowerInvariant()
+            If Not seenFetch Then
+                If lt = "fetch" Then seenFetch = True
+            ElseIf t = "--" Then
+                Return
+            ElseIf lt = "--header" AndAlso i + 1 < out.Count Then
+                i += 1
+                out(i) = RedactFetchHeaderValue(out(i))
+            ElseIf lt.StartsWith("--header=", StringComparison.Ordinal) Then
+                out(i) = t.Substring(0, "--header=".Length) & RedactFetchHeaderValue(t.Substring("--header=".Length))
+            End If
+            i += 1
+        End While
     End Sub
 
     Public Shared Function RedactCommandArgs(args As IList(Of String)) As List(Of String)
@@ -835,6 +945,8 @@ Public NotInheritable Class CliRunner
         For i = 0 To out.Count - 1
             If IsCredentialToken(out(i)) Then out(i) = "p:***"
         Next
+        RedactQueryPastText(out)
+        RedactFetchHeaders(out)
 
         Dim verbAt = -1
         For i = 0 To out.Count - 1
@@ -893,7 +1005,7 @@ Public NotInheritable Class CliRunner
         Return IsSensitiveRun(args)
     End Function
 
-    Private Shared Function IsSensitiveRun(args As IList(Of String)) As Boolean
+    Friend Shared Function IsSensitiveRun(args As IList(Of String)) As Boolean
         If args Is Nothing Then Return False
         For Each a In args
             Dim t = If(a, "").ToLowerInvariant()
@@ -1021,6 +1133,22 @@ Public Module ChildJob
         End SyncLock
     End Function
 
+    <DllImport("kernel32.dll", SetLastError:=True)>
+    Private Function IsProcessInJob(process As IntPtr, job As IntPtr, ByRef result As Boolean) As Boolean
+    End Function
+
+    ' True when the process is in this program's kill-on-close group (the self-test reads it, FILEDO-0422).
+    Public Function Holds(p As Process) As Boolean
+        Try
+            Dim h = EnsureJob()
+            If h = IntPtr.Zero OrElse p Is Nothing OrElse p.HasExited Then Return False
+            Dim inside As Boolean
+            Return IsProcessInJob(p.Handle, h, inside) AndAlso inside
+        Catch
+            Return False
+        End Try
+    End Function
+
     Public Sub Assign(p As Process)
         Try
             Dim h = EnsureJob()
@@ -1130,11 +1258,20 @@ Public Module RunExplanation
     Public Const VolumeFull As String = "volume-full"
     Public Const FileInUse As String = "file-in-use"
     Public Const GenericKey As String = "shell_why_generic"
+    Public Const CopyKeptKey As String = "shell_why_copy_kept"
+    Public Const CopyKeptWithCopiedKey As String = "shell_why_copy_kept_with_copied"
 
     Public ReadOnly TableKeys As String() = {
-        GenericKey, "shell_why_fill_space", "shell_why_test_space", "shell_why_container_space",
+        GenericKey, CopyKeptKey, CopyKeptWithCopiedKey,
+        "shell_why_fill_space", "shell_why_test_space", "shell_why_container_space",
         "shell_why_volume_full", "shell_why_file_in_use",
         "shell_size_kb", "shell_size_mb", "shell_size_gb"}
+
+    Private ReadOnly CopyZeroRequiredKeys As String() = {
+        "failedFiles", "uncheckedFiles", "damagedSkippedFiles", "nameCollisions", "notRegularFiles"}
+
+    Private ReadOnly CopyZeroOptionalKeys As String() = {
+        "verifyFailedFiles", "itemsMissing", "itemsRefused", "itemsFailed", "folderDatesFailed"}
 
     Public Function SentenceFor(res As CliRunResult) As String
         Return SentenceFor(res, Localization.ForShell(), ShellCulture())
@@ -1145,9 +1282,78 @@ Public Module RunExplanation
            Not String.IsNullOrEmpty(res.Reason) Then Return ""
         Dim sentence = DiskErrorExplainer.TokenSentence(res.ErrorReason, res.ErrorDetails, dict, culture)
         If sentence <> "" Then Return sentence
+        Dim copyKept = CopyKeptOnlySentence(res, dict)
+        If copyKept <> "" Then Return copyKept
         Dim v As String = Nothing
         If dict IsNot Nothing AndAlso dict.TryGetValue(GenericKey, v) Then Return Localization.Multiline(v)
         Return GenericKey
+    End Function
+
+    Private Function CopyKeptOnlySentence(res As CliRunResult, dict As Dictionary(Of String, String)) As String
+        If res Is Nothing OrElse res.ExitCode <> 2 OrElse Not String.IsNullOrEmpty(res.ErrorReason) Then Return ""
+        If res.ResultInfo Is Nothing OrElse res.ResultInfo.Numbers Is Nothing Then Return ""
+        ' A run cut short by --max-duration has clean counters too, but did not finish.
+        If res.Output IsNot Nothing AndAlso res.Output.Contains("stopped at the --max-duration limit", StringComparison.Ordinal) Then Return ""
+        Dim nums = res.ResultInfo.Numbers
+
+        Dim keptFiles, copiedFiles, alreadyThereFiles As Long
+        If Not TryWholeCount(nums, "keptFiles", keptFiles) OrElse keptFiles <= 0L Then Return ""
+        If Not TryWholeCount(nums, "copiedFiles", copiedFiles) Then Return ""
+        If Not TryWholeCount(nums, "alreadyThereFiles", alreadyThereFiles) Then Return ""
+
+        For Each k In CopyZeroRequiredKeys
+            Dim n As Long
+            If Not TryWholeCount(nums, k, n) OrElse n <> 0L Then Return ""
+        Next
+        For Each k In CopyZeroOptionalKeys
+            If nums.ContainsKey(k) Then
+                Dim n As Long
+                If Not TryWholeCount(nums, k, n) OrElse n <> 0L Then Return ""
+            End If
+        Next
+
+        Dim key = If(copiedFiles > 0L, CopyKeptWithCopiedKey, CopyKeptKey)
+        Dim tmpl As String = Nothing
+        If dict Is Nothing OrElse Not dict.TryGetValue(key, tmpl) OrElse String.IsNullOrWhiteSpace(tmpl) Then Return ""
+        Dim keptText = keptFiles.ToString(CultureInfo.InvariantCulture)
+        Dim alreadyText = alreadyThereFiles.ToString(CultureInfo.InvariantCulture)
+        If copiedFiles > 0L Then
+            Dim copiedText = copiedFiles.ToString(CultureInfo.InvariantCulture)
+            Return Localization.Format(Localization.Multiline(tmpl), keptText, copiedText, alreadyText)
+        End If
+        Return Localization.Format(Localization.Multiline(tmpl), keptText, alreadyText)
+    End Function
+
+    Private Function TryWholeCount(nums As Dictionary(Of String, Object), key As String, ByRef value As Long) As Boolean
+        value = 0L
+        Dim raw As Object = Nothing
+        If Not nums.TryGetValue(key, raw) OrElse raw Is Nothing Then Return False
+        Try
+            If TypeOf raw Is Long Then
+                value = DirectCast(raw, Long)
+                Return value >= 0L
+            End If
+            If TypeOf raw Is Integer Then
+                value = CLng(DirectCast(raw, Integer))
+                Return value >= 0L
+            End If
+            If TypeOf raw Is Short Then
+                value = CLng(DirectCast(raw, Short))
+                Return value >= 0L
+            End If
+            If TypeOf raw Is Byte Then
+                value = CLng(DirectCast(raw, Byte))
+                Return True
+            End If
+            If TypeOf raw Is Double Then
+                Dim d = DirectCast(raw, Double)
+                If Double.IsNaN(d) OrElse Double.IsInfinity(d) OrElse d < 0.0 OrElse d <> Math.Floor(d) OrElse d > 9.0E+18 Then Return False
+                value = Convert.ToInt64(d, CultureInfo.InvariantCulture)
+                Return True
+            End If
+        Catch
+        End Try
+        Return False
     End Function
 
     Private Function ShellCulture() As CultureInfo
@@ -1169,6 +1375,36 @@ Public Module WpfUiHelpers
             Return hours.ToString(CultureInfo.InvariantCulture) & ":" & d.ToString("mm\:ss", CultureInfo.InvariantCulture)
         End If
         Return d.ToString("mm\:ss", CultureInfo.InvariantCulture)
+    End Function
+
+    ' FILEDO-0605: linear time-left estimate from the elapsed share of work.
+    ' Nothing when no percent base exists yet (unknown or finished total).
+    Public Function EstimateRemaining(elapsed As TimeSpan, percent As Integer) As TimeSpan?
+        If percent <= 0 OrElse percent >= 100 Then Return Nothing
+        If elapsed <= TimeSpan.Zero Then Return Nothing
+        Dim leftSeconds = elapsed.TotalSeconds * (100 - percent) / percent
+        If Double.IsNaN(leftSeconds) OrElse Double.IsInfinity(leftSeconds) OrElse leftSeconds < 0 Then Return Nothing
+        Return TimeSpan.FromSeconds(leftSeconds)
+    End Function
+
+    ' FILEDO-0865: prefer CLI secondsLeft (CLI-EVENT-STREAM rule 19) when >= 0,
+    ' else estimate from byte ratio (before integer percent reaches 1%), else percent.
+    Public Function EstimateRemaining(progress As CliProgressInfo, elapsed As TimeSpan) As TimeSpan?
+        If progress IsNot Nothing AndAlso progress.SecondsLeft.HasValue Then
+            Dim s = progress.SecondsLeft.Value
+            If Double.IsFinite(s) AndAlso s >= 0 AndAlso s <= TimeSpan.MaxValue.TotalSeconds / 2.0 Then
+                Return TimeSpan.FromSeconds(s)
+            End If
+        End If
+        If progress IsNot Nothing AndAlso elapsed > TimeSpan.Zero AndAlso
+           progress.TotalBytes > 0 AndAlso progress.DoneBytes > 0 AndAlso progress.DoneBytes < progress.TotalBytes Then
+            Dim leftSeconds = elapsed.TotalSeconds * CDbl(progress.TotalBytes - progress.DoneBytes) / CDbl(progress.DoneBytes)
+            If Double.IsFinite(leftSeconds) AndAlso leftSeconds >= 0 AndAlso leftSeconds <= TimeSpan.MaxValue.TotalSeconds / 2.0 Then
+                Return TimeSpan.FromSeconds(leftSeconds)
+            End If
+        End If
+        If progress Is Nothing Then Return Nothing
+        Return EstimateRemaining(elapsed, progress.Percent())
     End Function
 
     Public Function IsWholeNumber(text As String) As Boolean
@@ -1222,6 +1458,31 @@ Public Module WpfUiHelpers
             End Try
         Catch ex As Exception
             ShellLog.Write("open text file " & filePath, ex)
+            If WpfShellDialogs.Problem(ownerHandle,
+                                       Localization.Format(Localization.T("shell_file_open_failed"), filePath, Problems.Cause(ex)),
+                                       Localization.T("shell_btn_copy_path"),
+                                       offerLogs:=True,
+                                       actionGlyph:="action.copy") Then
+                CopyText(ownerHandle, filePath)
+            End If
+        End Try
+    End Sub
+
+    Public Sub RevealFile(ownerHandle As IntPtr, filePath As String)
+        If String.IsNullOrWhiteSpace(filePath) Then Return
+        Try
+            If File.Exists(filePath) Then
+                Process.Start(New ProcessStartInfo("explorer.exe", "/select,""" & filePath & """") With {.UseShellExecute = False})
+                Return
+            End If
+            Dim parent = Path.GetDirectoryName(filePath)
+            If Not String.IsNullOrEmpty(parent) AndAlso Directory.Exists(parent) Then
+                OpenFolder(ownerHandle, parent)
+                Return
+            End If
+            Throw New FileNotFoundException("", filePath)
+        Catch ex As Exception
+            ShellLog.Write("reveal file " & filePath, ex)
             If WpfShellDialogs.Problem(ownerHandle,
                                        Localization.Format(Localization.T("shell_file_open_failed"), filePath, Problems.Cause(ex)),
                                        Localization.T("shell_btn_copy_path"),

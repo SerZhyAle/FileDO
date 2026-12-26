@@ -28,7 +28,7 @@
     <title>FileDO - USB-Stick- und SD-Karten-Test für Windows</title>
     <meta
       name="description"
-      content="Echte Kapazität, Tempo, Lesbarkeit, Duplikate und Ordnerunterschiede prüfen, bevor Sie einem Datenträger Ihre Daten anvertrauen."
+      content="Kapazität, Tempo und Lesbarkeit von Laufwerken prüfen. Dateien in FileDO Commander durchsuchen, ordnen und verschieben."
     />
     <meta
       property="og:title"
@@ -36,7 +36,7 @@
     />
     <meta
       property="og:description"
-      content="Echte Kapazität, Tempo, Lesbarkeit, Duplikate und Ordnerunterschiede prüfen, bevor Sie einem Datenträger Ihre Daten anvertrauen."
+      content="Kapazität, Tempo und Lesbarkeit von Laufwerken prüfen. Dateien in FileDO Commander durchsuchen, ordnen und verschieben."
     />
     <script type="application/ld+json">
       {
@@ -1380,7 +1380,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 <span data-l="de">Kopieren und vergleichen</span>
               </h3>
               <p>
-                <span data-l="de">Mit Fortschrittsanzeige kopieren oder einen Bericht über Ordnerunterschiede erhalten.</span>
+                <span data-l="de">Ordner durchsuchen, Dateien ordnen und verschieben mit FileDO Commander, dem Dateimanager mit zwei Dateilisten. Mit Fortschrittsanzeige kopieren oder einen Bericht über Ordnerunterschiede erhalten.</span>
               </p>
             </article>
           </div>
@@ -1422,6 +1422,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                   ></span
                 >
               </p>
+              <p class="install-note"><span data-l="de">Das Setup enthält FileDO Commander als optionale, standardmäßig ausgewählte Komponente. Ein Download installiert FileDO und Commander.</span></p>
               <p class="install-note dl-caveat">
                 <span data-l="de">Nicht code-signiert: Windows zeigt möglicherweise „Der Computer wurde durch Windows geschützt“ an und fragt nach Administratorrechten. Die SHA256 prüfen, dann „Weitere Informationen“ und „Trotzdem ausführen“ wählen. <a href="guides/install-trust.html">Warum, und was anzuklicken ist</a></span>
               </p>
@@ -1529,7 +1530,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           <article class="card">
             <h3>Kopieren &amp; Vergleichen</h3>
             <p>
-              <span data-l="de">Kopieren mit Fortschrittsanzeige und Zeitlimits sowie Berichte über Unterschiede zwischen Ordnern. <code>compare --strict</code> liefert Exit 1 bei Unterschieden und Exit 2 bei einem unvollständigen Vergleich.</span>
+              <span data-l="de">Ordner durchsuchen, Dateien ordnen und verschieben mit <a href="commander/">FileDO Commander</a>, dem Dateimanager mit zwei Dateilisten. Kopieren mit Fortschrittsanzeige und Zeitlimits sowie Berichte über Unterschiede zwischen Ordnern. <code>compare --strict</code> liefert Exit 1 bei Unterschieden und Exit 2 bei einem unvollständigen Vergleich.</span>
             </p>
           </article>
                     <div class="cap-group-head write">
@@ -1776,6 +1777,15 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </article>
           <article class="card">
             <h3>
+              <a class="card-title" id="gcard-commander" href="commander/"><span data-l="de">FileDO Commander</span></a>
+            </h3>
+            <p><span data-l="de">Arbeiten Sie mit zwei Dateilisten, Tabs und der Verzeichnis-Favoritenliste, kopieren und verschieben Sie Dateien mit Rückgängig-Funktion.</span></p>
+            <p class="actions">
+              <a class="btn btn-ghost btn-sm" id="gopen-commander" aria-labelledby="gopen-commander gcard-commander" href="commander/"><span data-l="de">Öffnen</span></a>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
               <a class="card-title" id="gcard-erase" href="guides/erase.html"><span data-l="de">Löschen und Überschreiben</span></a>
             </h3>
             <p>
@@ -1876,7 +1886,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           <span data-l="de">Weitere Tools von SZA</span>
         </p>
         <nav class="tools-grid" aria-labelledby="footerToolsTitle">
-          <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/index-de.html"
+          <a href="https://fastmediasorter.sza.od.ua/index-de.html"
             ><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a
           ><a href="https://serzhyale.github.io/FastMediaSorter_Lite/lang/de/"
             ><b>Fast Media Sorter &amp; Sharing for Windows</b><span>Windows media and file manager</span></a
@@ -1899,6 +1909,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/Filler_Android/index-de.html"><b>Filler</b><span data-l="de">Speicherfüller für Android und Wear OS</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="de">Rundenbasiertes Überlebensrätsel</span></a
           ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="de">Windows-Anwendungskatalog und Installer</span></a
+          ><a href="https://serzhyale.github.io/internal_IP_manager/"><b>IP Manager</b><span data-l="de">Windows-Manager für lokale Netzwerkgeräte</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">

@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"filedo/fsx"
 )
 
 // FastCopyConfig contains configuration for optimized copying
@@ -30,6 +32,9 @@ type FastCopyConfig struct {
 	DirectIO           bool  // Kept for the strategy report
 	ForceFlush         bool  // Kept for the strategy report; every file is flushed before its rename
 	SyncReadWrite      bool  // Kept for the strategy report
+	UseOSCopyLarge     bool  // Adaptive planner: use CopyFileExW for files > 4 MiB
+	UseOSCopySmall     bool  // Adaptive planner: use CopyFileExW for files <= 4 MiB
+	EnableFeedback     bool  // Adaptive planner: enable worker-count backoff throttle
 }
 
 // NewFastCopyConfig creates optimized configuration for different scenarios
@@ -369,6 +374,7 @@ type SmallFileBatch struct {
 // under a final name (COPY-02) and nothing existing is overwritten (COPY-01).
 type copyEngine struct {
 	verb       string
+	sourceRoot string // the folder a tree copy reads
 	config     FastCopyConfig
 	progress   *FastCopyProgress
 	handler    *InterruptHandler
@@ -385,6 +391,34 @@ type copyEngine struct {
 
 	displayStop chan struct{}
 	displayDone chan struct{}
+	job         *copyJobProgress // the `progress` event stream (FILEDO-0412); nil without an events file
+
+	largeSem chan struct{}            // bench perSizeClass="split" large-file serializer
+	feedback *benchFeedbackController // bench scheduler="feedback" dynamic concurrency controller
+}
+
+// stepJob hands the engine's counts to the `progress` event: files a worker
+// finished out of files handed to the workers, bytes copied out of their size.
+// The totals are final, and the event carries a time left, once the walk or
+// the count beside it has seen the whole source (copyJobProgress).
+func (e *copyEngine) stepJob(final bool) {
+	if e.job == nil {
+		return
+	}
+	if final {
+		e.job.Finish(e.jobCounts())
+	} else {
+		e.job.Step(e.jobCounts, e.progress.ScanDone.Load())
+	}
+}
+
+func (e *copyEngine) jobCounts() copyJobCounts {
+	p := e.progress
+	return copyJobCounts{
+		done: atomic.LoadInt64(&p.ProcessedFiles), doneBytes: atomic.LoadInt64(&p.ActualCopiedSize),
+		total: atomic.LoadInt64(&p.ActualFiles), totalBytes: atomic.LoadInt64(&p.ActualSize),
+		skipped: atomic.LoadInt64(&p.SkippedFiles), skippedBytes: atomic.LoadInt64(&p.SkippedSize),
+	}
 }
 
 func newCopyEngine(verb string, config FastCopyConfig, damaged *DamagedDiskHandler, handler *InterruptHandler) *copyEngine {
@@ -412,6 +446,9 @@ func newCopyEngine(verb string, config FastCopyConfig, damaged *DamagedDiskHandl
 		}
 		config.MaxBufferSize = copyBufferCap()
 	}
+	if activeBenchKnobs() != nil {
+		config = applyBenchCopyConfig(config)
+	}
 	if config.MaxConcurrentFiles < 1 {
 		config.MaxConcurrentFiles = 1
 	}
@@ -427,6 +464,12 @@ func newCopyEngine(verb string, config FastCopyConfig, damaged *DamagedDiskHandl
 		damaged:    damaged,
 		noProgress: NewDamagedDiskConfig().FileTimeout,
 		bufLimit:   copyBufferLimit(config.MaxConcurrentFiles, config.MaxBufferSize),
+	}
+	if benchWantsSizeSplit() {
+		e.largeSem = make(chan struct{}, 1)
+	}
+	if benchWantsFeedback() || config.EnableFeedback {
+		e.feedback = newBenchFeedbackController(config.MaxConcurrentFiles)
 	}
 	e.progress.MaxThreads = config.MaxConcurrentFiles
 	if damaged != nil {
@@ -445,13 +488,20 @@ func newCopyEngine(verb string, config FastCopyConfig, damaged *DamagedDiskHandl
 
 func (e *copyEngine) close() {
 	e.cancel()
+	if e.feedback != nil {
+		e.feedback.wakeAll()
+	}
 	if e.ownList {
 		e.skipList.Close()
 	}
 }
 
 // startDisplay prints the progress line once a second until stopDisplay.
-func (e *copyEngine) startDisplay() {
+// count names the sources whose totals the walk does not know in advance.
+func (e *copyEngine) startDisplay(count ...string) {
+	if e.job == nil {
+		e.job = openCopyJob(e.verb, count...)
+	}
 	e.displayStop = make(chan struct{})
 	e.displayDone = make(chan struct{})
 	go func() {
@@ -466,6 +516,7 @@ func (e *copyEngine) startDisplay() {
 				} else {
 					showFastProgress(e.progress)
 				}
+				e.stepJob(false)
 			case <-e.displayStop:
 				return
 			}
@@ -480,6 +531,7 @@ func (e *copyEngine) stopDisplay() {
 	close(e.displayStop)
 	<-e.displayDone
 	e.displayStop = nil
+	e.stepJob(true)
 }
 
 // admit decides what happens to one source file: skipped (and counted) or a
@@ -534,6 +586,9 @@ func (e *copyEngine) admit(path string, info os.FileInfo, target string) (FileJo
 	}
 	atomic.AddInt64(&p.ActualFiles, 1)
 	atomic.AddInt64(&p.ActualSize, info.Size())
+	if v == copyReplaceEmpty {
+		e.undo.noteEmptyTarget(target)
+	}
 	return FileJob{SourcePath: path, TargetPath: target, Info: info, Replace: v == copyReplaceEmpty}, true
 }
 
@@ -551,11 +606,26 @@ func (e *copyEngine) copyJob(job FileJob) {
 	if e.ctx.Err() != nil {
 		return
 	}
+	size := job.Info.Size()
+	if e.feedback != nil {
+		if !e.feedback.acquire(func() bool { return e.ctx.Err() != nil }) {
+			return
+		}
+		defer e.feedback.release(size, 1)
+	}
+	if e.largeSem != nil && size >= benchSizeSplitThreshold {
+		select {
+		case e.largeSem <- struct{}{}:
+			benchSizeSplitSerials.Add(1)
+			defer func() { <-e.largeSem }()
+		case <-e.ctx.Done():
+			return
+		}
+	}
 	p := e.progress
 	p.enterActive()
 	defer p.leaveActive()
 
-	size := job.Info.Size()
 	p.addActiveFile(job.SourcePath, size)
 	defer p.removeActiveFile(job.SourcePath)
 	if size >= e.config.LargeFileThreshold {
@@ -591,8 +661,8 @@ func (e *copyEngine) copyJob(job FileJob) {
 			}
 		}()
 		if copySkipEmptyDirs {
-			if merr := e.undo.mkdirAll(filepath.Dir(job.TargetPath)); merr != nil {
-				err = fmt.Errorf("cannot create the folder: %w", merr)
+			if merr := e.undo.mkdirLike(filepath.Dir(job.TargetPath), filepath.Dir(job.SourcePath), e.sourceRoot); merr != nil {
+				err = folderMakeError(filepath.Dir(job.TargetPath), merr)
 				return
 			}
 		}
@@ -601,20 +671,21 @@ func (e *copyEngine) copyJob(job FileJob) {
 			return
 		}
 		atomic.AddInt64(&p.BufferPoolHits, 1)
-		buf, put := takeCopyBuffer(e.bufferFor(size))
 		err = copyOneFile(e.ctx, job.SourcePath, job.Info, job.TargetPath, fileCopyOptions{
-			Buffer:     buf,
+			BufferSize: max(e.bufferFor(size), minCopyBuffer),
 			NoProgress: e.noProgress,
 			Replace:    job.Replace,
 			OnBytes:    onBytes,
 			Handler:    e.handler,
-			Release:    put,
 			Resume:     copyResume,
 			Reset:      copyReset,
 			OnResumed:  func(int64) { e.stats.recordResumed() },
 			Verify:     isVerifiedMode(),
 			WantHash:   wantHash,
 			OnHash:     onHash,
+
+			UseOSCopyLarge: e.config.UseOSCopyLarge,
+			UseOSCopySmall: e.config.UseOSCopySmall || plainCopySkipsFlush(e.verb),
 		})
 	}()
 
@@ -642,14 +713,18 @@ func (e *copyEngine) copyJob(job FileJob) {
 	}
 }
 
+// idleBatchFiles is the smallest batch handed out before it is full.
+const idleBatchFiles = 4
+
 // copyTree copies a folder tree: one walk, a fixed pool of workers.
 func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
+	e.sourceRoot = sourceRoot
 	workers := e.config.MaxConcurrentFiles
 	batchSize := e.config.SmallFileBatchSize
 	if batchSize < 1 {
 		batchSize = 1
 	}
-	fmt.Printf("Copying while the tree is walked: %d worker(s), buffers up to %s.\n", workers, formatFileSize(int64(e.bufLimit)))
+	notef("Copying while the tree is walked: %d worker(s), buffers up to %s.\n", workers, formatFileSize(int64(e.bufLimit)))
 
 	work := make(chan []FileJob, workers*2)
 	var wg sync.WaitGroup
@@ -667,12 +742,13 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 						break
 					}
 					e.copyJob(job)
+					e.stepJob(false)
 				}
 			}
 		}()
 	}
 
-	e.startDisplay()
+	e.startDisplay(sourceRoot)
 	send := func(items []FileJob) bool {
 		select {
 		case work <- items:
@@ -691,7 +767,7 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 		return send(b)
 	}
 
-	walkErr := filepath.Walk(sourceRoot, func(path string, info os.FileInfo, err error) error {
+	walkErr := fsx.Walk(sourceRoot, userTree(sourceRoot, func(path string, info os.FileInfo, err error) error {
 		// The walk itself obeys the stop (COPY-04).
 		if e.ctx.Err() != nil {
 			return filepath.SkipAll
@@ -704,7 +780,7 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 			}
 			return nil
 		}
-		rel, rerr := filepath.Rel(sourceRoot, path)
+		rel, rerr := fsx.Rel(sourceRoot, path)
 		if rerr != nil {
 			e.stats.recordFailure(path, rerr)
 			return nil
@@ -725,11 +801,11 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 			}
 			return nil
 		}
-		target := filepath.Join(targetRoot, rel)
+		target := fsx.Under(targetRoot, rel)
 		if info.IsDir() {
 			if !copySkipEmptyDirs {
-				if err := e.undo.mkdirAll(target); err != nil {
-					e.stats.recordFailure(target, fmt.Errorf("cannot create the folder: %w", err))
+				if err := e.undo.mkdirFor(target, path, sourceRoot, info); err != nil {
+					e.stats.recordFailure(target, folderMakeError(target, err))
 					if isAtomicMode() {
 						e.cancel()
 						return filepath.SkipAll
@@ -746,7 +822,9 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 		}
 		if info.Size() < e.config.SmallFileThreshold && batchSize > 1 {
 			batch = append(batch, job)
-			if len(batch) >= batchSize && !flush() {
+			// A worker with nothing to do gets a small batch at once: a full one
+			// would leave a few dozen files to a single worker (FILEDO-0924).
+			if (len(batch) >= batchSize || (len(batch) >= idleBatchFiles && len(work) == 0)) && !flush() {
 				return filepath.SkipAll
 			}
 			return nil
@@ -755,11 +833,11 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 			return filepath.SkipAll
 		}
 		return nil
-	})
+	}))
 	flush()
 	close(work)
-	wg.Wait()
 	e.progress.ScanDone.Store(true)
+	wg.Wait()
 	e.stopDisplay()
 
 	if walkErr != nil && !isStopError(walkErr) {
@@ -767,7 +845,7 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 	}
 	if (e.stats.copied.Load() > 0 || e.undo.createdDirCount() > 0) && (!isAtomicMode() || (e.stats.failed.Load() == 0 && !runStopRequested())) {
 		artDst := targetRoot
-		if abs, aerr := filepath.Abs(targetRoot); aerr == nil {
+		if abs, aerr := fsx.Abs(targetRoot); aerr == nil {
 			artDst = abs
 		}
 		runArtifact("destination", artDst)
@@ -788,18 +866,20 @@ func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath 
 		return e.stats.finish()
 	}
 	if err := e.undo.mkdirAll(filepath.Dir(targetPath)); err != nil {
-		return fmt.Errorf("cannot create the target folder: %w", err)
+		return folderMakeError(filepath.Dir(targetPath), err)
 	}
 	job, ok := e.admit(sourcePath, info, targetPath)
 	if ok {
+		e.progress.ScanDone.Store(true) // one file: the totals are its own size
 		e.startDisplay()
 		e.copyJob(job)
-		e.progress.ScanDone.Store(true)
 		e.stopDisplay()
+	} else if e.job = sharedCopyJob; e.job != nil {
+		e.stepJob(true) // skipped: the list's totals shrink by it
 	}
 	if e.stats.copied.Load() > 0 && (!isAtomicMode() || (e.stats.failed.Load() == 0 && !runStopRequested())) {
 		artDst := targetPath
-		if abs, aerr := filepath.Abs(targetPath); aerr == nil {
+		if abs, aerr := fsx.Abs(targetPath); aerr == nil {
 			artDst = abs
 		}
 		runArtifact("destination", artDst)
@@ -852,9 +932,22 @@ func runCopyEngineWithUndo(verb, sourcePath, targetPath string, config FastCopyC
 	} else {
 		err = e.copySingle(sourcePath, info, targetPath)
 	}
-	runtime.GC()
-	debug.FreeOSMemory()
+	// A many-source copy (FILEDO-0413) returns the memory once, at its end,
+	// not after every one of its items.
+	if sharedCopyUndo == nil {
+		returnCopyMemory()
+	}
 	return e.stats, err
+}
+
+// returnCopyMemory gives the buffers of a large copy back to Windows, for a chain
+// or a batch that goes on. A small one leaves nothing worth the 2 ms it takes.
+func returnCopyMemory() {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	if m.HeapSys-m.HeapReleased >= 64<<20 {
+		debug.FreeOSMemory()
+	}
 }
 
 func finishCopyEngineUndo(undo *copyUndoRecorder, stats *copyRunStats, runErr error) {
@@ -886,6 +979,14 @@ func finishCopyEngineUndo(undo *copyUndoRecorder, stats *copyRunStats, runErr er
 // errors, retries in the damaged-disk mode - which copies only what is not at
 // the target yet, because everything that is passes skipDecision.
 func copyWithSafeFallback(verb, sourcePath, targetPath string, config FastCopyConfig) error {
+	if plan := planCopyMove(verb, sourcePath, targetPath); !plan.SkipTuning && plan.FallbackReason == "" {
+		if plan.Workers > 0 {
+			config.MaxConcurrentFiles = plan.Workers
+		}
+		config.UseOSCopyLarge = plan.UseOSCopyLarge
+		config.UseOSCopySmall = plan.UseOSCopySmall
+		config.EnableFeedback = plan.EnableFeedback
+	}
 	if isAtomicMode() {
 		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
 			recordAtomicPreflightFailure(sourcePath, perr)
@@ -961,7 +1062,7 @@ func showFastProgress(progress *FastCopyProgress) {
 	if displayFileSize > 0 {
 		fileSizeStr = fmt.Sprintf(" [%s]", formatFileSize(displayFileSize))
 	}
-	fmt.Printf("\r%s\r%d/%d%s %s%s (%.1f%%) | %.2f/%.2f GB (%.1f%%) | %.2f MB/s | %d | ETA: %s",
+	progressf("\r%s\r%d/%d%s %s%s (%.1f%%) | %.2f/%.2f GB (%.1f%%) | %.2f MB/s | %d | ETA: %s",
 		strings.Repeat(" ", 160),
 		processedFiles, filesToCopy, found, truncateFilePath(displayFilePath, 70), fileSizeStr, filePercent,
 		float64(copied)/(1024*1024*1024), float64(sizeToCopy)/(1024*1024*1024), sizePercent,
@@ -982,7 +1083,7 @@ func FastCopySync(sourcePath, targetPath string) error {
 	if err := refuseCopyPaths("synccopy", sourcePath, targetPath); err != nil {
 		return err
 	}
-	fmt.Printf("Starting synchronized copy mode (one file at a time)..\n")
+	notef("Starting synchronized copy mode (one file at a time)..\n")
 	_, err := runCopyEngine("synccopy", sourcePath, targetPath, NewSyncCopyConfig(), nil, nil)
 	return err
 }
@@ -993,7 +1094,7 @@ func FastCopyMax(sourcePath, targetPath string) error {
 		return err
 	}
 	config := NewMaxPerformanceConfig()
-	fmt.Printf("Starting MAXIMUM PERFORMANCE copy mode (%d workers)..\n", config.MaxConcurrentFiles)
+	notef("Starting MAXIMUM PERFORMANCE copy mode (%d workers)..\n", config.MaxConcurrentFiles)
 	return copyWithSafeFallback("maxcopy", sourcePath, targetPath, config)
 }
 
@@ -1003,7 +1104,7 @@ func FastCopyBalanced(sourcePath, targetPath string) error {
 		return err
 	}
 	config := NewBalancedCopyConfig()
-	fmt.Printf("Starting BALANCED copy mode (%d workers)..\n", config.MaxConcurrentFiles)
+	notef("Starting BALANCED copy mode (%d workers)..\n", config.MaxConcurrentFiles)
 	return copyWithSafeFallback("balanced", sourcePath, targetPath, config)
 }
 
@@ -1036,8 +1137,8 @@ func runSafeCopyWithUndo(sourcePath, targetPath string, undo *copyUndoRecorder) 
 		damagedHandler.Close()
 	}()
 
-	fmt.Printf("Starting SAFE RESCUE mode (1 worker, small buffers)..\n")
-	fmt.Printf("Damaged disk protection: a file with no progress for %v is given up, recorded and skipped next time.\n",
+	notef("Starting SAFE RESCUE mode (1 worker, small buffers)..\n")
+	notef("Damaged disk protection: a file with no progress for %v is given up, recorded and skipped next time.\n",
 		damagedHandler.config.FileTimeout)
 	return runCopyEngineWithUndo("safecopy", sourcePath, targetPath, NewSafeConfig(), damagedHandler, nil, undo)
 }
@@ -1075,7 +1176,7 @@ func showFastProgressWithDamage(progress *FastCopyProgress) {
 	if displayFileSize > 0 {
 		fileSizeStr = fmt.Sprintf(" [%s]", formatFileSize(displayFileSize))
 	}
-	fmt.Printf("\r%s\r%d/%d%s %s%s (%.1f%%) | %.2f/%.2f GB (%.1f%%) | %.2f MB/s | ETA: %s",
+	progressf("\r%s\r%d/%d%s %s%s (%.1f%%) | %.2f/%.2f GB (%.1f%%) | %.2f MB/s | ETA: %s",
 		strings.Repeat(" ", 160),
 		processedFiles, filesToCopy, found, truncateFilePath(displayFilePath, 60), fileSizeStr, filePercent,
 		float64(copied)/(1024*1024*1024), float64(sizeToCopy)/(1024*1024*1024), sizePercent,
@@ -1083,6 +1184,6 @@ func showFastProgressWithDamage(progress *FastCopyProgress) {
 
 	currentFile, currentFileSize, currentFileBytes := progress.getCurrentFileProgress()
 	if currentFile != "" && currentFileSize > 100*1024*1024 {
-		fmt.Printf(" [Current: %.1f%%]", float64(currentFileBytes)/float64(currentFileSize)*100)
+		progressf(" [Current: %.1f%%]", float64(currentFileBytes)/float64(currentFileSize)*100)
 	}
 }

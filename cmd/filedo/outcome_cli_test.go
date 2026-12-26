@@ -499,8 +499,8 @@ func TestOutcome_UnifiedVocabularyAndTextLine(t *testing.T) {
 		wantCmd string
 	}{
 		{[]string{filepath.Join(dir, "missing.dat"), "info"}, "info"},
-		// The answer names the canonical verb, not the alias that was typed.
-		{[]string{filepath.Join(dir, "missing-dir"), "cd"}, "check-duplicates"},
+		// The text names the word that was typed (FILEDO-0968 C4); JSON keeps the canonical verb.
+		{[]string{filepath.Join(dir, "missing-dir"), "cd"}, "cd"},
 		{[]string{filepath.Join(dir, "missing-dir"), "speed"}, "speed"},
 		{[]string{"fdsec", "verify", filepath.Join(dir, "missing.fd-sec"), "p:pw"}, "fdsec verify"},
 		{[]string{"vd", "mount", filepath.Join(dir, "missing.fdd")}, "vd mount"},

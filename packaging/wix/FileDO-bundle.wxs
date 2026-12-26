@@ -63,6 +63,11 @@
       <bal:WixInternalUIBootstrapperApplication />
     </BootstrapperApplication>
 
+    <!-- FILEDO-0508: "FileDO-<version>-setup.exe /quiet COMMANDER=0" leaves FileDO Commander out of
+         a quiet install. The bundle takes the value from its command line and hands it to the MSI,
+         whose Commander feature reads it; "1" (the default) installs it. -->
+    <Variable Name="COMMANDER" Value="1" bal:Overridable="yes" />
+
     <Chain>
       <!-- Vital: if the MSI fails, the bundle fails - there is nothing else in
            the chain that could be called a partial success.
@@ -74,7 +79,12 @@
           SourceFile="$(var.MsiFile)"
           Vital="yes"
           Compressed="yes"
-          bal:PrimaryPackageType="default" />
+          bal:PrimaryPackageType="default">
+        <MsiProperty Name="COMMANDER" Value="[COMMANDER]" />
+        <!-- FILEDO-0567: the MSI writes the per-user install record (SIBLING-INVOCATION rule 1);
+             a bare MSI calls its channel "msi", this setup EXE calls it "installer". -->
+        <MsiProperty Name="SIBLINGCHANNEL" Value="installer" />
+      </MsiPackage>
     </Chain>
 
   </Bundle>

@@ -239,7 +239,7 @@ Public Module Showcase
             }
         }
 
-        Dim shutGroup As New SettingGroup("showcase-shut", Localization.T("settings_windows")) With {
+        Dim shutGroup As New SettingGroup("showcase-shut", Localization.T("settings_group_startup")) With {
             .InitiallyOpen = False,
             .Flow = GroupFlow.OneColumn,
             .Rows = {

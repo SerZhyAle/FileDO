@@ -41,8 +41,9 @@
 /* ---------- the screenshot and its pins ---------- */
 .shot { position:relative; margin:0; border:1px solid var(--border); border-radius:var(--radius);
   background:var(--bg-2); overflow:hidden; box-shadow:var(--shadow); }
-.shot .frame { position:relative; }   /* the pins' percentages are of this box: the image and nothing else */
-.shot img { display:block; width:100%; height:auto; }
+/* the pins' percentages are of this box: the image and nothing else, so it shrinks to a small image */
+.shot .frame { position:relative; width:fit-content; max-width:100%; margin-inline:auto; }
+.shot img { display:block; max-width:100%; height:auto; }   /* never larger than the picture's own size */
 .shot figcaption { padding:.6rem 1rem; font-size:.82rem; color:var(--muted); border-top:1px solid var(--border); }
 /* the theme pair: the page's data-theme chooses; dark is the kit default */
 .shot .on-light { display:none; }

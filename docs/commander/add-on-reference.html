@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-lang="en" data-page-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/add-on-reference.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/add-on-reference.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/add-on-reference.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/add-on-reference.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander with two file panels, the program add-ons extend" />
+    <meta property="og:title" content="Add-on reference - FileDO Commander" />
+    <meta property="og:description" content="FileDO Commander add-ons: every field of addon.json, every channel message of version 1, limits, errors and the built-in sample add-on." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Add-on reference - FileDO Commander",
+        "headline": "Add-on reference - FileDO Commander",
+        "description": "FileDO Commander add-ons: every field of addon.json, every channel message of version 1, limits, errors and the built-in sample add-on.",
+        "url": "https://serzhyale.github.io/FileDO/commander/add-on-reference.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "FileDO", "item": "https://serzhyale.github.io/FileDO/" },
+          { "@type": "ListItem", "position": 2, "name": "FileDO Commander", "item": "https://serzhyale.github.io/FileDO/commander/" },
+          { "@type": "ListItem", "position": 3, "name": "Add-on reference", "item": "https://serzhyale.github.io/FileDO/commander/add-on-reference.html" }
+        ]
+      }
+    </script>
+    <title>Add-on reference - FileDO Commander</title>
+    <meta name="description" content="FileDO Commander add-ons: every field of addon.json, every channel message of version 1, limits, errors and the built-in sample add-on." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Commander</a>
+        <a href="add-ons.html">Write an add-on</a>
+        <a href="settings.html">Settings</a>
+      </nav>
+      <div class="hdr-controls">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1>Add-on reference</h1>
+        <p class="lead">For add-on authors: the <code>addon.json</code> description file and the messages of add-on channel version 1. This page is in English only; start with <a href="add-ons.html">Write an add-on</a>.</p>
+      </div>
+
+      <section class="section" id="manifest">
+        <h2>addon.json, version 1</h2>
+        <p>UTF-8 JSON in the add-on's folder. Commander reads it when you install the add-on, when it loads the list again after a start and on Reload list.</p>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th>Field</th><th>Rules</th></tr></thead>
+            <tbody>
+              <tr><td><code>manifestVersion</code></td><td>Required integer, <code>1</code>.</td></tr>
+              <tr><td><code>channelVersion</code></td><td>Required integer, <code>1</code>.</td></tr>
+              <tr><td><code>id</code></td><td>Required. <code>^[a-z0-9][a-z0-9._-]{0,63}$</code>; choose one of your own: a built-in add-on's id is not used.</td></tr>
+              <tr><td><code>name</code></td><td>Required, shown to the user.</td></tr>
+              <tr><td><code>version</code></td><td>Required text.</td></tr>
+              <tr><td><code>description</code></td><td>Optional text.</td></tr>
+              <tr><td><code>kinds</code></td><td>Required, one or more of <code>place</code>, <code>column</code>, <code>viewer</code>, <code>action</code>.</td></tr>
+              <tr><td><code>executable</code></td><td>Required. A path relative to <code>addon.json</code> or a full path; the file must exist. Total Commander plugin files are refused.</td></tr>
+              <tr><td><code>arguments</code></td><td>Optional array of texts passed to the program. The working folder is the folder of <code>addon.json</code>.</td></tr>
+              <tr><td><code>defaultTimeoutSeconds</code></td><td>Optional integer, <code>1</code> to <code>300</code>, default <code>15</code>. The user can change it.</td></tr>
+              <tr><td><code>place</code></td><td>Optional <code>{ "label": text, "writable": true|false }</code>; the label defaults to <code>name</code>, writable to <code>true</code>.</td></tr>
+              <tr><td><code>columns</code></td><td>Required for <code>column</code>: <code>{ "id", "name", "type", "align", "extensions" }</code>. <code>type</code> is <code>text</code> (default), <code>number</code>, <code>size</code> or <code>date</code>; <code>align</code> is <code>left</code> (default) or <code>right</code>.</td></tr>
+              <tr><td><code>extensions</code></td><td>Required for <code>viewer</code>: file endings such as <code>".md"</code>, or <code>"*"</code>. An exact ending wins over <code>"*"</code>.</td></tr>
+              <tr><td><code>actions</code></td><td>Required for <code>action</code>: <code>{ "id", "name", "scope", "extensions" }</code>. <code>scope</code> is <code>file</code>, <code>folder</code>, <code>selection</code> or <code>any</code> (default).</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Installed add-ons, their switch and their time limit are kept in <code>addons.json</code> in the <code>addons</code> folder of Commander's settings. Nothing is installed by dropping files there.</p>
+      </section>
+
+      <section class="section" id="sample">
+        <h2>The sample add-on</h2>
+        <p><code>filedo_commander.exe --addon-sample [folder]</code> is a reference add-on of all four kinds; with a folder, its place shows that folder. Save the file below as <code>addon.json</code>, put the full path of your <code>filedo_commander.exe</code> into <code>executable</code> and install it. Items and actions named <code>hang</code> never answer, which shows the time limit; <code>crash</code> ends the program, which shows the crash report.</p>
+<pre><code>{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "sample",
+  "name": "Sample add-on",
+  "version": "1.0.0",
+  "kinds": ["place", "column", "viewer", "action"],
+  "executable": "C:\\path\\to\\filedo_commander.exe",
+  "arguments": ["--addon-sample"],
+  "defaultTimeoutSeconds": 15,
+  "place": { "label": "Sample", "writable": true },
+  "columns": [
+    { "id": "tag", "name": "Sample tag", "type": "text", "align": "left", "extensions": ["*"] },
+    { "id": "nameLength", "name": "Name length", "type": "number", "align": "right", "extensions": ["*"] }
+  ],
+  "extensions": [".sample", ".txt"],
+  "actions": [
+    { "id": "ping", "name": "Sample ping", "scope": "any", "extensions": ["*"] },
+    { "id": "hang", "name": "Sample hang", "scope": "any", "extensions": ["*"] },
+    { "id": "crash", "name": "Sample crash", "scope": "any", "extensions": ["*"] }
+  ]
+}</code></pre>
+      </section>
+
+      <section class="section" id="messages">
+        <h2>Messages</h2>
+        <p>One JSON object per line, UTF-8 without a byte order mark. Read standard input line by line; write only JSON to standard output and flush after each line. Every message carries <code>"v": 1</code> and the integer <code>"id"</code> of the request it belongs to.</p>
+<pre><code>{"v":1,"id":1,"op":"hello"}
+{"v":1,"id":1,"ok":true,"name":"Sample add-on","version":"1.0.0","kinds":["place","column","viewer","action"]}</code></pre>
+        <p>A failure answers <code>{"v":1,"id":1,"ok":false,"error":"Words the user reads"}</code>. While a <code>read</code> or <code>write</code> runs, you may send progress lines before the final answer:</p>
+<pre><code>{"v":1,"id":4,"progress":{"done":65536,"total":262144}}</code></pre>
+        <p>When the user stops a job, Commander sends <code>stop</code> with the id of the running request. It needs no answer of its own; answer the stopped request with <code>ok: false</code>.</p>
+<pre><code>{"v":1,"id":9,"op":"stop","target":4}</code></pre>
+      </section>
+
+      <section class="section" id="operations">
+        <h2>Operations</h2>
+        <p>Paths inside a place use <code>/</code> between names; <code>""</code> is the top. Commander sends <code>stop</code> and the requests below; <code>hello</code> is for testing by hand and is not sent by Commander today.</p>
+        <div class="tablewrap">
+          <table class="keytable">
+            <thead><tr><th>op (kind)</th><th>Commander sends, and what you answer</th></tr></thead>
+            <tbody>
+              <tr><td><code>list</code> (place)</td><td><code>path</code>. Answer <code>items</code>: <code>[{ "name", "folder", "size", "modified" }]</code>, where <code>modified</code> is a UTC Windows FILETIME, or <code>0</code>.</td></tr>
+              <tr><td><code>read</code> (place)</td><td><code>path</code>, <code>file</code>. Write the item into the local file <code>file</code>.</td></tr>
+              <tr><td><code>write</code> (place)</td><td><code>path</code>, <code>file</code>. Take the local file <code>file</code> in as <code>path</code>.</td></tr>
+              <tr><td><code>mkdir</code> (place)</td><td><code>path</code>. Make the folder; sent while folders are copied in.</td></tr>
+              <tr><td><code>delete</code> (place)</td><td><code>path</code>. Delete the item; Commander asked the user first. There is no Recycle Bin.</td></tr>
+              <tr><td><code>columns</code> (column)</td><td><code>paths</code> (files only), <code>fields</code> (column ids), and <code>path</code> when there is one file. Answer <code>values</code>: an object keyed by each full path, holding column id and value. A <code>size</code> is bytes, a <code>date</code> a UTC FILETIME integer or ISO text.</td></tr>
+              <tr><td><code>view</code> (viewer)</td><td><code>path</code>. Answer <code>format</code> (<code>"text"</code>), <code>title</code>, <code>text</code>.</td></tr>
+              <tr><td><code>action</code> (action)</td><td><code>action</code> (its id), <code>paths</code>, <code>folder</code>. Answer <code>message</code> and <code>refresh</code> (<code>true</code> reads the panel again).</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section" id="limits">
+        <h2>Time limits, crashes, versions</h2>
+        <p>Each request must be answered within the add-on's time limit; progress lines do not extend it. On a timeout Commander ends your process tree, tells the user and starts a new process on the next request. A process that exits fails every request waiting on it and is restarted the same way. An answer with a <code>"v"</code> other than <code>1</code> stops the process and is reported as another channel version. Standard error is read and discarded, so it never blocks your program.</p>
+        <p>The Microsoft Store (packaged) build of FileDO Commander starts no outside add-ons.</p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span></span><a href="../guides/index.html"><span data-l="en">Guides</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

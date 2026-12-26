@@ -79,7 +79,7 @@ param(
     [string]$Csv,
     [string]$Out,
     [switch]$Screenshots,
-    [string]$Pages = "capacity,speed,duplicates,secure,wipe",
+    [string]$Pages = "commander,capacity,speed,duplicates,secure,wipe",
     [string[]]$Refresh = @(),
     [string[]]$Only = @(),
     [string[]]$SkipFields = @(),
@@ -90,10 +90,15 @@ $ErrorActionPreference = "Stop"
 $msix       = $PSScriptRoot
 $filedoHelper = Join-Path (Split-Path $msix -Parent) 'scripts\filedo-cli.ps1'
 if (Test-Path -LiteralPath $filedoHelper -PathType Leaf) { . $filedoHelper }
+else {
+    # A copy of this script without the repository around it (test-store-tools.ps1) asks natively.
+    function Test-FileDoPath([string]$Path) { Test-Path -LiteralPath $Path }
+    function Get-FileDoMissingPath([string[]]$Path) { foreach ($p in $Path) { if (-not (Test-Path -LiteralPath $p)) { $p } } }
+}
 $ListingDir = Join-Path $msix "listing"
 $ShotDir    = Join-Path $msix "screenshots"
 if (-not $Csv) { $Csv = Join-Path $msix "out\listingData.export.csv" }
-if (-not (Test-Path $Csv)) {
+if (-not (Test-FileDoPath $Csv)) {
     throw "build-store-listing-csv: no export at $Csv. In Partner Center: Store listings > Export listing, save the file there (msix\README.md, section 4)."
 }
 # .NET file APIs resolve relative paths against the process directory, which PowerShell does not
@@ -215,10 +220,13 @@ function Read-ListingSource([string]$path) {
     return $fields
 }
 $source = @{}
-$shared = if (Test-Path (Join-Path $ListingDir "shared.txt")) { Read-ListingSource (Join-Path $ListingDir "shared.txt") } else { @{} }
+$sharedPath = Join-Path $ListingDir "shared.txt"
+$deckPaths = @($Locale.Keys | ForEach-Object { Join-Path $ListingDir "$_.txt" })
+$absentDecks = @(Get-FileDoMissingPath -Path (@($sharedPath) + $deckPaths))
+$shared = if ($absentDecks -notcontains $sharedPath) { Read-ListingSource $sharedPath } else { @{} }
 foreach ($code in $Locale.Keys) {
     $p = Join-Path $ListingDir "$code.txt"
-    if (Test-Path $p) {
+    if ($absentDecks -notcontains $p) {
         $merged = [ordered]@{}
         foreach ($k in $shared.Keys) { $merged[$k] = $shared[$k] }
         $mine = Read-ListingSource $p
@@ -290,6 +298,8 @@ $shotRoot  = Split-Path -Leaf (Split-Path -Parent $Out)
 $shotKinds = @($Pages -split '[,; ]+' | Where-Object { $_ })
 $shots = 0; $shotFiles = New-Object System.Collections.Generic.HashSet[string]
 if ($Screenshots -and -not $FillNothing) {
+    $shotPaths = @(foreach ($kind in $shotKinds) { foreach ($tag in $present) { Join-Path $ShotDir ("{0}-{1}.png" -f $kind, $tag) } })
+    $absentShots = @(if ($shotPaths.Count) { Get-FileDoMissingPath -Path $shotPaths })
     for ($r = 1; $r -lt $rows.Count; $r++) {
         $row = $rows[$r]
         if ($row[$fieldCol] -notmatch '^DesktopScreenshot(\d+)$') { continue }
@@ -299,7 +309,7 @@ if ($Screenshots -and -not $FillNothing) {
             $c = [array]::IndexOf($header, $tag)
             if ($c -lt 0 -or $c -ge $row.Count -or $row[$c] -ne "") { continue }
             $name = "{0}-{1}.png" -f $shotKinds[$n - 1], $tag
-            if (-not (Test-Path (Join-Path $ShotDir $name))) { Write-Host "  missing screenshot $name (run msix\make-screenshots.ps1)" -ForegroundColor Yellow; continue }
+            if ($absentShots -contains (Join-Path $ShotDir $name)) { Write-Host "  missing screenshot $name (run msix\make-screenshots.ps1)" -ForegroundColor Yellow; continue }
             $row[$c] = "$shotRoot/$name"
             [void]$shotFiles.Add($name)
             $shots++
@@ -355,7 +365,10 @@ if (-not $FillNothing) {
 # The folder is made only for a real write: the self-test leaves nothing behind, not even an empty one.
 $text = Format-Csv $rows $newline $trailing $alwaysQuote
 Stop-OnDialect (Get-DialectProblems $text $newline "the file to write")
-if (-not $FillNothing) { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null }
+if (-not $FillNothing) {
+    if (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) { New-FileDoDirectory -Path (Split-Path -Parent $Out) }
+    else { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Out) | Out-Null }
+}
 # The self-test never leaves a file in the import folder: an unpatched CSV sitting there is one
 # careless upload away from a listing that was never filled.
 $target = if ($FillNothing) { [System.IO.Path]::GetTempFileName() } else { $Out }
@@ -364,7 +377,7 @@ Write-Host "export style : $styleNote" -ForegroundColor DarkGray
 
 if ($FillNothing) {
     $same = ([System.IO.File]::ReadAllBytes($Csv) -join ',') -eq ([System.IO.File]::ReadAllBytes($target) -join ',')
-    [System.IO.File]::Delete($target)
+    if (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) { Remove-FileDoItem -Path $target -Permanent } else { [System.IO.File]::Delete($target) }
     Write-Host ("round trip   : {0}" -f $(if ($same) { "byte-identical" } else { "DIFFERS - do not trust a patching run" })) -ForegroundColor $(if ($same) { "Green" } else { "Red" })
     if (-not $same) {
         Write-Host "  The reader/writer does not reproduce this export byte for byte (an unusual quoting or newline style?). Nothing was patched; fix the tool before using it on this file." -ForegroundColor Red

@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"filedo/fsx"
 	"filedo/statedir"
+
+	"golang.org/x/sys/windows"
 )
 
 func writeMirrorTestFile(t *testing.T, path, content string, modTime time.Time) {
@@ -171,6 +174,37 @@ func TestMirrorCopyUpdatePruneAndSingleRunUndo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "added.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("undo did not remove newly copied added.txt: %v", err)
+	}
+}
+
+// An empty folder that the mirror takes away comes back with undo, attributes included.
+func TestMirrorUndoBringsRemovedEmptyFoldersBack(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	_ = newFakeRecycleBackend(t)
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	writeMirrorTestFile(t, filepath.Join(src, "a.txt"), "a", time.Time{})
+	writeMirrorTestFile(t, filepath.Join(dst, "a.txt"), "a", time.Time{})
+	inner := filepath.Join(dst, "empty", "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fsx.SetFolderLook(filepath.Join(dst, "empty"), windows.FILE_ATTRIBUTE_HIDDEN)
+	ans, raw, code := runJSONDispatch(t, "mirror", src, dst, "--yes", "--json")
+	if code != 0 || jsonFloat64(ans.Numbers, "prunedDirs") != 2 || ans.Undo == nil || !ans.Undo.Available {
+		t.Fatalf("code=%d raw=%s", code, raw)
+	}
+	if fileExists(filepath.Join(dst, "empty")) {
+		t.Fatal("the empty folder is still there")
+	}
+	if _, raw, code := runJSONDispatch(t, "undo", fmt.Sprint(ans.Undo.RunID), "--json"); code != 0 {
+		t.Fatalf("undo: code=%d raw=%s", code, raw)
+	}
+	if fi, err := os.Stat(inner); err != nil || !fi.IsDir() {
+		t.Errorf("the empty folders did not come back: %v", err)
+	}
+	if fsx.FolderLook(filepath.Join(dst, "empty"))&windows.FILE_ATTRIBUTE_HIDDEN == 0 {
+		t.Error("the hidden folder came back shown")
 	}
 }
 
@@ -407,5 +441,46 @@ func TestMirrorAtomicRefused(t *testing.T) {
 	ans, raw, code := runJSONDispatch(t, "mirror", src, dst, "--atomic", "--yes", "--json")
 	if code != 10 || ans.Status != "refused" {
 		t.Fatalf("expected exit 10 refused for --atomic, got code=%d status=%q raw=%s", code, ans.Status, raw)
+	}
+}
+
+// The text answer names what the mirror left out; "OK" alone read as "all of
+// it is there".
+func TestMirrorNamesSkippedLinks(t *testing.T) {
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	writeMirrorTestFile(t, filepath.Join(src, "a.txt"), "a", time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+	makeJunction(t, filepath.Join(src, "link"), filepath.Join(src))
+	for i := 0; i < 2; i++ { // the first run copies, the second finds all in sync
+		out, code := run(t, root, "mirror", src, dst)
+		if code != 0 || !strings.Contains(out, "Not mirrored: 1 link(s)") {
+			t.Fatalf("run %d: exit %d, the skipped link is not named\n%s", i, code, out)
+		}
+	}
+	if err := os.Remove(filepath.Join(src, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := run(t, root, "mirror", src, dst); strings.Contains(out, "Not mirrored") {
+		t.Fatalf("nothing was left out, yet the answer says so\n%s", out)
+	}
+}
+
+// A duplicate move makes its target folder; undo takes the folder away again.
+func TestDuplicateMoveUndoRemovesTheFolderItMade(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	_ = newFakeRecycleBackend(t)
+	root := t.TempDir()
+	for _, n := range []string{"one.txt", "two.txt"} {
+		writeMirrorTestFile(t, filepath.Join(root, "in", n), "the same content, long enough", time.Time{})
+	}
+	ans, raw, code := runJSONDispatch(t, filepath.Join(root, "in"), "cd", "abc", "move", filepath.Join(root, "made", "deep"), "-y", "--json")
+	if code != 0 || ans.Undo == nil || !ans.Undo.Available {
+		t.Fatalf("code=%d raw=%s", code, raw)
+	}
+	if _, raw, code := runJSONDispatch(t, "undo", fmt.Sprint(ans.Undo.RunID), "--json"); code != 0 {
+		t.Fatalf("undo: code=%d raw=%s", code, raw)
+	}
+	if fileExists(filepath.Join(root, "made")) {
+		t.Error("the folder made for the duplicates is still there")
 	}
 }

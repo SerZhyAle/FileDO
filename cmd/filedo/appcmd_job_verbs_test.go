@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -23,85 +24,67 @@ func jobsAnswer() func(req appCmdRequest) *appCmdResponse {
 	}})
 }
 
-// TestJobVerbs_ListNotRunningIsExit11: with no first instance `job list` is
-// refused 11 with reason not-running, and nothing is started.
-func TestJobVerbs_ListNotRunningIsExit11(t *testing.T) {
+// TestJobVerbs_ListNotRunningAnswersFromCards: with no first instance `job
+// list` is answered from the run cards (FILEDO-0415; it was refused 11 before),
+// and nothing is started.
+func TestJobVerbs_ListNotRunningAnswersFromCards(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
 	h := newAppCmdHarness(t, testPipePath(t))
-	if code := runAppCmd(t, "job", "list", "--json"); code != 11 {
-		t.Fatalf("exit %d, want 11", code)
+	if code := runAppCmd(t, "job", "list", "--json"); code != 0 {
+		t.Fatalf("exit %d, want 0", code)
 	}
 	var r appCmdResponse
-	if err := json.Unmarshal(h.out.Bytes(), &r); err != nil || r.Reason != "not-running" || r.Status != "refused" {
+	if err := json.Unmarshal(h.out.Bytes(), &r); err != nil || r.Status != "done" {
 		t.Fatalf("job list --json: %q", h.out.String())
+	}
+	if jobs, ok := r.Data["jobs"].([]interface{}); !ok || len(jobs) != 0 {
+		t.Fatalf("data.jobs = %v, want an empty array with no cards", r.Data["jobs"])
 	}
 	if h.launched != 0 {
 		t.Fatal("job list started the window program")
 	}
 }
 
-// TestJobVerbs_ListPrintsEachRun: the request is the canonical verb with the raw
-// arguments; the answer's runs are printed one to a line, and with --json the
-// response line itself carries both of them.
-func TestJobVerbs_ListPrintsEachRun(t *testing.T) {
+// TestJobVerbs_ListWithHostStaysLocal: with the window program running, `job
+// list` is still answered from the run cards and never touches the pipe
+// (APP-COMMANDS 0.10 section 14 item AG.2: forward never); the host's own
+// snapshot stays for the consumers that ask it directly.
+func TestJobVerbs_ListWithHostStaysLocal(t *testing.T) {
 	pipe := testPipePath(t)
 	h := newAppCmdHarness(t, pipe)
 	f := startFakeFirstInstance(t, pipe, jobsAnswer())
-	if code := runAppCmd(t, "job", "list"); code != 0 {
+	saved := runIdentity
+	t.Cleanup(func() { runIdentity = saved })
+	writeTestCard(t, "local-1", os.Getpid(), ownProcessStartTime())
+	if code := runAppCmd(t, "job", "list", "--json"); code != 0 {
 		t.Fatalf("exit %d, want 0; err %q", code, h.err.String())
 	}
-	lines := strings.Split(strings.TrimSpace(h.out.String()), "\n")
-	var shell, manager string
-	for _, l := range lines {
-		switch {
-		case strings.Contains(l, "shell"):
-			shell = l
-		case strings.Contains(l, "manager"):
-			manager = l
-		}
-	}
-	for _, want := range []string{"test", "running", "write", "45%"} {
-		if !strings.Contains(shell, want) {
-			t.Errorf("the run of the main window printed %q, want it to say %q", shell, want)
-		}
-	}
-	if !strings.Contains(manager, "unmount") || !strings.Contains(manager, "queued") || strings.Contains(manager, "%") {
-		t.Errorf("the queued operation printed %q, want its verb and state and no percent", manager)
-	}
-
-	h.out.Reset()
-	if code := runAppCmd(t, "job", "list", "--json"); code != 0 {
-		t.Fatalf("--json: exit %d, want 0", code)
-	}
 	var r appCmdResponse
-	if err := json.Unmarshal(h.out.Bytes(), &r); err != nil {
+	if err := json.Unmarshal(h.out.Bytes(), &r); err != nil || r.Status != "done" {
 		t.Fatalf("job list --json: %q", h.out.String())
 	}
-	if jobs, _ := r.Data["jobs"].([]interface{}); len(jobs) != 2 {
-		t.Errorf("data.jobs holds %v, want both runs", r.Data["jobs"])
+	jobs, _ := r.Data["jobs"].([]interface{})
+	if len(jobs) != 1 || jobs[0].(map[string]interface{})["runId"] != "local-1" {
+		t.Errorf("data.jobs holds %v, want only the run card", r.Data["jobs"])
 	}
-
+	if _, ok := r.Data["queues"].([]interface{}); !ok {
+		t.Errorf("data.queues = %v, want an array", r.Data["queues"])
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.requests) != 2 || f.requests[0].Command != "job list" || len(f.requests[0].Args) != 0 ||
-		!reflect.DeepEqual(f.requests[1].Args, []string{"--json"}) {
-		t.Errorf("requests %+v, want job list with no arguments, then with the raw --json", f.requests)
+	if len(f.requests) != 0 {
+		t.Errorf("requests %+v, want none: job list never forwards", f.requests)
 	}
 	if h.launched != 0 {
-		t.Error("a running first instance was started again")
+		t.Error("job list started the window program")
 	}
 }
 
-// TestJobVerbs_ListEmptyPrintsNoRunLine: an empty array prints the sentence the
-// program sent and no run line, and exits 0.
-func TestJobVerbs_ListEmptyPrintsNoRunLine(t *testing.T) {
-	pipe := testPipePath(t)
-	h := newAppCmdHarness(t, pipe)
-	startFakeFirstInstance(t, pipe, doneAnswer(map[string]interface{}{"jobs": []interface{}{}}))
-	if code := runAppCmd(t, "job", "list"); code != 0 {
-		t.Fatalf("exit %d, want 0", code)
-	}
-	if strings.TrimSpace(h.out.String()) != "ok" {
-		t.Errorf("printed %q, want only the program's sentence", h.out.String())
+// TestJobVerbs_ListBadStateRefused: an unknown --state value is refused 10.
+func TestJobVerbs_ListBadStateRefused(t *testing.T) {
+	newAppCmdHarness(t, testPipePath(t))
+	if code := runAppCmd(t, "job", "list", "--state", "bogus"); code != 10 {
+		t.Fatalf("exit %d, want 10", code)
 	}
 }
 
@@ -244,8 +227,9 @@ func TestJobVerbs_ManifestRows(t *testing.T) {
 		byName[c.Name] = c
 	}
 	list, stop := byName["job list"], byName["job stop"]
-	if list.Risk != "safe" || list.ColdStart != "refuse" {
-		t.Errorf("job list is %s/%s, want safe/refuse", list.Risk, list.ColdStart)
+	// job list answers from the run cards with no window program (FILEDO-0415).
+	if list.Risk != "safe" || list.ColdStart != "oneshot" {
+		t.Errorf("job list is %s/%s, want safe/oneshot", list.Risk, list.ColdStart)
 	}
 	if stop.Risk != "safe" || stop.ColdStart != "oneshot" || stop.TimeoutMs < 10000 {
 		t.Errorf("job stop is %s/%s/%d ms, want safe/oneshot and a bound of at least 10 s", stop.Risk, stop.ColdStart, stop.TimeoutMs)

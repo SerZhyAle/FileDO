@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Доповнення</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Доповнення</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Доповнення</h1></div>
+    <p class="lead">Нові місця, стовпці, переглядачі та дії, що працюють окремими програмами</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-add-ons.uk.dark.png" width="984" height="861" alt="Доповнення: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-settings-add-ons.uk.light.png" width="984" height="861" alt="">
+      <a class="pin" style="--x:28.5%;--y:6.4%" href="#e-addons-owner-policy" aria-label="1, Встановлення лише власником">1</a>
+      <a class="pin" style="--x:28.5%;--y:13.7%" href="#e-addons-install" aria-label="2, Встановити доповнення">2</a>
+      <a class="pin" style="--x:27.2%;--y:23.1%" href="#e-list" aria-label="3, Встановлені доповнення">3</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="6, Довідка">6</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <p>Ці налаштування можна змінювати в будь-якому порядку.</p>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-addons-owner-policy">
+      <summary><span class="mk">1</span><span><span class="name">Встановлення лише власником</span><span class="one">Ніщо не запускається, доки ви це не встановите й не ввімкнете.</span></span></summary>
+      <div class="full">
+        <p>Доповнення - це окрема програма, описана файлом addon.json. Commander запускає її лише після того, як ви встановите її тут. Бінарні плагіни Total Commander (.dll, .wdx, .wlx, .wcx, .wfx) не завантажуються ніколи.</p>
+      </div>
+    </details>
+    <details class="el" id="e-addons-install">
+      <summary><span class="mk">2</span><span><span class="name">Встановити доповнення</span><span class="one">Додайте доповнення з його файлу addon.json.</span></span></summary>
+      <div class="full">
+        <p>Виберіть «Встановити..» і вкажіть файл addon.json. Файл, що не пройшов перевірку, відхиляється з поясненням причини. «Оновити список» заново читає встановлені доповнення.</p>
+      </div>
+    </details>
+    <details class="el" id="e-list">
+      <summary><span class="mk">3</span><span><span class="name">Встановлені доповнення</span><span class="one">Увімкніть чи вимкніть доповнення, обмежте його час або видаліть.</span></span></summary>
+      <div class="full">
+        <p>Позначка вмикає та вимикає доповнення. «Ліміт часу..» задає, скільки воно може працювати, від 1 до 300 секунд; зависле доповнення тоді зупиняється, а панелі працюють далі. «Видалити» прибирає доповнення зі списку, лишаючи його файли на диску. Три вбудовані доповнення стовпців для знімків, відео та документів можна вимкнути, але не видалити.</p>
+      </div>
+    </details>
+    <details class="el" id="e-use">
+      <summary><span class="mk">4</span><span><span class="name">Де видно доповнення</span><span class="one">У меню дисків, у стовпцях, у переглядачі та в меню.</span></span></summary>
+      <div class="full">
+        <p>Доповнення-місце з'являється в меню дисків і відкривається як тека. Доповнення стовпців у фоні заповнює власні стовпці. Доповнення-переглядач показує свої типи файлів за F3, якщо ви не задали власний переглядач, і у швидкому перегляді. Доповнення-дія міститься в підменю «Доповнення» контекстного меню та у списку команд і виконується завданням у смузі завдань.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-store">
+      <summary><span class="mk">5</span><span><span class="name">Версія з Microsoft Store</span><span class="one">Версія зі Store запускає лише вбудовані доповнення.</span></span></summary>
+      <div class="full">
+        <p>У версії з Microsoft Store «Встановити..» недоступне, а чужі доповнення не запускаються. Про це сказано у верхній частині сторінки.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Загальні</b><span class="pill">Вікно</span><small>Мова, світла чи темна тема, колірна схема і клавіші</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

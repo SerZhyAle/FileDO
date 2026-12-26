@@ -110,7 +110,7 @@ foreach ($k in $expected.Keys) {
 }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "filedo-manifest-$version-$PID"
-New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+New-FileDoDirectory -Path $tmp
 try {
     $dlOut = (& gh release download $tag --repo $repo --pattern '*.sha256' --dir $tmp --clobber 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0) {
@@ -124,7 +124,7 @@ try {
         $shaName = "$binName.sha256"
         $binAsset = $byName[$binName]
         $shaPath = Join-Path $tmp $shaName
-        if (-not (Test-Path -LiteralPath $shaPath -PathType Leaf)) {
+        if (-not (Test-FileDoPath -Path $shaPath -PathType Leaf)) {
             Stop-Unverified "downloaded sidecar '$shaName' is missing"
         }
         $shaText = ([IO.File]::ReadAllText($shaPath)).Trim()
@@ -172,8 +172,8 @@ try {
     }
 
     $parentDir = Split-Path $OutPath -Parent
-    if ($parentDir -and -not (Test-Path -LiteralPath $parentDir)) {
-        New-Item -ItemType Directory -Force -Path $parentDir | Out-Null
+    if ($parentDir -and -not (Test-FileDoPath -Path $parentDir)) {
+        New-FileDoDirectory -Path $parentDir
     }
     $json = (($manifest | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n"
     [IO.File]::WriteAllText($OutPath, $json, [Text.UTF8Encoding]::new($false))

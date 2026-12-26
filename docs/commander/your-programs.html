@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/your-programs.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/your-programs.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/your-programs.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/your-programs.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/your-programs.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/your-programs.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander with installed program buttons" />
+    <meta property="og:title" content="Your programs light up - FileDO Commander" />
+    <meta property="og:description" content="See what each installed program adds to FileDO Commander, how to use another copy, and what to do when a program says no." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Your programs light up - FileDO Commander",
+        "headline": "Your programs light up - FileDO Commander",
+        "description": "See what each installed program adds to FileDO Commander, how to use another copy, and what to do when a program says no.",
+        "url": "https://serzhyale.github.io/FileDO/commander/your-programs.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <title>Your programs light up - FileDO Commander</title>
+    <meta name="description" content="See what each installed program adds to FileDO Commander, how to use another copy, and what to do when a program says no." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l = n.indexOf("ru") === 0 ? "ru" : n.indexOf("uk") === 0 ? "ua" : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html">Commander</a>
+        <a href="first-steps.html"><span data-l="en">First steps</span><span data-l="ru">Первые шаги</span><span data-l="ua">Перші кроки</span></a>
+        <a href="keys.html"><span data-l="en">Keys</span><span data-l="ru">Клавиши</span><span data-l="ua">Клавіші</span></a>
+        <a href="settings.html"><span data-l="en">Settings</span><span data-l="ru">Настройки</span><span data-l="ua">Налаштування</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-set-lang="ua">UA</button>
+        </div>
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1>
+          <span data-l="en">Your programs light up</span>
+          <span data-l="ru">Ваши программы оживают</span>
+          <span data-l="ua">Ваші програми оживають</span>
+        </h1>
+        <p class="lead">
+          <span data-l="en">FileDO Commander discovers installed sibling and helper programs, lights up their buttons, lets you pick another copy, and explains what "a program says no" means.</span>
+          <span data-l="ru">FileDO Commander находит установленные программы, подсвечивает их кнопки, позволяет выбрать другую копию и объясняет, что означает отказ программы.</span>
+          <span data-l="ua">FileDO Commander знаходить установлені програми, підсвічує їхні кнопки, дозволяє вибрати іншу копію та пояснює, що означає відмова програми.</span>
+        </p>
+      </div>
+      <section class="section" id="what-each-adds">
+        <h2><span data-l="en">What each installed program adds</span><span data-l="ru">Что добавляет каждая программа</span><span data-l="ua">Що додає кожна програма</span></h2>
+        <p><span data-l="en">When a supported program is installed on your PC, its actions light up on the bar and in the command list without manual setup.</span><span data-l="ru">Когда поддерживаемая программа установлена на компьютере, её действия сразу появляются на панели и в списке команд без ручной настройки.</span><span data-l="ua">Коли підтримувана програма встановлена на комп'ютері, її дії одразу з'являються на панелі та у списку команд без ручного налаштування.</span></p>
+      </section>
+      <section class="section" id="use-another-copy">
+        <h2><span data-l="en">Use another copy</span><span data-l="ru">Выбрать другую копию</span><span data-l="ua">Вибрати іншу копію</span></h2>
+        <p><span data-l="en">If you keep a portable build or a newer test copy in another folder, open Settings → My programs and choose "Use another copy" to point Commander at that executable.</span><span data-l="ru">Если у вас есть портативная сборка или другая версия в отдельной папке, откройте Настройки → Мои программы и нажмите «Выбрать другую копию», чтобы указать нужный файл.</span><span data-l="ua">Якщо у вас є портативна збірка або інша версія в окремій теці, відкрийте Налаштування → Мої програми та натисніть «Вибрати іншу копію», щоб вказати потрібний файл.</span></p>
+      </section>
+      <section class="section" id="program-says-no">
+        <h2><span data-l="en">What "a program says no" means and which switch to turn on</span><span data-l="ru">Что значит «программа отказала» и какой переключатель включить</span><span data-l="ua">Що означає «програма відмовила» і який перемикач увімкнути</span></h2>
+        <p><span data-l="en">Some programs require an explicit automation or CLI switch to be enabled in their own settings before external tools can call them. Commander shows the exact switch name so you can turn it on yourself.</span><span data-l="ru">Некоторые программы требуют явно включить разрешение на внешние команды в своих собственных настройках. Commander показывает точное название этого переключателя, чтобы вы могли включить его сами.</span><span data-l="ua">Деякі програми вимагають явно ввімкнути дозвіл на зовнішні команди у власних налаштуваннях. Commander показує точну назву цього перемикача, щоб ви могли ввімкнути його самі.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span>
+            <a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: { title: "Your programs light up - FileDO Commander", description: "See what each installed program adds to FileDO Commander, how to use another copy, and what to do when a program says no." },
+        ru: { title: "Ваши программы оживают - FileDO Commander", description: "Что добавляет каждая установленная программа, как выбрать другую копию и что делать при отказе программы." },
+        ua: { title: "Ваші програми оживають - FileDO Commander", description: "Що додає кожна встановлена програма, як вибрати іншу копію та що робити у разі відмови програми." }
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

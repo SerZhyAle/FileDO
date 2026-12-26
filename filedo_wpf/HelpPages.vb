@@ -7,29 +7,6 @@ Imports System.IO
 Imports System.Text
 
 ' The help pages, written (SP-0168; contract CONTEXT-HELP 0.1 rules 8-14).
-Public Class HelpPin
-    Public ElementId As String = ""
-    Public X As Double
-    Public Y As Double
-End Class
-
-Public Class HelpShot
-    Public Width As Integer
-    Public Height As Integer
-    Public ReadOnly Pins As New List(Of HelpPin)()
-    Public ReadOnly Absent As New List(Of String)()
-    Public ReadOnly Glyphs As New Dictionary(Of String, String)(StringComparer.Ordinal)
-
-    Public Function PinFor(elementId As String) As HelpPin
-        Return Pins.FirstOrDefault(Function(p) String.Equals(p.ElementId, elementId, StringComparison.Ordinal))
-    End Function
-
-    Public Function GlyphOf(elementId As String) As String
-        Dim id As String = Nothing
-        Return If(Glyphs.TryGetValue(elementId, id), id, "")
-    End Function
-End Class
-
 Public Module HelpPages
 
     Public ReadOnly HelpLanguages As String() = Localization.Languages
@@ -42,6 +19,19 @@ Public Module HelpPages
 
     Public Function Build(folder As String) As Integer
         Dim failed = False
+        ' FILEDO-0489: from reviewed stage output only Commander's pages are written - the others would
+        ' need a new capture over their approved pictures - and nothing is written from a partial set.
+        Dim stage = HelpCapture.StageFolder()
+        If stage <> "" Then
+            Dim problems = HelpCapture.StageProblems(stage)
+            For Each line In problems
+                Console.Error.WriteLine("stage: " & line)
+            Next
+            If problems.Count > 0 Then
+                Console.Error.WriteLine("build-help failed: " & problems.Count.ToString() & " staged picture(s) missing or not matching, nothing written")
+                Return 1
+            End If
+        End If
         Dim saved = ShellSettings.ValuesForTest
         Dim savedLang = ShellSettings.LanguageOverride
         ShellSettings.ValuesForTest = New Dictionary(Of String, Object)()
@@ -50,12 +40,24 @@ Public Module HelpPages
             Directory.CreateDirectory(Path.Combine(folder, "img"))
             CopyKit(folder)
             Dim stamp = LogReport.BuildStamp()
+            ' A comma-separated list of page ids in FILEDO_HELP_ONLY captures those pages again and leaves the rest.
+            Dim only = If(Environment.GetEnvironmentVariable("FILEDO_HELP_ONLY"), "").Split({","c, " "c}, StringSplitOptions.RemoveEmptyEntries)
+            ' FILEDO-0500: Commander's pictures are drawn by Commander itself; without it their pages are left.
+            Dim commander = If(stage = "", HelpCapture.CommanderExe(), "")
+            If stage <> "" Then
+                Console.WriteLine("commander pages only, pictures from " & HelpCapture.StageVariable)
+            ElseIf commander = "" Then
+                Console.WriteLine("commander pages skipped: filedo_commander.exe not found (set " & HelpCapture.CommanderExeVariable & ")")
+            End If
             For Each lang In HelpLanguages
                 ShellSettings.LanguageOverride = lang
                 Localization.ResetShellDict()
                 Dim dict = Localization.GetDict(lang)
                 Directory.CreateDirectory(Path.Combine(folder, lang))
                 For Each page In HelpContent.Pages
+                    If only.Length > 0 AndAlso Not only.Contains(page.Id, StringComparer.OrdinalIgnoreCase) Then Continue For
+                    Dim isCommander = HelpCapture.IsCommanderPage(page)
+                    If If(stage = "", commander = "" AndAlso isCommander, Not isCommander) Then Continue For
                     Dim shots As New Dictionary(Of String, HelpShot)()
                     For Each themeName In HelpThemes
                         Try
@@ -479,8 +481,15 @@ Public Module HelpPages
 
         sb.Append("  <h2>").Append(HtmlText(T(dict, "help_ix_disks"))).Append("</h2>").Append(vbLf)
         sb.Append("  <ul class=""related"">").Append(vbLf)
-        For Each p In HelpContent.Pages.Where(Function(x) Not x.Capture.StartsWith("shell", StringComparison.Ordinal))
+        For Each p In HelpContent.Pages.Where(Function(x) x.Capture.StartsWith("disk-manager", StringComparison.Ordinal))
             sb.Append(RelatedHtml(New HelpLinkDef("window", p.Id, p.TitleKey, IndexNoteKey(p)), dict))
+        Next
+        sb.Append("  </ul>").Append(vbLf).Append(vbLf)
+
+        sb.Append("  <h2>").Append(HtmlText(T(dict, "help_cmdr_title"))).Append("</h2>").Append(vbLf)
+        sb.Append("  <ul class=""related"">").Append(vbLf)
+        For Each p In CommanderHelpContent.Pages
+            sb.Append(RelatedHtml(New HelpLinkDef("window", p.Id, p.TitleKey, p.ForKey), dict))
         Next
         sb.Append("  </ul>").Append(vbLf).Append(vbLf)
 

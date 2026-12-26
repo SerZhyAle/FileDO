@@ -318,8 +318,10 @@ func TestFakeCapacityCatchesDelayedCorruptionOfNonAnchorFile(t *testing.T) {
 	if !strings.Contains(err.Error(), "file 7 (") {
 		t.Errorf("the defect does not name file 7: %v", err)
 	}
-	if len(currentRun.filesLeft) != 10 {
-		t.Errorf("filesLeft names %d files, want the 10 kept as evidence", len(currentRun.filesLeft))
+	// A busy disk slows a write down, and the test then reads everything back
+	// before the tenth file: what counts is that every file written is kept.
+	if len(currentRun.filesLeft) != len(paths) {
+		t.Errorf("filesLeft names %d files, want the %d kept as evidence", len(currentRun.filesLeft), len(paths))
 	}
 }
 
@@ -556,6 +558,8 @@ func TestPlanFitsFreeSpace(t *testing.T) {
 		{"default on 500 GB FAT32", 500 * capGiB, 100, "FAT32", false, false, 100},
 		{"FAT16 root directory", 1900 * capMiB, 1000, "FAT", false, true, 1},
 		{"exFAT has no 4 GB limit", 1000 * capGiB, 10, "exFAT", false, false, 10},
+		{"whole megabytes on a small volume", 284 * capMiB, 100, "NTFS", false, false, 80},
+		{"half a megabyte lost per file", 208 * capMiB, 100, "NTFS", false, false, 90},
 		{"too little space", 50 * capMiB, 100, "NTFS", true, false, 0},
 		{"no files", 10 * capGiB, 0, "NTFS", true, false, 0},
 	}
@@ -574,6 +578,9 @@ func TestPlanFitsFreeSpace(t *testing.T) {
 			if p.Files < c.minFiles || p.FileSize < capMiB || p.FileSize%capMiB != 0 {
 				t.Errorf("plan %d files of %d bytes", p.Files, p.FileSize)
 			}
+			if p.Target() < p.Budget/100*94 {
+				t.Errorf("%d files of %d MB leave too much of the budget %d out", p.Files, p.FileSize/capMiB, p.Budget)
+			}
 			if p.Target() > p.Budget || p.Budget > c.free {
 				t.Errorf("target %d over budget %d (free %d)", p.Target(), p.Budget, c.free)
 			}
@@ -584,6 +591,39 @@ func TestPlanFitsFreeSpace(t *testing.T) {
 				t.Errorf("SubDir %q, want one: %v", p.SubDir, c.wantSub)
 			}
 		})
+	}
+}
+
+// A byte limit bounds what the plan writes and marks it as a sample; no limit,
+// or one the free space never reaches, leaves the plan as it was.
+func TestPlanCapacitySample(t *testing.T) {
+	v := volumeFacts{Total: 128 * capGiB, FileSystem: "NTFS"}
+	full, err := planCapacityTest(64*capGiB, 100, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, limit := range []int64{0, 64 * capGiB} {
+		p, err := planCapacitySample(64*capGiB, 100, v, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Sample || p.Target() != full.Target() || p.Files != full.Files {
+			t.Errorf("limit %d: %+v, want the full plan %+v", limit, p, full)
+		}
+	}
+	for _, limit := range []int64{capacityMinTestBytes, capGiB} {
+		p, err := planCapacitySample(64*capGiB, 1000, v, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !p.Sample || p.Target() > limit || p.Target() < limit/2 {
+			t.Errorf("limit %d: plan writes %d, sample %v", limit, p.Target(), p.Sample)
+		}
+	}
+	for _, limit := range []int64{-1, capMiB} {
+		if p, err := planCapacitySample(64*capGiB, 100, v, limit); err == nil {
+			t.Errorf("limit %d accepted: %+v", limit, p)
+		}
 	}
 }
 
@@ -1447,5 +1487,390 @@ func TestFillDelEventNumbersAndOutcome(t *testing.T) {
 		}
 		nums := res["numbers"].(map[string]interface{})
 		wantNum(t, nums, "filesNotDeleted", 1)
+	})
+}
+
+type pathFailCleanupTester struct {
+	*FolderTester
+	failPaths map[string]bool
+}
+
+func (f *pathFailCleanupTester) CleanupTestFile(p string) error {
+	if f.failPaths[p] {
+		return &os.PathError{Op: "remove", Path: p, Err: windows.ERROR_SHARING_VIOLATION}
+	}
+	return f.FolderTester.CleanupTestFile(p)
+}
+
+// FILEDO-0851: capacityRun.stopped records written/deleted counts and any
+// undeleted complete or partial files while keeping verdict Stopped (exit 16).
+func TestCapacityRunStoppedRecordsNumbersAndFilesLeft(t *testing.T) {
+	wantNum := func(t *testing.T, nums map[string]interface{}, key string, want int64) {
+		t.Helper()
+		raw, ok := nums[key]
+		if !ok {
+			t.Fatalf("numbers[%q] missing from %v", key, nums)
+		}
+		got, ok := raw.(float64)
+		if !ok || int64(got) != want {
+			t.Fatalf("numbers[%q] = %v (%T), want %d", key, raw, raw, want)
+		}
+	}
+	makeFiles := func(t *testing.T, dir string, count int) []string {
+		t.Helper()
+		var paths []string
+		for i := 1; i <= count; i++ {
+			p := filepath.Join(dir, fmt.Sprintf("FILL_%03d.tmp", i))
+			if err := os.WriteFile(p, []byte("test"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, p)
+		}
+		return paths
+	}
+	newRun := func(dir string, failPaths map[string]bool, created []string, fileSize int64, logger *HistoryLogger) *capacityRun {
+		ft := &pathFailCleanupTester{FolderTester: NewFolderTester(dir), failPaths: failPaths}
+		return &capacityRun{
+			tester:     ft,
+			targetPath: dir,
+			plan:       capacityPlan{Files: 5, FileSize: fileSize},
+			result: &FakeCapacityTestResult{
+				FilesCreated:   len(created),
+				TotalDataBytes: int64(len(created)) * fileSize,
+				CreatedFiles:   created,
+			},
+			logger: logger,
+			ctx:    context.Background(),
+		}
+	}
+
+	t.Run("all_removed", func(t *testing.T) {
+		events := stopRunFixture(t)
+		dir := t.TempDir()
+		const fileSize int64 = 100 << 20
+		created := makeFiles(t, dir, 3)
+		partial := filepath.Join(dir, "FILL_004.tmp")
+		if err := os.WriteFile(partial, []byte("part"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		logger := NewHistoryLogger([]string{"test"})
+		beginRun(runJudges, "test", dir, nil)
+		globalInterruptHandler.Interrupt()
+		_, err := newRun(dir, nil, created, fileSize, logger).stopped(partial)
+		if err == nil || errors.Is(err, errDefect) || !errors.Is(err, errRunStopped) {
+			t.Fatalf("err = %v, want stopped without defect", err)
+		}
+		reportOpError(err, dir, logger)
+		finishRun()
+		res := lastResult(t, events)
+		if res["verdict"] != string(VerdictStopped) || globalExitCode != 16 {
+			t.Fatalf("verdict=%v exit=%d, want Stopped/16", res["verdict"], globalExitCode)
+		}
+		nums := res["numbers"].(map[string]interface{})
+		wantNum(t, nums, "filesWritten", 3)
+		wantNum(t, nums, "bytesWritten", 3*fileSize)
+		wantNum(t, nums, "filesDeleted", 3)
+		wantNum(t, nums, "filesNotDeleted", 0)
+		if _, hasLeft := res["filesLeft"]; hasLeft {
+			t.Fatalf("unexpected filesLeft: %v", res["filesLeft"])
+		}
+		if currentRun.data["artifactsRemaining"] != false {
+			t.Fatalf("artifactsRemaining = %v, want false", currentRun.data["artifactsRemaining"])
+		}
+		if logger.entry.Results["filesDeleted"] != true {
+			t.Fatalf("history filesDeleted = %v, want true", logger.entry.Results["filesDeleted"])
+		}
+	})
+
+	t.Run("created_file_cleanup_failed", func(t *testing.T) {
+		events := stopRunFixture(t)
+		dir := t.TempDir()
+		const fileSize int64 = 100 << 20
+		created := makeFiles(t, dir, 3)
+		logger := NewHistoryLogger([]string{"test"})
+		beginRun(runJudges, "test", dir, nil)
+		globalInterruptHandler.Interrupt()
+		_, err := newRun(dir, map[string]bool{created[1]: true}, created, fileSize, logger).stopped("")
+		if err == nil || errors.Is(err, errDefect) || !errors.Is(err, errRunStopped) {
+			t.Fatalf("err = %v, want stopped without defect", err)
+		}
+		reportOpError(err, dir, logger)
+		finishRun()
+		res := lastResult(t, events)
+		if res["verdict"] != string(VerdictStopped) || globalExitCode != 16 {
+			t.Fatalf("verdict=%v exit=%d, want Stopped/16", res["verdict"], globalExitCode)
+		}
+		nums := res["numbers"].(map[string]interface{})
+		wantNum(t, nums, "filesWritten", 3)
+		wantNum(t, nums, "bytesWritten", 3*fileSize)
+		wantNum(t, nums, "filesDeleted", 2)
+		wantNum(t, nums, "filesNotDeleted", 1)
+		wantNum(t, nums, "filesLeftTotal", 1)
+		fl, ok := res["filesLeft"].([]interface{})
+		if !ok || len(fl) != 1 || fl[0] != created[1] {
+			t.Fatalf("filesLeft = %v, want [%s]", res["filesLeft"], created[1])
+		}
+		if currentRun.data["artifactsRemaining"] != true {
+			t.Fatalf("artifactsRemaining = %v, want true", currentRun.data["artifactsRemaining"])
+		}
+		if currentRun.next == nil || currentRun.next.SuggestedCommand == "" {
+			t.Fatalf("expected cleanup next command when files remain, got %+v", currentRun.next)
+		}
+		if logger.entry.Results["filesDeleted"] != false {
+			t.Fatalf("history filesDeleted = %v, want false", logger.entry.Results["filesDeleted"])
+		}
+	})
+
+	t.Run("partial_file_cleanup_failed", func(t *testing.T) {
+		events := stopRunFixture(t)
+		dir := t.TempDir()
+		const fileSize int64 = 50 << 20
+		created := makeFiles(t, dir, 1)
+		partial := filepath.Join(dir, "FILL_002.tmp")
+		if err := os.WriteFile(partial, []byte("part"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		logger := NewHistoryLogger([]string{"test"})
+		beginRun(runJudges, "test", dir, nil)
+		globalInterruptHandler.Interrupt()
+		_, err := newRun(dir, map[string]bool{partial: true}, created, fileSize, logger).stopped(partial)
+		if err == nil || errors.Is(err, errDefect) || !errors.Is(err, errRunStopped) {
+			t.Fatalf("err = %v, want stopped without defect", err)
+		}
+		reportOpError(err, dir, logger)
+		finishRun()
+		res := lastResult(t, events)
+		if res["verdict"] != string(VerdictStopped) || globalExitCode != 16 {
+			t.Fatalf("verdict=%v exit=%d, want Stopped/16", res["verdict"], globalExitCode)
+		}
+		nums := res["numbers"].(map[string]interface{})
+		wantNum(t, nums, "filesWritten", 1)
+		wantNum(t, nums, "bytesWritten", fileSize)
+		wantNum(t, nums, "filesDeleted", 1)
+		wantNum(t, nums, "filesNotDeleted", 1)
+		wantNum(t, nums, "filesLeftTotal", 1)
+		fl, ok := res["filesLeft"].([]interface{})
+		if !ok || len(fl) != 1 || fl[0] != partial {
+			t.Fatalf("filesLeft = %v, want [%s]", res["filesLeft"], partial)
+		}
+		if currentRun.data["artifactsRemaining"] != true {
+			t.Fatalf("artifactsRemaining = %v, want true", currentRun.data["artifactsRemaining"])
+		}
+		if logger.entry.Results["filesDeleted"] != false {
+			t.Fatalf("history filesDeleted = %v, want false", logger.entry.Results["filesDeleted"])
+		}
+	})
+
+	t.Run("already_gone_excluded", func(t *testing.T) {
+		events := stopRunFixture(t)
+		dir := t.TempDir()
+		const fileSize int64 = 100 << 20
+		created := makeFiles(t, dir, 2)
+		if err := os.Remove(created[0]); err != nil {
+			t.Fatal(err)
+		}
+		logger := NewHistoryLogger([]string{"test"})
+		beginRun(runJudges, "test", dir, nil)
+		globalInterruptHandler.Interrupt()
+		_, err := newRun(dir, nil, created, fileSize, logger).stopped("")
+		if err == nil || errors.Is(err, errDefect) || !errors.Is(err, errRunStopped) {
+			t.Fatalf("err = %v, want stopped without defect", err)
+		}
+		reportOpError(err, dir, logger)
+		finishRun()
+		res := lastResult(t, events)
+		if res["verdict"] != string(VerdictStopped) || globalExitCode != 16 {
+			t.Fatalf("verdict=%v exit=%d, want Stopped/16", res["verdict"], globalExitCode)
+		}
+		nums := res["numbers"].(map[string]interface{})
+		wantNum(t, nums, "filesWritten", 2)
+		wantNum(t, nums, "bytesWritten", 2*fileSize)
+		wantNum(t, nums, "filesDeleted", 1)
+		wantNum(t, nums, "filesNotDeleted", 0)
+		if _, hasLeft := res["filesLeft"]; hasLeft {
+			t.Fatalf("unexpected filesLeft: %v", res["filesLeft"])
+		}
+		if currentRun.data["artifactsRemaining"] != false {
+			t.Fatalf("artifactsRemaining = %v, want false", currentRun.data["artifactsRemaining"])
+		}
+		if logger.entry.Results["filesDeleted"] != true {
+			t.Fatalf("history filesDeleted = %v, want true", logger.entry.Results["filesDeleted"])
+		}
+	})
+}
+
+// FILEDO-0865: runGenericFakeCapacityTest streams byte-level CLI-EVENT-STREAM
+// progress events during file writes (including mid-file 1), on file
+// completions, and during the final verification pass.
+func TestFakeCapacityEmitsLiveProgress(t *testing.T) {
+	t.Run("mid_file_byte_stream", func(t *testing.T) {
+		withCapacityStubs(t, 1<<40, 1<<41)
+		read := withJobEvents(t)
+		oldInterval := capacityProgressInterval
+		capacityProgressInterval = 20 * time.Millisecond
+		t.Cleanup(func() { capacityProgressInterval = oldInterval })
+
+		dir := t.TempDir()
+		ft := &fixedSpaceTester{FolderTester: NewFolderTester(dir), free: 110 << 20}
+		ft.create = func(ctx context.Context, name string, size int64) (string, error) {
+			counter := capacityProgressFromContext(ctx)
+			if counter == nil {
+				t.Errorf("capacityProgressFromContext(ctx) is nil for %s", name)
+			}
+			// Write the real file with a clean context so manual mid-file
+			// byte increments below are not double-counted.
+			p, err := ft.FolderTester.CreateTestFileContext(context.Background(), name, size)
+			if err != nil {
+				return p, err
+			}
+			if counter != nil {
+				if testFileSeq(filepath.Base(name)) == "001" {
+					half := size / 2
+					counter.Add(half)
+					time.Sleep(80 * time.Millisecond)
+					counter.Add(size - half)
+				} else {
+					counter.Add(size)
+				}
+			}
+			return p, nil
+		}
+
+		res, err := runGenericFakeCapacityTest(ft, true, 3, nil)
+		if err != nil || !res.TestPassed {
+			t.Fatalf("passed=%v err=%v", res.TestPassed, err)
+		}
+		events := read()
+		var testEv, verifyEv []jobEvent
+		for _, ev := range events {
+			if ev.Kind != "progress" {
+				continue
+			}
+			switch ev.Data["message"] {
+			case "Test":
+				testEv = append(testEv, ev)
+			case "Verify":
+				verifyEv = append(verifyEv, ev)
+			}
+		}
+		if len(testEv) < 2 {
+			t.Fatalf("want >=2 Test progress events, got %d: %+v", len(testEv), testEv)
+		}
+		sawMidFile := false
+		prevItems, prevBytes := -1.0, -1.0
+		for _, ev := range testEv {
+			doneItems, ok1 := num(ev, "doneItems")
+			totalItems, ok2 := num(ev, "totalItems")
+			doneBytes, ok3 := num(ev, "doneBytes")
+			totalBytes, ok4 := num(ev, "totalBytes")
+			speedBps, ok5 := num(ev, "speedBps")
+			if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 {
+				t.Fatalf("Test progress missing base fields: %+v", ev.Data)
+			}
+			if totalItems != 3 || int64(totalBytes) != res.TotalDataBytes {
+				t.Fatalf("unexpected totals: %+v (want 3 / %d)", ev.Data, res.TotalDataBytes)
+			}
+			if doneItems < prevItems || doneBytes < prevBytes {
+				t.Fatalf("progress went backward: (%v,%v) -> (%v,%v)", prevItems, prevBytes, doneItems, doneBytes)
+			}
+			prevItems, prevBytes = doneItems, doneBytes
+			if doneItems == 0 && doneBytes > 0 {
+				left, hasLeft := num(ev, "secondsLeft")
+				if speedBps <= 0 || !hasLeft || left < 0 {
+					t.Fatalf("mid-file event lacks positive speed/secondsLeft: %+v", ev.Data)
+				}
+				sawMidFile = true
+			}
+		}
+		if !sawMidFile {
+			t.Fatalf("expected at least one mid-file-1 progress event (doneItems==0, doneBytes>0); got %+v", testEv)
+		}
+		lastTest := testEv[len(testEv)-1]
+		if doneItems, _ := num(lastTest, "doneItems"); doneItems != 3 {
+			t.Fatalf("last Test doneItems=%v, want 3", doneItems)
+		}
+		if doneBytes, _ := num(lastTest, "doneBytes"); int64(doneBytes) != res.TotalDataBytes {
+			t.Fatalf("last Test doneBytes=%v, want %d", doneBytes, res.TotalDataBytes)
+		}
+		if left, ok := num(lastTest, "secondsLeft"); !ok || left != 0 {
+			t.Fatalf("last Test secondsLeft=%v (%v), want 0", left, ok)
+		}
+
+		if len(verifyEv) < 2 {
+			t.Fatalf("want >=2 Verify progress events, got %d: %+v", len(verifyEv), verifyEv)
+		}
+		prevVerify := -1.0
+		for _, ev := range verifyEv {
+			doneItems, _ := num(ev, "doneItems")
+			totalItems, _ := num(ev, "totalItems")
+			if totalItems != 3 || doneItems < prevVerify {
+				t.Fatalf("bad Verify progress event: %+v", ev.Data)
+			}
+			prevVerify = doneItems
+		}
+		lastVerify := verifyEv[len(verifyEv)-1]
+		if doneItems, _ := num(lastVerify, "doneItems"); doneItems != 3 {
+			t.Fatalf("last Verify doneItems=%v, want 3", doneItems)
+		}
+		if left, ok := num(lastVerify, "secondsLeft"); !ok || left != 0 {
+			t.Fatalf("last Verify secondsLeft=%v (%v), want 0", left, ok)
+		}
+	})
+
+	t.Run("real_writer_context_counter", func(t *testing.T) {
+		withCapacityStubs(t, 1<<40, 1<<41)
+		read := withJobEvents(t)
+		oldInterval := capacityProgressInterval
+		capacityProgressInterval = 20 * time.Millisecond
+		t.Cleanup(func() { capacityProgressInterval = oldInterval })
+
+		dir := t.TempDir()
+		seenCounters := 0
+		ft := &fixedSpaceTester{FolderTester: NewFolderTester(dir), free: 110 << 20}
+		ft.create = func(ctx context.Context, name string, size int64) (string, error) {
+			if capacityProgressFromContext(ctx) != nil {
+				seenCounters++
+			}
+			return ft.FolderTester.CreateTestFileContext(ctx, name, size)
+		}
+		res, err := runGenericFakeCapacityTest(ft, true, 3, nil)
+		if err != nil || !res.TestPassed {
+			t.Fatalf("passed=%v err=%v", res.TestPassed, err)
+		}
+		if seenCounters != 3 {
+			t.Fatalf("saw context counter in %d/3 calls", seenCounters)
+		}
+		events := read()
+		var testEv, verifyEv []jobEvent
+		for _, ev := range events {
+			if ev.Kind != "progress" {
+				continue
+			}
+			if ev.Data["message"] == "Test" {
+				testEv = append(testEv, ev)
+			} else if ev.Data["message"] == "Verify" {
+				verifyEv = append(verifyEv, ev)
+			}
+		}
+		if len(testEv) < 2 || len(verifyEv) < 2 {
+			t.Fatalf("got %d Test and %d Verify progress events; want >=2 each", len(testEv), len(verifyEv))
+		}
+		last := testEv[len(testEv)-1]
+		if d, _ := num(last, "doneItems"); d != 3 {
+			t.Fatalf("last Test doneItems=%v, want 3", d)
+		}
+		if b, _ := num(last, "doneBytes"); int64(b) != res.TotalDataBytes {
+			t.Fatalf("last Test doneBytes=%v, want %d", b, res.TotalDataBytes)
+		}
+		if l, ok := num(last, "secondsLeft"); !ok || l != 0 {
+			t.Fatalf("last Test secondsLeft=%v (%v), want 0", l, ok)
+		}
+		lastV := verifyEv[len(verifyEv)-1]
+		if d, _ := num(lastV, "doneItems"); d != 3 {
+			t.Fatalf("last Verify doneItems=%v, want 3", d)
+		}
+		if l, ok := num(lastV, "secondsLeft"); !ok || l != 0 {
+			t.Fatalf("last Verify secondsLeft=%v (%v), want 0", l, ok)
+		}
 	})
 }

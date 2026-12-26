@@ -30,6 +30,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"filedo/fsx"
 )
 
 const (
@@ -149,7 +151,7 @@ func validateReceiptPath(rawPath string) (string, error) {
 		}
 	}
 	cleaned := filepath.Clean(rawPath)
-	if abs, err := filepath.Abs(cleaned); err == nil {
+	if abs, err := fsx.Abs(cleaned); err == nil {
 		cleaned = abs
 	}
 	if info, err := os.Lstat(cleaned); err == nil {
@@ -447,7 +449,7 @@ func redactReceiptArgs(rawArgs []string, hiddenTargets []string) []string {
 		}
 		dir := filepath.Dir(h)
 		abs := ""
-		if a, err := filepath.Abs(h); err == nil {
+		if a, err := fsx.Abs(h); err == nil {
 			abs = a
 			dir = filepath.Dir(a)
 		}
@@ -462,7 +464,7 @@ func redactReceiptArgs(rawArgs []string, hiddenTargets []string) []string {
 				break
 			}
 			if h.abs != "" {
-				if aa, err := filepath.Abs(a); err == nil && strings.EqualFold(aa, h.abs) {
+				if aa, err := fsx.Abs(a); err == nil && strings.EqualFold(aa, h.abs) {
 					redacted[i] = h.dir
 					replaced = true
 					break
@@ -482,7 +484,7 @@ func receiptAbsPath(p string) string {
 		return ""
 	}
 	cleaned := filepath.Clean(p)
-	if abs, err := filepath.Abs(cleaned); err == nil {
+	if abs, err := fsx.Abs(cleaned); err == nil {
 		return abs
 	}
 	return cleaned
@@ -541,7 +543,7 @@ func recordReceiptTreeFromDisk(action, root string, verified bool) {
 		return
 	}
 	var files []string
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	_ = fsx.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}

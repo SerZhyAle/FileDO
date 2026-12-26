@@ -39,13 +39,13 @@
       <img class="on-dark" src="../img/job-page.uk.dark.png" width="1164" height="721" alt="Сторінка завдання: вікно з пронумерованими частинами">
       <img class="on-light" src="../img/job-page.uk.light.png" width="1164" height="721" alt="">
       <a class="pin" style="--x:0.2%;--y:4.4%" href="#e-rail" aria-label="1, Список завдань">1</a>
-      <a class="pin" style="--x:20.7%;--y:4.4%" href="#e-target" aria-label="2, 1 - Над чим">2</a>
-      <a class="pin" style="--x:20.7%;--y:39.4%" href="#e-options" aria-label="3, 2 - Параметри">3</a>
-      <a class="pin" style="--x:20.7%;--y:54.0%" href="#e-plan" aria-label="4, 3 - Перевірити та запустити">4</a>
-      <a class="pin" style="--x:22.2%;--y:70.7%" href="#e-command" aria-label="5, Командний рядок">5</a>
-      <a class="pin" style="--x:41.2%;--y:76.0%" href="#e-copy" aria-label="6, Копіювати команду">6</a>
-      <a class="pin" style="--x:54.9%;--y:76.0%" href="#e-open" aria-label="7, Відкрити в Command">7</a>
-      <a class="pin" style="--x:22.2%;--y:76.0%" href="#e-run" aria-label="8, Виконати">8</a>
+      <a class="pin" style="--x:20.7%;--y:10.0%" href="#e-target" aria-label="2, 1 - Над чим">2</a>
+      <a class="pin" style="--x:20.7%;--y:44.9%" href="#e-options" aria-label="3, 2 - Параметри">3</a>
+      <a class="pin" style="--x:20.7%;--y:59.5%" href="#e-plan" aria-label="4, 3 - Перевірити та запустити">4</a>
+      <a class="pin" style="--x:22.2%;--y:76.3%" href="#e-command" aria-label="5, Командний рядок">5</a>
+      <a class="pin" style="--x:41.2%;--y:81.6%" href="#e-copy" aria-label="6, Копіювати команду">6</a>
+      <a class="pin" style="--x:54.9%;--y:81.6%" href="#e-open" aria-label="7, Відкрити в Command">7</a>
+      <a class="pin" style="--x:22.2%;--y:81.6%" href="#e-run" aria-label="8, Виконати">8</a>
     </div>
     <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
   </figure>
@@ -194,24 +194,29 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Диск, Тека, Файл, Мережева тека</dd>
           <dt>Безпека</dt><dd>Лише читання</dd>
-          <dt><code>--hash</code> <code>sha256, sha1, md5 (sha256)</code></dt><dd>Обчислити геш (--hash) (значення: `sha256, sha1, md5`).</dd>
+          <dt><code>--hash</code> <code>sha256, sha384, sha512, sha1, md5, crc32 (sha256)</code></dt><dd>Обчислити геш (--hash) (значення: `sha256, sha384, sha512, sha1, md5, crc32`).</dd>
           <dt><code>--text</code></dt><dd>Перевірити текст (--text).</dd>
+          <dt><code>--acl</code></dt><dd>Показати власника й усі записи прав (--acl).</dd>
+          <dt><code>--also</code> <code>path</code></dt><dd>Ще один файл чи тека для --acl (--also).</dd>
           <dt><code>short</code></dt><dd>Стислий вивід (short).</dd>
+          <dt><code>health</code></dt><dd>Лише лічильники здоров'я диска, без підрахунку файлів.</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
-    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Читає кожен файл, щоб знайти нечитабельні та підозріло повільні. Позначає їх як пошкоджені.</span></span></summary>
+    <details class="el op" id="op-check"><summary><span><span class="name">check</span><span class="one">Читає частину кожного файлу, щоб знайти нечитабельні та підозріло повільні. Позначає їх як пошкоджені.</span></span></summary>
       <div class="full">
-        <p>Читає кожен файл у теці чи на диску від початку до кінця, щоб знайти файли, які не читаються або читаються підозріло повільно. Файл, який не пройшов, позначається як пошкоджений. Перевірку можна зупинити й продовжити пізніше. Підходить для старого диска, картки з фотоапарата або резервної копії, на яку ви збираєтеся покластися. Лише читає, а свої нотатки зберігає у власній теці, ніколи не поруч із вашими файлами. Файл, який узагалі не вдалося відкрити, вважається неперевіреним, а не пошкодженим.</p>
+        <p>Відкриває кожен файл у теці чи на диску та читає його частини (весь файл - лише в режимі full), щоб знайти файли, які не читаються або читаються підозріло повільно. Пошкодження в непрочитаній частині залишиться непоміченим. Файл, який не пройшов, позначається як пошкоджений. Перевірку можна зупинити й продовжити пізніше. Підходить для старого диска, картки з фотоапарата або резервної копії, на яку ви збираєтеся покластися. Лише читає, а свої нотатки зберігає у власній теці, ніколи не поруч із вашими файлами. Файл, який узагалі не вдалося відкрити, вважається неперевіреним, а не пошкодженим.</p>
         <dl class="facts">
           <dt>Працює з</dt><dd>Тека, Файл, Диск, Мережева тека</dd>
           <dt>Безпека</dt><dd>Лише читання</dd>
-          <dt><code>--mode</code> <code>quick, balanced, deep (quick)</code></dt><dd>Режим (--mode) (значення: `quick, balanced, deep`).</dd>
+          <dt><code>--mode</code> <code>quick, balanced, deep, full (quick)</code></dt><dd>Режим (--mode) (значення: `quick, balanced, deep, full`).</dd>
           <dt><code>--threshold</code> <code>1.. s</code></dt><dd>Поріг затримки (--threshold) (мін. 1).</dd>
           <dt><code>--max-seconds</code> <code>1.. s</code></dt><dd>Макс. секунд (--max-seconds) (мін. 1).</dd>
           <dt><code>--workers</code> <code>1..64</code></dt><dd>Кількість потоків (--workers) (діапазон 1..64).</dd>
@@ -228,6 +233,7 @@
           <dt><code>--max-duration</code> <code>1ms..</code></dt><dd>М'яко зупинити після заданого часу (наприклад 30s, 5m; &gt;= 1ms).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--resume</code></dt><dd>Продовжити зі збереженої контрольної точки або незавершеної копії.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -237,6 +243,8 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Тека, Диск, Мережева тека</dd>
           <dt>Безпека</dt><dd>Лише читання</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Читає теки з файлу UTF-8, один шлях на рядок.</dd>
+          <dt><code>--full-walk</code></dt><dd>Читати сам диск (--full-walk).</dd>
           <dt><code>--name</code> <code>glob</code></dt><dd>Маска імені (--name).</dd>
           <dt><code>--newer</code> <code>string</code></dt><dd>Новіше ніж (--newer).</dd>
           <dt><code>--older</code> <code>string</code></dt><dd>Старіше ніж (--older).</dd>
@@ -249,11 +257,18 @@
           <dt><code>--depth</code> <code>1.. levels</code></dt><dd>Макс. глибина (--depth) (мін. 1).</dd>
           <dt><code>--type</code> <code>file, dir, all (file)</code></dt><dd>Тип запису (--type) (значення: `file, dir, all`).</dd>
           <dt><code>--dirs</code></dt><dd>Лише папки (--dirs).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Пропускати підтеки за назвою або маскою (можна повторювати).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Пропускати файли за назвою або маскою (можна повторювати).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Не виключати відповідні теки й усе всередині них правилом --exclude-dir (можна повторювати).</dd>
+          <dt><code>--links</code></dt><dd>Показати й посилання на теки та файли, не заходячи в них (--links).</dd>
+          <dt><code>--exclude-hidden</code></dt><dd>Не показувати приховані файли та теки (--exclude-hidden).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -269,7 +284,9 @@
           <dt><code>short</code></dt><dd>Стислий вивід (short).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -283,9 +300,11 @@
           <dt><code>del</code></dt><dd>Видалення (del).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Змоделювати дії без зміни файлів (несумісно з --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -298,8 +317,10 @@
           <dt><code>fix</code></dt><dd>Спробувати виправити (fix).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -312,8 +333,10 @@
           <dt><code>format</code></dt><dd>Швидке форматування (format).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -328,8 +351,13 @@
           <dt><code>del</code> <code>source, target, old, new, small, big</code></dt><dd>Видалення (del) (значення: `source, target, old, new, small, big`).</dd>
           <dt><code>side</code> <code>source, target</code></dt><dd>Сторона видалення (source|target) (значення: `source, target`).</dd>
           <dt><code>--allow-mismatch</code></dt><dd>Допустити відмінності (--allow-mismatch).</dd>
+          <dt><code>--no-report</code></dt><dd>Не записувати файл compare_report_&lt;дата&gt;.log у поточну теку.</dd>
+          <dt><code>--sync-plan</code></dt><dd>Записати план відмінностей двох папок без змін (потрібен --plan-out).</dd>
+          <dt><code>--quick</code></dt><dd>У плані синхронізації порівнювати розмір і час зміни замість вмісту.</dd>
+          <dt><code>--recurse</code></dt><dd>Включати підпапки в план синхронізації.</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Змоделювати дії без зміни файлів (несумісно з --verified).</dd>
@@ -344,6 +372,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>--permanent</code></dt><dd>Видаляти напряму без Кошика (несумісно з --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -357,9 +386,11 @@
           <dt><code>move-dir</code> <code>path</code></dt><dd>Тека перенесення.</dd>
           <dt><code>from list</code> <code>path</code></dt><dd>З файлу списку.</dd>
           <dt><code>from plan</code> <code>path</code></dt><dd>З JSON-плану.</dd>
+          <dt><code>--require-unchanged</code></dt><dd>Застосовувати план, лише якщо всі файли в ньому лишилися як під час пошуку; інакше нічого не видаляти.</dd>
           <dt><code>old|new|abc|xyz</code> <code>old, new, abc, xyz (old)</code></dt><dd>Які копії видаляти (значення: `old, new, abc, xyz`; типово `old`).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Змоделювати дії без зміни файлів (несумісно з --verified).</dd>
@@ -374,6 +405,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>--permanent</code></dt><dd>Видаляти напряму без Кошика (несумісно з --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -385,10 +417,12 @@
           <dt>Безпека</dt><dd>Незворотно - Потребує підтвердження (CLEAN)</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--dry-run</code></dt><dd>Змоделювати дії без зміни файлів (несумісно з --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -403,8 +437,14 @@
           <dt><code>--keep-empty-dirs</code> <code>(true)</code></dt><dd>Лишати порожні підтеки за замовчуванням; додайте --no-keep-empty-dirs, щоб пропускати їх.</dd>
           <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Пропускати підтеки за назвою або маскою (можна повторювати).</dd>
           <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Пропускати файли за назвою або маскою (можна повторювати).</dd>
+          <dt><code>--keep-dir</code> <code>glob</code></dt><dd>Не виключати відповідні теки й усе всередині них правилом --exclude-dir (можна повторювати).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Читає елементи з файлу UTF-8, один шлях на рядок.</dd>
+          <dt><code>--keep-folder-dates</code></dt><dd>Теки призначення отримують час зміни тек-джерел.</dd>
+          <dt><code>--keep-tree</code></dt><dd>Відтворювати в теці призначення шлях кожного вибраного елемента відносно базової теки.</dd>
+          <dt><code>--base-root</code> <code>path</code></dt><dd>Тека, від якої відлічуються збережені відносні шляхи (з --keep-tree).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -421,6 +461,7 @@
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>--permanent</code></dt><dd>Видаляти напряму без Кошика (несумісно з --atomic).</dd>
           <dt><code>--resume</code></dt><dd>Продовжити зі збереженої контрольної точки або незавершеної копії.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -430,8 +471,10 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Тека, Файл, Мережева тека</dd>
           <dt>Безпека</dt><dd>Незворотно - Потребує підтвердження (WIPE)</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Читає елементи з файлу UTF-8, один шлях на рядок.</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -441,6 +484,7 @@
           <dt><code>--retry-locked</code> <code>0s.. (0s)</code></dt><dd>Повторювати доступ до зайнятих файлів протягом часу (0s або наприклад 5s).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -454,31 +498,37 @@
           <dt><code>del</code></dt><dd>Видалення (del).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
           <dt><code>--dry-run</code></dt><dd>Змоделювати дії без зміни файлів (несумісно з --verified).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
     <details class="el op" id="op-backup"><summary><span><span class="name">backup</span><span class="one">Пакує теку, диск або мережеву теку в один zip з назвою джерело-дата-час, наприклад Photos-2611171652.zip.</span></span></summary>
       <div class="full">
-        <p>Пакує теку, диск або мережеву теку в один звичайний zip-файл, який відкриє будь-який архіватор. Спершу FileDO дивиться на невелику вибірку даних, щоб обрати ступінь стиснення. Звичайний zip можна назвати .apk, .apks, .aab, .jar, .msix або .appx, указавши такий файл у to; тоді у відповіді стоїть «ZIP format» (з --json - data.format = zip). Запечатана копія завжди .fd-sec. Підходить, коли потрібна відновлювана копія в одному файлі. Ім'я файлу - джерело, дата й час: Photos-2611171652.zip - копія теки Photos, зроблена 17 листопада 2026 о 16:52. За замовчуванням zip створюється поруч із текою; можна вказати іншу теку, і zip отримає там таке саме ім'я. Теку лише читає, а zip записує. Для цілого диска спершу показує розмір і питає, а сам диск Windows відхиляє.</p>
+        <p>Пакує теку, диск або мережеву теку в один звичайний zip-файл, який відкриє будь-який архіватор. Спершу FileDO дивиться на невелику вибірку даних, щоб обрати ступінь стиснення. Звичайний zip можна назвати .apk, .apks, .aab, .jar, .msix або .appx, указавши такий файл у to; тоді у відповіді стоїть «ZIP format» (з --json - data.format = zip). Запечатана копія завжди .fd-sec. Теки й файли, вказані в --exclude-dir і --exclude-file, не потрапляють до копії. Файл, який тримає або постійно змінює інша програма, читається двічі, потім пропускається й потрапляє до списку; копія тоді зберігається як неповна й завершується кодом виходу 2. У zip є запис не лише на кожен файл, а й на кожну теку (такий запис закінчується на /), тому порожні теки та дати тек повертаються; програма, яка рахує файли, має пропускати записи тек (archive list --json позначає їх полем dir). Підходить, коли потрібна відновлювана копія в одному файлі. Ім'я файлу - джерело, дата й час: Photos-2611171652.zip - копія теки Photos, зроблена 17 листопада 2026 о 16:52. За замовчуванням zip створюється поруч із текою; можна вказати іншу теку, і zip отримає там таке саме ім'я. Теку лише читає, а zip записує. Для цілого диска спершу показує розмір і питає, а сам диск Windows відхиляє.</p>
         <dl class="facts">
           <dt>Працює з</dt><dd>Тека, Диск, Мережева тека</dd>
           <dt>Безпека</dt><dd>Зворотно</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Призначення (to).</dd>
-          <dt><code>level</code> <code>0..9 (6)</code></dt><dd>Рівень стиснення (0..9) (діапазон 0..9).</dd>
+          <dt><code>level</code> <code>0..9</code></dt><dd>Рівень стиснення (0..9) (діапазон 0..9).</dd>
           <dt><code>sec</code></dt><dd>Запакувати в .fd-sec (sec).</dd>
-          <dt><code>root</code></dt><dd>Включаючи кореневу теку (root).</dd>
+          <dt><code>root</code></dt><dd>Дозволити корінь диска чи ресурсу (root).</dd>
+          <dt><code>--include-root</code></dt><dd>Ім’я теки як префікс (--include-root).</dd>
           <dt><code>skip-links</code></dt><dd>Пропускати посилання (skip-links).</dd>
           <dt><code>gen</code> <code>1..999 generations</code></dt><dd>Зберігати поколінь (1..999) (діапазон 1..999).</dd>
           <dt><code>keep-days</code> <code>1..999 days</code></dt><dd>Зберігати днів (1..999) (діапазон 1..999).</dd>
           <dt><code>keep-monthly</code></dt><dd>Зберігати місячні (keep-monthly).</dd>
           <dt><code>stem</code> <code>string</code></dt><dd>Префікс назви архіву (stem).</dd>
+          <dt><code>--exclude-dir</code> <code>glob</code></dt><dd>Пропускати підтеки за назвою або маскою (можна повторювати).</dd>
+          <dt><code>--exclude-file</code> <code>glob</code></dt><dd>Пропускати файли за назвою або маскою (можна повторювати).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -490,6 +540,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -501,10 +552,12 @@
           <dt>Безпека</dt><dd>Лише читання</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -517,8 +570,10 @@
           <dt><code>to</code> <code>path</code></dt><dd>Призначення (to).</dd>
           <dt><code>suffix</code></dt><dd>Додати мітку часу (suffix).</dd>
           <dt><code>del</code></dt><dd>Видалення (del).</dd>
+          <dt><code>into-existing</code></dt><dd>Кладе вміст прямо в наявну теку з to, без нової теки; нічого не перезаписує (into-existing).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -533,6 +588,8 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--permanent</code></dt><dd>Видаляти напряму без Кошика (несумісно з --atomic).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -547,8 +604,10 @@
           <dt><code>suite2</code></dt><dd>Тихий формат без заголовка (suite2).</dd>
           <dt><code>del</code></dt><dd>Видалення (del).</dd>
           <dt><code>wipe</code></dt><dd>Затерти джерела (wipe).</dd>
+          <dt><code>--items-from</code> <code>path</code></dt><dd>Читає елементи з файлу UTF-8, один шлях на рядок.</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -556,6 +615,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -565,13 +625,14 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Захищений контейнер (.fd-sec), Маска файлів</dd>
           <dt>Безпека</dt><dd>Зворотно</dd>
-          <dt><code>here</code></dt><dd>Відновити поруч (here).</dd>
+          <dt><code>here</code></dt><dd>Відновити в поточну папку (here).</dd>
           <dt><code>to</code> <code>path</code></dt><dd>Призначення (to).</dd>
-          <dt><code>rename</code></dt><dd>Перейменувати (rename).</dd>
+          <dt><code>rename</code></dt><dd>Випадкове ім'я відновленого файлу (rename).</dd>
           <dt><code>start</code></dt><dd>Відкрити після витягування (start).</dd>
           <dt><code>del</code></dt><dd>Видалення (del).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
@@ -579,6 +640,7 @@
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>--yes</code></dt><dd>Пропустити запит підтвердження (захисні перевірки зберігаються).</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -588,13 +650,15 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Захищений контейнер (.fd-sec)</dd>
           <dt>Безпека</dt><dd>Зворотно</dd>
-          <dt><code>-rw</code></dt><dd>Запис у пісочниці (-rw).</dd>
+          <dt><code>-rw</code></dt><dd>Звичайне відновлення (-rw).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
           <dt><code>--stop-file</code> <code>path</code></dt><dd>Шлях до файлу-сигналу для м'якої зупинки.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -604,17 +668,17 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Віртуальний диск (.fdd), Розділ GPT</dd>
           <dt>Безпека</dt><dd>Зворотно</dd>
-          <dt><code>size</code> <code>16MB.. MB</code></dt><dd>Розмір (1MB..10GB) (мін. 16MB).</dd>
-          <dt><code>profile</code> <code>plain, fast, ram, vault (fast)</code></dt><dd>Профіль диска (значення: `plain, fast, ram, vault`).</dd>
-          <dt><code>part</code></dt><dd>Використати розділ GPT (part).</dd>
-          <dt><code>force</code></dt><dd>Примусово (force).</dd>
+          <dt><code>size</code> <code>size</code></dt><dd>Розмір тому, наприклад 20G, 512M або 1.5T; число без одиниці - це МБ.</dd>
+          <dt><code>profile</code> <code>plain, fast, ram, vault (plain)</code></dt><dd>Профіль диска (значення: `plain, fast, ram, vault`).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--turbo</code></dt><dd>Максимум пам'яті й потоків (несумісно з --background).</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--verified</code></dt><dd>Скинути кеш і перечитати записані байти за SHA-256 (несумісно з --dry-run).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -624,12 +688,15 @@
         <dl class="facts">
           <dt>Працює з</dt><dd>Віртуальний диск (.fdd)</dd>
           <dt>Безпека</dt><dd>Зворотно - Потрібні права адміністратора</dd>
-          <dt><code>letter</code> <code>string</code></dt><dd>Літера диска (D:..Z:).</dd>
+          <dt><code>as</code> <code>string</code></dt><dd>Літера диска (D:..Z:).</dd>
           <dt><code>ro</code></dt><dd>Лише читання (ro).</dd>
+          <dt><code>norepair</code></dt><dd>Без автоматичної перевірки (norepair).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -643,7 +710,9 @@
           <dt><code>force</code></dt><dd>Примусово (force).</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -655,7 +724,9 @@
           <dt>Безпека</dt><dd>Лише читання</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -667,9 +738,11 @@
           <dt>Безпека</dt><dd>Лише читання</dd>
           <dt><code>--json</code></dt><dd>Вивести результат одним рядком JSON.</dd>
           <dt><code>nohist</code></dt><dd>Не записувати запуск до history.json.</dd>
+          <dt><code>--quiet</code></dt><dd>Вивести лише результат: без заголовка, підказок, перебігу роботи та завершальних рядків.</dd>
           <dt><code>--background</code></dt><dd>Знизити пріоритет ЦП, диска й пам'яті (несумісно з --turbo).</dd>
           <dt><code>--receipt</code> <code>path</code></dt><dd>Записати підписану SHA-256 JSON-квитанцію за вказаним шляхом.</dd>
           <dt><code>pe:&lt;VAR&gt;|pf:&lt;file&gt;|k:&lt;keyfile&gt;|p:&lt;pw&gt;</code> <code>credential</code></dt><dd>Прочитати пароль зі змінної (pe:), файлу (pf:) або ключового файлу (k:).</dd>
+          <dt><code>--events</code> <code>path</code></dt><dd>Шлях до потоку подій JSON Lines керованого запуску.</dd>
         </dl>
       </div>
     </details>
@@ -686,7 +759,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612161400, 2026-12-16.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

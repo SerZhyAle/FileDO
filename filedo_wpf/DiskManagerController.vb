@@ -31,10 +31,27 @@ Public NotInheritable Class DiskManagerController
         Public Run As CliRunner
         Public Stopped As Boolean
         Public ChangesDisks As Boolean
+        Public OnSight As Boolean
         Public SharingSteps As List(Of DiskSharingStep)
         Public CompletedSharing As New List(Of String)()
         Public SharingFailure As String = ""
     End Class
+
+    Public NotInheritable Class DiskInfoRow
+        Public ReadOnly Id As String
+        Public ReadOnly Label As String
+        Public ReadOnly Value As String
+        Public ReadOnly Monospace As Boolean
+
+        Public Sub New(id As String, label As String, value As String, Optional monospace As Boolean = False)
+            Me.Id = id
+            Me.Label = label
+            Me.Value = value
+            Me.Monospace = monospace
+        End Sub
+    End Class
+
+    Public Event SnapshotApplied(hasDisks As Boolean)
 
     Private ReadOnly _host As FileDoKitHost
     Private _onJobRequested As Action(Of String, String, String)
@@ -61,6 +78,13 @@ Public NotInheritable Class DiskManagerController
     Private _lastOutcomeWarns As Boolean = False
     Private _lastReport As String = ""
     Private _closeWhenIdle As Boolean = False
+    ' FILEDO-1428, repair on sight: each disk is tried once until it is seen clean again, a refused
+    ' administrator prompt ends it for this run, and nothing starts while a question is on screen.
+    Private ReadOnly _sightTried As New HashSet(Of String)(StringComparer.Ordinal)
+    Private ReadOnly _sightResult As New Dictionary(Of String, String)(StringComparer.Ordinal)
+    Private _sightRefused As Boolean = False
+    Private _asking As Integer = 0
+    Private _welcomeOffered As Boolean = False
     Private Shared _closeNoticeSaid As Boolean = False
 
     Private _pollTimer As DispatcherTimer
@@ -124,6 +148,12 @@ Public NotInheritable Class DiskManagerController
         Get
             If _snapshot Is Nothing Then Return 0
             Return _snapshot.Disks.Where(Function(r) r.IsMounted AndAlso Not r.IsImage).Count()
+        End Get
+    End Property
+
+    Public ReadOnly Property HasDisks As Boolean
+        Get
+            Return _snapshot IsNot Nothing AndAlso _snapshot.Disks IsNot Nothing AndAlso _snapshot.Disks.Count > 0
         End Get
     End Property
 
@@ -287,7 +317,12 @@ Public NotInheritable Class DiskManagerController
     End Function
 
     Public Function RowStateText(r As DiskRecord) As String
-        Return DiskStates.StateText(r, RowState(r), BusyVerb(r), Dict())
+        Dim state = RowState(r)
+        Dim key As String = Nothing
+        If (state = DiskRowState.NotMounted OrElse state = DiskRowState.Unclean) AndAlso _sightResult.TryGetValue(r.Key, key) Then
+            Return Localization.T(key)
+        End If
+        Return DiskStates.StateText(r, state, BusyVerb(r), Dict())
     End Function
 
     Public Function DisplayName(r As DiskRecord) As String
@@ -408,18 +443,128 @@ Public NotInheritable Class DiskManagerController
            (_snapshot.FMSMode = "session" OrElse _snapshot.FMSMode = "service") Then
             out.Add(Localization.T("vd_share_host_" & _snapshot.FMSMode))
         End If
-        Dim info As String = Nothing
-        If _infoByKey.TryGetValue(r.Key, info) AndAlso info <> "" Then
-            out.Add(Localization.T("vd_mgr_detail_info_title"))
-            out.Add(info)
-        End If
         Return out
     End Function
 
-    Public Function VerifyGuidanceLines(r As DiskRecord) As List(Of String)
+    Public Function InfoText(r As DiskRecord) As String
+        Dim info As String = Nothing
+        If r IsNot Nothing AndAlso _infoByKey.TryGetValue(r.Key, info) AndAlso info <> "" Then Return info
+        Return ""
+    End Function
+
+    Public Function InfoRows(r As DiskRecord) As List(Of DiskInfoRow)
+        Return ParseInfoRows(InfoText(r), Dict())
+    End Function
+
+    Public Shared Function ParseInfoRows(rawInfo As String, dict As Dictionary(Of String, String)) As List(Of DiskInfoRow)
+        Dim rows As New List(Of DiskInfoRow)()
+        If String.IsNullOrWhiteSpace(rawInfo) Then Return rows
+        Dim activeDict = If(dict, Localization.GetDict(ShellSettings.Language()))
+        Dim extraIdx = 0
+        For Each raw In rawInfo.Split(New String() {vbCrLf, vbLf}, StringSplitOptions.RemoveEmptyEntries)
+            Dim line = raw.Trim()
+            If line = "" Then Continue For
+            Dim colon = line.IndexOf(":"c)
+            If colon <= 0 Then
+                extraIdx += 1
+                rows.Add(New DiskInfoRow("disk-info-extra-" & extraIdx.ToString(CultureInfo.InvariantCulture), "", line))
+                Continue For
+            End If
+            Dim key = line.Substring(0, colon).Trim()
+            Dim val = line.Substring(colon + 1).Trim()
+            Select Case key.ToLowerInvariant()
+                Case "container"
+                    rows.Add(New DiskInfoRow("disk-info-container", TDict(activeDict, "vd_info_lbl_container"), val))
+                Case "format"
+                    rows.Add(New DiskInfoRow("disk-info-format", TDict(activeDict, "vd_info_lbl_format"), val))
+                Case "profile"
+                    rows.Add(New DiskInfoRow("disk-info-profile", TDict(activeDict, "vd_col_profile"),
+                                             DiskStates.ProfileText(New DiskRecord With {.Profile = val})))
+                Case "protection"
+                    Dim lower = val.ToLowerInvariant()
+                    Dim protText = val
+                    If lower.StartsWith("obfuscated", StringComparison.Ordinal) Then
+                        protText = TDict(activeDict, "vd_info_prot_obfuscated")
+                    ElseIf lower.StartsWith("encrypted", StringComparison.Ordinal) Then
+                        protText = TDict(activeDict, "vd_info_prot_encrypted")
+                    End If
+                    rows.Add(New DiskInfoRow("disk-info-protection", TDict(activeDict, "vd_mgr_col_protection"), protText))
+                Case "volume size"
+                    rows.Add(New DiskInfoRow("disk-info-volume-size", TDict(activeDict, "vd_info_lbl_volume_size"), val))
+                Case "file size"
+                    Dim m = Text.RegularExpressions.Regex.Match(val, "^(\d+)\s+bytes,\s+(\d+)\s+of\s+(\d+)\s+clusters\s+allocated$",
+                                                                Text.RegularExpressions.RegexOptions.IgnoreCase)
+                    Dim formatted = val
+                    Dim nBytes As Long
+                    If m.Success AndAlso Long.TryParse(m.Groups(1).Value, NumberStyles.Integer, CultureInfo.InvariantCulture, nBytes) Then
+                        formatted = Localization.Format(TDict(activeDict, "vd_info_file_size_fmt"),
+                                                        ResultSummaryFormatter.FormatBytes(nBytes),
+                                                        m.Groups(2).Value, m.Groups(3).Value)
+                    End If
+                    rows.Add(New DiskInfoRow("disk-info-file-size", TDict(activeDict, "vd_info_lbl_file_size"), formatted))
+                Case "closed clean"
+                    Dim cleanText = val
+                    If String.Equals(val, "yes", StringComparison.OrdinalIgnoreCase) Then
+                        cleanText = TDict(activeDict, "vd_info_clean_yes")
+                    ElseIf val.StartsWith("NO", StringComparison.OrdinalIgnoreCase) Then
+                        cleanText = TDict(activeDict, "vd_info_clean_no")
+                    End If
+                    rows.Add(New DiskInfoRow("disk-info-closed-clean", TDict(activeDict, "vd_info_lbl_closed_clean"), cleanText))
+                Case "save"
+                    Dim ms = Text.RegularExpressions.Regex.Match(val, "^a save was interrupted - it began (.+?); the last complete save was (.+?)\.",
+                                                                 Text.RegularExpressions.RegexOptions.IgnoreCase)
+                    Dim saveText = If(ms.Success,
+                                      Localization.Format(TDict(activeDict, "vd_info_save_interrupted_fmt"),
+                                                          FormatInfoTime(ms.Groups(1).Value, activeDict),
+                                                          FormatInfoTime(ms.Groups(2).Value, activeDict)),
+                                      val)
+                    rows.Add(New DiskInfoRow("disk-info-save", TDict(activeDict, "vd_info_lbl_save"), saveText))
+                Case "last good save"
+                    rows.Add(New DiskInfoRow("disk-info-last-save", TDict(activeDict, "vd_info_lbl_last_save"), FormatInfoTime(val, activeDict)))
+                Case "created"
+                    Dim mc = Text.RegularExpressions.Regex.Match(val, "^(.+?),\s+mounted\s+(\d+)\s+times?$",
+                                                                 Text.RegularExpressions.RegexOptions.IgnoreCase)
+                    If mc.Success Then
+                        rows.Add(New DiskInfoRow("disk-info-created", TDict(activeDict, "vd_info_lbl_created"),
+                                                 FormatInfoTime(mc.Groups(1).Value, activeDict)))
+                        rows.Add(New DiskInfoRow("disk-info-mounts", TDict(activeDict, "vd_info_lbl_mounts"), mc.Groups(2).Value))
+                    Else
+                        rows.Add(New DiskInfoRow("disk-info-created", TDict(activeDict, "vd_info_lbl_created"), FormatInfoTime(val, activeDict)))
+                    End If
+                Case "container id"
+                    rows.Add(New DiskInfoRow("disk-info-id", TDict(activeDict, "vd_info_lbl_id"), val, monospace:=True))
+                Case "mounted now"
+                    rows.Add(New DiskInfoRow("disk-info-mounted-now", TDict(activeDict, "vd_info_lbl_mounted_now"), val))
+                Case Else
+                    extraIdx += 1
+                    rows.Add(New DiskInfoRow("disk-info-extra-" & extraIdx.ToString(CultureInfo.InvariantCulture), key, val))
+            End Select
+        Next
+        Return rows
+    End Function
+
+    Private Shared Function TDict(dict As Dictionary(Of String, String), key As String) As String
+        Dim v As String = Nothing
+        If dict IsNot Nothing AndAlso dict.TryGetValue(key, v) AndAlso Not String.IsNullOrEmpty(v) Then Return v
+        Return Localization.T(key)
+    End Function
+
+    Private Shared Function FormatInfoTime(raw As String, dict As Dictionary(Of String, String)) As String
+        Dim t = If(raw, "").Trim()
+        If String.Equals(t, "never", StringComparison.OrdinalIgnoreCase) Then
+            Return TDict(dict, "vd_mgr_detail_never")
+        End If
+        Return t
+    End Function
+
+    Public Function VerifyOutcome(r As DiskRecord) As String
         Dim outcome As String = ""
         If r IsNot Nothing Then _verifyByKey.TryGetValue(r.Key, outcome)
-        Return DiskStates.VerifyGuidance(r, RowState(r), outcome, Dict())
+        Return outcome
+    End Function
+
+    Public Function VerifyGuidanceLines(r As DiskRecord) As List(Of String)
+        Return DiskStates.VerifyGuidance(r, RowState(r), VerifyOutcome(r), Dict())
     End Function
 
     Public Function GroupedWhySentences(sel As IList(Of DiskRecord)) As List(Of String)
@@ -562,6 +707,7 @@ Public NotInheritable Class DiskManagerController
             _snapshot = SyntheticSnapshotForTest
             _disksDoc = SyntheticDisksForTest
             If _disksDoc IsNot Nothing Then PartitionCommands.Join(_disksDoc, _snapshot.Disks, Dict())
+            RaiseEvent SnapshotApplied(HasDisks)
             Return _snapshot.Disks.OrderBy(Function(r) r, Comparer(Of DiskRecord).Create(AddressOf DiskStates.DefaultOrder)).ToList()
         End If
         If SuppressReadsForTest Then
@@ -572,7 +718,14 @@ Public NotInheritable Class DiskManagerController
                                      Dim snap = DiskStateProbe.Read(prob)
                                      Return Tuple.Create(snap, prob)
                                  End Function)
-        ApplyRead(res.Item1, res.Item2)
+        ' The kit runs this loader on a worker thread. ApplyRead changes state the window reads and raises events
+        ' the window listens to, so it runs on the window thread.
+        Dim ui = Application.Current?.Dispatcher
+        If ui Is Nothing OrElse ui.CheckAccess() Then
+            ApplyRead(res.Item1, res.Item2)
+        Else
+            Await ui.InvokeAsync(Sub() ApplyRead(res.Item1, res.Item2))
+        End If
         If _snapshot Is Nothing Then Return Array.Empty(Of DiskRecord)()
         Return _snapshot.Disks.OrderBy(Function(r) r, Comparer(Of DiskRecord).Create(AddressOf DiskStates.DefaultOrder)).ToList()
     End Function
@@ -637,6 +790,39 @@ Public NotInheritable Class DiskManagerController
         End Select
     End Sub
 
+    Private _startResultKey As String = ""
+
+    ' An operation on one container file asked for at start (FILEDO-1395, FILEDO-1396). The file need not be in
+    ' the disk list, so the row is made from its header. Information and verification show their result in a
+    ' message box; the other operations open their job page, which asks for credentials and confirmation.
+    Public Sub RunStartAction(a As DiskAction, facts As ContainerFacts, ownerHandle As IntPtr)
+        Dim r As New DiskRecord With {
+            .Path = facts.Path, .Letter = facts.MountedLetter, .ServerAlive = facts.IsMounted,
+            .Protection = facts.Protection, .Profile = facts.Profile, .Clean = facts.Clean,
+            .FileState = If(facts.Read, "ok", "unreadable")
+        }
+        Dim why = WhyText(a, {r})
+        If why <> "" Then
+            WpfShellDialogs.Notice(ownerHandle, Localization.T(DiskStates.LabelKey(a, r)), r.Path & Environment.NewLine & why)
+            Return
+        End If
+        _startResultKey = If(a = DiskAction.Info OrElse a = DiskAction.Verify, r.Key, "")
+        Perform(a, {r}, ownerHandle)
+    End Sub
+
+    Private Sub ShowStartResult(op As DiskOp)
+        If _startResultKey = "" OrElse op.Record.Key <> _startResultKey Then Return
+        _startResultKey = ""
+        If _disposed Then Return
+        Dim text = _lastOutcome
+        If op.Action = DiskAction.Info AndAlso Not _lastOutcomeWarns Then
+            Dim lines = InfoRows(op.Record).Select(Function(x) If(x.Label = "", x.Value, x.Label & ": " & x.Value))
+            text = String.Join(Environment.NewLine, lines.ToArray())
+        End If
+        Dim owner = If(_session Is Nothing, IntPtr.Zero, _session.OwnerHandle)
+        WpfShellDialogs.Notice(owner, Localization.T(DiskStates.LabelKey(op.Action, op.Record)), text)
+    End Sub
+
     Public Sub BrowseAndAdd(ownerHandle As IntPtr)
         Dim dlg As New OpenFileDialog() With {
             .Title = Localization.T("vd_mgr_btn_add"),
@@ -644,6 +830,7 @@ Public NotInheritable Class DiskManagerController
             .Multiselect = True
         }
         If dlg.ShowDialog(WpfUiHelpers.OwnerWindowOf(ownerHandle)) <> True Then Return
+        AddFiles(dlg.FileNames, ownerHandle)
     End Sub
 
     Public Sub AddFiles(paths As IEnumerable(Of String), ownerHandle As IntPtr)
@@ -671,6 +858,19 @@ Public NotInheritable Class DiskManagerController
     Public Sub OpenHelpPage()
         _host.OpenHelp("disk-manager", "")
     End Sub
+
+    Public Shared Function ShouldOfferWelcome(suppressForTest As Boolean, alreadyWelcomed As Boolean) As Boolean
+        Return Not suppressForTest AndAlso Not alreadyWelcomed
+    End Function
+
+    Public Function OfferWelcomeIfFirstRun(ownerHandle As IntPtr) As Boolean
+        If _disposed OrElse _welcomeOffered Then Return False
+        If Not ShouldOfferWelcome(SuppressWelcomeForTest, ShellSettings.DiskManagerWelcomed()) Then Return False
+        _welcomeOffered = True
+        ShellSettings.SetDiskManagerWelcomed(True)
+        ShowWelcome(ownerHandle)
+        Return True
+    End Function
 
     Public Sub ShowWelcome(ownerHandle As IntPtr)
         Dim answer = DiskPageDialogs.ShowWelcomeDialog(ownerHandle, Dict(), Context().Packaged)
@@ -741,6 +941,15 @@ Public NotInheritable Class DiskManagerController
     End Sub
 
     Private Sub DoQuick(a As DiskAction, sel As List(Of DiskRecord), ownerHandle As IntPtr)
+        _asking += 1
+        Try
+            DoQuickAsked(a, sel, ownerHandle)
+        Finally
+            _asking -= 1
+        End Try
+    End Sub
+
+    Private Sub DoQuickAsked(a As DiskAction, sel As List(Of DiskRecord), ownerHandle As IntPtr)
         If sel.Count = 0 Then Return
         Dim d = Dict()
         If sel.Count > 1 AndAlso DiskStates.Elevates(a) Then
@@ -789,7 +998,8 @@ Public NotInheritable Class DiskManagerController
                 If WpfShellDialogs.Ask(ownerHandle, DestructiveDialogs.UnmountDirtyRam(d, DisplayName(r), DiskStates.SizeText(r.RamDirty))) <> 0 Then Continue For
             End If
             If (a = DiskAction.Mount OrElse a = DiskAction.MountReadOnly OrElse a = DiskAction.MountAs) AndAlso
-               st = DiskRowState.Unclean AndAlso Not ro.ReadOnly AndAlso a <> DiskAction.MountReadOnly Then
+               st = DiskRowState.Unclean AndAlso Not ro.ReadOnly AndAlso a <> DiskAction.MountReadOnly AndAlso
+               Not VdAutoRepair.ChecksAtMount(r, VdAutoRepair.Load()) Then
                 If WpfShellDialogs.Ask(ownerHandle, DestructiveDialogs.MountUnclean(d, DisplayName(r))) <> 0 Then Continue For
             End If
             Dim env As Dictionary(Of String, String) = Nothing
@@ -1082,6 +1292,11 @@ Public NotInheritable Class DiskManagerController
         _running.Remove(op)
         _busy.Remove(op.Record.Key)
         RecordOutcome(op, res)
+        If op.OnSight Then
+            RecordSight(op, res)
+        Else
+            _sightResult.Remove(op.Record.Key)
+        End If
         op.Run.Dispose()
         If _disposed Then Return
         Pump()
@@ -1089,6 +1304,7 @@ Public NotInheritable Class DiskManagerController
         RequestRead()
         If op.ChangesDisks Then RequestDisksRead()
         If _session IsNot Nothing Then Await _session.RefreshAsync()
+        ShowStartResult(op)
         If _closeWhenIdle AndAlso _running.Count = 0 AndAlso _queue.Count = 0 Then
             _session?.CloseWindow(Nothing)
         End If
@@ -1190,6 +1406,45 @@ Public NotInheritable Class DiskManagerController
         Return String.Join(Environment.NewLine, keep.ToArray())
     End Function
 
+    ' FILEDO-1428: the next eligible disk, only when the manager is idle, so one repair runs at a time.
+    Private Sub RepairOnSight()
+        For Each r In _snapshot.Disks
+            If r.Clean.HasValue AndAlso r.Clean.Value AndAlso Not r.IsMounted Then _sightTried.Remove(r.Key)
+            If r.IsMounted Then _sightResult.Remove(r.Key)
+        Next
+        If _disposed OrElse _closeWhenIdle OrElse _sightRefused OrElse _asking > 0 OrElse SuppressReadsForTest OrElse
+           SyntheticSnapshotForTest IsNot Nothing Then Return
+        If _running.Count > 0 OrElse _queue.Count > 0 OrElse _busy.Count > 0 Then Return
+        If Not VdAutoRepair.Load().RepairOnSight Then Return
+        Dim ctx = Context()
+        For Each r In _snapshot.Disks
+            If _sightTried.Contains(r.Key) Then Continue For
+            Dim state = DiskStates.StateOf(r, "")
+            If Not VdAutoRepair.EligibleOnSight(r, state) Then Continue For
+            If DiskStates.WhyNot(DiskAction.RepairVolume, r, state, ctx) <> "" Then Continue For
+            Dim args = DiskStates.QuickCommand(DiskAction.RepairVolume, r, New DiskOptions())
+            If args Is Nothing Then Continue For
+            _sightTried.Add(r.Key)
+            _sightResult.Remove(r.Key)
+            ' The mark makes filedo.exe record the outcome, so a failed repair is not run again by itself.
+            Dim env As New Dictionary(Of String, String) From {{"FILEDO_VD_ON_SIGHT", "1"}}
+            Enqueue(New DiskOp With {.Action = DiskAction.RepairVolume, .Record = r, .Args = args, .Env = env, .OnSight = True})
+            Exit For
+        Next
+    End Sub
+
+    Private Sub RecordSight(op As DiskOp, res As CliRunResult)
+        If res IsNot Nothing AndAlso (res.Verdict = "Done" OrElse res.Verdict = "Passed") Then
+            Dim code = 0
+            Dim repaired = ChkdskExitOf(res, code) AndAlso code = 1
+            _sightResult(op.Record.Key) = If(repaired, "vd_mgr_state_sight_repaired", "vd_mgr_state_sight_clean")
+        ElseIf res IsNot Nothing AndAlso (If(res.Output, "").Contains("administrator consent was not given") OrElse res.Reason = "shell_elevation_refused") Then
+            _sightRefused = True
+        Else
+            _sightResult(op.Record.Key) = "vd_mgr_state_auto_failed"
+        End If
+    End Sub
+
     Private Sub ApplyRead(s As DiskSnapshot, problem As String)
         If s IsNot Nothing Then
             _snapshot = s
@@ -1233,6 +1488,9 @@ Public NotInheritable Class DiskManagerController
             _lastGoodAt = DateTime.Now
             _staleKey = ""
             _postJobReads = 0
+            EnsureWatcher()
+            RaiseEvent SnapshotApplied(HasDisks)
+            RepairOnSight()
         Else
             _staleKey = If(problem = "", "vd_mgr_stale_failed", problem)
             If _postJobReads > 0 Then
@@ -1287,40 +1545,43 @@ Public NotInheritable Class DiskManagerController
                                               RequestRead()
                                           End Sub
         End If
-        If _watcher Is Nothing Then
-            Try
-                Dim over = Environment.GetEnvironmentVariable("FILEDO_STATE_DIR")
-                Dim dir = If(Not String.IsNullOrEmpty(over), over,
-                             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO", "state"))
-                If Directory.Exists(dir) Then
-                    _watcher = New FileSystemWatcher(dir, "*.json") With {
-                        .NotifyFilter = NotifyFilters.FileName Or NotifyFilters.LastWrite,
-                        .IncludeSubdirectories = False
-                    }
-                    Dim onChange As FileSystemEventHandler =
-                        Sub(s, e)
-                            Dim n = If(e.Name, "").ToLowerInvariant()
-                            If n = "vdisk-state.json" OrElse n = "vd-registry.json" OrElse
-                               (n.StartsWith("vd-", StringComparison.Ordinal) AndAlso
-                                (n.EndsWith(".status.json", StringComparison.Ordinal) OrElse
-                                 n.EndsWith(".recovery.json", StringComparison.Ordinal))) Then
-                                Application.Current?.Dispatcher.BeginInvoke(Sub()
-                                                                                _settleTimer?.Stop()
-                                                                                _settleTimer?.Start()
-                                                                            End Sub)
-                            End If
-                        End Sub
-                    AddHandler _watcher.Changed, onChange
-                    AddHandler _watcher.Created, onChange
-                    AddHandler _watcher.Deleted, onChange
-                    _watcher.EnableRaisingEvents = True
-                End If
-            Catch ex As Exception
-                ShellLog.Write("watch the disk state folder", ex)
-                _watcher?.Dispose()
-                _watcher = Nothing
-            End Try
-        End If
+        EnsureWatcher()
+    End Sub
+
+    Private Sub EnsureWatcher()
+        If _watcher IsNot Nothing OrElse _disposed OrElse SuppressReadsForTest OrElse SyntheticSnapshotForTest IsNot Nothing Then Return
+        Try
+            Dim over = Environment.GetEnvironmentVariable("FILEDO_STATE_DIR")
+            Dim dir = If(Not String.IsNullOrEmpty(over), over,
+                         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO", "state"))
+            If Directory.Exists(dir) Then
+                _watcher = New FileSystemWatcher(dir, "*.json") With {
+                    .NotifyFilter = NotifyFilters.FileName Or NotifyFilters.LastWrite,
+                    .IncludeSubdirectories = False
+                }
+                Dim onChange As FileSystemEventHandler =
+                    Sub(s, e)
+                        Dim n = If(e.Name, "").ToLowerInvariant()
+                        If n = "vdisk-state.json" OrElse n = "vd-registry.json" OrElse
+                           (n.StartsWith("vd-", StringComparison.Ordinal) AndAlso
+                            (n.EndsWith(".status.json", StringComparison.Ordinal) OrElse
+                             n.EndsWith(".recovery.json", StringComparison.Ordinal))) Then
+                            Application.Current?.Dispatcher.BeginInvoke(Sub()
+                                                                            _settleTimer?.Stop()
+                                                                            _settleTimer?.Start()
+                                                                        End Sub)
+                        End If
+                    End Sub
+                AddHandler _watcher.Changed, onChange
+                AddHandler _watcher.Created, onChange
+                AddHandler _watcher.Deleted, onChange
+                _watcher.EnableRaisingEvents = True
+            End If
+        Catch ex As Exception
+            ShellLog.Write("watch the disk state folder", ex)
+            _watcher?.Dispose()
+            _watcher = Nothing
+        End Try
     End Sub
 
     Private Sub OpenFolder(folder As String, ownerHandle As IntPtr)

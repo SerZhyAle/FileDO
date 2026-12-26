@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"filedo/callstat"
 	"filedo/fsx"
 )
 
@@ -116,6 +117,14 @@ type PackOptions struct {
 	// RootModTime is the modification time stored on the top-level Name + "/"
 	// directory entry when IncludeRoot is set.
 	RootModTime time.Time
+	// LeaveOut reads every file whole before its entry is written and, for a
+	// file that is busy or changes while it is read, tries once more after
+	// RetryDelay and then leaves it out (PackResult.LeftOut) instead of failing
+	// the pack; a file gone by then is dropped (PackResult.Gone). Any other read
+	// error still fails the pack (CLI-EVENT-STREAM 0.21 item P).
+	LeaveOut bool
+	// RetryDelay is the pause before the second try under LeaveOut (0 = 1 s).
+	RetryDelay time.Duration
 }
 
 type countHashWriter struct {
@@ -141,6 +150,10 @@ type PackResult struct {
 	Files        int64
 	Bytes        int64
 	ResumedFiles int64
+	// LeftOut lists, in pack order, the files LeaveOut could not read whole.
+	LeftOut []LeftOut
+	// Gone lists the Rel of each file removed between the walk and its read.
+	Gone []string
 }
 
 // Pack writes the entries of w into a zip at dst. The zip is written under
@@ -182,7 +195,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 		unregister := o.RegisterCleanup(func() { pf.Abort() })
 		defer unregister()
 	}
-	partial := dst + fsx.PartialSuffix
+	partial := fsx.PartialName(dst)
 	res := PackResult{Path: dst}
 	var zw *zip.Writer
 	var priorZR *zip.ReadCloser
@@ -202,7 +215,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 	fail := func(err error) (PackResult, error) {
 		if o.KeepPartialOnStop && res.Files > 0 && zw != nil {
 			if cerr := zw.Close(); cerr == nil {
-				_ = pf.File.Sync()
+				_ = callstat.Sync("flush.file", pf.File)
 				if st, serr := pf.File.Stat(); serr == nil {
 					res.Size = st.Size()
 				}
@@ -241,7 +254,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 		return fail(err)
 	}
 	if rootPrefix != "" {
-		h := &zip.FileHeader{Name: rootPrefix, Method: zip.Store, Modified: o.RootModTime}
+		h := entryHeader(rootPrefix, zip.Store, o.RootModTime, 0)
 		if _, err := zw.CreateHeader(h); err != nil {
 			return fail(err)
 		}
@@ -270,13 +283,50 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 			return nil, false
 		}
 		zf, ok := priorEntries[zipEntryName(e.Rel)]
-		if !ok || !o.ReuseEntry(e.Rel) {
+		if !ok || !o.ReuseEntry(e.Rel) || !priorEntryFits(zf, e) {
 			return nil, false
 		}
 		return zf, true
 	}
+	writeLeaveOutEntry := func(e Entry) error {
+		a, err := acquireEntry(e, o, false, o.Stop)
+		if err != nil {
+			return err
+		}
+		switch {
+		case a.gone:
+			res.Gone = append(res.Gone, e.Rel)
+			return nil
+		case a.reason != "":
+			res.LeftOut = append(res.LeftOut, LeftOut{Rel: e.Rel, Path: e.Path, Reason: a.reason})
+			return nil
+		}
+		defer a.close()
+		fe := a.e
+		h := entryHeader(zipEntryName(fe.Rel), method, fe.ModTime, fe.Attrs)
+		h.UncompressedSize64 = uint64(fe.Size)
+		fw, err := zw.CreateHeader(h)
+		if err != nil {
+			return err
+		}
+		var src io.Reader = a.rc
+		if a.rc == nil {
+			src = bytes.NewReader(a.data)
+		}
+		if err := copyEntryFrom(fw, src, fe, buf, o, &res); err != nil {
+			return err
+		}
+		res.Files++
+		if o.OnEntryPacked != nil {
+			o.OnEntryPacked(fe)
+		}
+		return nil
+	}
 	writeFreshEntry := func(e Entry) error {
-		h := &zip.FileHeader{Name: zipEntryName(e.Rel), Method: method, Modified: e.ModTime}
+		if o.LeaveOut {
+			return writeLeaveOutEntry(e)
+		}
+		h := entryHeader(zipEntryName(e.Rel), method, e.ModTime, e.Attrs)
 		h.UncompressedSize64 = uint64(e.Size)
 		fw, err := zw.CreateHeader(h)
 		if err != nil {
@@ -316,7 +366,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 				return fail(ErrStopped)
 			}
 			if e.Dir {
-				h := &zip.FileHeader{Name: zipEntryName(e.Rel) + "/", Method: zip.Store, Modified: e.ModTime}
+				h := entryHeader(zipEntryName(e.Rel)+"/", zip.Store, e.ModTime, e.Attrs)
 				if _, err := zw.CreateHeader(h); err != nil {
 					return fail(err)
 				}
@@ -343,7 +393,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 			if !isBatchEligible(w.Entries[i]) {
 				e := w.Entries[i]
 				if e.Dir {
-					h := &zip.FileHeader{Name: zipEntryName(e.Rel) + "/", Method: zip.Store, Modified: e.ModTime}
+					h := entryHeader(zipEntryName(e.Rel)+"/", zip.Store, e.ModTime, e.Attrs)
 					if _, err := zw.CreateHeader(h); err != nil {
 						return fail(err)
 					}
@@ -393,7 +443,7 @@ func Pack(dst string, w Walked, o PackOptions) (PackResult, error) {
 		}
 	}
 	if o.Keep {
-		if err := pf.File.Sync(); err != nil {
+		if err := callstat.Sync("flush.file", pf.File); err != nil {
 			return fail(err)
 		}
 		st, err := pf.File.Stat()
@@ -421,6 +471,28 @@ const (
 	maxPackInFlightBytes    = 32 << 20
 )
 
+var (
+	zipMinModTime = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
+	zipMaxModTime = time.Date(2106, 2, 7, 6, 28, 15, 0, time.UTC)
+)
+
+// clampZipModTime bounds a modification time to the range representable by
+// both MS-DOS date/time and the 32-bit Info-ZIP Extended Timestamp (0x5455).
+// entryHeader keeps the exact time outside it.
+// Without clamping, pre-1980 dates wrap uint32 Unix seconds into the future.
+func clampZipModTime(t time.Time) time.Time {
+	if t.IsZero() {
+		return t
+	}
+	if t.Year() < 1980 {
+		return zipMinModTime
+	}
+	if t.Unix() > 0xffffffff {
+		return zipMaxModTime
+	}
+	return t
+}
+
 func prepareRawZipHeader(h *zip.FileHeader) {
 	requireUTF8 := false
 	for i := 0; i < len(h.Name); i++ {
@@ -436,12 +508,9 @@ func prepareRawZipHeader(h *zip.FileHeader) {
 	h.ReaderVersion = 20
 
 	if !h.Modified.IsZero() {
-		y, m, d := h.Modified.Date()
-		hr, min, sec := h.Modified.Clock()
-		if y < 1980 {
-			y, m, d = 1980, 1, 1
-			hr, min, sec = 0, 0, 0
-		}
+		mod := clampZipModTime(h.Modified)
+		y, m, d := mod.Date()
+		hr, min, sec := mod.Clock()
 		h.ModifiedDate = uint16((y-1980)<<9 | int(m)<<5 | d)
 		h.ModifiedTime = uint16(hr<<11 | min<<5 | sec/2)
 
@@ -449,7 +518,7 @@ func prepareRawZipHeader(h *zip.FileHeader) {
 		binary.LittleEndian.PutUint16(mbuf[0:2], 0x5455) // Info-ZIP Extended Timestamp
 		binary.LittleEndian.PutUint16(mbuf[2:4], 5)
 		mbuf[4] = 1
-		binary.LittleEndian.PutUint32(mbuf[5:9], uint32(h.Modified.Unix()))
+		binary.LittleEndian.PutUint32(mbuf[5:9], uint32(mod.Unix()))
 		h.Extra = append(h.Extra, mbuf[:]...)
 	}
 }
@@ -468,13 +537,13 @@ func readEntryExactBounded(e Entry, open func(Entry) (io.ReadCloser, error), sto
 			return nil, ErrStopped
 		}
 		if n >= int64(len(buf)) {
-			return nil, fmt.Errorf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)
+			return nil, &changedError{e.Path, fmt.Sprintf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)}
 		}
 		k, rerr := f.Read(buf[n:])
 		if k > 0 {
 			n += int64(k)
 			if n > e.Size {
-				return nil, fmt.Errorf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)
+				return nil, &changedError{e.Path, fmt.Sprintf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)}
 			}
 		}
 		if rerr == io.EOF {
@@ -485,7 +554,7 @@ func readEntryExactBounded(e Entry, open func(Entry) (io.ReadCloser, error), sto
 		}
 	}
 	if n != e.Size {
-		return nil, fmt.Errorf("%s shrank while it was being packed; run the backup again when nothing writes to it", e.Path)
+		return nil, &changedError{e.Path, fmt.Sprintf("%s shrank while it was being packed; run the backup again when nothing writes to it", e.Path)}
 	}
 	return buf[:n], nil
 }
@@ -511,14 +580,18 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 	}
 
 	type packSlot struct {
-		ready chan struct{}
-		data  []byte
-		crc   uint32
-		err   error
+		ready  chan struct{}
+		data   []byte
+		crc    uint32
+		err    error
+		e      Entry  // the entry as read: its size and time now (LeaveOut)
+		gone   bool   // removed since the walk (LeaveOut)
+		reason string // left out for this reason (LeaveOut)
 	}
 	slots := make([]packSlot, len(batch))
 	for i := range slots {
 		slots[i].ready = make(chan struct{})
+		slots[i].e = batch[i]
 	}
 
 	readSem := make(chan struct{}, readLimit)
@@ -543,12 +616,29 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 				}
 				e := batch[j]
 				readSem <- struct{}{}
-				raw, rerr := readEntryExactBounded(e, open, func() bool {
+				stopRead := func() bool {
 					return aborted.Load() || (o.Stop != nil && o.Stop())
-				})
+				}
+				var raw []byte
+				var rerr error
+				if o.LeaveOut {
+					var a acquired
+					if a, rerr = acquireEntry(e, o, true, stopRead); rerr == nil {
+						raw = a.data
+						slots[j].e = a.e
+						slots[j].gone = a.gone
+						slots[j].reason = a.reason
+					}
+				} else {
+					raw, rerr = readEntryExactBounded(e, open, stopRead)
+				}
 				<-readSem
 				if rerr != nil {
 					slots[j].err = rerr
+					close(slots[j].ready)
+					continue
+				}
+				if slots[j].gone || slots[j].reason != "" {
 					close(slots[j].ready)
 					continue
 				}
@@ -608,8 +698,8 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 
 		slot := &slots[writeIdx]
 		<-slot.ready
-		e := batch[writeIdx]
-		inFlightBytes -= e.Size
+		inFlightBytes -= batch[writeIdx].Size
+		e := slot.e
 
 		if o.Stop != nil && o.Stop() {
 			if !workClosed {
@@ -629,16 +719,22 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 			}
 			return slot.err
 		}
+		if slot.gone {
+			res.Gone = append(res.Gone, e.Rel)
+			writeIdx++
+			continue
+		}
+		if slot.reason != "" {
+			res.LeftOut = append(res.LeftOut, LeftOut{Rel: e.Rel, Path: e.Path, Reason: slot.reason})
+			writeIdx++
+			continue
+		}
 
 		if o.Level > 0 {
-			h := &zip.FileHeader{
-				Name:               rootPrefix + e.Rel,
-				Method:             zip.Deflate,
-				Modified:           e.ModTime,
-				CRC32:              slot.crc,
-				CompressedSize64:   uint64(len(slot.data)),
-				UncompressedSize64: uint64(e.Size),
-			}
+			h := entryHeader(rootPrefix+e.Rel, zip.Deflate, e.ModTime, e.Attrs)
+			h.CRC32 = slot.crc
+			h.CompressedSize64 = uint64(len(slot.data))
+			h.UncompressedSize64 = uint64(e.Size)
 			prepareRawZipHeader(h)
 			rw, werr := zw.CreateRaw(h)
 			if werr != nil {
@@ -660,12 +756,8 @@ func packSmallBatchParallel(zw *zip.Writer, batch []Entry, open func(Entry) (io.
 				return werr
 			}
 		} else {
-			h := &zip.FileHeader{
-				Name:               rootPrefix + e.Rel,
-				Method:             zip.Store,
-				Modified:           e.ModTime,
-				UncompressedSize64: uint64(e.Size),
-			}
+			h := entryHeader(rootPrefix+e.Rel, zip.Store, e.ModTime, e.Attrs)
+			h.UncompressedSize64 = uint64(e.Size)
 			w, werr := zw.CreateHeader(h)
 			if werr != nil {
 				if !workClosed {
@@ -710,6 +802,11 @@ func copyEntry(fw io.Writer, e Entry, open func(Entry) (io.ReadCloser, error), b
 		return err
 	}
 	defer f.Close()
+	return copyEntryFrom(fw, f, e, buf, o, res)
+}
+
+// copyEntryFrom streams exactly e.Size bytes of f into the entry.
+func copyEntryFrom(fw io.Writer, f io.Reader, e Entry, buf []byte, o PackOptions, res *PackResult) error {
 	var n int64
 	for {
 		if o.Stop != nil && o.Stop() {
@@ -721,7 +818,7 @@ func copyEntry(fw io.Writer, e Entry, open func(Entry) (io.ReadCloser, error), b
 			// The zip's local header promised e.Size bytes; a file that grew
 			// since the walk is cut there and reported, never written past.
 			if n > e.Size {
-				return fmt.Errorf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)
+				return &changedError{e.Path, fmt.Sprintf("%s grew while it was being packed; run the backup again when nothing writes to it", e.Path)}
 			}
 			if _, werr := fw.Write(buf[:k]); werr != nil {
 				return werr
@@ -739,7 +836,7 @@ func copyEntry(fw io.Writer, e Entry, open func(Entry) (io.ReadCloser, error), b
 		}
 	}
 	if n != e.Size {
-		return fmt.Errorf("%s shrank while it was being packed; run the backup again when nothing writes to it", e.Path)
+		return &changedError{e.Path, fmt.Sprintf("%s shrank while it was being packed; run the backup again when nothing writes to it", e.Path)}
 	}
 	return nil
 }

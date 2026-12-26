@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander window with two file panels" />
+    <meta property="og:title" content="Sort, sync and rename - FileDO Commander" />
+    <meta property="og:description" content="Sort files by digit, batch-rename with presets and CyrFlip, compare and sync two folders, and review duplicates in FileDO Commander." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Sort, sync and rename - FileDO Commander",
+        "headline": "Sort, sync and rename - FileDO Commander",
+        "description": "Sort files by digit, batch-rename with presets and CyrFlip, compare and sync two folders, and review duplicates in FileDO Commander.",
+        "url": "https://serzhyale.github.io/FileDO/commander/sort-and-rename.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "FileDO", "item": "https://serzhyale.github.io/FileDO/" },
+          { "@type": "ListItem", "position": 2, "name": "FileDO Commander", "item": "https://serzhyale.github.io/FileDO/commander/" },
+          { "@type": "ListItem", "position": 3, "name": "Sort, sync and rename", "item": "https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" }
+        ]
+      }
+    </script>
+    <title>Sort, sync and rename - FileDO Commander</title>
+    <meta name="description" content="Sort files by digit, batch-rename with presets and CyrFlip, compare and sync two folders, and review duplicates in FileDO Commander." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l = n.indexOf("ru") === 0 ? "ru" : n.indexOf("uk") === 0 ? "ua" : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="en">Commander</span><span data-l="ru">Commander</span><span data-l="ua">Commander</span></a>
+        <a href="first-steps.html"><span data-l="en">First steps</span><span data-l="ru">Первые шаги</span><span data-l="ua">Перші кроки</span></a>
+        <a href="keys.html"><span data-l="en">Keys</span><span data-l="ru">Клавиши</span><span data-l="ua">Клавіші</span></a>
+        <a href="settings.html"><span data-l="en">Settings</span><span data-l="ru">Настройки</span><span data-l="ua">Налаштування</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-set-lang="ua">UA</button>
+        </div>
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="en">Sort, sync and rename</span><span data-l="ru">Сортировка, синхронизация и переименование</span><span data-l="ua">Сортування, синхронізація та перейменування</span></h1>
+        <p class="lead"><span data-l="en">Sort files into ten destinations with one digit, rename many files with a live preview, compare and synchronize two folders, and review duplicates - every change runs as one FileDO job with one undo.</span><span data-l="ru">Разбирайте файлы по десяти папкам одной цифрой, переименовывайте группы файлов с живым предпросмотром, сравнивайте и синхронизируйте две папки и разбирайте дубликаты - каждое изменение выполняется одним заданием FileDO с одной отменой.</span><span data-l="ua">Розбирайте файли по десяти теках однією цифрою, перейменовуйте групи файлів із живим попереднім переглядом, порівнюйте й синхронізуйте дві теки та розбирайте дублікати - кожна зміна виконується одним завданням FileDO з одним скасуванням.</span></p>
+      </div>
+
+      <section class="section" id="destinations">
+        <h2><span data-l="en">Your ten destinations</span><span data-l="ru">Ваши десять папок</span><span data-l="ua">Ваші десять тек</span></h2>
+        <p><span data-l="en">The <strong>Sort to</strong> bar above the panels shows the digits 1 to 9 and 0 with their folders. You set these folders in FastMediaSorter; Commander reads them and never changes them.</span><span data-l="ru">Полоса <strong>Сортировать в</strong> над панелями показывает цифры 1-9 и 0 с их папками. Эти папки задаются в FastMediaSorter; Commander только читает их и никогда не меняет.</span><span data-l="ua">Смуга <strong>Сортувати в</strong> над панелями показує цифри 1-9 та 0 з їхніми теками. Ці теки задаються у FastMediaSorter; Commander лише читає їх і ніколи не змінює.</span></p>
+        <p><span data-l="en">A digit without a folder is marked <em>not set</em>, and a folder that cannot be reached is marked <em>unavailable</em>. Neither receives anything.</span><span data-l="ru">Цифра без папки помечена как <em>не задана</em>, а недоступная папка - как <em>недоступна</em>. В них ничего не отправляется.</span><span data-l="ua">Цифра без теки позначена як <em>не задана</em>, а недоступна тека - як <em>недоступна</em>. До них нічого не надсилається.</span></p>
+      </section>
+
+      <section class="section" id="by-digit">
+        <h2><span data-l="en">Move or copy with one key</span><span data-l="ru">Перенос или копия одной клавишей</span><span data-l="ua">Перенесення або копія однією клавішею</span></h2>
+        <p><span data-l="en">Press <kbd>Ctrl+Shift+D</kbd> or click the bar to start sorting. A digit moves the selected files, or the file under the cursor when nothing is selected. <kbd>Shift</kbd> with a digit copies them. <kbd>Esc</kbd> ends sorting.</span><span data-l="ru">Нажмите <kbd>Ctrl+Shift+D</kbd> или щёлкните по полосе, чтобы начать сортировку. Цифра переносит выделенные файлы, а без выделения - файл под курсором. <kbd>Shift</kbd> с цифрой копирует их. <kbd>Esc</kbd> завершает сортировку.</span><span data-l="ua">Натисніть <kbd>Ctrl+Shift+D</kbd> або клацніть смугу, щоб почати сортування. Цифра переносить виділені файли, а без виділення - файл під курсором. <kbd>Shift</kbd> із цифрою копіює їх. <kbd>Esc</kbd> завершує сортування.</span></p>
+        <p><span data-l="en">After a move the cursor goes to the next file, so you can press the next digit at once; you can turn this off on the <a href="settings.html#sort-to">Sort to settings page</a>. Outside sorting, digits work as usual.</span><span data-l="ru">После переноса курсор переходит к следующему файлу, и можно сразу нажимать следующую цифру; это отключается на <a href="settings.html#sort-to">странице настроек «Сортировать в»</a>. Вне сортировки цифры работают как обычно.</span><span data-l="ua">Після перенесення курсор переходить до наступного файлу, тож можна одразу тиснути наступну цифру; це вимикається на <a href="settings.html#sort-to">сторінці налаштувань «Сортувати в»</a>. Поза сортуванням цифри працюють як завжди.</span></p>
+      </section>
+
+      <section class="section" id="safety">
+        <h2><span data-l="en">Nothing is overwritten</span><span data-l="ru">Ничего не перезаписывается</span><span data-l="ua">Нічого не перезаписується</span></h2>
+        <p><span data-l="en">A file that is already in the destination stays as it is, and Commander names it. Sorting into the folder the file is already in is refused. Only files and folders on disk can be sorted.</span><span data-l="ru">Файл, уже лежащий в папке назначения, остаётся как есть, и Commander называет его. Сортировка в ту папку, где файл уже находится, не выполняется. Сортировать можно только файлы и папки на диске.</span><span data-l="ua">Файл, який уже є в теці призначення, залишається як є, і Commander називає його. Сортування в ту теку, де файл уже лежить, не виконується. Сортувати можна лише файли й теки на диску.</span></p>
+        <p><span data-l="en">Every move and copy is a FileDO <a href="jobs.html">job</a>, like the ones started with the copy and move keys.</span><span data-l="ru">Каждый перенос и копирование - это <a href="jobs.html">задание</a> FileDO, как и запущенные клавишами копирования и переноса.</span><span data-l="ua">Кожне перенесення й копіювання - це <a href="jobs.html">завдання</a> FileDO, як і запущені клавішами копіювання та перенесення.</span></p>
+      </section>
+
+      <section class="section" id="folder-tree">
+        <h2><span data-l="en">The folder tree</span><span data-l="ru">Дерево папок</span><span data-l="ua">Дерево тек</span></h2>
+        <p><span data-l="en"><kbd>Alt+F10</kbd> opens a tree of your drives and folders; in the Total Commander key scheme <kbd>Ctrl+F8</kbd> opens it too. Choose a folder and press <kbd>Enter</kbd>, and the active panel goes there.</span><span data-l="ru"><kbd>Alt+F10</kbd> открывает дерево дисков и папок; в схеме клавиш Total Commander его открывает и <kbd>Ctrl+F8</kbd>. Выберите папку и нажмите <kbd>Enter</kbd> - активная панель перейдёт туда.</span><span data-l="ua"><kbd>Alt+F10</kbd> відкриває дерево дисків і тек; у схемі клавіш Total Commander його відкриває й <kbd>Ctrl+F8</kbd>. Виберіть теку й натисніть <kbd>Enter</kbd> - активна панель перейде туди.</span></p>
+        <p><span data-l="en">You can also drag files and folders from a panel onto a folder in the tree. The tree stays open beside the panels, and the <strong>Sort to</strong> folders that can be reached are at the top of it. A drop always moves and never copies: Commander asks first (unless you have turned that question off), nothing is overwritten, the move runs as a FileDO <a href="jobs.html">job</a>, and <kbd>Ctrl+Z</kbd> in the main window takes it back.</span><span data-l="ru">Файлы и папки можно перетащить из панели на папку в дереве. Дерево остаётся открытым рядом с панелями, а в самом верху стоят доступные папки из <strong>Сортировать в</strong>. Перетаскивание всегда переносит, а не копирует: Commander сначала спрашивает (если вы не отключили этот вопрос), ничего не перезаписывается, перенос выполняется как <a href="jobs.html">задание</a> FileDO, а <kbd>Ctrl+Z</kbd> в главном окне отменяет его.</span><span data-l="ua">Файли й теки можна перетягнути з панелі на теку в дереві. Дерево залишається відкритим поруч із панелями, а вгорі стоять доступні теки з <strong>Сортувати в</strong>. Перетягування завжди переносить, а не копіює: Commander спершу запитує (якщо ви не вимкнули це запитання), нічого не перезаписується, перенесення виконується як <a href="jobs.html">завдання</a> FileDO, а <kbd>Ctrl+Z</kbd> у головному вікні скасовує його.</span></p>
+      </section>
+
+      <section class="section" id="multi-rename">
+        <h2><span data-l="en">Rename many files at once</span><span data-l="ru">Групповое переименование</span><span data-l="ua">Групове перейменування</span></h2>
+        <p><span data-l="en">Select files or folders and press <kbd>Ctrl+M</kbd> (<strong>Rename many..</strong>). Build new names with plain text and tokens: <code>[N]</code> name, <code>[E]</code> extension, <code>[C]</code> counter, <code>[Y] [M] [D] [h] [m] [s]</code> file date, <code>[T]</code> date taken, <code>[A]</code> artist, <code>[I]</code> title, <code>[P]</code> parent folder, <code>[PN]</code> product name and <code>[V]</code> version, plus find and replace (with optional regular expressions), letter case and counter start, step and digits.</span><span data-l="ru">Выделите файлы или папки и нажмите <kbd>Ctrl+M</kbd> (<strong>Переименовать группу..</strong>). Новые имена собираются из текста и подстановок: <code>[N]</code> имя, <code>[E]</code> расширение, <code>[C]</code> счётчик, <code>[Y] [M] [D] [h] [m] [s]</code> дата файла, <code>[T]</code> дата съёмки, <code>[A]</code> исполнитель, <code>[I]</code> название, <code>[P]</code> родительская папка, <code>[PN]</code> продукт и <code>[V]</code> версия, а также поиск и замена (включая регулярные выражения), регистр букв и настройки счётчика (начало, шаг, число цифр).</span><span data-l="ua">Виділіть файли або теки й натисніть <kbd>Ctrl+M</kbd> (<strong>Перейменувати групу..</strong>). Нові назви складаються з тексту й підстановок: <code>[N]</code> назва, <code>[E]</code> розширення, <code>[C]</code> лічильник, <code>[Y] [M] [D] [h] [m] [s]</code> дата файлу, <code>[T]</code> дата зйомки, <code>[A]</code> виконавець, <code>[I]</code> назва треку, <code>[P]</code> батьківська тека, <code>[PN]</code> продукт і <code>[V]</code> версія, а також пошук і заміна (з регулярними виразами за бажанням), регістр літер і лічильник (початок, крок, кількість цифр).</span></p>
+        <p><span data-l="en">Six ready-made presets fill the fields for common tasks: artist and title from music tags, name and date taken, underscores to spaces, lower case, parent folder name, and product name and version. When CyrFlip is installed, an optional step corrects names typed in the wrong keyboard layout or with CapsLock on right in the preview; you can hide this step on the <a href="settings.html#rename-presets">Rename presets settings page</a>.</span><span data-l="ru">Шесть готовых шаблонов сразу заполняют поля для частых задач: исполнитель и название из тегов музыки, имя и дата съёмки, подчёркивания в пробелы, нижний регистр, имя родительской папки, название продукта и версия. Если установлен CyrFlip, дополнительный шаг исправляет в предпросмотре имена, набранные не в той раскладке или с CapsLock; этот шаг можно скрыть на <a href="settings.html#rename-presets">странице настроек «Шаблоны переименования»</a>.</span><span data-l="ua">Шість готових шаблонів одразу заповнюють поля для типових завдань: виконавець і назва з тегів музики, назва і дата зйомки, підкреслення в пробіли, нижній регістр, назва батьківської теки, назва продукту та версія. Коли встановлено CyrFlip, додатковий крок виправляє в попередньому перегляді назви, набрані не в тій розкладці або з CapsLock; цей крок можна приховати на <a href="settings.html#rename-presets">сторінці налаштувань «Шаблони перейменування»</a>.</span></p>
+        <p><span data-l="en">Every edit updates the old-and-new table before anything touches the disk. Clashes, invalid names and missing metadata facts are marked and keep Start disabled until fixed; swaps and letter-case-only renames work cleanly. Start runs one FileDO <a href="jobs.html">job</a>, rolls back if a step fails, and one <kbd>Ctrl+Z</kbd> restores every name. <a href="../help/en/commander-multi-rename.html">Help: Rename many</a>.</span><span data-l="ru">Каждое изменение сразу обновляет таблицу старых и новых имён, не трогая диск. Конфликты, недопустимые имена и отсутствующие теги помечаются и не дают запустить переименование, пока не исправлены; обмен имён и смена только регистра работают без ложных конфликтов. Запуск выполняется одним <a href="jobs.html">заданием</a> FileDO, откатывается при ошибке, а одно <kbd>Ctrl+Z</kbd> возвращает все имена. <a href="../help/ru/commander-multi-rename.html">Справка: переименовать группу</a>.</span><span data-l="ua">Кожна зміна одразу оновлює таблицю старих і нових назв, не торкаючись диска. Конфлікти, неприпустимі назви й відсутні теги позначаються та блокують запуск, доки їх не виправлено; взаємний обмін назв і зміна лише регістру працюють без хибних конфліктів. Запуск виконується одним <a href="jobs.html">завданням</a> FileDO, відкочується в разі помилки, а одне <kbd>Ctrl+Z</kbd> повертає всі назви. <a href="../help/uk/commander-multi-rename.html">Довідка: перейменувати групу</a>.</span></p>
+      </section>
+
+      <section class="section" id="compare-sync">
+        <h2><span data-l="en">Compare and synchronize two folders</span><span data-l="ru">Сравнение и синхронизация двух папок</span><span data-l="ua">Порівняння й синхронізація двох тек</span></h2>
+        <p><span data-l="en">Open one folder in each panel and choose <strong>Compare folders</strong> under FileDO tools (or press <kbd>Ctrl+F8</kbd> in the Norton Commander / DOS Navigator scheme; in the Total Commander scheme <kbd>Shift+F2</kbd> marks the differences between the two panels). By default FileDO compares file contents with checksums; tick <strong>Quick: size and date only</strong> for a faster check, and <strong>Include subfolders</strong> when needed. Both starting choices live on the <a href="settings.html#compare-sync">Compare and sync settings page</a>.</span><span data-l="ru">Откройте по папке в каждой панели и выберите <strong>Сравнить папки</strong> в инструментах FileDO (или нажмите <kbd>Ctrl+F8</kbd> в схеме Norton Commander / DOS Navigator; в схеме Total Commander клавиши <kbd>Shift+F2</kbd> помечают различия между панелями). По умолчанию FileDO сравнивает содержимое файлов по контрольным суммам; для быстрой проверки есть флажок <strong>Быстро: только размер и дата</strong>, а для подпапок - <strong>С подпапками</strong>. Оба начальных параметра задаются на <a href="settings.html#compare-sync">странице настроек «Сравнение и синхронизация»</a>.</span><span data-l="ua">Відкрийте по теці в кожній панелі й виберіть <strong>Порівняти теки</strong> в інструментах FileDO (або натисніть <kbd>Ctrl+F8</kbd> у схемі Norton Commander / DOS Navigator; у схемі Total Commander клавіші <kbd>Shift+F2</kbd> позначають відмінності між панелями). Типово FileDO порівнює вміст файлів за контрольними сумами; для швидкої перевірки є прапорець <strong>Швидко: лише розмір і дата</strong>, а для підтек - <strong>З підтеками</strong>. Обидва початкові параметри задаються на <a href="settings.html#compare-sync">сторінці налаштувань «Порівняння і синхронізація»</a>.</span></p>
+        <p><span data-l="en">The list shows both sides with filters (<strong>All</strong>, <strong>Differences</strong>, <strong>Not chosen</strong>, <strong>Deletions</strong>) and a direction button in every row. A file present on only one side starts as a copy to the other side; two differing files start as <strong>Not chosen</strong> until you pick a side, and deletion is never chosen for you.</span><span data-l="ru">Таблица показывает обе стороны с фильтрами (<strong>Все</strong>, <strong>Различия</strong>, <strong>Не выбрано</strong>, <strong>Удаления</strong>) и кнопкой действия в каждой строке. Файл, который есть только с одной стороны, сразу предлагается скопировать на другую; отличающиеся файлы остаются в состоянии <strong>Не выбрано</strong>, пока вы не укажете сторону, а удаление никогда не выбирается само.</span><span data-l="ua">Таблиця показує обидві сторони з фільтрами (<strong>Усі</strong>, <strong>Відмінності</strong>, <strong>Не вибрано</strong>, <strong>Видалення</strong>) та кнопкою дії в кожному рядку. Файл, що є лише з одного боку, одразу пропонується скопіювати на інший; відмінні файли лишаються у стані <strong>Не вибрано</strong>, доки ви не вкажете бік, а видалення ніколи не обирається автоматично.</span></p>
+        <p><span data-l="en"><strong>Synchronize</strong> runs all chosen copies in both directions and deletions as one atomic FileDO <a href="jobs.html">job</a>. Replaced and deleted files go to the Recycle Bin, a folder that changed after the comparison stops the run before anything is written, a failure or stop rolls back earlier steps, and one <kbd>Ctrl+Z</kbd> restores both sides. <a href="../help/en/commander-compare-folders.html">Help: Compare folders</a>.</span><span data-l="ru">Кнопка <strong>Синхронизировать</strong> выполняет все выбранные копирования в обе стороны и удаления одним атомарным <a href="jobs.html">заданием</a> FileDO. Заменённые и удалённые файлы уходят в Корзину, изменение папок после сравнения останавливает запуск до любой записи, ошибка или остановка откатывает сделанные шаги, а одно <kbd>Ctrl+Z</kbd> возвращает обе стороны. <a href="../help/ru/commander-compare-folders.html">Справка: сравнить папки</a>.</span><span data-l="ua">Кнопка <strong>Синхронізувати</strong> виконує всі вибрані копіювання в обидва боки та видалення одним атомарним <a href="jobs.html">завданням</a> FileDO. Замінені й видалені файли йдуть до Кошика, зміна тек після порівняння зупиняє запуск до будь-якого запису, помилка або зупинка відкочує зроблені кроки, а одне <kbd>Ctrl+Z</kbd> повертає обидві сторони. <a href="../help/uk/commander-compare-folders.html">Довідка: порівняти теки</a>.</span></p>
+      </section>
+
+      <section class="section" id="duplicates">
+        <h2><span data-l="en">Review duplicate files</span><span data-l="ru">Разбор дубликатов файлов</span><span data-l="ua">Розбір дублікатів файлів</span></h2>
+        <p><span data-l="en">Choose <strong>Find duplicates</strong> under FileDO tools to scan the selected folders in the background while you keep working. FileDO groups files by actual content, never by size alone; you can stop the search at any time, and if any item could not be read, the groups are shown while removal stays disabled.</span><span data-l="ru">Выберите <strong>Найти дубликаты</strong> в инструментах FileDO, чтобы запустить поиск по выбранным папкам в фоне, не прерывая работу. FileDO группирует файлы только по реальному содержимому, а не по размеру; поиск можно остановить в любой момент, а если часть объектов не удалось прочитать, группы показываются, но удаление остаётся отключённым.</span><span data-l="ua">Виберіть <strong>Знайти дублікати</strong> в інструментах FileDO, щоб запустити пошук у вибраних теках у фоні, не перериваючи роботу. FileDO групує файли лише за реальним вмістом, а не за розміром; пошук можна зупинити будь-коли, а якщо частину об'єктів не вдалося прочитати, групи показуються, але видалення лишається вимкненим.</span></p>
+        <p><span data-l="en">Results are shown in pages of up to 100 groups with each copy's full path and date, and nothing is preselected. Pick what stays with <strong>Keep the newest</strong>, <strong>Keep the oldest</strong>, <strong>Keep from this folder</strong>, or by hand in each group.</span><span data-l="ru">Результаты выводятся страницами до 100 групп с полным путём и датой каждой копии, и ничего не отмечено заранее. Выберите, что оставить, кнопками <strong>Оставить новые</strong>, <strong>Оставить старые</strong>, <strong>Оставить из этой папки</strong> или вручную в каждой группе.</span><span data-l="ua">Результати виводяться сторінками до 100 груп із повним шляхом і датою кожної копії, і нічого не позначено наперед. Виберіть, що залишити, кнопками <strong>Залишити новіші</strong>, <strong>Залишити старіші</strong>, <strong>Залишити з цієї теки</strong> або вручну в кожній групі.</span></p>
+        <p><span data-l="en"><strong>Send the other copies to the Recycle Bin</strong> unlocks once every group on every page has a kept copy and runs as one FileDO <a href="jobs.html">job</a>. If any file changed after the search, nothing is removed; otherwise one <kbd>Ctrl+Z</kbd> restores all removed copies while they remain in the Recycle Bin. <a href="../help/en/commander-duplicates.html">Help: Duplicate files</a>.</span><span data-l="ru">Кнопка <strong>Отправить остальные копии в Корзину</strong> включается, когда в каждой группе на всех страницах выбрана оставляемая копия, и запускается одним <a href="jobs.html">заданием</a> FileDO. Если какой-то файл изменился после поиска, ничего не удаляется; иначе одно <kbd>Ctrl+Z</kbd> возвращает все убранные копии, пока они в Корзине. <a href="../help/ru/commander-duplicates.html">Справка: дубликаты файлов</a>.</span><span data-l="ua">Кнопка <strong>Відправити решту копій до Кошика</strong> вмикається, коли в кожній групі на всіх сторінках вибрано копію, що залишається, і запускається одним <a href="jobs.html">завданням</a> FileDO. Якщо якийсь файл змінився після пошуку, нічого не видаляється; інакше одне <kbd>Ctrl+Z</kbd> повертає всі прибрані копії, доки вони в Кошику. <a href="../help/uk/commander-duplicates.html">Довідка: дублікати файлів</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span>
+            <a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> ·
+            <a href="../">FileDO</a> ·
+            <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> ·
+            <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: { title: "Sort, sync and rename - FileDO Commander", description: "Sort files by digit, batch-rename with presets and CyrFlip, compare and sync two folders, and review duplicates in FileDO Commander." },
+        ru: { title: "Сортировка, синхронизация и переименование - FileDO", description: "Сортируйте файлы по цифрам, переименовывайте группами с шаблонами и CyrFlip, сравнивайте и синхронизируйте папки и разбирайте дубликаты в FileDO Commander." },
+        ua: { title: "Сортування, синхронізація та перейменування - FileDO", description: "Сортуйте файли за цифрами, перейменовуйте групами із шаблонами та CyrFlip, порівнюйте й синхронізуйте теки та розбирайте дублікати у FileDO Commander." }
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

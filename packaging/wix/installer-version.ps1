@@ -37,7 +37,8 @@ function Get-MsiProductVersion([string]$msiPath) {
 # The FileVersion and ProductVersion of a setup EXE (a Burn bundle), from its version resource. A file with no
 # version resource answers $null in both.
 function Get-SetupExeVersion([string]$exePath) {
-    $info = (Get-Item -LiteralPath $exePath -ErrorAction Stop).VersionInfo
+    # Get-FileDoVersionInfo is scripts/filedo-cli.ps1, which both callers load before this file.
+    $info = Get-FileDoVersionInfo -Path $exePath
     # FileVersionRaw is 0.0.0.0 for a file with no resource; the string is what tells the two apart.
     [pscustomobject]@{
         File    = if ($info.FileVersion) { $info.FileVersionRaw } else { $null }
@@ -64,7 +65,7 @@ function Test-InstallerVersions([string]$Expected, [string]$MsiPath, [string]$Se
     $setupName = Split-Path $SetupPath -Leaf
 
     $msiRead = $null
-    if (-not (Test-Path -LiteralPath $MsiPath -PathType Leaf)) { $unverified.Add("$msiName is missing, so its ProductVersion could not be read") }
+    if (-not (Test-FileDoPath -Path $MsiPath -PathType Leaf)) { $unverified.Add("$msiName is missing, so its ProductVersion could not be read") }
     else {
         try { $msiRead = ConvertTo-FourFieldVersion (Get-MsiProductVersion $MsiPath) }
         catch { $unverified.Add("$msiName could not be opened as a Windows Installer database, so its ProductVersion could not be read ($($_.Exception.Message))") }
@@ -74,7 +75,7 @@ function Test-InstallerVersions([string]$Expected, [string]$MsiPath, [string]$Se
     }
 
     $exeRead = $null
-    if (-not (Test-Path -LiteralPath $SetupPath -PathType Leaf)) { $unverified.Add("$setupName is missing, so its version could not be read") }
+    if (-not (Test-FileDoPath -Path $SetupPath -PathType Leaf)) { $unverified.Add("$setupName is missing, so its version could not be read") }
     else {
         try { $exeRead = Get-SetupExeVersion $SetupPath }
         catch { $unverified.Add("the version of $setupName could not be read ($($_.Exception.Message))") }

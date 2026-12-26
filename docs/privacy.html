@@ -23,18 +23,18 @@
       content="FileDO logo and name on a dark background"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>FileDO privacy - local-only processing without analytics</title>
+    <title>FileDO privacy - local by default, no telemetry</title>
     <meta
       name="description"
-      content="FileDO processes data locally on your device without analytics or tracking. What it reads, what it writes locally, and how to control it."
+      content="FileDO runs locally by default with no telemetry or ads. What it reads, what it writes, and how optional sharing and device exchange work."
     />
     <meta
       property="og:title"
-      content="FileDO privacy - local-only processing without analytics"
+      content="FileDO privacy - local by default, no telemetry"
     />
     <meta
       property="og:description"
-      content="FileDO processes data locally on your device without analytics or tracking. What it reads, what it writes locally, and how to control it."
+      content="FileDO runs locally by default with no telemetry or ads. What it reads, what it writes, and how optional sharing and device exchange work."
     />
     <script type="application/ld+json">
       {
@@ -347,29 +347,20 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </h1>
           <p class="lead">
             <span data-l="en"
-              >FileDO sends nothing anywhere. It never connects to the internet,
-              and it has no telemetry, no analytics, no ads, no accounts and no
-              update check.
-              Everything it reads and writes stays on your own disk.</span
+              >Core FileDO CLI and GUI send nothing on their own: no telemetry, no analytics service, no ads, no accounts and no update check. Everything they read and write stays on your own disk. FileDO Commander connects over the network only for optional features you enable yourself (network places, signing in to your devices or Google Drive, or publishing folders), and counts how you use it on your computer only; section 03 says what is kept and how to switch it off.</span
             >
             <span data-l="ru"
-              >FileDO не отправляет никуда ничего. Программа не выходит в
-              интернет, и в ней нет телеметрии, аналитики, рекламы, аккаунтов и
-              проверки обновлений. Всё, что она читает и пишет, остаётся на вашем
-              диске.</span
+              >Основные FileDO CLI и GUI сами никуда ничего не отправляют: в них нет телеметрии, сервисов аналитики, рекламы, аккаунтов и проверки обновлений. Всё, что они читают и пишут, остаётся на вашем диске. FileDO Commander выходит в сеть только ради необязательных возможностей, которые вы сами включите (сетевые места, вход в ваши устройства или Google Drive, публикация папок), и считает использование только на вашем компьютере; что хранится и как это выключить - в разделе 03.</span
             >
             <span data-l="ua"
-              >FileDO нікуди нічого не надсилає. Програма не виходить в
-              інтернет, і в ній немає телеметрії, аналітики, реклами, акаунтів і
-              перевірки оновлень. Усе, що вона читає та пише, лишається на вашому
-              диску.</span
+              >Основні FileDO CLI та GUI самі нікуди нічого не надсилають: у них немає телеметрії, сервісів аналітики, реклами, акаунтів і перевірки оновлень. Усе, що вони читають і пишуть, лишається на вашому диску. FileDO Commander виходить у мережу лише для необов'язкових можливостей, які ви самі ввімкнете (мережеві місця, вхід до ваших пристроїв або Google Drive, публікація тек), і рахує використання лише на вашому комп'ютері; що зберігається і як це вимкнути - у розділі 03.</span
             >
           </p>
           <div class="pills spaced">
             <span class="pill"
-              ><span data-l="en">No network</span
-              ><span data-l="ru">Без сети</span
-              ><span data-l="ua">Без мережі</span></span
+              ><span data-l="en">Local by default</span
+              ><span data-l="ru">Локально по умолчанию</span
+              ><span data-l="ua">Локально за замовчуванням</span></span
             >
             <span class="pill"
               ><span data-l="en">No telemetry</span
@@ -377,9 +368,9 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               ><span data-l="ua">Без телеметрії</span></span
             >
             <span class="pill"
-              ><span data-l="en">No accounts</span
-              ><span data-l="ru">Без аккаунтов</span
-              ><span data-l="ua">Без акаунтів</span></span
+              ><span data-l="en">No ads</span
+              ><span data-l="ru">Без рекламы</span
+              ><span data-l="ua">Без реклами</span></span
             >
             <span class="pill gold"
               ><span data-l="en">Open source</span
@@ -394,7 +385,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 ><span data-l="ru">Дата вступления в силу:</span
                 ><span data-l="ua">Дата набрання чинності:</span></b
               >
-              2026-12-13</span
+              2026-12-25</span
             >
             <span
               ><b
@@ -403,13 +394,13 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 ><span data-l="ua">Стосується:</span></b
               >
               <span data-l="en"
-                >FileDO CLI and FileDO GUI for Windows - in every distribution
+                >FileDO CLI, FileDO GUI and FileDO Commander for Windows - in every distribution
                 channel (GitHub, winget, Microsoft Store)</span
               ><span data-l="ru"
-                >FileDO CLI и FileDO GUI для Windows - во всех каналах поставки
+                >FileDO CLI, FileDO GUI и FileDO Commander для Windows - во всех каналах поставки
                 (GitHub, winget, Microsoft Store)</span
               ><span data-l="ua"
-                >FileDO CLI та FileDO GUI для Windows - в усіх каналах постачання
+                >FileDO CLI, FileDO GUI та FileDO Commander для Windows - в усіх каналах постачання
                 (GitHub, winget, Microsoft Store)</span
               ></span
             >
@@ -434,62 +425,57 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               </h3>
               <p>
                 <span data-l="en"
-                  >The author runs no servers, keeps no database and has no way
-                  of learning what you do in the app. No personal data is
-                  collected, stored or shared - not with us, not with anyone
-                  else.</span
+                  >The author runs no telemetry or analytics servers, keeps no database of usage and collects or shares no personal data. Data leaves this PC only when you enable an optional sharing or device-exchange feature yourself, or manually send logs.</span
                 >
                 <span data-l="ru"
-                  >У автора нет серверов, нет базы данных и нет способа узнать,
-                  что вы делаете в программе. Персональные данные не собираются,
-                  не хранятся и не передаются - ни нам, ни третьим лицам.</span
+                  >Автор не держит серверов телеметрии или аналитики, не ведёт базу использования и не собирает и не передаёт персональные данные. Данные покидают этот ПК только когда вы сами включаете необязательный общий доступ или обмен с устройствами либо вручную отправляете логи.</span
                 >
                 <span data-l="ua"
-                  >Автор не має серверів, бази даних і жодного способу дізнатися,
-                  що ви робите в програмі. Персональні дані не збираються, не
-                  зберігаються й не передаються - ні нам, ні третім особам.</span
+                  >Автор не тримає серверів телеметрії чи аналітики, не веде бази використання і не збирає та не передає персональні дані. Дані залишають цей ПК лише тоді, коли ви самі вмикаєте необов'язковий спільний доступ чи обмін із пристроями або вручну надсилаєте логи.</span
                 >
               </p>
             </div>
             <div class="card">
               <h3>
-                <span data-l="en">The app never goes online</span
-                ><span data-l="ru">Программа не выходит в сеть</span
-                ><span data-l="ua">Програма не виходить у мережу</span>
+                <span data-l="en">Local by default</span
+                ><span data-l="ru">Локально по умолчанию</span
+                ><span data-l="ua">Локально за замовчуванням</span>
               </h3>
               <p>
                 <span data-l="en"
-                  >FileDO connects neither to the internet nor to any other
-                  computer. The one socket it opens serves a mounted
+                  >Core FileDO CLI and GUI connect to the internet or to another computer only when you name the address in a command (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) or point them at a network folder. The one listening socket they open serves a mounted
                   <code>.fdd</code> virtual disk to the iSCSI initiator of
                   Windows itself and listens on 127.0.0.1 only: nothing leaves
                   this computer on FileDO's own initiative, and the container
                   goes to a network only if you choose to share its disk (see
-                  the card below). The Microsoft
-                  Store package declares no internet capability, so Windows
-                  would not grant one anyway.</span
+                  the card below). FileDO Commander connects only for optional
+                  features you enable yourself (network places, device exchange,
+                  Google Drive, folder publishing or remote commands). The Microsoft
+                  Store package declares <code>runFullTrust</code> only and no separate internet capability.</span
                 >
                 <span data-l="ru"
-                  >FileDO не подключается ни к интернету, ни к другим
-                  компьютерам. Единственный сокет, который он открывает, отдаёт
+                  >Основные FileDO CLI и GUI подключаются к интернету или к другому компьютеру, только когда вы сами называете адрес в команде (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) или указываете сетевую папку. Единственный слушающий сокет, который они открывают, отдаёт
                   подключённый виртуальный диск <code>.fdd</code> инициатору
                   iSCSI самой Windows и слушает только адрес 127.0.0.1: ничего
                   не уходит с этого компьютера по инициативе FileDO, и контейнер
                   попадает в сеть только если вы сами откроете общий доступ к его
-                  диску (см. карточку ниже). Пакет для
-                  Microsoft Store не объявляет разрешения на доступ в интернет,
-                  поэтому Windows его и не даст.</span
+                  диску (см. карточку ниже). FileDO Commander выходит в сеть только
+                  для необязательных возможностей, которые вы сами включите (сетевые
+                  места, обмен с устройствами, Google Drive, публикация папок или
+                  удалённые команды). Пакет для Microsoft Store объявляет только
+                  <code>runFullTrust</code> без отдельного разрешения на доступ в интернет.</span
                 >
                 <span data-l="ua"
-                  >FileDO не під'єднується ні до інтернету, ні до інших
-                  комп'ютерів. Єдиний сокет, який він відкриває, віддає
+                  >Основні FileDO CLI та GUI під'єднуються до інтернету чи до іншого комп'ютера, лише коли ви самі називаєте адресу в команді (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) або вказуєте мережеву теку. Єдиний сокет для прослуховування, який вони відкривають, віддає
                   підключений віртуальний диск <code>.fdd</code> ініціатору
                   iSCSI самої Windows і слухає лише адресу 127.0.0.1: ніщо не
                   залишає цей комп'ютер з ініціативи FileDO, і контейнер потрапляє
                   в мережу лише тоді, коли ви самі відкриваєте спільний доступ до
-                  його диска (див. картку нижче). Пакет для
-                  Microsoft Store не оголошує дозволу на доступ до інтернету,
-                  тож Windows його й не надасть.</span
+                  його диска (див. картку нижче). FileDO Commander виходить у мережу
+                  лише для необов'язкових можливостей, які ви самі ввімкнете (мережеві
+                  місця, обмін із пристроями, Google Drive, публікація тек або
+                  віддалені команди). Пакет для Microsoft Store оголошує лише
+                  <code>runFullTrust</code> без окремого дозволу на доступ до інтернету.</span
                 >
               </p>
             </div>
@@ -508,6 +494,23 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 >
                 <span data-l="ua"
                   >Якщо ви встановите Fast Media Sorter for Windows і відкриєте в ній спільний доступ до диска (<code>vd share</code>), файли відкритого диска мережею віддає та програма, а не FileDO - пристроям, які ви з нею зв'язали. Сам FileDO для цього не відкриває мережевих з'єднань: він говорить із тією програмою через локальний канал на цьому комп'ютері, а спільний доступ вимкнено, доки ви не ввімкнете його, диск за диском. Поки спільний диск відкритий, кожен зв'язаний пристрій може читати його файли, навіть коли контейнер зашифровано; закриття диска або вимкнення комп'ютера це припиняє. Зашифрований диск розблоковується лише на цьому комп'ютері, ніколи з телефона. Якщо ви ввімкнете автозапуск для зашифрованого спільного диска, його пароль зберігається на цьому комп'ютері, захищеним для тієї програми, щоб диск відкривався знову після перезапуску без введення пароля; його видаляють, коли ви вимкнете автозапуск, припините доступ або змінете пароль. Список спільних дисків (шлях, ім'я, позначка автозапуску - але не пароль) FileDO записує у свою теку стану. Як це вмикається, вимикається та відновлюється після помилки - у посібнику <a href="guides/fms-sharing.html">спільного доступу через Fast Media Sorter &amp; Sharing</a>.</span
+                >
+              </p>
+            </div>            <div class="card">
+              <h3>
+                <span data-l="en">Optional device exchange and Google Drive in Commander</span
+                ><span data-l="ru">Необязательный обмен с устройствами и Google Drive в Commander</span
+                ><span data-l="ua">Необов'язковий обмін із пристроями та Google Drive у Commander</span>
+              </h3>
+              <p>
+                <span data-l="en"
+                  >Device exchange and Google Drive in FileDO Commander are off until you sign in yourself. To the exchange server from your connection text, Commander sends your sign-in credentials, this PC's device name, product (<code>filedo-windows</code>), version and active roles (<code>resource-consumer</code>, <code>file-inbox</code>, <code>clipboard</code>; <code>resource-producer</code> only while publishing is on), plus files, clipboard text, remote folder requests or declared commands you explicitly send to your own devices. On the Google Drive channel (OAuth with PKCE and the <code>drive.appdata</code> scope only), Commander writes this PC's device record and file transfer packets to your own Drive app-data folder. Both folder publishing (which opens a local listening port serving chosen read-only local folders while Commander is open) and remote commands from your other devices (which still ask before opening a folder and keep a log) stay off until you turn them on.</span
+                >
+                <span data-l="ru"
+                  >Обмен с устройствами и Google Drive в FileDO Commander выключены, пока вы сами не войдёте. На сервер обмена из вашей строки подключения Commander отправляет учётные данные входа, имя этого ПК, продукт (<code>filedo-windows</code>), версию и активные роли (<code>resource-consumer</code>, <code>file-inbox</code>, <code>clipboard</code>; <code>resource-producer</code> только пока включена публикация), а также файлы, текст буфера обмена, запросы удалённых папок и объявленные команды, которые вы явно отправляете на свои устройства. В канал Google Drive (OAuth с PKCE и только областью доступа <code>drive.appdata</code>) Commander записывает карточку этого ПК и пакеты передаваемых файлов в папку данных приложения на вашем Drive. Публикация папок (открывает локальный порт и отдаёт выбранные локальные папки только для чтения, пока открыт Commander) и удалённые команды с других ваших устройств (всё равно спрашивают перед открытием папки и ведутся в журнале) выключены, пока вы их не включите.</span
+                >
+                <span data-l="ua"
+                  >Обмін із пристроями та Google Drive у FileDO Commander вимкнені, доки ви самі не ввійдете. На сервер обміну з вашого рядка підключення Commander надсилає облікові дані входу, ім'я цього ПК, продукт (<code>filedo-windows</code>), версію та активні ролі (<code>resource-consumer</code>, <code>file-inbox</code>, <code>clipboard</code>; <code>resource-producer</code> лише поки ввімкнена публікація), а також файли, текст буфера обміну, запити віддалених тек і оголошені команди, які ви явно надсилаєте на власні пристрої. У канал Google Drive (OAuth із PKCE та лише областю доступу <code>drive.appdata</code>) Commander записує картку цього ПК і пакети переданих файлів у теку даних застосунку на вашому Drive. Публікація тек (відкриває локальний порт і віддає вибрані локальні теки лише для читання, поки відкритий Commander) і віддалені команди з інших ваших пристроїв (усе одно запитують перед відкриттям теки та ведуться в журналі) вимкнені, доки ви їх не ввімкнете.</span
                 >
               </p>
             </div>            <div class="card">
@@ -548,15 +551,15 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </h2>
           <p>
             <span data-l="en"
-              >Only what you point it at with a command, and only while that
+              >For a FileDO command, only what you point it at, and only while that
               command runs:</span
             >
             <span data-l="ru"
-              >Только то, на что вы его направили командой, и только пока
+              >Для команд FileDO - только то, на что вы их направили, и только пока
               команда выполняется:</span
             >
             <span data-l="ua"
-              >Лише те, на що ви його спрямували командою, і лише поки команда
+              >Для команд FileDO - лише те, на що ви їх спрямували, і лише поки команда
               виконується:</span
             >
           </p>
@@ -565,22 +568,22 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               <span data-l="en"
                 ><b>The files and folders you named.</b> Their contents are read
                 to measure speed, check for corruption, compare trees and
-                compute SHA-256 hashes when looking for duplicates. FileDO never
-                walks your disk on its own and opens nothing outside the path
+                compute SHA-256 hashes when looking for duplicates. These commands never
+                walk your disk on their own or open anything outside the path
                 you gave it.</span
               >
               <span data-l="ru"
                 ><b>Файлы и папки, которые вы указали.</b> Содержимое читается
                 для проверки скорости, поиска повреждений, сравнения папок и
-                вычисления хешей SHA-256 при поиске дубликатов. FileDO не обходит
-                диск самостоятельно и не открывает ничего за пределами
+                вычисления хешей SHA-256 при поиске дубликатов. Эти команды не обходят
+                диск самостоятельно и не открывают ничего за пределами
                 указанного вами пути.</span
               >
               <span data-l="ua"
                 ><b>Файли та теки, які ви вказали.</b> Вміст читається для
                 перевірки швидкості, пошуку пошкоджень, порівняння тек і
-                обчислення хешів SHA-256 під час пошуку дублікатів. FileDO не обходить
-                диск самостійно й не відкриває нічого поза вказаним вами
+                обчислення хешів SHA-256 під час пошуку дублікатів. Ці команди не обходять
+                диск самостійно й не відкривають нічого поза вказаним вами
                 шляхом.</span
               >
             </li>
@@ -635,6 +638,8 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 з'єднань з іншими комп'ютерами програма не відкриває.</span
               >
             </li>
+            <li><span data-l="en"><b><a href="commander/">FileDO Commander</a>.</b> To find programs on your PC, it reads PATH, registered program paths, uninstall entries and installed Microsoft Store packages. When you take over Total Commander settings, it reads the settings files without writing to them. Commander keeps panel paths and tabs locally in its own settings. Archives and <code>.fd-sec</code> containers are read only when you open them in a panel; container passwords stay in memory only while open and are never saved or logged, and protected folder PINs are not saved by Commander. The FileDO tray also keeps the job queue on disk, and the next Commander window shows the jobs again. None of this information is sent off your PC.</span><span data-l="ru"><b><a href="commander/">FileDO Commander</a>.</b> Для поиска программ на вашем ПК он читает PATH, зарегистрированные пути к программам, записи об удалении программ и установленные пакеты Microsoft Store. При переносе настроек Total Commander он читает файлы настроек без записи в них. Пути панелей и вкладки Commander хранит локально в собственных настройках. Архивы и контейнеры <code>.fd-sec</code> читаются только когда вы открываете их в панели; пароли контейнеров держатся только в памяти, пока контейнер открыт, и никогда не сохраняются и не пишутся в журнал, а PIN-коды защищённых папок Commander не сохраняет. Трей FileDO также хранит очередь заданий на диске, а следующее окно Commander снова показывает задания. Эти сведения никуда с вашего ПК не передаются.</span><span data-l="ua"><b><a href="commander/">FileDO Commander</a>.</b> Для пошуку програм на вашому ПК він читає PATH, зареєстровані шляхи до програм, записи про видалення програм і встановлені пакети Microsoft Store. Під час перенесення налаштувань Total Commander він читає файли налаштувань без запису в них. Шляхи панелей і вкладки Commander зберігає локально у власних налаштуваннях. Архіви та контейнери <code>.fd-sec</code> читаються лише коли ви відкриваєте їх у панелі; паролі контейнерів тримаються лише в пам'яті, поки контейнер відкритий, і ніколи не зберігаються та не пишуться в журнал, а PIN-коди захищених тек Commander не зберігає. Трей FileDO також зберігає чергу завдань на диску, а наступне вікно Commander знову показує завдання. Ці відомості нікуди з вашого ПК не передаються.</span></li>
+            <li><span data-l="en"><b>Cabled phone add-on in FileDO Commander.</b> It runs in its own helper process (<code>filedo_commander.exe --addon-phone</code>) over Windows MTP/WPD. It reads and writes only the folders and files you select in the panel (<code>F5</code> copies, <code>F8</code> deletes after asking, because the phone has no Recycle Bin) and never scans the phone on its own.</span><span data-l="ru"><b>Дополнение для телефона по кабелю в FileDO Commander.</b> Оно работает в отдельном процессе-помощнике (<code>filedo_commander.exe --addon-phone</code>) через Windows MTP/WPD. Оно читает и пишет только те папки и файлы, которые вы выбираете в панели (<code>F5</code> копирует, <code>F8</code> удаляет после подтверждения, потому что у телефона нет корзины), и никогда не сканирует телефон само.</span><span data-l="ua"><b>Доповнення для телефона через кабель у FileDO Commander.</b> Воно працює в окремому процесі-помічнику (<code>filedo_commander.exe --addon-phone</code>) через Windows MTP/WPD. Воно читає та пише лише ті теки й файли, які ви вибираєте в панелі (<code>F5</code> копіює, <code>F8</code> видаляє після підтвердження, бо в телефона немає кошика), і ніколи не сканує телефон самостійно.</span></li>
           </ul>
         </div>
       </section>
@@ -1128,7 +1133,33 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                     <span data-l="ru">Настройки окна - тема, язык, положение и размер, последняя страница - и то, что окно помнит от сеанса к сеансу: папки, которые вы выбирали и с которыми работали, последние 12 команд, запущенных на странице «Команда», и операция, цель и место результата, на которых эта страница была оставлена. Пароль сюда не попадает, запуск с <code>nohist</code> ничего не добавляет, а при выключенной истории запусков не добавляется ничего. В меню <b>«Недавние..»</b> страницы «Команда» есть пункт, который забывает всё это.</span>
                     <span data-l="ua">Налаштування вікна - тема, мова, розташування й розмір, остання сторінка - і те, що вікно пам'ятає від сеансу до сеансу: теки, які ви обирали й з якими працювали, останні 12 команд, запущених на сторінці «Команда», та операція, ціль і місце результату, на яких цю сторінку було залишено. Пароль сюди не потрапляє, запуск з <code>nohist</code> нічого не додає, а за вимкненої історії запусків не додається нічого. У меню <b>«Нещодавні..»</b> сторінки «Команда» є пункт, що забуває все це.</span>
                   </td>
-                </tr>              </tbody>
+                </tr>
+                <tr>
+                  <td><code>statistics-*.json</code></td>
+                  <td><span data-l="en">Written by FileDO Commander to <code>%LOCALAPPDATA%\FileDO\Commander\</code>.</span><span data-l="ru">Пишет FileDO Commander в <code>%LOCALAPPDATA%\FileDO\Commander\</code>.</span><span data-l="ua">Пише FileDO Commander у <code>%LOCALAPPDATA%\FileDO\Commander\</code>.</span></td>
+                  <td><span data-l="en">How you use Commander: counts of starts, time in front, operations, results and items, and in the full mode also of actions and launches. No names of files or folders.</span><span data-l="ru">Как вы пользуетесь Commander: число запусков, время в работе, операции, результаты и элементы, а в полном режиме ещё действия и запуски. Без имён файлов и папок.</span><span data-l="ua">Як ви користуєтеся Commander: кількість запусків, час у роботі, операції, результати й елементи, а в повному режимі ще дії та запуски. Без імен файлів і тек.</span></td>
+                </tr>
+                <tr>
+                  <td><code>logs\activity-*.log</code></td>
+                  <td><span data-l="en">Written by FileDO Commander to <code>%LOCALAPPDATA%\FileDO\Commander\logs\</code>, one file a day, only while you keep a log.</span><span data-l="ru">Пишет FileDO Commander в <code>%LOCALAPPDATA%\FileDO\Commander\logs\</code>, по файлу на день, только пока вы ведёте журнал.</span><span data-l="ua">Пише FileDO Commander у <code>%LOCALAPPDATA%\FileDO\Commander\logs\</code>, по файлу на день, лише поки ви ведете журнал.</span></td>
+                  <td><span data-l="en">What Commander did: times, actions, kinds of operation, counts, results and durations. In the full mode also the names of files and folders, the commands run and error texts. No passwords.</span><span data-l="ru">Что делал Commander: время, действия, виды операций, количество, результаты и длительность. В полном режиме ещё имена файлов и папок, запущенные команды и тексты ошибок. Без паролей.</span><span data-l="ua">Що робив Commander: час, дії, види операцій, кількість, результати й тривалість. У повному режимі ще імена файлів і тек, запущені команди й тексти помилок. Без паролів.</span></td>
+                </tr>
+                <tr>
+                  <td><code>filedo_commander_errors.log</code></td>
+                  <td><span data-l="en">Written by FileDO Commander to <code>%LOCALAPPDATA%\FileDO\Commander\</code> after a crash, also with the log off.</span><span data-l="ru">Пишет FileDO Commander в <code>%LOCALAPPDATA%\FileDO\Commander\</code> после сбоя, в том числе при выключенном журнале.</span><span data-l="ua">Пише FileDO Commander у <code>%LOCALAPPDATA%\FileDO\Commander\</code> після збою, зокрема за вимкненого журналу.</span></td>
+                  <td><span data-l="en">What went wrong, for finding the cause.</span><span data-l="ru">Что пошло не так, чтобы найти причину.</span><span data-l="ua">Що пішло не так, щоб знайти причину.</span></td>
+                </tr>
+                <tr>
+                  <td><span data-l="en">Temporary copies from archives, containers and phone</span><span data-l="ru">Временные копии из архивов, контейнеров и телефона</span><span data-l="ua">Тимчасові копії з архівів, контейнерів і телефона</span></td>
+                  <td><span data-l="en">In <code>%TEMP%\FileDO\Commander\</code> (or your chosen temporary folder; copies from <code>.fd-sec</code> containers always stay in <code>%TEMP%\FileDO\Commander\</code> in your user profile).</span><span data-l="ru">В <code>%TEMP%\FileDO\Commander\</code> (или в выбранной вами временной папке; копии из контейнеров <code>.fd-sec</code> всегда остаются в <code>%TEMP%\FileDO\Commander\</code> в вашем профиле).</span><span data-l="ua">У <code>%TEMP%\FileDO\Commander\</code> (або у вибраній вами тимчасовій теці; копії з контейнерів <code>.fd-sec</code> завжди лишаються в <code>%TEMP%\FileDO\Commander\</code> у вашому профілі).</span></td>
+                  <td><span data-l="en">Temporary copies made when viewing (<code>F3</code>/<code>Enter</code>) files from archives, <code>.fd-sec</code> containers or a cabled phone, plus staging and entry lists. Removed when the viewer closes (or when Commander exits if deleting on viewer close is off); leftover copies and entry lists are swept after a day. Container passwords stay in memory only while open and are never written to disk or logged.</span><span data-l="ru">Временные копии, создаваемые при просмотре (<code>F3</code>/<code>Enter</code>) файлов из архивов, контейнеров <code>.fd-sec</code> или телефона по кабелю, а также временные списки записей и рабочие папки. Удаляются при закрытии просмотрщика (или при выходе из Commander, если удаление при закрытии выключено); оставшиеся копии и списки подчищаются через сутки. Пароли контейнеров держатся только в памяти, пока контейнер открыт, и никогда не пишутся на диск или в журнал.</span><span data-l="ua">Тимчасові копії, що створюються під час перегляду (<code>F3</code>/<code>Enter</code>) файлів з архівів, контейнерів <code>.fd-sec</code> або телефона через кабель, а також тимчасові списки записів і робочі теки. Видаляються після закриття переглядача (або під час виходу з Commander, якщо видалення після закриття вимкнене); залишкові копії та списки прибираються через добу. Паролі контейнерів тримаються лише в пам'яті, поки контейнер відкритий, і ніколи не пишуться на диск або в журнал.</span></td>
+                </tr>
+                <tr>
+                  <td><code>exchange\</code>, <code>HKCU\Software\FileDO\Commander\Exchange</code></td>
+                  <td><span data-l="en">In <code>%LOCALAPPDATA%\FileDO\Commander\exchange\</code> and a per-user registry key - always outside Commander's synced settings folder.</span><span data-l="ru">В <code>%LOCALAPPDATA%\FileDO\Commander\exchange\</code> и пользовательском разделе реестра - всегда вне синхронизируемой папки настроек Commander.</span><span data-l="ua">У <code>%LOCALAPPDATA%\FileDO\Commander\exchange\</code> і користувацькому розділі реєстру - завжди поза синхронізованою текою налаштувань Commander.</span></td>
+                  <td><span data-l="en">Written only when you use Commander's optional device exchange or Google Drive channel. Stores this PC's per-PC device id and exchange token (DPAPI-protected for the current Windows user), Google Drive refresh token (<code>drive-token.dat</code>, DPAPI-protected), Drive device id (<code>drive-device-id.txt</code>) and handled-packet list (<code>drive-handled.json</code>), the list of folders you chose to publish (<code>published.json</code>), incoming remote-command log (<code>remote-commands.log</code>, without argument values), and per-PC opt-in switches (<code>PublishFolders</code>, <code>TakeCommands</code>). Never written into Commander's synced settings folder and never logged. Protected folder PINs are not saved by Commander (a PIN on a published folder goes to the share worker once and is never written into settings or logs).</span><span data-l="ru">Пишется только когда вы пользуетесь необязательным обменом с устройствами или каналом Google Drive в Commander. Хранит идентификатор этого ПК и токен обмена (под защитой DPAPI для текущего пользователя Windows), токен обновления Google Drive (<code>drive-token.dat</code>, под защитой DPAPI), идентификатор устройства Drive (<code>drive-device-id.txt</code>) и список обработанных пакетов (<code>drive-handled.json</code>), список папок, выбранных для публикации (<code>published.json</code>), журнал входящих удалённых команд (<code>remote-commands.log</code>, без значений аргументов) и переключатели на этом ПК (<code>PublishFolders</code>, <code>TakeCommands</code>). Никогда не попадает в синхронизируемую папку настроек Commander и в журналы. PIN-коды защищённых папок Commander не сохраняет (PIN опубликованной папки передаётся рабочему процессу общего доступа один раз и никогда не пишется в настройки или журналы).</span><span data-l="ua">Пишеться лише коли ви користуєтеся необов'язковим обміном із пристроями або каналом Google Drive у Commander. Зберігає ідентифікатор цього ПК і токен обміну (під захистом DPAPI для поточного користувача Windows), токен оновлення Google Drive (<code>drive-token.dat</code>, під захистом DPAPI), ідентифікатор пристрою Drive (<code>drive-device-id.txt</code>) і список оброблених пакетів (<code>drive-handled.json</code>), список тек, вибраних для публікації (<code>published.json</code>), журнал вхідних віддалених команд (<code>remote-commands.log</code>, без значень аргументів) і перемикачі на цьому ПК (<code>PublishFolders</code>, <code>TakeCommands</code>). Ніколи не потрапляє до синхронізованої теки налаштувань Commander і до журналів. PIN-коди захищених тек Commander не зберігає (PIN опублікованої теки передається робочому процесу спільного доступу один раз і ніколи не пишеться в налаштування або журнали).</span></td>
+                </tr>
+              </tbody>
             </table>
           </div>
           <div class="note">
@@ -1161,6 +1192,12 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               >
             </p>
           </div>
+          <div class="note">
+            <span class="tag"><span data-l="en">Commander statistics and log</span><span data-l="ru">Статистика и журнал Commander</span><span data-l="ua">Статистика й журнал Commander</span></span>
+            <p>
+              <span data-l="en">They stay on this computer and are sent nowhere. Open <b>Commands &gt; FileDO tools &gt; Statistics and logs..</b> in Commander. Statistics are on by default: clear <b>Collect statistics</b> to stop them, or use <b>Reset..</b> to delete what was counted. The log is off by default: <b>Keep a log</b> switches it on and off, <b>Clear..</b> deletes the log files and the crash record.</span><span data-l="ru">Они остаются на этом компьютере и никуда не отправляются. Откройте в Commander <b>Команды &gt; Инструменты FileDO &gt; Статистика и журналы..</b>. Статистика включена по умолчанию: снимите <b>Собирать статистику</b>, чтобы остановить её, или нажмите <b>Сбросить..</b>, чтобы удалить подсчитанное. Журнал по умолчанию выключен: <b>Вести журнал</b> включает и выключает его, <b>Очистить..</b> удаляет файлы журнала и запись о сбоях.</span><span data-l="ua">Вони залишаються на цьому комп’ютері й нікуди не надсилаються. Відкрийте в Commander <b>Команди &gt; Інструменти FileDO &gt; Статистика й журнали..</b>. Статистика увімкнена за замовчуванням: зніміть <b>Збирати статистику</b>, щоб зупинити її, або натисніть <b>Скинути..</b>, щоб видалити підраховане. Журнал за замовчуванням вимкнений: <b>Вести журнал</b> вмикає й вимикає його, <b>Очистити..</b> видаляє файли журналу й запис про збої.</span>
+            </p>
+          </div>
         </div>
       </section>
 
@@ -1174,19 +1211,19 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </h2>
           <p>
             <span data-l="en"
-              >The <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>About window carries a <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>Send logs to the author button. It is
+              >The <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>About window carries a <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>Send logs to the author button. In core FileDO it is
               the only place in the program from which data can leave your
               machine - and only by your own hand. It never fires automatically,
               on a timer, or on a failure.</span
             >
             <span data-l="ru"
-              >В окне <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«О программе» есть кнопка <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Отправить логи автору». Это
+              >В окне <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«О программе» есть кнопка <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Отправить логи автору». В основном FileDO это
               единственное место в программе, откуда данные могут покинуть вашу
               машину - и только вашими руками. Автоматически, по таймеру или при
               ошибке она не срабатывает никогда.</span
             >
             <span data-l="ua"
-              >У вікні <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«Про програму» є кнопка <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Надіслати логи автору». Це єдине
+              >У вікні <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.info"/></svg>«Про програму» є кнопка <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-action.email"/></svg>«Надіслати логи автору». В основному FileDO це єдине
               місце в програмі, звідки дані можуть покинути вашу машину - і лише
               вашими руками. Автоматично, за таймером або під час помилки вона не
               спрацьовує ніколи.</span
@@ -1239,7 +1276,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 direct attachment is unavailable). You send the mail yourself,
                 from your own account; cancelling the composer deletes the
                 temporary zip. FileDO has no server, no mail sending of its own
-                and no network requests - here as everywhere else.</span
+                and no network requests for log export.</span
               >
               <span data-l="ru"
                 ><b>Отправляете вы, а не программа.</b> Кнопка «Отправить»
@@ -1249,7 +1286,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 Проводнике, если прямое вложение недоступно). Письмо
                 отправляете вы сами со своей учётной записи; отмена окна письма
                 удаляет временный zip. У FileDO нет ни сервера, ни собственной
-                отправки почты, ни сетевых запросов - и здесь тоже.</span
+                отправки почты, ни сетевых запросов для экспорта логов.</span
               >
               <span data-l="ua"
                 ><b>Надсилаєте ви, а не програма.</b> Кнопка «Надіслати»
@@ -1259,7 +1296,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 Провіднику, якщо пряме вкладення недоступне). Лист надсилаєте ви
                 самі зі свого облікового запису; скасування вікна листа видаляє
                 тимчасовий zip. У FileDO немає ні сервера, ні власного
-                надсилання пошти, ні мережевих запитів - і тут теж.</span
+                надсилання пошти, ні мережевих запитів для експорту логів.</span
               >
             </li>
             <li>
@@ -1325,22 +1362,25 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
                 ><b>Full-trust desktop access (runFullTrust).</b> The Microsoft
                 Store build declares this one capability, because reading and
                 writing the drive directly is what speed and capacity testing
-                are. The package declares no other capability - internet access
-                included.</span
+                are. The package declares no separate internet capability; core FileDO CLI and GUI connect only to an address you name in a command, and FileDO
+                Commander uses the network only for optional features you enable
+                yourself.</span
               >
               <span data-l="ru"
                 ><b>Полный доступ к рабочему столу (runFullTrust).</b> Версия из
                 Microsoft Store объявляет это разрешение - оно нужно, чтобы
                 обращаться к диску напрямую и измерять реальную скорость и
-                ёмкость. Другие разрешения, включая доступ в интернет, пакет не
-                объявляет.</span
+                ёмкость. Отдельного разрешения на доступ в интернет пакет не
+                объявляет; основные FileDO CLI и GUI подключаются только к адресу, который вы назвали в команде, а FileDO Commander использует сеть только для
+                необязательных возможностей, которые вы сами включите.</span
               >
               <span data-l="ua"
                 ><b>Повний доступ до робочого столу (runFullTrust).</b> Версія з
                 Microsoft Store оголошує цей дозвіл - він потрібен, щоб
                 звертатися до диска напряму й вимірювати справжню швидкість і
-                ємність. Інших дозволів, зокрема доступу до інтернету, пакет не
-                оголошує.</span
+                ємність. Окремого дозволу на доступ до інтернету пакет не
+                оголошує; основні FileDO CLI та GUI під'єднуються лише до адреси, яку ви назвали в команді, а FileDO Commander використовує мережу лише для
+                необов'язкових можливостей, які ви самі ввімкнете.</span
               >
             </li>
             <li>
@@ -1370,9 +1410,52 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
               >
             </li>
             <li>
-              <span data-l="en"><b>Other programs can ask the running FileDO window to do things.</b> A script, a scheduled task or a development tool can type commands such as <code>filedo status</code>, <code>filedo show</code> or <code>filedo job stop</code>; the window program answers over a local pipe that only your own Windows account, in your own session, can reach - never the network. Every command has one risk class: <code>safe</code> changes only FileDO's own windows and runs; <code>reads-user-data</code> puts screen content, the clipboard, or file contents and names into an answer; <code>writes-user-data</code> creates, changes or deletes your files or settings, or acts inside another program; <code>leaves-machine</code> sends anything off this computer. Every command the running window answers is <code>safe</code>. The five developer switches of <code>filedo_win.exe</code> that write a folder you name (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>) are <code>writes-user-data</code> and run in their own process when you start them. A command of any class other than <code>safe</code> is refused until you turn on one setting in <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>Settings, <b>Let other programs ask FileDO to work with my files, screen, clipboard or the network</b>; it is off until you turn it on, and no command can change it.</span>
-              <span data-l="ru"><b>Другие программы могут просить запущенное окно FileDO что-то сделать.</b> Скрипт, задача планировщика или инструмент разработчика могут вводить команды вроде <code>filedo status</code>, <code>filedo show</code> или <code>filedo job stop</code>; оконная программа отвечает по локальному каналу, до которого может добраться только ваша учётная запись Windows в вашем сеансе, - никогда по сети. У каждой команды один класс риска: <code>safe</code> меняет только окна и запуски самого FileDO; <code>reads-user-data</code> помещает в ответ содержимое экрана, буфер обмена либо содержимое и имена файлов; <code>writes-user-data</code> создаёт, меняет или удаляет ваши файлы либо настройки или действует внутри другой программы; <code>leaves-machine</code> отправляет что-либо с этого компьютера. Каждая команда, на которую отвечает запущенное окно, относится к классу <code>safe</code>. Пять переключателей разработчика у <code>filedo_win.exe</code>, которые пишут в названную вами папку (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), относятся к классу <code>writes-user-data</code> и выполняются в собственном процессе, когда вы их запускаете. Команда любого класса, кроме <code>safe</code>, отклоняется, пока вы не включите на странице <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Настройки» один пункт - <b>Разрешить другим программам просить FileDO работать с моими файлами, экраном, буфером обмена или сетью</b>; он выключен, пока вы его не включите, и никакая команда его не меняет.</span>
-              <span data-l="ua"><b>Інші програми можуть просити запущене вікно FileDO щось зробити.</b> Скрипт, завдання планувальника або інструмент розробника можуть вводити команди на кшталт <code>filedo status</code>, <code>filedo show</code> чи <code>filedo job stop</code>; віконна програма відповідає локальним каналом, до якого може дістатися лише ваш обліковий запис Windows у вашому сеансі, - ніколи мережею. Кожна команда має один клас ризику: <code>safe</code> змінює лише вікна й запуски самого FileDO; <code>reads-user-data</code> поміщає у відповідь вміст екрана, буфер обміну або вміст та імена файлів; <code>writes-user-data</code> створює, змінює чи видаляє ваші файли або налаштування чи діє всередині іншої програми; <code>leaves-machine</code> надсилає щось із цього комп’ютера. Кожна команда, на яку відповідає запущене вікно, належить до класу <code>safe</code>. П’ять перемикачів розробника в <code>filedo_win.exe</code>, що пишуть у названу вами теку (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), належать до класу <code>writes-user-data</code> і виконуються у власному процесі, коли ви їх запускаєте. Команда будь-якого класу, крім <code>safe</code>, відхиляється, доки ви не ввімкнете на сторінці <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Налаштування» один пункт - <b>Дозволити іншим програмам просити FileDO працювати з моїми файлами, екраном, буфером обміну або мережею</b>; він вимкнений, доки ви його не ввімкнете, і жодна команда його не змінює.</span>
+              <span data-l="en"
+                ><b>Commander folder publishing and remote commands.</b> Both are
+                off until you enable them on this PC (stored per PC outside
+                Commander's synced settings). Folder publishing opens a listening
+                port only while Commander is open and serves only the local
+                folders you choose, read-only (Windows Firewall may ask the first
+                time you publish). Remote commands from your other signed-in
+                devices are off until enabled: <code>version</code>,
+                <code>status</code> and <code>exchange status</code> read no user
+                files, <code>open-folder</code> asks before opening a folder, and
+                every incoming request is logged to
+                <code>remote-commands.log</code> without argument values.</span
+              >
+              <span data-l="ru"
+                ><b>Публикация папок и удалённые команды в Commander.</b> Обе
+                возможности выключены, пока вы не включите их на этом ПК
+                (переключатели хранятся отдельно от синхронизируемых настроек).
+                Публикация папок открывает порт только пока открыт Commander и
+                отдаёт только выбранные вами локальные папки только для чтения
+                (брандмауэр Windows может спросить разрешение при первой
+                публикации). Удалённые команды с других ваших устройств выключены
+                до включения: <code>version</code>, <code>status</code> и
+                <code>exchange status</code> не читают ваши файлы,
+                <code>open-folder</code> спрашивает перед открытием папки, а
+                каждый входящий запрос записывается в
+                <code>remote-commands.log</code> без значений аргументов.</span
+              >
+              <span data-l="ua"
+                ><b>Публікація тек і віддалені команди в Commander.</b> Обидві
+                можливості вимкнені, доки ви не ввімкнете їх на цьому ПК
+                (перемикачі зберігаються окремо від синхронізованих налаштувань).
+                Публікація тек відкриває порт лише поки відкритий Commander і
+                віддає лише вибрані вами локальні теки лише для читання
+                (брандмауер Windows може запитати дозвіл під час першої
+                публікації). Віддалені команди з інших ваших пристроїв вимкнені
+                до ввімкнення: <code>version</code>, <code>status</code> і
+                <code>exchange status</code> не читають ваші файли,
+                <code>open-folder</code> запитує перед відкриттям теки, а кожен
+                вхідний запит записується до <code>remote-commands.log</code> без
+                значень аргументів.</span
+              >
+            </li>
+            <li>
+              <span data-l="en"><b>Other programs can ask the running FileDO window to do things.</b> A script, a scheduled task or a development tool can type commands such as <code>filedo status</code>, <code>filedo show</code> or <code>filedo job stop</code>; the window program answers over a local pipe that only your own Windows account, in your own session, can reach - never the network. Every command has one risk class: <code>safe</code> changes only FileDO's own windows and runs; <code>reads-user-data</code> puts screen content, the clipboard, or file contents and names into an answer; <code>writes-user-data</code> creates, changes or deletes your files or settings, or acts inside another program; <code>leaves-machine</code> sends anything off this computer. Every command the running window answers is <code>safe</code>, except the five <code>job</code> commands that hand work to the job host (<code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> and <code>job hold</code>): they are <code>leaves-machine</code>. The five developer switches of <code>filedo_win.exe</code> that write a folder you name (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>) are <code>writes-user-data</code> and run in their own process when you start them. A command of any class other than <code>safe</code> is refused until you turn on one setting in <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>Settings, <b>Let other programs ask FileDO to work with my files, screen, clipboard or the network</b>; it is off until you turn it on, and no command can change it.</span>
+              <span data-l="ru"><b>Другие программы могут просить запущенное окно FileDO что-то сделать.</b> Скрипт, задача планировщика или инструмент разработчика могут вводить команды вроде <code>filedo status</code>, <code>filedo show</code> или <code>filedo job stop</code>; оконная программа отвечает по локальному каналу, до которого может добраться только ваша учётная запись Windows в вашем сеансе, - никогда по сети. У каждой команды один класс риска: <code>safe</code> меняет только окна и запуски самого FileDO; <code>reads-user-data</code> помещает в ответ содержимое экрана, буфер обмена либо содержимое и имена файлов; <code>writes-user-data</code> создаёт, меняет или удаляет ваши файлы либо настройки или действует внутри другой программы; <code>leaves-machine</code> отправляет что-либо с этого компьютера. Каждая команда, на которую отвечает запущенное окно, относится к классу <code>safe</code>, кроме пяти команд <code>job</code>, которые передают работу хозяину заданий (<code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> и <code>job hold</code>): они относятся к классу <code>leaves-machine</code>. Пять переключателей разработчика у <code>filedo_win.exe</code>, которые пишут в названную вами папку (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), относятся к классу <code>writes-user-data</code> и выполняются в собственном процессе, когда вы их запускаете. Команда любого класса, кроме <code>safe</code>, отклоняется, пока вы не включите на странице <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Настройки» один пункт - <b>Разрешить другим программам просить FileDO работать с моими файлами, экраном, буфером обмена или сетью</b>; он выключен, пока вы его не включите, и никакая команда его не меняет.</span>
+              <span data-l="ua"><b>Інші програми можуть просити запущене вікно FileDO щось зробити.</b> Скрипт, завдання планувальника або інструмент розробника можуть вводити команди на кшталт <code>filedo status</code>, <code>filedo show</code> чи <code>filedo job stop</code>; віконна програма відповідає локальним каналом, до якого може дістатися лише ваш обліковий запис Windows у вашому сеансі, - ніколи мережею. Кожна команда має один клас ризику: <code>safe</code> змінює лише вікна й запуски самого FileDO; <code>reads-user-data</code> поміщає у відповідь вміст екрана, буфер обміну або вміст та імена файлів; <code>writes-user-data</code> створює, змінює чи видаляє ваші файли або налаштування чи діє всередині іншої програми; <code>leaves-machine</code> надсилає щось із цього комп’ютера. Кожна команда, на яку відповідає запущене вікно, належить до класу <code>safe</code>, крім п’яти команд <code>job</code>, які передають роботу господарю завдань (<code>job run</code>, <code>job start</code>, <code>job continue</code>, <code>job move</code> і <code>job hold</code>): вони належать до класу <code>leaves-machine</code>. П’ять перемикачів розробника в <code>filedo_win.exe</code>, що пишуть у названу вами теку (<code>help-pages build</code>, <code>screens capture</code>, <code>menu-icons write</code>, <code>ui-drive run</code>, <code>ui-showcase capture</code>), належать до класу <code>writes-user-data</code> і виконуються у власному процесі, коли ви їх запускаєте. Команда будь-якого класу, крім <code>safe</code>, відхиляється, доки ви не ввімкнете на сторінці <svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.settings"/></svg>«Налаштування» один пункт - <b>Дозволити іншим програмам просити FileDO працювати з моїми файлами, екраном, буфером обміну або мережею</b>; він вимкнений, доки ви його не ввімкнете, і жодна команда його не змінює.</span>
             </li>
             <li>
               <span data-l="en"><code>filedo query</code> returns the Windows facts or local Git history you request in your terminal. It reads process names and IDs, device names and classes, and commit details when you ask for them. The queries do not send those answers anywhere.</span>
@@ -1603,16 +1686,15 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           </h2>
           <p>
             <span data-l="en"
-              >FileDO is a storage tool. It is not directed at children, and it
-              collects no data about anyone, children included.</span
+              >FileDO is a storage tool. It is not directed at children, collects no personal data and sends no telemetry about anyone, children included.</span
             >
             <span data-l="ru"
               >FileDO - инструмент для работы с накопителями, он не предназначен
-              для детей и не собирает данные ни о ком, включая детей.</span
+              для детей, не собирает персональные данные и не отправляет телеметрию ни о ком, включая детей.</span
             >
             <span data-l="ua"
               >FileDO - інструмент для роботи з носіями, він не призначений для
-              дітей і не збирає даних ні про кого, зокрема про дітей.</span
+              дітей, не збирає персональні дані та не надсилає телеметрію ні про кого, зокрема про дітей.</span
             >
           </p>
           <p>
@@ -1678,7 +1760,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><span data-l="ua">Інші інструменти SZA</span>
         </p>
         <nav class="tools-grid" aria-labelledby="footerToolsTitle">
-          <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a
+          <a href="https://fastmediasorter.sza.od.ua/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a
           ><a href="https://serzhyale.github.io/FastMediaSorter_Lite/"><b>Fast Media Sorter &amp; Sharing for Windows</b><span>Windows media and file manager</span></a
           ><a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a
           ><a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a
@@ -1692,6 +1774,7 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
           ><a href="https://serzhyale.github.io/Filler_Android/"><b>Filler</b><span data-l="en">Android and Wear OS storage filler</span><span data-l="ru">Заполнитель накопителя на Android и Wear OS</span><span data-l="ua">Заповнювач накопичувача на Android і Wear OS</span></a
           ><a href="https://knc.sza.od.ua/"><b>KnC: Kryvavitsa and the Monster</b><span data-l="en">Turn-based survival puzzle</span><span data-l="ru">Пошаговая головоломка на выживание</span><span data-l="ua">Покрокова головоломка на виживання</span></a
           ><a href="https://serzhyale.github.io/sza-windows-suite/"><b>SZA Windows Suite</b><span data-l="en">Windows application catalog and installer</span><span data-l="ru">Каталог и установщик приложений для Windows</span><span data-l="ua">Каталог і встановлювач програм для Windows</span></a
+          ><a href="https://serzhyale.github.io/internal_IP_manager/"><b>IP Manager</b><span data-l="en">Windows local network device manager</span><span data-l="ru">Менеджер устройств локальной сети для Windows</span><span data-l="ua">Менеджер пристроїв локальної мережі для Windows</span></a
           ><a href="https://sza.od.ua"><b>SZA</b><span>Portfolio</span></a>
         </nav>
         <div class="footer-bottom">
@@ -1729,16 +1812,16 @@ html[data-theme="light"] .pill.gold{color:var(--gold-strong)}
         }
         var meta = {
           ru: {
-            t: "Конфиденциальность FileDO - без сети, телеметрии, аккаунтов",
-            d: "FileDO работает только на вашем устройстве: ничего не отправляет, нет телеметрии и аккаунтов. Что программа читает, что пишет локально и как этим управлять.",
+            t: "Конфиденциальность FileDO - локально по умолчанию",
+            d: "FileDO работает локально по умолчанию, без телеметрии и рекламы. Что программа читает, что пишет и как работают обмен с устройствами и доступ.",
           },
           en: {
-            t: "FileDO privacy - local-only processing without analytics",
-            d: "FileDO processes data locally on your device without analytics or tracking. What it reads, what it writes locally, and how to control it.",
+            t: "FileDO privacy - local by default, no telemetry",
+            d: "FileDO runs locally by default with no telemetry or ads. What it reads, what it writes, and how optional sharing and device exchange work.",
           },
           ua: {
-            t: "Конфіденційність FileDO - без мережі, телеметрії, акаунтів",
-            d: "FileDO працює лише на вашому пристрої: нічого не надсилає, немає телеметрії та акаунтів. Що програма читає, що пише локально і як цим керувати.",
+            t: "Конфіденційність FileDO - локально за замовчуванням",
+            d: "FileDO працює локально за замовчуванням, без телеметрії та реклами. Що програма читає, що пише і як працюють обмін із пристроями та доступ.",
           },
         };
         function lang(l) {

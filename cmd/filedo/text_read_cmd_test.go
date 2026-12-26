@@ -72,6 +72,8 @@ func TestReadText_Windows1251AndUTF8BOMMatchCyrillic(t *testing.T) {
 	// Plain console output names encoding, BOM, line endings, UTF-8, and prints the Cyrillic text.
 	resetRunOutcome()
 	globalInterruptHandler = NewInterruptHandler()
+	savedNoHist := noHistoryFlag
+	defer func() { noHistoryFlag = savedNoHist }()
 	noHistoryFlag = true
 	savedMode := jsonOutputMode
 	jsonOutputMode = false
@@ -316,5 +318,325 @@ func TestReadText_UTF16LegacyEncodingsEmptyAndCrossCutting(t *testing.T) {
 	ans, raw, code = runJSONDispatch(t, "chain", "--step", fmt.Sprintf("read-text %q --head 1", u16le), "--json")
 	if code != 0 || ans.Status != "done" {
 		t.Fatalf("chain read-text failed: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestReadText_SeveralFilesAndRanges(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	a := filepath.Join(dir, "a.txt")
+	b := filepath.Join(dir, "b.txt")
+	if err := os.WriteFile(a, []byte("a1\na2\na3\na4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b, []byte("b1\r\nb2\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	texts := func(data interface{}) string {
+		list, _ := data.([]interface{})
+		var out []string
+		for _, one := range list {
+			m, _ := one.(map[string]interface{})
+			text, ok := m["text"].(string)
+			if !ok {
+				text = "!" + fmt.Sprint(m["exitCode"])
+			}
+			out = append(out, text)
+		}
+		return strings.Join(out, "|")
+	}
+
+	ans, raw, code := runJSONDispatch(t, "read-text", a, "--lines", "1-2,4", b, "--json")
+	if code != 0 || texts(ans.Data["parts"]) != "a1\na2|a4|b1\nb2" {
+		t.Fatalf("parts failed: code=%d raw=%s", code, raw)
+	}
+
+	ans, raw, code = runJSONDispatch(t, "read-text", a, filepath.Join(dir, "missing.txt"), b, "--json")
+	if code != 11 || texts(ans.Data["parts"]) != "a1\na2\na3\na4|!11|b1\nb2" {
+		t.Fatalf("missing part: code=%d raw=%s", code, raw)
+	}
+
+	// The limit holds for the whole answer: a takes 11 bytes, b needs 5 of the 4 left.
+	ans, raw, code = runJSONDispatch(t, "read-text", a, b, "--max-bytes", "15", "--json")
+	if code != 10 || texts(ans.Data["parts"]) != "a1\na2\na3\na4|!10" {
+		t.Fatalf("shared limit: code=%d raw=%s", code, raw)
+	}
+
+	ans, raw, code = runJSONDispatch(t, "read-text", a, "--lines", "2", "--json")
+	if _, has := ans.Data["parts"]; has || code != 0 || ans.Data["text"] != "a2" {
+		t.Fatalf("one part must answer as before: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestReadText_MixedUTF8AndLegacyByte(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+
+	// Modeled on LICENSE: valid UTF-8 sequences plus one legacy 0xA9 byte.
+	mixedPath := filepath.Join(dir, "mixed_license.txt")
+	mixedRaw := append([]byte("FreeType\r\ncopyright "), 0xA9)
+	mixedRaw = append(mixedRaw, []byte(" <year> The Authors\r\nSzathmáry\r\nInc.’s\r\n© line 5\r\n© line 6\r\n")...)
+	if err := os.WriteFile(mixedPath, mixedRaw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ans, raw, code := runJSONDispatch(t, "read-text", mixedPath, "--keep-eol", "--only", "text", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("mixed LICENSE read-text failed: code=%d raw=%s", code, raw)
+	}
+	enc, _ := ans.Data["encoding"].(map[string]interface{})
+	if enc["name"] != "utf-8" || enc["bom"] != false {
+		t.Fatalf("mixed encoding = %v, want utf-8 bom=false", enc)
+	}
+	if ans.Data["encodingDetected"] != true {
+		t.Fatalf("mixed encodingDetected = %v, want true", ans.Data["encodingDetected"])
+	}
+	if ans.Data["hasBroken"] != true {
+		t.Fatalf("mixed hasBroken = %v, want true", ans.Data["hasBroken"])
+	}
+	broken, _ := ans.Data["broken"].(map[string]interface{})
+	if broken["invalidUtf8Count"] != float64(1) {
+		t.Fatalf("mixed invalidUtf8Count = %v, want 1 (broken=%v)", broken["invalidUtf8Count"], broken)
+	}
+	if _, hasRepl := broken["replacementCount"]; hasRepl {
+		t.Fatalf("inserted U+FFFD must not be double-counted as replacementCount: %v", broken)
+	}
+	invLines, _ := broken["invalidUtf8Lines"].([]interface{})
+	if len(invLines) != 1 || invLines[0] != float64(2) {
+		t.Fatalf("mixed invalidUtf8Lines = %v, want [2]", invLines)
+	}
+	wantText := "FreeType\r\ncopyright \uFFFD <year> The Authors\r\nSzathmáry\r\nInc.’s\r\n© line 5\r\n© line 6\r\n"
+	if ans.Data["text"] != wantText {
+		t.Fatalf("mixed text = %q, want %q", ans.Data["text"], wantText)
+	}
+
+	// Plain console output reports utf-8, broken byte line, preserved UTF-8, and U+FFFD.
+	resetRunOutcome()
+	globalInterruptHandler = NewInterruptHandler()
+	savedNoHist := noHistoryFlag
+	savedMode := jsonOutputMode
+	noHistoryFlag = true
+	jsonOutputMode = false
+	out := captureStdout(t, func() {
+		if derr := dispatchLine([]string{"read-text", mixedPath}, NewHistoryLogger(nil), false); derr != nil {
+			t.Errorf("console mixed read-text failed: %v", derr)
+		}
+	})
+	noHistoryFlag = savedNoHist
+	jsonOutputMode = savedMode
+	resetRunOutcome()
+	for _, want := range []string{"Encoding: utf-8 (BOM: false) -> UTF-8", "Broken characters: invalid UTF-8 (1, lines 2)", "copyright \uFFFD <year>", "Szathmáry", "Inc.’s", "© line 5"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("console output missing %q:\n%s", want, out)
+		}
+	}
+
+	// Explicit --encoding utf-8 remains strict (exit 10 encoding-refused).
+	ans, raw, code = runJSONDispatch(t, "read-text", mixedPath, "--encoding", "utf-8", "--keep-eol", "--only", "text", "--json")
+	if code != 10 || ans.Status != "refused" || ans.Reason != reasonEncodingRefused {
+		t.Fatalf("explicit utf-8 must stay strict: code=%d raw=%s", code, raw)
+	}
+
+	// Minimal 1-sequence UTF-8 + single 0xA9, Cyrillic UTF-8 + 0xA9, literal U+FFFD + 0xA9,
+	// undefined cp1252 byte beside valid UTF-8, and mixed bytes past the 64 KiB sample cap.
+	cases := []struct {
+		name         string
+		raw          []byte
+		wantText     string
+		wantInvCount float64
+		wantInvLine  float64
+		wantReplCnt  float64
+	}{
+		{
+			name:         "one_utf8_plus_0xA9",
+			raw:          []byte("Copyright \xA9 2020\nSzathm\xC3\xA1ry\n"),
+			wantText:     "Copyright \uFFFD 2020\nSzathmáry",
+			wantInvCount: 1,
+			wantInvLine:  1,
+		},
+		{
+			name:         "cyrillic_utf8_plus_0xA9",
+			raw:          []byte("Привет, мир!\nCopyright \xA9 2020\n"),
+			wantText:     "Привет, мир!\nCopyright \uFFFD 2020",
+			wantInvCount: 1,
+			wantInvLine:  2,
+		},
+		{
+			name:         "literal_fffd_plus_0xA9",
+			raw:          []byte("a \uFFFD b\nc \xA9 d\nSzathm\xC3\xA1ry\n"),
+			wantText:     "a \uFFFD b\nc \uFFFD d\nSzathmáry",
+			wantInvCount: 1,
+			wantInvLine:  2,
+			wantReplCnt:  1,
+		},
+		{
+			name:         "valid_utf8_plus_undefined_cp1252_byte",
+			raw:          []byte{'a', '\n', 0xC3, 0xA1, 0x81, '\n'},
+			wantText:     "a\ná\uFFFD",
+			wantInvCount: 1,
+			wantInvLine:  2,
+		},
+		{
+			name:         "mixed_after_64k_ascii",
+			raw:          append([]byte(strings.Repeat("a", maxEncodingDetectSample+4)), []byte("\n\xA9\nSzathm\xC3\xA1ry\n")...),
+			wantText:     strings.Repeat("a", maxEncodingDetectSample+4) + "\n\uFFFD\nSzathmáry",
+			wantInvCount: 1,
+			wantInvLine:  2,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(dir, tc.name+".txt")
+			if err := os.WriteFile(p, tc.raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ans, raw, code := runJSONDispatch(t, "read-text", p, "--json")
+			if code != 0 || ans.Status != "done" {
+				t.Fatalf("%s failed: code=%d raw=%s", tc.name, code, raw)
+			}
+			enc, _ := ans.Data["encoding"].(map[string]interface{})
+			if enc["name"] != "utf-8" || ans.Data["hasBroken"] != true {
+				t.Fatalf("%s got enc=%v hasBroken=%v, want utf-8 hasBroken=true", tc.name, enc, ans.Data["hasBroken"])
+			}
+			if ans.Data["text"] != tc.wantText {
+				t.Fatalf("%s text = %q, want %q", tc.name, ans.Data["text"], tc.wantText)
+			}
+			b, _ := ans.Data["broken"].(map[string]interface{})
+			if b["invalidUtf8Count"] != tc.wantInvCount {
+				t.Fatalf("%s invalidUtf8Count = %v, want %v", tc.name, b["invalidUtf8Count"], tc.wantInvCount)
+			}
+			lines, _ := b["invalidUtf8Lines"].([]interface{})
+			if len(lines) != 1 || lines[0] != tc.wantInvLine {
+				t.Fatalf("%s invalidUtf8Lines = %v, want [%v]", tc.name, lines, tc.wantInvLine)
+			}
+			if tc.wantReplCnt > 0 && b["replacementCount"] != tc.wantReplCnt {
+				t.Fatalf("%s replacementCount = %v, want %v", tc.name, b["replacementCount"], tc.wantReplCnt)
+			}
+			if tc.wantReplCnt == 0 {
+				if _, has := b["replacementCount"]; has {
+					t.Fatalf("%s unexpected replacementCount in %v", tc.name, b)
+				}
+			}
+		})
+	}
+
+	// Genuine single-byte files (including accidental valid UTF-8 byte pairs in Cyrillic)
+	// stay decoded in their legacy code page with hasBroken=false.
+	legacy1251, err := charmap.Windows1251.NewEncoder().Bytes([]byte("Ні, привіт!\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyKoi, err := charmap.KOI8R.NewEncoder().Bytes([]byte("всё"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy866, err := charmap.CodePage866.NewEncoder().Bytes([]byte("привет"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyCases := []struct {
+		name     string
+		raw      []byte
+		wantEnc  string
+		wantText string
+	}{
+		{"cp1252_copyright_and_accent", []byte("Copyright \xA9 2020\nCaf\xE9\n"), "windows-1252", "Copyright © 2020\nCafé"},
+		{"cp1252_dominant", []byte("Copyright \xA9 2020\nCaf\xE9 r\xE9sum\xE9 \xFCber\nSzathm\xC3\xA1ry\n"), "windows-1252", "Copyright © 2020\nCafé résumé über\nSzathmÃ¡ry"},
+		{"cp1251_accidental_utf8", legacy1251, "windows-1251", "Ні, привіт!"},
+		{"koi8r_accidental_utf8", legacyKoi, "koi8-r", "всё"},
+		{"cp866_accidental_utf8", legacy866, "cp866", "привет"},
+	}
+	for _, tc := range legacyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(dir, tc.name+".txt")
+			if err := os.WriteFile(p, tc.raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ans, raw, code := runJSONDispatch(t, "read-text", p, "--json")
+			if code != 0 || ans.Status != "done" {
+				t.Fatalf("%s failed: code=%d raw=%s", tc.name, code, raw)
+			}
+			enc, _ := ans.Data["encoding"].(map[string]interface{})
+			if enc["name"] != tc.wantEnc || ans.Data["hasBroken"] != false {
+				t.Fatalf("%s got enc=%v hasBroken=%v, want %s hasBroken=false", tc.name, enc, ans.Data["hasBroken"], tc.wantEnc)
+			}
+			if ans.Data["text"] != tc.wantText {
+				t.Fatalf("%s text = %q, want %q", tc.name, ans.Data["text"], tc.wantText)
+			}
+		})
+	}
+
+	// Valid UTF-8 C1 control sequence plus invalid byte must still be refused.
+	c1Only := filepath.Join(dir, "c1_only.txt")
+	if err := os.WriteFile(c1Only, []byte{0xC2, 0x80, 0xC2, 0x81, 0x81}, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ans, raw, code = runJSONDispatch(t, "read-text", c1Only, "--json")
+	if code != 10 || ans.Status != "refused" || ans.Reason != reasonEncodingRefused {
+		t.Fatalf("c1-only mixed bytes must stay refused: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestReadText_IsolatedCopyright0xA9(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+
+	encodeCP866 := func(s string) []byte {
+		t.Helper()
+		b, err := charmap.CodePage866.NewEncoder().Bytes([]byte(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	mixedCP866 := append([]byte("Copyright \xA9 2020\n"), encodeCP866("Привет\n")...)
+
+	cases := []struct {
+		name     string
+		raw      []byte
+		wantEnc  string
+		wantText string
+	}{
+		{"reproducer_space_flanked", []byte("Copyright \xA9 2020\n"), "windows-1252", "Copyright © 2020"},
+		{"before_digit", []byte("Copyright \xA92020\n"), "windows-1252", "Copyright ©2020"},
+		{"start_of_file", []byte("\xA9 2020\n"), "windows-1252", "© 2020"},
+		{"end_of_file", []byte("2020 \xA9"), "windows-1252", "2020 ©"},
+		{"parens", []byte("(\xA9)"), "windows-1252", "(©)"},
+		{"repeated_0xA9", []byte("Copyright \xA9 2020\nCopyright \xA9 2021\n"), "windows-1252", "Copyright © 2020\nCopyright © 2021"},
+		{"adjacent_ascii", []byte("Copyright\xA9 2020\n"), "windows-1252", "Copyright© 2020"},
+		{"single_byte_0xA9", []byte{0xA9}, "windows-1252", "©"},
+		{"isolated_reg_0xAE", []byte("Acme \xAE Corp\n"), "windows-1252", "Acme ® Corp"},
+		{"isolated_section_0xA7", []byte("\xA7 5\n"), "windows-1252", "§ 5"},
+		{"isolated_pound_0xA3", []byte("100 \xA3\n"), "windows-1252", "100 £"},
+		{"isolated_yen_0xA5", []byte("500 \xA5\n"), "windows-1252", "500 ¥"},
+		{"cp866_word", encodeCP866("Привет, мир!\n"), "cp866", "Привет, мир!"},
+		{"cp866_with_0xA9_and_cyrillic", mixedCP866, "cp866", "Copyright й 2020\nПривет"},
+		{"cp866_isolated_a", []byte("1 \xA0 2\n"), "cp866", "1 а 2"},
+		{"cp866_isolated_v", []byte("API \xA2 v2\n"), "cp866", "API в v2"},
+		{"cp866_isolated_p", []byte("\xAF. 1\n"), "cp866", "п. 1"},
+		{"cp866_letter_list", []byte("\xA0, \xA1, \xA2\n"), "cp866", "а, б, в"},
+		{"cp866_hyphen_range", []byte("\xA0-\xEF\n"), "cp866", "а-я"},
+		{"cp866_short_i_words", encodeCP866("мой край\n"), "cp866", "мой край"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(dir, tc.name+".txt")
+			if err := os.WriteFile(p, tc.raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ans, raw, code := runJSONDispatch(t, "read-text", p, "--json")
+			if code != 0 || ans.Status != "done" {
+				t.Fatalf("%s failed: code=%d raw=%s", tc.name, code, raw)
+			}
+			enc, _ := ans.Data["encoding"].(map[string]interface{})
+			if enc["name"] != tc.wantEnc || ans.Data["hasBroken"] != false {
+				t.Fatalf("%s got enc=%v hasBroken=%v, want %s hasBroken=false", tc.name, enc, ans.Data["hasBroken"], tc.wantEnc)
+			}
+			if ans.Data["text"] != tc.wantText {
+				t.Fatalf("%s text = %q, want %q", tc.name, ans.Data["text"], tc.wantText)
+			}
+		})
 	}
 }

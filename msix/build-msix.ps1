@@ -38,25 +38,26 @@
                      none = ship the GUI only (the fallback if the Store rejects the CLI app).
 
 .PARAMETER ExplorerCommand
-  Opt-in (AUD-17-F1, owner decision 2026-09-26): build shellext\FileDOShell.dll, stage it, and keep
-  the packaged Explorer command of SP-0020 in the manifest - the desktop4:FileExplorerContextMenus
-  verb on every file and the com:SurrogateServer class that loads the DLL. Without it (the default,
-  and what release.ps1 builds) the package carries neither extension nor the DLL, and the
-  packed-manifest check fails a package that does. The Store listing and the README say the Store
-  edition adds no Explorer entries: a Store package built with this switch contradicts them, and
-  ships only once SP-0020's exit criterion and SP-0005 G3 are met and those surfaces change in one
-  edit. Any mode takes it; -SelfSign / -Register with it is how SP-0020 is proven.
+  Default-ON (FILEDO-0875, after live Windows 11 verification in FILEDO-0874): build
+  shellext\FileDOShell.dll, stage it, and keep the packaged Explorer command of SP-0020 /
+  FILEDO-0873 in the manifest - the desktop4:FileExplorerContextMenus verbs across '*',
+  'Directory', 'Directory\Background', and 'Drive' (desktop10:ItemType) and the three
+  com:SurrogateServer classes that load the DLL. Pass -ExplorerCommand:$false only to build a
+  test package without Explorer entries or FileDOShell.dll; the packed-manifest check enforces
+  whichever choice was made. Explicit -ExplorerCommand remains accepted for compatibility.
 
 .EXAMPLE
-  .\msix\build-msix.ps1 -IdentityName "SZA.FileDO" -Stamp "2612071149"   # Store package
+  .\msix\build-msix.ps1 -IdentityName "SZA.FileDO" -Stamp "2612071149"   # Store package (Explorer menu ON)
 .EXAMPLE
   .\msix\build-msix.ps1 -Register                            # local run under MSIX, no cert
 .EXAMPLE
   .\msix\build-msix.ps1 -SelfSign -ExplorerCommand           # local test WITH the Explorer command
+.EXAMPLE
+  .\msix\build-msix.ps1 -SelfSign -ExplorerCommand:$false    # local test WITHOUT the Explorer command
 .NOTES
-  Needs Go, goversioninfo, .NET 10 SDK (`dotnet`) and the Windows SDK (makeappx). With
-  -ExplorerCommand also the VS C++ x64 tools (MSVC, for shellext\FileDOShell.dll - component
-  Microsoft.VisualStudio.Component.VC.Tools.x86.x64).
+  Needs Go, goversioninfo, .NET 10 SDK (`dotnet`), the Windows SDK (makeappx), and - unless
+  -ExplorerCommand:$false is passed - the VS C++ x64 tools (MSVC, for shellext\FileDOShell.dll -
+  component Microsoft.VisualStudio.Component.VC.Tools.x86.x64).
     winget install Microsoft.WindowsSDK.10.0.26100
     go install github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.4.1
 #>
@@ -72,13 +73,15 @@ param(
     [string]$Cli = 'visible',
     [switch]$SelfSign,
     [switch]$Register,
-    [switch]$ExplorerCommand
+    [switch]$ExplorerCommand = $true
 )
 
 $ErrorActionPreference = "Stop"
 $msix      = $PSScriptRoot
 . (Join-Path $msix "msix-manifest.ps1")
 $root      = Split-Path $msix -Parent
+# File steps go through FileDO (FILEDO-1140), natively when it is absent (CI, a PC without it).
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $stage     = Join-Path $msix "stage"
 $outDir    = Join-Path $msix "out"
 $assetsOut = Join-Path $stage "Assets"
@@ -101,7 +104,7 @@ if ($testMode) {
 } else {
     # The recorded reservation, if any. Two sources that disagree are an error, never a guess.
     $idFile = Join-Path $msix "identity.json"
-    if (Test-Path $idFile) {
+    if (Test-FileDoPath $idFile) {
         $rec = Get-Content $idFile -Raw | ConvertFrom-Json
         $pairs = @(
             @{ Param = 'IdentityName';         Key = 'IdentityName' },
@@ -176,22 +179,22 @@ Write-Host "  identity    : $IdentityName"
 Write-Host "  publisher   : $Publisher"
 Write-Host "  display name: $PublisherDisplayName"
 Write-Host "  CLI app     : $Cli"
-Write-Host "  Explorer cmd: $(if ($ExplorerCommand) { 'ON (FileDOShell.dll + manifest verb, -ExplorerCommand)' } else { 'off (default; no Explorer entries, no FileDOShell.dll)' })"
-if ($ExplorerCommand -and -not $testMode) {
-    Write-Host "  WARNING: a Store package WITH the Explorer command. The listing and the README say the Store" -ForegroundColor Yellow
-    Write-Host "           edition adds no Explorer entries; do not upload it until SP-0020's exit criterion and" -ForegroundColor Yellow
-    Write-Host "           SP-0005 G3 are met and those surfaces change in one edit (AUD-17-F1)." -ForegroundColor Yellow
+Write-Host "  Explorer cmd: $(if ($ExplorerCommand) { 'ON (default; FileDOShell.dll + 3 COM classes + 5 verbs)' } else { 'off (-ExplorerCommand:$false; no Explorer entries, no FileDOShell.dll)' })"
+if (-not $ExplorerCommand -and -not $testMode) {
+    Write-Host "  WARNING: a Store package WITHOUT the Explorer command (-ExplorerCommand:`$false). The listing" -ForegroundColor Yellow
+    Write-Host "           and docs advertise the Windows 11 top-level Explorer menu; this variant is test-only." -ForegroundColor Yellow
 }
 Write-Host ""
 
 # --- tools -------------------------------------------------------------------
 function Find-SdkTool([string]$name) {
     $kit = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
-    if (-not (Test-Path $kit)) { Fail "Windows SDK not found under $kit. Install: winget install Microsoft.WindowsSDK.10.0.26100" }
-    $dirs = Get-ChildItem $kit -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending
-    foreach ($d in $dirs) {
-        $cand = Join-Path $d.FullName "x64\$name"
-        if (Test-Path $cand) { return $cand }
+    if (-not (Test-FileDoPath $kit)) { Fail "Windows SDK not found under $kit. Install: winget install Microsoft.WindowsSDK.10.0.26100" }
+    $dirs = Get-FileDoListing -Path $kit -Type dir | ForEach-Object { Get-Item -LiteralPath $_ } | Where-Object { $_.Name -match '^10\.' } | Sort-Object Name -Descending
+    $cands = @($dirs | ForEach-Object { Join-Path $_.FullName "x64\$name" })
+    if ($cands.Count) {
+        $absent = @(Get-FileDoMissingPath -Path $cands)
+        foreach ($cand in $cands) { if ($absent -notcontains $cand) { return $cand } }
     }
     Fail "$name not found in any Windows SDK bin\x64 folder."
 }
@@ -213,8 +216,14 @@ try { Add-Type -AssemblyName System.Drawing -ErrorAction Stop } catch { Add-Type
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 if ($Register) {
-    $dev = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' -ErrorAction SilentlyContinue
-    if (-not $dev -or $dev.AllowDevelopmentWithoutDevLicense -ne 1) { Fail "-Register needs Developer Mode (Settings > System > For developers). Use -SelfSign instead, or turn it on." }
+    $unlockKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
+    $res = Invoke-FileDoJson -Operation 'query registry' -Arguments @('query', 'registry', "HKLM\$unlockKey", '--value', 'AllowDevelopmentWithoutDevLicense') -AllowExitCodes @(0, 11)
+    if ($res.Ok) {
+        $devMode = if ($res.ExitCode -eq 0) { $res.Json.data.values[0].value }
+    } else {
+        $devMode = (Get-ItemProperty "HKLM:\$unlockKey" -ErrorAction SilentlyContinue).AllowDevelopmentWithoutDevLicense
+    }
+    if ($devMode -ne 1) { Fail "-Register needs Developer Mode (Settings > System > For developers). Use -SelfSign instead, or turn it on." }
 }
 
 # A test package registered by an earlier -Register run lives IN stage\, which this run is about
@@ -227,8 +236,8 @@ if ($stale.Count) {
 }
 
 # --- clean stage -------------------------------------------------------------
-if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
-New-Item -ItemType Directory -Path $stage, $assetsOut, $outDir -Force | Out-Null
+Remove-FileDoItem -Path $stage -Permanent
+foreach ($d in $stage, $assetsOut, $outDir) { New-FileDoDirectory -Path $d }
 
 # --- filedo.exe: built the way the release workflow builds it ----------------
 # goversioninfo embeds the PE version info AND cmd\filedo\app.manifest (UTF-8 code page,
@@ -248,7 +257,7 @@ try {
     $goOut = & go build -trimpath -ldflags "-X main.version=$Stamp" -o (Join-Path $stage "filedo.exe") . 2>&1
     if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($goOut | Out-String); Fail "go build failed ($LASTEXITCODE)" }
 } finally {
-    Remove-Item "resource.syso" -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path "resource.syso" -Permanent -IgnoreErrors
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
     Pop-Location
 }
@@ -264,8 +273,8 @@ if ($smoke -notmatch [regex]::Escape($Stamp)) { Fail "the built filedo.exe does 
 Write-Host "Building filedo_win.exe (GUI)..." -NoNewline
 $guiVersion = "$vMaj.$vMin.$vPat.$vBld"
 $guiPubDir = Join-Path $outDir "gui-publish"
-if (Test-Path $guiPubDir) { Remove-Item $guiPubDir -Recurse -Force }
-New-Item -ItemType Directory -Path $guiPubDir -Force | Out-Null
+Remove-FileDoItem -Path $guiPubDir -Permanent
+New-FileDoDirectory -Path $guiPubDir
 $guiOut = & dotnet publish (Join-Path $root "filedo_wpf\FileDOWpf.vbproj") `
     -c Release -r win-x64 --self-contained true `
     --configfile (Join-Path $root "filedo_wpf\nuget.config") `
@@ -275,36 +284,68 @@ $guiOut = & dotnet publish (Join-Path $root "filedo_wpf\FileDOWpf.vbproj") `
     "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `
     -o $guiPubDir 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($guiOut | Out-String); Fail "GUI publish failed ($LASTEXITCODE)" }
-Get-ChildItem $guiPubDir -Recurse -File -Filter "*.pdb" | Remove-Item -Force -ErrorAction SilentlyContinue
-$badSatellites = @(Get-ChildItem $guiPubDir -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+foreach ($pdb in Find-FileDoFile -Root $guiPubDir -Name '*.pdb') { Remove-FileDoItem -Path $pdb -Permanent -IgnoreErrors }
+$badSatellites = @(Get-FileDoListing -Path $guiPubDir -Type dir | ForEach-Object { Get-Item -LiteralPath $_ } | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
 if ($badSatellites.Count -gt 0) { Fail "GUI publish contains unexpected satellite folders: $($badSatellites.Name -join ', ')" }
-foreach ($reqRuntime in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
-    if (-not (Test-Path (Join-Path $guiPubDir $reqRuntime))) { Fail "GUI publish missing $reqRuntime" }
-}
-Copy-Item (Join-Path $guiPubDir "*") $stage -Recurse -Force
-Remove-Item $guiPubDir -Recurse -Force -ErrorAction SilentlyContinue
-$guiFileVersion = (Get-Item (Join-Path $stage "filedo_win.exe")).VersionInfo.FileVersion
+$absent = @(Get-FileDoMissingPath -Path @('filedo_win.exe', 'filedo_win.dll', 'coreclr.dll' | ForEach-Object { Join-Path $guiPubDir $_ }))
+if ($absent.Count) { Fail "GUI publish missing $(Split-Path $absent[0] -Leaf)" }
+Copy-FileDoItem -Source $guiPubDir -Destination $stage -Replace -Permanent
+Remove-FileDoItem -Path $guiPubDir -Permanent -IgnoreErrors
+$guiFileVersion = Get-FileDoFileVersion -Path (Join-Path $stage "filedo_win.exe")
 if ($guiFileVersion -ne $guiVersion) { Fail "the staged filedo_win.exe has PE version '$guiFileVersion', want '$guiVersion' - the GUI build ignored the stamp." }
 Write-Host " OK"
 
-# --- FileDOShell.dll (the first-level Explorer command, SP-0020) -------------
-# Opt-in (-ExplorerCommand, AUD-17-F1). With it the manifest declares the command, and a package
-# that declares a COM class and lacks the DLL installs fine and then shows nothing, so the DLL is
-# built and asserted in the package below. Without it neither the DLL nor the declaration ships.
+# --- filedo_commander.exe (FileDO Commander, FILEDO-0509) ---------------------
+# Single-file, self-contained, stamped exactly as build.ps1 builds it; its colour schemes go beside it.
+# FILEDO-1413 / FILEDO-1429: no bundle compression. A compressed bundle unpacks every assembly into
+# private memory (+67 MB at start); uncompressed ones are mapped from the exe. The MSIX container is
+# zip-compressed, so the package grows only slightly (cf. zip delta ~2 MB in FILEDO-1413).
+Write-Host "Building filedo_commander.exe (Commander)..." -NoNewline
+$cmdPubDir = Join-Path $outDir "commander-publish"
+Remove-FileDoItem -Path $cmdPubDir -Permanent
+New-FileDoDirectory -Path $cmdPubDir
+$cmdOut = & dotnet publish (Join-Path $root "filedo_commander\FileDOCommander.vbproj") `
+    -c Release -r win-x64 --self-contained true `
+    --configfile (Join-Path $root "filedo_commander\nuget.config") `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true `
+    "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+    -p:DebugType=None -p:DebugSymbols=false `
+    "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `
+    -o $cmdPubDir 2>&1
+if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($cmdOut | Out-String); Fail "Commander publish failed ($LASTEXITCODE)" }
+if (-not (Test-FileDoPath (Join-Path $cmdPubDir 'filedo_commander.exe'))) { Fail "Commander publish missing filedo_commander.exe" }
+Copy-FileDoItem -Source (Join-Path $cmdPubDir 'filedo_commander.exe') -Destination (Join-Path $stage 'filedo_commander.exe') -Replace -Permanent
+Copy-FileDoItem -Source (Join-Path $cmdPubDir 'schemes') -Destination (Join-Path $stage 'schemes') -Replace -Permanent
+# FILEDO-1534: starter out-of-process column add-on manifests beside the exe.
+Copy-FileDoItem -Source (Join-Path $cmdPubDir 'addons') -Destination (Join-Path $stage 'addons') -Replace -Permanent
+# FILEDO-1432: the exchange kit's share worker and its .sha256, beside the exe (WORKER-LAUNCH).
+Copy-FileDoItem -Source (Join-Path $cmdPubDir 'fms-share-worker') -Destination (Join-Path $stage 'fms-share-worker') -Replace -Permanent
+$absent = @(Get-FileDoMissingPath -Path @('fms-share-worker.exe', 'fms-share-worker.exe.sha256' | ForEach-Object { Join-Path $stage "fms-share-worker\$_" }))
+if ($absent.Count) { Fail "the stage is missing fms-share-worker\$(Split-Path $absent[0] -Leaf)" }
+Remove-FileDoItem -Path $cmdPubDir -Permanent -IgnoreErrors
+$cmdFileVersion = Get-FileDoFileVersion -Path (Join-Path $stage "filedo_commander.exe")
+if ($cmdFileVersion -ne $guiVersion) { Fail "the staged filedo_commander.exe has PE version '$cmdFileVersion', want '$guiVersion'." }
+Write-Host " OK"
+
+# --- FileDOShell.dll (the first-level Explorer command, SP-0020 / FILEDO-0875) -
+# Default-ON after live Windows 11 verification (FILEDO-0874). When enabled the manifest declares
+# the command, and a package that declares a COM class and lacks the DLL installs fine and then
+# shows nothing, so the DLL is built and asserted in the package below. Pass
+# -ExplorerCommand:$false to omit both the DLL and the declaration for testing.
 if ($ExplorerCommand) {
     Write-Host "Building FileDOShell.dll (Explorer command)..." -NoNewline
     $shellOut = Join-Path $outDir "shellext"
     & (Join-Path $root "shellext\build-shellext.ps1") -OutDir $shellOut -FileVersion "$vMaj.$vMin.$vPat.$vBld" | Out-Null
-    Copy-Item (Join-Path $shellOut "FileDOShell.dll") (Join-Path $stage "FileDOShell.dll") -Force
+    Copy-FileDoItem -Source (Join-Path $shellOut "FileDOShell.dll") -Destination (Join-Path $stage "FileDOShell.dll") -Replace -Permanent
     Write-Host " OK"
 }
 
-Copy-Item (Join-Path $root "LICENSE") (Join-Path $stage "LICENSE.txt") -Force
-Copy-Item (Join-Path $root "THIRD-PARTY-NOTICES.txt") (Join-Path $stage "THIRD-PARTY-NOTICES.txt") -Force
+Copy-FileDoItem -Source (Join-Path $root "LICENSE") -Destination (Join-Path $stage "LICENSE.txt") -Replace -Permanent
+Copy-FileDoItem -Source (Join-Path $root "THIRD-PARTY-NOTICES.txt") -Destination (Join-Path $stage "THIRD-PARTY-NOTICES.txt") -Replace -Permanent
 # The in-app help (SP-0168): the pages, their pictures and the help map, beside the exe in help\. A
 # packaged run copies them out of the package folder to a readable one before it opens a page, because
 # the browser may not read the package's own folder (Help.vb, ReadableCopyOf).
-Copy-Item (Join-Path $root "docs\help") (Join-Path $stage "help") -Recurse -Force
+Copy-FileDoItem -Source (Join-Path $root "docs\help") -Destination (Join-Path $stage "help") -Replace -Permanent
 
 # --- logos -------------------------------------------------------------------
 function New-Logo([string]$src, [string]$dst, [int]$size) {
@@ -330,34 +371,50 @@ Write-Host "Generating logos..." -NoNewline
 $logoSrc = Join-Path $root "assets\identity\renditions\msix"
 function Copy-Logo([string]$leaf) {
     $src = Join-Path $logoSrc $leaf
-    if (-not (Test-Path -LiteralPath $src)) { Fail "assets\identity\renditions\msix\$leaf is missing - run assets\make-product-icons.ps1" }
-    Copy-Item -LiteralPath $src -Destination (Join-Path $assetsOut $leaf) -Force
+    Copy-FileDoItem -Source $src -Destination (Join-Path $assetsOut $leaf) -Replace -Permanent
 }
-foreach ($leaf in "Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png", "StoreLogo.png") { Copy-Logo $leaf }
+$baseLogoLeaves = @("Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png", "StoreLogo.png")
+$sizedLogoLeaves = @(foreach ($size in 16, 24, 32, 48, 256) { foreach ($form in '', '_altform-unplated', '_altform-lightunplated') { "Square44x44Logo.targetsize-$size$form.png" } })
+# FILEDO-0509: FileDO Commander's own tiles, renditions of its mark, under Assets\Commander\.
+$cmdLogoSrc = Join-Path $root "assets\identity\renditions\msix-commander"
+$cmdLogoLeaves = @("Square44x44Logo.png", "Square71x71Logo.png", "Square150x150Logo.png") + $sizedLogoLeaves
+# Every rendition of both marks is asked for in one call, before the first copy.
+$absent = @(Get-FileDoMissingPath -Path @(
+    @($baseLogoLeaves + $sizedLogoLeaves | ForEach-Object { Join-Path $logoSrc $_ }) +
+    @($cmdLogoLeaves | ForEach-Object { Join-Path $cmdLogoSrc $_ })))
+if ($absent.Count) {
+    Fail "assets\identity\renditions\$(Split-Path (Split-Path $absent[0] -Parent) -Leaf)\$(Split-Path $absent[0] -Leaf) is missing - run assets\make-product-icons.ps1"
+}
+foreach ($leaf in $baseLogoLeaves) { Copy-Logo $leaf }
 
 # Windows selects target-size and unplated logo variants only when resources.pri indexes them.
 $logoVariants = New-Object System.Collections.Generic.List[string]
-foreach ($size in 16, 24, 32, 48, 256) {
-    foreach ($form in '', '_altform-unplated', '_altform-lightunplated') {
-        $leaf = "Square44x44Logo.targetsize-$size$form.png"
-        Copy-Logo $leaf
-        $logoVariants.Add("Assets\$leaf")
-    }
+foreach ($leaf in $sizedLogoLeaves) {
+    Copy-Logo $leaf
+    $logoVariants.Add("Assets\$leaf")
+}
+
+$cmdAssetsOut = Join-Path $assetsOut "Commander"
+New-FileDoDirectory -Path $cmdAssetsOut
+foreach ($leaf in $cmdLogoLeaves) {
+    $src = Join-Path $cmdLogoSrc $leaf
+    Copy-FileDoItem -Source $src -Destination (Join-Path $cmdAssetsOut $leaf) -Replace -Permanent
+    if ($leaf -like '*targetsize*') { $logoVariants.Add("Assets\Commander\$leaf") }
 }
 
 # The .fd-sec and .fdd file types show their ICON-SET meanings (content.secret-file,
 # content.disk-container), not the product mark (SP-0016 T8, ICON-SET rule 7; SP-0004 T6.27): their
 # PNGs are cut from the same .ico files the MSI and the classic registration use, so the three
 # channels show one picture. The Explorer command (FileDOShell.dll) reads the menu icons from icons\
-# beside it, as the classic registration does. The folder holds 8 icons: the 7 mono meanings and
+# beside it, as the classic registration does. The folder holds 9 icons: the 8 mono meanings and
 # app.disk-manager (the Disk Manager's plated picture), which the package carries but no manifest entry
 # names - the MSIX has no Disk Manager tile - so it is staged and presence-checked like the rest.
 $menuIconsSrc = Join-Path $root "assets\menu-icons"
 $menuIconsOut = Join-Path $stage "icons"
-New-Item -ItemType Directory -Force -Path $menuIconsOut | Out-Null
-Copy-Item (Join-Path $menuIconsSrc "*.ico") $menuIconsOut -Force
-$menuIconEntries = @(Get-ChildItem $menuIconsOut -Filter *.ico | ForEach-Object { "icons\$($_.Name)" })
-if ($menuIconEntries.Count -ne 8) { Fail "assets\menu-icons holds $($menuIconEntries.Count) icons, expected 8 - run filedo_win.exe --write-menu-icons assets\menu-icons" }
+New-FileDoDirectory -Path $menuIconsOut
+foreach ($ico in Get-FileDoListing -Path $menuIconsSrc -Name '*.ico') { Copy-FileDoItem -Source $ico -Destination $menuIconsOut -Replace -Permanent }
+$menuIconEntries = @(Get-FileDoListing -Path $menuIconsOut -Name '*.ico' | ForEach-Object { "icons\$(Split-Path $_ -Leaf)" })
+if ($menuIconEntries.Count -ne 9) { Fail "assets\menu-icons holds $($menuIconEntries.Count) icons, expected 9 - run filedo_win.exe --write-menu-icons assets\menu-icons" }
 function New-TypeLogo([string]$icoPath, [string]$dst, [int]$size) {
     $ico = New-Object System.Drawing.Icon($icoPath, $size, $size)
     try {
@@ -400,8 +457,8 @@ foreach ($entry in $menuIconEntries) { $logoVariants.Add($entry) }
 Write-Host " OK"
 
 # --- manifest ----------------------------------------------------------------
-# msix-manifest.ps1 fills the template and shapes it: the CLI application (-Cli) and, only with
-# -ExplorerCommand, the packaged Explorer command (the template carries it; a default build drops it).
+# msix-manifest.ps1 fills the template and shapes it: the CLI application (-Cli) and the packaged
+# Explorer command (default-ON; pass -ExplorerCommand:$false to drop it from the staged manifest).
 try {
     $xml = New-FileDOManifest -TemplatePath (Join-Path $msix "AppxManifest.xml") -IdentityName $IdentityName `
         -Publisher $Publisher -PublisherDisplayName $PublisherDisplayName -Version $storeVer -Cli $Cli `
@@ -421,17 +478,28 @@ if (($manifestResourceLanguages -join ',') -cne ($expectedResourceLanguages -joi
 }
 $priConfig = Join-Path $outDir 'resources.priconfig.xml'
 $priFile = Join-Path $stage 'resources.pri'
-Write-Host "Indexing logo resources..." -NoNewline
+# The .fd-sec and .fdd type names (ms-resource in the manifest) come from Strings\<lang>\Resources.resw.
+Copy-FileDoItem -Source (Join-Path $msix 'Strings') -Destination (Join-Path $stage 'Strings') -Replace -Permanent
+Write-Host "Indexing logo and string resources..." -NoNewline
 $priOut = & $makepri createconfig /cf $priConfig /dq en-US /pv 10.0.0 /o 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($priOut | Out-String); Fail "makepri createconfig failed ($LASTEXITCODE)" }
+Remove-FileDOPriPackaging -ConfigPath $priConfig
 $priOut = & $makepri new /pr $stage /cf $priConfig /mn (Join-Path $stage 'AppxManifest.xml') /of $priFile /o 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($priOut | Out-String); Fail "makepri new failed ($LASTEXITCODE)" }
-if (-not (Test-Path $priFile) -or (Get-Item $priFile).Length -eq 0) { Fail "makepri did not produce a non-empty resources.pri." }
+if (-not (Test-FileDoPath $priFile) -or (Get-FileDoFileSize -Path $priFile) -eq 0) { Fail "makepri did not produce a non-empty resources.pri." }
+$priDump = Join-Path $outDir 'resources.pridump.xml'
+$priOut = & $makepri dump /if $priFile /of $priDump /o 2>&1
+if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($priOut | Out-String); Fail "makepri dump failed ($LASTEXITCODE)" }
+$priProblems = @(Test-TypeNamePri -DumpPath $priDump -StringsDir (Join-Path $msix 'Strings'))
+if ($priProblems.Count) { Fail "resources.pri: $($priProblems -join '; ')" }
 Write-Host " OK"
 
 # --- pack --------------------------------------------------------------------
 $suffix  = if ($testMode) { "_LOCALTEST" } else { "" }
 $outMsix = Join-Path $outDir "FileDO_$storeVer$suffix.msix"
+# FILEDO-1011: the index service never reaches a package; the staged folder is checked before makeappx packs it.
+& (Join-Path $root "packaging\check-no-filedoserv.ps1") -Path $stage
+if ($LASTEXITCODE -ne 0) { Fail "the index service is in the stage ($stage) - the MSIX must not carry it ($LASTEXITCODE)." }
 Write-Host "Packing $outMsix..." -NoNewline
 $packOut = & $makeappx pack /o /d $stage /p $outMsix 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($packOut | Out-String); Fail "makeappx failed ($LASTEXITCODE)" }
@@ -466,7 +534,7 @@ if ($pdn -cne $PublisherDisplayName) { [void]$problems.Add("PublisherDisplayName
 $caps = @($packed.SelectNodes('/m:Package/m:Capabilities/*', $pns) | ForEach-Object { $_.GetAttribute('Name') })
 if (($caps -join ',') -cne 'runFullTrust') { [void]$problems.Add("capabilities are '$($caps -join ',')', expected exactly runFullTrust (one restricted capability to justify)") }
 $apps = @($packed.SelectNodes('/m:Package/m:Applications/m:Application', $pns))
-$expectApps = if ($Cli -eq 'none') { 1 } else { 2 }
+$expectApps = if ($Cli -eq 'none') { 2 } else { 3 }
 if ($apps.Count -ne $expectApps) { [void]$problems.Add("$($apps.Count) applications packed, expected $expectApps") }
 foreach ($a in $apps) {
     $exe = $a.GetAttribute('Executable')
@@ -485,11 +553,17 @@ if (($fdsecTypes -join ',') -cne '.fd-sec') {
 }
 # SP-0004 T6.27: .fdd once, for the GUI app, its logo packed, and no verb - this build cannot mount.
 foreach ($p in (Test-DiskContainerAssociation -Manifest $packed -Entries $entries)) { [void]$problems.Add($p) }
-# SP-0020 / AUD-17-F1: the Explorer command matches the switch. Default: neither the
-# fileExplorerContextMenus nor the comServer extension, and no FileDOShell.dll. -ExplorerCommand:
-# one CLSID in three places (verb, COM class, the DLL's source) and the DLL in the package.
-$srcClsid = if ($ExplorerCommand) { Get-FileDOShellClsid (Join-Path $root "shellext\FileDOShell.cpp") } else { $null }
-foreach ($p in (Test-ExplorerCommand -Manifest $packed -Entries $entries -ExplorerCommand ([bool]$ExplorerCommand) -SourceClsid $srcClsid)) { [void]$problems.Add($p) }
+foreach ($p in (Test-TypeDisplayName -Manifest $packed)) { [void]$problems.Add($p) }
+# SP-0020 / FILEDO-0873 / FILEDO-0875: the Explorer command matches the parameter (default-ON).
+# Enabled (default): three distinct CLSIDs ('*' FileDO, 'Directory' FileDOFolder, and Commander on
+# 'Directory', 'Directory\Background', and 'Drive'), each agreeing across verb(s), COM class, and
+# the DLL's source, with the DLL in the package. Disabled (-ExplorerCommand:$false): neither the
+# fileExplorerContextMenus nor the comServer extension, and no FileDOShell.dll.
+$shellCpp = Join-Path $root "shellext\FileDOShell.cpp"
+$srcClsid = if ($ExplorerCommand) { Get-FileDOShellClsid $shellCpp } else { $null }
+$srcFolderClsid = if ($ExplorerCommand) { Get-FileDOShellFolderClsid $shellCpp } else { $null }
+$srcCommanderClsid = if ($ExplorerCommand) { Get-FileDOShellCommanderClsid $shellCpp } else { $null }
+foreach ($p in (Test-ExplorerCommand -Manifest $packed -Entries $entries -ExplorerCommand ([bool]$ExplorerCommand) -SourceClsid $srcClsid -SourceFolderClsid $srcFolderClsid -SourceCommanderClsid $srcCommanderClsid)) { [void]$problems.Add($p) }
 foreach ($need in 'filedo_win.dll', 'coreclr.dll', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt', 'Assets\StoreLogo.png', 'help\help-map.json', 'help\en\index.html') {
     if ($entries -notcontains $need) { [void]$problems.Add("$need is not in the package") }
 }
@@ -528,16 +602,16 @@ if ($SelfSign) {
     Export-Certificate -Cert $cert -FilePath $cer | Out-Null
 }
 
-$sha = (Get-FileHash $outMsix -Algorithm SHA256).Hash
+$sha = Get-FileDoSha256 -Path $outMsix -Upper
 [System.IO.File]::WriteAllText("$outMsix.sha256", "$sha  $(Split-Path $outMsix -Leaf)`n", [System.Text.Encoding]::ASCII)
-Write-Host ("  packed: {0}  ({1:N1} MB)" -f (Split-Path $outMsix -Leaf), ((Get-Item $outMsix).Length / 1MB))
+Write-Host ("  packed: {0}  ({1:N1} MB)" -f (Split-Path $outMsix -Leaf), ((Get-FileDoFileSize -Path $outMsix) / 1MB))
 Write-Host "  sha256: $sha"
 
 # RELEASE-LEDGER 0.5 rule 1/4: the last step of a successful build records it (dev\releases\builds.json). A Store
-# package built for a release stamp from its tag is a release build; the local-test, registered and
-# Explorer-command variants never ship and are test builds. The ledger never fails a build, and the exit code
-# release.ps1 reads after this script is left as it was.
-$ledgerKind = if (-not $testMode -and -not $ExplorerCommand -and $PSBoundParameters.ContainsKey('Stamp')) { 'release' } else { 'test' }
+# package built for a release stamp from its tag with the default Explorer command enabled is a release build;
+# the local-test, registered and -ExplorerCommand:$false variants never ship and are test builds. The ledger never
+# fails a build, and the exit code release.ps1 reads after this script is left as it was.
+$ledgerKind = if (-not $testMode -and $ExplorerCommand -and $PSBoundParameters.ContainsKey('Stamp')) { 'release' } else { 'test' }
 $ledgerArtifact = [IO.Path]::GetRelativePath($root, $outMsix).Replace('\', '/')
 $ledgerSavedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
 try {
@@ -568,10 +642,10 @@ if ($SelfSign) {
     Write-Host "  GUI  : explorer.exe shell:AppsFolder\$($pkg.PackageFamilyName)!FileDOGui   (Add-AppxPackage does not launch)"
     Write-Host "  CLI  : open a NEW terminal and run: filedo -?"
     Write-Host "  Remove: Get-AppxPackage $TestIdentity | Remove-AppxPackage"
-} elseif ($ExplorerCommand) {
+} elseif (-not $ExplorerCommand) {
     Write-Host ""
-    Write-Host "Unsigned Store package WITH the Explorer command - do NOT upload it while the listing says the" -ForegroundColor Yellow
-    Write-Host "Store edition adds no Explorer entries (AUD-17-F1; SP-0020 exit criterion, SP-0005 G3):" -ForegroundColor Yellow
+    Write-Host "Unsigned Store package WITHOUT the Explorer command (-ExplorerCommand:`$false) - test build only;" -ForegroundColor Yellow
+    Write-Host "do NOT upload it because the listing and docs advertise the Windows 11 Explorer menu:" -ForegroundColor Yellow
     Write-Host "  $outMsix"
 } else {
     Write-Host ""

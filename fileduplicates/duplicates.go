@@ -13,11 +13,14 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"filedo/fsx"
 )
 
 // Result of duplicate file search
 type DuplicateResult struct {
 	TotalFiles      int                            // Total files processed
+	TooSmall        int                            // Files under MinFileSize, left out of the search
 	Unreadable      int                            // Files or folders that could not be read during the scan
 	DuplicateFiles  int                            // Number of duplicate files
 	DuplicateGroups int                            // Number of duplicate groups
@@ -67,7 +70,7 @@ func checkRoot(root string) error {
 // checkPreferDir ensures every --prefer-dir argument names an existing folder
 // before scanning or acting so a typo cannot silently defeat folder preference.
 func checkPreferDir(dir string) (string, error) {
-	abs, err := filepath.Abs(dir)
+	abs, err := fsx.Abs(dir)
 	if err != nil {
 		return "", fmt.Errorf("invalid --prefer-dir %s: %w", dir, err)
 	}
@@ -110,6 +113,9 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 	if err := options.Validate(); err != nil {
 		return result, err
 	}
+	if options.RequireUnchanged {
+		return result, &UsageError{Msg: "--require-unchanged applies to 'cd from plan' only"}
+	}
 	if err := options.CheckConsent(); err != nil {
 		return result, err
 	}
@@ -131,7 +137,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 
 	absRoots := make([]string, 0, len(rawRoots))
 	for _, rp := range rawRoots {
-		abs, err := filepath.Abs(rp)
+		abs, err := fsx.Abs(rp)
 		if err != nil {
 			return result, fmt.Errorf("cannot scan %s: %w", rp, err)
 		}
@@ -182,7 +188,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 		workerCount = GetOptimalWorkerCount()
 	}
 
-	if options.Verbose {
+	if options.Verbose && ShowNotes() {
 		fmt.Printf("Using %d workers for hash calculation\n", workerCount)
 	}
 
@@ -194,7 +200,9 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 	// Scan files
 	filesScanned := 0
 	unreadable := 0
-	fmt.Println("Scanning for duplicates...")
+	if ShowNotes() {
+		fmt.Println("Scanning for duplicates...")
+	}
 
 	// Progress tracking variables
 	lastProgressUpdate := time.Now()
@@ -202,7 +210,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 
 	for _, root := range walkRoots {
 		excluded := scanExclusions(root)
-		err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		err = fsx.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if rs.stopped() {
 				return filepath.SkipAll
 			}
@@ -236,13 +244,14 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 				return nil
 			}
 			if info.Size() < MIN_DUPLICATE_FILE_SIZE {
+				result.TooSmall++
 				return nil
 			}
 			filesScanned++
 
 			// Update progress
 			now := time.Now()
-			if options.Verbose && now.Sub(lastProgressUpdate) > progressUpdateInterval {
+			if options.Verbose && ShowProgress() && now.Sub(lastProgressUpdate) > progressUpdateInterval {
 				lastProgressUpdate = now
 				fmt.Printf("\rScanning: %s [%d files]", path, filesScanned)
 			}
@@ -252,7 +261,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 			return nil
 		})
 		if err != nil {
-			if options.Verbose {
+			if options.Verbose && ShowProgress() {
 				fmt.Println()
 			}
 			return result, fmt.Errorf("error walking %s: %w", root, err)
@@ -262,7 +271,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 		}
 	}
 
-	if options.Verbose {
+	if options.Verbose && ShowProgress() {
 		fmt.Println() // End the progress line
 	}
 	if rs.stopped() {
@@ -465,9 +474,25 @@ func hashStage(rs *runState, cache *HashCache, workerCount int, candidates []Dup
 	processed := int64(0)
 	total := int64(len(candidates))
 	stageStart := time.Now()
-	report := func() {
+	var onProgress func(stage string, done, total, doneBytes, totalBytes int64)
+	if rs != nil && rs.opts != nil {
+		onProgress = rs.opts.ProgressFunc
+	}
+	stageName := strings.ToLower(label)
+	var totalBytes, doneBytes int64
+	for _, f := range candidates {
+		totalBytes += f.Size
+	}
+	if onProgress != nil {
+		onProgress(stageName, 0, total, 0, totalBytes)
+	}
+	report := func(size int64) {
 		n := atomic.AddInt64(&processed, 1)
-		if verbose && n%every == 0 {
+		b := atomic.AddInt64(&doneBytes, size)
+		if onProgress != nil {
+			onProgress(stageName, n, total, b, totalBytes)
+		}
+		if verbose && n%every == 0 && ShowProgress() {
 			elapsed := time.Since(stageStart)
 			percent := float64(n) / float64(total) * 100
 			timePerFile := elapsed.Seconds() / float64(n)
@@ -496,7 +521,7 @@ func hashStage(rs *runState, cache *HashCache, workerCount int, candidates []Dup
 				*unreadable++
 				mu.Unlock()
 			}
-			report()
+			report(result.file.Size)
 		}
 	}()
 
@@ -516,7 +541,7 @@ func hashStage(rs *runState, cache *HashCache, workerCount int, candidates []Dup
 			k := keyOf(fileCopy)
 			grouped[k] = append(grouped[k], fileCopy)
 			mu.Unlock()
-			report()
+			report(fileCopy.Size)
 		} else {
 			// Cache miss: let a worker compute the hash.
 			worker.AddJob(fileCopy, mode)
@@ -566,6 +591,9 @@ func finishReport(result *DuplicateResult, options DuplicateOptions, groups [][]
 func printSummary(result *DuplicateResult) {
 	fmt.Printf("\nDuplicate files summary:\n")
 	fmt.Printf("Total files scanned: %d\n", result.TotalFiles)
+	if result.TooSmall > 0 {
+		fmt.Printf("Left out as smaller than %d bytes: %d\n", MIN_DUPLICATE_FILE_SIZE, result.TooSmall)
+	}
 	fmt.Printf("Duplicate groups: %d\n", result.DuplicateGroups)
 	fmt.Printf("Duplicate files: %d\n", result.DuplicateFiles)
 	fmt.Printf("Wasted space: %.2f MB\n", float64(result.DuplicateSize)/(1024*1024))
@@ -680,6 +708,9 @@ func ProcessDuplicateGroupsFromListResult(duplicateGroups map[string][]Duplicate
 	rs := newRunState(&options)
 	if err := options.Validate(); err != nil {
 		return result, err
+	}
+	if options.RequireUnchanged {
+		return result, &UsageError{Msg: "--require-unchanged applies to 'cd from plan' only"}
 	}
 	if err := options.CheckConsent(); err != nil {
 		return result, err

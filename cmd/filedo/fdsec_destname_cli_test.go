@@ -99,6 +99,9 @@ func destNames(t *testing.T, dir string) map[string]bool {
 	}
 	m := map[string]bool{}
 	for _, de := range des {
+		if de.Name() == seenRunCardsName { // state: card ids and dates, never a name
+			continue
+		}
 		m[de.Name()] = true
 	}
 	return m
@@ -149,6 +152,25 @@ func destFindingReasons(t *testing.T, events string) []string {
 
 // assertDestinationRefusal is the whole contract in one place: the class, the
 // sentence, no name anywhere, nothing written, the container untouched.
+// assertRunCardsHideName: the run-card folder holds cards only, and none of them
+// carries the sealed name.
+func assertRunCardsHideName(t *testing.T, cards string) {
+	t.Helper()
+	des, err := os.ReadDir(cards)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, de := range des {
+		if filepath.Ext(de.Name()) != ".json" {
+			t.Errorf("%s appeared in the run-card folder", de.Name())
+			continue
+		}
+		if bytes.Contains(mustRead(t, filepath.Join(cards, de.Name())), []byte(destLeak)) {
+			t.Errorf("run card %s holds the sealed name", de.Name())
+		}
+	}
+}
+
 func assertDestinationRefusal(t *testing.T, dir, out string, code int, events string, before map[string]bool, container []byte) {
 	t.Helper()
 	t.Logf("exit %d, console: %s", code, strings.TrimSpace(out))
@@ -193,6 +215,11 @@ func assertDestinationRefusal(t *testing.T, dir, out string, code int, events st
 	for name := range destNames(t, dir) {
 		switch name {
 		case "history.json", "events.jsonl", ".reveal-root":
+			continue
+		case runCardsDirName:
+			// A refused run is a run: with an events file it leaves a card
+			// (FILEDO-0415), which must not hold the sealed name either.
+			assertRunCardsHideName(t, filepath.Join(dir, name))
 			continue
 		}
 		if !before[name] {
@@ -303,6 +330,10 @@ func TestDestName_RenameAndToStillRestoreIt(t *testing.T) {
 			}
 			var renamed []string
 			for n := range destNames(t, dir) {
+				if n == runCardsDirName {
+					assertRunCardsHideName(t, filepath.Join(dir, n))
+					continue
+				}
 				if !before[n] && n != "history.json" && n != "events.jsonl" && n != ".reveal-root" {
 					renamed = append(renamed, n)
 				}
@@ -506,6 +537,10 @@ func TestDestName_FormatRefusalsStayDamage(t *testing.T) {
 				}
 			}
 			for name := range destNames(t, dir) {
+				if name == runCardsDirName {
+					assertRunCardsHideName(t, filepath.Join(dir, name))
+					continue
+				}
 				if !before[name] && name != "history.json" && name != "events.jsonl" && name != ".reveal-root" {
 					t.Errorf("%s appeared for a refused name", name)
 				}

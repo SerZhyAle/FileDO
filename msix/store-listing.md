@@ -48,16 +48,19 @@ types it, which is why it is written down once instead of being decided again at
 | Support info > Support contact info | `sza@ukr.net` |
 | Support info > Phone, Address, Postal code, City, State, Country | leave empty (optional, and a private address is not listing material) |
 
-**Category.** `Utilities + tools` has exactly two subcategories, `Backup + manage` and
-`File managers` ([the Store's own table][cat]). FileDO is not a file manager - it browses nothing -
-so `Backup + manage` is the honest one. `Security` as the secondary category is earned by the wipe
-of free space and files and the password-protected `.fd-sec` container, not bought for reach.
+**Category.** Keep [Utilities + tools / Backup + manage][cat] for M1. FileDO leads with storage
+checking and also includes FileDO Commander, a two-panel file manager for browsing, organizing
+and moving files. Wiping free space and files and password-protected .fd-sec containers support
+the secondary category, Security.
 
 **The personal-information answer is Yes, deliberately**, and it does not contradict the "no data
 collected" declaration further down. The question asks what the product *accesses*, not what its
 author receives: FileDO reads and writes raw device data on drives the user points it at, reads drive
 serial numbers through WMI, and writes `history.json`, which records full command lines and target
-paths. It transmits none of it. Answering No would also make the privacy policy URL optional, and
+paths. FileDO Commander also reads local program-discovery sources (PATH, registered
+program paths, uninstall entries and installed Microsoft Store packages) and reads Total
+Commander settings files without writing to them when taking over settings. Panel paths
+and tabs stay in its own local settings. It sends none of this information to the author; files, clipboard text and folder lists go to the user's own devices or Google Drive only through the optional features the user signs in to. Answering No would also make the privacy policy URL optional, and
 that URL is a gate this repository checks before every submission (`msix\test-store-package.ps1`,
 SP-0007 C6).
 
@@ -70,13 +73,13 @@ SP-0007 C6).
 FileDO is a full-trust Win32 desktop application, not a UWP app: a Go command-line engine (filedo.exe) and a .NET Framework window (filedo_win.exe) that starts it. runFullTrust is required to run as a normal desktop process and to call the Win32 storage APIs its core features depend on:
 - Direct device/volume access (CreateFile on \\.\PhysicalDrive and volume handles, SetFilePointer, raw read/write): needed to measure true disk speed and to detect fake-capacity drives by writing data into the free space and reading it back. It accesses storage the user explicitly targets; it does not scan the system or read personal files on its own.
 - High-throughput file I/O for wipe and fill: fills free space or overwrites one file to make recovery harder; a folder wipe is a plain delete. Destructive actions confirm first and never auto-force drive roots, reparse points, or system TEMP.
-These APIs are available only to full-trust desktop apps. FileDO runs entirely locally, never connects to the internet or to any other computer, and collects no user data. Open source: https://github.com/SerZhyAle/FileDO
+These APIs are available only to full-trust desktop apps. FileDO collects no user data. It uses the network only when the user asks: a network folder, a web address named in a command, or the optional sign-in to the user's own devices or Google Drive in FileDO Commander. Open source: https://github.com/SerZhyAle/FileDO
 ```
 
 ### Short variant (if a brief reason is also requested)
 
 ```
-Full-trust Win32 desktop app (Go command-line engine plus a .NET Framework window). Needs runFullTrust for raw disk/volume access (CreateFile on \\.\PhysicalDrive, raw read/write) used for speed testing, fake-capacity detection, and wiping - APIs only available to full-trust desktop apps. Runs locally, no internet connection, no data collection. https://github.com/SerZhyAle/FileDO
+Full-trust Win32 desktop app (Go command-line engine plus a .NET Framework window). Needs runFullTrust for raw disk/volume access (CreateFile on \\.\PhysicalDrive, raw read/write) used for speed testing, fake-capacity detection, and wiping - APIs only available to full-trust desktop apps. Runs locally, no telemetry, no data collection; the network is used only for optional features the user turns on or an address the user names. https://github.com/SerZhyAle/FileDO
 ```
 
 ## Export compliance - encryption (answer this BEFORE the first submission carrying secret files)
@@ -95,8 +98,7 @@ obfuscated with a key kept in the file itself, which is not encryption - and rea
 
 It uses standard published algorithms only, from permissively licensed, widely distributed
 libraries (the Go standard library and the Go project's golang.org/x/crypto). It implements no
-cryptographic algorithm of its own, provides no cryptographic service to other programs, and
-never connects to the internet or to any other computer, so nothing is encrypted in transit.
+cryptographic algorithm of its own, and provides no cryptographic service to other programs. The optional network features (a web address named in a command, device exchange and Google Drive in FileDO Commander) use standard TLS and published algorithms from the same kind of libraries and from Windows.
 Both container formats are published in full, with test vectors, so the data can be read
 without FileDO.
 
@@ -110,15 +112,7 @@ the way in, so it changes no country in the current listing; if Partner Center a
 restricting availability anywhere, the submission is stopped and the question comes back to
 the owner rather than being resolved by accepting a smaller reach.
 
-**What the Store build does NOT carry.** No Explorer context-menu entries: a packaged build can
-only declare a context-menu handler through a signed shell command handler, which is not built
-(SP-0005 9.3). It **does** declare the `.fd-sec` association, so double-clicking a container opens
-FileDO. The verbs work from the terminal in the Store build exactly as everywhere else. It also
-declares `.fdd` for the window only, with no verb, and it **cannot mount** a `.fdd` virtual disk: a
-packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights, so
-`mount`, `unmount`, `save`, `format`, `vd auto`, `vd guard` and `vd register` return class 6 there. The read path -
-info, verify, export, and the file-level changes - works. The listing says exactly that and
-promises no mounting.
+**What the Store build carries and what it does NOT carry.** Starting with FILEDO-0875 (after live Windows 11 verification in FILEDO-0874), the default Store package carries the packaged Windows 11 Explorer command (`FileDOShell.dll` under `com:SurrogateServer`): localized `File DO..` on files and folders (Unsecure entries shown only for `.fd-sec` containers) and `Open in FileDO Commander` on folders, folder backgrounds and drives (Windows 11 groups both folder verbs under `FileDO`). It **also** declares the `.fd-sec` association, so double-clicking a container opens FileDO. The verbs work from the terminal in the Store build exactly as everywhere else. It declares `.fdd` for the window only, with no mount verb, and it **cannot mount** a `.fdd` virtual disk: a packaged app can neither configure the Windows iSCSI initiator nor ask for administrator rights, so `mount`, `unmount`, `save`, `format`, `vd auto`, `vd guard` and `vd register` return class 6 there. The read path - info, verify, export, and the file-level changes - works. The listing states both the Windows 11 Explorer menu and the no-mounting limit accurately.
 
 ## Privacy policy
 
@@ -132,15 +126,11 @@ The hosted page (`docs/privacy.html`) is the single source of truth. The Partner
 data-collection form and the summary below are *rendered from it* - if the page changes,
 re-derive them; never edit the summary on its own.
 
-Partner Center data collection: declare **no** data collection (the app never connects to the
-internet or to any other computer - in this build it opens no socket at all, because the loopback
-block server of a mounted virtual disk does not run in the package - and the package declares no
-`internetClient` capability).
+Partner Center data collection: declare **no** data collection (the author receives nothing: there is no telemetry, analytics or update check. The network is used only for a network folder, a web address named in a command, or the optional sign-in to the user's own devices or Google Drive in FileDO Commander; the package declares no `internetClient` capability, which a full-trust app does not need).
 
 ```
-FileDO does not collect, store, or transmit any personal data. It runs entirely on your
-device, has no servers, makes no network requests, and contains no
-telemetry/analytics/ads/accounts.
+FileDO collects no personal data for the author. Operational files and settings stay on
+your device. It works on your device and contains no telemetry, analytics or ads. It uses the network only when you ask: a network folder, a web address named in a command, or the optional sign-in to your own devices or Google Drive in FileDO Commander.
 
 What it accesses and why:
 - Raw disk/device data (read and write) on the drives, folders, or shares you target -
@@ -149,6 +139,10 @@ What it accesses and why:
   shown on screen only - never logged to file, never transmitted.
 - The wipe and fill features intentionally overwrite/destroy data you point them at; they
   confirm before acting and never silently force drive roots, junctions, or system TEMP.
+- FileDO Commander reads PATH, registered program paths, uninstall entries and installed
+  Microsoft Store packages to find programs. It reads Total Commander settings files
+  without writing to them when taking over settings. Commander keeps panel paths and tabs
+  locally in its own settings. None of this information is sent off the PC.
 
 Local files it writes (they stay on your device unless you mail them yourself - see the last
 item below):
@@ -186,7 +180,9 @@ only your own Windows account, in your own session, can reach - never the networ
 one risk class: safe (changes only FileDO's own windows and runs), reads-user-data (screen content,
 the clipboard, file contents or names), writes-user-data (creates, changes or deletes your files or
 settings, or acts inside another program) and leaves-machine (sends anything off this computer).
-Every command the running window answers is safe. The five developer switches of filedo_win.exe that
+Every command the running window answers is safe, except the five job commands that hand work to the
+job host (job run, job start, job continue, job move and job hold): they are leaves-machine. The five
+developer switches of filedo_win.exe that
 write a folder you name are writes-user-data and run in their own process when you start them. A
 command of any class other than safe is refused until you turn on one setting in Settings, "Let other
 programs ask FileDO to work with my files, screen, clipboard or the network"; it is off until you turn

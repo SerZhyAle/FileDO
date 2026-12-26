@@ -130,6 +130,18 @@ func handleFileWipeCommand(path string, args []string) error {
 		}
 	}
 
+	if err := wipeRegularFile(path, fi); err != nil {
+		return err
+	}
+	runNumber("wipedFiles", 1)
+	runNumber("wipedBytes", fi.Size())
+	runNumber("freedBytes", fi.Size())
+	runData("artifactsRemaining", false)
+	runUndo(false, "none", 0)
+	return nil
+}
+
+func wipeRegularFile(path string, fi os.FileInfo) error {
 	// A read-only file cannot be opened for writing, and the attribute is not
 	// a permission decision - it is a flag the owner can clear themselves in
 	// two clicks. Refusing over it would only teach them to clear it and try
@@ -146,11 +158,6 @@ func handleFileWipeCommand(path string, args []string) error {
 	if err := wipeFileInPlace(path); err != nil {
 		return err
 	}
-	runNumber("wipedFiles", 1)
-	runNumber("wipedBytes", fi.Size())
-	runNumber("freedBytes", fi.Size())
-	runData("artifactsRemaining", false)
-	runUndo(false, "none", 0)
 	recordReceiptDeletedWithHash("wiped", wipeDisplayPath(path), fi.Size(), preWipeHash)
 	fmt.Printf("Overwritten and removed: %s\n", path)
 	return nil
@@ -173,7 +180,7 @@ func wipeDisplayPath(p string) string {
 	if canon, err := resolvedPath(p); err == nil && canon != "" {
 		return canon
 	}
-	if abs, err := filepath.Abs(p); err == nil {
+	if abs, err := fsx.Abs(p); err == nil {
 		return abs
 	}
 	return p
@@ -317,6 +324,14 @@ func trimTrailingSeparators(p string) string {
 // behind is an error naming the count (WIPE-06) - a locked file used to
 // survive a wipe that reported success.
 func wipeContents(targetPath string) error {
+	return wipeFolderContents(targetPath, nil)
+}
+
+type wipeFolderTotals struct {
+	freedBytes, totalEntries, deletedEntries, failedEntries int64
+}
+
+func wipeFolderContents(targetPath string, totals *wipeFolderTotals) error {
 	progress := &WipeProgress{StartTime: time.Now()}
 	entries, err := os.ReadDir(targetPath)
 	if err != nil {
@@ -357,7 +372,7 @@ func wipeContents(targetPath string) error {
 				stopped.Store(true)
 				break
 			}
-			p := filepath.Join(targetPath, e.Name())
+			p := fsx.Child(targetPath, e.Name())
 			done := processed.Add(1)
 			if done%100 == 0 {
 				mu.Lock()
@@ -384,7 +399,7 @@ func wipeContents(targetPath string) error {
 		}
 	} else {
 		parallelForEach(workers, entries, runStopRequested, func(_ int, e os.DirEntry) {
-			p := filepath.Join(targetPath, e.Name())
+			p := fsx.Child(targetPath, e.Name())
 			done := processed.Add(1)
 			if done%100 == 0 {
 				mu.Lock()
@@ -415,10 +430,14 @@ func wipeContents(targetPath string) error {
 	}
 
 	if stopped.Load() || runStopRequested() {
-		runNumber("freedBytes", freedBytes.Load())
-		runData("artifactsRemaining", true)
-		if freedBytes.Load() > 0 || processed.Load() > 0 {
-			runUndo(false, "none", 0)
+		if totals != nil {
+			totals.freedBytes += freedBytes.Load()
+		} else {
+			runNumber("freedBytes", freedBytes.Load())
+			runData("artifactsRemaining", true)
+			if freedBytes.Load() > 0 || processed.Load() > 0 {
+				runUndo(false, "none", 0)
+			}
 		}
 		fmt.Printf("\nStopped: %d of %d entries processed.\n", processed.Load(), progress.TotalItems)
 		return nil
@@ -426,14 +445,21 @@ func wipeContents(targetPath string) error {
 
 	failCount := int(failed.Load())
 	deletedEntries := len(entries) - failCount
-	runNumber("totalEntries", len(entries))
-	runNumber("deletedEntries", deletedEntries)
-	runNumber("failedEntries", failCount)
-	runNumber("freedBytes", freedBytes.Load())
-	runNumber("remainingEntries", failCount)
-	runData("artifactsRemaining", failCount > 0)
-	if deletedEntries > 0 {
-		runUndo(false, "none", 0)
+	if totals != nil {
+		totals.freedBytes += freedBytes.Load()
+		totals.totalEntries += int64(len(entries))
+		totals.deletedEntries += int64(deletedEntries)
+		totals.failedEntries += int64(failCount)
+	} else {
+		runNumber("totalEntries", len(entries))
+		runNumber("deletedEntries", deletedEntries)
+		runNumber("failedEntries", failCount)
+		runNumber("freedBytes", freedBytes.Load())
+		runNumber("remainingEntries", failCount)
+		runData("artifactsRemaining", failCount > 0)
+		if deletedEntries > 0 {
+			runUndo(false, "none", 0)
+		}
 	}
 	if failCount > 0 {
 		runNext(outcomeNext{Retryable: true, Hint: "Close programs holding the remaining entries and retry wipe."})
@@ -571,7 +597,7 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 			if stopped != nil && stopped() {
 				return nil, errRunStopped
 			}
-			child := filepath.Join(task.dir, de.Name())
+			child := fsx.Child(task.dir, de.Name())
 			cfi, lerr := os.Lstat(child)
 			if errors.Is(lerr, os.ErrNotExist) {
 				continue
@@ -646,7 +672,7 @@ func removeAllClearingReadOnly(p string) error {
 	if err == nil {
 		return nil
 	}
-	_ = filepath.Walk(p, func(path string, info os.FileInfo, werr error) error {
+	_ = fsx.Walk(p, func(path string, info os.FileInfo, werr error) error {
 		if werr == nil && info != nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm()&0o200 == 0 {
 			_ = os.Chmod(path, info.Mode().Perm()|0o200)
 		}
@@ -670,7 +696,7 @@ func sumSubtreeFileBytes(p string) int64 {
 		return 0
 	}
 	var total int64
-	_ = filepath.WalkDir(p, func(path string, d os.DirEntry, werr error) error {
+	_ = fsx.WalkDir(p, func(path string, d os.DirEntry, werr error) error {
 		if werr != nil {
 			return nil
 		}
@@ -727,7 +753,7 @@ func showWipeProgress(progress *WipeProgress) {
 		eta = formatETA(time.Duration(etaSeconds) * time.Second)
 	}
 
-	fmt.Printf("\rWiping: %s [%d/%d entries, %.0f entries/sec, ETA: %s]",
+	progressf("\rWiping: %s [%d/%d entries, %.0f entries/sec, ETA: %s]",
 		currentItem, progress.ProcessedItems, progress.TotalItems, itemsPerSecond, eta)
 }
 
@@ -805,6 +831,15 @@ func confirmWipe(targetPath string, force bool) error {
 // catch the second spellings of a protected folder: `\\localhost\C$\..`, an
 // 8.3 short name, a subst letter, a junction.
 func classifyWipeTarget(targetPath string) (dangerous bool, reason string) {
+	return classifyProtectedTarget(targetPath, false)
+}
+
+func classifyProtectedTarget(targetPath string, allowInstallFolder bool) (dangerous bool, reason string) {
+	var protection wipeProtection
+	return protection.classify(targetPath, allowInstallFolder)
+}
+
+func (protection *wipeProtection) classify(targetPath string, allowInstallFolder bool) (dangerous bool, reason string) {
 	if r := wipeRootBySpelling(targetPath); r != "" {
 		return true, r
 	}
@@ -819,7 +854,7 @@ func classifyWipeTarget(targetPath string) (dangerous bool, reason string) {
 		if id.IsVolumeRoot() {
 			return true, "target is the root of a volume (" + id.Volume + ")"
 		}
-		if r := protectedByIdentity(id); r != "" {
+		if r := protection.protectedByIdentity(id, allowInstallFolder); r != "" {
 			return true, r
 		}
 	}
@@ -827,7 +862,7 @@ func classifyWipeTarget(targetPath string) (dangerous bool, reason string) {
 		if vol, verr := fsx.VolumePathName(canon); verr == nil && strings.EqualFold(ensureSep(canon), vol) {
 			return true, "target is the root of a volume (" + vol + ")"
 		}
-		if r := protectedByCanonical(canon); r != "" {
+		if r := protection.protectedByCanonical(canon, allowInstallFolder); r != "" {
 			return true, r
 		}
 	}
@@ -917,7 +952,8 @@ type wipeProtectedPath struct {
 	path  string
 	label string
 	// inside: a wipe of anything below it is dangerous too.
-	inside bool
+	inside        bool
+	installFolder bool
 }
 
 // wipeProtectedPaths lists the protected folders of this machine and user.
@@ -956,56 +992,94 @@ func wipeProtectedPaths() []wipeProtectedPath {
 	if st, err := statedir.Dir(); err == nil {
 		add(st, "FileDO's state folder", false)
 	}
-	if exe, err := os.Executable(); err == nil {
-		if real, err := filepath.EvalSymlinks(exe); err == nil {
-			exe = real
-		}
-		add(filepath.Dir(exe), "the folder FileDO runs from", false)
+	if exe := runningFileDOExecutable(); exe != "" {
+		out = append(out, wipeProtectedPath{
+			path: filepath.Dir(exe), label: "the folder FileDO runs from", installFolder: true,
+		})
 	}
 	return out
 }
 
-// protectedByCanonical compares canonical spellings: the target is the
-// protected folder or above it (or, for some, below it).
-func protectedByCanonical(canonTarget string) string {
-	for _, pp := range wipeProtectedPaths() {
-		canon, err := resolvedPath(pp.path)
-		if err != nil {
-			continue
-		}
-		if canonicalWithin(canon, canonTarget) {
-			if strings.EqualFold(strings.TrimRight(canon, `\`), strings.TrimRight(canonTarget, `\`)) {
-				return "target is " + pp.label + " (" + canon + ")"
-			}
-			return "target contains " + pp.label + " (" + canon + ")"
-		}
-		// "Inside" is decided on the volume and the path below its root, not
-		// on the spelling: `\\localhost\C$\Windows\x` is inside C:\Windows
-		// and a string test cannot see it (AUD-16-F2).
-		if pp.inside {
-			if in, werr := pathWithin(canonTarget, pp.path); werr == nil && in {
-				return "target is inside " + pp.label + " (" + canon + ")"
-			}
-		}
-	}
-	return ""
+// wipeProtection keeps the protected side of the comparisons for one selection
+// expansion. Target paths are still resolved independently for every item.
+type wipeProtection struct {
+	paths           []wipeProtectedFacts
+	ancestorsLoaded bool
+	// identities keeps each protected folder and parent looked up so far: the
+	// lists name TEMP three times and share most of their parents, and every
+	// look-up opens the folder (FILEDO-1144). Targets never go through it.
+	identities map[string]wipeIdentityAnswer
 }
 
-// protectedByIdentity compares file IDs: the target is a protected folder or
-// one of its ancestors under any spelling at all.
-func protectedByIdentity(target PathIdentity) string {
-	for _, pp := range wipeProtectedPaths() {
+type wipeIdentityAnswer struct {
+	id  PathIdentity
+	err error
+}
+
+type wipeProtectedFacts struct {
+	wipeProtectedPath
+	abs        string
+	ancestors  []wipeProtectedIdentity
+	resolved   PathIdentity
+	found      bool
+	resolveErr error
+}
+
+type wipeProtectedIdentity struct {
+	id    PathIdentity
+	first bool
+}
+
+func (protection *wipeProtection) load() {
+	if protection.paths != nil {
+		return
+	}
+	paths := wipeProtectedPaths()
+	protection.paths = make([]wipeProtectedFacts, 0, len(paths))
+	for _, pp := range paths {
+		facts := wipeProtectedFacts{wipeProtectedPath: pp}
 		cur := pp.path
-		if abs, err := filepath.Abs(cur); err == nil {
+		if abs, err := fsx.Abs(cur); err == nil {
 			cur = abs
 		}
+		facts.abs = cur
+		if id, err := protection.identityOf(cur); err == nil {
+			facts.resolved, facts.found = id, true
+		} else {
+			facts.resolved, facts.found, facts.resolveErr = fsx.ResolveIdentity(pp.path)
+		}
+		protection.paths = append(protection.paths, facts)
+	}
+}
+
+// identityOf is pathIdentityOf for the protected side, asked once per path.
+func (protection *wipeProtection) identityOf(path string) (PathIdentity, error) {
+	if known, ok := protection.identities[path]; ok {
+		return known.id, known.err
+	}
+	id, err := pathIdentityOf(path)
+	if protection.identities == nil {
+		protection.identities = make(map[string]wipeIdentityAnswer)
+	}
+	protection.identities[path] = wipeIdentityAnswer{id: id, err: err}
+	return id, err
+}
+
+// loadAncestors adds the identities of every folder above the protected ones.
+// Only the comparison by file ID needs them.
+func (protection *wipeProtection) loadAncestors() {
+	protection.load()
+	if protection.ancestorsLoaded {
+		return
+	}
+	protection.ancestorsLoaded = true
+	for i := range protection.paths {
+		facts := &protection.paths[i]
+		cur := facts.abs
 		first := true
 		for {
-			if id, err := pathIdentityOf(cur); err == nil && id.SameObject(target) {
-				if first {
-					return "target is " + pp.label + " (" + pp.path + ")"
-				}
-				return "target contains " + pp.label + " (" + pp.path + ")"
+			if id, err := protection.identityOf(cur); err == nil {
+				facts.ancestors = append(facts.ancestors, wipeProtectedIdentity{id: id, first: first})
 			}
 			parent := filepath.Dir(cur)
 			if parent == cur {
@@ -1015,6 +1089,73 @@ func protectedByIdentity(target PathIdentity) string {
 			first = false
 		}
 	}
+}
+
+// protectedByCanonical compares canonical spellings: the target is the
+// protected folder or above it (or, for some, below it).
+func (protection *wipeProtection) protectedByCanonical(canonTarget string, allowInstallFolder bool) string {
+	protection.load()
+	target, targetFound, targetErr := fsx.ResolveIdentity(canonTarget)
+	for _, pp := range protection.paths {
+		if pp.resolveErr != nil {
+			continue
+		}
+		canon := pp.resolved.Final
+		if canonicalWithin(canon, canonTarget) {
+			if strings.EqualFold(strings.TrimRight(canon, `\`), strings.TrimRight(canonTarget, `\`)) {
+				if allowInstallFolder && pp.installFolder {
+					continue
+				}
+				return "target is " + pp.label + " (" + canon + ")"
+			}
+			return "target contains " + pp.label + " (" + canon + ")"
+		}
+		// "Inside" is decided on the volume and the path below its root, not
+		// on the spelling: `\\localhost\C$\Windows\x` is inside C:\Windows
+		// and a string test cannot see it (AUD-16-F2).
+		if pp.inside && targetErr == nil {
+			if fsx.WithinResolved(target, targetFound, pp.resolved, pp.found) {
+				return "target is inside " + pp.label + " (" + canon + ")"
+			}
+		}
+	}
+	return ""
+}
+
+// insideProtected reports whether a resolved folder lies at or inside any
+// protected folder whose descendants are also protected. Used to check many
+// regular non-reparse files sharing one parent folder without repeating
+// per-file handle opens.
+func (protection *wipeProtection) insideProtected(target PathIdentity, targetFound bool) string {
+	protection.load()
+	for _, pp := range protection.paths {
+		if pp.resolveErr != nil || !pp.inside {
+			continue
+		}
+		if fsx.WithinResolved(target, targetFound, pp.resolved, pp.found) {
+			return "target is inside " + pp.label + " (" + pp.resolved.Final + ")"
+		}
+	}
+	return ""
+}
+
+// protectedByIdentity compares file IDs: the target is a protected folder or
+// one of its ancestors under any spelling at all.
+func (protection *wipeProtection) protectedByIdentity(target PathIdentity, allowInstallFolder bool) string {
+	protection.loadAncestors()
+	for _, pp := range protection.paths {
+		for _, ancestor := range pp.ancestors {
+			if ancestor.id.SameObject(target) {
+				if ancestor.first {
+					if allowInstallFolder && pp.installFolder {
+						break
+					}
+					return "target is " + pp.label + " (" + pp.path + ")"
+				}
+				return "target contains " + pp.label + " (" + pp.path + ")"
+			}
+		}
+	}
 	return ""
 }
 
@@ -1022,7 +1163,7 @@ func protectedByIdentity(target PathIdentity) string {
 // count is capped at wipeCountCap so the confirmation prompt stays responsive on
 // very large trees; capped is true when the cap was reached.
 func quickCountWipeItems(targetPath string) (count int, capped bool) {
-	_ = filepath.Walk(targetPath, func(path string, info os.FileInfo, err error) error {
+	_ = fsx.Walk(targetPath, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return nil // ignore errors while counting
 		}

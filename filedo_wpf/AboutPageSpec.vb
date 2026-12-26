@@ -54,7 +54,7 @@ Public Module AboutPageSpec
         Dim linksGroup As New SettingGroup("about-links", Localization.T("about_links")) With {
             .Collapsible = False,
             .InitiallyOpen = True,
-            .Flow = GroupFlow.OneColumn,
+            .Flow = GroupFlow.Auto,
             .Rows = {
                 New ActionSetting("about-help-index", Localization.T("vd_mgr_name_help")) With {
                     .Commands = {
@@ -125,6 +125,26 @@ Public Module AboutPageSpec
                 }
             }
         }
+
+        ' FILEDO-0508: the FileDO Commander line, with its Open button, only when Commander is installed.
+        ' FILEDO-0522: the line names the installed Commander's own version.
+        Dim commanderExe = CommanderLink.Find()
+        If commanderExe IsNot Nothing Then
+            Dim commanderTitle = (Localization.T("rail_job_commander") & " " & CommanderLink.VersionOf(commanderExe)).TrimEnd()
+            Dim commanderRow As New ActionSetting("about-commander", commanderTitle) With {
+                .Description = Localization.T("about_commander"),
+                .Commands = {
+                    New KitCommand("open-commander", Localization.T("about_commander_open"),
+                                   Function(ctx)
+                                       CommanderLink.Open()
+                                       Return Task.CompletedTask
+                                   End Function) With {
+                        .Glyph = "nav.open-external"
+                    }
+                }
+            }
+            overviewGroup.Rows = overviewGroup.Rows.Concat({commanderRow}).ToArray()
+        End If
 
         Return New SettingsPage With {
             .Groups = {overviewGroup, linksGroup, relatedGroup, logsGroup}

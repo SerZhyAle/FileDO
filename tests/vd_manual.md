@@ -39,10 +39,11 @@ filedo vd new spare.fdd 1G                  # for format, destroy and the unclea
      `FileDO.DiskContainer REG_SZ` (empty data);
    - `FileDO.DiskContainer`: `(Default)` and `FriendlyTypeName` = `FileDO disk container`,
      `FileDO.RegisteredBy` = `C:\Program Files\FileDO\filedo.exe`, `DefaultIcon` =
-     `C:\Program Files\FileDO\icons\content.disk-container.ico`, `shell` (Default) = `mount`,
+     `C:\Program Files\FileDO\icons\content.disk-container.ico`, `shell` (Default) = `mount,mountro,unmount,info,verify,compact,password,seal,export`,
      `shell\mount` MUIVerb `Mount with FileDO` and command `"C:\Program Files\FileDO\filedo_win.exe" "%1"`,
      `shell\mountro` MUIVerb `Mount read-only` and command `.. filedo_win.exe" --mount-ro "%1"`,
-     `shell\unmount` MUIVerb `Unmount` and command `.. filedo_win.exe" --unmount "%1"`.
+     `shell\unmount` MUIVerb `Unmount` and command `.. filedo_win.exe" --unmount "%1"`,
+     then `info`, `verify`, `compact`, `password`, `seal`, `export`, each with its MUIVerb and command `.. filedo_win.exe" --<verb> "%1"`.
    Save both outputs. The icon file exists at that path.
 4. [ ] **Uninstall** (Settings > Apps > FileDO > Uninstall), then both `reg query` commands again: both keys
    are gone. Save both outputs.

@@ -623,7 +623,7 @@ func vdPartAcquire(rec vdPartRecord, write, batch bool) (windows.Handle, error) 
 		return vdOpenResolved(rec, write, false)
 	}
 	if batch {
-		return 0, errTransport("reading a partition disk needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console, or image the disk to a file first (filedo vd image)")
+		return 0, vdNeedsAdmin("reading a partition disk", ", or image the disk to a file first (filedo vd image)")
 	}
 	fmt.Println("Reading a partition disk needs administrator consent to open the partition; Windows will ask for it now.")
 	res, err := vdRunElevated("_open", vdRequest{Part: &vdPartRequest{Op: "open", Record: rec, Write: write, BrokerPID: os.Getpid()}}, batch, nil)

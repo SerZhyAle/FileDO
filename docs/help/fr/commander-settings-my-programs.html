@@ -36,9 +36,13 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-my-programs.fr.dark.png" width="984" height="861" alt="Mes programmes : la fenêtre avec ses parties numérotées">
-      <img class="on-light" src="../img/commander-settings-my-programs.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:6.4%" href="#e-programs-again" aria-label="1, Chercher à nouveau mes programmes">1</a>
+      <img class="on-dark" src="../img/commander-settings-my-programs.fr.dark.png" width="984" height="1161" alt="Mes programmes : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-settings-my-programs.fr.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:22.3%;--y:24.2%" href="#e-programs-again" aria-label="1, Chercher à nouveau mes programmes">1</a>
+      <a class="pin" style="--x:22.3%;--y:8.5%" href="#e-program-show" aria-label="2, Afficher dans les menus et les barres">2</a>
+      <a class="pin" style="--x:22.3%;--y:14.3%" href="#e-twin-picture-sheet" aria-label="3, Planche contact d'images">3</a>
+      <a class="pin" style="--x:22.3%;--y:18.1%" href="#e-twin-picture-compare" aria-label="4, Comparer deux images">4</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="7, Aide">7</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -54,14 +58,45 @@
         <p>Vérifiez les copies trouvées ou indiquez le fichier exécutable. Ouvrez les paramètres du programme si cette option est disponible.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-program-show">
+      <summary><span class="mk">2</span><span><span class="name">Afficher dans les menus et les barres</span><span class="one">Masquer ou afficher les actions d'un programme dans tout Commander.</span></span></summary>
+      <div class="full">
+        <p>Désactivez pour masquer les commandes de ce programme des menus, de la liste des commandes et des barres de départ sans le désinstaller. Réactivable à tout moment.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-sheet">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Planche contact d'images</span><span class="one">Choisir quel programme crée la planche contact quand les deux sont installés.</span></span></summary>
+      <div class="full">
+        <p>Quand Fast Media Sorter et CyrFlip sont tous deux installés, choisissez celui qui exécute la commande Planche contact d'images.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-compare">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Comparer deux images</span><span class="one">Choisir quel programme compare deux images quand les deux sont installés.</span></span></summary>
+      <div class="full">
+        <p>Quand Fast Media Sorter et CyrFlip sont tous deux installés, choisissez celui qui exécute la commande Comparer deux images.</p>
+      </div>
+    </details>
+    <details class="el" id="e-program-says-no">
+      <summary><span class="mk">5</span><span><span class="name">Quand un programme refuse ou demande une mise à jour</span><span class="one">Commander ne modifie jamais les autorisations ni les réglages d'un autre programme.</span></span></summary>
+      <div class="full">
+        <p>Si un programme compagnon refuse une demande parce qu'un de ses propres réglages est désactivé, Commander nomme ce réglage et propose d'ouvrir les paramètres de ce programme pour que vous décidiez vous-même. Si une copie plus ancienne ne prend pas en charge une commande épinglée ou liée à une touche, Commander affiche un avis de mise à jour nommant le programme.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-declared-actions">
+      <summary><span class="mk">6</span><span><span class="name">Actions déclarées par les programmes</span><span class="one">Un de vos programmes peut ajouter ses actions sur les fichiers à Commander.</span></span></summary>
+      <div class="full">
+        <p>Quand un programme installé indique avec quels fichiers et dossiers il travaille, ses actions apparaissent sous Programmes dans le menu contextuel, dans la barre de menus et dans la liste des commandes. Commander demande confirmation quand il le faut, montre l'avancement dans la barre des tâches si le programme le signale, et nomme l'interrupteur à activer lorsque le programme refuse.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

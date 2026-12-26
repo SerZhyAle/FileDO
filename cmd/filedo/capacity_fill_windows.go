@@ -371,7 +371,7 @@ func runCapacityFill(kind, targetPath, sizeStr string, autoDelete bool, logger *
 	runNumber("filesCreated", out.Completed)
 	runNumber("bytesWritten", out.Bytes)
 	if out.Stragglers {
-		fmt.Printf("\n⚠ Some writers had not stopped within %s; the files they were writing may remain.\n", fillJoinBudget)
+		decoratedf("\n⚠ Some writers had not stopped within %s; the files they were writing may remain.\n", fillJoinBudget)
 	}
 
 	var delErr error
@@ -483,7 +483,7 @@ func deleteFiles(paths []string) (deleted int64, freed int64, failed int64) {
 				}
 				if err := os.Remove(p); err != nil {
 					if !os.IsNotExist(err) {
-						fmt.Printf("⚠ Warning: Failed to delete %s: %v\n", filepath.Base(p), err)
+						decoratedf("⚠ Warning: Failed to delete %s: %v\n", filepath.Base(p), err)
 						atomic.AddInt64(&failed, 1)
 					}
 					continue
@@ -508,9 +508,9 @@ func deleteFiles(paths []string) (deleted int64, freed int64, failed int64) {
 	for {
 		select {
 		case <-tick.C:
-			fmt.Printf("Deleted %d/%d files - %.2f GB freed\r", atomic.LoadInt64(&deleted), total, gbOf(atomic.LoadInt64(&freed)))
+			progressf("Deleted %d/%d files - %.2f GB freed\r", atomic.LoadInt64(&deleted), total, gbOf(atomic.LoadInt64(&freed)))
 		case <-done:
-			fmt.Printf("Deleted %d/%d files - %.2f GB freed\r", deleted, total, gbOf(freed))
+			progressf("Deleted %d/%d files - %.2f GB freed\r", deleted, total, gbOf(freed))
 			return deleted, freed, failed
 		}
 	}
@@ -927,7 +927,7 @@ wait:
 				"realCapacityGB":    realGB,
 				"overwrittenFiles":  bad,
 			})
-		fmt.Printf("⚠ FAKE CAPACITY DETECTED!\n")
+		decoratedf("⚠ FAKE CAPACITY DETECTED!\n")
 		fmt.Printf("  Claimed capacity: ~%.1f GB (%d files)\n", claimedGB, len(files))
 		fmt.Printf("  Real capacity:    ~%.1f GB (%d files with intact data)\n", realGB, good+goodLegacy)
 		fmt.Printf("  Data WRONG:        %d files (%.1f GB of data is LOST)\n\n", bad, claimedGB-realGB)
@@ -974,7 +974,7 @@ wait:
 	if facts.SystemVolume {
 		fmt.Printf("Note: the %.1f GB kept free on the system volume was not tested.\n", gbOf(fillReserve(facts)))
 	}
-	fmt.Printf("✓ GENUINE: all %d files read back intact and cover the volume - storage capacity appears real.\n", len(files))
+	decoratedf("✓ GENUINE: all %d files read back intact and cover the volume - storage capacity appears real.\n", len(files))
 	return nil
 }
 

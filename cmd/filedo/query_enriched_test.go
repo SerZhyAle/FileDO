@@ -55,6 +55,12 @@ func TestQueryProcessesEnrichedAndCounts(t *testing.T) {
 	if _, perr := time.Parse(time.RFC3339, self.StartedAt); perr != nil {
 		t.Errorf("self.StartedAt = %q, want RFC3339: %v", self.StartedAt, perr)
 	}
+	// startTicks is .NET UTC ticks and agrees with startedAt to the second.
+	const unixEpochTicks = 621355968000000000
+	at := time.Unix(0, (self.StartTicks-unixEpochTicks)*100).UTC()
+	if at.Format(time.RFC3339) != self.StartedAt {
+		t.Errorf("self.StartTicks = %d (%s), want the second of %q", self.StartTicks, at.Format(time.RFC3339Nano), self.StartedAt)
+	}
 	total, okTotal := currentRun.numbers["total"].(int)
 	matched, okMatched := currentRun.numbers["matched"].(int)
 	if !okTotal || !okMatched || total < matched || matched < 1 {
@@ -97,7 +103,11 @@ func TestQueryDrivesEnrichedAndCounts(t *testing.T) {
 	resetRunOutcome()
 	data, _, err := queryDrives(context.Background(), nil)
 	if err != nil {
-		t.Fatalf("queryDrives: %v", err)
+		// Another drive of this PC may be away for a moment; the system drive is checked below.
+		if data["incomplete"] != true {
+			t.Fatalf("queryDrives: %v", err)
+		}
+		t.Logf("queryDrives: %v: %+v", err, data["drives"])
 	}
 	drives, ok := data["drives"].([]queryDrive)
 	if !ok || len(drives) == 0 {
@@ -351,5 +361,34 @@ func TestQuerySystemAndCPUProcessorIdentity(t *testing.T) {
 		t.Errorf("queryCPU processor identity (%v, %v, %v) != querySystem (%v, %v, %v)",
 			cpuData["processorName"], cpuData["physicalCores"], cpuData["baseClockMHz"],
 			sysData["processorName"], sysData["physicalCores"], sysData["baseClockMHz"])
+	}
+}
+
+func TestQueryCPUBusyPercent(t *testing.T) {
+	first := queryCPUTimes{idle: 100, kernel: 200, user: 50}
+	// Kernel time holds the idle time: 300 idle of 400 in all is 25% busy.
+	got, err := queryCPUBusyPercent(first, queryCPUTimes{idle: 400, kernel: 550, user: 100})
+	if err != nil || got != 25 {
+		t.Errorf("busy = %v, %v; want 25", got, err)
+	}
+	if got, err = queryCPUBusyPercent(first, queryCPUTimes{idle: 300, kernel: 300, user: 50}); err != nil || got != 0 {
+		t.Errorf("idle above total = %v, %v; want 0", got, err)
+	}
+	if _, err = queryCPUBusyPercent(first, first); err == nil {
+		t.Error("no time passed: want an error")
+	}
+	if _, err = queryCPUBusyPercent(first, queryCPUTimes{}); err == nil {
+		t.Error("times went backwards: want an error")
+	}
+}
+
+func TestQueryCPUBothSamplers(t *testing.T) {
+	for name, sample := range map[string]func(context.Context) (float64, time.Duration, error){
+		"system times": queryCPUFromSystemTimes, "counter": queryCPUFromCounter,
+	} {
+		percent, sampled, err := sample(context.Background())
+		if err != nil || percent < 0 || percent > 100 || sampled < queryCPUSample {
+			t.Errorf("%s: percent %v over %v, %v", name, percent, sampled, err)
+		}
 	}
 }

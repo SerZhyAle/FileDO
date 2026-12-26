@@ -58,7 +58,7 @@ func vdLoadRegistry() (vdRegistry, error) {
 	if err != nil {
 		return r, err
 	}
-	b, err := os.ReadFile(p)
+	b, err := statedir.ReadFile(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return r, nil
 	}
@@ -66,9 +66,49 @@ func vdLoadRegistry() (vdRegistry, error) {
 		return r, err
 	}
 	if err := json.Unmarshal(b, &r); err != nil {
-		return r, fmt.Errorf("the container registry %s is unreadable: %w", p, err)
+		return r, &vdRegistryDamagedError{path: p, err: err}
 	}
 	return r, nil
+}
+
+// vdRegistryDamagedError is a registry file that does not parse. It holds only
+// names and paths, so the message says that the containers are safe and how to
+// go on (FILEDO-0997).
+type vdRegistryDamagedError struct {
+	path string
+	err  error
+}
+
+func (e *vdRegistryDamagedError) Error() string {
+	return fmt.Sprintf("the list of container names %s is damaged and cannot be read (%v). The containers are not touched: each still opens by its file path. To start a new list, run: filedo vd add <file.fdd> - the damaged one is kept beside it", e.path, e.err)
+}
+
+func (e *vdRegistryDamagedError) Unwrap() error { return e.err }
+
+// vdSetAsideDamagedRegistry renames a registry that does not parse to
+// vd-registry.json.corrupt-<time>, so that a new one can start. Only `vd add`
+// calls it: a person has asked for an entry, and nothing is ever overwritten.
+func vdSetAsideDamagedRegistry() error {
+	p, err := vdRegistryPath()
+	if err != nil {
+		return err
+	}
+	unlock, err := statedir.Lock(p, 10*time.Second)
+	if err != nil {
+		return errBusy("another FileDO command holds the container registry: " + err.Error())
+	}
+	defer unlock()
+	_, err = vdLoadRegistry()
+	var damaged *vdRegistryDamagedError
+	if !errors.As(err, &damaged) {
+		return nil // the caller meets any other error itself
+	}
+	kept := p + ".corrupt-" + time.Now().Format("20060102-150405")
+	if err := os.Rename(p, kept); err != nil {
+		return fmt.Errorf("the list of container names %s is damaged and could not be set aside: %w", p, err)
+	}
+	fmt.Fprintf(os.Stderr, "Warning: the list of container names was damaged; kept it as %s and started a new one.\n", kept)
+	return nil
 }
 
 func vdUpdateRegistry(change func(*vdRegistry) error) error {
@@ -199,6 +239,9 @@ func vdAdd(args []string) error {
 	}
 	if !vdNameSpelling.MatchString(name) || driveRootSpelling.MatchString(name) {
 		return vdUsagef("%q is not a usable name: letters, digits, - and _, up to 40, starting with a letter or digit (and not a drive letter)", name)
+	}
+	if err := vdSetAsideDamagedRegistry(); err != nil {
+		return err
 	}
 	if err := vdUpdateRegistry(func(r *vdRegistry) error {
 		if i := r.find(name); i >= 0 {

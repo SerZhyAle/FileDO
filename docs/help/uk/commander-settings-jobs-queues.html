@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Завдання та черги - параметри</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Завдання та черги - параметри</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Завдання та черги - параметри</h1></div>
+    <p class="lead">Лінії дисків, іменовані черги та файли, що вже є</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-jobs-queues.uk.dark.png" width="984" height="1561" alt="Завдання та черги - параметри: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-settings-jobs-queues.uk.light.png" width="984" height="1561" alt="">
+      <a class="pin" style="--x:28.5%;--y:3.8%" href="#e-disk-lines" aria-label="1, Фонові завдання чекають свій диск">1</a>
+      <a class="pin" style="--x:28.5%;--y:8.1%" href="#e-clash-way" aria-label="2, Коли файли вже є">2</a>
+      <a class="pin" style="--x:28.5%;--y:11.0%" href="#e-clash-rule" aria-label="3, Правило">3</a>
+      <a class="pin" style="--x:28.5%;--y:15.5%" href="#e-queue-rule" aria-label="4, Власне правило черги">4</a>
+      <a class="pin" style="--x:28.5%;--y:17.7%" href="#e-queue-hold" aria-label="5, Притримати чергу">5</a>
+      <a class="pin" style="--x:28.5%;--y:33.8%" href="#e-queue-add" aria-label="6, Додати чергу">6</a>
+      <a class="pin" style="--x:96.5%;--y:0.5%" href="#e-help" aria-label="7, Довідка">7</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <p>Ці налаштування можна змінювати в будь-якому порядку.</p>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-disk-lines">
+      <summary><span class="mk">1</span><span><span class="name">Фонові завдання чекають свій диск</span><span class="one">Одне завдання із записом на диск або спільну папку.</span></span></summary>
+      <div class="full">
+        <p>Увімкнено: фонове завдання чекає, доки інше пише на той самий диск або в ту саму спільну папку. Вимкнено: фонове завдання з Commander починається одразу. Завдання лише з читанням не чекають ніколи.</p>
+      </div>
+    </details>
+    <details class="el" id="e-clash-way">
+      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Коли файли вже є</span><span class="one">Завдання ніколи не зупиняється посередині, щоб запитати.</span></span></summary>
+      <div class="full">
+        <p>Скопіювати решту й показати збіги наприкінці, перевірити заздалегідь і показати їх до початку або дотримуватися одного правила й не питати.</p>
+      </div>
+    </details>
+    <details class="el" id="e-clash-rule">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Правило</span><span class="one">Діє, коли вибрано одне правило.</span></span></summary>
+      <div class="full">
+        <p>Замінити (старий файл потрапляє до кошика), пропустити, залишити обидва або залишити новіший.</p>
+      </div>
+    </details>
+    <details class="el" id="e-queue-rule">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Власне правило черги</span><span class="one">Окремий рядок на кожну чергу.</span></span></summary>
+      <div class="full">
+        <p>Черга з власним правилом не питає. «Як для всіх завдань» дотримується вибору вище.</p>
+      </div>
+    </details>
+    <details class="el" id="e-queue-hold">
+      <summary><span class="mk">5</span><span><span class="name">Притримати чергу</span><span class="one">Завдання в притриманій черзі чекають.</span></span></summary>
+      <div class="full">
+        <p>Зніміть затримку тут або кнопкою «Запустити» у вікні «Завдання та черги». Затримка запам'ятовується.</p>
+      </div>
+    </details>
+    <details class="el" id="e-queue-add">
+      <summary><span class="mk">6</span><span><span class="name">Додати чергу</span><span class="one">Черга з вашою назвою.</span></span></summary>
+      <div class="full">
+        <p>Нова назва пропонується за F2 у вікні F5 і F6. У назві - літери, цифри, пробіли, - та _.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Загальні</b><span class="pill">Вікно</span><small>Мова, світла чи темна тема, колірна схема і клавіші</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

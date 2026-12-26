@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Статистика и журналы</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Статистика и журналы</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Статистика и журналы</h1></div>
+    <p class="lead">Смотрите, как вы пользуетесь FileDO Commander, ведите журнал его действий и отключайте или удаляйте то и другое.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-statistics.ru.dark.png" width="608" height="621" alt="Статистика и журналы: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-statistics.ru.light.png" width="608" height="621" alt="">
+      <a class="pin" style="--x:2.3%;--y:1.9%" href="#e-collect" aria-label="1, Собирать статистику">1</a>
+      <a class="pin" style="--x:2.3%;--y:11.8%" href="#e-view" aria-label="2, Виды «Основная» и «Детальная»">2</a>
+      <a class="pin" style="--x:40.3%;--y:50.2%" href="#e-trim" aria-label="3, Обрезать до даты..">3</a>
+      <a class="pin" style="--x:61.9%;--y:50.2%" href="#e-reset" aria-label="4, Сбросить..">4</a>
+      <a class="pin" style="--x:77.7%;--y:50.2%" href="#e-save" aria-label="5, Сохранить в текст..">5</a>
+      <a class="pin" style="--x:77.9%;--y:94.5%" href="#e-help" aria-label="12, Справка">12</a>
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <ol class="order">
+    <li>Откройте Команды &gt; Инструменты FileDO &gt; Статистика и журналы.. и посмотрите цифры или выберите другой вид <a class="ref" href="#e-view">2</a>.</li>
+    <li>Выберите, вести ли подсчёт и насколько подробно <a class="ref" href="#e-collect">1</a>.</li>
+    <li>Чтобы осталась запись о сделанном, отметьте «Вести журнал» <a class="ref" href="#e-log">6</a>.</li>
+  </ol>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-collect">
+      <summary><span class="mk">1</span><span><span class="name">Собирать статистику</span><span class="one">Подсчитывать, как вы пользуетесь Commander. Включено по умолчанию.</span></span></summary>
+      <div class="full">
+        <p>«Полная» считает запуски, время в работе, операции и их результаты, элементы, а также каждое действие и каждый запуск из панелей. «Только основные показатели» не считает отдельные действия и запуски. Если снять отметку, подсчёт прекращается, а подсчитанное остаётся, пока вы его не сбросите. В статистике нет имён файлов и папок, она остаётся на этом компьютере и никуда не отправляется.</p>
+      </div>
+    </details>
+    <details class="el" id="e-view">
+      <summary><span class="mk">2</span><span><span class="name">Виды «Основная» и «Детальная»</span><span class="one">Итоги или те же цифры по дням, по действиям и по запускам.</span></span></summary>
+      <div class="full">
+        <p>«Основная» показывает итоги. «Детальная» перечисляет: по дням, по действиям и запуски из панелей.</p>
+      </div>
+    </details>
+    <details class="el" id="e-trim">
+      <summary><span class="mk">3</span><span><span class="name">Обрезать до даты..</span><span class="one">Удалить статистику за дни до выбранной даты.</span></span></summary>
+      <div class="full">
+        <p>Выберите один из подсчитанных дней: всё раньше него удаляется, сам этот день остаётся. Commander сначала спрашивает, по умолчанию выбрана отмена.</p>
+      </div>
+    </details>
+    <details class="el" id="e-reset">
+      <summary><span class="mk">4</span><span><span class="name">Сбросить..</span><span class="one">Удалить всё подсчитанное.</span></span></summary>
+      <div class="full">
+        <p>Дата первого запуска сохраняется. Отменить это нельзя; Commander сначала спрашивает, по умолчанию выбрана отмена.</p>
+      </div>
+    </details>
+    <details class="el" id="e-save">
+      <summary><span class="mk">5</span><span><span class="name">Сохранить в текст..</span><span class="one">Записать цифры в текстовый файл.</span></span></summary>
+      <div class="full">
+        <p>Место для файла выбираете вы. В нём цифры обоих видов, сборка Commander и версия Windows.</p>
+      </div>
+    </details>
+    <details class="el" id="e-log">
+      <summary><span class="mk">6</span><span><span class="name">Вести журнал</span><span class="one">Записывать, что делал Commander. Выключено по умолчанию.</span></span></summary>
+      <div class="full">
+        <p>Пока отметка стоит, Commander пишет по одному файлу на каждый день. Если снять отметку, запись прекращается, а файлы остаются, пока вы их не удалите.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-mode">
+      <summary><span class="mk">7</span><span><span class="name">Полный или только основные данные</span><span class="one">Выберите, записывать ли имена.</span></span></summary>
+      <div class="full">
+        <p>«Только основные данные» записывает время, действия, виды операций, количество, результаты и длительность и не записывает имена файлов и папок. «Полный» записывает также имена файлов и папок, запущенные команды и тексты ошибок. Пароли не записываются ни в одном режиме. При первом включении журнал не записывает имена.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-files">
+      <summary><span class="mk">8</span><span><span class="name">Файлы журнала</span><span class="one">Каждый файл с датой и размером. «Открыть» показывает файл.</span></span></summary>
+      <div class="full">
+        <p>Нажмите «Открыть», дважды щёлкните по файлу или нажмите Enter, чтобы прочитать его в окне просмотра Commander. За один день пишется не больше 32 МБ; после этого журнал этого дня закрывается.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-delete">
+      <summary><span class="mk">9</span><span><span class="name">Обрезать до даты.. и Очистить..</span><span class="one">Удалить старые файлы журнала или все.</span></span></summary>
+      <div class="full">
+        <p>«Обрезать до даты..» удаляет файлы до выбранного дня. «Очистить..» удаляет все файлы журнала и запись о сбоях. Обе кнопки сначала спрашивают, по умолчанию выбрана отмена, удалённые файлы вернуть нельзя.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-auto">
+      <summary><span class="mk">10</span><span><span class="name">Удалять журналы старше .. дней</span><span class="one">Старые файлы журнала удаляются сами. Выключено по умолчанию.</span></span></summary>
+      <div class="full">
+        <p>Предлагается 30 дней; можно указать от 1 до 3650. Старые файлы удаляются при запуске Commander и при смене дня, а не в тот момент, когда вы задали число.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-files">
+      <summary><span class="mk">11</span><span><span class="name">Где лежат файлы</span><span class="one">В папке вашего пользователя: %LOCALAPPDATA%\FileDO\Commander.</span></span></summary>
+      <div class="full">
+        <p>Файл статистики лежит в этой папке, файлы журнала - в её подпапке logs. Они относятся к этому компьютеру и этому пользователю Windows. Запись о сбоях filedo_commander_errors.log пишется туда даже при выключенном журнале.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">12</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+    <li><a href="commander-settings-history-undo.html"><b>История и отмена</b><span class="pill">Окно</span><small>Сколько помнит FileDO и чьи запуски показывает список отмены</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

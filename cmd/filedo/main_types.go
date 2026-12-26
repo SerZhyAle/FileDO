@@ -11,8 +11,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"filedo/fileident"
 )
 
 // FakeCapacityTester is what the fake-capacity engine needs from a target.
@@ -52,10 +55,15 @@ type FakeCapacityTestResult struct {
 	MaxSpeedMBps      float64
 	FailureReason     string
 	CreatedFiles      []string
+	Sample            bool // a byte limit kept the plan from covering the free space
+	// VerifiedBytes read back intact: all that was written on a pass, the
+	// estimate on a defect, 0 when nothing was judged.
+	VerifiedBytes int64
 }
 
 type DeviceInfo struct {
 	Path             string
+	SubstTarget      string
 	VolumeName       string
 	SerialNumber     uint32
 	FileSystem       string
@@ -78,6 +86,9 @@ type DeviceInfo struct {
 func (di DeviceInfo) StringQuickFacts() string {
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf("Information for device: %s\n", di.Path))
+	if di.SubstTarget != "" {
+		b.WriteString(fmt.Sprintf("  Subst Target:  %s\n", di.SubstTarget))
+	}
 
 	// Access status
 	var accessStatus []string
@@ -194,20 +205,36 @@ func (di DeviceInfo) usage() float64 {
 }
 
 type FolderInfo struct {
-	Path         string
-	Size         uint64
-	FileCount    int64
-	FolderCount  int64
-	ModTime      time.Time
-	CreationTime time.Time
-	Mode         fs.FileMode
-	FullScan     bool
-	AccessErrors bool
-	CanRead      bool
-	CanWrite     bool
-	IsLink       bool
-	LinkKind     string
-	LinkTarget   string
+	Path           string
+	SubstTarget    string
+	VolumeName     string
+	FileSystem     string
+	TotalBytes     uint64
+	FreeBytes      uint64
+	AvailableBytes uint64
+	Size           uint64
+	FileCount      int64
+	FolderCount    int64
+	ModTime        time.Time
+	CreationTime   time.Time
+	Mode           fs.FileMode
+	FullScan       bool
+	AccessErrors   bool
+	CanRead        bool
+	CanWrite       bool
+	IsLink         bool
+	LinkKind       string
+	LinkTarget     string
+}
+
+// usage returns the used share of the folder's underlying volume using the same
+// quota-safe clamp as DeviceInfo.usage.
+func (fi FolderInfo) usage() float64 {
+	free := fi.FreeBytes
+	if free > fi.TotalBytes && fi.AvailableBytes <= fi.TotalBytes {
+		free = fi.AvailableBytes
+	}
+	return usagePercent(fi.TotalBytes, free)
 }
 
 func (fi FolderInfo) String() string {
@@ -316,6 +343,11 @@ type FileInfo struct {
 	LinkTarget   string
 	Checksum     *FileChecksumInfo
 	Text         *textFileAnalysis
+	Image        *imageSize
+	Binary       *fileident.Binary
+	DownloadMark *fileident.DownloadMark
+	Access       *fileident.Access
+	Signature    *fileident.Signature
 }
 
 func (fi FileInfo) String() string {
@@ -335,6 +367,9 @@ func (fi FileInfo) String() string {
 	}
 	if fi.MimeType != "" {
 		b.WriteString(fmt.Sprintf("  MIME Type:  %s\n", fi.MimeType))
+	}
+	if fi.Image != nil {
+		b.WriteString(fmt.Sprintf("  Image:      %d x %d pixels\n", fi.Image.Width, fi.Image.Height))
 	}
 
 	// File attributes
@@ -372,6 +407,18 @@ func (fi FileInfo) String() string {
 		b.WriteString(fmt.Sprintf("  Created:    %s\n", fi.CreationTime.Format("2006-01-02 15:04:05")))
 	}
 	b.WriteString(fmt.Sprintf("  Modified:   %s\n", fi.ModTime.Format("2006-01-02 15:04:05")))
+	if fi.Binary != nil {
+		b.WriteString(fmt.Sprintf("  Binary:     %s\n", fi.Binary))
+	}
+	if fi.Signature != nil {
+		b.WriteString(fmt.Sprintf("  Signature:  %s\n", fi.Signature))
+	}
+	if fi.DownloadMark != nil {
+		b.WriteString(fmt.Sprintf("  Download:   %s\n", fi.DownloadMark))
+	}
+	if fi.Access != nil {
+		b.WriteString(fmt.Sprintf("  Access:     %s\n", fi.Access))
+	}
 	if fi.Checksum != nil {
 		b.WriteString(fmt.Sprintf("  Checksum:   %s %s\n", fi.Checksum.Algorithm, fi.Checksum.Value))
 	}
@@ -640,8 +687,125 @@ type capacityRun struct {
 	anomalies  int
 }
 
+// capacityProgressInterval is how often the capacity test emits live write
+// progress events while a file is being written; tests may shorten or zero it.
+var capacityProgressInterval = time.Second
+
+// capacityLiveProgress coordinates live byte-level progress from the current
+// file write with file-completion ticks on the shared ProgressTracker.
+type capacityLiveProgress struct {
+	mu               sync.Mutex
+	pt               *ProgressTracker
+	interval         time.Duration
+	totalBytes       int64
+	completedItems   int64
+	completedBytes   int64
+	currentFileBytes atomic.Int64
+	writing          atomic.Bool
+	firstEmitted     bool
+	done             chan struct{}
+	stopOnce         sync.Once
+	wg               sync.WaitGroup
+}
+
+func newCapacityLiveProgress(totalItems, totalBytes int64, interval time.Duration) *capacityLiveProgress {
+	lp := &capacityLiveProgress{
+		pt:         NewProgressTrackerWithInterval(totalItems, totalBytes, interval),
+		interval:   interval,
+		totalBytes: totalBytes,
+		done:       make(chan struct{}),
+	}
+	if interval > 0 {
+		lp.wg.Add(1)
+		go lp.runTicker()
+	}
+	return lp
+}
+
+func (lp *capacityLiveProgress) runTicker() {
+	defer lp.wg.Done()
+	ticker := time.NewTicker(lp.interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-lp.done:
+			return
+		case <-ticker.C:
+			lp.tick()
+		}
+	}
+}
+
+func (lp *capacityLiveProgress) beginFile() {
+	lp.mu.Lock()
+	lp.currentFileBytes.Store(0)
+	lp.writing.Store(true)
+	lp.mu.Unlock()
+}
+
+func (lp *capacityLiveProgress) endFile() {
+	lp.mu.Lock()
+	lp.writing.Store(false)
+	lp.currentFileBytes.Store(0)
+	lp.mu.Unlock()
+}
+
+func (lp *capacityLiveProgress) fileDone(itemsDone, bytesDone int64) {
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	lp.writing.Store(false)
+	lp.currentFileBytes.Store(0)
+	lp.completedItems = itemsDone
+	lp.completedBytes = bytesDone
+	lp.pt.Update(itemsDone, bytesDone)
+	if !lp.firstEmitted {
+		lp.firstEmitted = true
+		lp.pt.ForceUpdate()
+	}
+	lp.pt.PrintProgress("Test")
+}
+
+func (lp *capacityLiveProgress) tick() {
+	if !lp.writing.Load() {
+		return
+	}
+	lp.mu.Lock()
+	defer lp.mu.Unlock()
+	if !lp.writing.Load() {
+		return
+	}
+	if lp.interval > 0 && lp.pt.GetTimeSinceLastUpdate() < lp.interval*9/10 {
+		return
+	}
+	doneBytes := lp.completedBytes + lp.currentFileBytes.Load()
+	if lp.totalBytes > 0 && doneBytes > lp.totalBytes {
+		doneBytes = lp.totalBytes
+	}
+	lp.pt.Update(lp.completedItems, doneBytes)
+	if doneBytes > 0 || lp.completedItems > 0 {
+		lp.firstEmitted = true
+	}
+	lp.pt.ForceUpdate()
+	lp.pt.PrintProgress("Test")
+}
+
+func (lp *capacityLiveProgress) stop() {
+	lp.stopOnce.Do(func() {
+		lp.writing.Store(false)
+		close(lp.done)
+		lp.wg.Wait()
+	})
+}
+
 // runGenericFakeCapacityTest performs a fake capacity test through tester.
 func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxFiles int, logger *HistoryLogger) (*FakeCapacityTestResult, error) {
+	return runSampledFakeCapacityTest(tester, autoDelete, maxFiles, 0, logger)
+}
+
+// runSampledFakeCapacityTest is runGenericFakeCapacityTest writing at most
+// limitBytes in total (0 = the whole free space); result.Sample says which
+// of the two the run was.
+func runSampledFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxFiles int, limitBytes int64, logger *HistoryLogger) (*FakeCapacityTestResult, error) {
 	testType, targetPath := tester.GetTestInfo()
 	if logger != nil {
 		logger.SetCommand(strings.ToLower(testType), targetPath, "test")
@@ -654,11 +818,12 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 	if err != nil {
 		return result, r.logErr(err)
 	}
-	plan, err := planCapacityTest(freeSpace, maxFiles, capacityVolumeFacts(targetPath))
+	plan, err := planCapacitySample(freeSpace, maxFiles, capacityVolumeFacts(targetPath), limitBytes)
 	if err != nil {
 		return result, r.logErr(err)
 	}
 	r.plan = plan
+	result.Sample = plan.Sample
 
 	fmt.Printf("%s Fake Capacity Test\n", testType)
 	fmt.Printf("Target: %s\n", getEnhancedTargetInfo(tester))
@@ -687,13 +852,16 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 
 	var speeds []float64
 	var baseline float64
-	progress := NewProgressTrackerWithInterval(int64(plan.Files), plan.Target(), 2*time.Second)
+	live := newCapacityLiveProgress(int64(plan.Files), plan.Target(), capacityProgressInterval)
+	defer live.stop()
+	writeCtx := withCapacityProgress(r.ctx, &live.currentFileBytes)
 
 	runStep("write", fmt.Sprintf("Writing %d test files", plan.Files))
 	fmt.Printf("Starting capacity test - writing %d files...\n", plan.Files)
 
 	for i := 1; i <= plan.Files; i++ {
 		if r.stopRequested() {
+			live.stop()
 			return r.stopped("")
 		}
 		var path string
@@ -703,8 +871,10 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 			if plan.SubDir != "" {
 				name = filepath.Join(plan.SubDir, name)
 			}
+			live.beginFile()
 			start = time.Now()
-			path, err = tester.CreateTestFileContext(r.ctx, name, plan.FileSize)
+			path, err = tester.CreateTestFileContext(writeCtx, name, plan.FileSize)
+			live.endFile()
 			if err == nil || !errors.Is(err, fs.ErrExist) || attempt >= 2 {
 				break
 			}
@@ -715,13 +885,16 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		}
 		duration := time.Since(start)
 		if err != nil {
+			live.stop()
 			return r.createFailed(i, path, err)
 		}
 		result.FilesCreated++
 		result.TotalDataBytes += plan.FileSize
 		result.CreatedFiles = append(result.CreatedFiles, path)
+		live.fileDone(int64(result.FilesCreated), result.TotalDataBytes)
 
 		if err := verifySmartTestFiles(result.CreatedFiles, i); err != nil {
+			live.stop()
 			return r.verifyFailed(err, i-1, fmt.Sprintf("Verification failed after creating file %d", i))
 		}
 
@@ -730,8 +903,6 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		}
 		speed := float64(plan.FileSize) / duration.Seconds() / float64(capMiB)
 		speeds = append(speeds, speed)
-		progress.Update(int64(result.FilesCreated), result.TotalDataBytes)
-		progress.PrintProgress("Test")
 
 		if i <= baselineFileCount {
 			if i == baselineFileCount {
@@ -745,6 +916,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 			}
 		} else if baseline > 0 && (speed < baseline*speedLowRatio || speed > baseline*speedHighRatio) {
 			if err := r.speedAnomaly(i, speed, baseline); err != nil {
+				live.stop()
 				return result, err
 			}
 			// The anomaly was the device's cache or throttling: measure the
@@ -754,17 +926,23 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		}
 	}
 
+	live.stop()
 	// The final pass: every file, past the cache, after the last write. A
 	// counterfeit that drops or aliases later writes damages files the
 	// in-loop checks had already passed (CAP-03).
 	fmt.Printf("\nFinal pass: re-reading all %d files past the cache..\n", len(result.CreatedFiles))
 	runStep("verify", fmt.Sprintf("Re-reading %d test files", len(result.CreatedFiles)))
-	if good, bad := verifyTestFilesSampled(result.CreatedFiles, finalPassSamples); bad != nil {
+	verifyProg := startJobProgress("Verify", int64(len(result.CreatedFiles)), 0)
+	if good, bad := verifyTestFilesSampledWithProgress(result.CreatedFiles, finalPassSamples, func(done, total int) {
+		verifyProg.Step(int64(done), 0)
+	}); bad != nil {
+		verifyProg.Done()
 		_, err := r.verifyFailed(bad, good, "Final verification failed")
 		return result, err
 	}
+	verifyProg.Finish(int64(len(result.CreatedFiles)), 0)
 
-	fmt.Printf("\n✅ Write, incremental verification and the final re-read completed successfully!\n")
+	decoratedf("\n✅ Write, incremental verification and the final re-read completed successfully!\n")
 
 	if len(speeds) > 0 {
 		result.MinSpeedMBps = speeds[0]
@@ -783,6 +961,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 	}
 
 	result.TestPassed = true
+	result.VerifiedBytes = result.TotalDataBytes
 
 	runNumber("filesWritten", result.FilesCreated)
 	runNumber("bytesWritten", result.TotalDataBytes)
@@ -792,7 +971,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		runNumber("speedAnomalies", r.anomalies)
 	}
 
-	fmt.Printf("\n✅ TEST PASSED SUCCESSFULLY!\n")
+	decoratedf("\n✅ TEST PASSED SUCCESSFULLY!\n")
 	fmt.Printf("All %d files were written and read back intact.\n", result.FilesCreated)
 	if cached := verifyCachedReads.Load() - cachedBefore; cached > 0 {
 		note := fmt.Sprintf("%d reads could not bypass the cache on this target (it refuses unbuffered I/O); they may have been answered from memory", cached)
@@ -803,7 +982,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 	if r.anomalies > 0 {
 		fmt.Printf("Speed changed %d time(s) during the test; every time, all files re-read intact.\n", r.anomalies)
 	}
-	fmt.Printf("\n📊 Speed Statistics:\n")
+	decoratedf("\n📊 Speed Statistics:\n")
 	fmt.Printf("  Baseline speed (first 3 files): %.2f MB/s\n", result.BaselineSpeedMBps)
 	fmt.Printf("  Average speed: %.2f MB/s\n", result.AverageSpeedMBps)
 	fmt.Printf("  Minimum speed: %.2f MB/s\n", result.MinSpeedMBps)
@@ -815,7 +994,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 	// result event, as on the defect and could-not-verify endings (AUD-24-F1).
 	var kept []string
 	if autoDelete {
-		fmt.Printf("\n🗑️  Auto-delete enabled, cleaning up test files...\n")
+		decoratedf("\n🗑️  Auto-delete enabled, cleaning up test files...\n")
 		deletedCount := 0
 		for _, filePath := range result.CreatedFiles {
 			if err := tester.CleanupTestFile(filePath); err != nil {
@@ -828,7 +1007,7 @@ func runGenericFakeCapacityTest(tester FakeCapacityTester, autoDelete bool, maxF
 		r.removeSubDir()
 		fmt.Printf("Successfully deleted %d/%d test files.\n", deletedCount, len(result.CreatedFiles))
 	} else {
-		fmt.Printf("\n📁 Test files kept for manual inspection:\n")
+		decoratedf("\n📁 Test files kept for manual inspection:\n")
 		fmt.Printf("   Location: %s\n", filepath.Join(targetPath, plan.SubDir))
 		fmt.Printf("   Files: %s .. %s\n", filepath.Base(result.CreatedFiles[0]), filepath.Base(result.CreatedFiles[len(result.CreatedFiles)-1]))
 		fmt.Printf("   Use '%s' to remove them later.\n", tester.GetCleanupCommand())
@@ -888,25 +1067,47 @@ func (r *capacityRun) removeSubDir() {
 // partial file and every complete one are removed, nothing is judged, and no
 // capacity is estimated. The verdict is Stopped (outcome.go).
 func (r *capacityRun) stopped(partial string) (*FakeCapacityTestResult, error) {
-	fmt.Printf("\n\n⚠ Operation stopped. Removing the test files..\n")
+	decoratedf("\n\n⚠ Operation stopped. Removing the test files..\n")
+	var kept []string
 	if partial != "" {
-		r.tester.CleanupTestFile(partial)
+		if err := r.tester.CleanupTestFile(partial); err != nil && !os.IsNotExist(err) {
+			fmt.Printf("Warning: Failed to delete partial file: %v\n", err)
+			kept = append(kept, partial)
+		}
 	}
 	for _, p := range r.evidence {
-		r.tester.CleanupTestFile(p)
+		if err := r.tester.CleanupTestFile(p); err != nil && !os.IsNotExist(err) {
+			fmt.Printf("Warning: Failed to delete evidence file: %v\n", err)
+			kept = append(kept, p)
+		}
 	}
 	deleted := 0
 	for _, p := range r.result.CreatedFiles {
-		if err := r.tester.CleanupTestFile(p); err == nil {
+		if err := r.tester.CleanupTestFile(p); err != nil {
+			if !os.IsNotExist(err) {
+				fmt.Printf("Warning: Failed to delete file: %v\n", err)
+				kept = append(kept, p)
+			}
+		} else {
 			deleted++
 		}
 	}
 	r.removeSubDir()
 	fmt.Printf("Removed %d/%d files.\n", deleted, len(r.result.CreatedFiles))
+	runNumber("filesWritten", r.result.FilesCreated)
+	runNumber("bytesWritten", r.result.TotalDataBytes)
+	runNumber("filesDeleted", deleted)
+	runNumber("filesNotDeleted", len(kept))
+	recordFilesLeft(kept)
+	runData("artifactsRemaining", len(kept) > 0)
+	if len(kept) > 0 {
+		runNext(outcomeNext{SuggestedCommand: r.tester.GetCleanupCommand(), Hint: "Remove remaining test files with clean."})
+	}
 	err := fmt.Errorf("test stopped after %d of %d files: %w", len(r.result.CreatedFiles), r.plan.Files, errRunStopped)
 	if r.logger != nil {
 		r.logger.SetError(err)
 		r.logger.SetResult("filesCreated", r.result.FilesCreated)
+		r.logger.SetResult("filesDeleted", len(kept) == 0)
 		r.logger.SetResult("interrupted", true)
 	}
 	return r.result, err
@@ -967,7 +1168,7 @@ func (r *capacityRun) speedAnomaly(i int, speed, baseline float64) error {
 	if speed > baseline {
 		word = "jumped to"
 	}
-	fmt.Printf("\n⚠ Speed %s %.2f MB/s at file %d (baseline %.2f MB/s) - re-reading all %d files past the cache..\n",
+	decoratedf("\n⚠ Speed %s %.2f MB/s at file %d (baseline %.2f MB/s) - re-reading all %d files past the cache..\n",
 		word, speed, i, baseline, len(r.result.CreatedFiles))
 	if good, bad := verifyTestFilesSampled(r.result.CreatedFiles, finalPassSamples); bad != nil {
 		_, err := r.verifyFailed(bad, good, fmt.Sprintf("Verification failed after the speed %s %.2f MB/s at file %d", word, speed, i))
@@ -976,7 +1177,7 @@ func (r *capacityRun) speedAnomaly(i int, speed, baseline float64) error {
 	r.anomalies++
 	msg := fmt.Sprintf("speed %s %.2f MB/s at file %d (baseline %.2f MB/s), and all %d files read back intact: the device's cache or throttling, not lost data",
 		word, speed, i, baseline, len(r.result.CreatedFiles))
-	fmt.Printf("✓ The %s. Continuing.\n", msg)
+	decoratedf("✓ The %s. Continuing.\n", msg)
 	EmitNoteEvent("The " + msg + ".")
 	return nil
 }
@@ -989,16 +1190,17 @@ func (r *capacityRun) defect(headline, meaning string, verified int, cause error
 	res.TestPassed = false
 	res.FailureReason = fmt.Sprintf("%s: %v", headline, cause)
 	realCapacity := int64(verified) * r.plan.FileSize
+	res.VerifiedBytes = realCapacity
 
-	fmt.Printf("\n❌ TEST FAILED: %s\n", headline)
+	decoratedf("\n❌ TEST FAILED: %s\n", headline)
 	fmt.Printf("%s\n", meaning)
 	fmt.Printf("Details: %v\n", cause)
-	fmt.Printf("\n📊 ESTIMATED REAL CAPACITY ANALYSIS:\n")
+	decoratedf("\n📊 ESTIMATED REAL CAPACITY ANALYSIS:\n")
 	fmt.Printf("  Files that read back intact: %d of %d written\n", verified, len(res.CreatedFiles))
 	fmt.Printf("  Data verified: %.2f GB\n", gbOf(realCapacity))
 	fmt.Printf("  ESTIMATED REAL FREE SPACE: %.2f GB\n", gbOf(realCapacity))
 	left := r.filesLeft()
-	fmt.Printf("\n⚠️  Test files preserved for analysis (%d files).\n", len(left))
+	decoratedf("\n⚠️  Test files preserved for analysis (%d files).\n", len(left))
 	fmt.Printf("   Remove them with: %s\n", r.tester.GetCleanupCommand())
 
 	recordFilesLeft(left)
@@ -1024,7 +1226,7 @@ func (r *capacityRun) unverified(headline, meaning string, cause error) (*FakeCa
 	res.TestPassed = false
 	res.FailureReason = fmt.Sprintf("%s: %v", headline, cause)
 
-	fmt.Printf("\n⚠ COULD NOT VERIFY: %s\n", headline)
+	decoratedf("\n⚠ COULD NOT VERIFY: %s\n", headline)
 	fmt.Printf("%s\n", meaning)
 	fmt.Printf("Details: %v\n", cause)
 	if left := r.filesLeft(); len(left) > 0 {
@@ -1069,7 +1271,7 @@ func copyFileOptimized(src, dst string) (int64, error) {
 // tester's files and every fill's files come from it, so the verifier reads
 // exactly what it was written for (CAP-01, CAP-02).
 func writeTestFileContentOptimizedContext(ctx context.Context, filePath string, fileSize int64) (created bool, err error) {
-	return writeCapacityFile(ctx, filePath, fileSize, testFileBufferSize, nil)
+	return writeCapacityFile(ctx, filePath, fileSize, testFileBufferSize, capacityProgressFromContext(ctx))
 }
 
 // createTesterFile is the body of every tester's CreateTestFileContext.
@@ -1259,6 +1461,13 @@ func readCurrentHeader(r verifyReader, filePath string) (*testFileMeta, error) {
 // blocks). It returns how many read back intact and the first failure; a stop
 // ends it early.
 func verifyTestFilesSampled(filePaths []string, k int) (good int, firstBad error) {
+	return verifyTestFilesSampledWithProgress(filePaths, k, nil)
+}
+
+// verifyTestFilesSampledWithProgress re-reads every file and calls onProgress
+// with the checked count and total after each file finishes.
+func verifyTestFilesSampledWithProgress(filePaths []string, k int, onProgress func(done, total int)) (good int, firstBad error) {
+	total := len(filePaths)
 	for i, p := range filePaths {
 		if runStopRequested() {
 			if firstBad == nil {
@@ -1270,9 +1479,15 @@ func verifyTestFilesSampled(filePaths []string, k int) (good int, firstBad error
 			if firstBad == nil {
 				firstBad = &fileCheckError{Index: i + 1, Path: p, Err: err}
 			}
+			if onProgress != nil {
+				onProgress(i+1, total)
+			}
 			continue
 		}
 		good++
+		if onProgress != nil {
+			onProgress(i+1, total)
+		}
 	}
 	return good, firstBad
 }

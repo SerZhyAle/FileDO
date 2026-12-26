@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Сравнение папок</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Сравнение папок</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Сравнение папок</h1></div>
+    <p class="lead">Посмотрите, чем отличаются две папки, и приведите их к одному виду.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-compare-folders.ru.dark.png" width="988" height="525" alt="Сравнение папок: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-compare-folders.ru.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:9.2%" href="#e-quick" aria-label="1, Быстро: только размер и дата">1</a>
+      <a class="pin" style="--x:20.8%;--y:9.2%" href="#e-recurse" aria-label="2, С подпапками">2</a>
+      <a class="pin" style="--x:32.1%;--y:8.4%" href="#e-compare" aria-label="3, Сравнить">3</a>
+      <a class="pin" style="--x:1.0%;--y:15.7%" href="#e-show" aria-label="4, Какие строки показывать">4</a>
+      <a class="pin" style="--x:57.5%;--y:33.1%" href="#e-direction" aria-label="5, Что сделать с каждым файлом">5</a>
+      <a class="pin" style="--x:49.4%;--y:8.4%" href="#e-run" aria-label="6, Синхронизировать">6</a>
+      <a class="pin" style="--x:62.9%;--y:8.4%" href="#e-help" aria-label="8, Справка">8</a>
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <ol class="order">
+    <li>Откройте одну папку на левой панели, другую на правой и выберите в меню «Инструменты FileDO», «Сравнить папки». Сравнение начнётся само и ничего не изменит.</li>
+    <li>Просмотрите строки и кнопкой посередине укажите, что сделать с каждым файлом <a class="ref" href="#e-direction">5</a>.</li>
+    <li>Нажмите «Синхронизировать» <a class="ref" href="#e-run">6</a>.</li>
+  </ol>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-quick">
+      <summary><span class="mk">1</span><span><span class="name">Быстро: только размер и дата</span><span class="one">Сравнивайте быстрее, не читая сами файлы.</span></span></summary>
+      <div class="full">
+        <p>Обычно FileDO читает оба файла и сравнивает содержимое: это надёжно, но с большими файлами долго. Быстрый режим смотрит только на размер и дату и может не заметить правку, при которой они не изменились. Изменив этот флажок, нажмите «Сравнить».</p>
+      </div>
+    </details>
+    <details class="el" id="e-recurse">
+      <summary><span class="mk">2</span><span><span class="name">С подпапками</span><span class="one">Сравнивайте и вложенные папки.</span></span></summary>
+      <div class="full">
+        <p>Если выключено, сравниваются только файлы, лежащие прямо в двух папках. Изменив этот флажок, нажмите «Сравнить». Начальные значения обоих флажков задаются в настройках, «Сравнение и синхронизация».</p>
+      </div>
+    </details>
+    <details class="el" id="e-compare">
+      <summary><span class="mk">3</span><span><span class="name">Сравнить</span><span class="one">Сравните две папки ещё раз.</span></span></summary>
+      <div class="full">
+        <p>Новое сравнение заменяет список и сделанный в нём выбор. «Остановить» прерывает слишком долгое сравнение; ничего не меняется.</p>
+      </div>
+    </details>
+    <details class="el" id="e-show">
+      <summary><span class="mk">4</span><span><span class="name">Какие строки показывать</span><span class="one">Покажите всё, только различия, файлы без выбора или удаления.</span></span></summary>
+      <div class="full">
+        <p>Меняется только то, что вы видите: синхронизация затрагивает и скрытые строки. Перед синхронизацией откройте «Удаления», чтобы увидеть каждый удаляемый файл. Строка над списком считает выбранные действия по всем строкам.</p>
+      </div>
+    </details>
+    <details class="el" id="e-direction">
+      <summary><span class="mk">5</span><span><span class="name">Что сделать с каждым файлом</span><span class="one">Нажимайте кнопку в строке, чтобы перейти к следующему варианту.</span></span></summary>
+      <div class="full">
+        <p>Файл, который есть только с одной стороны, сразу отмечен для копирования на другую. Два разных файла отмечены «Не выбрано», и с ними ничего не происходит, пока вы не укажете, с какой стороны копировать. Удаление никогда не выбирается за вас. Файл, который не удалось прочитать, остаётся «Не выбрано»; наведите указатель на его имя, чтобы узнать причину.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run">
+      <summary><span class="mk">6</span><span><span class="name">Синхронизировать</span><span class="one">Выполните все выбранные действия одним заданием.</span></span></summary>
+      <div class="full">
+        <p>Заменённые и удалённые файлы попадают в Корзину. Ход виден в главном окне. Если папка изменилась после сравнения, ничего не синхронизируется: нажмите «Сравнить» и выберите заново. Если задание не удалось или вы его остановили, уже сделанные шаги отменяются.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Отменить синхронизацию</span><span class="one">Верните обе папки к прежнему виду одним действием.</span></span></summary>
+      <div class="full">
+        <p>Нажмите Ctrl+Z в главном окне. Одна отмена вернёт файлы с обеих сторон.</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander-settings-compare-sync.html"><b>Сравнение и синхронизация</b><span class="pill">Окно</span><small>С чего начинается сравнение папок</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Полоса заданий</b><span class="pill">Окно</span><small>Что выполняется и ждёт - под панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

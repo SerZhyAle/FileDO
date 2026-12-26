@@ -97,7 +97,7 @@ del, delete, d    -> delete the files again once the target is full
 clean, c          -> delete the test files a fill or a test left behind
 
 GLOBAL OPTIONS, handed to filedo.exe unchanged:
-  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist
+  --events <file>  --stop-file <file>  --pause  --no-history  --no-ui  nohist  --json  --quiet
   -y  --yes  --force
 
 EXIT CODES: 0 passed or done; 1 defect found; 2 unclassified failure;

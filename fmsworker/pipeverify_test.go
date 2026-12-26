@@ -48,7 +48,14 @@ func fakeIdentity(servicePID uint32, procs map[uint32]fakeProc) identityOps {
 			}
 			return p.image, nil
 		},
+		serviceImage: func() (string, error) { return "", errors.New("no service entry") },
 		programFiles: func() []string { return []string{`C:\Program Files`, `C:\Program Files (x86)`} },
+		protected: func(img string) error {
+			if strings.HasPrefix(img, `C:\Locked\`) {
+				return nil
+			}
+			return errors.New("an account can change it")
+		},
 	}
 }
 
@@ -64,6 +71,8 @@ func TestCheckPipeServerTable(t *testing.T) {
 		{"service, no credential", testPID, fakeProc{noSID: true, image: testService}, false, ""},
 		{"service, credential", testPID, fakeProc{noSID: true, image: testService}, true, ""},
 		{"service image outside Program Files", testPID, fakeProc{noSID: true, image: `C:\Users\me\fms-share-worker.exe`}, true, "Program Files"},
+		{"service image in a protected folder", testPID, fakeProc{noSID: true, image: `C:\Locked\fms-share-worker.exe`}, true, ""},
+		{"another program in a protected folder", testPID, fakeProc{noSID: true, image: `C:\Locked\evil.exe`}, true, "not the FMS worker"},
 		{"service image is not the worker", testPID, fakeProc{noSID: true, image: `C:\Program Files\Other\evil.exe`}, true, "not the FMS worker"},
 		{"service pid belongs to another process", otherPID, fakeProc{sid: "S-1-5-18", image: testService}, true, "another account"},
 		{"squatter of another account", 0, fakeProc{sid: "S-1-5-21-9-9-9-1002", image: user}, false, "another account"},
@@ -89,6 +98,61 @@ func TestCheckPipeServerTable(t *testing.T) {
 				t.Fatalf("refusal %v is not ErrUntrustedServer and ErrWorkerUnavailable", err)
 			}
 		})
+	}
+}
+
+// The process of the service cannot be opened by an ordinary caller; its entry in the service manager names the
+// program (FILEDO-1234). The entry never speaks for a process that is not the service.
+func TestCheckPipeServerReadsTheServiceEntry(t *testing.T) {
+	for _, c := range []struct {
+		name, entry string
+		servicePID  uint32
+		wantErr     string
+	}{
+		{"worker in Program Files", testService, testPID, ""},
+		{"worker elsewhere", `C:\ProgramData\X\bin\fms-share-worker.exe`, testPID, "Program Files"},
+		{"another program", `C:\Program Files\X\other.exe`, testPID, "not the FMS worker"},
+		{"no entry", "", testPID, "could not be read"},
+		{"not the service", testService, otherPID, "could not be read"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ops := fakeIdentity(c.servicePID, map[uint32]fakeProc{testPID: {sid: testSelfSID}})
+			ops.image = func(uint32) (string, error) { return "", errors.New("access denied") }
+			if c.entry != "" {
+				ops.serviceImage = func() (string, error) { return c.entry, nil }
+			}
+			err := checkPipeServer(nil, true, ops)
+			if c.wantErr == "" && err != nil || c.wantErr != "" && (err == nil || !strings.Contains(err.Error(), c.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, c.wantErr)
+			}
+		})
+	}
+}
+
+// The real service manager, asked often enough to meet every place of the buffer. EventLog is on every Windows;
+// its entry starts with %SystemRoot%, which is no full path.
+func TestServiceProgramReadsTheServiceManager(t *testing.T) {
+	for range 50 {
+		if p, err := serviceProgram("EventLog"); p == "" && (err == nil || !strings.Contains(err.Error(), "no full program path")) {
+			t.Fatal(p, err)
+		}
+	}
+	if p, err := serviceProgram("FileDoNoSuchService"); err == nil {
+		t.Fatal(p)
+	}
+}
+
+func TestCommandProgram(t *testing.T) {
+	for line, want := range map[string]string{
+		`"C:\Program Files\X\w.exe" --service --datadir "C:\D D"`: `C:\Program Files\X\w.exe`,
+		`C:\X\w.exe --service`:                                    `C:\X\w.exe`,
+		`C:\Program Files\X\w.exe --service`:                      `C:\Program`,
+		`w.exe`: "",
+		``:      "",
+	} {
+		if got, err := commandProgram(line); got != want || (err == nil) != (want != "") {
+			t.Errorf("commandProgram(%q) = %q, %v; want %q", line, got, err, want)
+		}
 	}
 }
 

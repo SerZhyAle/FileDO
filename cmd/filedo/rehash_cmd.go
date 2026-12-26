@@ -169,7 +169,11 @@ func runRehash(o *rehashOpts, hl *HistoryLogger) error {
 		return nil
 	}
 
-	absSrc, err := filepath.Abs(deviceRootPath(o.src))
+	if err := refuseRawDeviceOrAbs(o.src); err != nil {
+		return err
+	}
+
+	absSrc, err := fsx.Abs(deviceRootPath(o.src))
 	if err != nil {
 		return err
 	}
@@ -277,7 +281,7 @@ func (s *rehashUndoSession) commitHook(ctx context.Context, absPath string) func
 			RecycleData: rec.DataPath,
 		})
 
-		if cerr := commitPartialWithLockRetry(ctx, pf, absPath, origInfo.ModTime(), false, nil); cerr != nil {
+		if cerr := commitPartialWithLockRetry(ctx, pf, absPath, fsx.ModTimeOf(origInfo), false, nil); cerr != nil {
 			return cerr
 		}
 		if origInfo.Mode().Perm()&0o200 == 0 {
@@ -556,6 +560,7 @@ func runRehashTree(absSrc string, permanent bool, hl *HistoryLogger) error {
 			scanMu.Unlock()
 			return nil, nil
 		}
+		des = userEntries(absSrc, task.dir, des)
 		sort.Slice(des, func(i, j int) bool { return des[i].Name() < des[j].Name() })
 		losers := caseCollisionLosers(task.dir)
 
@@ -570,7 +575,7 @@ func runRehashTree(absSrc string, permanent bool, hl *HistoryLogger) error {
 				return nil, context.Canceled
 			}
 			name := de.Name()
-			full := filepath.Join(task.dir, name)
+			full := fsx.Child(task.dir, name)
 			itemRel := name
 			if task.rel != "" {
 				itemRel = filepath.Join(task.rel, name)

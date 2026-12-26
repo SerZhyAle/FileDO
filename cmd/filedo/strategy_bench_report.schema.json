@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "filedo strategy-bench report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "startedAt", "finishedAt", "status", "machine", "source", "target", "seed", "profile", "repeatCount", "osCache", "classes", "strategies", "runs", "cells", "winners", "warnings"],
+  "properties": {
+    "schemaVersion": { "enum": [2] },
+    "startedAt": { "type": "string" },
+    "finishedAt": { "type": "string" },
+    "status": { "enum": ["completed", "failed", "stopped"] },
+    "error": { "type": "string" },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "cpus", "fileDoVersion"],
+      "properties": {
+        "os": { "type": "string" },
+        "arch": { "type": "string" },
+        "cpus": { "type": "integer" },
+        "fileDoVersion": { "type": "string" }
+      }
+    },
+    "source": { "$ref": "#/$defs/drive" },
+    "target": { "$ref": "#/$defs/drive" },
+    "seed": { "type": "integer" },
+    "profile": { "enum": ["standard", "smoke"] },
+    "repeatCount": { "type": "integer" },
+    "osCache": { "type": "string" },
+    "classes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "size", "count", "layout", "files", "minBytes", "maxBytes", "totalBytes", "treeSha256"],
+        "properties": {
+          "name": { "type": "string" },
+          "size": { "enum": ["tiny", "small", "medium", "large", "huge"] },
+          "count": { "enum": ["few", "many"] },
+          "layout": { "enum": ["flat", "deep"] },
+          "files": { "type": "integer" },
+          "minBytes": { "type": "integer" },
+          "maxBytes": { "type": "integer" },
+          "totalBytes": { "type": "integer" },
+          "treeSha256": { "type": "string" }
+        }
+      }
+    },
+    "strategies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "verbs", "knobs"],
+        "properties": {
+          "id": { "type": "string" },
+          "verbs": {
+            "type": "array",
+            "items": { "enum": ["copy", "compare", "hash", "move", "delete"] }
+          },
+          "knobs": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [],
+            "properties": {
+              "workers": { "type": "integer" },
+              "bufferBytes": { "type": "integer" },
+              "batchSmallFiles": { "type": "boolean" },
+              "batchSize": { "type": "integer" },
+              "copyMethod": { "enum": ["loop", "os"] },
+              "cacheMode": { "enum": ["cached", "write-through", "no-buffering"] },
+              "perSizeClass": { "enum": ["sequential", "parallel", "split"] },
+              "scheduler": { "enum": ["probe", "feedback"] }
+            }
+          }
+        }
+      }
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verb", "class", "strategy", "repeat", "exitCode", "wallMs", "throughputMiBps", "filesPerSecond", "cpuMs", "planningMs", "byteCheck"],
+        "properties": {
+          "verb": { "enum": ["copy", "compare", "hash", "move", "delete"] },
+          "class": { "type": "string" },
+          "strategy": { "type": "string" },
+          "repeat": { "type": "integer" },
+          "exitCode": { "type": "integer" },
+          "wallMs": { "type": "number" },
+          "throughputMiBps": { "type": "number" },
+          "filesPerSecond": { "type": "number" },
+          "cpuMs": { "type": "number" },
+          "planningMs": { "type": ["number", "null"] },
+          "byteCheck": { "enum": ["ok", "mismatch", "not-checked"] },
+          "detail": { "type": "string" }
+        }
+      }
+    },
+    "cells": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verb", "class", "strategy", "repeats", "validRepeats", "valid", "minMs", "medianMs", "maxMs", "noiseBand", "medianThroughputMiBps", "medianFilesPerSecond"],
+        "properties": {
+          "verb": { "enum": ["copy", "compare", "hash", "move", "delete"] },
+          "class": { "type": "string" },
+          "strategy": { "type": "string" },
+          "repeats": { "type": "integer" },
+          "validRepeats": { "type": "integer" },
+          "valid": { "type": "boolean" },
+          "minMs": { "type": "number" },
+          "medianMs": { "type": "number" },
+          "maxMs": { "type": "number" },
+          "noiseBand": { "type": "number" },
+          "medianThroughputMiBps": { "type": "number" },
+          "medianFilesPerSecond": { "type": "number" }
+        }
+      }
+    },
+    "winners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["verb", "class", "winner", "verdict", "medianMs", "noiseBand"],
+        "properties": {
+          "verb": { "enum": ["copy", "compare", "hash", "move", "delete"] },
+          "class": { "type": "string" },
+          "winner": { "type": "string" },
+          "verdict": { "type": "string" },
+          "medianMs": { "type": "number" },
+          "runnerUp": { "type": "string" },
+          "runnerUpMs": { "type": "number" },
+          "noiseBand": { "type": "number" },
+          "marginRatio": { "type": "number" }
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baselineSeed", "comparedCells", "slowerCells", "fasterCells", "medianRatio", "cells"],
+      "properties": {
+        "baselinePath": { "type": "string" },
+        "baselineSeed": { "type": "integer" },
+        "comparedCells": { "type": "integer" },
+        "slowerCells": { "type": "integer" },
+        "fasterCells": { "type": "integer" },
+        "medianRatio": { "type": "number" },
+        "cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["verb", "class", "strategy", "baselineMs", "currentMs", "ratio", "noiseBand", "status"],
+            "properties": {
+              "verb": { "enum": ["copy", "compare", "hash", "move", "delete"] },
+              "class": { "type": "string" },
+              "strategy": { "type": "string" },
+              "baselineMs": { "type": "number" },
+              "currentMs": { "type": "number" },
+              "ratio": { "type": "number" },
+              "noiseBand": { "type": "number" },
+              "status": { "enum": ["within-noise", "slower", "faster"] }
+            }
+          }
+        }
+      }
+    },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "$defs": {
+    "drive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "fileSystem", "totalBytes", "freeBytes"],
+      "properties": {
+        "path": { "type": "string" },
+        "kind": { "type": "string" },
+        "fileSystem": { "type": "string" },
+        "totalBytes": { "type": "integer" },
+        "freeBytes": { "type": "integer" }
+      }
+    }
+  }
+}

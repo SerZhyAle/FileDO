@@ -23,7 +23,7 @@ import (
 func TestMenuIcons_EveryMeaningHasItsIconInTheRepository(t *testing.T) {
 	root := repoRoot(t)
 	ids := map[string]bool{fdsecSecretFileIcon: true}
-	for _, it := range fdsecMenuItems {
+	for _, it := range append(append([]fdsecMenuItem(nil), fdsecMenuItems...), fdsecFolderMenuItems...) {
 		if it.icon == "" {
 			t.Errorf("%s names no ICON-SET meaning", it.key)
 			continue
@@ -56,7 +56,7 @@ func TestFdsecRegister_EntriesShowTheirMeaningNotTheMark(t *testing.T) {
 	if err := os.WriteFile(exe, body, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"action.secure", "action.unsecure", "action.wipe", "action.verify", "app.info", fdsecSecretFileIcon} {
+	for _, id := range []string{"action.secure", "action.unsecure", "action.wipe", "action.verify", "app.info", "nav.open-external", fdsecSecretFileIcon} {
 		if err := os.WriteFile(filepath.Join(installDir, "icons", id+".ico"), []byte("icon"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -84,10 +84,17 @@ func TestFdsecRegister_EntriesShowTheirMeaningNotTheMark(t *testing.T) {
 	mark := mustRegString(t, userClasses+`\`+fdsecProgID, fdsecOwnerValue)
 	dir := filepath.Dir(mark)
 	group := userClasses + `\*\shell\` + fdsecMenuGroupKey
+	folderGroup := userClasses + `\Directory\shell\` + fdsecMenuGroupKey
 	for _, it := range fdsecMenuItems {
 		want := filepath.Join(dir, "icons", it.icon+".ico")
 		if got := mustRegString(t, group+`\shell\`+it.key, "Icon"); !strings.EqualFold(got, want) {
 			t.Errorf("%s shows %q, want its meaning %q", it.key, got, want)
+		}
+	}
+	for _, it := range fdsecFolderMenuItems {
+		want := filepath.Join(dir, "icons", it.icon+".ico")
+		if got := mustRegString(t, folderGroup+`\shell\`+it.key, "Icon"); !strings.EqualFold(got, want) {
+			t.Errorf("folder %s shows %q, want its meaning %q", it.key, got, want)
 		}
 	}
 	wantDoc := filepath.Join(dir, "icons", fdsecSecretFileIcon+".ico")
@@ -97,6 +104,9 @@ func TestFdsecRegister_EntriesShowTheirMeaningNotTheMark(t *testing.T) {
 	if got := mustRegString(t, group, "Icon"); strings.Contains(strings.ToLower(got), `\icons\`) {
 		t.Errorf("the group shows a meaning icon %q; it carries the product mark", got)
 	}
+	if got := mustRegString(t, folderGroup, "Icon"); strings.Contains(strings.ToLower(got), `\icons\`) {
+		t.Errorf("the folder group shows a meaning icon %q; it carries the product mark", got)
+	}
 
 	// Registered again from an exe with no icons folder: no entry keeps an
 	// Icon, rather than the old path or the mark standing in for the meaning.
@@ -104,6 +114,11 @@ func TestFdsecRegister_EntriesShowTheirMeaningNotTheMark(t *testing.T) {
 	for _, it := range fdsecMenuItems {
 		if v, ok := regString(t, group+`\shell\`+it.key, "Icon"); ok {
 			t.Errorf("%s still shows %q after a registration without icons", it.key, v)
+		}
+	}
+	for _, it := range fdsecFolderMenuItems {
+		if v, ok := regString(t, folderGroup+`\shell\`+it.key, "Icon"); ok {
+			t.Errorf("folder %s still shows %q after a registration without icons", it.key, v)
 		}
 	}
 	if _, ok := regString(t, userClasses+`\`+fdsecProgID+`\DefaultIcon`, ""); !ok {

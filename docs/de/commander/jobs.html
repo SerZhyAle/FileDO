@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="de" data-lang="de" data-page-lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/de/commander/jobs.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/jobs.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/jobs.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/de/commander/jobs.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander im dunklen Design: zwei Fenster mit Demo-Ordnern und F-Tastenleiste" />
+    <meta property="og:title" content="Aufträge: Hintergrund und Warteschlange in FileDO Commander" />
+    <meta property="og:description" content="FileDO Commander führt Hintergrundaufträge aus, verwaltet Warteschlangen, hält oder setzt sie fort und macht abgeschlossene Läufe rückgängig." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Aufträge: Hintergrund und Warteschlange in FileDO Commander",
+        "headline": "Aufträge: Hintergrund und Warteschlange in FileDO Commander",
+        "description": "FileDO Commander führt Hintergrundaufträge aus, verwaltet Warteschlangen, hält oder setzt sie fort und macht abgeschlossene Läufe rückgängig.",
+        "url": "https://serzhyale.github.io/FileDO/de/commander/jobs.html",
+        "inLanguage": [
+          "de"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/de/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Aufträge: Hintergrund und Warteschlange",
+            "item": "https://serzhyale.github.io/FileDO/de/commander/jobs.html"
+          }
+        ]
+      }
+    </script>
+    <title>Aufträge: Hintergrund und Warteschlange in FileDO Commander</title>
+    <meta
+      name="description"
+      content="FileDO Commander führt Hintergrundaufträge aus, verwaltet Warteschlangen, hält oder setzt sie fort und macht abgeschlossene Läufe rückgängig."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="de">Zum Inhalt springen</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Sprache">
+        <button data-set-lang="ru" data-go="../../commander/jobs.html">RU</button
+        ><button data-set-lang="en" data-go="../../commander/jobs.html">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/jobs.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="de">Installieren</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Sprachen"><a href="../../commander/jobs.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/jobs.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/jobs.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><span aria-current="page" lang="de">DE</span><a href="../../fr/commander/jobs.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Brotkrumen"><a href="../">FileDO</a> / <a href="index.html"><span data-l="de">FileDO Commander</span></a> / <span aria-current="page"><span data-l="de">Aufträge: Hintergrund und Warteschlange</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="de">Anleitung · FileDO Commander</span></p>
+        <h1><span data-l="de">Aufträge: Hintergrund und Warteschlange</span></h1>
+        <p class="lead"><span data-l="de">FileDO Commander startet, reiht ein, hält an, macht rückgängig und bewahrt Aufträge über Fenster und Aktualisierungen hinweg.</span></p>
+      </section>
+
+      <section class="section" id="start-background-queue">
+        <h2><span data-l="de">Starten, Hintergrund und Warteschlange (F2)</span></h2>
+        <p><span data-l="de">Wenn Sie Dateien mit <kbd>F5</kbd> oder <kbd>F6</kbd> kopieren oder verschieben, bietet der Dialog drei Möglichkeiten:</span></p>
+        <ul>
+          <li><span data-l="de"><strong>Starten</strong> führt den Auftrag sofort aus.</span></li>
+          <li><span data-l="de"><strong>Im Hintergrund</strong> wartet auf die Laufwerks- oder Freigabelinie, in die geschrieben wird: ein Schreibauftrag zugleich, während Leseaufträge daneben laufen.</span></li>
+          <li><span data-l="de"><strong>Warteschlange</strong> reiht den Auftrag in eine benannte Warteschlange ein, die ihre Aufträge nacheinander ausführt. Mit <kbd>F2</kbd> im <kbd>F5</kbd>- oder <kbd>F6</kbd>-Dialog wählen Sie eine Warteschlange oder geben einen neuen Namen ein (1 bis 32 Buchstaben, Ziffern, Leerzeichen, <code>-</code> oder <code>_</code>, beginnend mit Buchstabe oder Ziffer).</span></li>
+        </ul>
+        <p><span data-l="de">Ein neuer Ordner, ein Rückgängigmachen, das Löschen in den Papierkorb und das Verschieben innerhalb eines Laufwerks warten nie.</span></p>
+      </section>
+
+      <section class="section" id="lines-per-disk">
+        <h2><span data-l="de">Linien pro Laufwerk</span></h2>
+        <p><span data-l="de">Das Fenster <strong>Aufträge und Warteschlangen</strong> zeigt zwei Gruppen: <strong>Linien der Laufwerke</strong> (Aufträge ohne benannte Warteschlange, die laufen oder auf ihr Laufwerk warten) und <strong>Benannte Warteschlangen</strong> (jede Warteschlange in einer eigenen Gruppe, der Reihe nach).</span></p>
+        <p><span data-l="de">Wenn die Einstellung <em>Hintergrundaufträge warten auf ihr Laufwerk</em> ausgeschaltet ist, startet ein Hintergrundauftrag aus Commander sofort. Eine benannte Warteschlange lässt sich mit <strong>Anhalten</strong> anhalten und mit <strong>Starten</strong> freigeben; der Halt bleibt gespeichert.</span></p>
+      </section>
+
+      <section class="section" id="jobs-strip">
+        <h2><span data-l="de">Die Auftragsleiste</span></h2>
+        <p><span data-l="de">Unter den Feldern zeigt die Auftragsleiste eine Zeile pro Auftrag, nie pro Datei. Ohne Aufträge wird die Leiste ausgeblendet.</span></p>
+        <ul>
+          <li><span data-l="de"><strong>Status und Fortschritt:</strong> Jede Zeile zeigt die Aufgabe, Quelle, Ziel und den Status als Wort und Farbe (läuft, wartet, fertig, fertig mit Problemen, angehalten oder unterbrochen). Laufende Aufträge zeigen Prozent, Tempo und Restzeit oder die verstrichene Zeit, wenn kein Fortschritt gemeldet wird.</span></li>
+          <li><span data-l="de"><strong>Gemeinsam in FileDO:</strong> Auch Aufträge anderer Commander-Fenster und von Skripten übergebene FileDO-Aufträge erscheinen hier. Erfolgreiche Aufträge verschwinden nach einer Minute; die anderen bleiben, bis Sie sie entfernen. Bei mehr als sechs Aufträgen öffnet die letzte Zeile <strong>Aufträge und Warteschlangen</strong>.</span></li>
+          <li><span data-l="de"><strong>Tasten:</strong> <kbd>Ctrl</kbd>+<kbd>J</kbd> setzt den Fokus auf die Leiste; <kbd>Esc</kbd> oder <kbd>Tab</kbd> kehrt zum Feld zurück. Auf der Leiste öffnet <kbd>Enter</kbd> die Details, <kbd>Shift</kbd>+<kbd>F10</kbd> oder ein Rechtsklick das Menü, und <kbd>Delete</kbd> hält den Auftrag an.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="stop-and-continue">
+        <h2><span data-l="de">Anhalten und später fortsetzen</span></h2>
+        <p><span data-l="de"><strong>Anhalten</strong> beendet einen Auftrag am nächsten sicheren Punkt. <strong>Später fortsetzen</strong> startet denselben Auftrag an derselben Stelle erneut.</span></p>
+        <p><span data-l="de">Kopien, Verschiebungen, geprüfte Verschiebungen, Sicherungen, Wiederherstellungen, Prüfsummen, Prüfungen und Stapeldateien setzen am Haltepunkt fort; andere Aufträge starten neu.</span></p>
+      </section>
+
+      <section class="section" id="undo-by-run-number">
+        <h2><span data-l="de">Rückgängig nach Laufnummer</span></h2>
+        <p><span data-l="de">Jeder Auftrag, der Dateien geändert hat, erhält eine Laufnummer. <kbd>Ctrl</kbd>+<kbd>Z</kbd> macht den letzten Lauf rückgängig. Wählen Sie <strong>Läufe rückgängig machen</strong> im Menü einer Zeile der Auftragsleiste, um einen früheren Lauf nach Nummer, Zeit und Befehl auszuwählen.</span></p>
+        <p><span data-l="de">Die Liste zeigt Ihre eigenen Aufträge. Aktivieren Sie <strong>Alle FileDO-Läufe anzeigen</strong>, um Skripte, Zeitpläne und Agenten einzubeziehen. Jede Wiederherstellung prüft, dass am ursprünglichen Pfad keine neuere Datei im Konflikt steht.</span></p>
+      </section>
+
+      <section class="section" id="outlive-update-admin">
+        <h2><span data-l="de">Fenster schließen, Aktualisierungen und Administratoraufträge</span></h2>
+        <ul>
+          <li><span data-l="de"><strong>Aufträge überleben das Fenster:</strong> Beim Schließen von Commander mit laufenden oder wartenden Aufträgen werden Sie gefragt, ob diese weiterlaufen oder am sicheren Punkt anhalten sollen. Beibehaltene Aufträge laufen im Infobereich weiter und erscheinen im nächsten Commander-Fenster. Beim Beenden des Programms im Infobereich halten Aufträge sicher an und warten auf den nächsten Start, sofern <em>Wartende Aufträge nach der Anmeldung fortsetzen</em> nicht aktiviert ist. Verschwindet ein Laufwerk oder eine Freigabe, wartet ein fortsetzbarer Auftrag darauf; andere werden als unterbrochen markiert.</span></li>
+          <li><span data-l="de"><strong>Was eine Aktualisierung mit laufenden Aufträgen macht:</strong> Setup und MSI halten laufende Aufträge sicher an, bevor Dateien ersetzt werden. Beim nächsten Start des Infobereichsprogramms warten die Aufträge auf Ihren Start oder laufen weiter, wenn <em>Wartende Aufträge nach der Anmeldung fortsetzen</em> aktiviert ist. Vor Aktualisierungen mit winget, Scoop oder Microsoft Store wählen Sie im FileDO-Menü im Infobereich <strong>Sicher anhalten und beenden</strong>.</span></li>
+          <li><span data-l="de"><strong>Administratoraufträge starten nie unbeaufsichtigt:</strong> Ein Auftrag mit Administratorrechten fragt beim Start Windows nach Erlaubnis und startet nie unbeaufsichtigt. Nach Anmeldung, Aktualisierung oder Verlust eines Laufwerks wartet er auf Ihre Auswahl von <strong>Jetzt starten</strong>.</span></li>
+        </ul>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="de">Seitenlinks</span></span><a href="../guides/index.html"><span data-l="de">Anleitungen</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="de">Unterstützung</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        de: {
+          title: "Aufträge: Hintergrund und Warteschlange in FileDO Commander",
+          description: "FileDO Commander führt Hintergrundaufträge aus, verwaltet Warteschlangen, hält oder setzt sie fort und macht abgeschlossene Läufe rückgängig.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

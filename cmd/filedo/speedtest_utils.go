@@ -12,16 +12,23 @@ import (
 // formatDuration formats a duration for short output with consistent spacing
 func formatDuration(d time.Duration) string {
 	if d < time.Second {
-		return "0s"
-	} else {
-		return fmt.Sprintf("%.0fs", d.Seconds())
+		return underASecond(d)
 	}
+	return fmt.Sprintf("%.0fs", d.Seconds())
+}
+
+// underASecond names a short time as it was: "0s" for 900 ms says that nothing was measured.
+func underASecond(d time.Duration) string {
+	if d < time.Millisecond {
+		return "0s"
+	}
+	return fmt.Sprintf("%d ms", d.Milliseconds())
 }
 
 // formatDurationDetailed formats duration in days/hours:minutes:seconds format
 func formatDurationDetailed(d time.Duration) string {
 	if d < time.Second {
-		return "0s"
+		return underASecond(d)
 	}
 
 	totalSeconds := int64(d.Seconds())
@@ -167,12 +174,12 @@ func createRandomFile(fileName string, sizeMB int, showProgress bool) error {
 		// Show progress for large files - less frequent updates
 		if showProgress && sizeMB >= 10 && written%(1024*1024*50) == 0 { // Every 50MB instead of 10MB
 			progress := float64(written) / float64(sizeBytes) * 100
-			fmt.Printf("  Creating file: %.1f%%\r", progress)
+			progressf("  Creating file: %.1f%%\r", progress)
 		}
 	}
 
 	if showProgress && sizeMB >= 10 {
-		fmt.Printf("  Creating file: 100.0%%\n")
+		progressf("  Creating file: 100.0%%\n")
 	}
 
 	return nil

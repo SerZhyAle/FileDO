@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-colours.ru.dark.png" width="984" height="861" alt="Цвета: окно с пронумерованными частями">
-      <img class="on-light" src="../img/commander-settings-colours.ru.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:28.6%;--y:31.9%" href="#e-scheme-mode" aria-label="1, Светлый и тёмный режим">1</a>
+      <img class="on-dark" src="../img/commander-settings-colours.ru.dark.png" width="984" height="1561" alt="Цвета: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-settings-colours.ru.light.png" width="984" height="1561" alt="">
+      <a class="pin" style="--x:28.6%;--y:18.9%" href="#e-scheme-mode" aria-label="1, Светлый и тёмный режим">1</a>
+      <a class="pin" style="--x:28.6%;--y:21.7%" href="#e-classic-dialogs" aria-label="2, Классические диалоги и меню">2</a>
+      <a class="pin" style="--x:28.6%;--y:28.1%" href="#e-export-scheme" aria-label="3, Экспорт этой схемы">3</a>
+      <a class="pin" style="--x:28.6%;--y:30.9%" href="#e-import-scheme" aria-label="4, Импорт файла схемы">4</a>
+      <a class="pin" style="--x:28.6%;--y:33.8%" href="#e-read-far-file" aria-label="5, Файл цветов Far Manager">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.5%" href="#e-help" aria-label="7, Справка">7</a>
     </div>
     <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
   </figure>
@@ -54,14 +59,44 @@
         <p>Можно выбрать отдельные светлую и тёмную схемы или оставить одну. Проверьте изменения на панелях и сохраните свою схему.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+    <details class="el" id="e-classic-dialogs">
+      <summary><span class="mk">2</span><span><span class="name">Классические диалоги и меню</span><span class="one">Раскрасить меню и файловые окна Commander схемой панелей.</span></span></summary>
+      <div class="full">
+        <p>Изначально выключено. Когда включено, меню и окна копирования, перемещения, удаления, очереди, закрытия, ввода текста, подтверждения, атрибутов и дат берут цвета активной схемы панелей. Высокая контрастность Windows всегда главнее и возвращает системные цвета.</p>
+      </div>
+    </details>
+    <details class="el" id="e-export-scheme">
+      <summary><span class="mk">3</span><span><span class="name">Экспорт этой схемы</span><span class="one">Сохранить текущую схему одним файлом.</span></span></summary>
+      <div class="full">
+        <p>Записывает схему в переносимый файл JSON, который можно хранить или перенести на другой ПК.</p>
+      </div>
+    </details>
+    <details class="el" id="e-import-scheme">
+      <summary><span class="mk">4</span><span><span class="name">Импорт файла схемы</span><span class="one">Добавить схему из файла JSON.</span></span></summary>
+      <div class="full">
+        <p>Файл сначала проверяется, затем добавляется к вашим схемам. Выбранный файл только читается.</p>
+      </div>
+    </details>
+    <details class="el" id="e-read-far-file">
+      <summary><span class="mk">5</span><span><span class="name">Файл цветов Far Manager</span><span class="one">Взять цвета из Far Manager.</span></span></summary>
+      <div class="full">
+        <p>Читает файл цветов .farconfig или .reg и создаёт из него вашу схему. Файл только читается; незнакомые Commander записи пропускаются.</p>
+      </div>
+    </details>
+    <details class="el" id="e-contrast">
+      <summary><span class="mk">6</span><span><span class="name">Читаемость и дополнительные цвета</span><span class="one">Каждый цвет текста показывает, хорошо ли он читается на своём фоне.</span></span></summary>
+      <div class="full">
+        <p>Число рядом с цветом - это коэффициент контраста. Ниже 4.5:1 он отмечается как низкий, но ничего не запрещается, поэтому классическая палитра остаётся точной. У заголовков и вкладок активной и неактивной панелей есть свои цвета.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
       <div class="full">
         <p>Нажмите F1 или кнопку «Справка».</p>
         <dl class="facts">
           <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Снято с FileDO 2612171739, 2026-12-17.</span>
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Оглавление справки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

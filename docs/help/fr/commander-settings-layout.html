@@ -38,7 +38,10 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-layout.fr.dark.png" width="984" height="861" alt="Disposition : la fenêtre avec ses parties numérotées">
       <img class="on-light" src="../img/commander-settings-layout.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:29.0%" href="#e-panels" aria-label="1, Panneaux">1</a>
+      <a class="pin" style="--x:22.3%;--y:29.0%" href="#e-readouts-place" aria-label="1, Où afficher les indicateurs">1</a>
+      <a class="pin" style="--x:22.3%;--y:34.1%" href="#e-readouts" aria-label="2, Indicateurs">2</a>
+      <a class="pin" style="--x:22.3%;--y:46.6%" href="#e-panels" aria-label="3, Panneaux">3</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="4, Aide">4</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -48,20 +51,31 @@
 
   <h2>Les éléments</h2>
   <div class="elements">
+    <details class="el" id="e-readouts-place">
+      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Où afficher les indicateurs</span><span class="one">Afficher l'heure, le processeur, la mémoire et le réseau dans la barre de titre ou une barre d'état.</span></span></summary>
+      <div class="full">
+        <p>Désactivé au départ. Choisissez Barre de titre ou Barre d'état ; les interrupteurs en dessous décident de ce qui s'affiche.</p>
+      </div>
+    </details>
+    <details class="el" id="e-readouts">
+      <summary><span class="mk">2</span><span><span class="name">Indicateurs</span><span class="one">Date et heure, charge du processeur, utilisation de la mémoire et débit du réseau.</span></span></summary>
+      <div class="full">
+        <p>Une fois l'emplacement choisi, les quatre sont activés ; désactivez ceux dont vous n'avez pas besoin. Commander ne mesure rien tant que sa fenêtre est masquée ou réduite.</p>
+      </div>
+    </details>
     <details class="el" id="e-panels">
-      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Panneaux</span><span class="one">Disposez les deux panneaux de fichiers.</span></span></summary>
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Panneaux</span><span class="one">Disposez les deux panneaux de fichiers.</span></span></summary>
       <div class="full">
         <p>Choisissez la position des panneaux et les barres visibles. La fenêtre Commander montre les changements immédiatement.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-help">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +87,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- File type names of the packaged build. Same wording as shellext/menu_strings.rc ids 301 and 401. -->
+<root>
+  <data name="FdsecTypeName" xml:space="preserve">
+    <value>Sicherer FileDO-Container</value>
+  </data>
+  <data name="FddTypeName" xml:space="preserve">
+    <value>FileDO-Datenträgercontainer</value>
+  </data>
+</root>

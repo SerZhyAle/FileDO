@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,6 +65,12 @@ func runReg(t *testing.T, wd, seam string, args ...string) (string, int) {
 	// sets the seam itself; every other one runs as if there were none.
 	if os.Getenv(fdsecPackagedMenuEnv) == "" {
 		cmd.Env = append(cmd.Env, fdsecPackagedMenuEnv+"=0")
+	}
+	if os.Getenv(shellSettingsKeyEnv) == "" {
+		cmd.Env = append(cmd.Env, shellSettingsKeyEnv+"="+seam+`\settings`)
+	}
+	if os.Getenv(shellUILangEnv) == "" {
+		cmd.Env = append(cmd.Env, shellUILangEnv+"=en")
 	}
 	cmd.Stdin = strings.NewReader("")
 	out, err := cmd.CombinedOutput()
@@ -159,21 +166,28 @@ func TestFdsecRegisterWritesTheGroupAndTheDocumentType(t *testing.T) {
 	}
 
 	// Every entry the owner asked for, each one running the verb it says.
-	for _, want := range []struct{ key, label, cmd string }{
-		{"10Secure", "Secure", `"%1" secure`},
-		{"20SecureDel", "Secure and delete original", `"%1" secure del -y`},
-		{"30SecureWipe", "Secure and wipe original", `"%1" secure wipe`},
-		{"40SecureRename", "Secure with a random name", `"%1" secure rename`},
-		{"50Unsecure", "Unsecure", `"%1" unsecure`},
-		{"60UnsecureDel", "Unsecure and delete container", `"%1" unsecure del -y`},
-		{"65UnsecureStart", "Unsecure and start", `"%1" unsecure start`},
-		{"70Wipe", "Wipe this file", `file "%1" wipe`},
-		{"80Check", "Check this file", `check "%1"`},
-		{"90Info", "Info", `file "%1" info`},
+	for _, want := range []struct{ key, label, cmd, appliesTo string }{
+		{"10Secure", "Secure", `"%1" secure`, ""},
+		{"20SecureDel", "Secure and delete original", `"%1" secure del -y`, ""},
+		{"30SecureWipe", "Secure and wipe original", `"%1" secure wipe`, ""},
+		{"40SecureRename", "Secure with a random name", `"%1" secure rename`, ""},
+		{"50Unsecure", "Unsecure", `"%1" unsecure`, fdsecContainerAppliesTo},
+		{"60UnsecureDel", "Unsecure and delete container", `"%1" unsecure del -y`, fdsecContainerAppliesTo},
+		{"65UnsecureStart", "Unsecure and start", `"%1" unsecure start`, fdsecContainerAppliesTo},
+		{"70Wipe", "Wipe this file", `file "%1" wipe`, ""},
+		{"80Check", "Check this file", `check "%1"`, ""},
+		{"90Info", "Info", `file "%1" info`, ""},
 	} {
 		item := group + `\shell\` + want.key
 		if label := mustRegString(t, item, "MUIVerb"); label != want.label {
 			t.Errorf("%s is labelled %q, want %q", want.key, label, want.label)
+		}
+		if applies, hasApplies := regString(t, item, "AppliesTo"); want.appliesTo == "" {
+			if hasApplies {
+				t.Errorf("%s unexpectedly sets AppliesTo=%q", want.key, applies)
+			}
+		} else if !hasApplies || applies != want.appliesTo {
+			t.Errorf("%s AppliesTo = %q (present=%v), want %q", want.key, applies, hasApplies, want.appliesTo)
 		}
 		cmd := mustRegString(t, item+`\command`, "")
 		if !strings.Contains(cmd, want.cmd) {
@@ -186,9 +200,37 @@ func TestFdsecRegisterWritesTheGroupAndTheDocumentType(t *testing.T) {
 		}
 	}
 
+	// The folder-only "File DO.." group (FILEDO-0756).
+	folderGroup := userClasses + `\Directory\shell\FileDO`
+	if label := mustRegString(t, folderGroup, "MUIVerb"); label != "File DO.." {
+		t.Errorf("the folder group is labelled %q", label)
+	}
+	if v, ok := regString(t, folderGroup, "SubCommands"); !ok || v != "" {
+		t.Errorf("folder SubCommands is %q (present=%v), want an empty string", v, ok)
+	}
+	if v, ok := regString(t, folderGroup, ""); ok {
+		t.Errorf("the folder group has a (Default) value %q - the sub-menu would open empty", v)
+	}
+	if _, ok := regString(t, folderGroup, fdsecOwnerValue); !ok {
+		t.Errorf("the folder group is missing %s", fdsecOwnerValue)
+	}
+	for _, want := range fdsecFolderMenuItems {
+		item := folderGroup + `\shell\` + want.key
+		if label := mustRegString(t, item, "MUIVerb"); label != want.label {
+			t.Errorf("folder %s is labelled %q, want %q", want.key, label, want.label)
+		}
+		if model := mustRegString(t, item, "MultiSelectModel"); model != "Player" {
+			t.Errorf("folder %s MultiSelectModel = %q, want Player", want.key, model)
+		}
+		cmd := mustRegString(t, item+`\command`, "")
+		if !strings.Contains(cmd, want.args) || !strings.Contains(cmd, "--pause") || !strings.Contains(cmd, "--no-history") {
+			t.Errorf("folder %s runs %q, want %q with --pause --no-history", want.key, cmd, want.args)
+		}
+	}
+
 	// The report has to name what it wrote: a registration nobody can read
 	// back is one nobody can undo by hand.
-	for _, want := range []string{".fd-sec", "FileDO.SecureContainer", "File DO..", "unregister"} {
+	for _, want := range []string{".fd-sec", "FileDO.SecureContainer", "File DO..", `Directory\shell\FileDO`, "Open in AI assistant", "unregister"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the report never mentions %q\n%s", want, out)
 		}
@@ -243,23 +285,28 @@ func TestFdsecRegisterHealsAGroupDefaultValue(t *testing.T) {
 	seam, userClasses, _ := regSeam(t)
 
 	group := userClasses + `\*\shell\FileDO`
-	k, _, err := registry.CreateKey(registry.CURRENT_USER, group, registry.SET_VALUE)
-	if err != nil {
-		t.Fatal(err)
+	folderGroup := userClasses + `\Directory\shell\FileDO`
+	for _, g := range []string{group, folderGroup} {
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, g, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := k.SetStringValue("", "File DO.."); err != nil {
+			t.Fatal(err)
+		}
+		k.Close()
 	}
-	if err := k.SetStringValue("", "File DO.."); err != nil {
-		t.Fatal(err)
-	}
-	k.Close()
 
 	if out, code := runReg(t, dir, seam, "fdsec", "register"); code != 0 {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
 	}
-	if v, ok := regString(t, group, ""); ok {
-		t.Errorf("the group still has a (Default) value %q after a re-register", v)
-	}
-	if label := mustRegString(t, group, "MUIVerb"); label != "File DO.." {
-		t.Errorf("the group lost its label: %q", label)
+	for _, g := range []string{group, folderGroup} {
+		if v, ok := regString(t, g, ""); ok {
+			t.Errorf("%s still has a (Default) value %q after a re-register", g, v)
+		}
+		if label := mustRegString(t, g, "MUIVerb"); label != "File DO.." {
+			t.Errorf("%s lost its label: %q", g, label)
+		}
 	}
 }
 
@@ -306,6 +353,8 @@ func TestFdsecUnregisterRemovesWhatItWrote(t *testing.T) {
 		userClasses + `\FileDO.SecureContainer\shell\open\command`,
 		userClasses + `\*\shell\FileDO`,
 		userClasses + `\*\shell\FileDO\shell\10Secure\command`,
+		userClasses + `\Directory\shell\FileDO`,
+		userClasses + `\Directory\shell\FileDO\shell\10OpenAssistant\command`,
 	} {
 		if _, ok := regString(t, key, ""); ok {
 			t.Errorf("%s survived the unregister", key)
@@ -368,6 +417,9 @@ func TestFdsecPerUserRegisterStandsDownForTheMachineCopy(t *testing.T) {
 	if _, ok := regString(t, userClasses+`\FileDO.SecureContainer\shell\open\command`, ""); ok {
 		t.Error("a per-user copy was written on top of the machine-wide one")
 	}
+	if _, ok := regString(t, userClasses+`\Directory\shell\FileDO`, "MUIVerb"); ok {
+		t.Error("a per-user folder group was written on top of the machine-wide one")
+	}
 }
 
 // FDSEC-17: a per-user copy left by an earlier portable register silently
@@ -418,6 +470,9 @@ func TestFdsecRegisterStandsDownForThePackagedMenu(t *testing.T) {
 	if _, ok := regString(t, userClasses+`\*\shell\FileDO`, "MUIVerb"); ok {
 		t.Error("a per-user classic group was written beside the packaged one")
 	}
+	if _, ok := regString(t, userClasses+`\Directory\shell\FileDO`, "MUIVerb"); ok {
+		t.Error("a per-user classic folder group was written beside the packaged one")
+	}
 
 	out, code = runReg(t, dir, seam, "fdsec", "register", "-all-users")
 	if code != 0 {
@@ -428,6 +483,9 @@ func TestFdsecRegisterStandsDownForThePackagedMenu(t *testing.T) {
 	}
 	if _, ok := regString(t, machineClasses+`\*\shell\FileDO`, "MUIVerb"); !ok {
 		t.Error("the machine-wide registration was not written")
+	}
+	if _, ok := regString(t, machineClasses+`\Directory\shell\FileDO`, "MUIVerb"); !ok {
+		t.Error("the machine-wide folder group was not written")
 	}
 }
 
@@ -472,6 +530,90 @@ func TestFdsecUnregisterRefusesAForeignOwner(t *testing.T) {
 	}
 }
 
+// An unmarked Directory\shell\FileDO belongs to whoever wrote it: unregister
+// refuses without deleting earlier keys, and cleaning up a marked folder group
+// never touches FileDO Commander's separate Directory\shell\FileDOCommander key.
+func TestFdsecUnregisterRefusesAForeignFolderGroupAndKeepsCommander(t *testing.T) {
+	dir := t.TempDir()
+	seam, userClasses, _ := regSeam(t)
+
+	folderGroup := userClasses + `\Directory\shell\FileDO`
+	folderCmd := folderGroup + `\shell\10OpenAssistant\command`
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, folderCmd, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SetStringValue("", `"C:\Windows\notepad.exe" "%1"`); err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+
+	out, code := runReg(t, dir, seam, "fdsec", "unregister")
+	if code == 0 {
+		t.Fatalf("exit 0: a foreign folder group was removed\n%s", out)
+	}
+	if !strings.Contains(strings.ToLower(out), "notepad") {
+		t.Errorf("the refusal does not name what it found\n%s", out)
+	}
+	if _, ok := regString(t, folderCmd, ""); !ok {
+		t.Error("the foreign folder command was removed anyway")
+	}
+
+	// Register a marked set, strip only the folder group's mark, and confirm
+	// unregister refuses without partially deleting .fd-sec or *\shell\FileDO.
+	seam2, userClasses2, _ := regSeam(t)
+	if out, code := runReg(t, dir, seam2, "fdsec", "register"); code != 0 {
+		t.Fatalf("register exit %d\n%s", code, out)
+	}
+	fg2 := userClasses2 + `\Directory\shell\FileDO`
+	fk, err := registry.OpenKey(registry.CURRENT_USER, fg2, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fk.DeleteValue(fdsecOwnerValue); err != nil {
+		fk.Close()
+		t.Fatal(err)
+	}
+	fk.Close()
+	if out, code := runReg(t, dir, seam2, "fdsec", "unregister"); code == 0 {
+		t.Fatalf("exit 0: an unmarked folder group was removed\n%s", out)
+	}
+	for _, kept := range []string{
+		userClasses2 + `\FileDO.SecureContainer\shell\open\command`,
+		userClasses2 + `\*\shell\FileDO\shell\10Secure\command`,
+		fg2 + `\shell\10OpenAssistant\command`,
+	} {
+		if _, ok := regString(t, kept, ""); !ok {
+			t.Errorf("%s was removed despite refusing the unmarked folder group", kept)
+		}
+	}
+
+	// With the mark intact, unregister removes Directory\shell\FileDO and
+	// leaves Directory\shell\FileDOCommander untouched.
+	seam3, userClasses3, _ := regSeam(t)
+	if out, code := runReg(t, dir, seam3, "fdsec", "register"); code != 0 {
+		t.Fatalf("register exit %d\n%s", code, out)
+	}
+	cmdKey := userClasses3 + `\Directory\shell\FileDOCommander\command`
+	ck, _, err := registry.CreateKey(registry.CURRENT_USER, cmdKey, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ck.SetStringValue("", `"C:\Program Files\FileDO Commander\filedo_commander.exe" "%V"`); err != nil {
+		t.Fatal(err)
+	}
+	ck.Close()
+	if out, code := runReg(t, dir, seam3, "fdsec", "unregister"); code != 0 {
+		t.Fatalf("unregister exit %d\n%s", code, out)
+	}
+	if _, ok := regString(t, userClasses3+`\Directory\shell\FileDO\shell\10OpenAssistant\command`, ""); ok {
+		t.Error("marked Directory\\shell\\FileDO survived unregister")
+	}
+	if got := mustRegString(t, cmdKey, ""); !strings.Contains(strings.ToLower(got), "filedo_commander.exe") {
+		t.Errorf("Commander folder verb was altered: %q", got)
+	}
+}
+
 // Whoever owned .fd-sec before FileDO did gets it back.
 func TestFdsecUnregisterHandsTheExtensionBack(t *testing.T) {
 	dir := t.TempDir()
@@ -494,5 +636,161 @@ func TestFdsecUnregisterHandsTheExtensionBack(t *testing.T) {
 	}
 	if got := mustRegString(t, userClasses+`\.fd-sec`, ""); got != "Some.Other.Type" {
 		t.Errorf(".fd-sec came back as %q, want the previous owner", got)
+	}
+}
+
+// When FileDOShell.dll sits beside filedo.exe, fdsec register writes unquoted
+// MUI indirect strings regardless of UI language and keeps plain English
+// fallback (Default) values and the untranslated "File DO.." group label.
+func TestFdsecRegister_UsesMuiIndirectStringsWhenDllPresent(t *testing.T) {
+	installDir := filepath.Join(t.TempDir(), "FileDO With Spaces")
+	if err := os.MkdirAll(installDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filedoExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(installDir, "filedo.exe")
+	if err := os.WriteFile(exe, body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(installDir, shellMuiDLLName), []byte("dll"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seam, userClasses, _ := regSeam(t)
+	t.Setenv(shellUILangEnv, "ru")
+
+	if out, code := runRegExe(t, exe, t.TempDir(), seam, "fdsec", "register"); code != 0 {
+		t.Fatalf("fdsec register exit %d\n%s", code, out)
+	}
+	dir := filepath.Dir(mustRegString(t, userClasses+`\`+fdsecProgID, fdsecOwnerValue))
+	dll := filepath.Join(dir, shellMuiDLLName)
+
+	if got := mustRegString(t, userClasses+`\`+fdsecProgID, "FriendlyTypeName"); got != shellMuiRef(dll, idsFdsecType) {
+		t.Errorf("FriendlyTypeName = %q, want %q", got, shellMuiRef(dll, idsFdsecType))
+	}
+	if got := mustRegString(t, userClasses+`\`+fdsecProgID, ""); got != fdsecTypeLabel {
+		t.Errorf("ProgID (Default) = %q, want English fallback %q", got, fdsecTypeLabel)
+	}
+	if got := mustRegString(t, userClasses+`\`+fdsecProgID+`\shell\open`, "MUIVerb"); got != shellMuiRef(dll, idsFdsecOpenVerb) {
+		t.Errorf("open MUIVerb = %q, want %q", got, shellMuiRef(dll, idsFdsecOpenVerb))
+	}
+	if got := mustRegString(t, userClasses+`\`+fdsecProgID+`\shell\open`, ""); got != fdsecOpenVerbLabel {
+		t.Errorf("open (Default) = %q, want English fallback %q", got, fdsecOpenVerbLabel)
+	}
+	for _, g := range []struct {
+		rel   string
+		items []fdsecMenuItem
+	}{
+		{`\*\shell\` + fdsecMenuGroupKey, fdsecMenuItems},
+		{`\Directory\shell\` + fdsecMenuGroupKey, fdsecFolderMenuItems},
+	} {
+		if got := mustRegString(t, userClasses+g.rel, "MUIVerb"); got != fdsecMenuGroupLabel {
+			t.Errorf("%s MUIVerb = %q, want %q", g.rel, got, fdsecMenuGroupLabel)
+		}
+		for _, it := range g.items {
+			sub := userClasses + g.rel + `\shell\` + it.key
+			wantMui := shellMuiRef(dll, it.resID)
+			if got := mustRegString(t, sub, "MUIVerb"); got != wantMui {
+				t.Errorf("%s MUIVerb = %q, want %q", it.key, got, wantMui)
+			}
+			if got := mustRegString(t, sub, ""); got != it.label {
+				t.Errorf("%s (Default) = %q, want English fallback %q", it.key, got, it.label)
+			}
+		}
+	}
+}
+
+// Without FileDOShell.dll (bare `go install` exe), fdsec register falls back to
+// the embedded 5-language table picking HKCU GuiLang, else Windows UI language,
+// else English.
+func TestFdsecRegister_BareExeLocalizesFromGuiLangAndUILanguage(t *testing.T) {
+	bareDir := filepath.Join(t.TempDir(), "bare")
+	if err := os.MkdirAll(bareDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(filedoExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(bareDir, "filedo.exe")
+	if err := os.WriteFile(exe, body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	writeGuiLang := func(settingsKey, val string) {
+		t.Helper()
+		k, _, err := registry.CreateKey(registry.CURRENT_USER, settingsKey, registry.SET_VALUE)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer k.Close()
+		if err := k.SetStringValue(shellGuiLangValue, val); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name     string
+		guiLang  string
+		uiLang   string
+		wantLang string
+	}{
+		{"GuiLang overrides UI language", "ru", "de", "ru"},
+		{"invalid GuiLang falls through to UI language", "xx", "uk", "uk"},
+		{"absent GuiLang uses UI language", "", "fr", "fr"},
+		{"unsupported UI language falls back to English", "", "ja", "en"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			seam, userClasses, _ := regSeam(t)
+			settingsKey := seam + `\settings`
+			if tc.guiLang != "" {
+				writeGuiLang(settingsKey, tc.guiLang)
+			}
+			t.Setenv(shellSettingsKeyEnv, settingsKey)
+			t.Setenv(shellUILangEnv, tc.uiLang)
+			if out, code := runRegExe(t, exe, t.TempDir(), seam, "fdsec", "register"); code != 0 {
+				t.Fatalf("fdsec register exit %d\n%s", code, out)
+			}
+			dict := shellLocalizedStrings[tc.wantLang]
+			if got := mustRegString(t, userClasses+`\`+fdsecProgID, "FriendlyTypeName"); got != dict[idsFdsecType] {
+				t.Errorf("FriendlyTypeName = %q, want %q", got, dict[idsFdsecType])
+			}
+			if got := mustRegString(t, userClasses+`\`+fdsecProgID+`\shell\open`, "MUIVerb"); got != dict[idsFdsecOpenVerb] {
+				t.Errorf("open MUIVerb = %q, want %q", got, dict[idsFdsecOpenVerb])
+			}
+			if got := mustRegString(t, userClasses+`\*\shell\`+fdsecMenuGroupKey, "MUIVerb"); got != fdsecMenuGroupLabel {
+				t.Errorf("group MUIVerb = %q, want %q", got, fdsecMenuGroupLabel)
+			}
+			if got := mustRegString(t, userClasses+`\*\shell\`+fdsecMenuGroupKey+`\shell\10Secure`, "MUIVerb"); got != dict[idsMenuSecure] {
+				t.Errorf("10Secure MUIVerb = %q, want %q", got, dict[idsMenuSecure])
+			}
+			if got := mustRegString(t, userClasses+`\Directory\shell\`+fdsecMenuGroupKey+`\shell\10OpenAssistant`, "MUIVerb"); got != dict[idsMenuOpenAssistant] {
+				t.Errorf("10OpenAssistant MUIVerb = %q, want %q", got, dict[idsMenuOpenAssistant])
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		id   uint16
+		lang string
+		ok   bool
+	}{
+		{0x0409, "en", true},
+		{0x0809, "en", true},
+		{0x0419, "ru", true},
+		{0x0819, "ru", true},
+		{0x0422, "uk", true},
+		{0x0407, "de", true},
+		{0x0C07, "de", true},
+		{0x040C, "fr", true},
+		{0x0C0C, "fr", true},
+		{0x0411, "", false},
+	} {
+		got, ok := shellLangFromLANGID(tc.id)
+		if got != tc.lang || ok != tc.ok {
+			t.Errorf("shellLangFromLANGID(0x%04X) = (%q, %v), want (%q, %v)", tc.id, got, ok, tc.lang, tc.ok)
+		}
 	}
 }

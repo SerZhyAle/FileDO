@@ -65,10 +65,6 @@ Public Module PageTiming
         Friend Settled As Boolean
     End Class
 
-    <DllImport("dwmapi.dll")>
-    Private Function DwmFlush() As Integer
-    End Function
-
     <DllImport("user32.dll")>
     Private Function GetQueueStatus(flags As UInteger) As UInteger
     End Function
@@ -375,10 +371,7 @@ Public Module PageTiming
             End If
             Thread.Sleep(1)
         Loop While cap.ElapsedMilliseconds < SettleCapMs
-        Try
-            DwmFlush()
-        Catch
-        End Try
+        UiDrive.TryDwmFlush()
         Return settled AndAlso cap.ElapsedMilliseconds < SettleCapMs
     End Function
 

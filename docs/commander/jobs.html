@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/jobs.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/jobs.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/jobs.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander in the dark theme: two panels with demo folders and the F-key bar" />
+    <meta property="og:title" content="Jobs: background and queue in FileDO Commander" />
+    <meta property="og:description" content="Run jobs in FileDO Commander: choose where they run, pause or resume, undo a run, and keep jobs through updates." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Jobs: background and queue in FileDO Commander",
+        "headline": "Jobs: background and queue in FileDO Commander",
+        "description": "Run jobs in FileDO Commander: choose where they run, pause or resume, undo a run, and keep jobs through updates.",
+        "url": "https://serzhyale.github.io/FileDO/commander/jobs.html",
+        "inLanguage": [
+          "en"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Jobs: background and queue",
+            "item": "https://serzhyale.github.io/FileDO/commander/jobs.html"
+          }
+        ]
+      }
+    </script>
+    <title>Jobs: background and queue in FileDO Commander</title>
+    <meta
+      name="description"
+      content="Run jobs in FileDO Commander: choose where they run, pause or resume, undo a run, and keep jobs through updates."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", t);
+          var l = new URLSearchParams(location.search).get("lang") || localStorage.getItem("sza-lang") || localStorage.getItem("fd-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") l = "en";
+          document.documentElement.setAttribute("data-lang", l);
+          document.documentElement.setAttribute("lang", l === "ua" ? "uk" : l);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Language">
+        <button data-set-lang="ru">RU</button
+        ><button data-set-lang="en">EN</button
+        ><button data-set-lang="ua">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="en">Install</span><span data-l="ru">Установить</span><span data-l="ua">Встановити</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Languages"><a href="../de/commander/jobs.html" hreflang="de" lang="de">DE</a><a href="../fr/commander/jobs.html" hreflang="fr" lang="fr">FR</a></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Breadcrumb"><a href="../">FileDO</a> / <a href="index.html"><span data-l="en">FileDO Commander</span><span data-l="ru">FileDO Commander</span><span data-l="ua">FileDO Commander</span></a> / <span aria-current="page"><span data-l="en">Jobs: background and queue</span><span data-l="ru">Задания: фон и очередь</span><span data-l="ua">Завдання: фон і черга</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="en">Guide · FileDO Commander</span><span data-l="ru">Руководство · FileDO Commander</span><span data-l="ua">Посібник · FileDO Commander</span></p>
+        <h1><span data-l="en">Jobs: background and queue</span><span data-l="ru">Задания: фон и очередь</span><span data-l="ua">Завдання: фон і черга</span></h1>
+        <p class="lead"><span data-l="en">How FileDO Commander starts, queues, pauses, undoes and keeps jobs across windows and updates.</span><span data-l="ru">Как FileDO Commander запускает, ставит в очередь, останавливает, отменяет и сохраняет задания между окнами и обновлениями.</span><span data-l="ua">Як FileDO Commander запускає, ставить у чергу, зупиняє, скасовує та зберігає завдання між вікнами й оновленнями.</span></p>
+      </section>
+
+      <section class="section" id="start-background-queue">
+        <h2><span data-l="en">Start, Background and Queue (F2)</span><span data-l="ru">Запуск, Фон и Очередь (F2)</span><span data-l="ua">Запуск, Фон і Черга (F2)</span></h2>
+        <p><span data-l="en">When you copy or move files with <kbd>F5</kbd> or <kbd>F6</kbd>, the dialog offers three ways to run the job:</span><span data-l="ru">При копировании или перемещении файлов по <kbd>F5</kbd> или <kbd>F6</kbd> диалог предлагает три способа запуска задания:</span><span data-l="ua">Під час копіювання або переміщення файлів через <kbd>F5</kbd> чи <kbd>F6</kbd> діалог пропонує три способи запуску завдання:</span></p>
+        <ul>
+          <li><span data-l="en"><strong>Start</strong> runs the job at once.</span><span data-l="ru"><strong>Запустить</strong> - запускает задание сразу.</span><span data-l="ua"><strong>Запустити</strong> - запускає завдання одразу.</span></li>
+          <li><span data-l="en"><strong>Background</strong> waits for the line of the disk or share the job writes to: one writing job at a time, while reading jobs run beside it.</span><span data-l="ru"><strong>В фон</strong> - ждёт своей очереди на диск или сетевую папку, куда пишет задание: по одному пишущему заданию на диск, пока читающие задания идут рядом.</span><span data-l="ua"><strong>У фон</strong> - чекає своєї черги на диск або мережеву теку, куди пише завдання: по одному завданню запису на диск, поки завдання читання йдуть поруч.</span></li>
+          <li><span data-l="en"><strong>Queue</strong> puts the job into a named queue that runs its jobs one by one. Press <kbd>F2</kbd> in the <kbd>F5</kbd> or <kbd>F6</kbd> dialog to open the queue choice: pick an existing queue or type a new name (1 to 32 letters, digits, spaces, <code>-</code> or <code>_</code>, starting with a letter or digit).</span><span data-l="ru"><strong>В очередь</strong> - помещает задание в именованную очередь, где задания идут одно за другим. Нажмите <kbd>F2</kbd> в диалоге <kbd>F5</kbd> или <kbd>F6</kbd>, чтобы выбрать очередь или ввести новое имя (от 1 до 32 букв, цифр, пробелов, <code>-</code> или <code>_</code>, начиная с буквы или цифры).</span><span data-l="ua"><strong>У чергу</strong> - поміщає завдання в іменовану чергу, де завдання йдуть одне за одним. Натисніть <kbd>F2</kbd> у діалозі <kbd>F5</kbd> або <kbd>F6</kbd>, щоб вибрати чергу чи ввести нове ім'я (від 1 до 32 літер, цифр, пробілів, <code>-</code> або <code>_</code>, починаючи з літери або цифри).</span></li>
+        </ul>
+        <p><span data-l="en">A new folder, an undo, a deletion to the Recycle Bin and a move inside one drive never wait.</span><span data-l="ru">Создание папки, отмена, удаление в Корзину и перемещение внутри одного диска никогда не ждут.</span><span data-l="ua">Створення теки, скасування, видалення до Кошика та переміщення в межах одного диска ніколи не чекають.</span></p>
+      </section>
+
+      <section class="section" id="lines-per-disk">
+        <h2><span data-l="en">The lines per disk</span><span data-l="ru">Очереди дисков</span><span data-l="ua">Черги дисків</span></h2>
+        <p><span data-l="en">The <strong>Jobs and queues</strong> window shows two groups: <strong>Lines of the disks</strong> (jobs in no named queue that run now or wait for their disk) and <strong>Named queues</strong> (each queue in its own group, in order).</span><span data-l="ru">Окно <strong>Задания и очереди</strong> показывает две группы: <strong>Очереди дисков</strong> (задания без именованной очереди, которые идут сейчас или ждут свой диск) и <strong>Именованные очереди</strong> (каждая очередь в своей группе, по порядку).</span><span data-l="ua">Вікно <strong>Завдання та черги</strong> показує дві групи: <strong>Черги дисків</strong> (завдання без іменованої черги, які тривають зараз або чекають на свій диск) та <strong>Іменовані черги</strong> (кожна черга у своїй групі, за порядком).</span></p>
+        <p><span data-l="en">When <em>Background jobs wait for their disk</em> is off in Settings, a background job from Commander starts at once. A named queue can be held with <strong>Hold</strong> and released with <strong>Start</strong>; the hold is remembered.</span><span data-l="ru">Когда в настройках выключен параметр <em>Фоновые задания ждут свой диск</em>, фоновое задание из Commander запускается сразу. Именованную очередь можно придержать кнопкой <strong>Придержать</strong> и отпустить кнопкой <strong>Запустить</strong>; удержание запоминается.</span><span data-l="ua">Коли в налаштуваннях вимкнено параметр <em>Фонові завдання чекають на свій диск</em>, фонове завдання з Commander запускається одразу. Іменовану чергу можна притримати кнопкою <strong>Притримати</strong> та відпустити кнопкою <strong>Запустити</strong>; утримання запам'ятовується.</span></p>
+      </section>
+
+      <section class="section" id="jobs-strip">
+        <h2><span data-l="en">The jobs strip</span><span data-l="ru">Полоса заданий</span><span data-l="ua">Смуга завдань</span></h2>
+        <p><span data-l="en">Under the panels, the jobs strip shows one line for each job, never for each file. The strip hides when there are no jobs.</span><span data-l="ru">Под панелями полоса заданий показывает по одной строке на задание, а не на каждый файл. Когда заданий нет, полоса скрывается.</span><span data-l="ua">Під панелями смуга завдань показує по одному рядку на завдання, а не на кожен файл. Коли завдань немає, смуга ховається.</span></p>
+        <ul>
+          <li><span data-l="en"><strong>State and progress:</strong> each line shows what the job does, from where to where, and its state in a word and a colour (running, waiting, done, done with problems, stopped or interrupted). A running job shows percent, speed and time left, or elapsed time when it reports no progress.</span><span data-l="ru"><strong>Состояние и ход:</strong> каждая строка показывает, что делает задание, откуда и куда, и его состояние словом и цветом (идёт, ждёт, готово, готово с проблемами, остановлено или прервано). Идущее задание показывает проценты, скорость и остаток времени, либо время с начала, если прогресс не сообщается.</span><span data-l="ua"><strong>Стан і перебіг:</strong> кожен рядок показує, що робить завдання, звідки й куди, і його стан словом та кольором (триває, чекає, готово, готово з проблемами, зупинено або перервано). Завдання, що триває, показує відсотки, швидкість і залишок часу, або час від початку, якщо прогрес не повідомляється.</span></li>
+          <li><span data-l="en"><strong>Shared across FileDO:</strong> jobs of another Commander window and jobs a script handed to FileDO show here too. A job that ended well leaves after a minute; others stay until you remove them. With more than six jobs, the last line opens <strong>Jobs and queues</strong>.</span><span data-l="ru"><strong>Общие для FileDO:</strong> здесь же видны задания другого окна Commander и задания, переданные FileDO из скрипта. Успешно завершённое задание исчезает через минуту; остальные остаются, пока вы их не уберёте. Если заданий больше шести, последняя строка открывает <strong>Задания и очереди</strong>.</span><span data-l="ua"><strong>Спільні для FileDO:</strong> тут також видно завдання іншого вікна Commander і завдання, передані FileDO зі скрипта. Успішно завершене завдання зникає за хвилину; інші залишаються, доки ви їх не приберете. Якщо завдань більше шести, останній рядок відкриває <strong>Завдання та черги</strong>.</span></li>
+          <li><span data-l="en"><strong>Keys:</strong> <kbd>Ctrl</kbd>+<kbd>J</kbd> moves focus to the strip and <kbd>Esc</kbd> or <kbd>Tab</kbd> returns to the panel. On the strip, <kbd>Enter</kbd> opens details, <kbd>Shift</kbd>+<kbd>F10</kbd> (or right-click) opens the menu, and <kbd>Delete</kbd> stops the job.</span><span data-l="ru"><strong>Клавиши:</strong> <kbd>Ctrl</kbd>+<kbd>J</kbd> переводит фокус на полосу, а <kbd>Esc</kbd> или <kbd>Tab</kbd> возвращают его в панель. На полосе <kbd>Enter</kbd> открывает подробности, <kbd>Shift</kbd>+<kbd>F10</kbd> (или правый клик) открывает меню, а <kbd>Delete</kbd> останавливает задание.</span><span data-l="ua"><strong>Клавіші:</strong> <kbd>Ctrl</kbd>+<kbd>J</kbd> переводить фокус на смугу, а <kbd>Esc</kbd> або <kbd>Tab</kbd> повертають його в панель. На смузі <kbd>Enter</kbd> відкриває подробиці, <kbd>Shift</kbd>+<kbd>F10</kbd> (або правий клік) відкриває меню, а <kbd>Delete</kbd> зупиняє завдання.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="stop-and-continue">
+        <h2><span data-l="en">Stop and continue later</span><span data-l="ru">Остановить и продолжить позже</span><span data-l="ua">Зупинити й продовжити пізніше</span></h2>
+        <p><span data-l="en"><strong>Stop</strong> ends a job at its next safe point. <strong>Continue later</strong> starts the same job again in the same place.</span><span data-l="ru"><strong>Остановить</strong> завершает задание в ближайшей безопасной точке. <strong>Продолжить позже</strong> запускает то же задание снова в том же месте.</span><span data-l="ua"><strong>Зупинити</strong> завершує завдання в найближчій безпечній точці. <strong>Продовжити пізніше</strong> запускає те саме завдання знову в тому самому місці.</span></p>
+        <p><span data-l="en">Copies, moves, verified moves, backups, restores, checksums, checks and batch files go on from where they stopped; other jobs start over.</span><span data-l="ru">Копирование, перемещение, перемещение с проверкой, резервные копии, восстановление, контрольные суммы, проверки и пакетные файлы продолжаются с места остановки; остальные задания начинаются заново.</span><span data-l="ua">Копіювання, переміщення, переміщення з перевіркою, резервні копії, відновлення, контрольні суми, перевірки та пакетні файли продовжуються з місця зупинки; інші завдання починаються заново.</span></p>
+      </section>
+
+      <section class="section" id="undo-by-run-number">
+        <h2><span data-l="en">Undo by run number</span><span data-l="ru">Отмена по номеру запуска</span><span data-l="ua">Скасування за номером запуску</span></h2>
+        <p><span data-l="en">Every job that changed files has a run number. <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes the last run. To pick an earlier finished job by its run number, time and command, choose <strong>Runs to undo</strong> in the menu of a line on the jobs strip.</span><span data-l="ru">У каждого задания, изменившего файлы, есть номер запуска. <kbd>Ctrl</kbd>+<kbd>Z</kbd> отменяет последний запуск. Чтобы выбрать более ранний завершённый запуск по его номеру, времени и команде, выберите <strong>Запуски для отмены</strong> в меню строки на полосе заданий.</span><span data-l="ua">Кожне завдання, яке змінило файли, має номер запуску. <kbd>Ctrl</kbd>+<kbd>Z</kbd> скасовує останній запуск. Щоб вибрати раніший завершений запуск за його номером, часом і командою, виберіть <strong>Запуски для скасування</strong> в меню рядка на смузі завдань.</span></p>
+        <p><span data-l="en">The list shows your own jobs; turn on <strong>Show all FileDO runs</strong> to include scripts, schedules and agents. Each restore checks that no newer conflicting file stands at the original path.</span><span data-l="ru">Список показывает ваши собственные задания; включите <strong>Показать все запуски FileDO</strong>, чтобы видеть также скрипты, расписания и агентов. При восстановлении проверяется, нет ли на исходном пути более нового файла.</span><span data-l="ua">Список показує ваші власні завдання; увімкніть <strong>Показати всі запуски FileDO</strong>, щоб бачити також скрипти, розклади й агентів. Під час відновлення перевіряється, чи немає на вихідному шляху новішого файлу.</span></p>
+      </section>
+
+      <section class="section" id="outlive-update-admin">
+        <h2><span data-l="en">Window close, updates and administrator jobs</span><span data-l="ru">Закрытие окна, обновления и задания администратора</span><span data-l="ua">Закриття вікна, оновлення та завдання адміністратора</span></h2>
+        <ul>
+          <li><span data-l="en"><strong>Jobs that outlive the window:</strong> closing Commander with jobs running or waiting asks whether to keep them going or stop them at a safe point. Kept jobs go on in FileDO in the tray, and the next Commander window shows them again. When the tray program itself exits, jobs stop at a safe point and wait on the next start, unless <em>Continue waiting jobs after I log in</em> is on. When a disk or share goes away, a job that can continue waits for it; another is marked interrupted.</span><span data-l="ru"><strong>Задания переживают окно:</strong> при закрытии Commander с идущими или ждущими заданиями он спрашивает, оставить ли их работать или остановить в безопасной точке. Оставленные задания продолжаются в FileDO в трее, и следующее окно Commander снова их покажет. При выходе из самой программы в трее задания останавливаются в безопасной точке и ждут при следующем запуске, если не включено <em>Продолжать ждущие задания после входа</em>. Если диск или сетевая папка пропадают, задание с продолжением ждёт их; остальное помечается как прерванное.</span><span data-l="ua"><strong>Завдання переживають вікно:</strong> під час закриття Commander із завданнями, що тривають або чекають, він питає, залишити їх працювати чи зупинити в безпечній точці. Залишені завдання тривають у FileDO в треї, і наступне вікно Commander знову їх покаже. Під час виходу із самої програми в треї завдання зупиняються в безпечній точці й чекають під час наступного запуску, якщо не ввімкнено <em>Продовжувати завдання, що чекають, після входу</em>. Коли диск або мережева тека зникають, завдання з продовженням чекає на них; інше позначається як перерване.</span></li>
+          <li><span data-l="en"><strong>What an update does to running jobs:</strong> FileDO's setup program and MSI package stop running jobs at a safe point before replacing files. The jobs come back when the tray program starts again: they wait for your start, or go on by themselves when <em>Continue waiting jobs after I log in</em> is on. Before updating with winget, Scoop or the Microsoft Store, choose <strong>Stop at a safe point and exit</strong> in the FileDO tray icon menu.</span><span data-l="ru"><strong>Что делает обновление с идущими заданиями:</strong> установщик FileDO и пакет MSI останавливают идущие задания в безопасной точке перед заменой файлов. После перезапуска программы в трее задания возвращаются: ждут вашего запуска или продолжаются сами, если включено <em>Продолжать ждущие задания после входа</em>. Перед обновлением через winget, Scoop или Microsoft Store выберите <strong>Остановить в безопасной точке и выйти</strong> в меню значка FileDO в трее.</span><span data-l="ua"><strong>Що робить оновлення із завданнями, що тривають:</strong> інсталятор FileDO та пакет MSI зупиняють завдання в безпечній точці перед заміною файлів. Після перезапуску програми в треї завдання повертаються: чекають вашого запуску або продовжуються самі, якщо ввімкнено <em>Продовжувати завдання, що чекають, після входу</em>. Перед оновленням через winget, Scoop або Microsoft Store виберіть <strong>Зупинити в безпечній точці й вийти</strong> в меню значка FileDO в треї.</span></li>
+          <li><span data-l="en"><strong>Administrator jobs never start unattended:</strong> a job that needs administrator rights asks Windows for permission when you start it and never starts unattended. After logon, an update or a lost disk it waits until you choose <strong>Start now</strong>.</span><span data-l="ru"><strong>Задания администратора не запускаются без вас:</strong> задание, требующее прав администратора, запрашивает разрешение Windows при запуске и никогда не стартует само. После входа, обновления или потери диска оно ждёт, пока вы не выберете <strong>Запустить сейчас</strong>.</span><span data-l="ua"><strong>Завдання адміністратора не запускаються без вас:</strong> завдання, яке потребує прав адміністратора, запитує дозвіл Windows під час запуску і ніколи не стартує саме. Після входу, оновлення або втрати диска воно чекає, доки ви не виберете <strong>Запустити зараз</strong>.</span></li>
+        </ul>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span><a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: {
+          title: "Jobs: background and queue in FileDO Commander",
+          description: "Run jobs in FileDO Commander: choose where they run, pause or resume, undo a run, and keep jobs through updates.",
+        },
+        ru: {
+          title: "Задания: фон и очередь в FileDO Commander",
+          description: "Как FileDO Commander запускает задания: очередь, пауза, продолжение, отмена запуска и работа после обновления.",
+        },
+        ua: {
+          title: "Завдання: фон і черга у FileDO Commander",
+          description: "Як FileDO Commander запускає завдання: черги, пауза, продовження, скасування запуску й робота після оновлення.",
+        },
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

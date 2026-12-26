@@ -12,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"filedo/fsx"
 	"filedo/statedir"
+
+	"golang.org/x/sys/windows"
 )
 
 func writeOffloadTestFile(t *testing.T, path, content string) {
@@ -170,6 +173,67 @@ func TestOffloadFolderMergeNewAndIdenticalWithUndo(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dst, "new.txt")); err != nil {
 		t.Fatalf("dst new.txt must remain intact after undo: %v", err)
+	}
+}
+
+// FILEDO-1280: folders without a file were removed at the source and never made at the destination.
+func TestOffloadBringsEmptyFoldersAndOddNames(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	_ = newFakeRecycleBackend(t)
+	root := t.TempDir()
+	src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+	writeOffloadTestFile(t, filepath.Join(src, "a.txt"), "a")
+	odd := fsx.Child(src, "ends.")
+	if err := os.WriteFile(odd, []byte("odd"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(src, "empty", "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fsx.SetFolderLook(filepath.Join(src, "empty"), windows.FILE_ATTRIBUTE_HIDDEN)
+	if _, raw, code := runJSONDispatch(t, "offload", src, dst, "--permanent", "--yes", "--json"); code != 0 {
+		t.Fatalf("code=%d raw=%s", code, raw)
+	}
+	if fi, err := os.Stat(filepath.Join(dst, "empty", "inner")); err != nil || !fi.IsDir() {
+		t.Errorf("the empty folders did not come: %v", err)
+	}
+	if fsx.FolderLook(filepath.Join(dst, "empty"))&windows.FILE_ATTRIBUTE_HIDDEN == 0 {
+		t.Error("the hidden folder is shown at the destination")
+	}
+	if got, err := os.ReadFile(fsx.Child(dst, "ends.")); err != nil || string(got) != "odd" {
+		t.Errorf("name ending in a dot: %q %v", got, err)
+	}
+	if fileExists(src) {
+		t.Error("the source folder is still there")
+	}
+}
+
+// The source comes back from undo with the folders that never held a file, in both modes.
+func TestOffloadUndoBringsEmptySourceFoldersBack(t *testing.T) {
+	for _, mode := range [][]string{nil, {"--reclaim"}} {
+		t.Setenv(statedir.EnvOverride, t.TempDir())
+		_ = newFakeRecycleBackend(t)
+		root := t.TempDir()
+		src, dst := filepath.Join(root, "src"), filepath.Join(root, "dst")
+		writeOffloadTestFile(t, filepath.Join(src, "a.txt"), "a")
+		inner := filepath.Join(src, "empty", "inner")
+		if err := os.MkdirAll(inner, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		fsx.SetFolderLook(filepath.Join(src, "empty"), windows.FILE_ATTRIBUTE_HIDDEN)
+		ans, raw, code := runJSONDispatch(t, append([]string{"offload", src, dst, "--yes", "--json"}, mode...)...)
+		if code != 0 || ans.Undo == nil || !ans.Undo.Available || fileExists(src) {
+			t.Fatalf("%v: code=%d raw=%s", mode, code, raw)
+		}
+		if _, raw, code := runJSONDispatch(t, "undo", fmt.Sprint(ans.Undo.RunID), "--json"); code != 0 {
+			t.Fatalf("%v: undo: code=%d raw=%s", mode, code, raw)
+		}
+		if !fileExists(filepath.Join(src, "a.txt")) || !fileExists(inner) {
+			t.Errorf("%v: the source is not whole again", mode)
+		}
+		if fsx.FolderLook(filepath.Join(src, "empty"))&windows.FILE_ATTRIBUTE_HIDDEN == 0 {
+			t.Errorf("%v: the hidden folder came back shown", mode)
+		}
 	}
 }
 

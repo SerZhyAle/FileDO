@@ -16,8 +16,10 @@ type catalogGuardrailEntry struct {
 var catalogRunModeCaps = map[string]catalogRunModeEntry{
 	"apply":            {Turbo: true, Background: true, Verified: true},
 	"archive":          {Turbo: true, Background: true, Verified: true},
+	"attrib":           {Turbo: true, Background: true, Verified: false},
 	"auto-copy":        {Turbo: true, Background: true, Verified: true},
 	"backup":           {Turbo: true, Background: true, Verified: true},
+	"backup set":       {Turbo: true, Background: true, Verified: false},
 	"backup verify":    {Turbo: true, Background: true, Verified: false},
 	"balanced":         {Turbo: true, Background: true, Verified: true},
 	"batch":            {Turbo: true, Background: true, Verified: true},
@@ -25,6 +27,7 @@ var catalogRunModeCaps = map[string]catalogRunModeEntry{
 	"check":            {Turbo: true, Background: true, Verified: false},
 	"check-duplicates": {Turbo: true, Background: true, Verified: false},
 	"clean":            {Turbo: false, Background: true, Verified: false},
+	"combine":          {Turbo: false, Background: false, Verified: true},
 	"compare":          {Turbo: true, Background: true, Verified: false},
 	"copy":             {Turbo: true, Background: true, Verified: true},
 	"delete":           {Turbo: true, Background: true, Verified: false},
@@ -33,6 +36,7 @@ var catalogRunModeCaps = map[string]catalogRunModeEntry{
 	"fill":             {Turbo: true, Background: true, Verified: true},
 	"fill verify":      {Turbo: false, Background: true, Verified: false},
 	"fill-verify":      {Turbo: false, Background: true, Verified: false},
+	"find-text":        {Turbo: true, Background: true, Verified: false},
 	"from":             {Turbo: true, Background: true, Verified: true},
 	"hash":             {Turbo: true, Background: true, Verified: false},
 	"info":             {Turbo: true, Background: true, Verified: false},
@@ -52,9 +56,12 @@ var catalogRunModeCaps = map[string]catalogRunModeEntry{
 	"select":           {Turbo: true, Background: true, Verified: true},
 	"sizes":            {Turbo: true, Background: true, Verified: false},
 	"smartcopy":        {Turbo: true, Background: true, Verified: true},
+	"split":            {Turbo: false, Background: false, Verified: true},
 	"synccopy":         {Turbo: true, Background: true, Verified: true},
 	"test":             {Turbo: false, Background: true, Verified: false},
 	"text-info":        {Turbo: true, Background: true, Verified: false},
+	"touch":            {Turbo: true, Background: true, Verified: false},
+	"unblock":          {Turbo: true, Background: true, Verified: false},
 	"undo":             {Turbo: true, Background: true, Verified: false},
 	"unsecure":         {Turbo: true, Background: true, Verified: true},
 	"vd clone":         {Turbo: true, Background: true, Verified: true},
@@ -73,8 +80,12 @@ var catalogGuardrailCaps = map[string]catalogGuardrailEntry{
 	"apply":            {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"archive":          {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"archive add":      {MaxFiles: false, MaxBytes: false, MaxDuration: true},
+	"archive extract":  {MaxFiles: true, MaxBytes: true, MaxDuration: true},
+	"archive test":     {MaxFiles: false, MaxBytes: false, MaxDuration: true},
+	"attrib":           {MaxFiles: true, MaxBytes: false, MaxDuration: true},
 	"auto-copy":        {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"backup":           {MaxFiles: true, MaxBytes: true, MaxDuration: true},
+	"backup set":       {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"balanced":         {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"batch":            {MaxFiles: false, MaxBytes: false, MaxDuration: true},
 	"chain":            {MaxFiles: false, MaxBytes: false, MaxDuration: true},
@@ -84,8 +95,10 @@ var catalogGuardrailCaps = map[string]catalogGuardrailEntry{
 	"copy":             {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"delete":           {MaxFiles: true, MaxBytes: true, MaxDuration: false},
 	"fastcopy":         {MaxFiles: true, MaxBytes: true, MaxDuration: true},
+	"fetch get":        {MaxFiles: false, MaxBytes: true, MaxDuration: false},
 	"from":             {MaxFiles: false, MaxBytes: false, MaxDuration: true},
 	"hash":             {MaxFiles: true, MaxBytes: true, MaxDuration: true},
+	"holders":          {MaxFiles: true, MaxBytes: false, MaxDuration: false},
 	"maxcopy":          {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"mirror":           {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"mkdir":            {MaxFiles: false, MaxBytes: false, MaxDuration: true},
@@ -98,8 +111,246 @@ var catalogGuardrailCaps = map[string]catalogGuardrailEntry{
 	"select":           {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"smartcopy":        {MaxFiles: true, MaxBytes: true, MaxDuration: true},
 	"synccopy":         {MaxFiles: true, MaxBytes: true, MaxDuration: true},
+	"touch":            {MaxFiles: true, MaxBytes: false, MaxDuration: true},
+	"unblock":          {MaxFiles: true, MaxBytes: false, MaxDuration: true},
 	"vd run":           {MaxFiles: false, MaxBytes: false, MaxDuration: true},
 	"wipe":             {MaxFiles: true, MaxBytes: true, MaxDuration: false},
+	"write-text":       {MaxFiles: false, MaxBytes: true, MaxDuration: false},
+}
+
+// catalogSpellings: a typed command, one to three words, and the name of the command it means.
+var catalogSpellings = map[string]string{
+	"apply":              "apply",
+	"apply-plan":         "apply",
+	"archive":            "archive",
+	"archive add":        "archive add",
+	"archive extract":    "archive extract",
+	"archive list":       "archive list",
+	"archive test":       "archive test",
+	"assistant":          "assistant",
+	"attr":               "attrib",
+	"attrib":             "attrib",
+	"auto":               "smartcopy",
+	"backup":             "backup",
+	"backup set":         "backup set",
+	"backup verify":      "backup verify",
+	"balanced":           "balanced",
+	"batch":              "from",
+	"bc":                 "balanced",
+	"bcopy":              "balanced",
+	"c":                  "clean",
+	"can":                "can",
+	"cd":                 "check-duplicates",
+	"chain":              "chain",
+	"check":              "check",
+	"check-duplicates":   "check-duplicates",
+	"checksum":           "hash",
+	"checkup":            "checkup",
+	"clean":              "clean",
+	"cln":                "clean",
+	"cmp":                "compare",
+	"combine":            "combine",
+	"compare":            "compare",
+	"copies":             "copies",
+	"copy":               "copy",
+	"cp":                 "copy",
+	"damaged":            "safecopy",
+	"data append":        "data append",
+	"data get":           "data get",
+	"data patch":         "data patch",
+	"data query":         "data query",
+	"data validate":      "data validate",
+	"del":                "delete",
+	"delete":             "delete",
+	"du":                 "sizes",
+	"duplicate":          "check-duplicates",
+	"eject":              "eject",
+	"exists":             "exists",
+	"f":                  "fill",
+	"f v":                "fill verify",
+	"fastcopy":           "fastcopy",
+	"fc":                 "fastcopy",
+	"fcopy":              "fastcopy",
+	"fds extract":        "fdsec extract",
+	"fds info":           "fdsec info",
+	"fds list":           "fdsec list",
+	"fds register":       "fdsec register",
+	"fds unregister":     "fdsec unregister",
+	"fds verify":         "fdsec verify",
+	"fdsec extract":      "fdsec extract",
+	"fdsec info":         "fdsec info",
+	"fdsec list":         "fdsec list",
+	"fdsec register":     "fdsec register",
+	"fdsec unregister":   "fdsec unregister",
+	"fdsec verify":       "fdsec verify",
+	"fetch check":        "fetch check",
+	"fetch get":          "fetch get",
+	"fill":               "fill",
+	"fill verify":        "fill verify",
+	"find-text":          "find-text",
+	"findtext":           "find-text",
+	"from":               "from",
+	"ftext":              "find-text",
+	"hash":               "hash",
+	"health":             "info",
+	"hist":               "hist",
+	"history":            "hist",
+	"holders":            "holders",
+	"i":                  "info",
+	"info":               "info",
+	"link":               "link",
+	"list":               "list",
+	"lock acquire":       "lock acquire",
+	"lock release":       "lock release",
+	"lock status":        "lock status",
+	"ls":                 "list",
+	"max":                "maxcopy",
+	"maxcopy":            "maxcopy",
+	"mcopy":              "maxcopy",
+	"mcp":                "mcp",
+	"md":                 "mkdir",
+	"mirror":             "mirror",
+	"mkdir":              "mkdir",
+	"move":               "move",
+	"mv":                 "move",
+	"offload":            "offload",
+	"pack":               "archive",
+	"probe":              "probe",
+	"probe-port":         "probe-port",
+	"process stop":       "process stop",
+	"process watch":      "process watch",
+	"prune":              "prune",
+	"query adapters":     "query adapters",
+	"query apps":         "query apps",
+	"query certificates": "query certificates",
+	"query cpu":          "query cpu",
+	"query devices":      "query devices",
+	"query dns":          "query dns",
+	"query drives":       "query drives",
+	"query env":          "query env",
+	"query events":       "query events",
+	"query firmware":     "query firmware",
+	"query git":          "query git",
+	"query memory":       "query memory",
+	"query past":         "query past",
+	"query path":         "query path",
+	"query ports":        "query ports",
+	"query processes":    "query processes",
+	"query registry":     "query registry",
+	"query services":     "query services",
+	"query system":       "query system",
+	"query tasks":        "query tasks",
+	"query vm":           "query vm",
+	"re-hash":            "rehash",
+	"read-text":          "read-text",
+	"readtext":           "read-text",
+	"receipt verify":     "receipt verify",
+	"recover":            "recover",
+	"rehash":             "rehash",
+	"repair":             "recover",
+	"replace-text":       "replace-text",
+	"rescue":             "safecopy",
+	"restore":            "restore",
+	"retention":          "prune",
+	"reveal":             "reveal",
+	"rm":                 "delete",
+	"rtext":              "read-text",
+	"run":                "run",
+	"s":                  "info",
+	"safe":               "safecopy",
+	"safecopy":           "safecopy",
+	"sc":                 "synccopy",
+	"scopy":              "synccopy",
+	"script":             "from",
+	"search-text":        "find-text",
+	"secure":             "secure",
+	"select":             "select",
+	"short":              "info",
+	"size":               "sizes",
+	"sizes":              "sizes",
+	"smart":              "smartcopy",
+	"smartcopy":          "smartcopy",
+	"speed":              "speed",
+	"split":              "split",
+	"synccopy":           "synccopy",
+	"tail":               "tail",
+	"task register":      "task register",
+	"task remove":        "task remove",
+	"task show":          "task show",
+	"tempdir":            "tempdir",
+	"tempdir restore":    "tempdir restore",
+	"tempdir set":        "tempdir set",
+	"test":               "test",
+	"text-info":          "text-info",
+	"text-replace":       "replace-text",
+	"textinfo":           "text-info",
+	"tinfo":              "text-info",
+	"touch":              "touch",
+	"treplace":           "replace-text",
+	"turbo":              "maxcopy",
+	"unblock":            "unblock",
+	"undo":               "undo",
+	"unsecure":           "unsecure",
+	"vd add":             "vd add",
+	"vd adopt":           "vd adopt",
+	"vd attach":          "vd mount",
+	"vd auto":            "vd auto",
+	"vd autorepair":      "vd autorepair",
+	"vd autostart":       "vd autostart",
+	"vd chkdsk":          "vd chkdsk",
+	"vd clone":           "vd clone",
+	"vd close":           "vd close",
+	"vd compact":         "vd compact",
+	"vd create":          "vd new",
+	"vd destroy":         "vd destroy",
+	"vd detach":          "vd unmount",
+	"vd disks":           "vd disks",
+	"vd erase":           "vd destroy",
+	"vd export":          "vd export",
+	"vd ext":             "vd export",
+	"vd extract":         "vd export",
+	"vd forget":          "vd forget",
+	"vd format":          "vd format",
+	"vd grow":            "vd grow",
+	"vd guard":           "vd guard",
+	"vd i":               "vd info",
+	"vd image":           "vd image",
+	"vd info":            "vd info",
+	"vd list":            "vd list",
+	"vd ls":              "vd list",
+	"vd mnt":             "vd mount",
+	"vd mount":           "vd mount",
+	"vd new":             "vd new",
+	"vd open":            "vd open",
+	"vd pass":            "vd pass",
+	"vd register":        "vd register",
+	"vd resize":          "vd grow",
+	"vd run":             "vd run",
+	"vd save":            "vd save",
+	"vd seal":            "vd seal",
+	"vd share":           "vd share",
+	"vd shrink":          "vd compact",
+	"vd status":          "vd status",
+	"vd stop":            "vd stop",
+	"vd umount":          "vd unmount",
+	"vd unmount":         "vd unmount",
+	"vd unregister":      "vd unregister",
+	"vd verify":          "vd verify",
+	"vd vfy":             "vd verify",
+	"vm restart":         "vm restart",
+	"vm resume":          "vm resume",
+	"vm save":            "vm save",
+	"vm start":           "vm start",
+	"vm stop":            "vm stop",
+	"w":                  "wipe",
+	"wait":               "wait",
+	"wait-for":           "wait",
+	"waitfor":            "wait",
+	"watch":              "watch",
+	"wipe":               "wipe",
+	"write-text":         "write-text",
+	"writetext":          "write-text",
+	"wtext":              "write-text",
 }
 
 const catalogShortUsageTemplate = `
@@ -117,52 +368,96 @@ MAIN OPERATIONS:
   info         → Shows a drive's, folder's or file's size, free space and file system. Changes nothing.
   copy         → Copies files and folders. It picks the speed settings itself and steps down to a gentle mode if a drive fails.
   compare      → Compares two folders and shows what is missing or different. An optional rule can delete matching files.
-  check        → Reads every file to find ones that cannot be read or are suspiciously slow. Marks them as damaged.
+  check        → Reads parts of every file to find ones that cannot be read or are suspiciously slow. Marks them as damaged.
   cd           → Check for duplicate files (check-duplicates): Finds identical copies of a file by their contents. It can keep one and delete or move the rest.
   backup       → Packs a folder, drive or share into one zip any program can open, named source-date-time: Photos-2611171652.zip. (also: backup verify <archive>)
+  backup set   → Keeps a named list of folders and files from several places, packs them into one archive and puts them back where they came from.
   archive      → Archive files with optional encryption, retention and verified deletion.
   archive list → Lists every entry of a zip archive with its sizes and CRC-32 checksum, without changing the archive.
-  archive extract → Takes one entry out of a zip archive into a file and checks its CRC-32.
-  archive add  → Adds files to a zip archive that already exists, in the order given; every other entry stays byte for byte as it was.
+  archive extract → Takes entries, a selection or the whole of a zip archive out and checks every CRC-32.
+  archive test → Reads every entry of a zip archive and checks its CRC-32.
+  archive add  → Adds files and folders to a zip archive that already exists, in the order given; every other entry stays byte for byte as it was.
   offload      → Copy files to destination, verify SHA-256 and recycle verified sources.
   mirror       → One-way folder sync with optional pruning and read-back verification.
   restore      → Unpacks a FileDO backup, zip or sealed, and rebuilds the folder.
   wipe         → Deletes everything inside a folder and keeps the folder. You must type WIPE first.
   delete       → Moves files, folders or patterns to the Recycle Bin with a numbered undo run.
+  prune        → Removes old or excess files of one folder by retention rules; previews first.
   mkdir        → Creates one or several folders with their missing parents and records a numbered undo run.
+  link         → Makes a junction or a symbolic link with a preview and a numbered undo run.
+  split        → Cuts one large file into numbered parts with a checksum list beside them.
+  combine      → Puts the parts of a split file together again and checks every one of them.
+  eject        → Lets a USB stick, a memory card or an external disk go, so it is safe to unplug.
+  attrib       → Sets or clears read-only, hidden, system and archive attributes on files and folders with a numbered undo run.
+  touch        → Sets the modified, created or accessed date of files and folders with a numbered undo run.
+  unblock      → Removes the download mark from files, with a numbered undo run that puts it back.
+  assistant    → Hands an existing folder to an installed AI assistant from the command line.
   move         → Moves files or folders with a numbered undo run and optional safe replacement.
   undo         → Lists recent undoable runs or restores a previous run without overwriting newer files.
   rehash       → Rewrites files in place with a new SHA-256 and a tiny valid size change, skipping unsupported files.
   list         → Lists files by name pattern, modification age and size with full totals. Changes nothing.
   select       → Filter files by rules and run an action on the matches.
   sizes        → Sums subfolder sizes and file counts, largest first, with grand totals. Changes nothing.
-  hash         → Computes SHA-256, SHA-1 or MD5 checksums, checks against a value or saved list, or writes a list.
+  exists       → Says whether files and folders exist, and which of the two they are. Changes nothing.
+  lock acquire → Takes a lock file, so scripts do not work on the same thing at once.
+  lock status  → Shows whether a lock file is free or held, and by whom. Changes nothing.
+  lock release → Removes a lock you hold.
+  watch        → Shows what is created, changed, renamed and deleted in a folder, as it happens.
+  tail         → Shows the new lines of a log as they are written.
+  tempdir      → Shows where TEMP points and which drives could hold it. Changes nothing.
+  tempdir set  → Moves your TEMP and TMP to another folder on a local disk.
+  tempdir restore → Puts your TEMP and TMP back.
+  holders      → Names the programs that hold a file or the files of a folder. Changes nothing.
+  process stop → Stops one verified local process by PID with a name or start-time guard.
+  process watch → Watches memory and handles of one program and judges them against limits.
+  hash         → Computes SHA-256, SHA-1, MD5 or CRC32 checksums, checks against a value or saved list, or writes a list.
   replace-text → Replaces plain text or .NET regex patterns and inserts, appends or deletes lines atomically.
   text-info    → Reports text encoding, BOM, line-ending style and broken characters. Changes nothing.
   read-text    → Prints a text file or line range as UTF-8 with its encoding, BOM and line endings. Changes nothing.
-  wait         → Waits until a file, folder, log line or process meets a condition within a timeout.
+  write-text   → Writes text to one file from --text or stdin, or adds to its end. Overwrites only with --replace.
+  find-text    → Searches text across a folder tree in any supported encoding and streams matches live. Changes nothing.
+  wait         → Waits until a file, folder, log line, process or device meets a condition within a timeout.
+  run          → Runs a long command under supervision with a log, time limits and a background mode.
   speed        → Measures how fast a drive or folder writes and reads, using a temporary file it removes afterwards.
   fill         → Fills the free space with test files until it is full. With del it removes them afterwards, which overwrites the free space. (also: fill verify)
   clean        → Deletes the test files FileDO left behind (FILL_ and speedtest_ files). Asks first.
+  checkup      → Checks a new drive in one run: information, health, speed and capacity, with one verdict.
   test         → Checks that a drive really holds what it claims, to spot fake USB sticks and cards. Add del to clean up afterwards.
   probe        → A one-minute check of a drive's real size straight on the disk. Needs Administrator.
+  probe-port   → Checks one or more TCP host:port endpoints in parallel and reports open, refused or timeout.
+  fetch check  → Asks a web address and shows the answer, the redirects and the certificate dates.
+  fetch get    → Downloads one file and publishes it only when it is complete and correct.
   recover      → Repairs a drive Windows cannot read properly (chkdsk, then an optional quick format). Needs Administrator.
   from         → Runs a list of FileDO commands from a text file, one per line.
   chain        → Run a multi-step command pipeline with result gates.
   apply        → Execute a saved dry-run JSON plan after snapshot check.
   receipt      → receipt verify: Verify a JSON proof receipt seal and optionally check disk files.
   hist         → Shows what FileDO did recently.
+  task register → Registers a scheduled task for you.
+  task remove  → Removes a scheduled task, with undo.
+  task show    → Shows one scheduled task in full.
   vm start     → Starts a Hyper-V virtual machine and waits until it runs.
   vm stop      → Shuts a Hyper-V virtual machine down and waits until it is off.
+  vm save      → Saves the state of a Hyper-V virtual machine and stops it.
+  vm restart   → Restarts a Hyper-V virtual machine.
+  vm resume    → Resumes a paused or saved Hyper-V virtual machine.
+  can          → Says whether this FileDO takes a command with the given options: yes or no in one line.
+  copies       → Lists every filedo.exe on this computer with its version and marks the one started by default.
+  mcp          → Starts the tool server for agent programs: JSON-RPC on stdin and stdout, each call run as a filedo command.
+  data validate → Validates JSON, JSONL, XML, INI or CSV syntax without modifying the file.
+  data get     → Reads one value by path from a JSON, XML, INI or CSV file.
+  data query   → Filters, projects, sorts and tails rows from JSON, JSONL, XML, INI or CSV files.
+  data append  → Appends validated JSON records to a JSONL file under an exclusive lock.
+  data patch   → Patches fields in a JSON, XML, INI or CSV file while keeping layout and encoding.
   secure       → Packs a file or folder into a password-protected .fd-sec container.
   unsecure     → Takes a file or folder out of a .fd-sec container, after the password.
   reveal       → Opens a file from a .fd-sec container in its own program, from a temporary read-only copy that is removed afterwards.
-  query        → Read live Windows facts or local Git history (system, cpu, processes, drives, devices, git, vm)
+  query        → Read live Windows facts or local Git history (system, firmware, processes, drives, devices, path, env, apps, registry, services, tasks, events, git, vm, past)
   vd           → Virtual disks: .fdd containers & GPT partitions (new, mount,
                  run, unmount, info, verify, export, save, compact, grow,
                  format, chkdsk, seal, clone, pass, destroy, list, status,
                  add, forget, auto, share, open, close, autostart, stop,
-                 disks, image, adopt, guard, register, unregister)
+                 autorepair, disks, image, adopt, guard, register, unregister)
 
 COPY MODES:
   copy       → Copies files and folders. It picks the speed settings itself and steps down to a gentle mode if a drive fails.
@@ -175,7 +470,7 @@ COPY MODES:
 
 CONTAINER & APP COMMANDS:
   fdsec        → fdsec info | verify | register | unregister (.fd-sec inspection & Explorer menu)
-  app pipe     → commands, version, status, show, quit, disk-manager show, settings show, tray start, job list, job stop, open
+  app pipe     → commands, version, status, show, quit, disk-manager show, settings show, tray start, job list, job stop, job run, job start, job continue, job move, job hold, open
 
 TARGETS:
   Drive           → A drive letter such as D: or volume root.
@@ -188,6 +483,7 @@ TARGETS:
 OPTIONS:
   --json             → Print one machine-readable JSON result line.
   nohist             → Do not record this run in history.json.
+  --quiet            → Print only the result: no header, hints, progress or closing lines.
   --turbo            → Maximize memory buffers and parallel workers (conflicts with --background).
   --background       → Lower CPU, I/O and memory priority (conflicts with --turbo).
   --verified         → Flush and re-read written bytes unbuffered to verify SHA-256 (conflicts with --dry-run).
@@ -206,9 +502,9 @@ OPTIONS:
   --resume           → Continue from saved checkpoint or partial transfer state.
   pe:<VAR>|pf:<file>|k:<keyfile>|p:<pw> → Read password from env var (pe:), file (pf:), or keyfile (k:).
   --stop-file        → Path watched to trigger a graceful stop.
+  --events           → Path of the JSON Lines event stream of a supervised run.
   --no-ui            → Suppress GUI launch on empty args (or FILEDO_NO_UI=1)
   --pause            → Wait for Enter before the window closes
-  --events <path>    → Write opt-in JSON Lines supervisor event stream
 
 EXIT CODES (unified across all operations):
   0 Passed or done; 1 Command ran and found a defect or failed; 2 Not proven
@@ -220,6 +516,15 @@ EXIT CODES (unified across all operations):
   container; 21 Damaged or truncated container; 22 Unsupported container
   format or feature; 23 Virtual disk transport unavailable; 24 Virtual disk
   container is busy or locked
+  The verdict word goes with the code: Passed (a question was answered and
+  nothing is wrong), Done (the work was carried out), Failed (a defect was
+  found or a container answered no), Stopped (stopped by the caller) and Not
+  proven (the run could not judge).
+  Codes 20-24 are container outcomes, reported as they are by one container
+  command.
+  In a batch of more than one line, a container code 20 or 21 ends the whole
+  run with 1 (Failed), and the codes 22, 23 and 24 end it with 2 (Not proven).
+  filedo.exe help exit-codes      → The codes with their verdict words
 
 MORE INFO:
   filedo.exe help                 → Show full command reference

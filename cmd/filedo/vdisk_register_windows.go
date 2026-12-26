@@ -40,10 +40,12 @@ import (
 //	FileDO.DiskContainer         (Default), FriendlyTypeName = FileDO disk container;
 //	                             FileDO.RegisteredBy = <this filedo.exe>
 //	  \DefaultIcon               <install>\icons\content.disk-container.ico
-//	  \shell                     (Default) = mount
+//	  \shell                     (Default) = every verb key in menu order, mount first
 //	  \shell\mount               MUIVerb = Mount with FileDO;  \command = "<install>\filedo_win.exe" "%1"
 //	  \shell\mountro             MUIVerb = Mount read-only;    \command = .. --mount-ro "%1"
 //	  \shell\unmount             MUIVerb = Unmount;            \command = .. --unmount "%1"
+//	  \shell\<verb>              info, verify, compact, password, seal, export;
+//	                             \command = .. --<verb> "%1"
 //
 // Unmount is always present (spec 6.1 as amended 2026-09-26): a classic verb
 // cannot be shown conditionally, and on a container that is not mounted the
@@ -69,16 +71,25 @@ const (
 
 // vdShellVerb is one verb of the document type. key is the registry key name
 // (and the verb's canonical name); args follow the GUI's path, with "%1"
-// where the shell puts the clicked file.
+// where the shell puts the clicked file. resID is the frozen Win32 STRINGTABLE
+// resource ID in FileDOShell.dll (shellext/menu_strings.h).
 type vdShellVerb struct {
 	key, label, args string
+	resID            int
 }
 
-// vdShellVerbs are the verbs of spec 6.1, the default one first.
+// vdShellVerbs are the verbs of spec 6.1, the default one first. Their order
+// is the menu order: it is written as the value of the shell key.
 var vdShellVerbs = []vdShellVerb{
-	{key: "mount", label: "Mount with FileDO", args: `"%1"`},
-	{key: "mountro", label: "Mount read-only", args: `--mount-ro "%1"`},
-	{key: "unmount", label: "Unmount", args: `--unmount "%1"`},
+	{key: "mount", label: "Mount with FileDO", args: `"%1"`, resID: idsFddMount},
+	{key: "mountro", label: "Mount read-only", args: `--mount-ro "%1"`, resID: idsFddMountRO},
+	{key: "unmount", label: "Unmount", args: `--unmount "%1"`, resID: idsFddUnmount},
+	{key: "info", label: "Information", args: `--info "%1"`, resID: idsFddInfo},
+	{key: "verify", label: "Verify", args: `--verify "%1"`, resID: idsFddVerify},
+	{key: "compact", label: "Compact", args: `--compact "%1"`, resID: idsFddCompact},
+	{key: "password", label: "Change password", args: `--password "%1"`, resID: idsFddPassword},
+	{key: "seal", label: "Seal", args: `--seal "%1"`, resID: idsFddSeal},
+	{key: "export", label: "Export", args: `--export "%1"`, resID: idsFddExport},
 }
 
 // vdShellCommand is one verb's command line: the GUI beside this exe, quoted,
@@ -214,6 +225,8 @@ func vdShellRegister(allUsers bool) error {
 	if ico, ok := fdsecMeaningIcon(exe, vdContainerIcon); ok {
 		icon = ico
 	}
+	labels := newShellLabelResolver(exe)
+	typeMui, typeDefault := labels.muiAndDefault(idsFddType, vdTypeLabel)
 
 	// The extension first, remembering whoever owned it, so unregister can
 	// hand it back instead of leaving a file type nobody opens.
@@ -229,15 +242,16 @@ func vdShellRegister(allUsers bool) error {
 		// "Open with" when another program later claims .fdd, and is
 		// displaced from the default without being erased.
 		{vdExtension + `\OpenWithProgids`, vdProgID, ""},
-		{vdProgID, "", vdTypeLabel},
-		{vdProgID, "FriendlyTypeName", vdTypeLabel},
+		{vdProgID, "", typeDefault},
+		{vdProgID, "FriendlyTypeName", typeMui},
 		{vdProgID, fdsecOwnerValue, exe},
 		{vdProgID + `\DefaultIcon`, "", icon},
-		{vdProgID + `\shell`, "", vdShellVerbs[0].key},
+		{vdProgID + `\shell`, "", vdVerbKeys()},
 	}
 	for _, v := range vdShellVerbs {
+		verbMui, _ := labels.muiAndDefault(v.resID, v.label)
 		steps = append(steps,
-			step{vdProgID + `\shell\` + v.key, "MUIVerb", v.label},
+			step{vdProgID + `\shell\` + v.key, "MUIVerb", verbMui},
 			step{vdProgID + `\shell\` + v.key + `\command`, "", vdShellCommand(gui, v)},
 		)
 	}

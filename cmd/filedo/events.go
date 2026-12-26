@@ -7,6 +7,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"filedo/callstat"
 )
 
 // The machine channel: one JSON object per line, appended to the file the
@@ -101,7 +103,7 @@ func (em *EventManager) Emit(kind EventKind, data map[string]interface{}) {
 	}
 
 	_, _ = em.file.Write(append(bytes, '\n'))
-	_ = em.file.Sync()
+	_ = callstat.Sync("flush.events", em.file)
 }
 
 // jsonSafe copies a value tree with every non-finite float replaced by nil.
@@ -146,7 +148,7 @@ func (em *EventManager) Close() {
 	defer em.mu.Unlock()
 
 	if !em.closed && em.file != nil {
-		_ = em.file.Sync()
+		_ = callstat.Sync("flush.events", em.file)
 		_ = em.file.Close()
 		em.closed = true
 	}
@@ -158,12 +160,24 @@ func EmitRunEvent(version, command, target string, args []string) {
 	if globalEventManager == nil {
 		return
 	}
-	globalEventManager.Emit(EventKindRun, map[string]interface{}{
+	data := map[string]interface{}{
 		"version": version,
 		"command": command,
 		"target":  redactCredentialTarget(target),
 		"args":    redactCredentialArgs(args),
-	})
+	}
+	// CLI-EVENT-STREAM 0.20 rule 18 (FILEDO-0415): the run id is copied only
+	// when the caller named one - FileDO never invents it for the stream - and
+	// the origin is the asker's word, granting nothing. Both stay out of the
+	// stream unless the caller gave them, so a 0.19 caller's stream is
+	// unchanged byte for byte; the card and history carry the defaulted origin.
+	if runIdentity.runIDGiven {
+		data["runId"] = runIdentity.runID
+	}
+	if runIdentity.originGiven {
+		data["origin"] = runIdentity.origin
+	}
+	globalEventManager.Emit(EventKindRun, data)
 }
 
 func EmitStepEvent(name, description string) {
@@ -177,17 +191,29 @@ func EmitStepEvent(name, description string) {
 }
 
 func EmitProgressEvent(doneItems, totalItems, doneBytes, totalBytes int64, speedBps float64, message string) {
+	emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes, speedBps, -1, message)
+}
+
+// emitProgressEventLeft is EmitProgressEvent with the time left
+// (CLI-EVENT-STREAM rule 19, FILEDO-0412). A negative secondsLeft means the
+// producer has no grounds for an estimate and the member is left out: absent
+// is "unknown", never zero.
+func emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes int64, speedBps, secondsLeft float64, message string) {
 	if globalEventManager == nil {
 		return
 	}
-	globalEventManager.Emit(EventKindProgress, map[string]interface{}{
+	data := map[string]interface{}{
 		"doneItems":  doneItems,
 		"totalItems": totalItems,
 		"doneBytes":  doneBytes,
 		"totalBytes": totalBytes,
 		"speedBps":   speedBps,
-		"message":    message,
-	})
+		"message":    chainProgressMessage(message),
+	}
+	if secondsLeft >= 0 {
+		data["secondsLeft"] = secondsLeft
+	}
+	globalEventManager.Emit(EventKindProgress, data)
 }
 
 func EmitFindingEvent(findingType, message string, details map[string]interface{}) {

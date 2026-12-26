@@ -16,7 +16,8 @@ import (
 	"filedo/fsx"
 )
 
-// Appending single files to a zip that already exists (FILEDO-0360).
+// Appending files and folder entries to a zip that already exists (FILEDO-0360,
+// FILEDO-0507).
 //
 // The zip is never edited in place. A new zip is written beside it under a
 // partial name: every entry already in the zip is copied as it is stored (the
@@ -25,10 +26,16 @@ import (
 // what was planned, and only then does it take the place of the old zip. A stop,
 // a failure or a crash leaves the old zip exactly as it was.
 
-// AppendItem is one file to add to an existing zip.
+// AppendItem is one file, folder, or entry from another zip to add to a zip.
 type AppendItem struct {
 	Name string // the entry name, as EntryName returned it
-	Path string // the file on disk
+	Path string // the file or folder on disk (empty when From is set)
+	// Dir adds a folder entry, so an empty folder survives. A folder the zip
+	// already holds is merged into: no second entry is written for it.
+	Dir bool
+	// From copies an entry directly from another open zip without extracting
+	// to disk, keeping its stored data, compression method and modification time.
+	From *zip.File
 }
 
 // AppendOptions tunes Append and PlanAppend.
@@ -37,6 +44,8 @@ type AppendOptions struct {
 	// new entry stays where the old one stood. Without it, a name already in the
 	// zip is refused and nothing is written.
 	Replace bool
+	// Create makes a new zip when there is none at the path.
+	Create bool
 	// Level is the deflate level of the new entries: 0 stores them, 1-9
 	// deflates them, a negative value takes the default (6).
 	Level int
@@ -61,6 +70,7 @@ type AppendPlan struct {
 	Existing   int      // entries in the zip now
 	Added      []string // names new to the zip, in the order they will be appended
 	Replaced   []string // names whose existing entry is replaced where it stands
+	AddedDirs  []string // folder names new to the zip, without the trailing slash
 	AddedBytes int64    // bytes of the files to add, before compression
 	Total      int      // entries the zip will hold afterwards
 }
@@ -89,7 +99,7 @@ func refusef(format string, a ...interface{}) error {
 
 // EntryName turns a name for a new entry into the form the zip stores: '/'
 // separated, relative, every part one Windows can create. A folder name (a
-// trailing slash) is refused: Append adds files.
+// trailing slash) is refused: a folder item says so by AppendItem.Dir.
 func EntryName(name string) (string, error) {
 	rel, dir, err := cleanName(strings.TrimSpace(name))
 	if err != nil {
@@ -143,10 +153,28 @@ func planAppend(files []*zip.File, items []AppendItem, replace bool) (*appendLay
 	newFile := map[string]string{} // folded name of a new file -> the name given
 	newDirs := map[string]bool{}
 	for i, it := range items {
-		if it.Name == "" || it.Path == "" {
-			return nil, errors.New("an entry needs a name and a file")
+		if it.Name == "" || (it.Path == "" && it.From == nil) {
+			return nil, errors.New("an entry needs a name and a source")
 		}
 		key := foldName(it.Name)
+		if it.Dir {
+			for p := key; p != ""; p = parentOf(p) {
+				if other, ok := newFile[p]; ok {
+					return nil, refusef("%q cannot be added: %q is a file being added in the same run", it.Name, other)
+				}
+				if idx, ok := fileAt[p]; ok {
+					return nil, refusef("%q cannot be added: %q is a file in the zip, not a folder", it.Name, files[idx[0]].Name)
+				}
+			}
+			if !dirs[key] && !newDirs[key] {
+				lay.tail = append(lay.tail, i)
+				lay.AddedDirs = append(lay.AddedDirs, it.Name)
+			}
+			for p := key; p != ""; p = parentOf(p) {
+				newDirs[p] = true
+			}
+			continue
+		}
 		if prev, dup := newFile[key]; dup {
 			return nil, refusef("the files for %q and %q would be stored under one entry name", prev, it.Name)
 		}
@@ -193,8 +221,12 @@ func parentOf(key string) string {
 	return ""
 }
 
-func openZipForAppend(path string) (*zip.ReadCloser, error) {
+// openZipForAppend returns nil without an error for a zip that create lets be new.
+func openZipForAppend(path string, create bool) (*zip.ReadCloser, error) {
 	zr, err := zip.OpenReader(path)
+	if create && errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
 		return nil, err
 	}
@@ -205,19 +237,35 @@ func openZipForAppend(path string) (*zip.ReadCloser, error) {
 // size of each file to add is read from disk; a file that cannot be read is
 // reported here, before anything is written.
 func PlanAppend(zipPath string, items []AppendItem, o AppendOptions) (AppendPlan, error) {
-	zr, err := openZipForAppend(zipPath)
+	zr, err := openZipForAppend(zipPath, o.Create)
 	if err != nil {
 		return AppendPlan{}, err
 	}
-	defer zr.Close()
-	lay, err := planAppend(zr.File, items, o.Replace)
+	var old []*zip.File
+	if zr != nil {
+		defer zr.Close()
+		old = zr.File
+	}
+	lay, err := planAppend(old, items, o.Replace)
 	if err != nil {
 		return AppendPlan{}, err
 	}
 	for _, it := range items {
+		if it.From != nil {
+			if !it.Dir {
+				lay.AddedBytes += int64(it.From.UncompressedSize64)
+			}
+			continue
+		}
 		st, serr := os.Stat(it.Path)
 		if serr != nil {
 			return AppendPlan{}, serr
+		}
+		if it.Dir {
+			if !st.IsDir() {
+				return AppendPlan{}, fmt.Errorf("%s is not a folder", it.Path)
+			}
+			continue
 		}
 		if !st.Mode().IsRegular() {
 			return AppendPlan{}, fmt.Errorf("%s is not a regular file", it.Path)
@@ -237,7 +285,8 @@ type outEntry struct {
 }
 
 // Append adds the files to the zip at zipPath, as the package comment says. The
-// zip must exist and be readable as a zip; its comment is kept.
+// zip must exist and be readable as a zip, unless o.Create allows a new one; its
+// comment is kept.
 func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, error) {
 	if o.Level > 9 {
 		return AppendResult{}, fmt.Errorf("zip level %d is outside 0-9", o.Level)
@@ -247,22 +296,29 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 		level = 6
 	}
 	zst, err := os.Stat(zipPath)
-	if err != nil {
+	fresh := o.Create && errors.Is(err, os.ErrNotExist)
+	if err != nil && !fresh {
 		return AppendResult{}, err
 	}
-	if !zst.Mode().IsRegular() {
+	if !fresh && !zst.Mode().IsRegular() {
 		return AppendResult{}, fmt.Errorf("%s is not a regular file", zipPath)
 	}
 	for _, it := range items {
+		if it.From != nil {
+			continue
+		}
 		if same, serr := fsx.SameFile(zipPath, it.Path); serr == nil && same {
 			return AppendResult{}, refusef("%s is the zip itself and cannot be added to it", it.Path)
 		}
 	}
-	zr, err := openZipForAppend(zipPath)
+	zr, err := openZipForAppend(zipPath, fresh)
 	if err != nil {
 		return AppendResult{}, err
 	}
-	zrClosed := false
+	zrClosed := zr == nil
+	if zr == nil {
+		zr = &zip.ReadCloser{}
+	}
 	closeReader := func() {
 		if !zrClosed {
 			zrClosed = true
@@ -279,7 +335,7 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 	pf, err := fsx.CreatePartialExclusive(zipPath)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return AppendResult{}, refusef("%s is left over from an earlier run and is in the way; remove it and run again", zipPath+fsx.PartialSuffix)
+			return AppendResult{}, refusef("%s is left over from an earlier run and is in the way; remove it and run again", fsx.PartialName(zipPath))
 		}
 		return AppendResult{}, err
 	}
@@ -322,7 +378,9 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 		if werr != nil {
 			return werr
 		}
-		newFiles++
+		if !items[i].Dir {
+			newFiles++
+		}
 		out = append(out, e)
 		if o.Progress != nil {
 			o.Progress(newFiles, newBytes)
@@ -369,14 +427,21 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 		return fail(err)
 	}
 	closeReader()
-	if st, serr := os.Stat(zipPath); serr != nil {
+	if fresh {
+		// The commit below refuses a zip that somebody else made meanwhile.
+	} else if st, serr := os.Stat(zipPath); serr != nil {
 		return fail(serr)
 	} else if st.Size() != zst.Size() || !st.ModTime().Equal(zst.ModTime()) {
 		return fail(ErrChangedDuringAppend)
 	}
 	commit := o.Commit
 	if commit == nil {
-		commit = func(p *fsx.PartialFile) error { return p.ReplaceOriginal(time.Time{}) }
+		commit = func(p *fsx.PartialFile) error {
+			if fresh {
+				return p.Commit(time.Time{}, false)
+			}
+			return p.ReplaceOriginal(time.Time{})
+		}
 	}
 	if err := commit(pf); err != nil {
 		return fail(err)
@@ -393,6 +458,61 @@ func Append(zipPath string, items []AppendItem, o AppendOptions) (AppendResult, 
 // the read-back can hold the zip to it. A file that is not the size it had when
 // it was opened changed while it was read, and is refused.
 func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte, stop func() bool, progress func(n int64)) (outEntry, error) {
+	if it.From != nil {
+		wantName := it.Name
+		if it.Dir {
+			wantName += "/"
+		}
+		if it.From.Name == wantName {
+			if err := zw.Copy(it.From); err != nil {
+				return outEntry{}, fmt.Errorf("copying the entry %q: %w", it.From.Name, err)
+			}
+		} else {
+			h := it.From.FileHeader
+			h.Name = wantName
+			h.Flags &^= 0x8 // CreateRaw writes CRC/sizes in the local header rather than a trailing data descriptor
+			fw, err := zw.CreateRaw(&h)
+			if err != nil {
+				return outEntry{}, err
+			}
+			ra, err := it.From.OpenRaw()
+			if err != nil {
+				return outEntry{}, err
+			}
+			for {
+				if stop != nil && stop() {
+					return outEntry{}, ErrStopped
+				}
+				k, rerr := ra.Read(buf)
+				if k > 0 {
+					if _, werr := fw.Write(buf[:k]); werr != nil {
+						return outEntry{}, werr
+					}
+				}
+				if rerr == io.EOF {
+					break
+				}
+				if rerr != nil {
+					return outEntry{}, rerr
+				}
+			}
+		}
+		if !it.Dir && progress != nil {
+			progress(int64(it.From.UncompressedSize64))
+		}
+		return outEntry{name: wantName, orig: it.From}, nil
+	}
+	if it.Dir {
+		st, err := os.Stat(it.Path)
+		if err != nil {
+			return outEntry{}, err
+		}
+		h := entryHeader(it.Name+"/", zip.Store, fsx.ModTimeOf(st), fsx.AttrsOf(st))
+		if _, err := zw.CreateHeader(h); err != nil {
+			return outEntry{}, err
+		}
+		return outEntry{name: h.Name}, nil
+	}
 	f, err := os.Open(it.Path)
 	if err != nil {
 		return outEntry{}, err
@@ -405,7 +525,7 @@ func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte
 	if !st.Mode().IsRegular() {
 		return outEntry{}, fmt.Errorf("%s is not a regular file", it.Path)
 	}
-	h := &zip.FileHeader{Name: it.Name, Method: method, Modified: st.ModTime()}
+	h := entryHeader(it.Name, method, fsx.ModTimeOf(st), fsx.AttrsOf(st))
 	h.UncompressedSize64 = uint64(st.Size())
 	fw, err := zw.CreateHeader(h)
 	if err != nil {
@@ -446,7 +566,7 @@ func writeAppendedEntry(zw *zip.Writer, it AppendItem, method uint16, buf []byte
 // bytes it had; a new entry must decode to the bytes that were read from its
 // file and match their checksum.
 func verifyAppended(path string, want []outEntry, stop func() bool) error {
-	zr, err := openZipForAppend(path)
+	zr, err := openZipForAppend(path, false)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrVerify, err)
 	}

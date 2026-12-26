@@ -5,20 +5,27 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"filedo/hvguests"
 )
 
-// `filedo vm start|stop <guest> [--wait <dur>]` starts or stops one Hyper-V guest
-// (FILEDO-0362). It works only while the owner's switch "let other programs ask
-// FileDO to work with my files, screen, clipboard or the network" is on, and
-// stops a guest through the guest's own shutdown, never by cutting its power.
+// `filedo vm start|stop|save|restart|resume <guest> [--wait <dur>]` changes the
+// state of one Hyper-V guest (FILEDO-0362, FILEDO-1440). It works only while the
+// owner's switch "let other programs ask FileDO to work with my files, screen,
+// clipboard or the network" is on. A guest's power is cut only by "restart
+// --force"; without it stop and restart go through the guest's own shutdown. A
+// change Hyper-V refuses to the caller is asked of filedoserv.
 
-const vmUsage = "Expected vm start|stop <guest> [--wait <dur>]. Run filedo help"
+const vmUsage = "Expected vm start|stop|save|restart|resume <guest> [--wait <dur>] (restart also takes --force). Run filedo help"
+
+// vmOpForced is the operation of "restart --force": the hard restart.
+const vmOpForced = hvguests.ChangeRestartForce
 
 // parseVMArgs reads the operation, the guest name and --wait. A name that starts
 // with a hyphen is given after "--".
 func parseVMArgs(args []string) (op, name string, wait time.Duration, err error) {
 	wait = vmDefaultWait
-	seenWait := false
+	seenWait, force := false, false
 	endOpts := false
 	var words []string
 	for i := 0; i < len(args); i++ {
@@ -29,6 +36,10 @@ func parseVMArgs(args []string) (op, name string, wait time.Duration, err error)
 		}
 		if !endOpts && len(tok) > 1 && strings.HasPrefix(tok, "-") {
 			key, val, hasVal := strings.Cut(tok, "=")
+			if strings.EqualFold(tok, "--force") && !force {
+				force = true
+				continue
+			}
 			if !strings.EqualFold(key, "--wait") || seenWait {
 				return "", "", 0, exitClassf(10, "%s", vmUsage)
 			}
@@ -53,8 +64,16 @@ func parseVMArgs(args []string) (op, name string, wait time.Duration, err error)
 		return "", "", 0, exitClassf(10, "%s", vmUsage)
 	}
 	op = strings.ToLower(words[0])
-	if op != "start" && op != "stop" {
+	switch op {
+	case "start", "stop", "save", "restart", "resume":
+	default:
 		return "", "", 0, exitClassf(10, "Unknown vm operation %q. %s", words[0], vmUsage)
+	}
+	if force {
+		if op != "restart" {
+			return "", "", 0, exitClassf(10, "--force applies to vm restart only. %s", vmUsage)
+		}
+		op = vmOpForced
 	}
 	name = strings.TrimSpace(words[1])
 	if name == "" {
@@ -68,6 +87,10 @@ func handleVMCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		usageFailure("vm", append([]string{"vm"}, args...), "%v", err)
 		return err
+	}
+	force := op == vmOpForced
+	if force {
+		op = "restart"
 	}
 	command := "vm " + op
 	hl.SetCommand("vm", name, command)
@@ -95,7 +118,14 @@ func handleVMCommand(args []string, hl *HistoryLogger) error {
 	}
 
 	runStep(command, fmt.Sprintf("%s the guest %q (wait up to %s)", op, name, wait))
-	res, err := vmChangeState(inspectContext(), op, name, wait)
+	change := op
+	if force {
+		change = vmOpForced
+	}
+	res, err := vmChangeState(inspectContext(), change, name, wait)
+	if jsonRefusalReason(err) == reasonPermission {
+		res, err = askVMChange(change, name, wait, err)
+	}
 	if err != nil {
 		return err
 	}

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"filedo/netdiag"
 )
 
 // Credential redaction for history, the batch-line console echo and any other
@@ -28,7 +30,7 @@ var fdsecFamilyToken = map[string]bool{
 // container path as its next token, and that path is not the secret.
 func fdsecSubVerb(s string) bool {
 	switch s {
-	case "info", "verify", "register", "unregister":
+	case "info", "verify", "list", "extract", "register", "unregister":
 		return true
 	}
 	return false
@@ -97,6 +99,8 @@ func redactCredentialArgs(args []string) []string {
 			out[i] = "p:***"
 		}
 	}
+	redactQueryPastText(out)
+	redactFetchHeaders(out)
 	// The backup pair names its verb first; `sec` after it is an option of
 	// backup, not the fdsec verb, so the pair is screened by its own grammar.
 	if at := backupVerbAt(out); at >= 0 {
@@ -139,12 +143,15 @@ func redactCredentialArgs(args []string) []string {
 		return out
 	}
 	start := verbAt + 1
+	extract := false // fdsec extract: an --entry value is a sealed name
+	redactNext := false
 	fam := strings.ToLower(out[verbAt])
 	if (fam == "fdsec" || fam == "fds") && start < len(out) && fdsecSubVerb(strings.ToLower(out[start])) {
 		sub := strings.ToLower(out[start])
 		start++
-		// info and verify name the container next; it is a path.
-		if (sub == "info" || sub == "verify") && start < len(out) {
+		// info, verify, list and extract name the container next; it is a path.
+		extract = sub == "extract"
+		if (sub == "info" || sub == "verify" || sub == "list" || extract) && start < len(out) {
 			if !fdsecCredentialToken(out[start]) && fdsecContainerSlotUnrecognised(out[start], start+1 < len(out)) {
 				out[start] = "***"
 			}
@@ -156,6 +163,28 @@ func redactCredentialArgs(args []string) []string {
 	for i := start; i < len(out); i++ {
 		t := out[i]
 		lt := strings.ToLower(t)
+		if redactNext {
+			redactNext = false
+			out[i] = "***"
+			continue
+		}
+		if extract {
+			if lt == "--entry" {
+				redactNext = true
+				continue
+			}
+			if strings.HasPrefix(lt, "--entry=") {
+				out[i] = t[:len("--entry=")] + "***"
+				continue
+			}
+			if lt == "--temp" || strings.HasPrefix(lt, "--entries-from=") {
+				continue
+			}
+			if lt == "--entries-from" {
+				keepNext = true
+				continue
+			}
+		}
 		if keepNext {
 			keepNext = false
 			continue
@@ -193,6 +222,67 @@ func redactCredentialArgs(args []string) []string {
 	return out
 }
 
+// redactQueryPastText hides what `query past --text` looks for: a user who checks
+// the history for a password must not leave it in history.json (FILEDO-1095).
+// cmdmask holds the same rule for the lines filedoserv stores.
+func redactQueryPastText(out []string) {
+	var query, past bool
+	for i := 0; i < len(out); i++ {
+		lt := strings.ToLower(out[i])
+		switch {
+		case past && lt == "--text" && i+1 < len(out):
+			i++
+			out[i] = "***"
+		case past && strings.HasPrefix(lt, "--text="):
+			out[i] = out[i][:len("--text=")] + "***"
+		case query && lt == "past":
+			past = true
+		case lt == "query":
+			query = true
+		}
+	}
+}
+
+// redactFetchHeaders hides sensitive request header values (and malformed
+// colon-less values) passed to `fetch --header` in history, event streams and
+// run reports. Safe headers like User-Agent and Accept stay readable.
+func redactFetchHeaders(out []string) {
+	seenFetch := false
+	for i := 0; i < len(out); i++ {
+		t := out[i]
+		lt := strings.ToLower(t)
+		if !seenFetch {
+			if lt == "fetch" {
+				seenFetch = true
+			}
+			continue
+		}
+		if t == "--" {
+			return
+		}
+		switch {
+		case lt == "--header" && i+1 < len(out):
+			i++
+			out[i] = redactFetchHeaderValue(out[i])
+		case strings.HasPrefix(lt, "--header="):
+			out[i] = t[:len("--header=")] + redactFetchHeaderValue(t[len("--header="):])
+		}
+	}
+}
+
+func redactFetchHeaderValue(raw string) string {
+	colon := strings.IndexByte(raw, ':')
+	if colon <= 0 {
+		return "***"
+	}
+	name := raw[:colon]
+	val := raw[colon+1:]
+	if netdiag.IsSensitiveHeader(name, val) {
+		return strings.TrimRight(name, " \t") + ": ***"
+	}
+	return raw
+}
+
 // ------------------------------------------------------------ the backup pair
 
 // backupVerbAt is the index of a backup or restore verb that opens a line - the
@@ -207,6 +297,48 @@ func backupVerbAt(out []string) int {
 	return -1
 }
 
+// redactBackupSetArgs screens a `backup set` line from its subcommand on:
+// names, paths and patterns stay; where a password source is taken, a second
+// bare word becomes *** - it may be a password typed without its p:.
+func redactBackupSetArgs(out []string, at int) {
+	sub := strings.ToLower(out[at])
+	if sub != "run" && sub != "map" && sub != "restore" && sub != "plan" && sub != "delete" && sub != "show" {
+		return
+	}
+	haveName := false
+	for i := at + 1; i < len(out); i++ {
+		t := out[i]
+		lt := strings.ToLower(t)
+		switch {
+		case lt == "to" || lt == "stem" || lt == "--remap" || lt == "--remap-drive" || lt == "--only":
+			i++
+		case lt == "--remap-user":
+			if i+1 < len(out) && haveName && backupSetUserValue(out[i+1]) {
+				i++
+			}
+		case (lt == "level" || lt == "gen" || lt == "keep-days") && i+1 < len(out):
+			i++
+			if _, err := strconv.Atoi(out[i]); err != nil {
+				out[i] = "***"
+			}
+		case lt == "--on-conflict" && i+1 < len(out):
+			i++
+			if !isValidConflictPolicyWord(out[i]) {
+				out[i] = "***"
+			}
+		case strings.HasPrefix(t, "-") || backupOptionWords[lt]:
+		case backupCredentialWord(t, !haveName):
+			if strings.HasPrefix(t, "p:") {
+				out[i] = "p:***"
+			}
+		case !haveName:
+			haveName = true
+		default:
+			out[i] = "***"
+		}
+	}
+}
+
 // redactBackupArgs screens a backup, backup verify, or restore line by the
 // parser's own grammar (parseBackupArgs / parseBackupVerifyArgs): the source or
 // archive after the verb, the path after `to` and the number after `level` are
@@ -216,6 +348,10 @@ func backupVerbAt(out []string) int {
 func redactBackupArgs(out []string, at int) {
 	isBackup := contains(list_of_flags_for_backup, strings.ToLower(out[at]))
 	start := at + 1
+	if isBackup && isBackupSetLine(out[start:]) {
+		redactBackupSetArgs(out, start+1)
+		return
+	}
 	verify := isBackup && start < len(out) && strings.EqualFold(out[start], "verify")
 	if verify {
 		start++
@@ -230,6 +366,12 @@ func redactBackupArgs(out []string, at int) {
 			// word, so a word after it may be a password): a file-name part the
 			// artifact carries in its own name, kept like the path after `to`.
 			i++
+		case !verify && isBackup && func() bool { f, _, _ := backupExcludeFlag(t); return f != "" }():
+			// An exclusion pattern is a name or a glob the caller chose, kept like
+			// the path after `to` (CLI-EVENT-STREAM 0.21 item O).
+			if _, _, hasEq := backupExcludeFlag(t); !hasEq {
+				i++
+			}
 		case !verify && (lt == "level" || lt == "gen" || (lt == "keep-days" && isBackup)):
 			if i+1 < len(out) {
 				if _, err := strconv.Atoi(out[i+1]); err != nil {
@@ -332,7 +474,7 @@ func redactChainArgs(out []string, at int) {
 				key == "--continue-on-error" || key == "-continue-on-error" ||
 				key == "--stop-on-error" || key == "-stop-on-error" ||
 				key == "--fail-fast" || key == "-fail-fast" ||
-				key == "--stdin" || key == "-stdin" || t == "-" || lt == "nohist" || lt == "no_history":
+				key == "--stdin" || key == "-stdin" || key == "--with-data" || key == "-with-data" || t == "-" || lt == "nohist" || lt == "no_history":
 				continue
 			case isDryRunRedactionSafeFlag(lt) || isLockRetryRedactionSafeFlag(lt) || isAtomicRedactionSafeFlag(lt) || isResumeRedactionSafeFlag(lt) || isReceiptRedactionSafeFlag(lt):
 				if isPlanOutFlag(lt) || isLockRetryValueFlag(lt) || isReceiptValueFlag(lt) {
@@ -458,7 +600,7 @@ func redactArchiveArgs(out []string, at int) {
 		}
 		lt := strings.ToLower(t)
 		switch {
-		case lt == "to" || lt == "--to" || lt == "stem" || lt == "--stem":
+		case lt == "to" || lt == "--to" || lt == "stem" || lt == "--stem" || lt == "mtime" || lt == "--mtime":
 			i++
 		case lt == "level" || lt == "--level" || lt == "gen" || lt == "--gen" || lt == "keep-days" || lt == "--keep-days":
 			if i+1 < len(out) {
@@ -510,7 +652,7 @@ var vdRedactVerbs = map[string]bool{
 	"list": true, "ls": true, "auto": true, "guard": true, "status": true, "stop": true,
 	"register": true, "unregister": true, "share": true, "autostart": true,
 	"open": true, "close": true, "disks": true, "image": true, "adopt": true,
-	"run": true,
+	"run": true, "autorepair": true,
 }
 
 // vdRedactKeeps are the option words of the vd verbs. None of them is ever
@@ -520,11 +662,12 @@ var vdRedactVerbs = map[string]bool{
 var vdRedactKeeps = map[string]bool{
 	"plain": true, "fast": true, "ram": true, "vault": true, "sealed": true,
 	"ro": true, "readonly": true, "noscan": true, "force": true, "-y": true, "y": true,
-	"nosave": true, "off": true, "on": true, "logon": true, "short": true, "-all-users": true,
+	"nosave": true, "off": true, "on": true, "logon": true, "short": true, "health": true, "-all-users": true,
 	"nopass": true, "new": true, "raw": true, "vhd": true, "wipe": true,
 	"fs": true, "ntfs": true, "exfat": true, "run": true,
 	"noletter": true, "worker": true, "keep": true, "stdin": true, "consent": true,
 	"part": true, "max": true, "fix": true, "nohist": true, "no_history": true,
+	"norepair": true,
 }
 
 // vdRedactValueWords take a value that is not a secret: a drive letter, a
@@ -535,7 +678,7 @@ var vdRedactValueWords = map[string]bool{"as": true, "label": true, "to": true, 
 // line has no subject slot to keep.
 var vdSubjectless = map[string]bool{
 	"list": true, "ls": true, "status": true, "stop": true,
-	"register": true, "unregister": true, "disks": true,
+	"register": true, "unregister": true, "disks": true, "autorepair": true,
 }
 
 func vdContainerLike(t string) bool {
@@ -558,7 +701,7 @@ func vdDriveSpelling(t string) bool {
 
 // vdMountWordList is the option words of mount's bare trailing token: a word here is never a password.
 // The window's Runner.VdMountWords is held equal to it by TestShell_VdRedactionWordSetsMatchTheCLI.
-var vdMountWordList = []string{"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history"}
+var vdMountWordList = []string{"ro", "readonly", "noscan", "as", "noletter", "worker", "keep", "stdin", "nohist", "no_history", "norepair"}
 
 // vdMountWordSet mirrors vdMountOptionWord for the bare-token rule.
 func vdMountWordSet(t string) bool {
@@ -668,6 +811,8 @@ func redactVdArgs(out []string, verbAt, target int) {
 			// an option word, a container path, a drive
 		case sizeFree && vdSizeShaped(t):
 			sizeFree = false
+		case verb == "autorepair" && (lt == "mount" || lt == "sight" || lt == "status"):
+			// the words of `vd autorepair`, and only there
 		case verb == "status" && lt == "json":
 			// the bare word of `vd status json` (SP-0063 8.1), and only there
 		default:

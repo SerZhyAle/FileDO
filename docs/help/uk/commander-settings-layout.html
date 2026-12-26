@@ -38,7 +38,10 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-layout.uk.dark.png" width="984" height="861" alt="Компонування: вікно з пронумерованими частинами">
       <img class="on-light" src="../img/commander-settings-layout.uk.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:28.5%;--y:29.0%" href="#e-panels" aria-label="1, Панелі">1</a>
+      <a class="pin" style="--x:28.5%;--y:29.0%" href="#e-readouts-place" aria-label="1, Де показувати показники">1</a>
+      <a class="pin" style="--x:28.5%;--y:34.1%" href="#e-readouts" aria-label="2, Показники">2</a>
+      <a class="pin" style="--x:28.5%;--y:46.6%" href="#e-panels" aria-label="3, Панелі">3</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="4, Довідка">4</a>
     </div>
     <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
   </figure>
@@ -48,20 +51,31 @@
 
   <h2>Елементи вікна</h2>
   <div class="elements">
+    <details class="el" id="e-readouts-place">
+      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Де показувати показники</span><span class="one">Показувати час, процесор, пам'ять і мережу в заголовку або в рядку стану.</span></span></summary>
+      <div class="full">
+        <p>Спочатку вимкнено. Виберіть «Рядок заголовка» або «Рядок стану»; перемикачі нижче вирішують, що показувати.</p>
+      </div>
+    </details>
+    <details class="el" id="e-readouts">
+      <summary><span class="mk">2</span><span><span class="name">Показники</span><span class="one">Дата й час, завантаження процесора, використання пам'яті та швидкість мережі.</span></span></summary>
+      <div class="full">
+        <p>Коли місце вибрано, увімкнено всі чотири; зайві вимкніть. Поки вікно Commander сховане або згорнуте, вимірювання не тривають.</p>
+      </div>
+    </details>
     <details class="el" id="e-panels">
-      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Панелі</span><span class="one">Розташуйте дві файлові панелі.</span></span></summary>
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Панелі</span><span class="one">Розташуйте дві файлові панелі.</span></span></summary>
       <div class="full">
         <p>Виберіть положення панелей у вікні та видимі рядки. Зміни одразу видно у вікні Commander.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+    <details class="el" id="e-help">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
       <div class="full">
         <p>Натисніть F1 або кнопку «Довідка».</p>
         <dl class="facts">
           <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +87,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612171739, 2026-12-17.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

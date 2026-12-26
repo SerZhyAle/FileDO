@@ -189,6 +189,20 @@ func TestChain_StructuredJSONAndTextFileInput(t *testing.T) {
 	}
 }
 
+// FILEDO-0927: Commander hands a move into a missing folder as mkdir + move with
+// --keep-folder-dates, which the move pre-flight must accept as move itself does.
+func TestChain_PreflightAcceptsMoveFolderDates(t *testing.T) {
+	for _, flag := range []string{copyKeepFolderDatesFlag, "-keep-folder-dates"} {
+		sources, err := preflightMoveSources(2, []string{"a", "to", "b", "--yes", "--on-conflict", "keep", flag})
+		if err != nil {
+			t.Fatalf("%s: %v", flag, err)
+		}
+		if len(sources) != 1 || sources[0] != "a" {
+			t.Errorf("%s: sources=%q, want [a]", flag, sources)
+		}
+	}
+}
+
 func TestChain_PreflightRefusesBeforeStep1Runs(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
 	src := filepath.Join(work, "hello.txt")

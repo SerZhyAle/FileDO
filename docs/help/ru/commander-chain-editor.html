@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Редактор цепочки</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Редактор цепочки</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Редактор цепочки</h1></div>
+    <p class="lead">Выполнять несколько шагов FileDO по очереди одной кнопкой панели</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-chain-editor.ru.dark.png" width="708" height="246" alt="Редактор цепочки: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-chain-editor.ru.light.png" width="708" height="246" alt="">
+      <a class="pin" style="--x:14.7%;--y:5.7%" href="#e-name" aria-label="1, Имя цепочки">1</a>
+      <a class="pin" style="--x:2.0%;--y:17.1%" href="#e-steps" aria-label="2, Шаги">2</a>
+      <a class="pin" style="--x:14.7%;--y:57.7%" href="#e-bar" aria-label="3, Панель">3</a>
+      <a class="pin" style="--x:14.7%;--y:71.6%" href="#e-key" aria-label="4, Сочетание клавиш">4</a>
+      <a class="pin" style="--x:2.0%;--y:85.4%" href="#e-help" aria-label="6, Справка">6</a>
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <ol class="order">
+    <li>Назовите цепочку <a class="ref" href="#e-name">1</a>, настройте команду, вход и параметры каждого шага <a class="ref" href="#e-steps">2</a> и выберите панель <a class="ref" href="#e-bar">3</a>.</li>
+  </ol>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-name">
+      <summary><span class="mk">1</span><span><span class="name">Имя цепочки</span><span class="one">Название файла цепочки и её кнопки на панели.</span></span></summary>
+      <div class="full">
+        <p>Задайте понятное имя. Commander сохраняет цепочку в подпапке chains внутри вашей папки настроек.</p>
+      </div>
+    </details>
+    <details class="el" id="e-steps">
+      <summary><span class="mk">2</span><span><span class="name">Шаги</span><span class="one">В каждой строке - команда FileDO, её входные данные и параметры.</span></span></summary>
+      <div class="full">
+        <p>Для каждого шага выберите команду FileDO, что она принимает (выделенные элементы, результат предыдущего шага или ничего) и параметры. Используйте {folder} для текущей панели, {target} для другой панели и {name} для первого выделенного элемента. Кнопки «Добавить шаг» и «Убрать последний» меняют список.</p>
+      </div>
+    </details>
+    <details class="el" id="e-bar">
+      <summary><span class="mk">3</span><span><span class="name">Панель</span><span class="one">На какую панель добавить кнопку новой цепочки.</span></span></summary>
+      <div class="full">
+        <p>Показывается при создании новой цепочки. Кнопка добавляется в конец выбранной панели; позже её можно переставить или отредактировать.</p>
+      </div>
+    </details>
+    <details class="el" id="e-key">
+      <summary><span class="mk">4</span><span><span class="name">Сочетание клавиш</span><span class="one">Необязательная клавиша для кнопки новой цепочки.</span></span></summary>
+      <div class="full">
+        <p>Введите сочетание, например Ctrl+Alt+C, или оставьте пустым. Зарезервированные или неверные сочетания показывают причину ниже и не дают сохранить до исправления.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run">
+      <summary><span class="mk">5</span><span><span class="name">Запуск цепочки</span><span class="one">Выполняется одним заданием и останавливается при первой ошибке.</span></span></summary>
+      <div class="full">
+        <p>Commander подставляет папки панелей и выделение, проверяет разрушительные шаги и просит подтверждение до начала, затем передаёт цепочку в FileDO как единое задание.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander-button-editor.html"><b>Редактор кнопки</b><span class="pill">Окно</span><small>Изменить подпись, значок, клавишу и действие кнопки на панели</small></a></li>
+    <li><a href="commander-settings-bars.html"><b>Панели кнопок</b><span class="pill">Окно</span><small>Панели команд, размер значков, порядок кнопок и панели Total Commander</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Полоса заданий</b><span class="pill">Окно</span><small>Что выполняется и ждёт - под панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

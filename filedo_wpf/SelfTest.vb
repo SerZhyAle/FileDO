@@ -23,7 +23,8 @@ Public Module SelfTest
     Private PassCount As Integer = 0
     Private Failures As Integer = 0
 
-    Public Function Run(Optional unused As String = Nothing) As Integer
+    ' only: "colour-lab" runs that group alone (FILEDO-0587, its direct 5 s run).
+    Public Function Run(Optional only As String = Nothing) As Integer
         ' What Main left on this thread, read before anything here sets one: a kit list built under any other context
         ' applies its rows off the window thread and shows "Could not load the list".
         Dim mainContext = SynchronizationContext.Current
@@ -66,10 +67,21 @@ Public Module SelfTest
             PackagingInfo.OverrideForTest = False
             FileDoKitHost.EnsureKitSession(sharedHost, sharedOwnsHost)
 
+            If only = "colour-lab" Then
+                ShellSettings.LanguageOverride = "en"
+                Localization.ResetShellDict()
+                Guard(check, "colour-lab", Sub() SelfTestColourLab.Run(check))
+                Exit Try
+            End If
+
             RunHarness(check, "phase1", AddressOf Phase1Harness.RunVerify)
+            DrainIdleForProbe(collect:=True)
             RunHarness(check, "phase2", AddressOf Phase2Harness.RunVerify)
+            DrainIdleForProbe(collect:=True)
             RunHarness(check, "phase3", AddressOf Phase3Harness.RunVerify)
+            DrainIdleForProbe(collect:=True)
             RunHarness(check, "phase4", AddressOf Phase4Harness.RunVerify)
+            DrainIdleForProbe(collect:=True)
 
             ShellSettings.LanguageOverride = "en"
             Localization.ResetShellDict()
@@ -80,13 +92,26 @@ Public Module SelfTest
             Guard(check, "vd-words", Sub() CheckVdWordsMatchCli(check))
             Guard(check, "vd-golden", Sub() CheckGoldenSnapshot(check))
             Guard(check, "arg-quoting", Sub() CheckArgQuoting(check))
+            Guard(check, "backup-set", Sub() SelfTestBackupSet.RunChecks(check))
+            Guard(check, "structured-preview", Sub() SelfTestStructuredPreview.RunChecks(check))
             Guard(check, "locale-keys", Sub() CheckLocaleKeySets(check))
+            Guard(check, "settings-progress", Sub() CheckProgressPrefs(check))
+            Guard(check, "settings-groups", Sub() CheckSettingsGroups(check, sharedHost))
             Guard(check, "palette", Sub() CheckPaletteCompleteness(check))
             Guard(check, "control-ink", Sub() CheckControlInk(check))
+            Guard(check, "colour-lab", Sub() SelfTestColourLab.Run(check))
+            DrainIdleForProbe(collect:=True)
             Guard(check, "wipe-safety", Sub() CheckWipeSafetyParity(check))
             Guard(check, "about-stamp", Sub() CheckAboutStamp(check))
+            Guard(check, "about-page", Sub() CheckAboutPage(check, sharedHost))
             Guard(check, "rail-resize", Sub() CheckRailResize(check))
+            DrainIdleForProbe(collect:=True)
             Guard(check, "details-resize", Sub() CheckDetailsResize(check))
+            Guard(check, "header-pair-language", Sub() CheckHeaderPairLanguage(check))
+            DrainIdleForProbe(collect:=True)
+            Guard(check, "jobhost", Sub() SelfTestJobHost.RunChecks(check))
+            Guard(check, "packaged-mode", Sub() CheckPackagedMode(check))
+            Guard(check, "app-data-dir", Sub() CheckAppDataDirIsolation(check))
         Finally
             KitApp.CloseAll()
             If sharedOwnsHost Then sharedHost?.Dispose()
@@ -105,6 +130,24 @@ Public Module SelfTest
         Console.WriteLine(summary & " (" & logPath & ")")
         Return If(Failures = 0, 0, 1)
     End Function
+
+    ' Drains lower-priority dispatcher work (such as KitWindow SearchIndex ApplicationIdle items
+    ' queued by LayoutProbe / PageRenderer / ColourLab) so closed probe windows and visual trees
+    ' become collectible instead of accumulating across --selftest (FILEDO-0885).
+    Friend Sub DrainIdleForProbe(Optional collect As Boolean = False)
+        Dim disp = Dispatcher.CurrentDispatcher
+        If disp IsNot Nothing AndAlso Not disp.HasShutdownStarted AndAlso Not disp.HasShutdownFinished Then
+            Dim frame As New DispatcherFrame()
+            disp.BeginInvoke(DispatcherPriority.SystemIdle, New Action(Sub() frame.Continue = False))
+            Dispatcher.PushFrame(frame)
+        End If
+        If collect Then
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce
+            GC.Collect(2, GCCollectionMode.Forced, True, True)
+            GC.WaitForPendingFinalizers()
+            GC.Collect(2, GCCollectionMode.Forced, True, True)
+        End If
+    End Sub
 
     Private Sub RunHarness(check As Action(Of String, Boolean, String), name As String, fn As Func(Of Integer))
         Try
@@ -132,14 +175,14 @@ Public Module SelfTest
     Private Function WriteLog() As String
         Dim dir = AppContext.BaseDirectory
         If String.IsNullOrEmpty(dir) Then
-            dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO")
+            dir = ShellLog.ResolveAppDataDir()
         End If
         Dim pathOut = Path.Combine(dir, "filedo_win_selftest.log")
         Try
             File.WriteAllText(pathOut, Log.ToString(), New UTF8Encoding(False))
             Return pathOut
         Catch
-            Dim fallbackDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO")
+            Dim fallbackDir = ShellLog.ResolveAppDataDir()
             Try
                 Directory.CreateDirectory(fallbackDir)
                 Dim fallback = Path.Combine(fallbackDir, "filedo_win_selftest.log")
@@ -150,6 +193,96 @@ Public Module SelfTest
             End Try
         End Try
     End Function
+
+    ' FILEDO-0512: packaged-mode detection (one probe for FileDO and Commander) and the Store build's
+    ' one-time Commander notice: shown only packaged, with Commander present, and not shown before.
+    Private Sub CheckPackagedMode(check As Action(Of String, Boolean, String))
+        Dim saved = PackagingInfo.OverrideForTest
+        Try
+            PackagingInfo.OverrideForTest = Nothing
+            Dim real = PackagingInfo.Probe()
+            Dim seen = PackagingInfo.IsPackaged()
+            PackagingInfo.OverrideForTest = True
+            Dim seam = PackagingInfo.IsPackaged()
+            Dim rule = CommanderLink.ShouldAnnounce(True, True, False) AndAlso
+                       Not CommanderLink.ShouldAnnounce(False, True, False) AndAlso
+                       Not CommanderLink.ShouldAnnounce(True, False, False) AndAlso
+                       Not CommanderLink.ShouldAnnounce(True, True, True)
+            Dim spec = WpfShellDialogs.CommanderNotice(Localization.GetDict("en"))
+            Dim openDefault = spec.Answers.Length = 2 AndAlso spec.Answers(0).IsDefault AndAlso
+                              spec.Answers(1).Role = Sza.UiKit.Model.AnswerRole.Cancel
+            Dim missing = Localization.Languages.Where(Function(lang)
+                                                           Dim d = Localization.GetDict(lang)
+                                                           Return {"shell_commander_notice_title", "shell_commander_notice", "shell_btn_commander_open"}.
+                                                               Any(Function(k) Not d.ContainsKey(k) OrElse String.IsNullOrWhiteSpace(d(k)))
+                                                       End Function).ToList()
+            check("packaged-mode:detection-and-commander-notice",
+                  seen = real AndAlso seam AndAlso rule AndAlso openDefault AndAlso missing.Count = 0,
+                  $"probe={real} seen={seen} seam={seam} rule={rule} openDefault={openDefault} missing={String.Join(",", missing)}")
+        Finally
+            PackagingInfo.OverrideForTest = saved
+        End Try
+    End Sub
+
+    Private Sub CheckAppDataDirIsolation(check As Action(Of String, Boolean, String))
+        Dim savedEnv = Environment.GetEnvironmentVariable(ShellLog.AppDataDirEnvVar)
+        Dim savedReports = ShellLog.ReportsDirForTest
+        Dim savedPreset = PrunePresetStore.PathOverride
+        Dim scratch = Path.Combine(Path.GetTempPath(), "FileDO-selftest-appdata-" & Guid.NewGuid().ToString("N").Substring(0, 8))
+        Try
+            ShellLog.ReportsDirForTest = Nothing
+            PrunePresetStore.PathOverride = Nothing
+
+            Dim rawTarget = "  " & Path.Combine(scratch, "sub", "..", "isolated") & "  "
+            Dim wantRoot = Path.GetFullPath(rawTarget.Trim())
+            Environment.SetEnvironmentVariable(ShellLog.AppDataDirEnvVar, rawTarget)
+
+            Dim presetOnRead = PrunePresetStore.FilePath
+            Dim noDirAfterPreset = Not Directory.Exists(wantRoot)
+            Dim resolved = ShellLog.ResolveAppDataDir()
+            Dim noDirAfterResolve = Not Directory.Exists(wantRoot)
+            Dim appData = ShellLog.GetAppDataDir()
+            Dim reports = ShellLog.GetReportsDir()
+            Dim redirectedOk = (presetOnRead = Path.Combine(wantRoot, "prune-presets.json")) AndAlso
+                               noDirAfterPreset AndAlso
+                               (resolved = wantRoot) AndAlso
+                               noDirAfterResolve AndAlso
+                               (appData = wantRoot) AndAlso
+                               (reports = Path.Combine(wantRoot, "reports"))
+
+            Dim customReports = Path.Combine(scratch, "reports-override")
+            Dim customPreset = Path.Combine(scratch, "preset-override.json")
+            ShellLog.ReportsDirForTest = customReports
+            PrunePresetStore.PathOverride = customPreset
+            Dim overridesOk = (ShellLog.GetReportsDir() = customReports) AndAlso
+                              (PrunePresetStore.FilePath = customPreset)
+
+            ShellLog.ReportsDirForTest = Nothing
+            PrunePresetStore.PathOverride = Nothing
+            Dim defaultRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO")
+            Dim defaultPreset = Path.Combine(defaultRoot, "prune-presets.json")
+
+            Environment.SetEnvironmentVariable(ShellLog.AppDataDirEnvVar, "   ")
+            Dim blankOk = (ShellLog.ResolveAppDataDir() = defaultRoot) AndAlso
+                          (PrunePresetStore.FilePath = defaultPreset)
+
+            Environment.SetEnvironmentVariable(ShellLog.AppDataDirEnvVar, Nothing)
+            Dim unsetOk = (ShellLog.ResolveAppDataDir() = defaultRoot) AndAlso
+                          (PrunePresetStore.FilePath = defaultPreset)
+
+            check("app-data-dir:isolation",
+                  redirectedOk AndAlso overridesOk AndAlso blankOk AndAlso unsetOk,
+                  $"redirected={redirectedOk} overrides={overridesOk} blank={blankOk} unset={unsetOk}")
+        Finally
+            Environment.SetEnvironmentVariable(ShellLog.AppDataDirEnvVar, savedEnv)
+            ShellLog.ReportsDirForTest = savedReports
+            PrunePresetStore.PathOverride = savedPreset
+            Try
+                If Directory.Exists(scratch) Then Directory.Delete(scratch, True)
+            Catch
+            End Try
+        End Try
+    End Sub
 
     Private Sub CheckEventStreamSample(check As Action(Of String, Boolean, String))
         Dim tempPath = Path.Combine(Path.GetTempPath(), "filedo_wpf_sample_" & Guid.NewGuid().ToString("N") & ".jsonl")
@@ -293,6 +426,87 @@ Public Module SelfTest
         Next
     End Sub
 
+    ' FILEDO-0605: the run-strip switches default to shown, round-trip through the
+    ' store, and every new caption exists in all five language tables.
+    Private Sub CheckProgressPrefs(check As Action(Of String, Boolean, String))
+        Dim saved = ShellSettings.ValuesForTest
+        ShellSettings.ValuesForTest = New Dictionary(Of String, Object)()
+        Try
+            Dim defaults = ShellSettings.ProgressShowRemaining() AndAlso ShellSettings.ProgressShowSpeed() AndAlso
+                ShellSettings.ProgressShowTotals() AndAlso ShellSettings.ProgressShowTarget()
+            ShellSettings.SetProgressShowRemaining(False)
+            ShellSettings.SetProgressShowSpeed(False)
+            ShellSettings.SetProgressShowTotals(False)
+            ShellSettings.SetProgressShowTarget(False)
+            Dim off = Not ShellSettings.ProgressShowRemaining() AndAlso Not ShellSettings.ProgressShowSpeed() AndAlso
+                Not ShellSettings.ProgressShowTotals() AndAlso Not ShellSettings.ProgressShowTarget()
+            ShellSettings.SetProgressShowRemaining(True)
+            ShellSettings.SetProgressShowSpeed(True)
+            ShellSettings.SetProgressShowTotals(True)
+            ShellSettings.SetProgressShowTarget(True)
+            Dim restored = ShellSettings.ProgressShowRemaining() AndAlso ShellSettings.ProgressShowSpeed() AndAlso
+                ShellSettings.ProgressShowTotals() AndAlso ShellSettings.ProgressShowTarget()
+            check("settings:progress-prefs", defaults AndAlso off AndAlso restored,
+                  $"defaults={defaults} off={off} on={restored}")
+            Dim keys = New String() {
+                "settings_group_progress",
+                "settings_progress_remaining", "settings_progress_remaining_hint",
+                "settings_progress_speed", "settings_progress_speed_hint",
+                "settings_progress_totals", "settings_progress_totals_hint",
+                "settings_progress_target", "settings_progress_target_hint",
+                "shell_remaining", "shell_progress_target_fmt"
+            }
+            Dim missing = Localization.Languages.Where(Function(lang)
+                                                           Dim own = Localization.OwnKeysForTest(lang)
+                                                           Return keys.Any(Function(k) Not own.Contains(k))
+                                                       End Function).ToList()
+            check("settings:locale:progress", missing.Count = 0, String.Join(",", missing))
+        Finally
+            ShellSettings.ValuesForTest = saved
+        End Try
+    End Sub
+
+    ' FILEDO-0878: Windows integration, External control, and Window positions are separate
+    ' groups with intact row ids, registry keys, help locators, and 5-locale own keys.
+    Private Sub CheckSettingsGroups(check As Action(Of String, Boolean, String), host As FileDoKitHost)
+        Dim page = SettingsPageSpec.Build(host)
+        Dim byId = page.Groups.ToDictionary(Function(g) g.Id, StringComparer.Ordinal)
+        Dim hasGroups = byId.ContainsKey("windows") AndAlso byId.ContainsKey("external-control") AndAlso byId.ContainsKey("window-positions")
+        If Not hasGroups Then
+            check("settings:groups:split", False, String.Join(",", byId.Keys))
+            Return
+        End If
+        Dim winRows = byId("windows").Rows.Select(Function(r) r.Id).ToArray()
+        Dim extRows = byId("external-control").Rows.Select(Function(r) r.Id).ToArray()
+        Dim posRows = byId("window-positions").Rows.Select(Function(r) r.Id).ToArray()
+        Dim cmdBool = TryCast(byId("external-control").Rows.FirstOrDefault(Function(r) r.Id = "commands"), Sza.UiKit.Model.BoolSetting)
+        Dim splitOk = winRows.SequenceEqual({"autoplay", "autoplay-system"}) AndAlso
+                      extRows.SequenceEqual({"commands"}) AndAlso
+                      posRows.SequenceEqual({"reset"}) AndAlso
+                      cmdBool IsNot Nothing AndAlso cmdBool.Key = "ShellCommandsRestricted" AndAlso
+                      byId("windows").InitiallyOpen AndAlso byId("external-control").InitiallyOpen AndAlso byId("window-positions").InitiallyOpen
+        check("settings:groups:split", splitOk,
+              $"windows=[{String.Join(",", winRows)}] external-control=[{String.Join(",", extRows)}] window-positions=[{String.Join(",", posRows)}]")
+
+        Dim helpPage = HelpContent.PageById("settings")
+        Dim locators = If(helpPage Is Nothing, New HashSet(Of String)(StringComparer.Ordinal),
+                          New HashSet(Of String)(helpPage.Elements.Select(Function(e) e.Locator), StringComparer.Ordinal))
+        Dim neededLocators = New String() {
+            "settings-group:windows:header", "setting:autoplay", "setting:autoplay-system",
+            "settings-group:external-control:header", "setting:commands",
+            "settings-group:window-positions:header", "setting:reset"
+        }
+        Dim missingLocators = neededLocators.Where(Function(l) Not locators.Contains(l)).ToList()
+        check("settings:groups:help-locators", missingLocators.Count = 0, String.Join(",", missingLocators))
+
+        Dim keys = New String() {"settings_windows", "settings_group_external_control", "settings_window_positions", "settings_window_positions_saved"}
+        Dim missingLangs = Localization.Languages.Where(Function(lang)
+                                                            Dim own = Localization.OwnKeysForTest(lang)
+                                                            Return keys.Any(Function(k) Not own.Contains(k))
+                                                        End Function).ToList()
+        check("settings:groups:locale", missingLangs.Count = 0, String.Join(",", missingLangs))
+    End Sub
+
     Private Sub CheckPaletteCompleteness(check As Action(Of String, Boolean, String))
         For Each isDark In New Boolean() {False, True}
             Dim name = If(isDark, "dark", "light")
@@ -362,6 +576,78 @@ Public Module SelfTest
     Private Sub CheckAboutStamp(check As Action(Of String, Boolean, String))
         Dim stamp = LogReport.BuildStamp()
         check("about:build-stamp", Not String.IsNullOrWhiteSpace(stamp), stamp)
+        Dim fmtOk = LogReport.FormatCliVersion(26, 12, 21, 33, "26.12.21.33") = "2612210033" AndAlso
+                    LogReport.FormatCliVersion(26, 12, 21, 0, "26.12.21.0") = "2612210000" AndAlso
+                    LogReport.FormatCliVersion(26, 12, 19, 2356, "26.12.19.2356") = "2612192356" AndAlso
+                    LogReport.FormatCliVersion(1, 0, 0, 0, "1.0.0.0") = "1.0.0.0" AndAlso
+                    LogReport.FormatCliVersion(0, 0, 0, 0, "0.0.0.0") = "" AndAlso
+                    LogReport.FormatCliVersion(0, 0, 0, 0, "") = ""
+        check("about:cli-version-format", fmtOk, LogReport.FormatCliVersion(26, 12, 21, 33, "26.12.21.33"))
+    End Sub
+
+    Private Sub CheckAboutPage(check As Action(Of String, Boolean, String), host As FileDoKitHost)
+        Dim page = AboutPageSpec.Build(host)
+        Dim groupIds = page.Groups.Select(Function(g) g.Id).ToArray()
+        Dim expectedGroups = {"about-overview", "about-links", "about-related", "about-license-logs"}
+        check("about:groups", groupIds.SequenceEqual(expectedGroups), String.Join(",", groupIds))
+
+        Dim linksGroup = page.Groups.FirstOrDefault(Function(g) g.Id = "about-links")
+        Dim linkIds = If(linksGroup Is Nothing, Array.Empty(Of String)(), linksGroup.Rows.Select(Function(r) r.Id).ToArray())
+        Dim expectedLinks = {"about-help-index", "about-topics", "about-site", "about-releases", "about-source",
+                             "about-support", "about-issues", "about-privacy", "about-license-text"}
+        check("about:links-layout",
+              linksGroup IsNot Nothing AndAlso linksGroup.Flow = Sza.UiKit.Model.GroupFlow.Auto AndAlso
+              linkIds.SequenceEqual(expectedLinks),
+              If(linksGroup Is Nothing, "missing", $"flow={linksGroup.Flow} rows={linkIds.Length}"))
+
+        Dim overviewGroup = page.Groups.FirstOrDefault(Function(g) g.Id = "about-overview")
+        Dim overviewIds = If(overviewGroup Is Nothing, Array.Empty(Of String)(), overviewGroup.Rows.Select(Function(r) r.Id).ToArray())
+        Dim requiredOverview = {"about-description", "about-build", "about-cli", "about-author", "about-license", "about-author-site"}
+        Dim authorRow As Sza.UiKit.Model.InfoSetting = If(overviewGroup Is Nothing, Nothing, TryCast(overviewGroup.Rows.FirstOrDefault(Function(r) r.Id = "about-author"), Sza.UiKit.Model.InfoSetting))
+        Dim siteRow As Sza.UiKit.Model.SettingBase = If(overviewGroup Is Nothing, Nothing, overviewGroup.Rows.FirstOrDefault(Function(r) r.Id = "about-author-site"))
+        Dim authorVal As String = If(authorRow IsNot Nothing AndAlso authorRow.Value IsNot Nothing, authorRow.Value.Invoke(), "")
+        Dim siteCaption As String = If(siteRow?.Caption, "")
+        check("about:author",
+              overviewIds.Length >= requiredOverview.Length AndAlso
+              overviewIds.Take(requiredOverview.Length).SequenceEqual(requiredOverview) AndAlso
+              authorVal = Links.AuthorName AndAlso Not authorVal.Contains("@"c) AndAlso
+              siteCaption = Links.Portfolio AndAlso Not siteCaption.Contains("@"c),
+              $"author={authorVal} site={siteCaption}")
+
+        Dim requiredKeys = {"about_description", "about_build", "about_cli", "about_cli_missing", "about_author",
+                            "about_license", "about_links", "about_topics", "about_site", "about_releases",
+                            "about_source", "about_support", "about_issues", "about_privacy", "about_license_text",
+                            "about_related", "about_logs", "about_logs_hint", "about_send"}
+        Dim missing = New List(Of String)()
+        For Each lang In Localization.Languages
+            Dim d = Localization.GetDict(lang)
+            For Each k In requiredKeys
+                If Not d.ContainsKey(k) OrElse String.IsNullOrWhiteSpace(d(k)) Then
+                    missing.Add(lang & ":" & k)
+                End If
+            Next
+        Next
+        check("about:locales", missing.Count = 0, String.Join(",", missing))
+
+        Dim commanderRow = If(overviewGroup Is Nothing, Nothing, TryCast(overviewGroup.Rows.FirstOrDefault(Function(r) r.Id = "about-commander"), Sza.UiKit.Model.ActionSetting))
+        If commanderRow IsNot Nothing Then
+            Dim openCmd = commanderRow.Commands.FirstOrDefault(Function(c) c.Id = "open-commander")
+            check("about:commander-glyph",
+                  openCmd IsNot Nothing AndAlso openCmd.Glyph = "nav.open-external",
+                  If(openCmd Is Nothing, "missing", openCmd.Glyph))
+        End If
+
+        Dim headingKeys = {"about_links", "about_related", "about_logs"}
+        Dim trailingColons = New List(Of String)()
+        For Each lang In Localization.Languages
+            Dim d = Localization.GetDict(lang)
+            For Each k In headingKeys
+                If d.ContainsKey(k) AndAlso d(k).TrimEnd().EndsWith(":") Then
+                    trailingColons.Add(lang & ":" & k)
+                End If
+            Next
+        Next
+        check("about:heading-colons", trailingColons.Count = 0, String.Join(",", trailingColons))
     End Sub
 
     ' The user's width of the section list (SETTINGS-NAVIGATION section 2 rule 8). The handle and its limits belong to
@@ -540,6 +826,53 @@ Public Module SelfTest
             DiskManagerController.SuppressWelcomeForTest = savedWelcome
             DiskManagerController.SyntheticSnapshotForTest = savedSnap
             DiskManagerController.SyntheticDisksForTest = savedDisks
+        End Try
+    End Sub
+
+    ' FILEDO-0856: the Settings header's expand-all / collapse-all pair takes the new language's names on a live
+    ' switch (the kit kept the previous language's buttons before Sza.UiKit 0.17.0).
+    Private Sub CheckHeaderPairLanguage(check As Action(Of String, Boolean, String))
+        Dim savedLang = ShellSettings.LanguageOverride
+        Dim host As FileDoKitHost = Nothing
+        Dim ownsHost = False
+        Try
+            ShellSettings.LanguageOverride = "en"
+            Localization.ResetShellDict()
+            Dim catalog = FileDoKitHost.EnsureKitSession(host, ownsHost)
+            Dim win = KitApp.OpenWindow(catalog.Windows(0), IntPtr.Zero, "rail_job_settings")
+            Dim pump = Sub()
+                           win.Dispatcher.Invoke(Sub()
+                                                 End Sub, DispatcherPriority.ContextIdle)
+                           win.UpdateLayout()
+                       End Sub
+            ' The name a screen reader gets, not the property the button was built with.
+            Dim uiaName = Function(id As String) As String
+                              Dim fe = FindElement(win, Function(x) System.Windows.Automation.AutomationProperties.GetAutomationId(x) = id)
+                              If fe Is Nothing Then Return "(missing)"
+                              Dim peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(fe)
+                              Return If(peer Is Nothing, "(no peer)", peer.GetName())
+                          End Function
+            pump()
+            Dim en = uiaName("@expand-all") & " / " & uiaName("@collapse-all")
+            check("header-pair:en", en = "Expand all / Collapse all", en)
+
+            ShellSettings.LanguageOverride = "ru"
+            Localization.ResetShellDict()
+            host.NotifyLanguageChanged()
+            Dim ru = ""
+            ' The header is rebuilt by the window's own dispatcher; a busy PC needs more than one pass.
+            For i = 1 To 30
+                pump()
+                ru = uiaName("@expand-all") & " / " & uiaName("@collapse-all")
+                If Not ru.Contains("(missing)") Then Exit For
+                System.Threading.Thread.Sleep(100)
+            Next
+            check("header-pair:ru-after-live-switch", ru = "Развернуть все / Свернуть все", ru)
+        Finally
+            KitApp.CloseAll()
+            If ownsHost Then host?.Dispose()
+            ShellSettings.LanguageOverride = savedLang
+            Localization.ResetShellDict()
         End Try
     End Sub
 

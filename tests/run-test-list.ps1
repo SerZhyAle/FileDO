@@ -47,6 +47,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 
 function Refuse([string]$why) {
     Write-Host "run-test-list: REFUSED - $why" -ForegroundColor Yellow
@@ -85,7 +86,7 @@ if ($target -match '^([A-Za-z]):\\?$') {
 }
 
 # The fixtures prepare_test_env.cmd used to write onto D:.
-New-Item -ItemType Directory -Force -Path (Join-Path $workDir 'TestFolder'), (Join-Path $workDir 'TestDuplicates') | Out-Null
+foreach ($d in 'TestFolder', 'TestDuplicates') { New-FileDoDirectory -Path (Join-Path $workDir $d) }
 $fixtures = [ordered]@{
     'TestFolder\testfile.txt'              = 'This is a test file for FileDO.'
     'TestDuplicates\file1.txt'             = 'This is duplicate content 1'
@@ -101,8 +102,8 @@ foreach ($f in $fixtures.Keys) { Set-Content -Path (Join-Path $workDir $f) -Valu
 Write-Host "Test environment ready in $workDir$(if ($drive) { " (virtual disk $drive)" } else { ' (folder target: device lines are dropped)' })."
 if ($PrepareOnly) { exit 0 }
 
-if (-not (Test-Path $List)) { Write-Host "run-test-list: COULD NOT VERIFY (no list at $List)" -ForegroundColor Yellow; exit 2 }
-if (-not (Test-Path $Exe)) { Write-Host "run-test-list: COULD NOT VERIFY (no filedo at $Exe - run .\build.ps1 first)" -ForegroundColor Yellow; exit 2 }
+if (-not (Test-FileDoPath -Path $List)) { Write-Host "run-test-list: COULD NOT VERIFY (no list at $List)" -ForegroundColor Yellow; exit 2 }
+if (-not (Test-FileDoPath -Path $Exe)) { Write-Host "run-test-list: COULD NOT VERIFY (no filedo at $Exe - run .\build.ps1 first)" -ForegroundColor Yellow; exit 2 }
 
 $rendered = [System.Collections.Generic.List[string]]::new()
 $dropped = 0

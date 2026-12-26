@@ -21,6 +21,8 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $root = Split-Path $PSScriptRoot -Parent
+# FILEDO-1154: set-up, clean-up and questions go through the installed filedo; the checks stay native.
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $FileDOType = '{6afb315b-8976-4841-84ec-d30afa89a33d}'
 
 # CHECK-VERDICT 0.14 item A: the run ends in one test verdict line, with no timestamp before the subject.
@@ -30,7 +32,7 @@ function Verdict([int]$code, [string]$why = '') {
   $word = switch ($code) { 0 { 'PASS' } 1 { 'FAIL' } default { 'COULD NOT VERIFY' } }
   $line = "partition-broker: $word (run=$ran skipped=0$(if ($code -eq 1) { " failed=$failedN" })$(if ($code -eq 2 -and $why) { ", $why" }))"
   Write-Host $line
-  if ($log) { Add-Content $log $line -ErrorAction SilentlyContinue }
+  if ($log) { try { Add-FileDoLine $log $line } catch { } }
   exit $code
 }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -85,19 +87,19 @@ if ($Phase -eq 'setup') {
       [RawDev2]::Fill((PartPath $n $p.PartitionNumber), 0, 4MB, [int]$p.PartitionNumber)
     }
     @{ ok = $true; disk = $n; guid = (Get-Disk -Number $n).Guid.Trim('{}').ToUpper(); before = (Sentinels $n | ConvertTo-Json -Compress); hashes = ((SentinelHashes $n) -join '|') } |
-      ConvertTo-Json | Set-Content (Join-Path $Out 'setup.json')
+      ConvertTo-Json | ForEach-Object { Set-FileDoText (Join-Path $Out 'setup.json') $_ }
   } catch {
-    @{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json | Set-Content (Join-Path $Out 'setup.json')
+    Set-FileDoText (Join-Path $Out 'setup.json') (@{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json)
   }
   exit 0
 }
 if ($Phase -eq 'teardown') {
-  $s = Get-Content (Join-Path $Out 'setup.json') -Raw | ConvertFrom-Json
+  $s = Get-FileDoText (Join-Path $Out 'setup.json') | ConvertFrom-Json
   $fd = @(Get-Partition -DiskNumber $s.disk -ErrorAction SilentlyContinue | Where-Object { $_.GptType -eq $FileDOType })
   $same = (Sentinels $s.disk | ConvertTo-Json -Compress) -eq $s.before -and ((SentinelHashes $s.disk) -join '|') -eq $s.hashes
-  @{ fileDOLeft = $fd.Count; sentinelsUnchanged = $same } | ConvertTo-Json | Set-Content (Join-Path $Out 'teardown.json')
+  Set-FileDoText (Join-Path $Out 'teardown.json') (@{ fileDOLeft = $fd.Count; sentinelsUnchanged = $same } | ConvertTo-Json)
   Dismount-VHD -Path (Join-Path $Out 'broker.vhdx') -ErrorAction SilentlyContinue
-  Remove-Item (Join-Path $Out 'broker.vhdx') -Force -ErrorAction SilentlyContinue
+  Remove-FileDoItem -Path (Join-Path $Out 'broker.vhdx') -Permanent -IgnoreErrors
   exit 0
 }
 
@@ -105,13 +107,14 @@ if ($Phase -eq 'teardown') {
 if ($admin) { Write-Host 'Run this from an ordinary, NOT elevated PowerShell: it proves the unelevated path.'; Verdict 2 'elevated console' }
 $run = 'partbroker-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
 $Out = Join-Path $root "temp\evidence\$run"
-New-Item -ItemType Directory -Force $Out | Out-Null
+New-FileDoDirectory -Path $Out
 $log = Join-Path $Out 'proof.log'
 $exe = Join-Path $Out 'filedo.exe'
+# made before the variable points at it: filedo refuses a target that is its own state folder
+New-FileDoDirectory -Path (Join-Path $Out 'state')
 $env:FILEDO_STATE_DIR = Join-Path $Out 'state'
-New-Item -ItemType Directory -Force $env:FILEDO_STATE_DIR | Out-Null
 $results = [System.Collections.Generic.List[object]]::new()
-function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-Content $log $l }
+function Say([string]$m) { $l = '{0:HH:mm:ss} {1}' -f (Get-Date), $m; Write-Host $l; Add-FileDoLine $log $l }
 function Step([string]$name, [bool]$ok, [string]$detail = '') {
   $results.Add([pscustomobject]@{ Step = $name; Pass = $ok; Detail = $detail })
   Say ('{0}: {1} {2}' -f ($(if ($ok) { 'PASS' } else { 'FAIL' })), $name, $detail)
@@ -120,11 +123,11 @@ function Filedo([string[]]$a) {
   Say ("filedo " + ($a -join ' '))
   $o = & $exe --no-history @a 2>&1 | Out-String
   $code = $LASTEXITCODE
-  Add-Content $log $o
+  Add-FileDoLine $log $o
   [pscustomobject]@{ Code = $code; Text = $o }
 }
 function Elevated([string]$phase) {
-  $pwsh = (Get-Process -Id $PID).Path
+  $pwsh = Get-FileDoHostPath
   $p = Start-Process -FilePath $pwsh -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Phase', $phase, '-Out', "`"$Out`"") -Verb RunAs -PassThru -Wait -WindowStyle Minimized
   $p.ExitCode
 }
@@ -139,7 +142,7 @@ try {
 } finally { Pop-Location }
 
 [void](Elevated 'setup')
-$setup = try { Get-Content (Join-Path $Out 'setup.json') -Raw | ConvertFrom-Json } catch { $null }
+$setup = try { Get-FileDoText (Join-Path $Out 'setup.json') | ConvertFrom-Json } catch { $null }
 if (-not $setup -or -not $setup.ok) { Verdict 2 "setup failed: $($setup.error)" }
 $guid = $setup.guid
 Say "disposable disk $($setup.disk) {$guid}"
@@ -153,13 +156,13 @@ try {
     $r = Filedo @('vd', 'new', 'part', "disk:{$guid}", 'size', 'max', 'at', "$($gap.offset)", 'fast', 'as', 'pdb', 'force')
     Step 'new part through _part (one consent)' ($r.Code -eq 0) "exit $($r.Code)"
     $r = Filedo @('vd', 'info', 'pdb'); Step 'info through _open' ($r.Code -eq 0 -and $r.Text -match 'Container id') "exit $($r.Code)"
-    $letter = foreach ($c in [char[]]'TUVWXYZRSQ') { if (-not (Test-Path "${c}:\")) { "${c}:"; break } }
+    $letter = Get-FileDoFreeLetter
     $r = Filedo @('vd', 'mount', 'pdb', 'as', $letter)
     $ok = $r.Code -eq 0 -and (Test-Path "$letter\")
     Step "mount through _attach with the brokered handle, at $letter" $ok "exit $($r.Code)"
     if ($ok) {
       $payload = [byte[]]::new(2MB); (New-Object Random 11).NextBytes($payload)
-      [IO.File]::WriteAllBytes("$letter\payload.bin", $payload)
+      Set-FileDoBytes "$letter\payload.bin" $payload
       Step 'a file through the volume' ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$letter\payload.bin")) -eq [Convert]::ToBase64String($payload))
       $srv = (Get-Content (Join-Path $env:FILEDO_STATE_DIR 'vdisk-state.json') -Raw | ConvertFrom-Json).mounts | Select-Object -First 1
       $p = Get-CimInstance Win32_Process -Filter "ProcessId=$($srv.server_pid)" -ErrorAction SilentlyContinue
@@ -169,7 +172,7 @@ try {
       for ($i = 0; $i -lt 6; $i++) {
         $r = Filedo @('vd', 'unmount', 'pdb')
         if ($r.Code -ne 8 -or $r.Text -notmatch 'holds the disk open') { break }
-        Start-Sleep -Seconds 5
+        Wait-FileDoDelay -For '5s'
       }
       Step 'unmount' ($r.Code -eq 0 -and $r.Text -match 'closed cleanly') "exit $($r.Code)"
     }
@@ -184,7 +187,7 @@ try {
   foreach ($m in @($rows)) { if ($m.letter) { [void](Filedo @('vd', 'unmount', $m.letter, 'force')) } }
   [void](Elevated 'teardown')
 }
-$td = try { Get-Content (Join-Path $Out 'teardown.json') -Raw | ConvertFrom-Json } catch { $null }
+$td = try { Get-FileDoText (Join-Path $Out 'teardown.json') | ConvertFrom-Json } catch { $null }
 Step 'no FileDO partition left, sentinels unchanged' ([bool]($td -and $td.fileDOLeft -eq 0 -and $td.sentinelsUnchanged)) ($td | ConvertTo-Json -Compress)
 $failed = @($results | Where-Object { -not $_.Pass })
 $results | Format-Table -AutoSize | Out-String | Tee-Object -Append $log | Write-Host

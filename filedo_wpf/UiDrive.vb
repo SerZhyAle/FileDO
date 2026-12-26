@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
 Imports System.Reflection
@@ -30,6 +31,33 @@ Public Module UiDrive
     Private ReadOnly Log As New StringBuilder()
     Private Failures As Integer = 0
     Private ShotFolder As String = ""
+    Private LogFilePath As String = ""
+    Private DwmFlushDisabled As Boolean = False
+    Private PrintWindowDisabled As Boolean = False
+    Private PumpTimeoutLogs As Integer = 0
+
+    Friend DwmFlushCallForTest As Func(Of Integer) = Nothing
+    Friend Const DwmFlushTimeoutMs As Integer = 1000
+    Friend Const PrintWindowTimeoutMs As Integer = 3000
+    Friend Const PumpRoundTimeoutMs As Integer = 2000
+    Friend Const ModalDialogTimeoutMs As Integer = 15000
+    Private Const MaxPumpTimeoutLogs As Integer = 3
+
+    Private NotInheritable Class PrintCaptureState
+        Public ReadOnly Hwnd As IntPtr
+        Public ReadOnly Width As Integer
+        Public ReadOnly Height As Integer
+        Public Ok As Boolean
+        ' 0 = running, 1 = completed on UI hand-off, 2 = timed out/abandoned by UI thread.
+        Public Completed As Integer
+        Public HBmp As IntPtr
+
+        Public Sub New(hwnd As IntPtr, width As Integer, height As Integer)
+            Me.Hwnd = hwnd
+            Me.Width = width
+            Me.Height = height
+        End Sub
+    End Class
 
     <StructLayout(LayoutKind.Sequential)>
     Private Structure RECT
@@ -42,10 +70,6 @@ Public Module UiDrive
     <DllImport("user32.dll")>
     Private Function SetForegroundWindow(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
-
-    <DllImport("user32.dll")>
-    Private Sub keybd_event(bVk As Byte, bScan As Byte, dwFlags As UInteger, dwExtraInfo As IntPtr)
-    End Sub
 
     <DllImport("user32.dll")>
     Private Function GetClientRect(hWnd As IntPtr, ByRef lpRect As RECT) As <MarshalAs(UnmanagedType.Bool)> Boolean
@@ -87,7 +111,6 @@ Public Module UiDrive
     Private Function DwmFlush() As Integer
     End Function
 
-    Private Const KEYEVENTF_KEYUP As UInteger = 2
     Private Const PW_CLIENTONLY As UInteger = 1
     Private Const PW_RENDERFULLCONTENT As UInteger = 2
 
@@ -101,8 +124,16 @@ Public Module UiDrive
         End If
         Log.Clear()
         Failures = 0
+        DwmFlushDisabled = False
+        PrintWindowDisabled = False
+        PumpTimeoutLogs = 0
         Directory.CreateDirectory(folder)
         ShotFolder = folder
+        LogFilePath = Path.Combine(folder, "ui-drive.log")
+        Try
+            File.WriteAllText(LogFilePath, "", New UTF8Encoding(False))
+        Catch
+        End Try
         Dim saved = SnapshotUserValues()
         Dim savedLang = ShellSettings.LanguageOverride
         Dim savedPkg = PackagingInfo.OverrideForTest
@@ -122,18 +153,32 @@ Public Module UiDrive
             RestoreUserValues(saved)
         End Try
 
-        Dim logPath = Path.Combine(folder, "ui-drive.log")
+        Dim logPath = LogFilePath
         Try
             File.WriteAllText(logPath, Log.ToString(), New UTF8Encoding(False))
         Catch
         End Try
         Console.WriteLine(logPath)
+        Try
+            Console.Out.Flush()
+        Catch
+        End Try
         Return If(Failures = 0, 0, 1)
     End Function
 
     Private Sub Line(text As String)
         Log.AppendLine(text)
+        If Not String.IsNullOrEmpty(LogFilePath) Then
+            Try
+                File.AppendAllText(LogFilePath, text & Environment.NewLine, New UTF8Encoding(False))
+            Catch
+            End Try
+        End If
         Console.WriteLine(text)
+        Try
+            Console.Out.Flush()
+        Catch
+        End Try
     End Sub
 
     Private Sub Check(name As String, ok As Boolean, detail As String)
@@ -170,38 +215,97 @@ Public Module UiDrive
         End Try
     End Sub
 
-    Private Sub Pump(Optional rounds As Integer = 6)
+    Friend Sub ResetDwmFlushForTest()
+        DwmFlushDisabled = False
+        DwmFlushCallForTest = Nothing
+    End Sub
+
+    Friend Function TryDwmFlush(Optional timeoutMs As Integer = DwmFlushTimeoutMs) As Boolean
+        If DwmFlushDisabled Then Return False
+        Dim callFn As Func(Of Integer) = If(DwmFlushCallForTest IsNot Nothing, DwmFlushCallForTest, Function() DwmFlush())
+        Dim hr = -1
+        Dim done As New ManualResetEventSlim(False)
+        Dim worker As New Thread(
+            Sub()
+                Try
+                    hr = callFn.Invoke()
+                Catch
+                    hr = -1
+                Finally
+                    Try
+                        done.Set()
+                    Catch
+                    End Try
+                End Try
+            End Sub) With {
+            .IsBackground = True,
+            .Name = "FileDO.UiDrive.DwmFlush"
+        }
+        worker.Start()
+        If Not done.Wait(Math.Max(1, timeoutMs)) Then
+            DwmFlushDisabled = True
+            Line("ui-drive:diag: DwmFlush timed out after " & timeoutMs.ToString(CultureInfo.InvariantCulture) & "ms; skipping further flushes")
+            Return False
+        End If
+        done.Dispose()
+        Return hr = 0
+    End Function
+
+    Private Sub Pump(Optional rounds As Integer = 6, Optional roundTimeoutMs As Integer = PumpRoundTimeoutMs)
+        Dim disp = Dispatcher.CurrentDispatcher
+        If disp Is Nothing OrElse disp.HasShutdownStarted OrElse disp.HasShutdownFinished Then Return
         For i = 1 To rounds
+            If disp.HasShutdownStarted OrElse disp.HasShutdownFinished Then Return
             Dim frame As New DispatcherFrame()
-            Dispatcher.CurrentDispatcher.BeginInvoke(
-                DispatcherPriority.ContextIdle,
-                New DispatcherOperationCallback(Function(arg)
-                                                    frame.Continue = False
-                                                    Return Nothing
-                                                End Function),
-                Nothing)
-            Dispatcher.PushFrame(frame)
+            Dim timedOut = False
+            Dim timer As New DispatcherTimer(DispatcherPriority.Send, disp) With {
+                .Interval = TimeSpan.FromMilliseconds(Math.Max(1, roundTimeoutMs))
+            }
+            AddHandler timer.Tick,
+                Sub(s, e)
+                    timedOut = True
+                    timer.Stop()
+                    frame.Continue = False
+                End Sub
+            timer.Start()
+            Try
+                disp.BeginInvoke(
+                    DispatcherPriority.ContextIdle,
+                    New DispatcherOperationCallback(Function(arg)
+                                                        frame.Continue = False
+                                                        Return Nothing
+                                                    End Function),
+                    Nothing)
+                Dispatcher.PushFrame(frame)
+            Finally
+                timer.Stop()
+            End Try
+            If timedOut Then
+                If PumpTimeoutLogs < MaxPumpTimeoutLogs Then
+                    PumpTimeoutLogs += 1
+                    Line("ui-drive:diag: Pump timed out at ContextIdle after " & roundTimeoutMs.ToString(CultureInfo.InvariantCulture) & "ms")
+                End If
+                Exit For
+            End If
             Thread.Sleep(25)
         Next
     End Sub
 
     Private Sub Foreground(win As Window)
         If win Is Nothing Then Return
-        keybd_event(&H12, 0, 0, IntPtr.Zero)
+        ' Avoid injecting a bare VK_MENU (Alt) tap via keybd_event: on Windows it can trigger
+        ' SC_KEYMENU / system-menu modal tracking during nested Dispatcher.PushFrame pumps or
+        ' interfere with Alt+Shift input switching on uk-UA hosts.
         Try
             win.Activate()
             Dim hwnd = New WindowInteropHelper(win).Handle
             If hwnd <> IntPtr.Zero Then SetForegroundWindow(hwnd)
         Catch
         End Try
-        keybd_event(&H12, 0, KEYEVENTF_KEYUP, IntPtr.Zero)
         win.Topmost = True
         Pump(4)
         win.UpdateLayout()
-        Try
-            DwmFlush()
-        Catch
-        End Try
+        TryDwmFlush()
         win.Topmost = False
         Pump(2)
     End Sub
@@ -220,6 +324,101 @@ Public Module UiDrive
         Pump(4)
     End Sub
 
+    Private Function TryPrintWindowBitmap(hwnd As IntPtr, w As Integer, h As Integer,
+                                          Optional timeoutMs As Integer = PrintWindowTimeoutMs) As BitmapSource
+        If PrintWindowDisabled OrElse hwnd = IntPtr.Zero OrElse w <= 0 OrElse h <= 0 Then Return Nothing
+        Dim disp = Dispatcher.CurrentDispatcher
+        If disp Is Nothing OrElse disp.HasShutdownStarted OrElse disp.HasShutdownFinished Then Return Nothing
+        Dim state As New PrintCaptureState(hwnd, w, h)
+        Dim frame As New DispatcherFrame()
+        Dim timer As New DispatcherTimer(DispatcherPriority.Send, disp) With {
+            .Interval = TimeSpan.FromMilliseconds(Math.Max(1, timeoutMs))
+        }
+        AddHandler timer.Tick,
+            Sub(s, e)
+                timer.Stop()
+                frame.Continue = False
+            End Sub
+
+        Dim worker As New Thread(
+            Sub()
+                Dim hBmp = IntPtr.Zero
+                Dim screenDc = GetDC(IntPtr.Zero)
+                Dim memDc = IntPtr.Zero
+                Dim prev = IntPtr.Zero
+                Dim ok = False
+                Try
+                    If screenDc <> IntPtr.Zero Then
+                        memDc = CreateCompatibleDC(screenDc)
+                        If memDc <> IntPtr.Zero Then
+                            hBmp = CreateCompatibleBitmap(screenDc, state.Width, state.Height)
+                            If hBmp <> IntPtr.Zero Then
+                                prev = SelectObject(memDc, hBmp)
+                                ok = PrintWindow(state.Hwnd, memDc, PW_CLIENTONLY Or PW_RENDERFULLCONTENT)
+                                If Not ok AndAlso Volatile.Read(state.Completed) = 0 Then
+                                    ok = PrintWindow(state.Hwnd, memDc, PW_RENDERFULLCONTENT)
+                                End If
+                            End If
+                        End If
+                    End If
+                Catch
+                    ok = False
+                Finally
+                    If memDc <> IntPtr.Zero Then
+                        If prev <> IntPtr.Zero Then SelectObject(memDc, prev)
+                        DeleteDC(memDc)
+                    End If
+                    If screenDc <> IntPtr.Zero Then ReleaseDC(IntPtr.Zero, screenDc)
+                End Try
+
+                state.Ok = ok
+                state.HBmp = hBmp
+                If Interlocked.CompareExchange(state.Completed, 1, 0) <> 0 Then
+                    ' UI thread timed out and abandoned ownership: free the bitmap here once PrintWindow returns.
+                    If hBmp <> IntPtr.Zero Then DeleteObject(hBmp)
+                    Return
+                End If
+                Try
+                    If Not disp.HasShutdownStarted AndAlso Not disp.HasShutdownFinished Then
+                        disp.BeginInvoke(DispatcherPriority.Send, New Action(Sub() frame.Continue = False))
+                    End If
+                Catch
+                End Try
+            End Sub) With {
+            .IsBackground = True,
+            .Name = "FileDO.UiDrive.PrintWindow"
+        }
+
+        timer.Start()
+        Try
+            worker.Start()
+            ' Pump the UI thread while PrintWindow runs so any WM_PRINT/WM_PRINTCLIENT sent to hwnd is serviced.
+            Dispatcher.PushFrame(frame)
+        Finally
+            timer.Stop()
+        End Try
+
+        If Interlocked.CompareExchange(state.Completed, 2, 0) = 0 Then
+            PrintWindowDisabled = True
+            Line("ui-drive:diag: PrintWindow timed out after " & timeoutMs.ToString(CultureInfo.InvariantCulture) & "ms; falling back to RenderTargetBitmap")
+            Return Nothing
+        End If
+
+        Dim captured = state.HBmp
+        state.HBmp = IntPtr.Zero
+        If captured = IntPtr.Zero Then Return Nothing
+        Try
+            If state.Ok Then
+                Dim src = Imaging.CreateBitmapSourceFromHBitmap(captured, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
+                src.Freeze()
+                Return src
+            End If
+        Finally
+            DeleteObject(captured)
+        End Try
+        Return Nothing
+    End Function
+
     Private Function CaptureWindowBitmap(win As Window) As BitmapSource
         If win Is Nothing Then Return Nothing
         Foreground(win)
@@ -229,28 +428,14 @@ Public Module UiDrive
             Dim w = rc.Right - rc.Left
             Dim h = rc.Bottom - rc.Top
             If w > 0 AndAlso h > 0 Then
-                Dim screenDc = GetDC(IntPtr.Zero)
-                Dim memDc = CreateCompatibleDC(screenDc)
-                Dim hBmp = CreateCompatibleBitmap(screenDc, w, h)
-                Dim prev = SelectObject(memDc, hBmp)
-                Dim ok = PrintWindow(hwnd, memDc, PW_CLIENTONLY Or PW_RENDERFULLCONTENT)
-                If Not ok Then ok = PrintWindow(hwnd, memDc, PW_RENDERFULLCONTENT)
-                SelectObject(memDc, prev)
-                DeleteDC(memDc)
-                ReleaseDC(IntPtr.Zero, screenDc)
-                Try
-                    If ok Then
-                        Dim src = Imaging.CreateBitmapSourceFromHBitmap(hBmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
-                        src.Freeze()
-                        Return src
-                    End If
-                Finally
-                    DeleteObject(hBmp)
-                End Try
+                Dim captured = TryPrintWindowBitmap(hwnd, w, h)
+                If captured IsNot Nothing Then Return captured
             End If
         End If
-        Dim pw = Math.Max(1, CInt(Math.Ceiling(win.ActualWidth)))
-        Dim ph = Math.Max(1, CInt(Math.Ceiling(win.ActualHeight)))
+        Dim aw = If(Double.IsFinite(win.ActualWidth), win.ActualWidth, 1.0)
+        Dim ah = If(Double.IsFinite(win.ActualHeight), win.ActualHeight, 1.0)
+        Dim pw = Math.Max(1, CInt(Math.Ceiling(aw)))
+        Dim ph = Math.Max(1, CInt(Math.Ceiling(ah)))
         Dim rtb As New RenderTargetBitmap(pw, ph, 96.0, 96.0, PixelFormats.Pbgra32)
         rtb.Render(win)
         rtb.Freeze()
@@ -401,7 +586,7 @@ Public Module UiDrive
 
     Private Sub DriveModalDialog(owner As Window, spec As DialogSpec, onShown As Action(Of Window))
         Dim handled = False
-        Dim timer As New DispatcherTimer(DispatcherPriority.ApplicationIdle, Dispatcher.CurrentDispatcher) With {
+        Dim timer As New DispatcherTimer(DispatcherPriority.Background, Dispatcher.CurrentDispatcher) With {
             .Interval = TimeSpan.FromMilliseconds(120)
         }
         AddHandler timer.Tick,
@@ -422,11 +607,21 @@ Public Module UiDrive
                 End Try
             End Sub
         timer.Start()
+        Dim deadline = Stopwatch.StartNew()
         Dim t = KitDialogs.ShowAsync(owner, spec)
-        While Not t.IsCompleted
+        While Not t.IsCompleted AndAlso deadline.ElapsedMilliseconds < ModalDialogTimeoutMs
             Pump(2)
         End While
         timer.Stop()
+        If Not t.IsCompleted Then
+            Line("ui-drive:diag: modal dialog timed out after " & ModalDialogTimeoutMs.ToString(CultureInfo.InvariantCulture) & "ms")
+            Try
+                Dim stray = Application.Current?.Windows.OfType(Of Window)().
+                    FirstOrDefault(Function(w) w IsNot owner AndAlso w.Owner Is owner)
+                stray?.Close()
+            Catch
+            End Try
+        End If
     End Sub
 
     Private Sub Drive()
@@ -513,11 +708,18 @@ Public Module UiDrive
             host.NotifyThemeChanged()
             Pump(6)
             ShotAndCheck(shell, "03-settings-dark", True)
+            ' Read the box that is on screen now: the one found before the collapse leaves the tree, and a
+            ' detached box keeps the brush of the old theme.
+            Dim liveAppearance = FindGroupBlocks(shell).FirstOrDefault(Function(g) GroupIdOf(g) = "appearance")
+            Dim liveCombo = If(liveAppearance Is Nothing, Nothing, FindDescendants(Of ComboBox)(liveAppearance).FirstOrDefault())
             Check("ui-drive:combo-follows-theme",
                   ThemePalette.BrushMatchesRole(shell.Background, True, "SurfaceWindow", "SurfaceRaised") AndAlso
-                  (themeCombo Is Nothing OrElse ThemePalette.BrushMatchesRole(themeCombo.Background, True, "Control", "SurfaceRaised", "SurfaceWindow")),
+                  (themeCombo Is Nothing OrElse (liveCombo IsNot Nothing AndAlso
+                   ThemePalette.BrushMatchesRole(liveCombo.Background, True, "Control", "SurfaceRaised", "SurfaceWindow"))),
                   "shell=" & ThemePalette.DescribeBrush(shell.Background) &
-                  ", combo=" & If(themeCombo Is Nothing, "n/a", ThemePalette.DescribeBrush(themeCombo.Background)))
+                  ", combo=" & If(liveCombo Is Nothing, "n/a", ThemePalette.DescribeBrush(liveCombo.Background)) &
+                  ", replaced=" & (liveCombo IsNot themeCombo).ToString() &
+                  ", visible=" & (liveCombo IsNot Nothing AndAlso liveCombo.IsVisible).ToString())
             ShellSettings.SetThemeChoice("light")
             host.NotifyThemeChanged()
             Pump(6)

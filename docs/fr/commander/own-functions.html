@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/own-functions.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/own-functions.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/own-functions.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/own-functions.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander avec barre de commandes épinglées et boutons utilisateur" />
+    <meta property="og:title" content="Ajouter vos propres fonctions - FileDO Commander" />
+    <meta property="og:description" content="Épinglez des barres et boutons, créez des commandes utilisateur Total Commander, enchaînez des actions FileDO et attribuez des touches." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Ajouter vos propres fonctions - FileDO Commander",
+        "headline": "Ajouter vos propres fonctions - FileDO Commander",
+        "description": "Épinglez des barres et boutons, créez des commandes utilisateur Total Commander, enchaînez des actions FileDO et attribuez des touches.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/own-functions.html",
+        "inLanguage": ["fr"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <title>Ajouter vos propres fonctions - FileDO Commander</title>
+    <meta name="description" content="Épinglez des barres et boutons, créez des commandes utilisateur Total Commander, enchaînez des actions FileDO et attribuez des touches." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          document.documentElement.dataset.lang = "fr";
+          document.documentElement.lang = "fr";
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="fr">Commander</span></a>
+        <a href="first-steps.html"><span data-l="fr">Premiers pas</span></a>
+        <a href="keys.html"><span data-l="fr">Touches</span></a>
+        <a href="settings.html"><span data-l="fr">Paramètres</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="fr">Ajouter vos propres fonctions</span></h1>
+        <p class="lead"><span data-l="fr">Épinglez des barres et des boutons, transformez n'importe quel programme ou script en commande utilisateur avec les variables Total Commander, créez des chaînes FileDO avec une seule annulation et attribuez des touches.</span></p>
+      </div>
+      <section class="section" id="bars-and-buttons">
+        <h2><span data-l="fr">Barres, boutons et épinglage par glisser-déposer</span></h2>
+        <p><span data-l="fr">La barre de commandes épinglées se trouve au-dessus des panneaux de fichiers. Glissez un programme, un script, un dossier ou une commande sur la barre pour l'épingler.</span></p>
+      </section>
+      <section class="section" id="user-commands">
+        <h2><span data-l="fr">Commandes utilisateur et variables Total Commander</span></h2>
+        <p><span data-l="fr">Une commande utilisateur lance n'importe quel programme ou script avec les chemins des panneaux source et cible.</span></p>
+        <table>
+          <thead>
+            <tr>
+              <th><span data-l="fr">Variable</span></th>
+              <th><span data-l="fr">Signification</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>%P</code></td><td><span data-l="fr">Chemin source (avec barre oblique inverse finale)</span></td></tr>
+            <tr><td><code>%N</code></td><td><span data-l="fr">Nom du fichier sous le curseur</span></td></tr>
+            <tr><td><code>%T</code></td><td><span data-l="fr">Chemin du panneau cible</span></td></tr>
+            <tr><td><code>%M</code></td><td><span data-l="fr">Nom du fichier dans le panneau cible</span></td></tr>
+            <tr><td><code>%S</code></td><td><span data-l="fr">Tous les noms de fichiers sélectionnés</span></td></tr>
+            <tr><td><code>%L</code></td><td><span data-l="fr">Chemin vers un fichier liste temporaire de la sélection</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section class="section" id="preview-and-loops">
+        <h2><span data-l="fr">Afficher la commande finale d'abord, une fois par fichier ou une fois pour tous</span></h2>
+        <p><span data-l="fr">Activez « Afficher d'abord la commande finale » pour vérifier la ligne de commande avant l'exécution, et choisissez un lancement par fichier ou un seul pour toute la sélection.</span></p>
+      </section>
+      <section class="section" id="chains">
+        <h2><span data-l="fr">Chaînes FileDO en un bouton avec une seule annulation</span></h2>
+        <p><span data-l="fr">Une chaîne FileDO regroupe plusieurs opérations FileDO dans un seul bouton. L'ensemble s'exécute comme une tâche suivie et s'annule d'un seul Ctrl+Z.</span></p>
+      </section>
+      <section class="section" id="keys-modes-filters">
+        <h2><span data-l="fr">Touches, modes d'exécution et filtres de type de fichier</span></h2>
+        <p><span data-l="fr">Associez un raccourci clavier, un mode d'exécution (normal, réduit, masqué, administrateur) et des filtres de type de fichier à chaque action ou chaîne.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span>
+            <a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../../guides/support.html"><span data-l="fr">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

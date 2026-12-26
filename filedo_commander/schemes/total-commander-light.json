@@ -1,0 +1,20 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "Total Commander Light",
+  "dark": false,
+  "cursor": "frame",
+  "folderBrackets": true,
+  "font": { "panel": "Segoe UI", "commandLine": "Consolas" },
+  "colors": {
+    "surface": "system:Window", "text": "system:WindowText", "folder": "system:WindowText", "hidden": "system:GrayText",
+    "frame": "system:ControlDark",
+    "header.surface": "system:Control", "header.text": "system:ControlText",
+    "cursor.bar": "#CCE8FF", "cursor.text": "#000000", "cursor.frame": "system:WindowText",
+    "mark.text": "#D00000", "mark.cursor": "#B00000",
+    "keybar.surface": "system:Control", "keybar.text": "system:ControlText",
+    "cmdline.surface": "system:Window", "cmdline.text": "system:WindowText",
+    "jobs.surface": "system:Control", "jobs.text": "system:ControlText",
+    "age.minutes": "#B0006A", "age.hour": "#A0306E", "age.day": "#8A4A6E"
+  },
+  "lifted": { "mark.text": "#FF0000", "mark.cursor": "#FF0000" }
+}

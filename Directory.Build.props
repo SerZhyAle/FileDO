@@ -1,0 +1,20 @@
+<Project TreatAsLocalProperty="IntermediateOutputPath;OutputPath">
+
+  <!--
+    FILEDO-0901: MSBuild resolves a relative path against the project folder, not the current directory.
+    "-p:IntermediateOutputPath=temp\X\obj\" therefore writes generated .vb files into filedo_wpf\temp\,
+    and the next default build compiles them too (BC30663). A relative temp\ path is moved to the
+    repository temp\ folder, outside every project folder.
+  -->
+  <PropertyGroup>
+    <IntermediateOutputPath Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(IntermediateOutputPath)', '^(\.[\\/])*temp[\\/]'))">$(MSBuildThisFileDirectory)$(IntermediateOutputPath)</IntermediateOutputPath>
+    <OutputPath Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(OutputPath)', '^(\.[\\/])*temp[\\/]'))">$(MSBuildThisFileDirectory)$(OutputPath)</OutputPath>
+  </PropertyGroup>
+
+  <!-- The restore files are placed from this property before it could be moved, so it is refused. -->
+  <Target Name="RefuseRelativeTempBaseIntermediate" BeforeTargets="BeforeBuild;Restore"
+          Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(BaseIntermediateOutputPath)', '^(\.[\\/])*temp[\\/]'))">
+    <Error Text="FILEDO-0901: BaseIntermediateOutputPath '$(BaseIntermediateOutputPath)' resolves inside the project folder. Pass an absolute path, such as $(MSBuildThisFileDirectory)$(BaseIntermediateOutputPath)" />
+  </Target>
+
+</Project>

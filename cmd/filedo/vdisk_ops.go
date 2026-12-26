@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -378,7 +379,8 @@ func vdVerifyOpened(path string, info vdisk.Info, c *vdisk.Container, single boo
 const vdExportTreeRefusal = "exporting the files inside the volume is not in this build; export the raw image instead, which any NTFS reader opens, Windows included: filedo <file.fdd> export <dest> raw (or vhd)"
 
 // vdExport writes the volume out of the container with no mount:
-// filedo <file.fdd> export <dest> [raw|vhd] [password], or `to <dest>`.
+// filedo <file.fdd> export <dest> [raw|vhd] [password], or `to <dest>`. Without
+// raw or vhd the extension of <dest> decides (FILEDO-1375).
 func vdExport(args []string) error {
 	o, err := vdParseExport(args)
 	defer vdForgetEnv(o.cred)
@@ -450,7 +452,7 @@ func vdExportOpened(src, dest string, form int, info vdisk.Info, c *vdisk.Contai
 	if resumeMode || resetMode {
 		sweepExpiredCheckpoints()
 	}
-	partial := dest + fsx.PartialSuffix
+	partial := fsx.PartialName(dest)
 	exportCPPath, _ := checkpointPath("vd-export", strings.ToLower(canonicalResumePath(src))+"\x00"+strings.ToLower(canonicalResumePath(dest))+"\x00"+fmt.Sprint(form))
 	if resetMode {
 		_ = os.Remove(partial)
@@ -666,7 +668,32 @@ func vdParseExport(args []string) (vdExportOpts, error) {
 	if err := vdRefuseCredentialSlot("destination slot", o.dest); err != nil {
 		return o, err
 	}
+	if o.form < 0 {
+		o.form = vdExportFormByName(o.dest)
+	}
 	return o, nil
+}
+
+// vdExportFormByName is the image a destination's extension asks for: .vhd is a
+// VHD, any other extension a raw image. A name without one is what asking for
+// the files inside looks like, so it names no form.
+func vdExportFormByName(dest string) int {
+	switch ext := strings.ToLower(filepath.Ext(dest)); {
+	case len(ext) < 2:
+		return -1
+	case ext == ".vhd":
+		return int(vdisk.RawFormVHD)
+	}
+	return int(vdisk.RawFormImage)
+}
+
+// vdDropTo drops the word to before a new file: <new.fdd> and to <new.fdd> are
+// the same request in every verb that writes one (FILEDO-1375).
+func vdDropTo(args []string, at int) []string {
+	if len(args) > at+1 && strings.EqualFold(args[at], "to") {
+		return append(append([]string{}, args[:at]...), args[at+1:]...)
+	}
+	return args
 }
 
 // ---------------------------------------------------------------- compact

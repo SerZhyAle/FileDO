@@ -1,0 +1,29 @@
+{
+  "FixedFileInfo": {
+    "FileVersion":    { "Major": 26, "Minor": 12, "Patch": 24, "Build": 0 },
+    "ProductVersion": { "Major": 26, "Minor": 12, "Patch": 24, "Build": 0 },
+    "FileFlagsMask": "3f",
+    "FileFlags ":    "00",
+    "FileOS":        "040004",
+    "FileType":      "01",
+    "FileSubType":   "00"
+  },
+  "StringFileInfo": {
+    "Comments":         "https://github.com/SerZhyAle/FileDO",
+    "CompanyName":      "SZA",
+    "FileDescription":  "FileDO Index Service",
+    "FileVersion":      "26.12.24.0",
+    "InternalName":     "filedoserv",
+    "LegalCopyright":   "Copyright (c) 2025 sza. MIT License.",
+    "LegalTrademarks":  "",
+    "OriginalFilename": "filedoserv.exe",
+    "PrivateBuild":     "",
+    "ProductName":      "FileDO",
+    "ProductVersion":   "26.12.24.0",
+    "SpecialBuild":     ""
+  },
+  "VarFileInfo": {
+    "Translation": { "LangID": "0409", "CharsetID": "04B0" }
+  },
+  "IconPath": "../../assets/icon.ico"
+}

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"filedo/fileduplicates"
+	"filedo/fsx"
 )
 
 // OperationPlanSchemaVersion shares the schema version of fileduplicates.PreviewPlan
@@ -167,8 +168,16 @@ type OperationPlanItem struct {
 	Children    []PlanFileSnapshot `json:"children,omitempty"`
 	SameVolume  bool               `json:"sameVolume,omitempty"`
 	Replace     bool               `json:"replace,omitempty"`
+	// Decision is the item's own clash decision (keep, skip, replace, newer,
+	// rename) that `apply` follows (FILEDO-0414); empty follows Replace.
+	Decision string `json:"decision,omitempty"`
 	DeleteMode  string             `json:"deleteMode,omitempty"`
 	Side        string             `json:"side,omitempty"`
+	// RelPath, Result and Error are the sync plan's row identity and
+	// comparison (FILEDO-0908); there Action is the direction.
+	RelPath string `json:"relPath,omitempty"`
+	Result  string `json:"result,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // OperationPlan is the shared stale-checked apply plan format (schemaVersion 1).
@@ -184,6 +193,18 @@ type OperationPlan struct {
 	Options       map[string]interface{} `json:"options,omitempty"`
 	Summary       OperationPlanSummary   `json:"summary"`
 	Items         []OperationPlanItem    `json:"items,omitempty"`
+	// Folders are the folders a copy plan makes besides those its files need
+	// anyway: without them an empty source folder would be lost (FILEDO-1378).
+	Folders []OperationPlanFolder `json:"folders,omitempty"`
+	// BlockedFolders are source folders the preview could not plan because a
+	// file holds the name (Destination); `apply` reports them (FILEDO-1408).
+	BlockedFolders []OperationPlanFolder `json:"blockedFolders,omitempty"`
+}
+
+// OperationPlanFolder is one folder of a copy plan, parents before children.
+type OperationPlanFolder struct {
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
 }
 
 func verifyPlanSnapshot(snap PlanFileSnapshot) (string, error) {
@@ -234,7 +255,7 @@ func verifyDirChildren(root string, expected []PlanFileSnapshot) (string, error)
 		}
 	}
 	liveCount := 0
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+	err := fsx.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}
@@ -267,7 +288,7 @@ func writeOperationPlan(rawPath string, plan *OperationPlan) (string, error) {
 		return "", nil
 	}
 	cleaned := filepath.Clean(rawPath)
-	if abs, err := filepath.Abs(cleaned); err == nil {
+	if abs, err := fsx.Abs(cleaned); err == nil {
 		cleaned = abs
 	}
 	if info, err := os.Lstat(cleaned); err == nil && info.IsDir() {

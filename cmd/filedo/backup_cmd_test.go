@@ -395,3 +395,45 @@ func TestBackupIncludeRootAndRestoreLayout(t *testing.T) {
 		t.Fatalf("restore created doubled store-import\\store-import folder")
 	}
 }
+
+func TestRestoreSuffixRecordsRenamedFiles(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Work")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "doc.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	outZip := filepath.Join(dir, "Work.zip")
+	if err := runBackup(&backupOpts{src: src, to: outZip, haveTo: true, level: 0}, &HistoryLogger{}); err != nil {
+		t.Fatalf("runBackup: %v", err)
+	}
+
+	restoreParent := filepath.Join(dir, "out")
+	if err := os.MkdirAll(restoreParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// First restore creates out\Work.
+	beginRun(runActs, "restore", outZip, []string{"restore", outZip, "to", restoreParent, "suffix"})
+	if err := runRestore(&backupOpts{src: outZip, to: restoreParent, haveTo: true, suffix: true, permanent: true}, &HistoryLogger{}); err != nil {
+		t.Fatalf("first runRestore: %v", err)
+	}
+	if _, ok := currentRun.numbers["renamedFiles"]; ok {
+		t.Fatalf("first restore should not set renamedFiles, got %v", currentRun.numbers["renamedFiles"])
+	}
+
+	// Second restore with suffix creates out\Work-1 and records renamedFiles = 1.
+	beginRun(runActs, "restore", outZip, []string{"restore", outZip, "to", restoreParent, "suffix"})
+	if err := runRestore(&backupOpts{src: outZip, to: restoreParent, haveTo: true, suffix: true, permanent: true}, &HistoryLogger{}); err != nil {
+		t.Fatalf("second runRestore: %v", err)
+	}
+	got, ok := currentRun.numbers["renamedFiles"]
+	if !ok || got != int64(1) {
+		t.Fatalf("second restore renamedFiles = %v (present=%v), want 1", got, ok)
+	}
+	numberedDir := filepath.Join(restoreParent, "Work-1")
+	if b, err := os.ReadFile(filepath.Join(numberedDir, "doc.txt")); err != nil || string(b) != "hello" {
+		t.Fatalf("numbered restore %s\\doc.txt: %q, %v", numberedDir, b, err)
+	}
+}

@@ -94,6 +94,33 @@ func TestPlainCopyWalksTheTreeOnce(t *testing.T) {
 	}
 }
 
+// A plain copy of small files goes through CopyFileExW even though the undo
+// journal wants their hashes (FILEDO-0922).
+func TestPlainCopySendsSmallFilesToTheOSCopy(t *testing.T) {
+	src, files := copySourceTree(t)
+	dst := filepath.Join(t.TempDir(), "dst")
+
+	before := benchOSCopyCalls.Load()
+	if err := copyDirectory(src, dst); err != nil {
+		t.Fatalf("copyDirectory: %v", err)
+	}
+	if got := benchOSCopyCalls.Load() - before; got != int64(len(files)) {
+		t.Errorf("%d of %d small files went through the OS copy", got, len(files))
+	}
+	assertTreeCopied(t, dst, files)
+
+	for _, verb := range []string{"copy", "fastcopy", "maxcopy"} {
+		if !plainCopySkipsFlush(verb) {
+			t.Errorf("%s flushes every small file", verb)
+		}
+	}
+	for _, verb := range []string{"move", "safecopy", "synccopy", "balanced"} {
+		if plainCopySkipsFlush(verb) {
+			t.Errorf("%s may not skip the flush", verb)
+		}
+	}
+}
+
 func TestCopyProgressSaysWhenTotalsAreStillGrowing(t *testing.T) {
 	p := &CopyProgress{}
 	p.AddTotalFiles(3)

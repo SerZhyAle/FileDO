@@ -83,6 +83,16 @@ Public Module WpfShellDialogs
         Ask(ownerHandle, "notice", title, text, New String() {Localization.T("shell_btn_close")}, 0)
     End Sub
 
+    ' FILEDO-0512: the Store build's one-time notice that FileDO Commander is installed. Open is the
+    ' default answer; Close keeps the window as it is. A notice, not a question: nothing is changed.
+    Public Function CommanderNotice(d As Dictionary(Of String, String)) As QuestionDialog
+        Dim t = Function(key As String) If(d IsNot Nothing AndAlso d.ContainsKey(key), d(key), Localization.T(key))
+        Return BuildQuestion("commander-notice", t("shell_commander_notice_title"),
+                             Localization.Multiline(t("shell_commander_notice")),
+                             New String() {t("shell_btn_commander_open"), t("shell_btn_close")}, 1, 0,
+                             glyphs:=New String() {"nav.open-external", Nothing})
+    End Function
+
     Public Function Problem(ownerHandle As IntPtr, text As String, Optional actionText As String = Nothing,
                             Optional offerLogs As Boolean = True, Optional actionGlyph As String = Nothing) As Boolean
         Dim choices As New List(Of String)()
@@ -142,8 +152,30 @@ Public Module DestructiveDialogs
 
     Public Function CleanTestFiles(d As Dictionary(Of String, String), target As String) As QuestionDialog
         Return WpfShellDialogs.BuildDestructive("clean", T(d, "shell_clean_confirm_title"),
-                                                Localization.Format(T(d, "shell_clean_confirm_fmt"), target),
+                                                Localization.Format(TM(d, "shell_clean_confirm_fmt"), target),
                                                 New String() {T(d, "shell_btn_clean_remove"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.delete", "action.cancel"})
+    End Function
+
+    ' FILEDO-1238: the apply step of a prune, and the two changes to a saved preset.
+    Public Function PruneFolder(d As Dictionary(Of String, String), folder As String, permanent As Boolean) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive(If(permanent, "prune-permanent", "prune"), T(d, "shell_prune_confirm_title"),
+                                                Localization.Format(TM(d, If(permanent, "shell_prune_confirm_permanent_fmt", "shell_prune_confirm_fmt")), folder),
+                                                New String() {T(d, If(permanent, "shell_prune_btn_permanent", "shell_prune_btn_recycle")), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.delete", "action.cancel"})
+    End Function
+
+    Public Function ReplacePrunePreset(d As Dictionary(Of String, String), name As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("prune-preset-replace", T(d, "shell_prune_preset_save"),
+                                                Localization.Format(T(d, "shell_prune_replace_fmt"), name),
+                                                New String() {T(d, "shell_prune_preset_save"), T(d, "shell_btn_cancel")},
+                                                1, 0, New String() {"action.save", "action.cancel"})
+    End Function
+
+    Public Function DeletePrunePreset(d As Dictionary(Of String, String), name As String) As QuestionDialog
+        Return WpfShellDialogs.BuildDestructive("prune-preset-delete", T(d, "shell_prune_preset_delete"),
+                                                Localization.Format(T(d, "shell_prune_delete_fmt"), name),
+                                                New String() {T(d, "shell_prune_preset_delete"), T(d, "shell_btn_cancel")},
                                                 1, 0, New String() {"action.delete", "action.cancel"})
     End Function
 

@@ -30,6 +30,8 @@ Public NotInheritable Class AppHost
     Private ReadOnly _lastNormalState As New Dictionary(Of Window, WindowState)()
     Private ReadOnly _tray As TrayIcon
     Private ReadOnly _listener As HostListener
+    Private ReadOnly _jobHost As JobHost
+    Private ReadOnly _jobTimer As DispatcherTimer
 
     Private _shellWindow As KitWindow
     Private _managerWindow As KitWindow
@@ -53,7 +55,8 @@ Public NotInheritable Class AppHost
                    Optional offerLeftoverCleanup As Boolean = False,
                    Optional enableTrayNativeIcon As Boolean = True,
                    Optional startListener As Boolean = True,
-                   Optional suppressAppShutdown As Boolean = False)
+                   Optional suppressAppShutdown As Boolean = False,
+                   Optional ownsQueue As Boolean = False)
         Current = Me
         _dispatcher = Dispatcher.CurrentDispatcher
         _kitHost = kitHost
@@ -63,6 +66,30 @@ Public NotInheritable Class AppHost
         _trayHeld = hiddenStart
         _leftoverOfferPending = offerLeftoverCleanup
         _suppressAppShutdown = suppressAppShutdown
+
+        ' The job host of the tray program (FILEDO-0416): `job run`, the lines per disk and the named queues.
+        _jobHost = New JobHost()
+        JobHost.Current = _jobHost
+        AddHandler _jobHost.JobEnded, AddressOf OnHostJobEnded
+        ' FILEDO-0422: the instance that holds the command pipe keeps the queue on disk and reads it back now.
+        If ownsQueue AndAlso Not suppressAppShutdown Then
+            _jobHost.QueueFile = JobHost.DefaultQueueFile()
+            Try
+                ' FILEDO-0423: "Continue waiting jobs after I log in" (off by default) lets the jobs read back go on.
+                _jobHost.ContinueAtStart = SharedPrefs.ContinueAfterLogon()
+                Dim back = _jobHost.LoadQueue()
+                If back > 0 Then ShellLog.Info("job queue: " & back.ToString(Globalization.CultureInfo.InvariantCulture) & " job(s) brought back, " &
+                                               If(_jobHost.ContinueAtStart, "continue after logon is on", "waiting for the owner"))
+            Catch ex As Exception
+                ShellLog.Write("bring the job queue back", ex)
+            End Try
+        End If
+        _jobTimer = New DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
+                                        Sub()
+                                            _jobHost.Tick()
+                                            If _safeExitUntil.HasValue Then ExitIfIdle()
+                                        End Sub, _dispatcher)
+        _jobTimer.Start()
 
         _tray = New TrayIcon(Me, enableTrayNativeIcon)
         _tray.UpdateState()
@@ -113,9 +140,33 @@ Public NotInheritable Class AppHost
 
     Public ReadOnly Property RunningJobs As Integer
         Get
-            Return RunSnapshot.RunningCount(Runs())
+            Return RunSnapshot.RunningCount(Runs()) + _jobHost.RunningCount
         End Get
     End Property
+
+    Public ReadOnly Property Jobs As JobHost
+        Get
+            Return _jobHost
+        End Get
+    End Property
+
+    ' The tray stays in sight while its job host holds a job, so the end notice has an icon to come from.
+    Public ReadOnly Property HostHoldsJobs As Boolean
+        Get
+            Return _jobHost.Jobs().Count > 0
+        End Get
+    End Property
+
+    Private ReadOnly Property HostIdle As Boolean
+        Get
+            Return _jobHost.RunningCount + _jobHost.WaitingCount = 0
+        End Get
+    End Property
+
+    Private Sub OnHostJobEnded(job As HostJob)
+        _tray?.JobFinished(job)
+        If (HostIdle OrElse _safeExitUntil.HasValue) AndAlso Not _disposed Then _dispatcher.BeginInvoke(DispatcherPriority.Background, New Action(AddressOf ExitIfIdle))
+    End Sub
 
     Public ReadOnly Property ShellOpen As Boolean
         Get
@@ -165,12 +216,15 @@ Public NotInheritable Class AppHost
     End Function
 
     Public Function RunsLeft(whereOption As String) As Integer
-        Return Runs().Where(Function(r) RunSnapshot.Includes(whereOption, r.Place)).Count()
+        Dim left = Runs().Where(Function(r) RunSnapshot.Includes(whereOption, r.Place)).Count()
+        If RunSnapshot.Includes(whereOption, "host") Then left += _jobHost.RunningCount + _jobHost.WaitingCount
+        Return left
     End Function
 
     Public Function StopRuns(whereOption As String, ByRef cleared As Integer) As Integer
         Dim asked = 0
         cleared = 0
+        If RunSnapshot.Includes(whereOption, "host") Then asked += _jobHost.StopAll()
         If ShellOpen AndAlso RunSnapshot.Includes(whereOption, RunSnapshot.WhereShell) Then
             asked += _jobController.StopRuns()
         End If
@@ -243,6 +297,7 @@ Public NotInheritable Class AppHost
 
     Public Sub ShowManager(Optional showWindow As Boolean = True, Optional followFrom As Window = Nothing,
                            Optional followPointerIfNoSource As Boolean = False)
+        Dim created = False
         If showWindow Then _managerShown = True
         If _managerWindow Is Nothing OrElse Not IsWindowAlive(_managerWindow) Then
             _managerShown = showWindow
@@ -251,16 +306,29 @@ Public NotInheritable Class AppHost
                 _managerWindow = KitApp.OpenWindow(spec, IntPtr.Zero, Nothing, Nothing)
                 AttachManagerWindow(_managerWindow)
                 Restored(_managerWindow)
+                created = True
             Else
                 _dmController?.RequestRead()
             End If
         ElseIf showWindow Then
             _dmController?.CancelPendingClose()
             BringBackWindow(_managerWindow)
+            _dmController?.RequestRead()
         End If
         If showWindow AndAlso _managerWindow IsNot Nothing AndAlso (followFrom IsNot Nothing OrElse followPointerIfNoSource) Then
             MoveWindowToUserMonitor(_managerWindow, followFrom)
         End If
+        If created AndAlso _managerWindow IsNot Nothing Then
+            Dim w = _managerWindow
+            _dispatcher.BeginInvoke(DispatcherPriority.Loaded, Sub() OfferDiskManagerWelcome(w))
+        End If
+    End Sub
+
+    ' The operation a start such as `--info` or `--compact` asks for, run over the open Disk Manager window.
+    Public Sub RunDiskStartAction(decision As DiskRoute.Decision)
+        If _dmController Is Nothing Then Return
+        Dim owner = If(_managerWindow?.Session IsNot Nothing, _managerWindow.Session.OwnerHandle, IntPtr.Zero)
+        _dmController.RunStartAction(decision.ManagerAction, decision.Facts, owner)
     End Sub
 
     Public Sub OpenHelpIndex()
@@ -274,7 +342,36 @@ Public NotInheritable Class AppHost
         _dmController.UnmountAllFromTray(owner)
     End Sub
 
+    ' "Stop at a safe point and exit" (FILEDO-0422): the running jobs are asked to stop at their safe point, the
+    ' waiting ones stay in the saved queue, and the program ends once the running ones have ended - at most
+    ' SafeExitSeconds later; a run still going then ends by itself, since it is no longer in the kill-on-close group.
+    Public Const SafeExitSeconds As Integer = 30
+    Private _safeExitUntil As DateTime?
+
+    Public ReadOnly Property SafeExitPending As Boolean
+        Get
+            Return _safeExitUntil.HasValue
+        End Get
+    End Property
+
+    Public Sub StopAtSafePointAndExit()
+        _safeExitUntil = DateTime.Now.AddSeconds(SafeExitSeconds)
+        _jobHost.StopForExit()
+        RequestExit()
+        If Not _exiting AndAlso Not _disposed Then
+            _safeExitUntil = Nothing
+            _jobHost.CancelExitStop()
+        End If
+    End Sub
+
+    Private ReadOnly Property SafeExitWaits As Boolean
+        Get
+            Return _safeExitUntil.HasValue AndAlso _jobHost.RunningCount > 0 AndAlso DateTime.Now < _safeExitUntil.Value
+        End Get
+    End Property
+
     Public Sub StopJobs()
+        _jobHost.StopAll()
         _jobController?.StopRuns()
         _dmController?.StopStoppable()
     End Sub
@@ -336,7 +433,10 @@ Public NotInheritable Class AppHost
             End Sub
         AddHandler w.Closed,
             Sub(s, e)
-                If _shellWindow Is w Then _shellWindow = Nothing
+                If _shellWindow Is w Then
+                    _shellWindow = Nothing
+                    _jobController.ClearCommandCredential()
+                End If
                 If _jobController.ActiveShellWindow Is w Then _jobController.ActiveShellWindow = Nothing
                 _hiddenWindows.Remove(w)
                 _lastNormalState.Remove(w)
@@ -359,6 +459,21 @@ Public NotInheritable Class AppHost
         Catch ex As Exception
             ShellLog.Write("watch the disk list", ex)
         End Try
+        Dim syncFilter As DiskManagerController.SnapshotAppliedEventHandler =
+            Sub(hasDisks)
+                ' May arrive on a worker thread: nothing of the window is read before the dispatch.
+                w.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                    Sub()
+                        If Not _disposed AndAlso IsWindowAlive(w) Then
+                            DiskManagerWindowSpec.SyncEmptyFilterVisibility(w, hasDisks)
+                        End If
+                    End Sub)
+            End Sub
+        AddHandler _dmController.SnapshotApplied, syncFilter
+        AddHandler w.Loaded,
+            Sub(s, e)
+                DiskManagerWindowSpec.SyncEmptyFilterVisibility(w, _dmController.HasDisks)
+            End Sub
         _lastNormalState(w) = If(w.WindowState = WindowState.Minimized, WindowState.Normal, w.WindowState)
         AddHandler w.StateChanged,
             Sub(s, e)
@@ -370,6 +485,7 @@ Public NotInheritable Class AppHost
             End Sub
         AddHandler w.Closed,
             Sub(s, e)
+                RemoveHandler _dmController.SnapshotApplied, syncFilter
                 If _managerWindow Is w Then
                     _managerWindow = Nothing
                     _managerShown = False
@@ -396,7 +512,10 @@ Public NotInheritable Class AppHost
     Private Sub ExitIfIdle()
         Dim shellGone = _shellWindow Is Nothing OrElse Not IsWindowAlive(_shellWindow)
         Dim managerGone = _managerWindow Is Nothing OrElse Not IsWindowAlive(_managerWindow) OrElse (Not _managerShown AndAlso Not _dmController.IsBusy)
-        If shellGone AndAlso managerGone AndAlso (Not _trayHeld OrElse _exiting) Then
+        ' The job host keeps the program while it holds running or waiting jobs (FILEDO-0416); exiting asks the running
+        ' ones to stop at their safe point and keeps the waiting ones on disk (FILEDO-0422, Dispose).
+        If _disposed Then Return
+        If shellGone AndAlso managerGone AndAlso (Not _trayHeld OrElse _exiting) AndAlso (HostIdle OrElse _exiting) AndAlso Not SafeExitWaits Then
             Dispose()
             If Current Is Me Then Current = Nothing
             If Not _suppressAppShutdown Then
@@ -410,6 +529,7 @@ Public NotInheritable Class AppHost
     End Sub
 
     Private Async Sub OfferLeftoverCleanup(shellWin As KitWindow)
+        AnnounceCommander(shellWin)
         Dim found As Boolean
         Try
             found = Await Task.Run(AddressOf TargetPath.HasOperationsFiles)
@@ -426,6 +546,32 @@ Public NotInheritable Class AppHost
         If pick = 0 Then
             _jobController.RequestCleanOn(TargetPath.SystemDriveToken(), shellWin.Session)
         End If
+    End Sub
+
+    Private Sub OfferDiskManagerWelcome(managerWin As KitWindow)
+        Try
+            If _disposed OrElse _endingSession OrElse _commandExiting Then Return
+            If managerWin Is Nothing OrElse Not IsWindowAlive(managerWin) OrElse Not managerWin.IsVisible Then Return
+            Dim owner = If(managerWin.Session IsNot Nothing, managerWin.Session.OwnerHandle, IntPtr.Zero)
+            _dmController?.OfferWelcomeIfFirstRun(owner)
+        Catch ex As Exception
+            ShellLog.Write("disk manager welcome", ex)
+        End Try
+    End Sub
+
+    ' FILEDO-0512: the Store build tells once, on a plain start, that FileDO Commander is installed and
+    ' how to start it; the answer is remembered whichever button closes the notice.
+    Private Sub AnnounceCommander(shellWin As KitWindow)
+        Try
+            If _disposed OrElse Not IsWindowAlive(shellWin) OrElse Not CommanderLink.ShouldAnnounceHere() Then Return
+            ShellSettings.SetCommanderNoticeShown(True)
+            Dim owner = If(shellWin.Session IsNot Nothing, shellWin.Session.OwnerHandle, IntPtr.Zero)
+            Dim pick = WpfShellDialogs.Ask(owner, WpfShellDialogs.CommanderNotice(Localization.ForShell()))
+            ShellLog.Info("commander notice: " & If(pick = 0, "opened Commander", "closed"))
+            If pick = 0 Then CommanderLink.Open()
+        Catch ex As Exception
+            ShellLog.Write("commander notice", ex)
+        End Try
     End Sub
 
     Private Shared Function IsWindowAlive(w As Window) As Boolean
@@ -445,6 +591,13 @@ Public NotInheritable Class AppHost
         If Application.Current IsNot Nothing Then
             RemoveHandler Application.Current.SessionEnding, AddressOf OnApplicationSessionEnding
         End If
+        _jobTimer.Stop()
+        Try
+            _jobHost.StopForExit()
+        Catch ex As Exception
+            ShellLog.Write("stop the jobs at a safe point", ex)
+        End Try
+        If JobHost.Current Is _jobHost Then JobHost.Current = Nothing
         _tray.Dispose()
         _listener?.Dispose()
         If Current Is Me Then Current = Nothing
@@ -558,6 +711,12 @@ Public NotInheritable Class AppHost
 
     Public Shared ReadOnly ShowDisksMessage As Integer = RegisterWindowMessage("FileDO.Shell.ShowDiskManager")
     Public Shared ReadOnly ShowShellMessage As Integer = RegisterWindowMessage("FileDO.Shell.ShowShell")
+    ' FILEDO-0424: "Stop at a safe point and exit" asked from outside (filedo_win.exe --safe-exit, run by the installers).
+    Public Shared ReadOnly SafeExitMessage As Integer = RegisterWindowMessage("FileDO.Shell.SafeExit")
+
+    Public Shared Function HandOverSafeExit() As Boolean
+        Return HandOver(SafeExitMessage)
+    End Function
     Public Const HandOverSendMs As Integer = 2000
 
     Public Shared Function HandOverDisks() As Boolean
@@ -657,6 +816,11 @@ Public NotInheritable Class HostListener
                 _dispatcher.BeginInvoke(DispatcherPriority.Background, Sub() _host.DmController?.OnDeviceChanged())
             End If
             Return IntPtr.Zero
+        End If
+        If msg = AppHost.SafeExitMessage AndAlso AppHost.SafeExitMessage <> 0 Then
+            handled = True
+            _dispatcher.BeginInvoke(DispatcherPriority.Normal, Sub() _host.StopAtSafePointAndExit())
+            Return New IntPtr(1)
         End If
         Dim wantsManager = (msg = AppHost.ShowDisksMessage AndAlso AppHost.ShowDisksMessage <> 0)
         Dim wantsShell = (msg = AppHost.ShowShellMessage AndAlso AppHost.ShowShellMessage <> 0)

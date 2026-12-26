@@ -44,11 +44,10 @@
       <a class="pin" style="--x:21.1%;--y:5.4%" href="#e-unmount" aria-label="4, Démonter">4</a>
       <a class="pin" style="--x:27.3%;--y:5.4%" href="#e-open" aria-label="5, Ouvrir">5</a>
       <a class="pin" style="--x:32.2%;--y:5.4%" href="#e-save" aria-label="6, Enregistrer">6</a>
-      <a class="pin" style="--x:54.1%;--y:5.4%" href="#e-more" aria-label="7, Autres actions">7</a>
-      <a class="pin" style="--x:38.7%;--y:5.4%" href="#e-refresh" aria-label="8, Actualiser">8</a>
-      <a class="pin" style="--x:40.7%;--y:10.6%" href="#e-settings" aria-label="9, Réglages">9</a>
-      <a class="pin" style="--x:42.7%;--y:5.4%" href="#e-main" aria-label="10, Opérations FileDO">10</a>
-      <a class="pin" style="--x:52.1%;--y:10.6%" href="#e-help" aria-label="11, Aide">11</a>
+      <a class="pin" style="--x:50.1%;--y:5.4%" href="#e-more" aria-label="7, Autres actions">7</a>
+      <a class="pin" style="--x:97.1%;--y:5.4%" href="#e-refresh" aria-label="8, Actualiser">8</a>
+      <a class="pin" style="--x:38.7%;--y:5.4%" href="#e-settings" aria-label="9, Réglages">9</a>
+      <a class="pin" style="--x:40.7%;--y:10.6%" href="#e-main" aria-label="10, Opérations FileDO">10</a>
       <a class="pin" style="--x:63.7%;--y:9.8%" href="#e-filter" aria-label="12, Filtrer les disques">12</a>
       <a class="pin" style="--x:0.1%;--y:10.6%" href="#e-list" aria-label="13, La liste des disques">13</a>
       <a class="pin" style="--x:77.0%;--y:9.8%" href="#e-detail" aria-label="14, Détails">14</a>
@@ -174,6 +173,7 @@
           <dt>Ensuite</dt><dd>La page s'ouvre dans votre navigateur. FileDO reste ouvert et rien n'y change.</dd>
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
     <details class="el" id="e-filter">
@@ -193,9 +193,9 @@
           <dt>Annuler</dt><dd>Retirer un nom de la liste ne touche aucun fichier.</dd>
         </dl>
         <dl class="facts states">
-          <dt>Monté</dt><dd>Le lecteur est là et son serveur de blocs tourne. Un double-clic l'ouvre dans l'Explorateur.</dd>
+          <dt>Monté</dt><dd>Le lecteur est monté et prêt à l'emploi. Un double-clic l'ouvre dans l'Explorateur.</dd>
           <dt>Monté, non enregistré</dt><dd>Un disque ram garde ses écritures en mémoire ; la quantité affichée n'est pas encore dans le fichier. Enregistrer maintenant l'écrit, et le démontage enregistre d'abord.</dd>
-          <dt>Serveur disparu - volume hors ligne</dt><dd>Le serveur de blocs derrière le lecteur a disparu, le volume est donc hors ligne. Démontez le disque pour nettoyer.</dd>
+          <dt>Serveur disparu - volume hors ligne</dt><dd>Le service d'arrière-plan du disque s'est arrêté, le volume est donc hors ligne. Démontez le disque pour nettoyer.</dd>
           <dt>Image montée</dt><dd>Une image disque (VHD, VHDX ou ISO) que FileDO a montée. Démontez-la ici quand vous avez fini.</dd>
           <dt>Non monté</dt><dd>Prêt. Un double-clic le monte.</dd>
           <dt>Mal fermé</dt><dd>Il n'a pas été fermé proprement la dernière fois. Le prochain montage le signale, et Windows vérifie le volume comme après une coupure de courant.</dd>
@@ -266,7 +266,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612161400, 2026-12-16.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

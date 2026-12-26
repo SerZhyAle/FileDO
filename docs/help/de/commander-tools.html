@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - FileDO-Werkzeuge für die Auswahl</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>FileDO-Werkzeuge für die Auswahl</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>FileDO-Werkzeuge für die Auswahl</h1></div>
+    <p class="lead">Prüfsummen, Duplikate, Schutz, Löschen und mehr</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-tools.de.dark.png" width="1167" height="754" alt="FileDO-Werkzeuge für die Auswahl: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-tools.de.light.png" width="1167" height="754" alt="">
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Treffen Sie eine Auswahl <a class="ref" href="#e-selection">1</a> und wählen Sie dann ein Werkzeug im Kontextmenü.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-selection">
+      <summary><span class="mk">1</span><span><span class="name">Auswahl</span><span class="one">Die Werkzeuge arbeiten mit der Auswahl.</span></span></summary>
+      <div class="full">
+        <p>Markieren Sie Elemente oder stellen Sie sich auf eines und klicken Sie rechts: Die passenden Werkzeuge stehen im Menü und in der Befehlsliste. In einem Archiv und in einer geöffneten geschützten Datei werden sie nicht angeboten. Die langen laufen im Hintergrund als Aufträge in der Auftragsleiste.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-sizes">
+      <summary><span class="mk">2</span><span><span class="name">Größen aller Ordner</span><span class="one">Zählt alle Ordner der Fensterhälfte.</span></span></summary>
+      <div class="full">
+        <p>Die Größen erscheinen in der Zeile unter der Liste. Es wird nichts geschrieben.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-checksums">
+      <summary><span class="mk">3</span><span><span class="name">Prüfsummen</span><span class="one">Berechnet Prüfsummen der Auswahl.</span></span></summary>
+      <div class="full">
+        <p>Ein Hintergrundauftrag liest die markierten Dateien und Ordner und berechnet ihre Prüfsummen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-duplicates">
+      <summary><span class="mk">4</span><span><span class="name">Duplikate finden</span><span class="one">Sucht Dateien mit gleichem Inhalt.</span></span></summary>
+      <div class="full">
+        <p>Es öffnet sich das Fenster »Doppelte Dateien«: Die Suche läuft im Hintergrund, und entfernt wird nur, was Sie wählen. F1 darin öffnet seine eigene Hilfe.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-backup">
+      <summary><span class="mk">5</span><span><span class="name">Ordner sichern</span><span class="one">Erstellt ein geprüftes Zip des Ordners.</span></span></summary>
+      <div class="full">
+        <p>Das Zip kommt in den Ordner der anderen Fensterhälfte oder neben den Ordner, wenn das derselbe Ort ist.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-offload">
+      <summary><span class="mk">6</span><span><span class="name">Mit Prüfung verschieben</span><span class="one">Kopieren, zurücklesen, Original in den Papierkorb.</span></span></summary>
+      <div class="full">
+        <p>Jedes Element wird in den Ordner der anderen Fensterhälfte kopiert, die Kopie wird zurückgelesen und per SHA-256 verglichen, erst dann kommt das Original in den Papierkorb. Ein Auftrag je Element.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-secure">
+      <summary><span class="mk">7</span><span><span class="name">Passwortschutz (.fd-sec)</span><span class="one">Schützen, wiederherstellen oder kurz öffnen.</span></span></summary>
+      <div class="full">
+        <p>Mit Passwort schützen, Aus .fd-sec wiederherstellen und .fd-sec vorübergehend öffnen starten FileDO in einem eigenen Konsolenfenster, das nach dem Passwort fragt. Das Passwort steht nie in einer Befehlszeile, im Verlauf oder in einem Auftragsprotokoll.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wipe">
+      <summary><span class="mk">8</span><span><span class="name">Unwiederbringlich löschen</span><span class="one">Zur Bestätigung WIPE eingeben.</span></span></summary>
+      <div class="full">
+        <p>Gelöschtes lässt sich nicht zurückholen. Es geschieht nichts, bevor Sie das Wort WIPE eingeben. Für das Stammverzeichnis des Systemlaufwerks und den Windows-Ordner verweigert das Werkzeug die Arbeit.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-drive">
+      <summary><span class="mk">9</span><span><span class="name">Laufwerkswerkzeuge</span><span class="one">Nur für Speicherkarten und USB-Laufwerke.</span></span></summary>
+      <div class="full">
+        <p>Klicken Sie rechts auf ein Wechsellaufwerk. Echte Größe des Laufwerks prüfen testet, ob es so viel fasst, wie es angibt. Testdateien von FileDO vom Laufwerk löschen entfernt nur die Dateien, die FileDO dort hinterlassen hat (FILL_ und speedtest_) und fragt vorher nach; vorgewählt ist Abbrechen. Auf dem Systemlaufwerk läuft keines davon.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-vdisks">
+      <summary><span class="mk">10</span><span><span class="name">Virtuelle Datenträger</span><span class="one">FileDOs eigene Datenträger in der Laufwerksleiste.</span></span></summary>
+      <div class="full">
+        <p>Das Laufwerksmenü enthält Virtuelle Datenträger: alle in FileDO registrierten, eingebunden oder nicht. Ein Klick bindet einen ein, mit der Windows-Abfrage, wo sie nötig ist, und öffnet das neue Laufwerk im Fenster. Ein Klick auf einen eingebundenen trennt ihn. In der Version aus dem Microsoft Store fehlt der Eintrag: Windows erlaubt Store-Programmen nicht, solche Datenträger zu verbinden.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name">Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-duplicates.html"><b>Doppelte Dateien</b><span class="pill">Fenster</span><small>Dateien mit gleichem Inhalt finden und je eine Kopie behalten.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Ordner vergleichen</b><span class="pill">Fenster</span><small>Sehen, wie sich zwei Ordner unterscheiden, und sie angleichen.</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Auftragsleiste</b><span class="pill">Fenster</span><small>Was läuft und wartet, unter den Fensterhälften</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-colours.de.dark.png" width="984" height="861" alt="Farben: das Fenster mit seinen nummerierten Teilen">
-      <img class="on-light" src="../img/commander-settings-colours.de.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:25.0%;--y:31.9%" href="#e-scheme-mode" aria-label="1, Heller und dunkler Modus">1</a>
+      <img class="on-dark" src="../img/commander-settings-colours.de.dark.png" width="984" height="1561" alt="Farben: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-settings-colours.de.light.png" width="984" height="1561" alt="">
+      <a class="pin" style="--x:25.5%;--y:18.9%" href="#e-scheme-mode" aria-label="1, Heller und dunkler Modus">1</a>
+      <a class="pin" style="--x:25.5%;--y:21.7%" href="#e-classic-dialogs" aria-label="2, Klassische Dialoge und Menüs">2</a>
+      <a class="pin" style="--x:25.5%;--y:27.1%" href="#e-export-scheme" aria-label="3, Dieses Schema exportieren">3</a>
+      <a class="pin" style="--x:25.5%;--y:29.9%" href="#e-import-scheme" aria-label="4, Schemadatei importieren">4</a>
+      <a class="pin" style="--x:25.5%;--y:32.7%" href="#e-read-far-file" aria-label="5, Farbdatei von Far Manager">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.5%" href="#e-help" aria-label="7, Hilfe">7</a>
     </div>
     <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
   </figure>
@@ -54,14 +59,44 @@
         <p>Verwenden Sie getrennte helle und dunkle Schemata oder ein gemeinsames. Prüfen Sie die Felder und speichern Sie Ihre Änderungen als eigenes Schema.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+    <details class="el" id="e-classic-dialogs">
+      <summary><span class="mk">2</span><span><span class="name">Klassische Dialoge und Menüs</span><span class="one">Menüs und Dateidialoge von Commander im Feldschema einfärben.</span></span></summary>
+      <div class="full">
+        <p>Anfangs aus. Eingeschaltet übernehmen Menüs und die Dialoge zum Kopieren, Verschieben, Löschen, Einreihen, Schließen, für Texteingabe, Bestätigung, Attribute und Daten die Farben des aktiven Feldschemas. Der hohe Kontrast von Windows hat immer Vorrang und stellt die Systemfarben wieder her.</p>
+      </div>
+    </details>
+    <details class="el" id="e-export-scheme">
+      <summary><span class="mk">3</span><span><span class="name">Dieses Schema exportieren</span><span class="one">Das aktuelle Schema als eine Datei speichern.</span></span></summary>
+      <div class="full">
+        <p>Schreibt das Schema in eine übertragbare JSON-Datei, die Sie aufbewahren oder auf einen anderen PC bringen können.</p>
+      </div>
+    </details>
+    <details class="el" id="e-import-scheme">
+      <summary><span class="mk">4</span><span><span class="name">Schemadatei importieren</span><span class="one">Ein Schema aus einer JSON-Datei hinzufügen.</span></span></summary>
+      <div class="full">
+        <p>Die Datei wird zuerst geprüft und dann zu Ihren Schemata hinzugefügt. Die gewählte Datei wird nur gelesen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-read-far-file">
+      <summary><span class="mk">5</span><span><span class="name">Farbdatei von Far Manager</span><span class="one">Farben aus Far Manager übernehmen.</span></span></summary>
+      <div class="full">
+        <p>Liest eine Farbdatei .farconfig oder .reg und macht daraus ein eigenes Schema. Die Datei wird nur gelesen; Einträge, die Commander nicht kennt, werden übersprungen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-contrast">
+      <summary><span class="mk">6</span><span><span class="name">Lesbarkeit und weitere Farben</span><span class="one">Jede Textfarbe zeigt, wie gut sie sich vor ihrem Hintergrund liest.</span></span></summary>
+      <div class="full">
+        <p>Die Zahl neben einer Farbe ist das Kontrastverhältnis. Unter 4.5:1 wird es als niedrig markiert, aber nichts wird verboten, sodass eine klassische Palette genau bleibt. Titelzeilen und Ordner-Tabs des aktiven und inaktiven Felds haben eigene Farben.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
       <div class="full">
         <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
         <dl class="facts">
           <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Aufgenommen mit FileDO 2612171739, 2026-12-17.</span>
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Hilfe-Übersicht</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

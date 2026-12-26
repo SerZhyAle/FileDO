@@ -36,9 +36,13 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-my-programs.de.dark.png" width="984" height="861" alt="Meine Programme: das Fenster mit seinen nummerierten Teilen">
-      <img class="on-light" src="../img/commander-settings-my-programs.de.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:25.0%;--y:6.4%" href="#e-programs-again" aria-label="1, Meine Programme erneut suchen">1</a>
+      <img class="on-dark" src="../img/commander-settings-my-programs.de.dark.png" width="984" height="1161" alt="Meine Programme: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-settings-my-programs.de.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:25.5%;--y:24.2%" href="#e-programs-again" aria-label="1, Meine Programme erneut suchen">1</a>
+      <a class="pin" style="--x:25.5%;--y:8.5%" href="#e-program-show" aria-label="2, In Menüs und Leisten zeigen">2</a>
+      <a class="pin" style="--x:25.5%;--y:14.3%" href="#e-twin-picture-sheet" aria-label="3, Bild-Kontaktbogen">3</a>
+      <a class="pin" style="--x:25.5%;--y:18.1%" href="#e-twin-picture-compare" aria-label="4, Zwei Bilder vergleichen">4</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="7, Hilfe">7</a>
     </div>
     <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
   </figure>
@@ -54,14 +58,45 @@
         <p>Prüfen Sie die gefundenen Kopien oder wählen Sie die Programmdatei selbst. Falls verfügbar, öffnen Sie hier die Einstellungen des Programms.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+    <details class="el" id="e-program-show">
+      <summary><span class="mk">2</span><span><span class="name">In Menüs und Leisten zeigen</span><span class="one">Aktionen eines Programms in ganz Commander aus- oder einblenden.</span></span></summary>
+      <div class="full">
+        <p>Schalten Sie dies aus, um die Befehle dieses Programms aus Menüs, Befehlsliste und Startleisten auszublenden, ohne es zu deinstallieren. Jederzeit wieder einschaltbar.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-sheet">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Bild-Kontaktbogen</span><span class="one">Welches Programm Bild-Kontaktbögen erstellt, wenn beide installiert sind.</span></span></summary>
+      <div class="full">
+        <p>Sind sowohl Fast Media Sorter als auch CyrFlip installiert, wählen Sie hier, welches Programm den Befehl Bild-Kontaktbogen ausführt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-compare">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Zwei Bilder vergleichen</span><span class="one">Welches Programm zwei Bilder vergleicht, wenn beide installiert sind.</span></span></summary>
+      <div class="full">
+        <p>Sind sowohl Fast Media Sorter als auch CyrFlip installiert, wählen Sie hier, welches Programm den Befehl Zwei Bilder vergleichen ausführt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-program-says-no">
+      <summary><span class="mk">5</span><span><span class="name">Wenn ein Programm ablehnt oder ein Update braucht</span><span class="one">Commander ändert nie selbst Berechtigungen oder Schalter anderer Programme.</span></span></summary>
+      <div class="full">
+        <p>Lehnt ein Begleitprogramm eine Anfrage wegen eines eigenen ausgeschalteten Schalters ab, nennt Commander den Schalter und bietet an, die Einstellungen jenes Programms zu öffnen. Unterstützt eine ältere Kopie einen angehefteten oder auf eine Taste gelegten Befehl nicht, zeigt Commander einen Update-Hinweis mit dem Programmnamen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-declared-actions">
+      <summary><span class="mk">6</span><span><span class="name">Von Programmen gemeldete Aktionen</span><span class="one">Ein eigenes Programm kann Commander um Dateiaktionen ergänzen.</span></span></summary>
+      <div class="full">
+        <p>Wenn ein installiertes Programm meldet, mit welchen Dateien und Ordnern es arbeiten kann, erscheinen seine Aktionen im Kontextmenü unter Programme, in der Menüleiste und in der Befehlsliste. Wo nötig fragt Commander vorher, zeigt den Fortschritt in der Auftragsleiste, wenn das Programm ihn meldet, und nennt bei einer Ablehnung den Schalter, der einzuschalten ist.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
       <div class="full">
         <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
         <dl class="facts">
           <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Aufgenommen mit FileDO 2612171739, 2026-12-17.</span>
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Hilfe-Übersicht</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

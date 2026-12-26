@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"container/heap"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +19,7 @@ import (
 
 	"filedo/backupzip"
 	"filedo/fsx"
+	"filedo/inspectrule"
 )
 
 // Filter-and-act file pipelines (FILEDO-0330):
@@ -384,7 +384,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 			}
 
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "select: unknown option %q", tok)
+				return nil, exitClassf(10, "unknown option %q for select", tok)
 			}
 		}
 		pos = append(pos, tok)
@@ -425,7 +425,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 			case "nohist", "no_history":
 			default:
 				if strings.HasPrefix(tok, "-") {
-					return nil, exitClassf(10, "select --then delete: unknown option %q", tok)
+					return nil, exitClassf(10, "unknown option %q for select --then delete", tok)
 				}
 				return nil, exitClassf(10, "select --then delete gets its files from select; unexpected argument %q", tok)
 			}
@@ -489,7 +489,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 					continue
 				}
 				if strings.HasPrefix(tok, "-") {
-					return nil, exitClassf(10, "select --then %s: unknown option %q", action, tok)
+					return nil, exitClassf(10, "unknown option %q for select --then %s", tok, action)
 				}
 			}
 			dstPos = append(dstPos, tok)
@@ -542,25 +542,11 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 					ho.algo = a
 					ho.algoSet = true
 					continue
-				case "--sha256", "-sha256":
+				case "--sha256", "-sha256", "--sha384", "-sha384", "--sha512", "-sha512", "--sha1", "-sha1", "--md5", "-md5", "--crc32", "-crc32":
 					if hasEq {
 						return nil, exitClassf(10, "%s does not take a value", key)
 					}
-					ho.algo = "sha256"
-					ho.algoSet = true
-					continue
-				case "--sha1", "-sha1":
-					if hasEq {
-						return nil, exitClassf(10, "%s does not take a value", key)
-					}
-					ho.algo = "sha1"
-					ho.algoSet = true
-					continue
-				case "--md5", "-md5":
-					if hasEq {
-						return nil, exitClassf(10, "%s does not take a value", key)
-					}
-					ho.algo = "md5"
+					ho.algo = strings.TrimLeft(key, "-")
 					ho.algoSet = true
 					continue
 				case "--write", "-write", "--out", "-out":
@@ -584,7 +570,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 					return nil, exitClassf(10, "select --then hash does not support %s; use 'filedo hash' on a target directly", key)
 				}
 				if strings.HasPrefix(tok, "-") {
-					return nil, exitClassf(10, "select --then hash: unknown option %q", tok)
+					return nil, exitClassf(10, "unknown option %q for select --then hash", tok)
 				}
 			}
 			hashPos = append(hashPos, tok)
@@ -699,11 +685,11 @@ func handleSelectCommand(args []string, hl *HistoryLogger) error {
 
 	var excludePaths []string
 	if detailPath != "" {
-		excludePaths = append(excludePaths, detailPath, detailPath+fsx.PartialSuffix)
+		excludePaths = append(excludePaths, detailPath, fsx.PartialName(detailPath))
 	}
 	if o.action == "hash" && o.hashOpts != nil && o.hashOpts.writePath != "" {
 		if absWrite, werr := normalizeInspectTarget(o.hashOpts.writePath); werr == nil {
-			excludePaths = append(excludePaths, absWrite, absWrite+fsx.PartialSuffix)
+			excludePaths = append(excludePaths, absWrite, fsx.PartialName(absWrite))
 		}
 	}
 
@@ -738,7 +724,7 @@ func handleSelectCommand(args []string, hl *HistoryLogger) error {
 		if detailPath != "" {
 			doc := newSelectDetailDocument(scan, o, isDryRun() || (o.replaceOpts != nil && o.replaceOpts.dryRun))
 			for _, f := range scan.matched {
-				abs := filepath.Join(scan.absRoot, filepath.FromSlash(f.Path))
+				abs := fsx.Under(scan.absRoot, filepath.FromSlash(f.Path))
 				doc.Items = append(doc.Items, selectDetailItem{
 					Path:         abs,
 					RelativePath: f.Path,
@@ -866,18 +852,20 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 		unreadable     []unreadableEntry
 		causes         = &causeKeeper{}
 	)
-	var topK *listTopKHeap
-	if o.limit > 0 {
-		topK = &listTopKHeap{
-			items:  make([]listFileEntry, 0, o.limit),
-			sortBy: o.sortBy,
-			desc:   o.desc,
-		}
+	top := inspectrule.NewTopN(o.limit, o.sortBy, o.desc)
+	bounds := inspectrule.Bounds{
+		HasMinSize: o.hasMinSize, MinSize: o.minSize,
+		HasMaxSize: o.hasMaxSize, MaxSize: o.maxSize,
+		HasNewer: o.hasNewer, NewerCut: o.newerCut,
+		HasOlder: o.hasOlder, OlderCut: o.olderCut,
 	}
 
 	workers := workersForPaths(WorkloadMetadataWalk, absRoot)
 	werr := walkDirParallel(workers, walkDirTask{dir: absRoot, rel: "", depth: 1}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 		if rerr != nil {
+			if leaveOutWindowsOwn(absRoot, task.dir) {
+				return nil, nil
+			}
 			p := slashRel(task.rel)
 			if p == "" {
 				p = absRoot
@@ -902,7 +890,7 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 				return nil, errRunStopped
 			}
 			name := de.Name()
-			full := filepath.Join(task.dir, name)
+			full := fsx.Child(task.dir, name)
 			itemRel := name
 			if task.rel != "" {
 				itemRel = filepath.Join(task.rel, name)
@@ -923,31 +911,22 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 			}
 			if fi.IsDir() {
 				localFolders++
-				if o.maxDepth == 0 || task.depth < o.maxDepth {
+				if inspectrule.ListDescends(task.depth, o.maxDepth) {
 					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1})
 				}
 				continue
 			}
-			if !fi.Mode().IsRegular() {
+			if !isInspectRegularFile(full, fi) {
 				continue
 			}
 			localScanned++
 
-			if !matchListNamePatterns(o.names, name, relS) {
+			if !inspectrule.MatchName(o.names, name, relS) {
 				continue
 			}
 			sz := fi.Size()
-			if o.hasMinSize && sz < o.minSize {
-				continue
-			}
-			if o.hasMaxSize && sz > o.maxSize {
-				continue
-			}
 			mt := fi.ModTime()
-			if o.hasNewer && mt.Before(o.newerCut) {
-				continue
-			}
-			if o.hasOlder && mt.After(o.olderCut) {
+			if !bounds.SizeFits(sz) || !bounds.TimeFits(mt) {
 				continue
 			}
 
@@ -956,8 +935,8 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 				Path:      relS,
 				SizeBytes: sz,
 				ModTime:   mt.Format(time.RFC3339),
-				modTime:   mt,
-				lowerPath: strings.ToLower(relS),
+				ModAt:     mt,
+				LowerPath: strings.ToLower(relS),
 			})
 		}
 
@@ -969,17 +948,8 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 			matchedCount += int64(len(localMatched))
 			matchedBytes += localBytes
 			rawUnreadables = append(rawUnreadables, localUnr...)
-			if topK != nil {
-				for _, entry := range localMatched {
-					if topK.Len() < o.limit {
-						heap.Push(topK, entry)
-					} else if listEntryLess(entry, topK.items[0], o.sortBy, o.desc) {
-						topK.items[0] = entry
-						heap.Fix(topK, 0)
-					}
-				}
-			} else {
-				matched = append(matched, localMatched...)
+			for _, entry := range localMatched {
+				top.Offer(entry)
 			}
 			mu.Unlock()
 		}
@@ -1007,11 +977,9 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 		causes.keep(u.err)
 	}
 
-	if topK != nil {
-		matched = topK.items
-	}
+	matched = top.Items()
 	sort.Slice(matched, func(i, j int) bool {
-		return listEntryLess(matched[i], matched[j], o.sortBy, o.desc)
+		return inspectrule.Less(matched[i], matched[j], o.sortBy, o.desc)
 	})
 	if matched == nil {
 		matched = []listFileEntry{}
@@ -1108,9 +1076,10 @@ func selectIncompleteErr(scan *selectScanResult) error {
 func runSelectDelete(o *selectOpts, scan *selectScanResult, detailPath string, hl *HistoryLogger) error {
 	items := make([]expandedUndoItem, 0, len(scan.matched))
 	byVol := make(map[string]int64)
+	var protection wipeProtection // read once for all of them
 	for _, entry := range scan.matched {
-		abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
-		if perr := checkUndoProtectedPath(abs); perr != nil {
+		abs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
+		if perr := protection.checkUndoProtectedPath(abs); perr != nil {
 			return perr
 		}
 		info, serr := os.Lstat(abs)
@@ -1553,9 +1522,10 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 	reserved := make(map[string]bool)
 	policy := o.policy
 
+	var protection wipeProtection // read once for all of them
 	for _, entry := range scan.matched {
-		srcAbs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
-		if perr := checkUndoProtectedPath(srcAbs); perr != nil {
+		srcAbs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
+		if perr := protection.checkUndoProtectedPath(srcAbs); perr != nil {
 			return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, perr
 		}
 		sInfo, serr := os.Lstat(srcAbs)
@@ -1572,11 +1542,11 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 
 		var dstAbs string
 		if o.flat {
-			dstAbs = filepath.Join(dstTrim, filepath.Base(srcAbs))
+			dstAbs = fsx.Child(dstTrim, filepath.Base(srcAbs))
 		} else {
-			dstAbs = filepath.Join(dstTrim, filepath.FromSlash(entry.Path))
+			dstAbs = fsx.Under(dstTrim, filepath.FromSlash(entry.Path))
 		}
-		if perr := checkUndoProtectedPath(dstAbs); perr != nil {
+		if perr := protection.checkUndoProtectedPath(dstAbs); perr != nil {
 			return "", nil, 0, 0, 0, 0, 0, nil, nil, nil, perr
 		}
 		if same, sameErr := sameFilePaths(srcAbs, dstAbs); sameErr == nil && same {
@@ -1618,9 +1588,6 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 					pl := selectTransferPlan{
 						rel: entry.Path, src: srcItem, dst: cand, origDst: dstAbs,
 						sameVolume: sameVol, renamed: true, conflictPolicy: string(ConflictRename),
-					}
-					if o.action == "move" && !sameVol {
-						rbByVol[srcVol] += srcItem.Size
 					}
 					plans = append(plans, pl)
 					preview = append(preview, selectPreviewItem{
@@ -1697,9 +1664,6 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 					rel: entry.Path, src: srcItem, dst: cand, origDst: dstAbs,
 					sameVolume: sameVol, renamed: true, conflictPolicy: string(ConflictRename),
 				}
-				if o.action == "move" && !sameVol {
-					rbByVol[srcVol] += srcItem.Size
-				}
 				plans = append(plans, pl)
 				preview = append(preview, selectPreviewItem{
 					Path: srcAbs, RelativePath: entry.Path, Destination: cand, SizeBytes: srcItem.Size, ModTime: entry.ModTime,
@@ -1737,9 +1701,6 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 				}
 				dstVol, _ := volumeRootForUndoPath(dstAbs)
 				rbByVol[dstVol] += di.Size()
-				if o.action == "move" && !sameVol {
-					rbByVol[srcVol] += srcItem.Size
-				}
 				reserved[dstKey] = true
 				plans = append(plans, selectTransferPlan{
 					rel: entry.Path, src: srcItem, dst: dstAbs, origDst: dstAbs,
@@ -1755,9 +1716,6 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 			default: // ConflictReplace
 				dstVol, _ := volumeRootForUndoPath(dstAbs)
 				rbByVol[dstVol] += di.Size()
-				if o.action == "move" && !sameVol {
-					rbByVol[srcVol] += srcItem.Size
-				}
 				reserved[dstKey] = true
 				plans = append(plans, selectTransferPlan{
 					rel: entry.Path, src: srcItem, dst: dstAbs, origDst: dstAbs,
@@ -1773,9 +1731,6 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 		}
 
 		reserved[dstKey] = true
-		if o.action == "move" && !sameVol {
-			rbByVol[srcVol] += srcItem.Size
-		}
 		plans = append(plans, selectTransferPlan{
 			rel: entry.Path, src: srcItem, dst: dstAbs, origDst: dstAbs, sameVolume: sameVol,
 		})
@@ -1819,12 +1774,10 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		}
 	}
 	storage := "in-place"
-	if anyCross || anyReplace {
-		if canUndo {
-			storage = "recycle-bin"
-		} else {
-			storage = "none"
-		}
+	if (anyCross || anyReplace) && !canUndo {
+		storage = "none"
+	} else if anyReplace {
+		storage = "recycle-bin"
 	}
 
 	if isDryRun() {
@@ -1998,7 +1951,7 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		if undoableRun || isAtomicMode() {
 			missing = missingDirsTopDown(parent)
 		}
-		if merr := os.MkdirAll(parent, 0o755); merr != nil {
+		if merr := makeFolder(parent); merr != nil {
 			failedFiles++
 			runItem("failed", pl.src.Path, merr.Error())
 			actionCauses.keep(merr)
@@ -2072,11 +2025,21 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 				Mtime: formatUndoTime(pl.src.Mtime), Mode: pl.src.Mode, FileCount: 1,
 				DstVolumeRoot: pl.dstVolRoot,
 			})
-			if canUndo {
-				rec, rerr := recycleWithLockRetry(nil, pl.dst)
-				if rerr != nil {
+			// The source is read before the destination is touched, and without undo
+			// the rename itself replaces the old file (FILEDO-1081).
+			var preHash [32]byte
+			var preSz int64
+			if isVerifiedMode() {
+				preHash, preSz, itemErr = hashFileBufferedSHA256(context.Background(), pl.src.Path)
+				if itemErr != nil {
 					_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
-					itemErr = rerr
+				}
+			}
+			var rec recycleRecord
+			if itemErr == nil && canUndo {
+				rec, itemErr = recycleWithLockRetry(nil, pl.dst)
+				if itemErr != nil {
+					_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
 				} else {
 					_ = j.recordEntry(undoJournalLine{
 						Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseRecycled,
@@ -2084,20 +2047,21 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 					})
 					displacedBytes += pl.dstSize
 				}
-			} else {
-				clearReadOnlyIfNeeded(pl.dst)
-				if rerr := removeWithLockRetry(nil, pl.dst); rerr != nil {
-					_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
-					itemErr = rerr
-				}
-			}
-			var preHash [32]byte
-			var preSz int64
-			if itemErr == nil && isVerifiedMode() {
-				preHash, preSz, itemErr = hashFileBufferedSHA256(context.Background(), pl.src.Path)
 			}
 			if itemErr == nil {
-				itemErr = renameNoReplaceWithLockRetry(nil, pl.src.Path, pl.dst)
+				if canUndo {
+					if itemErr = renameNoReplaceWithLockRetry(nil, pl.src.Path, pl.dst); itemErr != nil && restoreDisplaced(rec, pl.dst) {
+						displacedBytes -= pl.dstSize
+						_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+					}
+				} else {
+					itemErr = placeReplacing(pl.dst, func() error {
+						return renameReplaceWithLockRetry(nil, pl.src.Path, pl.dst)
+					})
+					if itemErr != nil {
+						_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+					}
+				}
 			}
 			if itemErr == nil && isVerifiedMode() {
 				itemErr = verifyWrittenFile(context.Background(), pl.dst, preHash, preSz)
@@ -2118,6 +2082,11 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 				itemErr = lerr
 			} else {
 				partial, shaHex, sterr := copyFileStageVerified(pl.src.Path, pl.dst, srcInfo)
+				if sterr == nil && canUndo {
+					if shaHex, sterr = proveStagedCopy(partial, pl.src.Path, shaHex, srcInfo, false); sterr != nil {
+						partial.Abort()
+					}
+				}
 				if sterr != nil {
 					itemErr = sterr
 				} else {
@@ -2125,60 +2094,58 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 						Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseIntent,
 						Src: pl.src.Path, Dst: pl.dst, Size: pl.src.Size,
 						Mtime: formatUndoTime(pl.src.Mtime), Mode: pl.src.Mode, FileCount: 1,
-						VolumeRoot: pl.src.VolumeRoot, DstVolumeRoot: pl.dstVolRoot,
+						VolumeRoot: pl.src.VolumeRoot, DstVolumeRoot: pl.dstVolRoot, CopyBack: canUndo,
 					})
-					if pl.replace {
-						if canUndo {
-							rec, rerr := recycleWithLockRetry(nil, pl.dst)
-							if rerr != nil {
-								partial.Abort()
-								_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
-								itemErr = rerr
-							} else {
-								_ = j.recordEntry(undoJournalLine{
-									Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseRecycled,
-									DstVolumeRoot: rec.VolumeRoot, DstRecycleInfo: rec.InfoPath, DstRecycleData: rec.DataPath,
-								})
-								displacedBytes += pl.dstSize
-							}
+					var rec recycleRecord
+					if pl.replace && canUndo {
+						var rerr error
+						rec, rerr = recycleWithLockRetry(nil, pl.dst)
+						if rerr != nil {
+							partial.Abort()
+							_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+							itemErr = rerr
 						} else {
-							clearReadOnlyIfNeeded(pl.dst)
-							if rerr := removeWithLockRetry(nil, pl.dst); rerr != nil {
-								partial.Abort()
-								_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
-								itemErr = rerr
-							}
+							_ = j.recordEntry(undoJournalLine{
+								Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseRecycled,
+								DstVolumeRoot: rec.VolumeRoot, DstRecycleInfo: rec.InfoPath, DstRecycleData: rec.DataPath,
+							})
+							displacedBytes += pl.dstSize
 						}
 					}
 					if itemErr == nil {
-						if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, srcInfo.ModTime(), false, nil); cerr != nil {
+						// Without undo the commit itself replaces the old file (FILEDO-1081).
+						replace := pl.replace && !canUndo
+						commit := func() error {
+							return commitPartialWithLockRetry(nil, partial, pl.dst, fsx.ModTimeOf(srcInfo), replace, nil)
+						}
+						var cerr error
+						if replace {
+							cerr = placeReplacing(pl.dst, commit)
+						} else {
+							cerr = commit()
+						}
+						if cerr != nil {
 							itemErr = cerr
+							if restoreDisplaced(rec, pl.dst) {
+								displacedBytes -= pl.dstSize
+								_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+							}
 						} else {
 							if srcInfo.Mode().Perm()&0o200 == 0 {
 								_ = os.Chmod(pl.dst, srcInfo.Mode().Perm())
 							}
-							_ = j.recordEntry(undoJournalLine{
+							werr := j.recordEntry(undoJournalLine{
 								Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseCopied,
 								NewSize: srcInfo.Size(), NewMtime: formatUndoTime(srcInfo.ModTime()), NewSha256: shaHex,
 							})
-							if canUndo {
-								sRec, serr := recycleWithLockRetry(nil, pl.src.Path)
-								if serr != nil {
-									itemErr = serr
-								} else {
-									displacedBytes += pl.src.Size
-									_ = j.recordEntry(undoJournalLine{
-										Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseDone,
-										VolumeRoot: sRec.VolumeRoot, RecycleInfo: sRec.InfoPath, RecycleData: sRec.DataPath,
-									})
-								}
-							} else {
+							if !canUndo {
 								clearReadOnlyIfNeeded(pl.src.Path)
-								if serr := removeWithLockRetry(nil, pl.src.Path); serr != nil {
-									itemErr = serr
-								} else {
-									_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseDone})
-								}
+								itemErr = removeWithLockRetry(nil, pl.src.Path)
+							} else if itemErr = werr; itemErr == nil {
+								itemErr = deleteMovedOriginal(pl.src.Path, pl.dst, srcInfo)
+							}
+							if itemErr == nil {
+								_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseDone})
 							}
 							if itemErr == nil && isReceiptEnabled() {
 								recordReceiptFile("moved", pl.src.Path, pl.dst, srcInfo.Size(), shaHex, isVerifiedMode())
@@ -2525,7 +2492,7 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		if canUndo || isAtomicMode() {
 			missing = missingDirsTopDown(parent)
 		}
-		if merr := os.MkdirAll(parent, 0o755); merr != nil {
+		if merr := makeFolder(parent); merr != nil {
 			failedFiles++
 			runItem("failed", pl.dst, merr.Error())
 			actionCauses.keep(merr)
@@ -2616,14 +2583,10 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 				}
 			} else {
 				clearReadOnlyIfNeeded(pl.dst)
-				if rerr := removeWithLockRetry(nil, pl.dst); rerr != nil {
-					partial.Abort()
-					_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpReplace, Phase: undoPhaseAborted})
-					itemErr = rerr
-				}
 			}
 			if itemErr == nil {
-				if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, srcInfo.ModTime(), false, nil); cerr != nil {
+				// Without undo the rename itself replaces the old version, so a failure leaves it in place.
+				if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, fsx.ModTimeOf(srcInfo), !canUndo, nil); cerr != nil {
 					itemErr = cerr
 				} else {
 					if srcInfo.Mode().Perm()&0o200 == 0 {
@@ -2645,7 +2608,7 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 				Seq: seq, Op: undoOpCreate, Phase: undoPhaseIntent,
 				Src: pl.src.Path, Dst: pl.dst, Size: srcInfo.Size(), FileCount: 1,
 			})
-			if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, srcInfo.ModTime(), false, nil); cerr != nil {
+			if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, fsx.ModTimeOf(srcInfo), false, nil); cerr != nil {
 				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpCreate, Phase: undoPhaseAborted})
 				itemErr = cerr
 			} else {
@@ -2810,8 +2773,9 @@ func runSelectArchive(o *selectOpts, scan *selectScanResult, detailPath string, 
 	var combined backupzip.Walked
 	detailDoc := newSelectDetailDocument(scan, o, isDryRun())
 
+	var protection wipeProtection // read once for all of them
 	for _, entry := range scan.matched {
-		abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
+		abs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
 		info, serr := os.Lstat(abs)
 		if serr != nil {
 			return preRunError(fmt.Errorf("the source %s cannot be read: %w", abs, serr))
@@ -2824,7 +2788,7 @@ func runSelectArchive(o *selectOpts, scan *selectScanResult, detailPath string, 
 			}
 		}
 		if ao.del || ao.wipe {
-			if perr := checkUndoProtectedPath(abs); perr != nil {
+			if perr := protection.checkUndoProtectedPath(abs); perr != nil {
 				return perr
 			}
 			f, oerr := os.Open(abs)
@@ -2862,6 +2826,7 @@ func runSelectArchive(o *selectOpts, scan *selectScanResult, detailPath string, 
 			Dir:     false,
 			Size:    info.Size(),
 			ModTime: info.ModTime(),
+			Attrs:   fsx.AttrsOf(info),
 		})
 		combined.Files++
 		combined.Bytes += info.Size()
@@ -2935,7 +2900,7 @@ func runSelectHash(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		detailDoc := newSelectDetailDocument(scan, o, true)
 		detailDoc.OutputPath = absWrite
 		for _, entry := range scan.matched {
-			abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
+			abs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
 			preview = append(preview, selectPreviewItem{
 				Path: abs, RelativePath: entry.Path, SizeBytes: entry.SizeBytes, ModTime: entry.ModTime, Action: "hash",
 			})
@@ -2982,7 +2947,7 @@ func runSelectHash(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	bufSize := scaledBufferSize(256<<10, 1<<20, 64<<10)
 	runStep("hash", fmt.Sprintf("Computing %s checksums for %d selected file(s)", strings.ToUpper(ho.algo), len(scan.matched)))
 	parallelForEach(workers, scan.matched, inspectStopped, func(idx int, entry listFileEntry) {
-		abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
+		abs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
 		buf := make([]byte, bufSize)
 		sum, nbytes, err := computeFileChecksum(abs, ho.algo, buf)
 		results[idx] = hashItemRes{sum: sum, nbytes: nbytes, err: err}
@@ -3012,7 +2977,7 @@ func runSelectHash(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	actionCauses := &causeKeeper{}
 
 	for i, entry := range scan.matched {
-		abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
+		abs := fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path))
 		r := results[i]
 		if errors.Is(r.err, errRunStopped) {
 			return errRunStopped
@@ -3107,13 +3072,23 @@ func runSelectReplaceText(o *selectOpts, scan *selectScanResult, detailPath stri
 	}
 
 	paths := make([]string, 0, len(scan.matched))
-	detailDoc := newSelectDetailDocument(scan, o, ro.dryRun)
 	for _, entry := range scan.matched {
-		abs := filepath.Join(scan.absRoot, filepath.FromSlash(entry.Path))
-		if verr := validateReplaceTextPath(abs); verr != nil {
+		paths = append(paths, fsx.Under(scan.absRoot, filepath.FromSlash(entry.Path)))
+	}
+	if !ro.dryRun {
+		releaseTurns, lerr := acquireEditTurns(inspectContext(), paths)
+		if lerr != nil {
+			return lerr
+		}
+		defer releaseTurns()
+	}
+	detailDoc := newSelectDetailDocument(scan, o, ro.dryRun)
+	var protection wipeProtection // read once for all of them
+	for i, entry := range scan.matched {
+		abs := paths[i]
+		if verr := validateReplaceTextPath(&protection, abs); verr != nil {
 			return verr
 		}
-		paths = append(paths, abs)
 		status := "selected"
 		if ro.dryRun {
 			status = "planned"

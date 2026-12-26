@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Spalten</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Spalten</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Spalten</h1></div>
+    <p class="lead">Spaltenansichten: welche erscheinen, was sie zeigen und wie breit</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-columns.de.dark.png" width="984" height="1161" alt="Spalten: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-settings-columns.de.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:25.5%;--y:6.1%" href="#e-colview-folder-sizes" aria-label="1, Sichtbare Spaltenansichten">1</a>
+      <a class="pin" style="--x:25.5%;--y:56.7%" href="#e-columns-reset-all" aria-label="2, Breiten und Sortierung für alle Ansichten zurücksetzen">2</a>
+      <a class="pin" style="--x:24.3%;--y:63.7%" href="#e-list" aria-label="3, Liste der Spaltenansichten">3</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="6, Hilfe">6</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <p>Sie können diese Einstellungen in beliebiger Reihenfolge ändern.</p>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-colview-folder-sizes">
+      <summary><span class="mk">1</span><span><span class="name">Sichtbare Spaltenansichten</span><span class="one">Wählen Sie, welche Ansichten das Spaltenmenü zuerst zeigt.</span></span></summary>
+      <div class="full">
+        <p>Für jede der 14 eingebauten Ansichten gibt es einen Schalter. Ordnergrößen und Daten sowie Aufnahmedatum der Fotos und Größe sind anfangs an. Eine ausgeschaltete Ansicht geht nicht verloren: Sie bleibt im Menü unter Weitere Spaltenansichten.</p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-reset-all">
+      <summary><span class="mk">2</span><span><span class="name">Breiten und Sortierung für alle Ansichten zurücksetzen</span><span class="one">Geänderte Spaltenbreiten vergessen und wieder nach Name sortieren.</span></span></summary>
+      <div class="full">
+        <p>Alle zurücksetzen löscht die gemerkten Breiten und stellt in jeder Ansicht die Sortierung nach Name wieder her. Die Spalten selbst bleiben.</p>
+      </div>
+    </details>
+    <details class="el" id="e-list">
+      <summary><span class="mk">3</span><span><span class="name">Liste der Spaltenansichten</span><span class="one">Alle Ansichten mit ihren Tasten und Spalten.</span></span></summary>
+      <div class="full">
+        <p>Das Häkchen zeigt oder verbirgt eine Ansicht. Wählen Sie eine Ansicht, um ihre Spalten zu ändern, Breiten und Sortierung zurückzusetzen oder die ursprünglichen Spalten wiederherzustellen. Die Liste lässt sich nach Name, Taste oder Spalte filtern.</p>
+      </div>
+    </details>
+    <details class="el" id="e-edit">
+      <summary><span class="mk">4</span><span><span class="name">Spalten bearbeiten</span><span class="one">Benennen Sie eine Ansicht um und ändern Sie ihre Spalten.</span></span></summary>
+      <div class="full">
+        <p>Tragen Sie die Feldnamen in der gewünschten Reihenfolge ein, getrennt durch Leerzeichen oder Komma; das Fenster nennt alle verfügbaren Felder. Ein leerer Name behält den eingebauten. Ein unbekanntes Feld wird mit seinem Namen abgelehnt.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-keys">
+      <summary><span class="mk">5</span><span><span class="name">Tasten und Spaltenköpfe</span><span class="one">Stellen Sie ein Feld auf eine Ansicht um und passen Sie sie dort an.</span></span></summary>
+      <div class="full">
+        <p>Strg+1 bis Strg+0 und Strg+Umschalt+1 bis Strg+Umschalt+4 wählen eine der 14 Ansichten, Umschalt+F1 öffnet das Spaltenmenü (Alt+K mit Norton- oder DOS-Tasten), Strg+Umschalt+F2 schaltet Kommentare ein und aus. Ein Klick auf einen Spaltenkopf sortiert, Ziehen am Rand ändert die Breite, ein Doppelklick auf den Rand passt sie an. Breiten und Sortierung werden je Ansicht gemerkt. Werte, die Zeit brauchen, füllen sich, während Sie weiterarbeiten.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Allgemein</b><span class="pill">Fenster</span><small>Sprache, hell oder dunkel, Farbschema und Tasten</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

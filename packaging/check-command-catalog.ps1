@@ -7,12 +7,15 @@
   Verifies in under 2 seconds (no Go or VB.NET compilation):
     1. Schema & referential integrity of catalog/commands.json
     2. 100% 5-language translation key parity across catalog/i18n/{en,ru,uk,de,fr}.json
-    3. House text style (.., plain -, no ellipsis/em-dash) and docs/termbase.json compliance
+    3. House text style (.., plain -, no ellipsis/em-dash), docs/termbase.json compliance, and no placeholder
+       parameter text of the form "Parameter <name> (<type>)" in any language (FILEDO-1274)
     4. Bidirectional parity with Go dispatchers (dispatch.go, command_handlers.go, vdisk_verbs.go,
        query_cmd_windows.go, fdsec_cmd.go, appcmd.go)
     5. Capability & help wiring parity (runModeCapsFor -> catalogRunModeCaps, guardrailSupport -> catalogGuardrailCaps, main.go -> catalogShortUsageTemplate)
     5b. Desktop window wiring: the catalog is embedded, the Command page list is built from it, and every
        catalog rail job is registered by JobCatalogue.vb (FILEDO-0343)
+    4g. Parsed option words of wait, query processes and restore against their manifest entries, with the
+       shrink-only baseline packaging/command-option-parity-baseline.txt (FILEDO-0390)
     6. Projected APP-COMMANDS manifest, Go catalog & help JSON freshness (via packaging/build-command-artifacts.ps1 -Check)
 
   Exit code (CHECK-VERDICT): 0 = pass, 1 = defect found, 2 = could not verify.
@@ -29,6 +32,7 @@ $global:LASTEXITCODE = 0
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $CatalogDir) { $CatalogDir = Join-Path $root 'catalog' }
 $utf8NoBom = [Text.UTF8Encoding]::new($false)
 
@@ -41,12 +45,13 @@ $commandsPath = Join-Path $CatalogDir 'commands.json'
 $locales = @('en', 'ru', 'uk', 'de', 'fr')
 $termbasePath = Join-Path $root 'docs\termbase.json'
 
-if (-not (Test-Path -LiteralPath $commandsPath -PathType Leaf)) {
+$localePaths = @($locales | ForEach-Object { Join-Path $CatalogDir "i18n\$_.json" })
+$missing = @(Get-FileDoMissingPath -Path (@($commandsPath) + $localePaths))
+if ($commandsPath -in $missing) {
     Stop-Unverified "catalog/commands.json is missing"
 }
 foreach ($loc in $locales) {
-    $lp = Join-Path $CatalogDir "i18n\$loc.json"
-    if (-not (Test-Path -LiteralPath $lp -PathType Leaf)) {
+    if ((Join-Path $CatalogDir "i18n\$loc.json") -in $missing) {
         Stop-Unverified "catalog/i18n/$loc.json is missing"
     }
 }
@@ -57,7 +62,7 @@ try {
     foreach ($loc in $locales) {
         $i18n[$loc] = [IO.File]::ReadAllText((Join-Path $CatalogDir "i18n\$loc.json"), $utf8NoBom) | ConvertFrom-Json
     }
-    $termbase = if (Test-Path -LiteralPath $termbasePath -PathType Leaf) {
+    $termbase = if (Test-FileDoPath -Path $termbasePath -PathType Leaf) {
         [IO.File]::ReadAllText($termbasePath, $utf8NoBom) | ConvertFrom-Json
     } else { $null }
 } catch {
@@ -221,8 +226,12 @@ if ($termbase -and $termbase.PSObject.Properties['terms']) {
 $styleRegex = [regex]::new('(\.\.\.|…|[–—])', [System.Text.RegularExpressions.RegexOptions]::Compiled)
 $backtickRegex = [regex]::new('`[^`]+`|\([a-z0-9_-]+(?:\|[a-z0-9_-]+)+\)', [System.Text.RegularExpressions.RegexOptions]::Compiled)
 
+# A placeholder names the parameter and its type and says nothing about what it does (FILEDO-1274).
+$placeholderRegex = [regex]::new('^\s*(?:Parameter|Paramètre|Параметр)\s+[^().]{1,60}\((?:bool|int|size|duration|enum|path|string|glob|credential)\b', [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, Compiled')
+
 function Check-Text([string]$loc, [string]$where, [string]$val) {
     if ([string]::IsNullOrWhiteSpace($val)) { Fail "${loc}:${where} is empty"; return }
+    if ($placeholderRegex.IsMatch($val)) { Fail "${loc}:${where} is a placeholder '$val' (say what the parameter does)" }
     $sm = $styleRegex.Match($val)
     if ($sm.Success) { Fail "${loc}:${where} uses forbidden punctuation '$($sm.Groups[1].Value)' (write '..' or plain '-')" }
     if ($forbiddenRegexByLocale.ContainsKey($loc)) {
@@ -410,6 +419,80 @@ if ($appCmdGo -match '(?ms)var appCmdFirstWords = map\[string\]bool\{(.*?)^\}') 
     }
 } else {
     Stop-Unverified 'could not locate appCmdFirstWords in cmd/filedo/appcmd.go'
+}
+
+# ---- 4g. Parsed option words against the manifest (FILEDO-0390) --------------
+# Each row names a parser and the catalog command it serves. Every option word that the parser accepts - a literal
+# case label, plus the keys of the shared option table when the parser has one - must be declared by that command:
+# in its manifestOptions, or as a parameter's id, spelling or alias. An accepted word that is not declared passes only
+# when packaging/command-option-parity-baseline.txt names it. The baseline shrinks: a line whose word is now declared,
+# or no longer accepted, fails the check.
+$optionParityRows = @(
+    [pscustomobject]@{ Command = 'copy';           File = 'cmd\filedo\copy_handler.go';             Func = 'parseCopyFlags';          Table = '' }
+    [pscustomobject]@{ Command = 'wait';            File = 'cmd\filedo\wait_cmd.go';                Func = 'parseWaitArgs';          Table = '' }
+    [pscustomobject]@{ Command = 'watch';           File = 'cmd\filedo\stream_cmd.go';              Func = 'parseWatchArgs';         Table = '' }
+    [pscustomobject]@{ Command = 'tail';            File = 'cmd\filedo\stream_cmd.go';              Func = 'parseTailArgs';          Table = '' }
+    [pscustomobject]@{ Command = 'query processes'; File = 'cmd\filedo\query_inventory_windows.go'; Func = 'parseQueryProcessArgs'; Table = '' }
+    [pscustomobject]@{ Command = 'query memory';    File = 'cmd\filedo\query_memory_windows.go';     Func = 'parseQueryMemoryArgs';   Table = '' }
+    [pscustomobject]@{ Command = 'process watch';   File = 'cmd\filedo\process_watch_cmd.go';        Func = 'parseProcessWatchArgs';  Table = '' }
+    [pscustomobject]@{ Command = 'restore';         File = 'cmd\filedo\backup_cmd.go';              Func = 'parseBackupArgs';        Table = 'backupOptionWords'; Refused = @('sec','keep-zip','keep-monthly','root','include-root','skip-links') }
+)
+function ConvertTo-OptionWord([string]$word) { return $word.Trim().TrimStart('-').ToLowerInvariant() }
+
+$baselinePath = Join-Path $root 'packaging\command-option-parity-baseline.txt'
+if (-not (Test-FileDoPath -Path $baselinePath -PathType Leaf)) { Stop-Unverified 'packaging/command-option-parity-baseline.txt is missing' }
+$optionBaseline = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($line in [IO.File]::ReadAllLines($baselinePath, $utf8NoBom)) {
+    $t = $line.Trim()
+    if ($t -eq '' -or $t.StartsWith('#')) { continue }
+    $parts = $t -split '\|', 2
+    if ($parts.Count -ne 2) { Fail "command-option-parity-baseline.txt: malformed line '$t' (want command|word)"; continue }
+    [void]$optionBaseline.Add("$($parts[0].Trim())|$(ConvertTo-OptionWord $parts[1])")
+}
+$baselineUsed = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$missingSources = @(Get-FileDoMissingPath -Path @($optionParityRows | ForEach-Object { Join-Path $root $_.File } | Sort-Object -Unique))
+foreach ($row in $optionParityRows) {
+    $srcPath = Join-Path $root $row.File
+    if ($srcPath -in $missingSources) { Stop-Unverified "$($row.File) is missing" }
+    $src = [IO.File]::ReadAllText($srcPath, $utf8NoBom)
+    $fn = [regex]::Match($src, "(?ms)^func $([regex]::Escape($row.Func))\(.*?^\}")
+    if (-not $fn.Success) { Stop-Unverified "could not locate $($row.Func) in $($row.File)" }
+    $accepted = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($m in [regex]::Matches($fn.Value, '(?m)^\s*case ((?:"[^"]+"\s*,?\s*)+):')) {
+        foreach ($q in [regex]::Matches($m.Groups[1].Value, '"([^"]+)"')) { [void]$accepted.Add((ConvertTo-OptionWord $q.Groups[1].Value)) }
+    }
+    if ($row.Table) {
+        $tb = [regex]::Match($src, "(?ms)^var $([regex]::Escape($row.Table)) = map\[string\]bool\{(.*?)^\}")
+        if (-not $tb.Success) { Stop-Unverified "could not locate $($row.Table) in $($row.File)" }
+        foreach ($m in [regex]::Matches($tb.Groups[1].Value, '"([^"]+)"\s*:')) { [void]$accepted.Add((ConvertTo-OptionWord $m.Groups[1].Value)) }
+    }
+    $found = @($cat.commands | Where-Object { [string]$_.name -eq $row.Command })
+    if ($found.Count -ne 1) { Stop-Unverified "catalog does not hold exactly one command named '$($row.Command)'" }
+    $declared = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($o in @($found[0].manifestOptions)) { [void]$declared.Add((ConvertTo-OptionWord ([string]$o))) }
+    foreach ($p in @($found[0].parameters)) {
+        [void]$declared.Add((ConvertTo-OptionWord ([string]$p.id)))
+        [void]$declared.Add((ConvertTo-OptionWord ([string]$p.spelling)))
+        foreach ($a in @($p.aliases)) { [void]$declared.Add((ConvertTo-OptionWord ([string]$a))) }
+    }
+    # Shared options the command references declare their spellings too; a word the verb refuses is not accepted.
+    foreach ($ref in @($found[0].sharedOptionRefs)) {
+        foreach ($so in @($cat.sharedOptions | Where-Object { [string]$_.id -eq [string]$ref })) {
+            [void]$declared.Add((ConvertTo-OptionWord ([string]$so.id)))
+            [void]$declared.Add((ConvertTo-OptionWord ([string]$so.spelling)))
+            foreach ($a in @($so.aliases)) { [void]$declared.Add((ConvertTo-OptionWord ([string]$a))) }
+        }
+    }
+    foreach ($w in $accepted) {
+        if ($row.PSObject.Properties['Refused'] -and ($row.Refused -contains $w)) { continue }
+        if ($declared.Contains($w)) { continue }
+        $key = "$($row.Command)|$w"
+        if ($optionBaseline.Contains($key)) { [void]$baselineUsed.Add($key); continue }
+        Fail "option parity: '$($row.Command)' accepts '$w' in $($row.Func) but the manifest does not declare it (declare it in catalog/commands.json; a new undeclared word is never added to the baseline)"
+    }
+}
+foreach ($key in $optionBaseline) {
+    if (-not $baselineUsed.Contains($key)) { Fail "command-option-parity-baseline.txt: '$key' is stale (the word is declared now, no longer accepted, or its command is not a parity row) - remove the line" }
 }
 
 # ---- 5. Capability & Help Wiring Parity (catalog-driven lookups) -------------

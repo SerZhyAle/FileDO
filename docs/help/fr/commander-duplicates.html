@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Fichiers en double</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Fichiers en double</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Fichiers en double</h1></div>
+    <p class="lead">Trouvez les fichiers au contenu identique et gardez une copie de chacun.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-duplicates.fr.dark.png" width="988" height="525" alt="Fichiers en double : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-duplicates.fr.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:4.6%" href="#e-places" aria-label="1, Dossiers à analyser">1</a>
+      <a class="pin" style="--x:1.0%;--y:12.6%" href="#e-scan" aria-label="2, Rechercher">2</a>
+      <a class="pin" style="--x:1.0%;--y:19.0%" href="#e-by-date" aria-label="3, Garder les plus récents ou les plus anciens">3</a>
+      <a class="pin" style="--x:31.2%;--y:17.9%" href="#e-by-folder" aria-label="4, Garder depuis ce dossier">4</a>
+      <a class="pin" style="--x:1.0%;--y:28.5%" href="#e-groups" aria-label="5, Groupes de fichiers identiques">5</a>
+      <a class="pin" style="--x:26.1%;--y:93.9%" href="#e-apply" aria-label="6, Envoyer les autres copies à la Corbeille">6</a>
+      <a class="pin" style="--x:16.4%;--y:12.6%" href="#e-help" aria-label="8, Aide">8</a>
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Vérifiez les dossiers à analyser <a class="ref" href="#e-places">1</a> et cliquez sur « Rechercher » <a class="ref" href="#e-scan">2</a>.</li>
+    <li>Choisissez la copie à garder dans chaque groupe, avec une règle pour tous <a class="ref" href="#e-by-date">3</a> ou à la main <a class="ref" href="#e-groups">5</a>.</li>
+    <li>Envoyez les autres copies à la Corbeille <a class="ref" href="#e-apply">6</a>.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-places">
+      <summary><span class="mk">1</span><span><span class="name">Dossiers à analyser</span><span class="one">Au départ, les dossiers sélectionnés, un par ligne.</span></span></summary>
+      <div class="full">
+        <p>Ajoutez, modifiez ou supprimez des lignes. Les copies sont cherchées dans tous ces dossiers à la fois, avec tout leur contenu.</p>
+      </div>
+    </details>
+    <details class="el" id="e-scan">
+      <summary><span class="mk">2</span><span><span class="name">Rechercher</span><span class="one">Cherchez les doublons tout en continuant à travailler.</span></span></summary>
+      <div class="full">
+        <p>La recherche se fait en arrière-plan et ne supprime rien. « Arrêter » l'interrompt à tout moment. Si des éléments étaient illisibles, les groupes s'affichent, mais la suppression reste désactivée.</p>
+      </div>
+    </details>
+    <details class="el" id="e-by-date">
+      <summary><span class="mk">3</span><span><span class="name">Garder les plus récents ou les plus anciens</span><span class="one">Choisissez par date dans tous les groupes à la fois.</span></span></summary>
+      <div class="full">
+        <p>C'est la date de dernière modification qui compte. Vous pouvez ensuite choisir une autre copie dans n'importe quel groupe.</p>
+      </div>
+    </details>
+    <details class="el" id="e-by-folder">
+      <summary><span class="mk">4</span><span><span class="name">Garder depuis ce dossier</span><span class="one">Gardez les copies situées dans le dossier indiqué.</span></span></summary>
+      <div class="full">
+        <p>Saisissez le chemin complet du dossier, puis cliquez sur le bouton. Si un groupe y a plusieurs copies, la plus récente reste. Un groupe sans copie dans ce dossier garde son choix précédent.</p>
+      </div>
+    </details>
+    <details class="el" id="e-groups">
+      <summary><span class="mk">5</span><span><span class="name">Groupes de fichiers identiques</span><span class="one">Marquez la copie qui reste dans chaque groupe.</span></span></summary>
+      <div class="full">
+        <p>Chaque ligne indique la date et le chemin complet d'une copie. Rien n'est marqué au départ. Jusqu'à 100 groupes s'affichent à la fois ; tournez les pages avec les boutons du bas.</p>
+      </div>
+    </details>
+    <details class="el" id="e-apply">
+      <summary><span class="mk">6</span><span><span class="name">Envoyer les autres copies à la Corbeille</span><span class="one">Supprimez toutes les copies non marquées en une seule tâche.</span></span></summary>
+      <div class="full">
+        <p>Le bouton est disponible lorsque chaque groupe, sur chaque page, a une copie à garder. Il concerne toutes les pages. Si un fichier a changé après la recherche, rien n'est supprimé : relancez la recherche.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Annuler la suppression</span><span class="one">Rétablissez toutes les copies supprimées en une seule fois.</span></span></summary>
+      <div class="full">
+        <p>Le résultat et l'annulation sont dans la bande des tâches de la fenêtre principale ; Ctrl+Z y annule aussi la dernière exécution. Cela fonctionne tant que les fichiers sont encore dans la Corbeille.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-tools.html"><b>Les outils FileDO sur la sélection</b><span class="pill">Fenêtre</span><small>Sommes de contrôle, doublons, protection, effacement et plus</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Bande des tâches</b><span class="pill">Fenêtre</span><small>Ce qui tourne et attend, sous les panneaux</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenêtre</span><small>Travaillez sur les fichiers et les dossiers dans deux panneaux.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

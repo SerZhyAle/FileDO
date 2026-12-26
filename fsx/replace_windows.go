@@ -49,12 +49,14 @@ func (p *PartialFile) ReplaceOriginalWithRetry(modTime time.Time, retry func(fun
 	}
 	if !p.closed {
 		if !modTime.IsZero() {
-			ft := windows.NsecToFiletime(modTime.UnixNano())
+			ft := FiletimeFromTime(modTime)
 			_ = windows.SetFileTime(windows.Handle(p.File.Fd()), nil, &ft, &ft)
 		}
-		if err := p.File.Sync(); err != nil {
-			p.Abort()
-			return err
+		if !p.flushed {
+			if err := p.Flush(); err != nil {
+				p.Abort()
+				return err
+			}
 		}
 		if err := p.File.Close(); err != nil {
 			p.closed = true
@@ -63,7 +65,7 @@ func (p *PartialFile) ReplaceOriginalWithRetry(modTime time.Time, retry func(fun
 		}
 		p.closed = true
 	} else if !modTime.IsZero() {
-		_ = os.Chtimes(LongPath(p.partial), modTime, modTime)
+		_ = SetFileTimes(p.partial, modTime, modTime)
 	}
 
 	doReplace := func() error {
@@ -86,7 +88,7 @@ func (p *PartialFile) ReplaceOriginalWithRetry(modTime time.Time, retry func(fun
 	if err != nil {
 		if _, serr := os.Lstat(p.final); errors.Is(serr, os.ErrNotExist) {
 			if rerr := RenameNoReplace(p.partial, p.final); rerr != nil {
-				p.done = true
+				p.finish()
 				return fmt.Errorf("%w; the new content is kept in %q", err, p.partial)
 			}
 		} else {
@@ -94,11 +96,11 @@ func (p *PartialFile) ReplaceOriginalWithRetry(modTime time.Time, retry func(fun
 			return err
 		}
 	}
-	p.done = true
+	p.finish()
 	// ReplaceFileW writes the named streams into the new file, which moves its
 	// modification time, so the time is set again under the final name.
 	if !modTime.IsZero() {
-		_ = os.Chtimes(LongPath(p.final), modTime, modTime)
+		_ = SetFileTimes(p.final, modTime, modTime)
 	}
 	_ = windows.SetFileAttributes(final, attrs)
 	return nil

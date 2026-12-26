@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Auftragsleiste</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Auftragsleiste</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Auftragsleiste</h1></div>
+    <p class="lead">Was läuft und wartet, unter den Fensterhälften</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-jobs-strip.de.dark.png" width="1167" height="754" alt="Auftragsleiste: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-jobs-strip.de.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:84.9%" href="#e-line" aria-label="1, Die Zeile eines Auftrags">1</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Lesen Sie die Zeile eines Auftrags <a class="ref" href="#e-line">1</a> und öffnen Sie dann ihr Menü <a class="ref" href="#e-menu">2</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-line">
+      <summary><span class="mk">1</span><span><span class="name">Die Zeile eines Auftrags</span><span class="one">Eine Zeile je Auftrag, nie je Datei.</span></span></summary>
+      <div class="full">
+        <p>Die Zeile sagt, was der Auftrag tut, von wo nach wo, und nennt seinen Zustand mit Wort und Farbe: läuft, wartet, fertig, fertig mit Problemen, angehalten oder unterbrochen. Ein laufender Auftrag zeigt Prozent, Tempo und Restzeit, oder die Zeit seit dem Start, wenn er keinen Fortschritt meldet. Auch Aufträge eines anderen Commander-Fensters und solche, die ein Skript an FileDO übergeben hat, erscheinen hier. Ein gut beendeter Auftrag verschwindet nach einer Minute, die anderen bleiben, bis Sie sie entfernen. Ein Klick auf die Zeile zeigt die Details. Bei mehr als sechs Aufträgen öffnet die letzte Zeile »Aufträge und Warteschlangen«. Ohne Aufträge ist die Leiste ausgeblendet.</p>
+      </div>
+    </details>
+    <details class="el" id="e-menu">
+      <summary><span class="mk">2</span><span><span class="name">Menü einer Zeile</span><span class="one">Rechtsklick, Shift+F10 oder die Menütaste.</span></span></summary>
+      <div class="full">
+        <p>Das Menü bietet nur, was zum Auftrag passt: Anhalten, Später fortsetzen, für wartende Aufträge Jetzt starten und In andere Warteschlange verschieben, Probleme zeigen, Nur die fehlgeschlagenen wiederholen, Schon vorhanden, Details, Ziel öffnen, Aus der Liste entfernen sowie Aufträge und Warteschlangen.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Shift</kbd> + <kbd>F10</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-focus">
+      <summary><span class="mk">3</span><span><span class="name">Tasten in der Leiste</span><span class="one">Strg+J setzt den Fokus in die Leiste und zurück.</span></span></summary>
+      <div class="full">
+        <p>Liegt der Fokus in der Leiste, wählen Pfeil auf, Pfeil ab, Pos1 und Ende eine Zeile, die Eingabetaste öffnet die Details, Shift+F10 das Menü, Entf hält den Auftrag an und F1 öffnet diese Seite. Esc und Tab führen zurück in die Fensterhälfte. Die Leiste nimmt sich den Fokus nie selbst.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>J</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-stop">
+      <summary><span class="mk">4</span><span><span class="name">Anhalten und später fortsetzen</span><span class="one">Ein angehaltener Auftrag lässt sich fortsetzen.</span></span></summary>
+      <div class="full">
+        <p>Anhalten beendet einen Auftrag an der nächsten sicheren Stelle. Später fortsetzen startet denselben Auftrag wieder am selben Platz. Kopieren, Verschieben, Verschieben mit Prüfung, Sicherungen, Wiederherstellungen, Prüfsummen, Prüfungen und Stapeldateien machen dort weiter, wo sie angehalten wurden; andere Aufträge beginnen von vorn.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Delete</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-undo-run">
+      <summary><span class="mk">5</span><span><span class="name">Rückgängig nach Laufnummer</span><span class="one">Ein Auftrag, der Dateien geändert hat, hat eine Laufnummer.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie im Menü »Läufe zum Rückgängigmachen«, um einen beendeten Auftrag nach Laufnummer, Zeit und Befehl auszusuchen und zurückzunehmen. Strg+Z macht den letzten Lauf rückgängig. Die Liste zeigt Ihre eigenen Aufträge; mit »Alle FileDO-Läufe zeigen« kommen Skripte, Zeitpläne und Agenten dazu.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-outlive">
+      <summary><span class="mk">6</span><span><span class="name">Aufträge überdauern das Fenster</span><span class="one">Commander zu schließen muss sie nicht anhalten.</span></span></summary>
+      <div class="full">
+        <p>Wird Commander geschlossen, während Aufträge laufen oder warten, fragt er, ob sie weiterlaufen oder an einer sicheren Stelle angehalten werden sollen. Weiterlaufende Aufträge arbeiten in FileDO im Infobereich weiter, und das nächste Commander-Fenster zeigt sie wieder. Unter »Wenn Commander geschlossen wird« in den Einstellungen lassen sie sich ohne Frage anhalten. Endet das Programm im Infobereich selbst, halten die Aufträge an einer sicheren Stelle an und warten beim nächsten Start auf Sie, außer das Fortsetzen wartender Aufträge nach der Anmeldung ist eingeschaltet. Verschwindet ein Laufwerk oder eine Freigabe, wartet ein fortsetzbarer Auftrag darauf, ein anderer wird als unterbrochen markiert.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-update">
+      <summary><span class="mk">7</span><span><span class="name">FileDO aktualisieren</span><span class="one">Vor dem Ersetzen der Dateien halten Aufträge sicher an.</span></span></summary>
+      <div class="full">
+        <p>Das Setup-Programm und das MSI-Paket von FileDO halten laufende Aufträge an einer sicheren Stelle an, bevor sie Dateien ersetzen. Die Aufträge kommen zurück, sobald das Programm im Infobereich wieder startet: Sie warten auf Ihren Start oder laufen selbst weiter, wenn das Fortsetzen wartender Aufträge nach der Anmeldung eingeschaltet ist. Wählen Sie vor einer Aktualisierung mit winget, Scoop oder dem Microsoft Store im Menü des FileDO-Symbols »An einer sicheren Stelle anhalten und beenden«.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-admin">
+      <summary><span class="mk">8</span><span><span class="name">Aufträge mit Administratorrechten</span><span class="one">Sie starten nie unbeaufsichtigt.</span></span></summary>
+      <div class="full">
+        <p>Ein solcher Auftrag bittet Windows um Erlaubnis, wenn Sie ihn starten, und startet nie unbeaufsichtigt: Nach Anmeldung, Aktualisierung oder verlorenem Laufwerk wartet er, bis Sie »Jetzt starten« wählen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">9</span><span><span class="name">Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-queues.html"><b>Aufträge und Warteschlangen</b><span class="pill">Fenster</span><small>Linien der Laufwerke und benannte Warteschlangen</small></a></li>
+    <li><a href="commander-job-details.html"><b>Auftragsdetails</b><span class="pill">Fenster</span><small>Alles über einen Auftrag</small></a></li>
+    <li><a href="commander-clashes.html"><b>Schon vorhanden</b><span class="pill">Fenster</span><small>Dateien, die am Ziel schon da sind</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

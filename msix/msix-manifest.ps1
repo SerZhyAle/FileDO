@@ -12,12 +12,12 @@
   Test-UnsignedStorePackage  asserts a packed archive's entry list has no AppxSignature.p7x
                          (WINDOWS-STORE rule 2, rung 3): the upload is unsigned.
 
-  The packaged Explorer command (SP-0020: the desktop4:FileExplorerContextMenus verb, the
-  com:SurrogateServer class, and FileDOShell.dll) is OPT-IN at build time (AUD-17-F1, owner decision
-  (a), 2026-09-26). The template keeps both extensions so the CLSID stays in one reviewed place
-  (TestShellExtClsidAgrees reads it); a default build removes them, and the package check then
-  refuses a package that still carries either extension or the DLL. The listing and the README say
-  the Store edition adds no Explorer entries - the default build is what keeps that true.
+  The packaged Explorer command (SP-0020 / FILEDO-0873: the desktop4:FileExplorerContextMenus verbs,
+  the com:SurrogateServer classes, and FileDOShell.dll) is DEFAULT-ON at build time (FILEDO-0875,
+  after live Windows 11 verification in FILEDO-0874). The template keeps both extensions so the
+  CLSIDs stay in one reviewed place (TestShellExtClsidAgrees reads them); passing
+  -ExplorerCommand:$false removes both extensions, and the package check verifies whichever shape
+  the build selected.
 
   Both functions are pure XML work: no SDK, no build, no file written, so test-store-tools.ps1 can
   prove them against the template without packing anything.
@@ -28,9 +28,10 @@ $script:FileDOManifestNs = [ordered]@{
     m        = 'http://schemas.microsoft.com/appx/manifest/foundation/windows10'
     uap      = 'http://schemas.microsoft.com/appx/manifest/uap/windows10'
     rescap   = 'http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities'
-    desktop4 = 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4'
-    desktop5 = 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/5'
-    com      = 'http://schemas.microsoft.com/appx/manifest/com/windows10'
+    desktop4  = 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4'
+    desktop5  = 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/5'
+    desktop10 = 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/10'
+    com       = 'http://schemas.microsoft.com/appx/manifest/com/windows10'
 }
 
 # SP-0081: the OS owns this per-user switch; no packaged Run-key writer exists.
@@ -75,7 +76,7 @@ function New-FileDOManifest {
         [Parameter(Mandatory)][string]$PublisherDisplayName,
         [Parameter(Mandatory)][string]$Version,
         [ValidateSet('visible', 'hidden', 'none')][string]$Cli = 'visible',
-        [switch]$ExplorerCommand
+        [switch]$ExplorerCommand = $true
     )
     $text = Get-Content $TemplatePath -Raw
     $text = $text.Replace("{{IDENTITY_NAME}}", $IdentityName).
@@ -103,7 +104,7 @@ function New-FileDOManifest {
     if ($ExplorerCommand) {
         foreach ($cat in $script:ExplorerCommandCategories) {
             if (-not ($parts | Where-Object { $_.GetAttribute('Category') -eq $cat })) {
-                throw "-ExplorerCommand: the manifest template has no '$cat' extension on FileDOGui to keep."
+                throw "ExplorerCommand is enabled, but the manifest template has no '$cat' extension on FileDOGui to keep."
             }
         }
     } else {
@@ -127,52 +128,152 @@ function New-FileDOManifest {
 
 function Test-ExplorerCommand {
     <# Returns the problems (strings) of a manifest + entry list against the Explorer-command choice.
-       -SourceClsid is the CLSID from shellext\FileDOShell.cpp (checked only when the command is on). #>
+       -SourceClsid, -SourceFolderClsid, and -SourceCommanderClsid are the CLSIDs from
+       shellext\FileDOShell.cpp (checked only when the command is on). #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][System.Xml.XmlDocument]$Manifest,
         [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Entries,
         [Parameter(Mandatory)][bool]$ExplorerCommand,
-        [string]$SourceClsid
+        [string]$SourceClsid,
+        [string]$SourceFolderClsid,
+        [string]$SourceCommanderClsid
     )
     $problems = New-Object System.Collections.Generic.List[string]
     $ns = New-FileDOManifestNs $Manifest
-    # Anywhere in the package, not only on the GUI app: a default build must carry neither.
+    # Anywhere in the package, not only on the GUI app: an OFF build must carry neither.
     $anyMenus = @($Manifest.SelectNodes("//*[@Category='windows.fileExplorerContextMenus']"))
     $anyCom   = @($Manifest.SelectNodes("//*[@Category='windows.comServer']"))
     $hasDll   = $Entries -contains $script:ExplorerCommandDll
 
     if (-not $ExplorerCommand) {
-        if ($anyMenus.Count) { $problems.Add("a default build declares $($anyMenus.Count) windows.fileExplorerContextMenus extension(s); the Explorer command is opt-in (-ExplorerCommand, AUD-17-F1)") }
-        if ($anyCom.Count)   { $problems.Add("a default build declares $($anyCom.Count) windows.comServer extension(s); the surrogate class ships only with -ExplorerCommand") }
-        if ($hasDll)         { $problems.Add("a default build packs $($script:ExplorerCommandDll); it ships only with -ExplorerCommand") }
+        if ($anyMenus.Count) { $problems.Add("a build with -ExplorerCommand:`$false declares $($anyMenus.Count) windows.fileExplorerContextMenus extension(s); both extensions must be stripped when ExplorerCommand is off") }
+        if ($anyCom.Count)   { $problems.Add("a build with -ExplorerCommand:`$false declares $($anyCom.Count) windows.comServer extension(s); the surrogate classes must be stripped when ExplorerCommand is off") }
+        if ($hasDll)         { $problems.Add("a build with -ExplorerCommand:`$false packs $($script:ExplorerCommandDll); it must be omitted when ExplorerCommand is off") }
         return , $problems
     }
 
-    # -ExplorerCommand: one CLSID in three places - the verb, the COM class, and the DLL's source -
-    # and the DLL the class names must be in the package; any disagreement is a package that
-    # installs and then shows no menu.
-    $guiExt  = '/m:Package/m:Applications/m:Application[@Id="FileDOGui"]/m:Extensions'
-    $verbs   = @($Manifest.SelectNodes("$guiExt/desktop4:Extension[@Category='windows.fileExplorerContextMenus']/desktop4:FileExplorerContextMenus/desktop5:ItemType[@Type='*']/desktop5:Verb", $ns))
-    $classes = @($Manifest.SelectNodes("$guiExt/com:Extension[@Category='windows.comServer']/com:ComServer/com:SurrogateServer/com:Class", $ns))
-    if ($verbs.Count -ne 1)   { $problems.Add("$($verbs.Count) Explorer command verbs on '*', expected 1 (-ExplorerCommand)") }
-    if ($classes.Count -ne 1) { $problems.Add("$($classes.Count) surrogate COM classes, expected 1 (-ExplorerCommand)") }
-    if (-not $hasDll)         { $problems.Add("-ExplorerCommand build does not pack $($script:ExplorerCommandDll)") }
-    if ($verbs.Count -eq 1 -and $classes.Count -eq 1) {
-        $vc = $verbs[0].GetAttribute('Clsid').ToUpperInvariant(); $cc = $classes[0].GetAttribute('Id').ToUpperInvariant()
-        if ($vc -ne $cc) { $problems.Add("the Explorer verb names CLSID $vc but the COM class is $cc") }
-        if (-not $SourceClsid) { $problems.Add("shellext\FileDOShell.cpp carries no CLSID_FileDOCommand comment to compare with") }
-        elseif ($vc -ne $SourceClsid.ToUpperInvariant()) { $problems.Add("the manifest CLSID $vc differs from FileDOShell.cpp's $SourceClsid") }
-        $dllPath = $classes[0].GetAttribute('Path')
-        if ($Entries -notcontains $dllPath) { $problems.Add("the COM class names $dllPath, which is not in the package") }
+    # ExplorerCommand ON (default): three distinct COM classes ('*' file group, 'Directory' folder
+    # group, and Commander on 'Directory', 'Directory\Background', and 'Drive'), each agreeing across
+    # its verb(s), its surrogate COM class, and FileDOShell.cpp, with the DLL in the package.
+    $ignorable = @($Manifest.DocumentElement.GetAttribute('IgnorableNamespaces') -split '\s+' | Where-Object { $_ })
+    if ($ignorable -notcontains 'desktop10') {
+        $problems.Add("IgnorableNamespaces is missing desktop10 (required for Drive verb with MinVersion 10.0.18362.0)")
+    }
+    $guiExt        = '/m:Package/m:Applications/m:Application[@Id="FileDOGui"]/m:Extensions'
+    $menusRoot     = "$guiExt/desktop4:Extension[@Category='windows.fileExplorerContextMenus']/desktop4:FileExplorerContextMenus"
+    $fileVerbs     = @($Manifest.SelectNodes("$menusRoot/desktop5:ItemType[@Type='*']/desktop5:Verb[@Id='FileDO']", $ns))
+    $folderVerbs   = @($Manifest.SelectNodes("$menusRoot/desktop5:ItemType[@Type='Directory']/desktop5:Verb[@Id='FileDOFolder']", $ns))
+    $cmdDirVerbs   = @($Manifest.SelectNodes("$menusRoot/desktop5:ItemType[@Type='Directory']/desktop5:Verb[@Id='FileDOCommander']", $ns))
+    $cmdBgVerbs    = @($Manifest.SelectNodes("$menusRoot/desktop5:ItemType[@Type='Directory\Background']/desktop5:Verb[@Id='FileDOCommanderBackground']", $ns))
+    $cmdDriveVerbs = @($Manifest.SelectNodes("$menusRoot/desktop10:ItemType[@Type='Drive']/desktop10:Verb[@Id='FileDOCommanderDrive']", $ns))
+    $allVerbs      = @($Manifest.SelectNodes("$menusRoot//*[local-name()='Verb']", $ns))
+    $classes       = @($Manifest.SelectNodes("$guiExt/com:Extension[@Category='windows.comServer']/com:ComServer/com:SurrogateServer/com:Class", $ns))
+    if ($fileVerbs.Count -ne 1)     { $problems.Add("$($fileVerbs.Count) Explorer command verbs on '*', expected 1 (-ExplorerCommand)") }
+    if ($folderVerbs.Count -ne 1)   { $problems.Add("$($folderVerbs.Count) FileDOFolder verbs on 'Directory', expected 1 (-ExplorerCommand)") }
+    if ($cmdDirVerbs.Count -ne 1)   { $problems.Add("$($cmdDirVerbs.Count) FileDOCommander verbs on 'Directory', expected 1 (-ExplorerCommand)") }
+    if ($cmdBgVerbs.Count -ne 1)    { $problems.Add("$($cmdBgVerbs.Count) FileDOCommanderBackground verbs on 'Directory\Background', expected 1 (-ExplorerCommand)") }
+    if ($cmdDriveVerbs.Count -ne 1) { $problems.Add("$($cmdDriveVerbs.Count) FileDOCommanderDrive verbs on 'Drive', expected 1 (-ExplorerCommand)") }
+    if ($allVerbs.Count -ne 5)      { $problems.Add("$($allVerbs.Count) Explorer command verbs total, expected 5 ('*', 'Directory' x2, 'Directory\Background', 'Drive')") }
+    if ($classes.Count -ne 3)       { $problems.Add("$($classes.Count) surrogate COM classes, expected 3 (-ExplorerCommand)") }
+    if (-not $hasDll)               { $problems.Add("-ExplorerCommand build does not pack $($script:ExplorerCommandDll)") }
+
+    $classById = @{}
+    foreach ($c in $classes) {
+        $cid = $c.GetAttribute('Id').ToUpperInvariant()
+        if ($classById.ContainsKey($cid)) { $problems.Add("duplicate surrogate COM class CLSID $cid") }
+        else { $classById[$cid] = $c }
+    }
+
+    $targets = @()
+    if ($fileVerbs.Count -eq 1) {
+        $targets += [pscustomobject]@{
+            Label       = '*'
+            Symbol      = 'CLSID_FileDOCommand'
+            VerbClsid   = $fileVerbs[0].GetAttribute('Clsid').ToUpperInvariant()
+            SourceClsid = $SourceClsid
+        }
+    }
+    if ($folderVerbs.Count -eq 1) {
+        $targets += [pscustomobject]@{
+            Label       = 'Directory (FileDOFolder)'
+            Symbol      = 'CLSID_FileDOFolderCommand'
+            VerbClsid   = $folderVerbs[0].GetAttribute('Clsid').ToUpperInvariant()
+            SourceClsid = $SourceFolderClsid
+        }
+    }
+    if ($cmdDirVerbs.Count -eq 1) {
+        $targets += [pscustomobject]@{
+            Label       = 'Directory (FileDOCommander)'
+            Symbol      = 'CLSID_FileDOCommanderCommand'
+            VerbClsid   = $cmdDirVerbs[0].GetAttribute('Clsid').ToUpperInvariant()
+            SourceClsid = $SourceCommanderClsid
+        }
+    }
+    if ($cmdBgVerbs.Count -eq 1) {
+        $targets += [pscustomobject]@{
+            Label       = 'Directory\Background (FileDOCommanderBackground)'
+            Symbol      = 'CLSID_FileDOCommanderCommand'
+            VerbClsid   = $cmdBgVerbs[0].GetAttribute('Clsid').ToUpperInvariant()
+            SourceClsid = $SourceCommanderClsid
+        }
+    }
+    if ($cmdDriveVerbs.Count -eq 1) {
+        $targets += [pscustomobject]@{
+            Label       = 'Drive (FileDOCommanderDrive)'
+            Symbol      = 'CLSID_FileDOCommanderCommand'
+            VerbClsid   = $cmdDriveVerbs[0].GetAttribute('Clsid').ToUpperInvariant()
+            SourceClsid = $SourceCommanderClsid
+        }
+    }
+
+    $distinctSymbols = @{}
+    foreach ($t in $targets) {
+        if (-not $distinctSymbols.ContainsKey($t.Symbol)) {
+            $distinctSymbols[$t.Symbol] = $t.VerbClsid
+        } elseif ($t.Symbol -eq 'CLSID_FileDOCommanderCommand' -and $distinctSymbols[$t.Symbol] -ne $t.VerbClsid) {
+            $problems.Add("the '$($t.Label)' verb CLSID $($t.VerbClsid) differs from the other Commander verb CLSID $($distinctSymbols[$t.Symbol])")
+        }
+    }
+    $symList = @($distinctSymbols.Keys)
+    for ($i = 0; $i -lt $symList.Count; $i++) {
+        for ($j = $i + 1; $j -lt $symList.Count; $j++) {
+            $a = $symList[$i]; $b = $symList[$j]
+            if ($distinctSymbols[$a] -eq $distinctSymbols[$b]) {
+                $problems.Add("$a and $b share CLSID $($distinctSymbols[$a]); each requires its own COM class")
+            }
+        }
+    }
+    foreach ($t in $targets) {
+        if (-not $t.SourceClsid) { $problems.Add("shellext\FileDOShell.cpp carries no $($t.Symbol) comment to compare with") }
+        elseif ($t.VerbClsid -ne $t.SourceClsid.ToUpperInvariant()) { $problems.Add("the '$($t.Label)' manifest CLSID $($t.VerbClsid) differs from FileDOShell.cpp's $($t.SourceClsid)") }
+        if (-not $classById.ContainsKey($t.VerbClsid)) {
+            $problems.Add("the '$($t.Label)' Explorer verb names CLSID $($t.VerbClsid) which has no matching surrogate COM class")
+        } else {
+            $dllPath = $classById[$t.VerbClsid].GetAttribute('Path')
+            if ($Entries -notcontains $dllPath) { $problems.Add("the '$($t.Label)' COM class ($($t.VerbClsid)) names $dllPath, which is not in the package") }
+        }
     }
     return , $problems
 }
 
-function Get-FileDOShellClsid([string]$CppPath) {
+function Get-FileDOShellClsidByName([string]$CppPath, [string]$Symbol) {
     $cppText = Get-Content $CppPath -Raw
-    if ($cppText -match '//\s*\{([0-9A-Fa-f-]{36})\}\s*\r?\n\s*const CLSID CLSID_FileDOCommand') { return $Matches[1].ToUpperInvariant() }
+    $pattern = '//\s*\{([0-9A-Fa-f-]{36})\}\s*\r?\n\s*const CLSID ' + [regex]::Escape($Symbol) + '\b'
+    if ($cppText -match $pattern) { return $Matches[1].ToUpperInvariant() }
     return $null
+}
+
+function Get-FileDOShellClsid([string]$CppPath) {
+    return Get-FileDOShellClsidByName -CppPath $CppPath -Symbol 'CLSID_FileDOCommand'
+}
+
+function Get-FileDOShellFolderClsid([string]$CppPath) {
+    return Get-FileDOShellClsidByName -CppPath $CppPath -Symbol 'CLSID_FileDOFolderCommand'
+}
+
+function Get-FileDOShellCommanderClsid([string]$CppPath) {
+    return Get-FileDOShellClsidByName -CppPath $CppPath -Symbol 'CLSID_FileDOCommanderCommand'
 }
 
 function Test-DiskContainerAssociation {
@@ -223,4 +324,50 @@ function Test-UnsignedStorePackage {
     $signed = @($Entries | Where-Object { $_ -ieq 'AppxSignature.p7x' })
     if ($signed.Count) { $problems.Add("the package carries an AppxSignature.p7x entry; a Store upload is unsigned (a signed package is a local test and is never uploaded)") }
     return , $problems
+}
+
+# FILEDO-0903: both file types name themselves through resources.pri, so Explorer's Type column follows
+# the Windows display language (English fallback).
+$script:FileDOTypeNames = [ordered]@{
+    'filedo.securecontainer' = @{ Key = 'FdsecTypeName'; RcId = 'IDS_FDSEC_TYPE' }
+    'filedo.diskcontainer'   = @{ Key = 'FddTypeName';   RcId = 'IDS_FDD_TYPE' }
+}
+
+function Test-TypeDisplayName {
+    param([Parameter(Mandatory)][xml]$Manifest)
+    $ns = New-FileDOManifestNs $Manifest
+    foreach ($type in $script:FileDOTypeNames.Keys) {
+        $want = "ms-resource:$($script:FileDOTypeNames[$type].Key)"
+        $node = $Manifest.SelectSingleNode("//uap:FileTypeAssociation[@Name='$type']/uap:DisplayName", $ns)
+        $got = if ($node) { $node.InnerText } else { '' }
+        if ($got -cne $want) { "the $type association DisplayName is '$got', expected '$want'" }
+    }
+}
+
+# makepri's default config splits languages into separate resources.language-*.pri packs; this package
+# is one .msix, so every language has to stay in resources.pri.
+function Remove-FileDOPriPackaging {
+    param([Parameter(Mandatory)][string]$ConfigPath)
+    $cfg = New-Object System.Xml.XmlDocument
+    $cfg.PreserveWhitespace = $true
+    $cfg.Load($ConfigPath)
+    $node = $cfg.SelectSingleNode('/resources/packaging')
+    if ($node) { [void]$node.ParentNode.RemoveChild($node); $cfg.Save($ConfigPath) }
+}
+
+# Reads a 'makepri dump' and asserts every type name of every Strings\<lang> folder is in the PRI.
+function Test-TypeNamePri {
+    param([Parameter(Mandatory)][string]$DumpPath, [Parameter(Mandatory)][string]$StringsDir)
+    $dump = [xml](Get-Content -LiteralPath $DumpPath -Raw -Encoding UTF8)
+    $dirs = if (Get-Command Get-FileDoListing -ErrorAction SilentlyContinue) {
+        Get-FileDoListing -Path $StringsDir -Type dir | ForEach-Object { Get-Item -LiteralPath $_ }
+    } else { Get-ChildItem -LiteralPath $StringsDir -Directory }
+    foreach ($dir in $dirs) {
+        $resw = [xml](Get-Content -LiteralPath (Join-Path $dir.FullName 'Resources.resw') -Raw -Encoding UTF8)
+        foreach ($data in $resw.root.data) {
+            $values = @($dump.SelectNodes("//NamedResource[@name='$($data.name)']/Candidate") |
+                Where-Object { $_.GetAttribute('qualifiers') -match "(?i)Language-$($dir.Name)(,|$)" } | ForEach-Object { $_.Value })
+            if ($values -cnotcontains $data.value) { "$($data.name) has no '$($dir.Name)' value '$($data.value)'" }
+        }
+    }
 }

@@ -744,6 +744,14 @@ func vdKeep(path string, plain []string, batch bool) error {
 				}
 				if !info.Clean && info.Profile != vdisk.ProfileSealed {
 					lastMountWasUnclean = true
+					// An eligible disk is checked and mounted as asked; the mount records the outcome.
+					if o, perr := vdParseMountOpts(plain); perr == nil && !isPartLocator(path) &&
+						vdPlanAutoRepair(info, o.ReadOnly, o.NoRepair).Run {
+						if err := vdClearStaleMount(id, path, true); err != nil {
+							return err
+						}
+						return vdMount(plain, true)
+					}
 					uncleanAttempts++
 					err := vdKeepMountUnclean(
 						path,

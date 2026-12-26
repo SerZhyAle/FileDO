@@ -54,7 +54,7 @@ catch { Stop-Unverified $_.Exception.Message }
 
 function Read-Input([string]$rel) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if (-not (Test-FileDoPath -Path $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
     return ([IO.File]::ReadAllText($full)) -replace "`r`n", "`n"
 }
 
@@ -379,9 +379,10 @@ function Format-Region([string[]]$langs, [bool]$runtime) {
 
 $problems = [System.Collections.Generic.List[string]]::new()
 $written = 0
+$missing = @(Get-FileDoMissingPath -Path @($pages.Keys | ForEach-Object { Join-Path $root ($_ -replace '/', '\') }) -PathType Leaf)
 foreach ($rel in $pages.Keys) {
     $full = Join-Path $root ($rel -replace '/', '\')
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if ($missing -contains $full) { Stop-Unverified "$rel is missing" }
     $bytes = [IO.File]::ReadAllBytes($full)
     $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
     $orig = [IO.File]::ReadAllText($full)

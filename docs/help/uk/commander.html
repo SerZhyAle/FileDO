@@ -36,12 +36,12 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander.uk.dark.png" width="1164" height="721" alt="FileDO Commander: вікно з пронумерованими частинами">
-      <img class="on-light" src="../img/commander.uk.light.png" width="1164" height="721" alt="">
-      <a class="pin" style="--x:0.2%;--y:2.5%" href="#e-panels" aria-label="1, Панелі">1</a>
-      <a class="pin" style="--x:57.3%;--y:97.2%" href="#e-new-folder" aria-label="2, Нова тека">2</a>
-      <a class="pin" style="--x:71.6%;--y:97.2%" href="#e-delete" aria-label="3, Видалити">3</a>
-      <a class="pin" style="--x:88.3%;--y:3.6%" href="#e-help" aria-label="5, Довідка">5</a>
+      <img class="on-dark" src="../img/commander.uk.dark.png" width="1167" height="754" alt="FileDO Commander: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander.uk.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:7.4%" href="#e-panels" aria-label="1, Панелі">1</a>
+      <a class="pin" style="--x:62.7%;--y:97.3%" href="#e-new-folder" aria-label="4, Нова тека">4</a>
+      <a class="pin" style="--x:75.2%;--y:97.3%" href="#e-delete" aria-label="5, Видалити">5</a>
+      <a class="pin" style="--x:88.3%;--y:8.5%" href="#e-help" aria-label="18, Довідка">18</a>
     </div>
     <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
   </figure>
@@ -59,8 +59,25 @@
         <p>Операція бере позначені елементи з активної панелі. Тека другої панелі пропонується як місце для копіювання або переміщення.</p>
       </div>
     </details>
+    <details class="el" id="e-bars">
+      <summary><span class="mk">2</span><span><span class="name">Панелі кнопок</span><span class="one">Панель угорі та панель між панелями.</span></span></summary>
+      <div class="full">
+        <p>На вбудованих кнопках лише значки; наведіть вказівник на кнопку, щоб прочитати в підказці повну назву та клавішу. «Великі кнопки панелей» у меню збільшує значки. Додана вами кнопка зберігає свій значок, а кнопка без значка показує назву. «Панель між панелями» ховає або показує вертикальну панель.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-history">
+      <summary><span class="mk">3</span><span><span class="name">Історія папок і закріплені папки</span><span class="one">Поверніться до нещодавно відкритої папки або тримайте її за один клац.</span></span></summary>
+      <div class="full">
+        <p>Кнопка в рядку шляху кожної панелі або Alt+Down показує список недавніх папок цієї панелі. «Уся історія..» наприкінці списку показує папки, відкриті в будь-якій із панелей, спочатку нові; наберіть частину шляху, щоб відфільтрувати список, і відкрийте вибрану папку тут або в новій вкладці. Закріпити папку можна з меню Ctrl+D, з меню вкладки або у вікні історії: закріплені папки - це кнопки під вкладками обох панелей. Клац відкриває папку, середня кнопка відкриває її в новій вкладці, права дає перемістити або відкріпити. Папки всередині секретного контейнера не записуються й не закріплюються.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Alt</kbd> + <kbd>Down</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
     <details class="el" id="e-new-folder">
-      <summary><span class="mk">2</span><span><span class="name">Нова тека</span><span class="one">Введіть назву теки.</span></span></summary>
+      <summary><span class="mk">4</span><span><span class="name">Нова тека</span><span class="one">Введіть назву теки.</span></span></summary>
       <div class="full">
         <p>F7 створює теку в активній панелі. Shift+F7 використовує іншу панель. Esc закриває запит без змін.</p>
         <dl class="facts">
@@ -69,16 +86,16 @@
       </div>
     </details>
     <details class="el" id="e-delete">
-      <summary><span class="mk">3</span><span><span class="name">Видалити</span><span class="one">Прочитайте запит перед підтвердженням.</span></span></summary>
+      <summary><span class="mk">5</span><span><span class="name">Видалити</span><span class="one">Прочитайте запит перед підтвердженням.</span></span></summary>
       <div class="full">
-        <p>Якщо кошик увімкнено, F8 і Delete зазвичай надсилають елементи до нього. Shift+Delete видаляє їх назавжди. Після відкриття запиту вибрано кнопку скасування.</p>
+        <p>Якщо кошик увімкнено, F8 і Delete зазвичай надсилають елементи до нього. Shift+Delete видаляє їх назавжди. Після відкриття запиту вибрано кнопку скасування. Якщо у видаленні відмовлено, бо змінити елемент може лише адміністратор, у рядку запуску з’являється кнопка «Видалити від імені адміністратора»; Windows запитує один раз. Кнопки немає у версії з Microsoft Store, у Commander, уже запущеному від імені адміністратора, для облікового запису без прав адміністратора та коли FileDO запущено з теки, доступної вам для запису. Без прав адміністратора Ctrl+Z таке видалення не скасує. Коли в такому скасуванні відмовлено, у рядку запуску з’являється кнопка «Скасувати від імені адміністратора»: після одного запиту Windows елементи буде відновлено.</p>
         <dl class="facts">
           <dt>Поєднання клавіш</dt><dd><kbd>F8</kbd></dd>
         </dl>
       </div>
     </details>
     <details class="el" id="e-command-list" data-absent="1">
-      <summary><span class="mk">4</span><span><span class="name">Список команд</span><span class="one">Знайдіть дію за назвою чи сполученням клавіш.</span></span></summary>
+      <summary><span class="mk">6</span><span><span class="name">Список команд</span><span class="one">Знайдіть дію за назвою чи сполученням клавіш.</span></span></summary>
       <div class="full">
         <p>Список показує дії для поточного виділення. Введіть текст для пошуку, виберіть рядок стрілками й натисніть Enter, щоб виконати дію.</p>
         <dl class="facts">
@@ -87,10 +104,94 @@
         <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
       </div>
     </details>
-    <details class="el" id="e-help">
-      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку Commander.</span></span></summary>
+    <details class="el" id="e-thumbnails">
+      <summary><span class="mk">7</span><span><span class="name">Перегляд мініатюр</span><span class="one">Переглядайте зображення плитками в панелі.</span></span></summary>
       <div class="full">
-        <p>F1 відкриває або закриває картку над панелями, зберігаючи фокус. Esc закриває картку. Виберіть «Довідка» в меню, щоб прочитати повну сторінку.</p>
+        <p>Натисніть Ctrl+Shift+F1, щоб увімкнути мініатюри в активній панелі. Розмір плиток, підписи й автоматичне перемикання налаштовуються в «Параметри» &gt; «Вигляд» &gt; «Мініатюри».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-archives">
+      <summary><span class="mk">8</span><span><span class="name">Архіви</span><span class="one">Архів відкривається як тека.</span></span></summary>
+      <div class="full">
+        <p>Enter або Ctrl+PgDn заходить у zip, а якщо встановлено програму 7-Zip - також у 7z, rar, tar, gz та iso. Без 7-Zip клавіша Enter відкриває 7z, rar, cbz і cbr у FMS_Win, якщо його встановлено (tar, gz та iso - ні). F3 показує файл, F5 копіює з архіву, а також усередину zip і, з 7-Zip, файли всередину 7z і tar (без тек). До архіву можна лише додавати, тому F6 і F8 всередині нічого не змінюють; rar, gz та iso лише читаються. Alt+F5 або Alt+P пакує вибране, Alt+Shift+F5 пакує й надсилає оригінали до Кошика. Alt+U одразу розпаковує поруч з архівом. Alt+F9 (Alt+F6 у схемі Total Commander) спершу питає: окрема тека з назвою архіву, залишити чи замінити наявні файли, почати зараз, у фоні чи в черзі.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-containers">
+      <summary><span class="mk">9</span><span><span class="name">Секретні контейнери</span><span class="one">Файл .fd-sec відкривається за паролем.</span></span></summary>
+      <div class="full">
+        <p>Натисніть Enter на секретному контейнері й введіть пароль; кнопка показу допомагає перевірити набране. Пароль зберігається, лише поки контейнер відкритий, і ніколи не записується. F3 показує тимчасову копію, F5 копіює файли у звичайну теку. Усередині контейнера нічого не змінюється, і програми з нього не запускаються. Після виходу тимчасові копії видаляються.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-virtual-disks">
+      <summary><span class="mk">10</span><span><span class="name">Віртуальні диски</span><span class="one">Підключайте диск FileDO з меню дисків.</span></span></summary>
+      <div class="full">
+        <p>У меню дисків є пункт «Віртуальні диски»: виберіть зареєстрований диск, щоб підключити чи відключити його, або відкрити підключений. Під час підключення Windows просить дозволу. Версія з Microsoft Store віртуальні диски не підключає.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-network">
+      <summary><span class="mk">11</span><span><span class="name">Мережеві пристрої</span><span class="one">Комп'ютери та спільні теки в мережі.</span></span></summary>
+      <div class="full">
+        <p>Виберіть «Мережеві пристрої» в меню дисків, потім пристрій і одну з його спільних тек. Список береться з IP Manager, якщо він є, і зі знайдених у мережі комп'ютерів. «Підключитися до комп'ютера..» приймає назву на кшталт \
+as. Сплячому комп'ютеру потрібен час: Commander повідомляє, що він прокидається, і не зависає.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-phone">
+      <summary><span class="mk">12</span><span><span class="name">Телефон і Отримані</span><span class="one">Телефон по кабелю та файли, надіслані на цей ПК.</span></span></summary>
+      <div class="full">
+        <p>Телефон, підключений кабелем, з'являється в меню дисків. Відкрийте на ньому сховище: F5 копіює на телефон і з нього, F8 видаляє; Кошика на телефоні немає, тому Commander спершу питає. Щоб перемістити чи змінити файли, скопіюйте їх на ПК. «Отримані», теж у меню дисків, зберігають те, що надіслали телефон і ваші пристрої, з лічильником нових файлів.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-devices">
+      <summary><span class="mk">13</span><span><span class="name">Ваші пристрої</span><span class="one">Увійдіть один раз і отримайте доступ до інших пристроїв.</span></span></summary>
+      <div class="full">
+        <p>Виберіть «Увійти до своїх пристроїв» у меню дисків. На одному зі своїх пристроїв відкрийте Fast Media Sorter &amp; Sharing і скопіюйте текст підключення або збережіть QR-картинку чи файл запрошення, потім введіть логін і пароль. Ваші пристрої з'являться в меню дисків: відкривайте їхні теки в панелі й копіюйте в обидва боки. Вхід у Google Диск там же дає змогу зв'язуватися з пристроями і через ваш Google Диск. Вихід прибирає цей ПК зі списку. Захищена тека питає PIN; він не зберігається.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-device-window">
+      <summary><span class="mk">14</span><span><span class="name">Вікно пристрою</span><span class="one">Що робить пристрій і що в нього можна попросити.</span></span></summary>
+      <div class="full">
+        <p>Виберіть пристрій у меню дисків, щоб побачити, чи він у мережі і яка програма на ньому. З його вікна відкривайте теки, надсилайте вибрані файли (якщо він вимкнений, вони надійдуть після увімкнення), надсилайте буфер обміну своїм пристроям або беріть його в них і запускайте запропоновані команди. Приймання команд від ваших пристроїв на цьому ПК вимкнено, доки ви його не ввімкнете; і тоді перед відкриттям теки Commander питає й веде журнал.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-publish">
+      <summary><span class="mk">15</span><span><span class="name">Публікація тек</span><span class="one">Дозвольте своїм пристроям читати вибрані теки цього ПК.</span></span></summary>
+      <div class="full">
+        <p>Клацніть теку правою кнопкою або виберіть у меню «Файли» публікацію теки для ваших пристроїв. Уперше Commander пояснює, що публікація відкриває порт для прослуховування на цьому ПК (типово вибрано скасування). Дайте теці назву і за бажанням PIN. Пристрої можуть лише читати, публікувати можна тільки локальні теки й тільки поки Commander відкритий. Зупинити публікацію можна у вікні цього ПК. Публікація вимкнена, доки ви її не ввімкнете.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns">
+      <summary><span class="mk">16</span><span><span class="name">Набори стовпців</span><span class="one">Перемкніть панель на потрібні стовпці.</span></span></summary>
+      <div class="full">
+        <p>У Commander 14 наборів стовпців, наприклад розміри тек, теги музики чи відомості про знімки. Ctrl+1 - Ctrl+0 та Ctrl+Shift+1 - Ctrl+Shift+4 вибирають набір, Shift+F1 відкриває меню (Alt+K у розкладках Norton і DOS). Налаштовуються вони в налаштуваннях на сторінці «Стовпці».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-addons">
+      <summary><span class="mk">17</span><span><span class="name">Доповнення</span><span class="one">Нові місця, стовпці, переглядачі та дії.</span></span></summary>
+      <div class="full">
+        <p>Встановлюються та перемикаються доповнення в налаштуваннях на сторінці «Доповнення». Дії доповнень містяться в підменю «Доповнення» контекстного меню та у списку команд (Ctrl+Shift+P).</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку Commander.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або виберіть «Довідка» в меню, щоб відкрити сторінку довідки Commander. Якщо фокус у командному рядку чи на смузі завдань, F1 відкриває сторінку цієї області.</p>
         <dl class="facts">
           <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
         </dl>
@@ -104,10 +205,19 @@
     <li><a href="commander-attributes.html"><b>Змінити атрибути</b><span class="pill">Вікно</span><small>Змініть потрібні атрибути файлів, зберігши решту.</small></a></li>
     <li><a href="commander-dates.html"><b>Змінити дати</b><span class="pill">Вікно</span><small>Задайте дату й час для однієї чи кількох позначок файла.</small></a></li>
     <li><a href="commander-command-line.html"><b>Командний рядок</b><span class="pill">Вікно</span><small>Запустіть команду з теки активної панелі.</small></a></li>
+    <li><a href="commander-viewer.html"><b>Перегляд файлу</b><span class="pill">Вікно</span><small>Читайте текст, журнали й байти, не змінюючи файл</small></a></li>
+    <li><a href="commander-quick-view.html"><b>Швидкий перегляд</b><span class="pill">Вікно</span><small>Переглядайте файл біля панелей або в окремому вікні</small></a></li>
+    <li><a href="commander-search.html"><b>Пошук файлів</b><span class="pill">Вікно</span><small>Шукайте імена й текст, продовжуючи працювати в Commander</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Смуга завдань</b><span class="pill">Вікно</span><small>Що виконується й чекає - під панелями</small></a></li>
+    <li><a href="commander-tools.html"><b>Інструменти FileDO для виділеного</b><span class="pill">Вікно</span><small>Контрольні суми, дублікати, захист, стирання та інше</small></a></li>
+    <li><a href="commander-multi-rename.html"><b>Перейменувати групу</b><span class="pill">Вікно</span><small>Перейменуйте багато файлів одразу й побачте кожну нову назву заздалегідь.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Порівняння тек</b><span class="pill">Вікно</span><small>Подивіться, чим відрізняються дві теки, і зробіть їх однаковими.</small></a></li>
+    <li><a href="commander-duplicates.html"><b>Дублікати файлів</b><span class="pill">Вікно</span><small>Знайдіть файли з однаковим вмістом і залиште по одній копії.</small></a></li>
+    <li><a href="commander-statistics.html"><b>Статистика й журнали</b><span class="pill">Вікно</span><small>Дивіться, як ви користуєтеся FileDO Commander, ведіть журнал його дій і вимикайте або видаляйте те й інше.</small></a></li>
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612171721, 2026-12-17.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

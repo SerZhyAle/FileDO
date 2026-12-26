@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"filedo/statedir"
 )
@@ -165,13 +166,12 @@ func TestArchiveAddRefusals(t *testing.T) {
 		{"no files", []string{"archive", "add", apks, "--json"}, 10},
 		{"no archive", []string{"archive", "add", "--json"}, 10},
 		{"unknown option", []string{"archive", "add", apks, file, "--bogus", "--json"}, 10},
-		{"a folder as the file", []string{"archive", "add", apks, filepath.Join(root, "in"), "--json"}, 10},
 		{"a mask", []string{"archive", "add", apks, filepath.Join(root, "in", "*.txt"), "--json"}, 10},
 		{"a sealed container", []string{"archive", "add", sealed, file, "--json"}, 10},
 		{"a hostile entry name", []string{"archive", "add", apks, file, "--name-in-archive", "../up.txt", "--json"}, 10},
 		{"a missing archive", []string{"archive", "add", filepath.Join(root, "none.apks"), file, "--json"}, 11},
 		{"a missing file", []string{"archive", "add", apks, filepath.Join(root, "in", "none.txt"), "--json"}, 11},
-		{"not a zip", []string{"archive", "add", notZip, file, "--json"}, 11},
+		{"not a zip", []string{"archive", "add", notZip, file, "--json"}, 1},
 	} {
 		if _, raw, code := runJSONDispatch(t, c.args...); code != c.code {
 			t.Errorf("%s: code=%d, want %d; raw=%s", c.name, code, c.code, raw)
@@ -235,5 +235,140 @@ func TestBackupZipPathZipExtensions(t *testing.T) {
 	}
 	if got, err := backupZipPath("out", false); err != nil || got != "out.zip" {
 		t.Errorf("no extension: %q, %v", got, err)
+	}
+}
+
+func TestArchiveAddStoresAFolderAndMergesIt(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	root := t.TempDir()
+	apks, _ := seedApks(t, root)
+	before := zipEntryNames(t, apks)
+	pack := filepath.Join(root, "in", "pack")
+	writeArchiveFixtureFile(t, filepath.Join(pack, "deep", "a.txt"), "aa")
+	if err := os.MkdirAll(filepath.Join(pack, "empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	ans, raw, code := runJSONDispatch(t, "archive", "add", apks, pack, "--name-in-archive", "sub/pack", "--json")
+	if code != 0 || ans.Numbers["addedFiles"] != float64(1) || ans.Numbers["addedFolders"] != float64(3) {
+		t.Fatalf("archive add of a folder: code=%d raw=%s", code, raw)
+	}
+	if got := readZipEntriesMap(t, apks); got["sub/pack/deep/a.txt"] != "aa" {
+		t.Errorf("entries = %v", got)
+	}
+	names := zipEntryNames(t, apks)
+	if len(names) != len(before)+4 || !strings.Contains(strings.Join(names, "|")+"|", "sub/pack/empty/|") {
+		t.Errorf("names = %v", names)
+	}
+
+	writeArchiveFixtureFile(t, filepath.Join(pack, "b.txt"), "bb")
+	if _, raw, code = runJSONDispatch(t, "archive", "add", apks, pack, "--name-in-archive", "sub/pack", "--json"); code != 10 {
+		t.Fatalf("a file name already there must be refused: code=%d raw=%s", code, raw)
+	}
+	ans, raw, code = runJSONDispatch(t, "archive", "add", apks, pack, "--name-in-archive", "sub/pack", "--replace", "--json")
+	if code != 0 || ans.Numbers["addedFiles"] != float64(1) || ans.Numbers["replacedFiles"] != float64(1) || ans.Numbers["addedFolders"] != float64(0) {
+		t.Fatalf("merge with --replace: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestArchiveAddFromZipPreservesDataAndTime(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	root := t.TempDir()
+	srcZip := filepath.Join(root, "bundle.aab")
+	wantTime := time.Date(2024, 5, 6, 7, 8, 10, 0, time.UTC)
+
+	sf, err := os.Create(srcZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw := zip.NewWriter(sf)
+	for _, spec := range []struct {
+		name string
+		data string
+	}{
+		{"BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map", "map-data-v1"},
+		{"base/manifest/AndroidManifest.xml", "manifest-bytes"},
+		{"base/dex/classes.dex", "dex-bytes"},
+	} {
+		h := &zip.FileHeader{Name: spec.name, Method: zip.Deflate, Modified: wantTime}
+		w, werr := sw.CreateHeader(h)
+		if werr != nil {
+			t.Fatal(werr)
+		}
+		if _, werr := w.Write([]byte(spec.data)); werr != nil {
+			t.Fatal(werr)
+		}
+	}
+	if err := sw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	dstZip := filepath.Join(root, "retained.zip")
+	ans, raw, code := runJSONDispatch(t, "archive", "add", dstZip,
+		"--from", srcZip,
+		"--entry", "base/manifest/AndroidManifest.xml",
+		"--entry", "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map",
+		"--create", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("archive add --from --create failed: code=%d raw=%s", code, raw)
+	}
+	if ans.Numbers["addedFiles"] != float64(2) || ans.Data["created"] != true {
+		t.Fatalf("unexpected answer: data=%v numbers=%v", ans.Data, ans.Numbers)
+	}
+	wantOrder := []string{
+		"base/manifest/AndroidManifest.xml",
+		"BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map",
+	}
+	if got := zipEntryNames(t, dstZip); !reflect.DeepEqual(got, wantOrder) {
+		t.Fatalf("entries = %v, want %v", got, wantOrder)
+	}
+	zr, err := zip.OpenReader(dstZip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range zr.File {
+		if !f.Modified.Equal(wantTime) {
+			t.Errorf("entry %s modified = %v, want %v", f.Name, f.Modified, wantTime)
+		}
+	}
+	zr.Close()
+	gotData := readZipEntriesMap(t, dstZip)
+	if gotData["base/manifest/AndroidManifest.xml"] != "manifest-bytes" ||
+		gotData["BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"] != "map-data-v1" {
+		t.Fatalf("copied data mismatch: %v", gotData)
+	}
+
+	// Single-entry rename via --name-in-archive and --replace.
+	ans2, raw2, code2 := runJSONDispatch(t, "archive", "add", dstZip,
+		"--from", srcZip,
+		"--entry", "base/dex/classes.dex",
+		"--name-in-archive", "renamed.dex",
+		"--json")
+	if code2 != 0 || ans2.Numbers["addedFiles"] != float64(1) {
+		t.Fatalf("archive add --from --name-in-archive failed: code=%d raw=%s", code2, raw2)
+	}
+	if readZipEntriesMap(t, dstZip)["renamed.dex"] != "dex-bytes" {
+		t.Fatalf("renamed entry missing or wrong")
+	}
+
+	// Missing entry -> exit 11; bad combinations and self-copy -> exit 10.
+	if _, r, c := runJSONDispatch(t, "archive", "add", dstZip, "--from", srcZip, "--entry", "nope.txt", "--json"); c != 11 {
+		t.Fatalf("missing entry: got exit %d, want 11 (raw=%s)", c, r)
+	}
+	extraFile := filepath.Join(root, "extra.txt")
+	writeArchiveFixtureFile(t, extraFile, "x")
+	for _, bad := range [][]string{
+		{"archive", "add", dstZip, "--from", srcZip, "--json"},
+		{"archive", "add", dstZip, "--from", srcZip, "--entry", "base/dex/classes.dex", extraFile, "--json"},
+		{"archive", "add", dstZip, "--entry", "base/dex/classes.dex", "--json"},
+		{"archive", "add", srcZip, "--from", srcZip, "--entry", "base/dex/classes.dex", "--json"},
+		{"archive", "add", dstZip, "--from", srcZip, "--entry", "base/dex/classes.dex", "--entry", "base/manifest/AndroidManifest.xml", "--name-in-archive", "x", "--json"},
+	} {
+		if _, r, c := runJSONDispatch(t, bad...); c != 10 {
+			t.Errorf("%v: got exit %d, want 10 (raw=%s)", bad, c, r)
+		}
 	}
 }

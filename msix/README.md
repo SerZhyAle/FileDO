@@ -10,7 +10,7 @@ preflight runs before the tag (`release.ps1`, see [`RELEASE.md`](../RELEASE.md) 
 | Path | Role |
 | --- | --- |
 | `AppxManifest.xml` | Manifest **template**: placeholders for the identity and version, `runFullTrust`, two applications (the window and the console tool), five languages. |
-| `build-msix.ps1` | version, build both exes, stage, logos, fill manifest, `makeappx pack`, **read the packed manifest back and assert it**. Three modes: Store, `-SelfSign`, `-Register`; the packaged Explorer command only with `-ExplorerCommand` (section 7). |
+| `build-msix.ps1` | version, build all exes and `FileDOShell.dll`, stage, logos, fill manifest, `makeappx pack`, **read the packed manifest back and assert it**. Three modes: Store, `-SelfSign`, `-Register`; the packaged Explorer command is ON by default (`-ExplorerCommand:$false` omits it; section 7). |
 | `msix-manifest.ps1` | Manifest generation and the Explorer-command package check, shared by `build-msix.ps1` and `test-store-tools.ps1` (dot-sourced; runs nothing on its own). |
 | `stage/resources.pri` | Generated resource index. It is what lets Windows select the target-size and unplated forms of the 44 px logo; never edit or package a PRI by hand. |
 | `identity.json` | The reserved Store identity, recorded once (**absent until the name is reserved**, see section 2). |
@@ -18,12 +18,12 @@ preflight runs before the tag (`release.ps1`, see [`RELEASE.md`](../RELEASE.md) 
 | `build-store-listing-csv.ps1` | Patches a fresh Partner Center export with `listing/*.txt`, keeping the export's own style. |
 | `make-screenshots.ps1` | Captures the window per page and language into `screenshots/`. |
 | `make-demo.ps1` | Records the demo for the site and the READMEs - a speed test of a drive, then duplicate files in a photo folder - into `docs/assets/demo.mp4`, `demo.gif` and `demo-poster.jpg` (section 5a). |
-| `screenshots/` | `<page>-<locale>.png`, 1600x1000 at 100% DPI (up to 1920 px wide), dark theme. Order = `DesktopScreenshot1..5`. |
+| `screenshots/` | `<page>-<locale>.png`, Slot 1 (`commander-*`) 1366x768 light Explorer scheme with a localized listing-derived caption strip; other pages 1600x1000 at 100% DPI (up to 1920 px wide), dark theme. Order = `DesktopScreenshot1..6` (the first is FileDO Commander). |
 | `make-store-logos.ps1` | Renders the optional Partner Center "Store logos" set from the product's master SVG `assets/identity/master/filedo-mark.svg` (headless Edge) into `store-logos/<locale>/`, reading every size and corner alpha back, and records the hash of the drawing it read in `store-logos/master-sha256.txt` (the identity manifest's `renderedFrom`). Writes files only. Run it through `assets/make-product-icons.ps1 -StoreLogos` at a release. The poster and box art compose the master and the canonical product name `FileDO` on `master.background` (`#0A100C`, `PRODUCT-IDENTITY` rule 6); a new language is one code in the script's `$locales`. |
 | `../assets/identity/renditions/msix/` | The 19 package logos (`Square44x44Logo` with its target-size and unplated forms, `Square71x71Logo`, `Square150x150Logo`, `StoreLogo`), written by `assets/make-product-icons.ps1` and listed with their SHA-256 in `assets/identity/identity-manifest.json` (PRODUCT-IDENTITY). `build-msix.ps1` copies them into the package byte for byte and draws none. |
 | `store-logos/<locale>/` | One complete set per listing language (`en-us ru uk de fr`): `poster-720x1080/1440x2160` (9:16), `box-1080x1080/2160x2160` (1:1), `tile-300x300/150x150/71x71`. The tiles carry no words and are identical everywhere. Upload by hand in the listing's Store logos section: the larger of each pair. |
 | `store-listing.md` | What the CSV does **not** carry: the `runFullTrust` justification, the export-compliance answer, the privacy declaration. |
-| `test-store-tools.ps1`, `testdata/` | Self-test of the listing sources, the manifest template (including the default-off Explorer command) and the CSV builder, with a negative case for each refusal (no Partner Center session, no build). |
+| `test-store-tools.ps1`, `testdata/` | Self-test of the listing sources, the manifest template (including the default-ON Explorer command and `-ExplorerCommand:$false`) and the CSV builder, with a negative case for each refusal (no Partner Center session, no build). |
 | `stage/`, `out/` | Generated, git-ignored. `out/FileDO_<ver>.msix` is what you upload. |
 
 ## 1. Prerequisites
@@ -94,9 +94,7 @@ Output `out\FileDO_<ver>.msix` (unsigned) and a `.sha256`. What it does and asse
   `Executable` and logo present, the 16/24/32/48/256 target-size/unplated logo variants and
   `resources.pri`, all five manifest languages, and no hidden application. A mismatch aborts before the
   file is offered.
-- **No Explorer command by default** (AUD-17-F1). A default build packs no `FileDOShell.dll` and its manifest
-  declares neither `windows.fileExplorerContextMenus` nor `windows.comServer`; the read-back fails a default
-  package that carries any of the three. `-ExplorerCommand` inverts it (section 7).
+- **Explorer command ON by default** (FILEDO-0875, after live Windows 11 verification in FILEDO-0874). A default build builds and packs `FileDOShell.dll` and declares all three `IExplorerCommand` COM classes (5 verbs across `*`, `Directory`, `Directory\Background`, and `Drive`) under `com:SurrogateServer`; pass `-ExplorerCommand:$false` only for a test build without it (section 7).
 
 ### Two applications, and the "headless" rule
 
@@ -259,9 +257,9 @@ not on the owner's desktop. Push the staged/built folder (`msix\stage` or `dist\
 ```powershell
 .\msix\build-msix.ps1 -Register                            # stages the exes locally
 pwsh -NoProfile -File "<sza-plugin-root>/tools/harness/devices/windows-stage.ps1" run -Base . `
-    -Push "msix\stage,msix\make-screenshots.ps1,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
+    -Push "msix\stage,dist\commander,msix\make-screenshots.ps1,msix\listing,assets\identity\renditions\msix\Square150x150Logo.png,scripts\filedo-cli.ps1,filedo_wpf\Localization.vb" `
     -Command "& .\msix\make-screenshots.ps1 -OutDir msix\screenshots" `
-    -Pull "msix\screenshots" -Out "."                      # 5 pages x 5 languages, dark, about 3.5 minutes
+    -Pull "msix\screenshots" -Out "."                      # 6 pages x 5 languages, dark, about 4 minutes
 
 # Light set or one shot (replace -Command above):
 #   & .\msix\make-screenshots.ps1 -Theme light -OutDir msix\screenshots
@@ -333,20 +331,15 @@ a fresh install cannot catch an identity mistake.
 
 ## 7. What the Store build does not do
 
-- **No Explorer context-menu entries** - neither classic registry keys nor, by default, the packaged Explorer
-  command. SP-0020 (built 2026-09-25, not released) can declare the `File DO..` group as a packaged Explorer
-  command - `FileDOShell.dll`, built by `shellext\build-shellext.ps1` and hosted in a COM surrogate - which is
-  what reaches the Windows 11 first-level menu. It is **opt-in at build time** (AUD-17-F1, owner decision
-  2026-09-26): only `build-msix.ps1 -ExplorerCommand` builds and stages the DLL and keeps the
-  `desktop4:FileExplorerContextMenus` verb and the `com:SurrogateServer` class in the manifest (the template
-  carries both; a default build removes them). `release.ps1` never passes the switch, so the Store package
-  matches the listing and README ("no Explorer entries"). With the switch, `build-msix.ps1` fails the package
-  if the DLL is missing or the CLSID of the verb, the COM class and the DLL source disagree; without it, it
-  fails a package that carries either extension or the DLL. Use it for local proofs
-  (`-SelfSign -ExplorerCommand`, `-Register -ExplorerCommand`). A Store package built with it must not be
-  uploaded until SP-0020's exit criterion and SP-0005 G3 are met and the listing and README change in one
-  edit. The package always declares the `.fd-sec` association, so double-clicking a container starts the GUI
-  with that file.
+- **Windows 11 top-level Explorer command is ON by default** (FILEDO-0875, verified live in FILEDO-0874).
+  The default build compiles and stages `FileDOShell.dll` (`shellext\build-shellext.ps1`), keeps the
+  `desktop4:FileExplorerContextMenus` verbs (`*`, `Directory` x2, `Directory\Background`, `Drive` via
+  `desktop10:ItemType`) and the three `com:SurrogateServer` COM classes in the manifest, and asserts that
+  all three CLSIDs agree across verbs, COM classes, and `shellext\FileDOShell.cpp` (with `FileDOShell.dll`
+  present in the package). Pass `-ExplorerCommand:$false` only for a local test package without the command
+  or DLL; `build-msix.ps1` records default Store release builds as `'release'` and `-ExplorerCommand:$false`
+  variants as `'test'` in the release ledger. The package always declares the `.fd-sec` association, so
+  double-clicking a container starts the GUI with that file. Classic registry keys are still not written.
 - The package also declares `.fdd` (SP-0004 T6.27) for the GUI app: a double-click starts
   `filedo_win.exe "<x.fdd>"`, which in the package opens the container's info and export page. It declares
   **no verb** - this build cannot mount (a packaged app can neither configure the iSCSI initiator nor elevate),

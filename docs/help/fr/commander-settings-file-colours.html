@@ -38,7 +38,9 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-file-colours.fr.dark.png" width="984" height="861" alt="Couleurs des fichiers : la fenêtre avec ses parties numérotées">
       <img class="on-light" src="../img/commander-settings-file-colours.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:8.2%" href="#e-colours-age" aria-label="1, Couleurs dans ce jeu">1</a>
+      <a class="pin" style="--x:22.3%;--y:8.2%" href="#e-colours-age" aria-label="1, Couleurs dans ce jeu">1</a>
+      <a class="pin" style="--x:21.0%;--y:61.7%" href="#e-rules-list" aria-label="2, Votre liste de règles">2</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="5, Aide">5</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -54,14 +56,33 @@
         <p>Activez ou désactivez les règles. La première règle active qui correspond au fichier détermine sa couleur.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-rules-list">
+      <summary><span class="mk">2</span><span><span class="name">Votre liste de règles</span><span class="one">Les règles sont lues de haut en bas ; la première qui convient colore le fichier.</span></span></summary>
+      <div class="full">
+        <p>Ajoutez, modifiez, montez, descendez, désactivez ou supprimez des règles. Les règles reprises de Total Commander restent en haut : vous pouvez les activer, les déplacer ou les supprimer, mais pas les modifier.</p>
+      </div>
+    </details>
+    <details class="el" id="e-conditions">
+      <summary><span class="mk">3</span><span><span class="name">Ce qu'une règle examine</span><span class="one">Noms, type, attributs, ancienneté ou valeur de colonne.</span></span></summary>
+      <div class="full">
+        <p>Donnez un nom à la règle et au moins une condition : noms ou masques de fichiers (comme *.log) avec des exceptions facultatives, fichier ou dossier, attributs, modifié depuis tant de minutes, ou une valeur de colonne comme la largeur d'une image. Tant qu'une valeur est inconnue ou illisible, le fichier passe à la règle suivante.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-rule-colours">
+      <summary><span class="mk">4</span><span><span class="name">Couleurs de vos règles</span><span class="one">Chaque jeu colore vos règles à sa façon.</span></span></summary>
+      <div class="full">
+        <p>La couleur d'une règle à vous se choisit sur la page Couleurs. Un jeu intégré ne peut pas être modifié : enregistrez-en d'abord une copie.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +94,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

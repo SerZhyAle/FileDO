@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Datei anzeigen</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Datei anzeigen</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Datei anzeigen</h1></div>
+    <p class="lead">Text, Protokolle und Bytes lesen, ohne die Datei zu ändern</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-viewer.de.dark.png" width="1496" height="854" alt="Datei anzeigen: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-viewer.de.light.png" width="1496" height="854" alt="">
+      <a class="pin" style="--x:81.3%;--y:0.9%" href="#e-help" aria-label="6, Hilfe">6</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Drücken Sie F3 auf einer Datei, um sie anzusehen <a class="ref" href="#e-text">1</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-text">
+      <summary><span class="mk">1</span><span><span class="name">Text und Protokolle</span><span class="one">Lesen Sie eine Datei in einem Fenster, das nur den benötigten Teil lädt.</span></span></summary>
+      <div class="full">
+        <p>Bewegen Sie sich mit Pfeil- und Seitentasten durch große Dateien. Die Anzeige liest einfache Textdokumente (.txt, .log, .md, Quellcode) schreibgeschützt in kleinen Abschnitten, sodass ein mehrgigabytegroßes Protokoll nicht vollständig in den Speicher passen muss. Drücken Sie F4, um die Datei im eingestellten Editor (oder im Editor von Windows, wenn keiner festgelegt ist) zu bearbeiten.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F3</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-encoding">
+      <summary><span class="mk">2</span><span><span class="name">Textkodierung</span><span class="one">Wählen Sie, wie Bytes zu Buchstaben werden.</span></span></summary>
+      <div class="full">
+        <p>Auto erkennt gängige Kodierungen. Wenn Zeichen falsch aussehen, wählen Sie UTF-8, UTF-16 oder eine Windows-Codepage unter Einstellungen &gt; Programme &gt; Betrachter.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wrap">
+      <summary><span class="mk">3</span><span><span class="name">Zeilenumbruch</span><span class="one">Brechen Sie lange Zeilen um oder zeigen Sie ihre volle Breite.</span></span></summary>
+      <div class="full">
+        <p>Ist der Umbruch aus, lesen Sie den Rest einer langen Zeile mit der horizontalen Bildlaufleiste. Die Betrachter-Einstellungen legen Umbruch und bevorzugte Breite fest.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-hex">
+      <summary><span class="mk">4</span><span><span class="name">Hexadezimalansicht</span><span class="one">Lesen Sie Bytes, wenn die Datei kein normaler Text ist.</span></span></summary>
+      <div class="full">
+        <p>Jede Zeile zeigt Bytewerte und lesbare Zeichen. Die Zahl der Bytes je Zeile ändern Sie in den Betrachter-Einstellungen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-find">
+      <summary><span class="mk">5</span><span><span class="name">Text suchen</span><span class="one">Finden Sie den nächsten oder vorherigen Treffer.</span></span></summary>
+      <div class="full">
+        <p>Geben Sie einen Suchtext ein und wechseln Sie mit den Schaltflächen für den nächsten und vorherigen Treffer. Suchoptionen stehen in den Betrachter-Einstellungen.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>F</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-quick-view.html"><b>Schnellansicht</b><span class="pill">Fenster</span><small>Dateien neben den Feldern oder in einem eigenen Fenster ansehen</small></a></li>
+    <li><a href="commander-settings-viewer.html"><b>Betrachter</b><span class="pill">Fenster</span><small>Text, Hexadezimalansicht und Schnellansicht</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

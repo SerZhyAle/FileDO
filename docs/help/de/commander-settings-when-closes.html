@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Wenn Commander geschlossen wird</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Wenn Commander geschlossen wird</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Wenn Commander geschlossen wird</h1></div>
+    <p class="lead">Laufende und wartende Aufträge und die Meldung am Ende</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-when-closes.de.dark.png" width="984" height="861" alt="Wenn Commander geschlossen wird: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-settings-when-closes.de.light.png" width="984" height="861" alt="">
+      <a class="pin" style="--x:25.5%;--y:7.9%" href="#e-on-close" aria-label="1, Schließen bei laufenden oder wartenden Aufträgen">1</a>
+      <a class="pin" style="--x:25.5%;--y:13.9%" href="#e-logon-jobs" aria-label="2, Wartende Aufträge nach meiner Anmeldung fortsetzen">2</a>
+      <a class="pin" style="--x:25.5%;--y:25.4%" href="#e-end-notice" aria-label="3, Eine Meldung zeigen">3</a>
+      <a class="pin" style="--x:25.5%;--y:30.1%" href="#e-end-sound" aria-label="4, Einen Ton abspielen">4</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="5, Hilfe">5</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <p>Sie können diese Einstellungen in beliebiger Reihenfolge ändern.</p>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-on-close">
+      <summary><span class="mk">1</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Schließen bei laufenden oder wartenden Aufträgen</span><span class="one">Fragen oder ohne Frage anhalten.</span></span></summary>
+      <div class="full">
+        <p>Fragen bietet an, die Aufträge in FileDO im Infobereich weiterlaufen zu lassen oder an einer sicheren Stelle anzuhalten; das Schließen lässt sich abbrechen. Weiterlaufende Aufträge erscheinen im nächsten Commander-Fenster wieder. Die andere Wahl hält sie ohne Frage an einer sicheren Stelle an.</p>
+      </div>
+    </details>
+    <details class="el" id="e-logon-jobs">
+      <summary><span class="mk">2</span><span><span class="name">Wartende Aufträge nach meiner Anmeldung fortsetzen</span><span class="one">Standardmäßig aus: nichts startet von selbst.</span></span></summary>
+      <div class="full">
+        <p>Nach Ihrer Anmeldung startet FileDO und führt die wartenden Aufträge aus. Abgebrochene Kopien, Verschiebungen, Sicherungen und Prüfsummen machen dort weiter, wo sie stehen blieben; andere abgebrochene Aufträge warten als unterbrochen auf Sie. Ein Auftrag mit Administratorrechten wartet immer auf Sie. In der Store-Version schalten Sie FileDO zusätzlich in den Windows-Einstellungen unter Apps, Autostart ein.</p>
+      </div>
+    </details>
+    <details class="el" id="e-end-notice">
+      <summary><span class="mk">3</span><span><span class="name">Eine Meldung zeigen</span><span class="one">Wenn ein Hintergrund- oder Warteschlangenauftrag endet.</span></span></summary>
+      <div class="full">
+        <p>Die Meldung nennt das Ergebnis, ein Klick öffnet die Details. Es ist FileDOs eigener Schalter, derselbe wie in seinem Fenster.</p>
+      </div>
+    </details>
+    <details class="el" id="e-end-sound">
+      <summary><span class="mk">4</span><span><span class="name">Einen Ton abspielen</span><span class="one">Wenn ein Hintergrund- oder Warteschlangenauftrag endet.</span></span></summary>
+      <div class="full">
+        <p>Der Windows-Informationston, wenn der Auftrag fertig ist, sonst der Warnton.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Allgemein</b><span class="pill">Fenster</span><small>Sprache, hell oder dunkel, Farbschema und Tasten</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

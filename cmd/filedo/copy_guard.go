@@ -10,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+
+	"filedo/fsx"
 )
 
 // refuseCopyPaths is the check every copy verb makes before a byte moves
@@ -24,6 +26,15 @@ import (
 func refuseCopyPaths(verb, source, target string) error {
 	if strings.TrimSpace(source) == "" || strings.TrimSpace(target) == "" {
 		return exitClassf(10, "%s: a source and a target are required", verb)
+	}
+	if err := refuseOptionAsPath(verb, source, target); err != nil {
+		return err
+	}
+	if err := refuseRawDeviceOrAbs(source); err != nil {
+		return err
+	}
+	if err := refuseRawDeviceOrAbs(target); err != nil {
+		return err
 	}
 	info, err := os.Stat(source)
 	if err != nil {
@@ -48,6 +59,22 @@ func refuseCopyPaths(verb, source, target string) error {
 		if inside {
 			return overlapError(verb, source, target)
 		}
+	}
+	return nil
+}
+
+// refuseOptionAsPath refuses a mistyped or misplaced option standing where a path belongs:
+// `copy <folder> --overwrite` used to make a folder named `--overwrite` and copy into it. A file or a
+// folder that has such a name already is still taken.
+func refuseOptionAsPath(verb string, paths ...string) error {
+	for _, p := range paths {
+		if !strings.HasPrefix(p, "-") {
+			continue
+		}
+		if _, err := os.Lstat(p); err == nil {
+			continue
+		}
+		return exitClassf(10, `unknown option "%s" for %s (a path of this name is written .\%s)`, p, verb, p)
 	}
 	return nil
 }
@@ -99,7 +126,7 @@ func resolveSingleFileTarget(verb, sourcePath, targetPath string, createDir bool
 		return targetPath, nil
 	}
 	if createDir {
-		if err := os.MkdirAll(targetPath, 0o755); err != nil {
+		if err := makeFolder(targetPath); err != nil {
 			return "", fmt.Errorf("cannot create the target folder: %w", err)
 		}
 	}
@@ -246,6 +273,10 @@ func (s *copyRunStats) recordVerified() {
 // admit applies a skip decision: it counts what is skipped and reports
 // whether the file is to be copied.
 func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
+	if jsonRefusalReason(err) == reasonProtectedTarget {
+		s.recordFailure(dst, err)
+		return false
+	}
 	switch v {
 	case copyNeeded, copyReplaceEmpty:
 		return true
@@ -253,8 +284,13 @@ func (s *copyRunStats) admit(v skipVerdict, src, dst string, err error) bool {
 		s.alreadyThere.Add(1)
 	case skipTargetDiffers:
 		s.kept.Add(1)
-		runConflictItem("kept", dst, "", string(ConflictKeep), "already exists with a different size or time")
-		s.note(fmt.Sprintf("KEPT: %s already exists with a different size or time and was not overwritten", dst))
+		clashKeptCount.Add(1)
+		why := "already exists with a different size or time"
+		if di, derr := os.Lstat(dst); derr == nil && di.IsDir() {
+			why = "is a folder where the source has a file"
+		}
+		runConflictItem("kept", dst, "", string(ConflictKeep), why)
+		s.note(fmt.Sprintf("KEPT: %s %s and was not overwritten", dst, why))
 	default:
 		s.unverified.Add(1)
 		reason := "could not check destination"
@@ -388,6 +424,9 @@ func (s *copyRunStats) finish() error {
 		}
 	}
 	summary := fmt.Sprintf("%s incomplete: %s", s.verb, strings.Join(parts, ", "))
+	if cause := s.causes.get(); jsonRefusalReason(cause) == reasonProtectedTarget {
+		return fmt.Errorf("%s: %w", summary, cause)
+	}
 	if vf := s.verifyFailed.Load(); vf > 0 && s.incomplete() == vf {
 		if cause := s.causes.get(); isVerifyMismatch(cause) {
 			return fmt.Errorf("%s: %w", summary, cause)
@@ -433,8 +472,8 @@ func (s *copyRunStats) problemParts() []string {
 // name (COPY-14). A case-sensitive folder or an SMB share can hold `A.txt`
 // and `a.txt`; a Windows target cannot, and copying both would leave the last
 // one written - or, with parallel workers, an interleaving of the two.
-// The key also drops trailing dots and spaces, as Win32 does (AUD-07-F2):
-// `f.` written through `\\?\` is opened and statted as `f`.
+// `f.` and `f` do not collide: fsx.Child reads and writes such names as they
+// are (AUD-07-F2, FILEDO-0994).
 func caseCollisionLosers(dir string) map[string]string {
 	f, err := os.Open(dir)
 	if err != nil {
@@ -449,12 +488,12 @@ func caseCollisionLosers(dir string) map[string]string {
 	seen := make(map[string]string, len(names))
 	var losers map[string]string
 	for _, n := range names {
-		k := strings.TrimRight(strings.ToLower(n), ". ")
+		k := strings.ToLower(n)
 		if first, ok := seen[k]; ok {
 			if losers == nil {
 				losers = make(map[string]string)
 			}
-			losers[filepath.Join(dir, n)] = filepath.Join(dir, first)
+			losers[fsx.Child(dir, n)] = fsx.Child(dir, first)
 			continue
 		}
 		seen[k] = n

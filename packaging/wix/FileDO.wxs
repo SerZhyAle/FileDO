@@ -13,10 +13,19 @@
     ExplorerIntegration  - the .fd-sec document type and the two verbs
     DiskContainerIntegration - the .fdd disk container type and its verbs
     DesktopShortcut      - the desktop icon
+    Commander            - FileDO Commander (FILEDO-0508), a top-level optional
+                           feature beside Main, in a folder of the user's choice,
+                           with its filedo_commander command and three children:
+                           CommanderStartMenu (its Start menu entry),
+                           CommanderDesktopShortcut (its desktop icon) and
+                           CommanderFolderMenu ("Open in FileDO Commander" on
+                           folders and drives)
 
   Silent installs choose with ADDLOCAL, e.g.
       msiexec /i FileDO.msi /qn ADDLOCAL=Main,ExplorerIntegration,DiskContainerIntegration
-      msiexec /i FileDO.msi /qn ADDLOCAL=Main              (no integration)
+      msiexec /i FileDO.msi /qn ADDLOCAL=Main              (no integration, no Commander)
+      msiexec /i FileDO.msi /qn COMMANDER=0                (everything but Commander)
+  and the setup EXE passes COMMANDER through: FileDO-<version>-setup.exe /quiet COMMANDER=0.
 
   The registry shape written by ExplorerIntegration is the SAME shape
   cmd\filedo\fdsec_register.go writes for the channels where no installer runs
@@ -27,10 +36,15 @@
 
   Build:
       wix build packaging\wix\FileDO.wxs -arch x64 -ext WixToolset.UI.wixext ^
+        -ext WixToolset.Util.wixext ^
         -d ProductVersion=... -d StageDir=... -d IconFile=... -d LicenseRtf=... -o FileDO.msi
+  The Util extension carries the finish page's "Start FileDO Commander now"
+  (Wix4UnelevatedShellExec, see the UI block) and Wix4UtilCA_X64 / WixQuietExec64
+  for the non-blocking sparse MSIX registration actions (FILEDO-0881). The other
+  custom action, SafeExitRunningCopy (FILEDO-0424), runs the installed
+  filedo_win.exe with the safe-exit switch.
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
   <!-- The document type id. It is an anchor in the same sense as the winget
        identifier: change it and every machine that ever installed FileDO keeps
@@ -41,6 +55,17 @@
        anchor of the same kind from the first shipped container. The same
        string is the vdProgID constant in cmd\filedo\vdisk_register_windows.go. -->
   <?define DiskProgId = "FileDO.DiskContainer" ?>
+
+  <!-- FILEDO-0567: the per-user install record of SIBLING-INVOCATION rule 1 (component
+       SiblingInstallRecord below) carries the exe's own version and its commands manifest
+       cliVersion. Both come from the caller of `wix build` (build.ps1, release.yml); a build
+       that forgets one fails here instead of writing an empty value. -->
+  <?ifndef AppVersion?>
+    <?error AppVersion is not defined: pass -d AppVersion=<yyMMddHHmm>, the version filedo.exe reports. ?>
+  <?endif?>
+  <?ifndef ManifestVersion?>
+    <?error ManifestVersion is not defined: pass -d ManifestVersion=<cliVersion of docs/cli-commands.json>. ?>
+  <?endif?>
 
   <Package
       Name="FileDO"
@@ -60,6 +85,64 @@
                   MigrateFeatures="yes" />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- FILEDO-0424: before files are replaced, the installed copy is asked to
+         "Stop at a safe point and exit", so running jobs keep their checkpoint and
+         continue at the next start instead of being cut mid-file. The path comes
+         from the SafeExitMark value an install with the switch writes; an older
+         install has none, and the action is skipped (its exe would not know the
+         switch). Failure or timeout never blocks the update: a job cut off anyway
+         comes back as "interrupted - run again". Skipped inside the old
+         product's own removal during a major upgrade (UPGRADINGPRODUCTCODE). -->
+    <!-- FILEDO-0567: the Channel value of the install record. A bare MSI is "msi"; the setup EXE
+         (a Burn bundle) hands in "installer" through an MsiProperty. -->
+    <Property Id="SIBLINGCHANNEL" Value="msi" />
+
+    <Property Id="SAFEEXITEXE">
+      <RegistrySearch Id="SafeExitExeSearch" Root="HKLM" Key="Software\FileDO"
+                      Name="SafeExitExe" Type="raw" Bitness="always64" />
+    </Property>
+    <CustomAction Id="SafeExitRunningCopy" Property="SAFEEXITEXE"
+                  ExeCommand="--safe-exit --wait 30" Execute="immediate" Return="ignore" />
+
+    <!-- FILEDO-0881: elevated per-user unsigned sparse MSIX lifecycle (FILEDO-0871 / FILEDO-0874).
+         Runs register-sparse-msix.ps1 quietly via WixQuietExec64 (no console flash; stdout logged
+         into the MSI log) with Return="ignore" so WDAC/policy restrictions or SYSTEM-context silent
+         installs (SCCM/Intune) never fail the MSI and fall back cleanly to the classic HKLM menu.
+         ExternalLocation uses [INSTALLFOLDER]. so the trailing backslash never escapes the closing
+         quote in CommandLineToArgvW; register-sparse-msix.ps1 normalizes it via GetFullPath.
+         MajorUpgrade skips uninstall inside UPGRADINGPRODUCTCODE so a rolled-back upgrade leaves
+         the previous registration intact, while the new transaction updates or removes it. -->
+    <CustomAction Id="SparseMsixRegister" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="SparseMsixRemoveOnChange" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <CustomAction Id="SparseMsixUnregister" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec64"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+
+    <SetProperty Id="SparseMsixRegister"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]register-sparse-msix.ps1&quot; -Action Register -PackagePath &quot;[INSTALLFOLDER]FileDOShellSparse.msix&quot; -ExternalLocation &quot;[INSTALLFOLDER].&quot;"
+                 Before="SparseMsixRegister" Sequence="execute"
+                 Condition="NOT (REMOVE~=&quot;ALL&quot;) AND ((&amp;ExplorerIntegration = 3) OR (!ExplorerIntegration = 3 AND NOT (&amp;ExplorerIntegration = 2)) OR (&amp;CommanderFolderMenu = 3) OR (!CommanderFolderMenu = 3 AND NOT (&amp;CommanderFolderMenu = 2)))" />
+    <SetProperty Id="SparseMsixRemoveOnChange"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]register-sparse-msix.ps1&quot; -Action Unregister"
+                 Before="SparseMsixRemoveOnChange" Sequence="execute"
+                 Condition="(Installed OR WIX_UPGRADE_DETECTED) AND NOT (REMOVE~=&quot;ALL&quot;) AND NOT ((&amp;ExplorerIntegration = 3) OR (!ExplorerIntegration = 3 AND NOT (&amp;ExplorerIntegration = 2)) OR (&amp;CommanderFolderMenu = 3) OR (!CommanderFolderMenu = 3 AND NOT (&amp;CommanderFolderMenu = 2)))" />
+    <SetProperty Id="SparseMsixUnregister"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[INSTALLFOLDER]register-sparse-msix.ps1&quot; -Action Unregister"
+                 Before="SparseMsixUnregister" Sequence="execute"
+                 Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
+    <InstallExecuteSequence>
+      <Custom Action="SafeExitRunningCopy" Before="InstallValidate"
+              Condition="SAFEEXITEXE AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SparseMsixUnregister" Before="RemoveFiles"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="SparseMsixRegister" After="WriteRegistryValues"
+              Condition="NOT (REMOVE~=&quot;ALL&quot;) AND ((&amp;ExplorerIntegration = 3) OR (!ExplorerIntegration = 3 AND NOT (&amp;ExplorerIntegration = 2)) OR (&amp;CommanderFolderMenu = 3) OR (!CommanderFolderMenu = 3 AND NOT (&amp;CommanderFolderMenu = 2)))" />
+      <Custom Action="SparseMsixRemoveOnChange" After="SparseMsixRegister"
+              Condition="(Installed OR WIX_UPGRADE_DETECTED) AND NOT (REMOVE~=&quot;ALL&quot;) AND NOT ((&amp;ExplorerIntegration = 3) OR (!ExplorerIntegration = 3 AND NOT (&amp;ExplorerIntegration = 2)) OR (&amp;CommanderFolderMenu = 3) OR (!CommanderFolderMenu = 3 AND NOT (&amp;CommanderFolderMenu = 2)))" />
+    </InstallExecuteSequence>
+
     <Icon Id="MainIcon" SourceFile="$(var.IconFile)" />
     <!-- The Disk Manager shortcut's own picture: the ICON-SET content.disk-container glyph
          on an accent plate (assets\menu-icons\app.disk-manager.ico, drawn by MenuIcons.vb),
@@ -74,16 +157,17 @@
     <Property Id="ARPCONTACT" Value="https://github.com/SerZhyAle" />
     <!-- The line Apps and features shows under the entry. The only place a
          person meets this program again is that list, months later. -->
-    <Property Id="ARPCOMMENTS" Value="Storage speed and fake-capacity testing, readability checks, duplicate management, free-space overwrite that makes recovery harder, password-protected .fd-sec containers and .fdd virtual disks. Nothing sent over the internet, no telemetry." />
+    <Property Id="ARPCOMMENTS" Value="Storage speed and fake-capacity testing, readability checks, duplicate management, free-space overwrite that makes recovery harder, password-protected .fd-sec containers and .fdd virtual disks, and FileDO Commander, a two-panel file manager. Nothing sent over the internet, no telemetry." />
     <!-- Change and Repair are deliberately NOT suppressed: the features above
          are the reason. Turning the Explorer integration on or off later is
          "Change" in Apps and Features, and a repair is what puts the registry
          entries back if something else overwrites them. -->
 
-    <!-- The feature tree UI. WixUI_FeatureTree is the stock dialog set whose
-         Customize page IS the feature list, so the checkboxes come from the
-         features below rather than from a hand-written dialog. -->
-    <ui:WixUI Id="WixUI_FeatureTree" />
+    <!-- The feature tree UI (FILEDO-0806). Based on WiX 5.0.2 WixUI_FeatureTree,
+         with FileDOCustomizeDlg below that widens the SelectionTree so all feature
+         titles fit without horizontal scrolling and adds vertical breathing room
+         between ItemDescription and ItemSize. -->
+    <UIRef Id="FileDO_FeatureTree" />
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
     <!-- The wizard's own artwork, composed from the product's mark by
          assets\make-product-icons.ps1 (PRODUCT-IDENTITY). Without these two,
@@ -97,7 +181,7 @@
          place the installer can answer "what is this, and why would I want
          it?". Each one says what lands on the machine. -->
     <Feature Id="Main" Title="FileDO program" Level="1" Display="expand" AllowAbsent="no"
-             Description="The program itself, into C:\Program Files\FileDO: the FileDO window, the filedo command line and its three companion tools (check, fill, test), and the helper scripts. Adds the folder to the system PATH so filedo works in any terminal, and puts FileDO and its Disk Manager in the Start menu. Required.">
+             Description="The FileDO window, the filedo command line and its check, fill and test tools, in C:\Program Files\FileDO. Adds to PATH and the Start menu. Required.">
       <ComponentGroupRef Id="FileDOFiles" />
       <ComponentGroupRef Id="GuiRuntimeFiles" />
       <ComponentGroupRef Id="HelpPages" />
@@ -106,7 +190,7 @@
       <ComponentRef Id="DiskManagerShortcut" />
 
       <Feature Id="ExplorerIntegration" Title="Explorer right-click menu" Level="1" AllowAbsent="yes"
-               Description="A 'File DO..' group in the right-click menu of any file: secure it into a password-protected .fd-sec container (keeping, deleting or wiping the original), unsecure one back, wipe a file, read-check it, and show its details. Plus the .fd-sec file type itself, with its own icon: a double-click is exactly the group's 'Unsecure and start' entry - a console asks for the password, restores the original into a folder only you and the system can read, hands it to whatever program it belongs to, and removes that copy when the console window closes. On Windows 11 the group is under 'Show more options'. Uninstalling removes it.">
+               Description="'File DO..' right-click menu (secure, unsecure, wipe, check, details) and .fd-sec type. Top-level on Windows 11; classic fallback under 'Show more options'.">
         <ComponentGroupRef Id="ShellIntegration" />
       </Feature>
 
@@ -116,20 +200,99 @@
            file. Same shape: selected by default, deselectable here and by
            ADDLOCAL, carried across upgrades by MigrateFeatures. -->
       <Feature Id="DiskContainerIntegration" Title="Disk container files (.fdd)" Level="1" AllowAbsent="yes"
-               Description="The .fdd file type of FileDO's virtual disks, with its own icon: a double-click opens the FileDO window and mounts the container as a drive letter, and the right-click menu adds 'Mount read-only' and 'Unmount'. A container with a password asks for it in the window, never on a command line. Nothing is mounted until you click. On Windows 11 the two extra entries are under 'Show more options'. Uninstalling removes the file type; the containers themselves stay where they are.">
+               Description="The .fdd virtual disk file type: a double-click opens FileDO and mounts the container. Adds mount, information, verify, compact, password, seal and export commands to the right-click menu.">
         <ComponentGroupRef Id="DiskContainerShell" />
       </Feature>
 
       <Feature Id="DesktopShortcut" Title="Desktop icon" Level="1" AllowAbsent="yes"
-               Description="A FileDO icon on the desktop for every account on this computer. It opens the same window as the FileDO entry in the Start menu (the Disk Manager has its own entry there) - this is convenience, nothing else.">
+               Description="A FileDO icon on the desktop for every account on this computer. It opens the same window as the Start menu entry. Convenience only.">
         <ComponentRef Id="DesktopShortcut" />
       </Feature>
     </Feature>
+
+    <!-- FileDO Commander (FILEDO-0508, FILEDO-0381 section 3 item 12). Top-level
+         optional feature beside Main so it stands out as a central choice on the
+         Customize page, on by default and removable as a whole. "Entire feature
+         will be unavailable" leaves no Commander file, entry or menu item, and
+         FileDO's window then shows no Commander button (it looks for CommanderPath below).
+         ConfigurableDirectory is the Browse button of the Customize page: Commander goes into
+         a folder of the user's own, apart from FileDO's (a synced folder works).
+         COMMANDER=0 (msiexec, or the setup EXE's /quiet COMMANDER=0) leaves it out of a quiet
+         install by raising the level over INSTALLLEVEL - still there to tick later in Change.
+         When Commander is enabled, both its Start menu shortcut and desktop icon are offered
+         as child features, enabled by default.
+         The three shipped feature ids (Commander, CommanderDesktopShortcut, CommanderFolderMenu)
+         are frozen from the first release that ships them: a renamed feature drops every user's
+         choice at the next upgrade (MigrateFeatures). -->
+    <Feature Id="Commander" Title="FileDO Commander" Level="1" AllowAbsent="yes" Display="expand"
+             ConfigurableDirectory="COMMANDERFOLDER"
+             Description="A two-panel file manager in the style of Norton and Total Commander, with undo. Installs into its own folder with the filedo_commander command. Optional, on by default.">
+      <Level Value="1000" Condition="COMMANDER = &quot;0&quot;" />
+      <ComponentGroupRef Id="CommanderFiles" />
+      <ComponentGroupRef Id="CommanderSchemes" />
+      <ComponentGroupRef Id="CommanderAddons" />
+      <ComponentGroupRef Id="CommanderWorker" />
+      <ComponentRef Id="CommanderEnvPath" />
+
+      <Feature Id="CommanderStartMenu" Title="Commander Start menu shortcut" Level="1" AllowAbsent="yes"
+               Description="A FileDO Commander shortcut in the Start menu, beside FileDO.">
+        <Level Value="1000" Condition="COMMANDER = &quot;0&quot;" />
+        <ComponentRef Id="CommanderStartMenuShortcut" />
+      </Feature>
+
+      <Feature Id="CommanderDesktopShortcut" Title="Commander desktop icon" Level="1" AllowAbsent="yes"
+               Description="A FileDO Commander icon on the desktop for every account on this computer.">
+        <Level Value="1000" Condition="COMMANDER = &quot;0&quot;" />
+        <ComponentRef Id="CommanderDesktopShortcut" />
+      </Feature>
+
+      <Feature Id="CommanderFolderMenu" Title="Open in FileDO Commander" Level="1" AllowAbsent="yes"
+               Description="Adds 'Open in FileDO Commander' to folders, folder backgrounds, and drives. Top-level on Windows 11; classic fallback under 'Show more options'. Open still opens Explorer.">
+        <Level Value="1000" Condition="COMMANDER = &quot;0&quot;" />
+        <ComponentRef Id="CommanderFolderVerb" />
+      </Feature>
+    </Feature>
+
+    <!-- The folder Commander was installed into, read back so an upgrade or a Change keeps it
+         (a directory property set before costing wins over the default below). -->
+    <Property Id="COMMANDERFOLDER">
+      <RegistrySearch Id="CommanderFolderSearch" Root="HKLM" Key="Software\FileDO" Name="CommanderPath"
+                      Type="raw" Bitness="always64" />
+    </Property>
+
+    <!-- The finish page's "Start FileDO Commander now" (research 11 section 5.1). The setup EXE
+         runs this MSI's wizard inside Burn's elevated process, so the stock WixShellExec would
+         start Commander as administrator - no drag and drop from Explorer, every change elevated.
+         Wix4UnelevatedShellExec hands the start to the signed-in user's own shell instead.
+         The checkbox (ticked) exists only on a fresh install when Install was pressed with Commander
+         chosen (NOT Installed AND NOT WIX_UPGRADE_DETECTED): on a major upgrade Installed is false
+         while WIX_UPGRADE_DETECTED is set, and Restart Manager restarts a running Commander itself
+         (FILEDO-1519). Change, Repair and Remove never show it, and a quiet install shows no page
+         at all. -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <!-- Replaced, formatted, by the Install button below; the Util extension wants the row. -->
+    <Property Id="WixUnelevatedShellExecTarget" Value="filedo_commander.exe" />
+    <UI>
+      <Publish Dialog="VerifyReadyDlg" Control="Install" Property="WixUnelevatedShellExecTarget"
+               Value="[COMMANDERFOLDER]filedo_commander.exe"
+               Condition="&amp;Commander = 3 AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" Order="0" />
+      <Publish Dialog="VerifyReadyDlg" Control="Install" Property="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
+               Value="!(loc.CommanderStartNow)"
+               Condition="&amp;Commander = 3 AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" Order="0" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="Wix4UnelevatedShellExec_X64"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT AND NOT Installed AND NOT WIX_UPGRADE_DETECTED" />
+    </UI>
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="FileDO">
         <Directory Id="MENUICONSFOLDER" Name="icons" />
         <Directory Id="HELPFOLDER" Name="help" />
+      </Directory>
+      <!-- Commander's own folder, apart from FileDO's; the Customize page's Browse moves it. -->
+      <Directory Id="COMMANDERFOLDER" Name="FileDO Commander">
+        <Directory Id="COMMANDERSCHEMESFOLDER" Name="schemes" />
+        <Directory Id="COMMANDERADDONSFOLDER" Name="addons" />
+        <Directory Id="COMMANDERWORKERFOLDER" Name="fms-share-worker" />
       </Directory>
     </StandardDirectory>
 
@@ -219,6 +382,111 @@
   </Fragment>
 
   <!-- ==================================================================
+       FileDO Commander (FILEDO-0508). Every component writes its own
+       HKLM\Software\FileDO value as its key path, like FileDO's shortcuts;
+       CommanderPath is also what FileDO's window and the next upgrade read
+       to find Commander's folder. The GUIDs below are fixed for the
+       product's life (the exe and the schemes take derived ones, like
+       FileDO's own files). No shortcut pins anything to the taskbar.
+       ================================================================== -->
+  <Fragment>
+    <ComponentGroup Id="CommanderFiles" Directory="COMMANDERFOLDER">
+      <Component Id="CommanderExe" Guid="*">
+        <File Id="FileDOCommanderExe" Source="$(var.StageDir)\filedo_commander.exe" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- The built-in colour schemes, readable JSON files beside the exe (FILEDO-0403). -->
+    <ComponentGroup Id="CommanderSchemes" Directory="COMMANDERSCHEMESFOLDER">
+      <Files Include="$(var.StageDir)\schemes\**" />
+    </ComponentGroup>
+
+    <!-- FILEDO-1534: starter out-of-process column add-on manifests beside the exe. -->
+    <ComponentGroup Id="CommanderAddons" Directory="COMMANDERADDONSFOLDER">
+      <Files Include="$(var.StageDir)\addons\**" />
+    </ComponentGroup>
+
+    <!-- FILEDO-1432: the exchange kit's share worker and its .sha256, beside the exe (WORKER-LAUNCH). -->
+    <ComponentGroup Id="CommanderWorker" Directory="COMMANDERWORKERFOLDER">
+      <Files Include="$(var.StageDir)\fms-share-worker\**" />
+    </ComponentGroup>
+
+    <!-- The filedo_commander command: Commander's folder on the system PATH, beside FileDO's. -->
+    <Component Id="CommanderEnvPath" Directory="COMMANDERFOLDER" Guid="1db8b390-48e6-4852-a096-86ea771c3b10">
+      <Environment Id="CommanderUpdatePath"
+                   Name="PATH"
+                   Value="[COMMANDERFOLDER]"
+                   Permanent="no"
+                   Part="last"
+                   Action="set"
+                   System="yes" />
+      <RegistryValue Root="HKLM"
+                     Key="Software\FileDO"
+                     Name="CommanderPath"
+                     Type="string"
+                     Value="[COMMANDERFOLDER]"
+                     KeyPath="yes" />
+    </Component>
+
+    <!-- Beside FileDO and FileDO Disk Manager in the FileDO Start menu folder. No Icon
+         attribute: the shortcut shows the exe's own two-blue-panels icon. -->
+    <Component Id="CommanderStartMenuShortcut" Directory="AppProgramMenuDir" Guid="5a093e45-dcce-419b-9e00-ca488918788f">
+      <Shortcut Id="FileDOCommanderShortcut"
+                Name="FileDO Commander"
+                Description="FileDO Commander - two panels; FileDO copies, moves and deletes, with undo"
+                Target="[COMMANDERFOLDER]filedo_commander.exe"
+                WorkingDirectory="COMMANDERFOLDER" />
+      <RegistryValue Root="HKLM"
+                     Key="Software\FileDO"
+                     Name="CommanderShortcut"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="CommanderDesktopShortcut" Directory="DesktopFolder" Guid="566648c8-3b74-448f-9489-54c9dc7d9c5d">
+      <Shortcut Id="FileDOCommanderDesktopShortcut"
+                Name="FileDO Commander"
+                Description="FileDO Commander - two panels; FileDO copies, moves and deletes, with undo"
+                Target="[COMMANDERFOLDER]filedo_commander.exe"
+                WorkingDirectory="COMMANDERFOLDER" />
+      <RegistryValue Root="HKLM"
+                     Key="Software\FileDO"
+                     Name="CommanderDesktopShortcut"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <!-- "Open in FileDO Commander" on folders, a folder's empty space and drives (research 11
+         section 5.5). A named verb, never the key's default: a double-click on a folder still
+         opens Explorer - Commander never takes over opening folders. The key name FileDOCommander
+         and its FileDO.RegisteredBy mark are frozen from first ship (a later per-user writer for
+         the ZIP, winget and Scoop removes only what carries the mark; HKLM wins). %V is the
+         folder in all three places; a drive root arrives as C:\" and Commander reads it as C:\. -->
+    <Component Id="CommanderFolderVerb" Directory="COMMANDERFOLDER" Guid="71aa798c-793f-4fa7-be55-e61f20b8c783">
+      <RegistryKey Root="HKLM" Key="Software\Classes\Directory\shell\FileDOCommander" ForceDeleteOnUninstall="yes">
+        <RegistryValue Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-501" KeyPath="yes" />
+        <RegistryValue Name="Icon" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Key="command" Type="string" Value="&quot;[COMMANDERFOLDER]filedo_commander.exe&quot; &quot;%V&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\Classes\Directory\Background\shell\FileDOCommander" ForceDeleteOnUninstall="yes">
+        <RegistryValue Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-501" />
+        <RegistryValue Name="Icon" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Key="command" Type="string" Value="&quot;[COMMANDERFOLDER]filedo_commander.exe&quot; &quot;%V&quot;" />
+      </RegistryKey>
+      <RegistryKey Root="HKLM" Key="Software\Classes\Drive\shell\FileDOCommander" ForceDeleteOnUninstall="yes">
+        <RegistryValue Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-501" />
+        <RegistryValue Name="Icon" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[COMMANDERFOLDER]filedo_commander.exe" />
+        <RegistryValue Key="command" Type="string" Value="&quot;[COMMANDERFOLDER]filedo_commander.exe&quot; &quot;%V&quot;" />
+      </RegistryKey>
+    </Component>
+  </Fragment>
+
+  <!-- ==================================================================
        Explorer integration. Two things and nothing else (SP-0005 9.1, as
        amended 2026-09-20): a cascading "File DO.." group on all files, and
        a document type for .fd-sec whose double-click is exactly the group's
@@ -243,13 +511,14 @@
       <Component Id="ShellDocumentType" Guid="c41a7e58-9d36-4b82-a0f5-2e6c8b31d947">
         <RegistryKey Root="HKLM" Key="Software\Classes\$(var.ProgId)" ForceDeleteOnUninstall="yes">
           <RegistryValue Type="string" Value="FileDO secure container" KeyPath="yes" />
-          <RegistryValue Name="FriendlyTypeName" Type="string" Value="FileDO secure container" />
+          <RegistryValue Name="FriendlyTypeName" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-301" />
           <!-- The mark `filedo fdsec unregister` looks for. One contract, two
                writers: without it the CLI would refuse to touch these keys. -->
           <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[INSTALLFOLDER]filedo.exe" />
           <RegistryValue Key="DefaultIcon" Type="string" Value="[INSTALLFOLDER]icons\content.secret-file.ico" />
           <RegistryValue Key="shell" Type="string" Value="open" />
           <RegistryValue Key="shell\open" Type="string" Value="Unsecure and start with FileDO" />
+          <RegistryValue Key="shell\open" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-302" />
           <RegistryValue Key="shell\open" Name="Icon" Type="string" Value="[INSTALLFOLDER]FileDO.ico" />
           <!-- The open verb answered a double-click with the GUI's reveal page
                until 2026-09-22 (SP-0005 9.4): a whole window - a target card,
@@ -307,57 +576,60 @@
           <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[INSTALLFOLDER]filedo.exe" />
 
           <RegistryValue Key="shell\10Secure" Type="string" Value="Secure" />
-          <RegistryValue Key="shell\10Secure" Name="MUIVerb" Type="string" Value="Secure" />
+          <RegistryValue Key="shell\10Secure" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-101" />
           <RegistryValue Key="shell\10Secure" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.secure.ico" />
           <RegistryValue Key="shell\10Secure" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\10Secure\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; secure --pause --no-history" />
 
           <RegistryValue Key="shell\20SecureDel" Type="string" Value="Secure and delete original" />
-          <RegistryValue Key="shell\20SecureDel" Name="MUIVerb" Type="string" Value="Secure and delete original" />
+          <RegistryValue Key="shell\20SecureDel" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-102" />
           <RegistryValue Key="shell\20SecureDel" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.secure.ico" />
           <RegistryValue Key="shell\20SecureDel" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\20SecureDel\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; secure del -y --pause --no-history" />
 
           <RegistryValue Key="shell\30SecureWipe" Type="string" Value="Secure and wipe original" />
-          <RegistryValue Key="shell\30SecureWipe" Name="MUIVerb" Type="string" Value="Secure and wipe original" />
+          <RegistryValue Key="shell\30SecureWipe" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-103" />
           <RegistryValue Key="shell\30SecureWipe" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.secure.ico" />
           <RegistryValue Key="shell\30SecureWipe" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\30SecureWipe\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; secure wipe --pause --no-history" />
 
           <RegistryValue Key="shell\40SecureRename" Type="string" Value="Secure with a random name" />
-          <RegistryValue Key="shell\40SecureRename" Name="MUIVerb" Type="string" Value="Secure with a random name" />
+          <RegistryValue Key="shell\40SecureRename" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-104" />
           <RegistryValue Key="shell\40SecureRename" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.secure.ico" />
           <RegistryValue Key="shell\40SecureRename" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\40SecureRename\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; secure rename --pause --no-history" />
 
           <RegistryValue Key="shell\50Unsecure" Type="string" Value="Unsecure" />
-          <RegistryValue Key="shell\50Unsecure" Name="MUIVerb" Type="string" Value="Unsecure" />
+          <RegistryValue Key="shell\50Unsecure" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-105" />
           <RegistryValue Key="shell\50Unsecure" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.unsecure.ico" />
           <RegistryValue Key="shell\50Unsecure" Name="MultiSelectModel" Type="string" Value="Player" />
+          <RegistryValue Key="shell\50Unsecure" Name="AppliesTo" Type="string" Value="System.FileExtension:=&quot;.fd-sec&quot;" />
           <RegistryValue Key="shell\50Unsecure" Name="CommandFlags" Type="integer" Value="32" />
           <RegistryValue Key="shell\50Unsecure\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; unsecure --pause --no-history" />
 
           <RegistryValue Key="shell\60UnsecureDel" Type="string" Value="Unsecure and delete container" />
-          <RegistryValue Key="shell\60UnsecureDel" Name="MUIVerb" Type="string" Value="Unsecure and delete container" />
+          <RegistryValue Key="shell\60UnsecureDel" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-106" />
           <RegistryValue Key="shell\60UnsecureDel" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.unsecure.ico" />
           <RegistryValue Key="shell\60UnsecureDel" Name="MultiSelectModel" Type="string" Value="Player" />
+          <RegistryValue Key="shell\60UnsecureDel" Name="AppliesTo" Type="string" Value="System.FileExtension:=&quot;.fd-sec&quot;" />
           <RegistryValue Key="shell\60UnsecureDel\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; unsecure del -y --pause --no-history" />
 
           <RegistryValue Key="shell\65UnsecureStart" Type="string" Value="Unsecure and start" />
-          <RegistryValue Key="shell\65UnsecureStart" Name="MUIVerb" Type="string" Value="Unsecure and start" />
+          <RegistryValue Key="shell\65UnsecureStart" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-107" />
           <RegistryValue Key="shell\65UnsecureStart" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.unsecure.ico" />
           <RegistryValue Key="shell\65UnsecureStart" Name="MultiSelectModel" Type="string" Value="Player" />
+          <RegistryValue Key="shell\65UnsecureStart" Name="AppliesTo" Type="string" Value="System.FileExtension:=&quot;.fd-sec&quot;" />
           <RegistryValue Key="shell\65UnsecureStart\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; &quot;%1&quot; unsecure start --pause --no-history" />
 
           <RegistryValue Key="shell\70Wipe" Type="string" Value="Wipe this file" />
-          <RegistryValue Key="shell\70Wipe" Name="MUIVerb" Type="string" Value="Wipe this file" />
+          <RegistryValue Key="shell\70Wipe" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-108" />
           <RegistryValue Key="shell\70Wipe" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.wipe.ico" />
           <RegistryValue Key="shell\70Wipe" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\70Wipe" Name="CommandFlags" Type="integer" Value="32" />
@@ -365,18 +637,38 @@
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; file &quot;%1&quot; wipe --pause --no-history" />
 
           <RegistryValue Key="shell\80Check" Type="string" Value="Check this file" />
-          <RegistryValue Key="shell\80Check" Name="MUIVerb" Type="string" Value="Check this file" />
+          <RegistryValue Key="shell\80Check" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-109" />
           <RegistryValue Key="shell\80Check" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\action.verify.ico" />
           <RegistryValue Key="shell\80Check" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\80Check\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; check &quot;%1&quot; --pause --no-history" />
 
           <RegistryValue Key="shell\90Info" Type="string" Value="Info" />
-          <RegistryValue Key="shell\90Info" Name="MUIVerb" Type="string" Value="Info" />
+          <RegistryValue Key="shell\90Info" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-110" />
           <RegistryValue Key="shell\90Info" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\app.info.ico" />
           <RegistryValue Key="shell\90Info" Name="MultiSelectModel" Type="string" Value="Player" />
           <RegistryValue Key="shell\90Info\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo.exe&quot; file &quot;%1&quot; info --pause --no-history" />
+        </RegistryKey>
+      </Component>
+
+      <!-- Folder-only "File DO.." group (FILEDO-0756), mirroring
+           fdsecFolderMenuItems in cmd/filedo/fdsec_register.go and the
+           CLSID_FileDOFolderCommand table in shellext/FileDOShell.cpp.
+           No (Default) value on the group key (SubCommands="" requires MUIVerb alone). -->
+      <Component Id="ShellFolderMenuGroup" Guid="fc486b45-2321-4f11-8ac3-5f4249983605">
+        <RegistryKey Root="HKLM" Key="Software\Classes\Directory\shell\FileDO" ForceDeleteOnUninstall="yes">
+          <RegistryValue Name="MUIVerb" Type="string" Value="File DO.." KeyPath="yes" />
+          <RegistryValue Name="Icon" Type="string" Value="[INSTALLFOLDER]FileDO.ico" />
+          <RegistryValue Name="SubCommands" Type="string" Value="" />
+          <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[INSTALLFOLDER]filedo.exe" />
+
+          <RegistryValue Key="shell\10OpenAssistant" Type="string" Value="Open in AI assistant" />
+          <RegistryValue Key="shell\10OpenAssistant" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-201" />
+          <RegistryValue Key="shell\10OpenAssistant" Name="Icon" Type="string" Value="[INSTALLFOLDER]icons\nav.open-external.ico" />
+          <RegistryValue Key="shell\10OpenAssistant" Name="MultiSelectModel" Type="string" Value="Player" />
+          <RegistryValue Key="shell\10OpenAssistant\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo.exe&quot; assistant &quot;%1&quot; --pause --no-history" />
         </RegistryKey>
       </Component>
 
@@ -386,9 +678,9 @@
   <!-- ==================================================================
        The .fdd disk container type (SP-0004 spec 6.1-6.2, P6 section 4.1),
        the DiskContainerIntegration feature. Its own ProgId with its own icon,
-       and three verbs on the type itself - there is no group on every file
+       and nine verbs on the type itself - there is no group on every file
        for them to live in (a deliberate divergence from the .fd-sec type,
-       spec 6.1). All three open the WINDOW, not the console (spec 6.4, 5.8
+       spec 6.1). All nine open the WINDOW, not the console (spec 6.4, 5.8
        item 8, another deliberate divergence): the window asks the unclean
        question before attaching, asks for the credential out of band, and
        says what elevation it needs.
@@ -409,23 +701,41 @@
       <Component Id="DiskContainerType" Guid="7b0dc3fb-5803-446d-9c7a-d65a6d56fb96">
         <RegistryKey Root="HKLM" Key="Software\Classes\$(var.DiskProgId)" ForceDeleteOnUninstall="yes">
           <RegistryValue Type="string" Value="FileDO disk container" KeyPath="yes" />
-          <RegistryValue Name="FriendlyTypeName" Type="string" Value="FileDO disk container" />
+          <RegistryValue Name="FriendlyTypeName" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-401" />
           <!-- The mark `filedo vd unregister` looks for. -->
           <RegistryValue Name="FileDO.RegisteredBy" Type="string" Value="[INSTALLFOLDER]filedo.exe" />
           <RegistryValue Key="DefaultIcon" Type="string" Value="[INSTALLFOLDER]icons\content.disk-container.ico" />
-          <RegistryValue Key="shell" Type="string" Value="mount" />
-          <RegistryValue Key="shell\mount" Name="MUIVerb" Type="string" Value="Mount with FileDO" />
+          <RegistryValue Key="shell" Type="string" Value="mount,mountro,unmount,info,verify,compact,password,seal,export" />
+          <RegistryValue Key="shell\mount" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-402" />
           <RegistryValue Key="shell\mount\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; &quot;%1&quot;" />
-          <RegistryValue Key="shell\mountro" Name="MUIVerb" Type="string" Value="Mount read-only" />
+          <RegistryValue Key="shell\mountro" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-403" />
           <RegistryValue Key="shell\mountro\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --mount-ro &quot;%1&quot;" />
           <!-- Always present (spec 6.1 as amended 2026-09-26): a classic verb
                cannot be shown conditionally; on a container that is not
                mounted the window says so. -->
-          <RegistryValue Key="shell\unmount" Name="MUIVerb" Type="string" Value="Unmount" />
+          <RegistryValue Key="shell\unmount" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-404" />
           <RegistryValue Key="shell\unmount\command" Type="string"
                          Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --unmount &quot;%1&quot;" />
+          <RegistryValue Key="shell\info" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-405" />
+          <RegistryValue Key="shell\info\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --info &quot;%1&quot;" />
+          <RegistryValue Key="shell\verify" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-406" />
+          <RegistryValue Key="shell\verify\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --verify &quot;%1&quot;" />
+          <RegistryValue Key="shell\compact" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-407" />
+          <RegistryValue Key="shell\compact\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --compact &quot;%1&quot;" />
+          <RegistryValue Key="shell\password" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-408" />
+          <RegistryValue Key="shell\password\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --password &quot;%1&quot;" />
+          <RegistryValue Key="shell\seal" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-409" />
+          <RegistryValue Key="shell\seal\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --seal &quot;%1&quot;" />
+          <RegistryValue Key="shell\export" Name="MUIVerb" Type="string" Value="@[INSTALLFOLDER]FileDOShell.dll,-410" />
+          <RegistryValue Key="shell\export\command" Type="string"
+                         Value="&quot;[INSTALLFOLDER]filedo_win.exe&quot; --export &quot;%1&quot;" />
         </RegistryKey>
       </Component>
 
@@ -446,6 +756,43 @@
       </Component>
       <Component Id="FileDOWinExe" Guid="*">
         <File Source="$(var.StageDir)\filedo_win.exe" KeyPath="yes" />
+      </Component>
+      <!-- 5-locale Win32 MUI string resource DLL and Explorer command (FILEDO-0868);
+           classic registry values reference @[INSTALLFOLDER]FileDOShell.dll,-<id> (FILEDO-0869). -->
+      <Component Id="FileDOShellDll" Guid="*">
+        <File Source="$(var.StageDir)\FileDOShell.dll" KeyPath="yes" />
+      </Component>
+      <!-- Unsigned desktop sparse MSIX (SZA.FileDO.DesktopShell) and its elevated
+           per-user registration helper (FILEDO-0881). Fixed permanent GUIDs stay
+           unchanged for the product's life. -->
+      <Component Id="FileDOShellSparseMsix" Guid="d5071d56-c20f-4254-b13d-8b7e7eb6e78b">
+        <File Id="FileDOShellSparseMsixFile" Source="$(var.StageDir)\FileDOShellSparse.msix" KeyPath="yes" />
+      </Component>
+      <Component Id="SparseMsixRegisterScript" Guid="b355ec77-fdaa-4014-b45d-9f80350f336f">
+        <File Id="RegisterSparseMsixPs1" Source="$(sys.SOURCEFILEDIR)register-sparse-msix.ps1" KeyPath="yes" />
+      </Component>
+      <!-- FILEDO-0424: where the installed filedo_win.exe that knows the safe-exit
+           switch lives; the next install reads it (SafeExitExe) to stop jobs first. -->
+      <Component Id="SafeExitMark" Guid="5c2e8f41-93a7-4d0b-b6e1-7f4a2d9c3e58">
+        <RegistryValue Root="HKLM" Key="Software\FileDO" Name="SafeExitExe" Type="string"
+                       Value="[INSTALLFOLDER]filedo_win.exe" KeyPath="yes" />
+      </Component>
+      <!-- FILEDO-0567, SIBLING-INVOCATION 0.2 rule 1: the per-user install record other programs of the
+           owner read to find filedo.exe. Exe is absolute; Channel is "msi" or, from the setup EXE,
+           "installer"; Version is what filedo.exe reports; ManifestVersion is its commands manifest
+           cliVersion. The key is written for the account that runs the install and removed with the
+           feature; another account's record is out of reach of an all-users uninstall, and a record
+           whose Exe is gone is stale by rule (a finder skips it, the next first start overwrites it).
+           The key path is the HKCU value and the key carries no file, so the component is purely
+           per-user data (ICE57). The id, key and value names are frozen from the first release that
+           ships them. -->
+      <Component Id="SiblingInstallRecord" Guid="62bd906a-c9bb-49d1-973a-18b0304c79db">
+        <RegistryKey Root="HKCU" Key="Software\SZA\Programs\SerZhyAle.FileDO" ForceDeleteOnUninstall="yes">
+          <RegistryValue Name="Exe" Type="string" Value="[INSTALLFOLDER]filedo.exe" KeyPath="yes" />
+          <RegistryValue Name="Channel" Type="string" Value="[SIBLINGCHANNEL]" />
+          <RegistryValue Name="Version" Type="string" Value="$(var.AppVersion)" />
+          <RegistryValue Name="ManifestVersion" Type="string" Value="$(var.ManifestVersion)" />
+        </RegistryKey>
       </Component>
       <!-- The document type's icon has to be a file on disk, not the icon
            embedded in the MSI: DefaultIcon is a path the shell reads at draw
@@ -479,6 +826,10 @@
            run from this folder reads it too, whichever features were chosen. -->
       <Component Id="MenuIconDiskContainer" Directory="MENUICONSFOLDER" Guid="*">
         <File Source="$(var.StageDir)\icons\content.disk-container.ico" KeyPath="yes" />
+      </Component>
+      <!-- The folder AI assistant Explorer menu item's icon (FILEDO-0755, ICON-SET nav.open-external). -->
+      <Component Id="MenuIconOpenExternal" Directory="MENUICONSFOLDER" Guid="*">
+        <File Source="$(var.StageDir)\icons\nav.open-external.ico" KeyPath="yes" />
       </Component>
       <Component Id="FileDOCheckExe" Guid="*">
         <File Source="$(var.StageDir)\filedo_check.exe" KeyPath="yes" />
@@ -526,6 +877,105 @@
     <ComponentGroup Id="HelpPages" Directory="HELPFOLDER">
       <Files Include="$(var.StageDir)\help\**" />
     </ComponentGroup>
+  </Fragment>
+
+  <!-- ==================================================================
+       Custom feature-tree UI (FILEDO-0806).
+       Replaces stock WixUI_FeatureTree with the identical WiX 5.0.2 dialog
+       sequence (x64 PrintEula action and WixUI_Common resources) and a
+       tailored FileDOCustomizeDlg keeping the 370 x 270 DLU wizard frame and
+       all !(loc.CustomizeDlg*) string IDs in FileDO.en-us.wxl intact:
+         - Tree widened 175 -> 212 DLU (height 115 -> 131 DLU) so all eight
+           feature titles fit without horizontal scrolling at 100% DPI.
+         - ItemDescription (Y=78..140, H=62) and ItemSize (Y=150..201, H=51)
+           separated by a 10 DLU gap inside Box (H=135) so description and
+           disk-space text no longer run together.
+       ================================================================== -->
+  <Fragment>
+    <UI Id="FileDO_FeatureTree">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Condition="Installed AND PATCH" />
+
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="FileDOCustomizeDlg" Condition="LicenseAccepted = &quot;1&quot;" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Print" Event="DoAction" Value="WixUIPrintEula_X64" />
+
+      <Publish Dialog="FileDOCustomizeDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="1" Condition="Installed" />
+      <Publish Dialog="FileDOCustomizeDlg" Control="Back" Event="NewDialog" Value="LicenseAgreementDlg" Order="2" Condition="NOT Installed" />
+      <Publish Dialog="FileDOCustomizeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="FileDOCustomizeDlg" Order="1" Condition="NOT Installed OR WixUI_InstallMode = &quot;Change&quot;" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2" Condition="Installed AND NOT PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3" Condition="Installed AND PATCH" />
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+
+      <Publish Dialog="MaintenanceTypeDlg" Control="ChangeButton" Event="NewDialog" Value="FileDOCustomizeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+
+      <Dialog Id="FileDOCustomizeDlg" Width="370" Height="270" Title="!(loc.CustomizeDlg_Title)" TrackDiskSpace="yes">
+        <Control Id="Tree" Type="SelectionTree" X="12" Y="74" Width="212" Height="131" Property="_BrowseProperty" Sunken="yes" TabSkip="no" Text="!(loc.CustomizeDlgTree)" />
+        <Control Id="Browse" Type="PushButton" X="294" Y="210" Width="66" Height="17" Text="!(loc.CustomizeDlgBrowse)" DisableCondition="Installed" HideCondition="Installed">
+          <Publish Event="SelectionBrowse" Value="BrowseDlg" />
+        </Control>
+        <Control Id="Reset" Type="PushButton" X="10" Y="243" Width="81" Height="17" Text="!(loc.CustomizeDlgReset)">
+          <Publish Event="Reset" Value="0" />
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="DiskCost" Type="PushButton" X="91" Y="243" Width="100" Height="17" Text="!(loc.CustomizeDlgDiskCost)">
+          <Publish Event="SpawnDialog" Value="DiskCostDlg" />
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="Back" Type="PushButton" X="192" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)" />
+        <Control Id="Next" Type="PushButton" X="248" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Subscribe Event="SelectionNoItems" Attribute="Enabled" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.CustomizeDlgBannerBitmap)" />
+        <Control Id="Text" Type="Text" X="12" Y="53" Width="346" Height="15" Text="!(loc.CustomizeDlgText)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgDescription)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="210" Height="15" Transparent="yes" NoPrefix="yes" Text="!(loc.CustomizeDlgTitle)" />
+        <Control Id="Box" Type="GroupBox" X="230" Y="70" Width="130" Height="135" />
+        <Control Id="ItemDescription" Type="Text" X="234" Y="78" Width="122" Height="62" Text="!(loc.CustomizeDlgItemDescription)">
+          <Subscribe Event="SelectionDescription" Attribute="Text" />
+        </Control>
+        <Control Id="ItemSize" Type="Text" X="234" Y="150" Width="122" Height="51" Text="!(loc.CustomizeDlgItemSize)">
+          <Subscribe Event="SelectionSize" Attribute="Text" />
+        </Control>
+        <Control Id="Location" Type="Text" X="56" Y="212" Width="234" Height="20" Text="!(loc.CustomizeDlgLocation)" HideCondition="Installed">
+          <Subscribe Event="SelectionPath" Attribute="Text" />
+          <Subscribe Event="SelectionPathOn" Attribute="Visible" />
+        </Control>
+        <Control Id="LocationLabel" Type="Text" X="12" Y="212" Width="44" Height="12" Text="!(loc.CustomizeDlgLocationLabel)" HideCondition="Installed">
+          <Subscribe Event="SelectionPathOn" Attribute="Visible" />
+        </Control>
+      </Dialog>
+    </UI>
+
+    <UIRef Id="WixUI_Common" />
   </Fragment>
 
 </Wix>

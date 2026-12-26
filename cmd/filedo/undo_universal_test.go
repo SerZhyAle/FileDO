@@ -53,6 +53,7 @@ func sha256FileHex(t *testing.T, p string) string {
 
 func TestUniversalUndo_CompareDeleteAndUndo(t *testing.T) {
 	work, fb := setupUndoTestEnv(t)
+	chdirTempCheckingDeleteReports(t, work)
 	src := filepath.Join(work, "src")
 	dst := filepath.Join(work, "dst")
 	if err := os.MkdirAll(src, 0o755); err != nil {

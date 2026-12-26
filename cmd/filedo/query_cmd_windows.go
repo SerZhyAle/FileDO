@@ -11,16 +11,42 @@ type queryCollector func(context.Context, []string) (map[string]any, []string, e
 var queryCollectors = map[string]queryCollector{
 	"system":    querySystem,
 	"cpu":       queryCPU,
+	"firmware":  queryFirmware,
 	"processes": queryProcesses,
+	"memory":    queryMemory,
 	"drives":    queryDrives,
 	"devices":   queryDevices,
 	"git":       queryGit,
 	"vm":        queryVM,
+	"past":      queryPast,
+	"path":      queryPath,
+	"env":       queryEnv,
+	"apps":      queryApps,
+	"registry":  queryRegistry,
+	"services":  queryServices,
+	"tasks":     queryTasks,
+	"events":    queryEvents,
+	"ports":     queryPorts,
+	"adapters":  queryAdapters,
+	"dns":       queryDNS,
+
+	"certificates": queryCertificates,
+}
+
+// queryValueOptions are the query options that take the next word as their value.
+var queryValueOptions = map[string]bool{
+	"--name": true, "--class": true, "--limit": true, "--last": true, "--from": true, "--to": true,
+	"--text": true, "--path": true, "--match": true, "--scope": true, "--source": true, "--value": true,
+	"--state": true, "--log": true, "--level": true, "--id": true,
+	"--cmdline": true, "--pid": true, "--top": true, "--sample": true,
+	"--protocol": true, "--port": true, "--address": true, "--range": true, "--host": true,
+	"--type": true, "--timeout": true, "--group": true,
+	"--store": true, "--subject": true,
 }
 
 // stripQueryNoHist drops bare nohist / no_history tokens from query arguments
-// before any "--" separator while keeping values of value-taking query options
-// (--name, --class, --limit) intact (FILEDO-0338).
+// before any "--" separator while keeping the values of queryValueOptions intact
+// (FILEDO-0338, FILEDO-1029).
 func stripQueryNoHist(args []string) ([]string, bool) {
 	out := make([]string, 0, len(args))
 	endOpts := false
@@ -37,8 +63,7 @@ func stripQueryNoHist(args []string) ([]string, bool) {
 				sawNoHist = true
 				continue
 			}
-			low := strings.ToLower(tok)
-			if (low == "--name" || low == "--class" || low == "--limit") && i+1 < len(args) {
+			if queryValueOptions[strings.ToLower(tok)] && i+1 < len(args) {
 				out = append(out, tok, args[i+1])
 				i++
 				continue
@@ -55,13 +80,17 @@ func handleQueryCommand(args []string, hl *HistoryLogger) error {
 		hl.enabled = false
 	}
 	if len(args) == 1 && (strings.EqualFold(args[0], "help") || isHelpWord(args[0])) {
+		if hl != nil {
+			hl.enabled = false
+		}
 		if !pendingRunModes.IsDefault() {
 			err := validateRunModes("query", pendingRunModes)
 			beginRun(runActs, "query", "", append([]string{"query"}, args...))
 			return err
 		}
 		if jsonOutputMode {
-			return refuseUnsupportedJSON("query", args, "Use filedo commands --json for machine-readable help")
+			_, err := recordHelpQueryJSON([]string{"query"}, append([]string{"query"}, args...))
+			return err
 		}
 		if text, ok := renderHelpForQuery([]string{"query"}); ok {
 			fmt.Println(text)
@@ -114,7 +143,7 @@ func queryRequest(topic string, args []string) error {
 	}
 	if len(args) > 1 {
 		switch topic {
-		case "system", "cpu", "drives":
+		case "system", "cpu", "firmware", "drives":
 			return exitClassf(10, "query %s accepts no arguments. Run filedo query help", topic)
 		}
 	}

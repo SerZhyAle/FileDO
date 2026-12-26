@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Bande des tâches</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Bande des tâches</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Bande des tâches</h1></div>
+    <p class="lead">Ce qui tourne et attend, sous les panneaux</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-jobs-strip.fr.dark.png" width="1167" height="754" alt="Bande des tâches : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-jobs-strip.fr.light.png" width="1167" height="754" alt="">
+      <a class="pin" style="--x:0.2%;--y:84.9%" href="#e-line" aria-label="1, La ligne d'une tâche">1</a>
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Lisez la ligne d'une tâche <a class="ref" href="#e-line">1</a>, puis ouvrez son menu <a class="ref" href="#e-menu">2</a>.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-line">
+      <summary><span class="mk">1</span><span><span class="name">La ligne d'une tâche</span><span class="one">Une ligne par tâche, jamais par fichier.</span></span></summary>
+      <div class="full">
+        <p>La ligne dit ce que fait la tâche, d'où et vers où, et son état par un mot et une couleur : en cours, en attente, terminé, terminé avec des problèmes, arrêté ou interrompu. Une tâche en cours montre son pourcentage, sa vitesse et le temps restant, ou le temps écoulé depuis le début quand elle n'annonce pas sa progression. Les tâches d'une autre fenêtre de Commander et celles qu'un script a confiées à FileDO apparaissent aussi. Une tâche bien terminée disparaît au bout d'une minute, les autres restent jusqu'à ce que vous les retiriez. Cliquez sur une ligne pour voir ses détails. Au-delà de six tâches, la dernière ligne ouvre « Tâches et files d'attente ». La bande se cache quand il n'y a aucune tâche.</p>
+      </div>
+    </details>
+    <details class="el" id="e-menu">
+      <summary><span class="mk">2</span><span><span class="name">Menu d'une ligne</span><span class="one">Clic droit, Shift+F10 ou la touche de menu.</span></span></summary>
+      <div class="full">
+        <p>Le menu ne propose que ce qui convient à la tâche : Arrêter, Reprendre plus tard, pour une tâche en attente Démarrer maintenant et Déplacer dans une autre file, Afficher les problèmes, Réessayer les échecs seulement, Déjà présents, Détails, Ouvrir la destination, Retirer de la liste, ainsi que Tâches et files.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Shift</kbd> + <kbd>F10</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-focus">
+      <summary><span class="mk">3</span><span><span class="name">Touches sur la bande</span><span class="one">Ctrl+J place le focus sur la bande et l'en retire.</span></span></summary>
+      <div class="full">
+        <p>Quand le focus est sur la bande, Haut, Bas, Origine et Fin choisissent une ligne, Entrée ouvre ses détails, Shift+F10 son menu, Suppr arrête la tâche et F1 ouvre cette page. Échap et Tab reviennent au panneau. La bande ne prend jamais le focus d'elle-même.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Ctrl</kbd> + <kbd>J</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-stop">
+      <summary><span class="mk">4</span><span><span class="name">Arrêter et reprendre plus tard</span><span class="one">Une tâche arrêtée peut être reprise.</span></span></summary>
+      <div class="full">
+        <p>Arrêter termine une tâche au prochain point sûr. Reprendre plus tard relance la même tâche au même endroit. Les copies, déplacements, déplacements vérifiés, sauvegardes, restaurations, sommes de contrôle, vérifications et fichiers de commandes reprennent là où ils se sont arrêtés ; les autres tâches recommencent du début.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Delete</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-undo-run">
+      <summary><span class="mk">5</span><span><span class="name">Annuler par numéro d'exécution</span><span class="one">Une tâche qui a modifié des fichiers a un numéro d'exécution.</span></span></summary>
+      <div class="full">
+        <p>Choisissez « Exécutions à annuler » dans le menu pour retrouver une tâche terminée par son numéro d'exécution, son heure et sa commande, et l'annuler. Ctrl+Z annule la dernière exécution. La liste montre vos propres tâches ; activez « Afficher toutes les exécutions de FileDO » pour ajouter les scripts, planifications et agents.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-outlive">
+      <summary><span class="mk">6</span><span><span class="name">Les tâches survivent à la fenêtre</span><span class="one">Fermer Commander ne les arrête pas forcément.</span></span></summary>
+      <div class="full">
+        <p>Si vous fermez Commander pendant que des tâches tournent ou attendent, il demande s'il faut les poursuivre ou les arrêter à un point sûr. Les tâches poursuivies continuent dans FileDO, dans la zone de notification, et la prochaine fenêtre de Commander les montre de nouveau. La page « À la fermeture de Commander » des paramètres permet de les arrêter sans question. Quand le programme de la zone de notification se ferme lui-même, les tâches s'arrêtent à un point sûr et vous attendent au prochain démarrage, sauf si la reprise des tâches en attente après ouverture de session est activée. Quand un disque ou un partage disparaît, une tâche capable de reprendre l'attend ; une autre est marquée interrompue.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-update">
+      <summary><span class="mk">7</span><span><span class="name">Mise à jour de FileDO</span><span class="one">Les tâches s'arrêtent proprement avant le remplacement des fichiers.</span></span></summary>
+      <div class="full">
+        <p>Le programme d'installation et le paquet MSI de FileDO arrêtent les tâches en cours à un point sûr avant de remplacer les fichiers. Les tâches reviennent quand le programme de la zone de notification redémarre : elles attendent votre démarrage, ou repartent seules si la reprise des tâches en attente après ouverture de session est activée. Avant une mise à jour par winget, Scoop ou le Microsoft Store, choisissez « Arrêter à un point sûr et quitter » dans le menu de l'icône FileDO.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-admin">
+      <summary><span class="mk">8</span><span><span class="name">Tâches qui exigent les droits d'administrateur</span><span class="one">Elles ne démarrent jamais sans vous.</span></span></summary>
+      <div class="full">
+        <p>Une telle tâche demande l'autorisation à Windows quand vous la démarrez et ne part jamais sans vous : après une ouverture de session, une mise à jour ou un disque perdu, elle attend que vous choisissiez « Démarrer maintenant ».</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">9</span><span><span class="name">Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-queues.html"><b>Tâches et files d'attente</b><span class="pill">Fenêtre</span><small>Lignes des disques et files nommées</small></a></li>
+    <li><a href="commander-job-details.html"><b>Détails de la tâche</b><span class="pill">Fenêtre</span><small>Tout ce que l'on sait d'une tâche</small></a></li>
+    <li><a href="commander-clashes.html"><b>Déjà présents</b><span class="pill">Fenêtre</span><small>Les fichiers qui existent à la destination</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenêtre</span><small>Travaillez sur les fichiers et les dossiers dans deux panneaux.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

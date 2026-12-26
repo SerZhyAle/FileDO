@@ -2,7 +2,7 @@ module filedo
 
 go 1.25.0
 
-toolchain go1.26.8
+toolchain go1.26.12
 
 require (
 	github.com/Microsoft/go-winio v0.6.2

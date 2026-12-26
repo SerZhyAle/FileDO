@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"filedo/fileduplicates"
+	"filedo/fsx"
 )
 
 // Shared helpers for universal undo tracking across copy, restore, compare,
@@ -43,7 +44,7 @@ func undoPreflightRefusal(reason, permanentHint string) error {
 
 func missingDirsTopDown(dir string) []string {
 	clean := filepath.Clean(dir)
-	if abs, err := filepath.Abs(clean); err == nil {
+	if abs, err := fsx.Abs(clean); err == nil {
 		clean = abs
 	}
 	var missing []string
@@ -81,12 +82,22 @@ type copyUndoRecorder struct {
 	pendingDirs  []string
 	pendingLines []undoJournalLine
 	seenDirs     map[string]bool
+	emptied      map[string]string // empty files a copy is filling, with their time
 	copiedFiles  int64
 	copiedBytes  int64
 	finished     bool
+	held         bool
 }
 
+// sharedCopyUndo is the one recorder a many-source copy (FILEDO-0413) hands
+// every item's engine, so 500 items are one undo run, not 500. While it is
+// held, an item's finish only flushes; the many-source run finishes it.
+var sharedCopyUndo *copyUndoRecorder
+
 func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder {
+	if s := sharedCopyUndo; s != nil && s.disabled == disabled {
+		return s
+	}
 	return &copyUndoRecorder{
 		verb:     verb,
 		summary:  fmt.Sprintf("%s -> %s", src, dst),
@@ -97,6 +108,24 @@ func newCopyUndoRecorder(verb, src, dst string, disabled bool) *copyUndoRecorder
 
 func (r *copyUndoRecorder) wantInlineHash(size int64) bool {
 	return r != nil && !r.disabled && size >= 0 && size <= undoCreateHashLimit
+}
+
+// noteEmptyTarget remembers the empty file a copy is about to fill, so that the
+// undo puts it back instead of leaving nothing (FILEDO-1389).
+func (r *copyUndoRecorder) noteEmptyTarget(dst string) {
+	if r == nil || r.disabled {
+		return
+	}
+	info, err := os.Lstat(dst)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.emptied == nil {
+		r.emptied = map[string]string{}
+	}
+	r.emptied[filepath.Clean(dst)] = formatUndoTime(info.ModTime())
 }
 
 func (r *copyUndoRecorder) createdDirCount() int {
@@ -179,18 +208,21 @@ func (r *copyUndoRecorder) recordCreatedFileWithHash(src, dst string, size int64
 	}
 	absSrc := filepath.Clean(src)
 	if !filepath.IsAbs(absSrc) {
-		if a, err := filepath.Abs(absSrc); err == nil {
+		if a, err := fsx.Abs(absSrc); err == nil {
 			absSrc = a
 		}
 	}
 	absDst := filepath.Clean(dst)
 	if !filepath.IsAbs(absDst) {
-		if a, err := filepath.Abs(absDst); err == nil {
+		if a, err := fsx.Abs(absDst); err == nil {
 			absDst = a
 		}
 	}
 	actualSize := size
 	actualMtime := modTime
+	if w, ok := shadowWritten.LoadAndDelete(shadowKey(absDst)); ok {
+		actualSize, actualMtime = w.(shadowWrite).size, w.(shadowWrite).modified
+	}
 	if shaHex == "" && actualSize >= 0 && actualSize <= undoCreateHashLimit {
 		if info, err := os.Lstat(absDst); err == nil {
 			actualSize = info.Size()
@@ -204,18 +236,20 @@ func (r *copyUndoRecorder) recordCreatedFileWithHash(src, dst string, size int64
 	r.drainPendingDirsLocked()
 	r.seq++
 	r.pendingLines = append(r.pendingLines, undoJournalLine{
-		Kind:      undoJournalEntry,
-		Seq:       r.seq,
-		Op:        undoOpCreate,
-		Phase:     undoPhaseDone,
-		Src:       absSrc,
-		Dst:       absDst,
-		Size:      actualSize,
-		FileCount: 1,
-		NewSize:   actualSize,
-		NewMtime:  formatUndoTime(actualMtime),
-		NewSha256: shaHex,
+		Kind:       undoJournalEntry,
+		Seq:        r.seq,
+		Op:         undoOpCreate,
+		Phase:      undoPhaseDone,
+		Src:        absSrc,
+		Dst:        absDst,
+		Size:       actualSize,
+		FileCount:  1,
+		NewSize:    actualSize,
+		NewMtime:   formatUndoTime(actualMtime),
+		NewSha256:  shaHex,
+		EmptyMtime: r.emptied[filepath.Clean(dst)],
 	})
+	delete(r.emptied, filepath.Clean(dst))
 	r.copiedFiles++
 	r.copiedBytes += actualSize
 	if len(r.pendingLines) >= copyUndoFlushBatch {
@@ -229,6 +263,12 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 	}
 	r.mu.Lock()
 	if r.finished {
+		r.mu.Unlock()
+		return
+	}
+	if r.held {
+		// One item of a many-source copy ended: its lines stay in the
+		// batch, flushed every copyUndoFlushBatch lines as within one tree.
 		r.mu.Unlock()
 		return
 	}
@@ -363,8 +403,12 @@ func (r *copyUndoRecorder) finish(status string, copiedTotal int64) {
 		recordAtomicSuccess()
 	}
 	if copiedFiles > 0 {
-		fmt.Printf("run %d: %d file(s) copied (%s), can be undone with: filedo undo %d\n",
-			j.runID, copiedFiles, formatBytesInt64(copiedBytes), j.runID)
+		did := "copied"
+		if r.verb == "split" || r.verb == "combine" {
+			did = "made"
+		}
+		fmt.Printf("run %d: %d file(s) %s (%s), can be undone with: filedo undo %d\n",
+			j.runID, copiedFiles, did, formatBytesInt64(copiedBytes), j.runID)
 	} else {
 		fmt.Printf("run %d: %d folder(s) created, can be undone with: filedo undo %d\n",
 			j.runID, len(pendingDirs), j.runID)
@@ -386,6 +430,7 @@ type dupUndoSession struct {
 	actedFiles     int64
 	actedBytes     int64
 	displacedBytes int64
+	newDirs        []string // folders the move target needs and that were not there before
 }
 
 func newDupUndoSession(opts fileduplicates.DuplicateOptions, summary string) *dupUndoSession {
@@ -396,7 +441,14 @@ func newDupUndoSession(opts fileduplicates.DuplicateOptions, summary string) *du
 	if opts.Permanent {
 		storage = "none"
 	}
+	var newDirs []string
+	if opts.Action == fileduplicates.MoveAction && !opts.Permanent && strings.TrimSpace(opts.TargetDir) != "" {
+		if a, err := fsx.Abs(opts.TargetDir); err == nil {
+			newDirs = missingDirsTopDown(a)
+		}
+	}
 	return &dupUndoSession{
+		newDirs:        newDirs,
 		action:         opts.Action,
 		targetDir:      opts.TargetDir,
 		conflictPolicy: opts.ConflictPolicy,
@@ -493,6 +545,24 @@ func (s *dupUndoSession) ensureJournalLocked(op, storage string) (*undoJournalWr
 	}
 	s.journal = j
 	s.storage = storage
+	// Before the first move: undo works backwards, so the folders go last, when they are empty again.
+	lines := make([]undoJournalLine, 0, len(s.newDirs))
+	for _, d := range s.newDirs {
+		s.seq++
+		lines = append(lines, undoJournalLine{
+			Kind:  undoJournalEntry,
+			Seq:   s.seq,
+			Op:    undoOpCreateDir,
+			Phase: undoPhaseDone,
+			Dst:   d,
+			IsDir: true,
+		})
+	}
+	if len(lines) > 0 {
+		if err := j.recordEntries(lines); err != nil {
+			return nil, err
+		}
+	}
 	return j, nil
 }
 
@@ -502,7 +572,7 @@ func (s *dupUndoSession) deleteFile(path string, size int64) error {
 		return removeWithLockRetry(nil, path)
 	}
 	absPath := filepath.Clean(path)
-	if a, err := filepath.Abs(absPath); err == nil {
+	if a, err := fsx.Abs(absPath); err == nil {
 		absPath = a
 	}
 	var mtime time.Time
@@ -600,7 +670,7 @@ func (s *dupUndoSession) deleteFilesBatch(items []fileduplicates.DuplicateFileIn
 		for wi, it := range wave {
 			absPath := filepath.Clean(it.Path)
 			if !filepath.IsAbs(absPath) {
-				if a, err := filepath.Abs(absPath); err == nil {
+				if a, err := fsx.Abs(absPath); err == nil {
 					absPath = a
 				}
 			}
@@ -709,7 +779,7 @@ func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int
 		if sterr != nil {
 			return sterr
 		}
-		if cerr := commitPartialWithLockRetry(ctx, partial, dst, info.ModTime(), false, nil); cerr != nil {
+		if cerr := commitPartialWithLockRetry(ctx, partial, dst, fsx.ModTimeOf(info), false, nil); cerr != nil {
 			partial.Abort()
 			return cerr
 		}
@@ -722,11 +792,11 @@ func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int
 	}
 
 	absSrc := filepath.Clean(src)
-	if a, err := filepath.Abs(absSrc); err == nil {
+	if a, err := fsx.Abs(absSrc); err == nil {
 		absSrc = a
 	}
 	absDst := filepath.Clean(dst)
-	if a, err := filepath.Abs(absDst); err == nil {
+	if a, err := fsx.Abs(absDst); err == nil {
 		absDst = a
 	}
 	info, err := os.Lstat(absSrc)
@@ -814,7 +884,7 @@ func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int
 		return werr
 	}
 
-	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, info.ModTime(), false, nil); cerr != nil {
+	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, fsx.ModTimeOf(info), false, nil); cerr != nil {
 		partial.Abort()
 		_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
 		return cerr
@@ -857,19 +927,34 @@ func (s *dupUndoSession) moveFile(ctx context.Context, src, dst string, size int
 
 func (s *dupUndoSession) replaceMoveFile(ctx context.Context, src, dst string, size int64) error {
 	if s == nil || s.permanent {
-		clearReadOnlyIfNeeded(dst)
-		if rerr := removeWithLockRetry(ctx, dst); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-			return rerr
+		// Nothing is deleted first: the rename or commit replaces dst (FILEDO-1081).
+		if sameVolumePath(src, dst) {
+			return placeReplacing(dst, func() error { return renameReplaceWithLockRetry(ctx, src, dst) })
 		}
-		return s.moveFile(ctx, src, dst, size)
+		info, err := os.Stat(src)
+		if err != nil {
+			return err
+		}
+		partial, _, sterr := copyFileStageVerified(src, dst, info)
+		if sterr != nil {
+			return sterr
+		}
+		if cerr := placeReplacing(dst, func() error {
+			return commitPartialWithLockRetry(ctx, partial, dst, fsx.ModTimeOf(info), true, nil)
+		}); cerr != nil {
+			partial.Abort()
+			return cerr
+		}
+		clearReadOnlyIfNeeded(src)
+		return removeWithLockRetry(ctx, src)
 	}
 
 	absSrc := filepath.Clean(src)
-	if a, err := filepath.Abs(absSrc); err == nil {
+	if a, err := fsx.Abs(absSrc); err == nil {
 		absSrc = a
 	}
 	absDst := filepath.Clean(dst)
-	if a, err := filepath.Abs(absDst); err == nil {
+	if a, err := fsx.Abs(absDst); err == nil {
 		absDst = a
 	}
 	srcInfo, err := os.Lstat(absSrc)
@@ -931,6 +1016,9 @@ func (s *dupUndoSession) replaceMoveFile(ctx context.Context, src, dst string, s
 			DstRecycleData: dstRec.DataPath,
 		})
 		if renErr := renameNoReplaceWithLockRetry(ctx, absSrc, absDst); renErr != nil {
+			if restoreDisplaced(dstRec, absDst) {
+				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+			}
 			return renErr
 		}
 		_ = j.recordEntry(undoJournalLine{
@@ -995,8 +1083,11 @@ func (s *dupUndoSession) replaceMoveFile(ctx context.Context, src, dst string, s
 		DstRecycleInfo: dstRec.InfoPath,
 		DstRecycleData: dstRec.DataPath,
 	})
-	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, srcInfo.ModTime(), false, nil); cerr != nil {
+	if cerr := commitPartialWithLockRetry(ctx, partial, absDst, fsx.ModTimeOf(srcInfo), false, nil); cerr != nil {
 		partial.Abort()
+		if restoreDisplaced(dstRec, absDst) {
+			_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+		}
 		return cerr
 	}
 	if srcInfo.Mode().Perm()&0o200 == 0 {

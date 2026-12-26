@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-colours.en.dark.png" width="984" height="861" alt="Colours: the window with its numbered parts">
-      <img class="on-light" src="../img/commander-settings-colours.en.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:19.3%;--y:31.9%" href="#e-scheme-mode" aria-label="1, Light and dark mode">1</a>
+      <img class="on-dark" src="../img/commander-settings-colours.en.dark.png" width="984" height="1561" alt="Colours: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-settings-colours.en.light.png" width="984" height="1561" alt="">
+      <a class="pin" style="--x:19.7%;--y:18.9%" href="#e-scheme-mode" aria-label="1, Light and dark mode">1</a>
+      <a class="pin" style="--x:19.7%;--y:21.7%" href="#e-classic-dialogs" aria-label="2, Classic dialogs and menus">2</a>
+      <a class="pin" style="--x:19.7%;--y:27.1%" href="#e-export-scheme" aria-label="3, Export this scheme">3</a>
+      <a class="pin" style="--x:19.7%;--y:29.9%" href="#e-import-scheme" aria-label="4, Import a scheme file">4</a>
+      <a class="pin" style="--x:19.7%;--y:32.7%" href="#e-read-far-file" aria-label="5, Far Manager colour file">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.5%" href="#e-help" aria-label="7, Help">7</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -54,14 +59,44 @@
         <p>Use separate light and dark schemes or keep one scheme. Preview the changes in the panels and save a new scheme to keep your edits.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+    <details class="el" id="e-classic-dialogs">
+      <summary><span class="mk">2</span><span><span class="name">Classic dialogs and menus</span><span class="one">Paint Commander's menus and file dialogs in the panel scheme.</span></span></summary>
+      <div class="full">
+        <p>Off at first. When on, menus and the copy, move, delete, queue, close, text, confirm, attributes and dates dialogs take the colours of the active panel scheme. Windows High Contrast always wins and restores the system colours.</p>
+      </div>
+    </details>
+    <details class="el" id="e-export-scheme">
+      <summary><span class="mk">3</span><span><span class="name">Export this scheme</span><span class="one">Save the current scheme as one file.</span></span></summary>
+      <div class="full">
+        <p>Writes the scheme to a portable JSON file that you can keep or move to another PC.</p>
+      </div>
+    </details>
+    <details class="el" id="e-import-scheme">
+      <summary><span class="mk">4</span><span><span class="name">Import a scheme file</span><span class="one">Add a scheme from a JSON file.</span></span></summary>
+      <div class="full">
+        <p>The file is checked first and then added to your schemes. The file you choose is only read.</p>
+      </div>
+    </details>
+    <details class="el" id="e-read-far-file">
+      <summary><span class="mk">5</span><span><span class="name">Far Manager colour file</span><span class="one">Take colours from Far Manager.</span></span></summary>
+      <div class="full">
+        <p>Reads a .farconfig or .reg colour file and makes a scheme of your own from it. The file is only read; entries Commander does not know are skipped.</p>
+      </div>
+    </details>
+    <details class="el" id="e-contrast">
+      <summary><span class="mk">6</span><span><span class="name">Readability and extra colours</span><span class="one">Each text colour shows how well it reads against its background.</span></span></summary>
+      <div class="full">
+        <p>The number beside a colour is the contrast ratio. Below 4.5:1 it is marked as low, but nothing is blocked, so a classic palette stays exact. The title bars and folder tabs of the active and inactive panels have colours of their own.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
       <div class="full">
         <p>Press F1 or choose the Help button.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171739, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Search files</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Search files</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Search files</h1></div>
+    <p class="lead">Find names and text while Commander stays available</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-search.en.dark.png" width="1286" height="804" alt="Search files: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-search.en.light.png" width="1286" height="804" alt="">
+      <a class="pin" style="--x:69.2%;--y:96.0%" href="#e-help" aria-label="7, Help">7</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Choose a place and search conditions, then press Search.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-criteria">
+      <summary><span class="mk">1</span><span><span class="name">Search conditions</span><span class="one">Limit a search by name, place and other details.</span></span></summary>
+      <div class="full">
+        <p>Enter a name mask or regular expression, choose folders, and set depth, exclusions, size, date or attributes. Add text, ZIP names or duplicate checks when needed.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Alt</kbd> + <kbd>F7</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-text">
+      <summary><span class="mk">2</span><span><span class="name">Search inside files</span><span class="one">Find text in files with a selected encoding.</span></span></summary>
+      <div class="full">
+        <p>Enter the text to find and choose how it is matched. Locked or unreadable files are counted and skipped so the rest of the search can continue.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-results">
+      <summary><span class="mk">3</span><span><span class="name">Read the results</span><span class="one">Open a result or go to its folder.</span></span></summary>
+      <div class="full">
+        <p>Results appear as the search finds them. Select one to inspect it, open it, or move the active panel to its folder. Search runs in its own window, so Commander remains usable.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-stop">
+      <summary><span class="mk">4</span><span><span class="name">Stop a search</span><span class="one">Stop the current search and keep results already found.</span></span></summary>
+      <div class="full">
+        <p>Press Stop to end the search. Results already listed remain available.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-feed">
+      <summary><span class="mk">5</span><span><span class="name">Feed results to the working list</span><span class="one">Send selected results to the working list.</span></span></summary>
+      <div class="full">
+        <p>Choose results and use Feed to list to collect them in the working list. You can then run one operation over the selected files.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-column">
+      <summary><span class="mk">6</span><span><span class="name">Column value</span><span class="one">Filter by a value such as a picture width or a checksum.</span></span></summary>
+      <div class="full">
+        <p>Pick a column, a comparison (contains, equals, greater or less, empty or not) and a value. Files whose value cannot be read are left out. A saved search keeps the column filter, and Stop cancels the reading.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-settings-search.html"><b>Search</b><span class="pill">Window</span><small>Saved searches, text encodings and result handoff</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

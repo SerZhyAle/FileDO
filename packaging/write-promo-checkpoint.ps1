@@ -58,6 +58,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
+$global:LASTEXITCODE = 0
 
 $owner     = 'SerZhyAle'
 $repoName  = 'FileDO'
@@ -147,7 +149,7 @@ function Get-HttpState {
             $code = $null
             $err = "request failed: $($_.Exception.Message)"
         }
-        if ($try -lt 2) { Start-Sleep -Seconds 2 }
+        if ($try -lt 2) { Wait-FileDoDelay -For '2s' }
     }
     return [pscustomobject]@{ Code = $code; Body = $body; Error = $err; Url = $Url }
 }
@@ -507,8 +509,8 @@ foreach ($pair in @(@('landing', $landing), @('sitemap', $sitemap), @('robotsPro
 
 $outFile = Join-Path $OutDir "$Date.md"
 $previous = $null
-if (Test-Path -LiteralPath $OutDir -PathType Container) {
-    $previous = Get-ChildItem -LiteralPath $OutDir -Filter '*.md' -File |
+if (Test-FileDoPath -Path $OutDir -PathType Container) {
+    $previous = @(Get-FileDoListing -Path $OutDir -Name '*.md' | ForEach-Object { [IO.FileInfo]$_ }) |
         Where-Object { $_.Name -match '^(\d{4}-\d{2}-\d{2})(?:-baseline)?\.md$' -and $Matches[1] -le $Date -and $_.Name -ne "$Date.md" } |
         Sort-Object -Property @{ Expression = { $_.Name.Substring(0, 10) }; Descending = $true }, @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true } |
         Select-Object -First 1
@@ -695,7 +697,7 @@ if ($deltaFile) {
 }
 
 try {
-    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    New-FileDoDirectory -Path $OutDir
     [IO.File]::WriteAllText($outFile, (($L -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
 } catch {
     Write-Host "write-promo-checkpoint: FAIL (cannot write $outFile : $($_.Exception.Message))" -ForegroundColor Red

@@ -17,7 +17,9 @@ import (
 	"golang.org/x/crypto/blake2b"
 	"golang.org/x/term"
 
+	"filedo/callstat"
 	"filedo/fdsec"
+	"filedo/fsx"
 )
 
 // The fdsec command surface (spec 5.1, owner grammar 2026-09-20):
@@ -43,6 +45,13 @@ const (
 var fdsecExitCode int
 
 var errFdsecUsage = errors.New("fdsec usage")
+
+// usageError is a refusal of the usage class: errors.Is finds errFdsecUsage, and
+// the text is the reason alone, without the name of the class.
+type usageError struct{ text string }
+
+func (e *usageError) Error() string { return e.text }
+func (e *usageError) Unwrap() error { return errFdsecUsage }
 
 // fdsecEventSafeError keeps the full error for the console while giving the
 // event stream a message that cannot contain a sealed filename (rule 13).
@@ -148,7 +157,7 @@ func fdsecHumanizeError(err error) error {
 }
 
 func usagef(format string, args ...interface{}) error {
-	return fmt.Errorf("%w: %s", errFdsecUsage, fmt.Sprintf(format, args...))
+	return &usageError{fmt.Sprintf(format, args...)}
 }
 
 // isFdsecOp reports whether an operation token (target-first grammar,
@@ -187,16 +196,20 @@ func fdsecTargetKind(target string) string {
 		}
 		return "network"
 	}
-	// An existing regular file wins over the one-letter drive heuristic: a
-	// file called `a` is a file, not drive A: (FDSEC-14).
-	if fi, err := os.Stat(target); err == nil && fi.Mode().IsRegular() && !driveRootSpelling.MatchString(target) {
-		return "file"
+	// An existing regular file or folder wins over the one-letter drive
+	// heuristic: a file or folder called `a` is not drive A: (FDSEC-14, FILEDO-1146).
+	if !driveRootSpelling.MatchString(target) {
+		if fi, err := os.Stat(target); err == nil {
+			if fi.Mode().IsRegular() {
+				return "file"
+			}
+			if fi.IsDir() {
+				return "folder"
+			}
+		}
 	}
 	if driveRootSpelling.MatchString(target) || (len([]rune(target)) == 1 && isASCIILetter(target)) {
 		return "device"
-	}
-	if fi, err := os.Stat(target); err == nil && fi.IsDir() {
-		return "folder"
 	}
 	return "file"
 }
@@ -357,7 +370,7 @@ func runFdsecTargetOp(cmdTypeName, path string, opArgs []string, hl *HistoryLogg
 // the Explorer integration (fdsec_register.go).
 func handleFdsecCommand(args []string, hl *HistoryLogger) error {
 	if len(args) < 1 {
-		return usagef("fdsec needs a sub-verb: info <container> [password], verify <container> [password], register, unregister")
+		return usagef("fdsec needs a sub-verb: info <container> [password], verify <container> [password], list <container>, extract <container> (to <folder> | --temp), register, unregister")
 	}
 	sub := strings.ToLower(args[0])
 	if rerr := refuseUnsupportedResume("fdsec "+sub, activeResume()); rerr != nil {
@@ -365,6 +378,38 @@ func handleFdsecCommand(args []string, hl *HistoryLogger) error {
 		return rerr
 	}
 	switch sub {
+	case "list", "extract":
+		if len(args) < 2 {
+			return usagef("fdsec %s needs a container path", sub)
+		}
+		path := args[1]
+		if fdsecCredentialToken(path) || fdsecContainerSlotUnrecognised(path, len(args) > 2) {
+			return usagef("fdsec %s: the container path comes first: filedo fdsec %s <container>; a path on drive P: is written in full (P:\\folder\\file.fd-sec)", sub, sub)
+		}
+		hl.SetCommand("fdsec "+sub, path, sub)
+		kind := runActs
+		if sub == "list" {
+			kind = runJudges
+		}
+		beginRun(kind, "fdsec "+sub, path, append([]string{"fdsec"}, args...))
+		if isAtomicMode() {
+			return refuseAtomicIrreversible("fdsec "+sub, "a container is only read, and every extracted file is verified before it takes its name")
+		}
+		if isDryRun() {
+			return refuseDryRunOnReadOnly("fdsec "+sub, "fdsec list shows what a container holds without writing anything")
+		}
+		if perr := refusePlanOutUnsupported("fdsec " + sub); perr != nil {
+			return perr
+		}
+		restoreModes, rmErr := applyPendingRunModes("fdsec " + sub)
+		if rmErr != nil {
+			return usagef("%v", rmErr)
+		}
+		defer restoreModes()
+		if sub == "list" {
+			return fdsecHumanizeError(fdsecList(path, args[2:], hl))
+		}
+		return fdsecHumanizeError(fdsecExtract(path, args[2:], hl))
 	case "info", "verify":
 		if len(args) < 2 {
 			return usagef("fdsec %s needs a container path", sub)
@@ -429,7 +474,7 @@ func handleFdsecCommand(args []string, hl *HistoryLogger) error {
 		}
 		return handleFdsecRegister(sub, args[1:])
 	}
-	return usagef("unknown fdsec sub-verb %q: want info, verify, register or unregister", sub)
+	return usagef("unknown fdsec sub-verb %q: want info, verify, list, extract, register or unregister", sub)
 }
 
 // fdsecSecureSummary is the structured machine-readable summary for one packed container.
@@ -501,6 +546,8 @@ func parseFdsecArgs(args []string, verb string) (*fdsecOpts, error) {
 			continue
 		}
 		switch {
+		case lt == "nohist" || lt == "no_history":
+			// History modifier, not an option or a password (same as fdsec list/extract).
 		case fdsecOptionWords[lt]:
 			// One vocabulary for the parser and the redactor (FDSEC-18).
 			switch lt {
@@ -602,6 +649,23 @@ func resolveFdsecCredential(o *fdsecOpts, confirm bool) (fdsec.Credential, error
 	return resolveCredential(credArg{o.credSrc, o.credVal}, confirm, "Password (no echo; empty = obfuscation only, no secrecy): ")
 }
 
+// fdsecOpenPrompt builds the plain password prompt for opening an existing
+// container, showing only its base file name instead of creation-time jargon
+// or a full local path.
+func fdsecOpenPrompt(path string) string {
+	name := filepath.Base(path)
+	if name == "" || name == "." || name == ".." || name == "/" || name == string(filepath.Separator) {
+		return "Enter password to open container (input is hidden): "
+	}
+	return fmt.Sprintf("Enter password to open %s (input is hidden): ", name)
+}
+
+// resolveFdsecOpenCredential resolves the credential for opening an existing
+// container with a plain file-named prompt.
+func resolveFdsecOpenCredential(o *fdsecOpts, path string) (fdsec.Credential, error) {
+	return resolveCredential(credArg{o.credSrc, o.credVal}, false, fdsecOpenPrompt(path))
+}
+
 // fdsecConsumedEnv keeps the value of every variable a pe: credential has
 // already taken out of the environment, keyed by its upper-cased name (Windows
 // names are case-insensitive), so a later line of the same batch that names it
@@ -683,13 +747,29 @@ func fdsecKeyfileDigest(path string) ([32]byte, error) {
 // asks, and a refusal that arrives after the password was typed is a refusal
 // that wasted a secret.
 func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
+	return fdsecSecureTargets(path, nil, args, hl)
+}
+
+func fdsecSecureTargets(path string, selection, args []string, hl *HistoryLogger) error {
 	o, err := parseFdsecArgs(args, "secure")
+	if err == nil && o.credSrc == "bare" && strings.HasPrefix(o.credVal, "-") {
+		// FD-SEC-CONTRACT: a lone last word is the password. One that looks like an option may be a typo, and
+		// then nobody knows the password of the container.
+		fmt.Fprintln(os.Stderr, "Warning: the last word is not an option of secure, so it is the password of the container.")
+	}
 	if err != nil {
 		return err
 	}
-	masked := strings.ContainsAny(filepath.Base(path), "*?")
+	listed := selection != nil
+	if listed && o.credSrc == "bare" {
+		return usagef("secure with --items-from requires an explicit credential such as pe:<VAR> or pf:<file>")
+	}
+	masked := !listed && strings.ContainsAny(filepath.Base(path), "*?")
+	multi := listed || masked
 	targets := []string{path}
-	if masked {
+	if listed {
+		targets = selection
+	} else if masked {
 		matches, gerr := fdsecExpandMask(path)
 		if gerr != nil {
 			return fmt.Errorf("expand mask %s: %w", path, gerr)
@@ -698,23 +778,44 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 			return fmt.Errorf("no file matches %s", path)
 		}
 		targets = matches
-		// A mask with `to` naming one exact file would send every match to
-		// that one path - the second overwriting or colliding with the first,
-		// whose original may already be gone (FDSEC-03). A mask goes to a
-		// folder or beside its sources, never to one file.
-		if o.haveTo {
-			if st, err := os.Stat(o.to); err != nil || !st.IsDir() {
-				return usagef("a mask packs one container per file, so to must name an existing folder, not %s", o.to)
-			}
+	}
+	if multi && o.haveTo {
+		if st, err := os.Stat(o.to); err != nil || !st.IsDir() {
+			return usagef("a selection packs one container per target, so to must name an existing folder, not %s", o.to)
 		}
 	}
 
 	var firstErr error
 	skipped := 0
 	screened := make([]string, 0, len(targets))
+	seen := make(map[string]bool)
+	var parents map[string]bool
+	if listed && (o.del || o.wipe) {
+		parents = selectedParents(targets)
+	}
 	for _, t := range targets {
-		if serr := fdsecScreenSource(t); serr != nil {
-			if !masked {
+		if listed {
+			if runStopRequested() {
+				return errFdsecStopped
+			}
+			key := strings.ToLower(filepath.Clean(t))
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		serr := fdsecScreenSource(t)
+		if listed && serr == nil {
+			if fdsecRootTarget(t) {
+				serr = exitClassf(12, "%s is a drive or share root; select files or ordinary folders", t)
+			} else if o.suite2 && fdsecIsDir(t) {
+				serr = usagef("suite2 only seals files: %s is a folder", t)
+			} else if parents[strings.ToLower(filepath.Clean(t))] {
+				serr = usagef("%s contains another selected target; remove the child from the list or keep originals", t)
+			}
+		}
+		if serr != nil {
+			if !multi {
 				return serr
 			}
 			if firstErr == nil {
@@ -744,7 +845,7 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 				if o.suite2 {
 					return usagef("%s is a folder, and suite 2 seals exactly one file; a folder packs as suite 3 - drop suite2", t)
 				}
-				abs, aerr := filepath.Abs(t)
+				abs, aerr := fsx.Abs(t)
 				if aerr != nil {
 					return aerr
 				}
@@ -805,13 +906,16 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 		}
 		fmt.Printf("Dry run (secure): would pack %d file(s) (%s) from %d target(s), skipped %d; nothing written.\n",
 			plannedFiles, formatBytesInt64(plannedBytes), len(screened), skipped)
+		if listed {
+			return firstErr
+		}
 		return nil
 	}
 
 	if o.del && !o.wipe && !o.permanent {
 		byVol := make(map[string]int64)
 		for _, t := range screened {
-			absT, aerr := filepath.Abs(t)
+			absT, aerr := fsx.Abs(t)
 			if aerr != nil {
 				absT = t
 			}
@@ -874,9 +978,12 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 	}
 	var maskCPPath, maskKeyHash string
 	maskItems := make(map[string]fdsecMaskCheckpointItem)
-	if masked {
-		maskKey := strings.ToLower(canonicalResumePath(filepath.Dir(path))) + "\x00" +
-			strings.ToLower(filepath.Base(path)) + "\x00" +
+	if multi {
+		sourceKey := strings.ToLower(canonicalResumePath(filepath.Dir(path))) + "\x00" + strings.ToLower(filepath.Base(path))
+		if listed {
+			sourceKey = itemSelectionKey(selection)
+		}
+		maskKey := sourceKey + "\x00" +
 			strings.ToLower(o.to) + "\x00" +
 			fmt.Sprintf("s2=%v;ren=%v", o.suite2, o.rename)
 		maskKeyHash = sha256HexString(maskKey)
@@ -900,7 +1007,7 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 		}
 	}
 	saveMaskCP := func() {
-		if !masked || maskCPPath == "" || len(maskItems) == 0 {
+		if !multi || maskCPPath == "" || len(maskItems) == 0 {
 			return
 		}
 		_ = saveCheckpointJSON(maskCPPath, fdsecMaskCheckpointState{
@@ -912,7 +1019,7 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 		})
 	}
 
-	if masked {
+	if multi {
 		maskResults = make([]fdsecSecureSummary, 0, len(screened))
 		o.secureResults = &maskResults
 	}
@@ -922,14 +1029,14 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 			saveMaskCP()
 			recordResumeNext("Re-run with --resume to continue sealing remaining files.")
 			fmt.Printf("Stopped: %d of %d packed; the rest were not touched.\n", packed, len(screened))
-			if masked {
+			if multi {
 				recordFdsecMaskSummary(maskResults, packed, skipped, failed)
 			}
 			finishFdsecSecureUndo(o, true, failed > 0)
 			return errFdsecStopped
 		}
 		var srcHash, srcFpHash, expectedDstHash string
-		if masked {
+		if multi {
 			srcHash = sha256HexString(strings.ToLower(canonicalResumePath(t)))
 			if fi, serr := os.Stat(t); serr == nil {
 				if !fi.IsDir() {
@@ -958,13 +1065,13 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 				saveMaskCP()
 				recordResumeNext("Re-run with --resume to continue sealing remaining files.")
 				fmt.Printf("Stopped: %d of %d packed; the rest were not touched.\n", packed, len(screened))
-				if masked {
+				if multi {
 					recordFdsecMaskSummary(maskResults, packed, skipped, failed)
 				}
 				finishFdsecSecureUndo(o, true, failed > 0)
 				return perr
 			}
-			if !masked {
+			if !multi {
 				finishFdsecSecureUndo(o, false, true)
 				return perr
 			}
@@ -985,7 +1092,7 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 		}
 		packed++
 	}
-	if masked {
+	if multi {
 		if resumedMask > 0 {
 			runNumber("resumedFiles", int64(resumedMask))
 			runData("resumed", true)
@@ -1007,7 +1114,7 @@ func fdsecSecure(path string, args []string, hl *HistoryLogger) error {
 
 func fdsecRecycleEntry(o *fdsecOpts, absPath string, isDir bool, size int64, modTime time.Time, mode uint32, fileCount int64) error {
 	cleanPath := filepath.Clean(absPath)
-	if a, aerr := filepath.Abs(cleanPath); aerr == nil {
+	if a, aerr := fsx.Abs(cleanPath); aerr == nil {
 		cleanPath = a
 	}
 	if !isDir && modTime.IsZero() {
@@ -1189,7 +1296,7 @@ func fdsecScreenSource(path string) error {
 			return fmt.Errorf("%s is a reparse point (junction/symlink/mount point) and is refused as a source", path)
 		}
 		if vol := filepath.VolumeName(path); vol != "" {
-			if abs, aerr := filepath.Abs(path); aerr == nil && filepath.Clean(abs) == filepath.Clean(vol+`\`) {
+			if abs, aerr := fsx.Abs(path); aerr == nil && filepath.Clean(abs) == filepath.Clean(vol+`\`) {
 				return fmt.Errorf("%s is the root of a drive: secure packs one folder, never a whole drive", path)
 			}
 		}
@@ -1264,6 +1371,7 @@ func fdsecSecureOne(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histor
 		if err != nil {
 			return err
 		}
+		removeOldFdsecPartials(dstPath)
 		opts := []fdsec.StreamOption{newFdsecTracker("secure", fi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt()}
 		if replace {
 			opts = append(opts, fdsec.AllowReplace())
@@ -1607,7 +1715,7 @@ func fdsecIsDir(p string) bool {
 
 // fdsecPathKey is a path in the form two spellings of one path share.
 func fdsecPathKey(p string) string {
-	if abs, err := filepath.Abs(p); err == nil {
+	if abs, err := fsx.Abs(p); err == nil {
 		p = abs
 	}
 	return strings.ToLower(filepath.Clean(p))
@@ -1718,7 +1826,7 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 		credSupplied := o.credSrc != ""
 		isTree := false
 		if credSupplied {
-			cred, cerr := resolveFdsecCredential(o, false)
+			cred, cerr := resolveFdsecOpenCredential(o, path)
 			if cerr != nil {
 				return cerr
 			}
@@ -1824,7 +1932,7 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 	if jsonOutputMode && o.del && !o.assumeYes {
 		return wrapInteractiveRefusal(usagef("deleting the container after unsecure requires confirmation; pass -y to proceed without a prompt"))
 	}
-	cred, err := resolveFdsecCredential(o, false)
+	cred, err := resolveFdsecOpenCredential(o, path)
 	if err != nil {
 		return err
 	}
@@ -1868,8 +1976,9 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 		if err != nil {
 			return err
 		}
+		removeDeadFdsecRestores(dir)
 	}
-	tmp, err := os.CreateTemp(dir, ".fdsec-restore-*")
+	tmp, err := os.CreateTemp(dir, fdsecRestorePattern())
 	if err != nil {
 		return err
 	}
@@ -1920,7 +2029,7 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", tmp); err != nil {
 		return err
 	}
 	if err := tmp.Close(); err != nil {
@@ -2090,6 +2199,9 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 					if dstInfo.IsDir() || !dstInfo.Mode().IsRegular() || isInspectReparseLink(finalPath, dstInfo) {
 						return fdsecScreenEventError(exitClassf(10, "cannot replace non-file destination in %s", filepath.Dir(finalPath)))
 					}
+					if err := fsx.KeepWhenReplaced(finalPath, tmpPath); err != nil {
+						return fdsecScreenEventError(err)
+					}
 					if !o.permanent {
 						volRoot, _ := volumeRootForUndoPath(finalPath)
 						ok, reason, perr := checkRecyclePreflight(map[string]int64{volRoot: dstInfo.Size()})
@@ -2197,7 +2309,9 @@ func fdsecUnsecure(path string, args []string, hl *HistoryLogger) error {
 					return usagef("the restored file would replace the container it comes from; name another destination with to <path>")
 				}
 				if replace {
-					err = renameReplace(tmpPath, finalPath)
+					if err = fsx.KeepWhenReplaced(finalPath, tmpPath); err == nil {
+						err = renameReplace(tmpPath, finalPath)
+					}
 				} else {
 					err = renameNoReplace(tmpPath, finalPath)
 				}
@@ -2356,7 +2470,7 @@ func fdsecDeleteContainer(path string, src *os.File, o *fdsecOpts, hl *HistoryLo
 	}
 	if !o.permanent {
 		absContainer := filepath.Clean(path)
-		if a, aerr := filepath.Abs(absContainer); aerr == nil {
+		if a, aerr := fsx.Abs(absContainer); aerr == nil {
 			absContainer = a
 		}
 		volRoot, _ := volumeRootForUndoPath(absContainer)
@@ -2502,7 +2616,7 @@ func fdsecInfo(path string, args []string, hl *HistoryLogger) error {
 	if _, err := os.Stat(path); err != nil {
 		return err
 	}
-	cred, err := resolveFdsecCredential(o, false)
+	cred, err := resolveFdsecOpenCredential(o, path)
 	if err != nil {
 		return err
 	}
@@ -2576,7 +2690,7 @@ func fdsecVerify(path string, args []string, hl *HistoryLogger) error {
 		return err
 	}
 	containerSize := fi.Size()
-	cred, err := resolveFdsecCredential(o, false)
+	cred, err := resolveFdsecOpenCredential(o, path)
 	if err != nil {
 		return err
 	}
@@ -2722,7 +2836,7 @@ func wipeFileInPlace(path string) error {
 		}
 		written += n
 	}
-	if err := f.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", f); err != nil {
 		f.Close()
 		return err
 	}
@@ -2786,11 +2900,10 @@ func fdsecExpandMask(mask string) ([]string, error) {
 		}
 		return nil, err
 	}
-	pattern = strings.ReplaceAll(pattern, "[", "[[]")
 	var out []string
 	for _, e := range entries {
-		if ok, _ := filepath.Match(pattern, e.Name()); ok {
-			out = append(out, filepath.Join(dir, e.Name()))
+		if fsx.MatchName(pattern, e.Name()) {
+			out = append(out, fsx.Child(dir, e.Name()))
 		}
 	}
 	return out, nil

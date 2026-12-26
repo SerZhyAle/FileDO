@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Columns</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Columns</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Columns</h1></div>
+    <p class="lead">Column views: which ones show, what they list, and their widths</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-columns.en.dark.png" width="984" height="1161" alt="Columns: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-settings-columns.en.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:19.7%;--y:6.1%" href="#e-colview-folder-sizes" aria-label="1, Visible column views">1</a>
+      <a class="pin" style="--x:19.7%;--y:56.7%" href="#e-columns-reset-all" aria-label="2, Reset widths and sorting for all views">2</a>
+      <a class="pin" style="--x:18.5%;--y:63.7%" href="#e-list" aria-label="3, Column view list">3</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="6, Help">6</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <p>Change these settings in any order.</p>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-colview-folder-sizes">
+      <summary><span class="mk">1</span><span><span class="name">Visible column views</span><span class="one">Choose which column views the column menu shows first.</span></span></summary>
+      <div class="full">
+        <p>There is one switch for each of the 14 built-in views. Folder sizes and dates, and Photo date taken and size, are on at first. A view that is off is not lost: it stays under More column views in the menu.</p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-reset-all">
+      <summary><span class="mk">2</span><span><span class="name">Reset widths and sorting for all views</span><span class="one">Forget every column width you changed and sort by name again.</span></span></summary>
+      <div class="full">
+        <p>Reset all clears the remembered widths and restores sorting by name in every view. The columns of each view stay as they are.</p>
+      </div>
+    </details>
+    <details class="el" id="e-list">
+      <summary><span class="mk">3</span><span><span class="name">Column view list</span><span class="one">All views with their keys and columns.</span></span></summary>
+      <div class="full">
+        <p>The tick shows or hides a view. Select one view to edit its columns, reset its widths and sorting, or restore the columns it had at first. You can filter the list by name, key or column.</p>
+      </div>
+    </details>
+    <details class="el" id="e-edit">
+      <summary><span class="mk">4</span><span><span class="name">Edit columns</span><span class="one">Change the name of a view and the columns it lists.</span></span></summary>
+      <div class="full">
+        <p>Type the column field names in the order you want, separated by spaces or commas; the window lists every field that is available. Leave the name empty to keep the built-in one. An unknown field is refused with its name.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-keys">
+      <summary><span class="mk">5</span><span><span class="name">Keys and headers</span><span class="one">Switch a panel to a view and adjust it from the panel itself.</span></span></summary>
+      <div class="full">
+        <p>Ctrl+1 to Ctrl+0 and Ctrl+Shift+1 to Ctrl+Shift+4 choose one of the 14 views, Shift+F1 opens the column view menu (Alt+K with Norton or DOS keys) and Ctrl+Shift+F2 switches comments on and off. Click a header to sort, drag its border to resize, double-click the border to fit. Widths and sorting are remembered for each view. Values that take time fill in while you keep working.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Shift</kbd> + <kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>General</b><span class="pill">Window</span><small>Language, light or dark, colour scheme and keys</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

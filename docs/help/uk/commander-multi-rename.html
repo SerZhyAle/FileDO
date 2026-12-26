@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Перейменувати групу</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Перейменувати групу</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Перейменувати групу</h1></div>
+    <p class="lead">Перейменуйте багато файлів одразу й побачте кожну нову назву заздалегідь.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-multi-rename.uk.dark.png" width="888" height="605" alt="Перейменувати групу: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-multi-rename.uk.light.png" width="888" height="605" alt="">
+      <a class="pin" style="--x:1.6%;--y:4.6%" href="#e-preset" aria-label="1, Шаблон">1</a>
+      <a class="pin" style="--x:36.7%;--y:4.6%" href="#e-name-mask" aria-label="2, Маски назви та розширення">2</a>
+      <a class="pin" style="--x:1.6%;--y:26.4%" href="#e-find" aria-label="3, Знайти й замінити">3</a>
+      <a class="pin" style="--x:1.6%;--y:33.3%" href="#e-case" aria-label="4, Регістр літер">4</a>
+      <a class="pin" style="--x:27.7%;--y:33.3%" href="#e-counter" aria-label="5, Лічильник">5</a>
+      <a class="pin" style="--x:1.6%;--y:39.0%" href="#e-cyrflip" aria-label="6, Виправити розкладку або CapsLock">6</a>
+      <a class="pin" style="--x:1.6%;--y:44.6%" href="#e-preview" aria-label="7, Поточні й нові назви">7</a>
+      <a class="pin" style="--x:67.5%;--y:94.4%" href="#e-start" aria-label="8, Перейменувати через FileDO">8</a>
+      <a class="pin" style="--x:63.6%;--y:94.4%" href="#e-help" aria-label="11, Довідка">11</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <ol class="order">
+    <li>Виділіть файли або теки на панелі й натисніть Ctrl+M.</li>
+    <li>Виберіть готовий шаблон <a class="ref" href="#e-preset">1</a> або напишіть власну маску назви <a class="ref" href="#e-name-mask">2</a>.</li>
+    <li>Прочитайте нові назви у списку <a class="ref" href="#e-preview">7</a>, потім натисніть «Перейменувати через FileDO» <a class="ref" href="#e-start">8</a>.</li>
+  </ol>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-preset">
+      <summary><span class="mk">1</span><span><span class="name">Шаблон</span><span class="one">Шість готових правил, які заповнюють поля за вас.</span></span></summary>
+      <div class="full">
+        <p>Виконавець і назва з тегів музики, назва і дата зйомки, підкреслення в пробіли, нижній регістр, назва батьківської теки з номером або назва продукту та версія. Після вибору будь-яке поле можна змінити.</p>
+      </div>
+    </details>
+    <details class="el" id="e-name-mask">
+      <summary><span class="mk">2</span><span><span class="name">Маски назви та розширення</span><span class="one">Звичайний текст і літери у квадратних дужках, замість яких підставляються відомості про файл.</span></span></summary>
+      <div class="full">
+        <p>[N] - поточна назва, [E] - розширення, [C] - лічильник, [P] - назва теки. [Y] [M] [D] і [h] [m] [s] - дата й час останньої зміни файлу; великі й малі літери різняться. [T] - дата зйомки фото, [A] та [I] - виконавець і назва пісні, [PN] та [V] - назва продукту й версія програми. Приклад: маска «Відпустка [C] [N]» перетворює «пляж» на «Відпустка 1 пляж». Тека розширення не має.</p>
+      </div>
+    </details>
+    <details class="el" id="e-find">
+      <summary><span class="mk">3</span><span><span class="name">Знайти й замінити</span><span class="one">Замініть частину тексту в кожній назві.</span></span></summary>
+      <div class="full">
+        <p>Замінюється кожен збіг у новій назві; розширення не зачіпається, великі й малі літери не розрізняються. Щоб видалити текст, залиште поле «Замінити на» порожнім. «Регулярний вираз» вмикайте, лише якщо знаєте його правила: тоді пошук іде за ними, і регістр літер важливий.</p>
+      </div>
+    </details>
+    <details class="el" id="e-case">
+      <summary><span class="mk">4</span><span><span class="name">Регістр літер</span><span class="one">Зробіть літери малими, великими або великими на початку слів.</span></span></summary>
+      <div class="full">
+        <p>Змінюється вся нова назва разом із розширенням. «Як є» залишає літери без змін.</p>
+      </div>
+    </details>
+    <details class="el" id="e-counter">
+      <summary><span class="mk">5</span><span><span class="name">Лічильник</span><span class="one">Задайте номери, які [C] підставляє в назви.</span></span></summary>
+      <div class="full">
+        <p>«Лічильник з» - перший номер, «Крок» - наскільки більший номер кожного наступного файлу, «Цифр» доповнює короткі номери нулями: за 3 цифр вийде 001, 002, 003. Доки в масці немає [C], номери ні на що не впливають.</p>
+      </div>
+    </details>
+    <details class="el" id="e-cyrflip">
+      <summary><span class="mk">6</span><span><span class="name">Виправити розкладку або CapsLock</span><span class="one">Необов'язковий крок для назв, набраних не в тій розкладці або з увімкненим CapsLock.</span></span></summary>
+      <div class="full">
+        <p>Потрібен CyrFlip на цьому ПК. Виберіть напрямок і натисніть кнопку: нові назви у списку виправляться, самі файли поки не змінюються. Робіть це останнім кроком: зміна будь-якого поля скасовує виправлення. Приховати цей крок можна в налаштуваннях, «Шаблони перейменування».</p>
+      </div>
+    </details>
+    <details class="el" id="e-preview">
+      <summary><span class="mk">7</span><span><span class="name">Поточні й нові назви</span><span class="one">Подивіться, якою стане кожна назва, ще до перейменування.</span></span></summary>
+      <div class="full">
+        <p>Список змінюється слідом за кожною вашою правкою. Стовпець «Стан» показує проблеми: «Ім'я вже зайняте» - два файли отримали б одну назву або така назва вже є; «Немає значення для маски» - файл не має таких відомостей, наприклад дати зйомки. Змінюйте маску, доки в кожному рядку не буде «Буде перейменовано» або «Без змін».</p>
+      </div>
+    </details>
+    <details class="el" id="e-start">
+      <summary><span class="mk">8</span><span><span class="name">Перейменувати через FileDO</span><span class="one">Перейменуйте все зі списку одним завданням.</span></span></summary>
+      <div class="full">
+        <p>Кнопка доступна, коли змінюється хоча б одна назва й у жодному рядку немає проблеми. Спершу файли перевіряються ще раз; якщо якийсь змінився, нічого не перейменовується. Якщо завдання перерветься на півдорозі, уже змінені назви повернуться.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">9</span><span><span class="name">Скасувати перейменування</span><span class="one">Поверніть усі попередні назви однією дією.</span></span></summary>
+      <div class="full">
+        <p>Натисніть Ctrl+Z у головному вікні. Скільки б файлів не було перейменовано, одне скасування поверне всі назви.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-column">
+      <summary><span class="mk">10</span><span><span class="name">Значення стовпців у назвах</span><span class="one">Підставити значення стовпця файлу в його нову назву.</span></span></summary>
+      <div class="full">
+        <p>Виберіть стовпець у списку «Вставити стовпець..» або впишіть у маску [=provider.field], наприклад [=filedo.crc32]. Попередній перегляд заповнює значення в міру читання та замінює знаки, неприпустимі в назві файлу. Поки якесь значення відсутнє або ще читається, «Перейменувати через FileDO» недоступне.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-settings-rename-presets.html"><b>Шаблони перейменування</b><span class="pill">Вікно</span><small>Готові правила перейменування та крок CyrFlip</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Смуга завдань</b><span class="pill">Вікно</span><small>Що виконується й чекає - під панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

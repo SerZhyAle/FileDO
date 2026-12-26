@@ -27,6 +27,8 @@ param([switch]$Check)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
+$global:LASTEXITCODE = 0
 $begin = '<!-- BEGIN GENERATED: command-reference -->'
 $end = '<!-- END GENERATED: command-reference -->'
 
@@ -37,7 +39,7 @@ function Stop-Unverified([string]$why) {
 
 $utf8 = [Text.UTF8Encoding]::new($false)
 $dbPath = Join-Path $root 'catalog\commands.json'
-if (-not (Test-Path -LiteralPath $dbPath)) { Stop-Unverified 'catalog/commands.json is missing' }
+if (-not (Test-FileDoPath -Path $dbPath)) { Stop-Unverified 'catalog/commands.json is missing' }
 try { $db = [IO.File]::ReadAllText($dbPath, $utf8) | ConvertFrom-Json } catch { Stop-Unverified "catalog/commands.json does not parse: $($_.Exception.Message)" }
 
 # README file, catalog locale, the Operations heading text, and the fixed table words of that language.
@@ -120,11 +122,12 @@ function New-Block($t, $loc) {
 
 $stale = [System.Collections.Generic.List[string]]::new()
 $written = 0
+$missing = @(Get-FileDoMissingPath -Path @($targets | ForEach-Object { Join-Path $root $_.File; Join-Path $root "catalog\i18n\$($_.Locale).json" }))
 foreach ($t in $targets) {
     $path = Join-Path $root $t.File
     $locPath = Join-Path $root "catalog\i18n\$($t.Locale).json"
-    if (-not (Test-Path -LiteralPath $path)) { Stop-Unverified "$($t.File) is missing" }
-    if (-not (Test-Path -LiteralPath $locPath)) { Stop-Unverified "catalog/i18n/$($t.Locale).json is missing" }
+    if ($missing -contains $path) { Stop-Unverified "$($t.File) is missing" }
+    if ($missing -contains $locPath) { Stop-Unverified "catalog/i18n/$($t.Locale).json is missing" }
     try { $loc = [IO.File]::ReadAllText($locPath, $utf8) | ConvertFrom-Json } catch { Stop-Unverified "catalog/i18n/$($t.Locale).json does not parse" }
 
     $raw = [IO.File]::ReadAllText($path, $utf8)

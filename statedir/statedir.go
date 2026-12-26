@@ -8,8 +8,11 @@
 // installed build could never keep its hash cache (Program Files and
 // WindowsApps are not writable), and why two runs shared state only when they
 // happened to start in the same directory. The root is
-// %LOCALAPPDATA%\FileDO\state\; FILEDO_STATE_DIR moves it, which is the seam
-// the tests use and the only override.
+// %LOCALAPPDATA%\FileDO\state\; FILEDO_STATE_DIR moves it. It is the seam
+// the tests use, the only override, and a supported one: a host that carries
+// filedo.exe (SIBLING-INVOCATION rule 7) points it at its own data folder, and
+// then nothing lands under %LOCALAPPDATA%\FileDO\state and no legacy file is
+// imported.
 //
 // The line format of the per-file lists kept here (check_damaged.list,
 // check_files.list, skip_files.list) is written down in STATE-LISTS.md next
@@ -25,7 +28,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"time"
+
+	"filedo/callstat"
 )
 
 // EnvOverride names the variable that moves the state root.
@@ -160,6 +164,19 @@ func LegacyInCwd(name string) string {
 // it, and renames it over path. A reader sees the old file or the new one,
 // never half of either.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
+	return writeFileAtomic(path, data, perm, true)
+}
+
+// WriteFileAtomicUnsynced is WriteFileAtomic without the flush. Readers still
+// see the old file or the new one, but after a power cut the newest version may
+// be missing or empty. It is for state that is rebuilt when that happens: one
+// flush costs a small call 1-3 ms on a quiet disk and 35-75 ms on a busy one
+// (FILEDO-1144).
+func WriteFileAtomicUnsynced(path string, data []byte, perm os.FileMode) error {
+	return writeFileAtomic(path, data, perm, false)
+}
+
+func writeFileAtomic(path string, data []byte, perm os.FileMode, flush bool) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
@@ -170,55 +187,24 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
+	if flush {
+		flushed := callstat.Start("flush.state")
+		err := tmp.Sync()
+		flushed()
+		if err != nil {
+			tmp.Close()
+			os.Remove(tmpName)
+			return err
+		}
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpName)
 		return err
 	}
 	_ = os.Chmod(tmpName, perm)
-	if err := os.Rename(tmpName, path); err != nil {
+	if err := replaceFile(tmpName, path); err != nil {
 		os.Remove(tmpName)
 		return err
 	}
 	return nil
-}
-
-// staleLockAge is how old a lock file must be before it is taken to belong to
-// a process that died holding it.
-const staleLockAge = 30 * time.Second
-
-// Lock takes an exclusive, cross-process lock for a read-modify-write of
-// path, waiting up to timeout. The returned function releases it.
-func Lock(path string, timeout time.Duration) (unlock func(), err error) {
-	lockPath := path + ".lock"
-	deadline := time.Now().Add(timeout)
-	for {
-		f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			fmt.Fprintf(f, "%d\n", os.Getpid())
-			f.Close()
-			return func() { os.Remove(lockPath) }, nil
-		}
-		// A lock file another process has just removed is still "delete
-		// pending" for a moment, and creating it then fails with access
-		// denied rather than "exists" - that is contention too, not an error.
-		if !errors.Is(err, os.ErrExist) && !errors.Is(err, os.ErrPermission) {
-			return nil, err
-		}
-		if errors.Is(err, os.ErrPermission) && time.Now().After(deadline) {
-			return nil, err
-		}
-		if fi, serr := os.Stat(lockPath); serr == nil && time.Since(fi.ModTime()) > staleLockAge {
-			os.Remove(lockPath)
-			continue
-		}
-		if time.Now().After(deadline) {
-			return nil, fmt.Errorf("timed out waiting for %s", lockPath)
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
 }

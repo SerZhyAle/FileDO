@@ -12,7 +12,8 @@
   STATIC (always)
     * winget validate --manifest <dir> - the schema, as winget itself reads it.
     * PackageIdentifier is the frozen anchor SerZhyAle.FileDO in all three files.
-    * The five PortableCommandAlias values are the frozen set; renaming one orphans installs.
+    * The five PortableCommandAlias values are the frozen set, then the declared additions in
+      order; renaming one orphans installs.
     * Every RelativeFilePath is its alias plus .exe - the zip layout the aliases resolve against.
     * ArchiveBinariesDependOnPath is true: the GUI must start beside its .config (PKG-04).
     * PackageVersion is one 10-digit stamp shared by all three files.
@@ -62,7 +63,7 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 if (-not $Path) { $Path = Join-Path (Split-Path $PSScriptRoot -Parent) "winget" }
-if (-not (Test-Path $Path)) {
+if (-not (Test-FileDoPath -Path $Path)) {
     Write-Host "winget-manifests: COULD NOT VERIFY (manifest directory does not exist: $Path)" -ForegroundColor Yellow
     exit 2
 }
@@ -74,6 +75,9 @@ $Path = (Resolve-Path $Path).Path
 # edit of this file, and never a slip in a manifest a tool rewrote.
 $AnchorIdentifier = 'SerZhyAle.FileDO'
 $AnchorAliases    = @('filedo', 'filedo_check', 'filedo_fill', 'filedo_test', 'filedo_win')
+# Declared additions after the frozen five, in order (FILEDO-0509: FileDO Commander). An addition is
+# appended here, never inserted; once shipped it is frozen like the five.
+$DeclaredAliases  = @('filedo_commander')
 
 $Files = [ordered]@{
     version   = 'SerZhyAle.FileDO.yaml'
@@ -103,9 +107,10 @@ Write-Host ""
 # --- the files are there and readable ----------------------------------------
 $raw = [ordered]@{}
 $missing = @()
+$gone = @(Get-FileDoMissingPath -Path @($Files.Values | ForEach-Object { Join-Path $Path $_ }))
 foreach ($k in $Files.Keys) {
     $p = Join-Path $Path $Files[$k]
-    if (Test-Path $p) { $raw[$k] = Get-Content $p -Raw } else { $missing += $Files[$k] }
+    if ($gone -notcontains $p) { $raw[$k] = Get-Content $p -Raw } else { $missing += $Files[$k] }
 }
 Check "the three manifests exist" ($missing.Count -eq 0) ($missing -join ', ')
 if ($missing.Count) { Write-Host ""; Write-Host "winget-manifests: FAIL (missing manifests)" -ForegroundColor Red; exit 1 }
@@ -137,7 +142,7 @@ Check "PackageIdentifier is '$AnchorIdentifier' in all three files (frozen ancho
 $nested  = [regex]::Matches($raw['installer'], '(?m)^\s*-\s*RelativeFilePath:\s*(\S+)\s*\r?\n\s*PortableCommandAlias:\s*(\S+)\s*$')
 $paths   = @($nested | ForEach-Object { $_.Groups[1].Value })
 $aliases = @($nested | ForEach-Object { $_.Groups[2].Value })
-Check "the five PortableCommandAlias values are the frozen set" (($aliases -join ',') -ceq ($AnchorAliases -join ',')) ("found: " + ($aliases -join ','))
+Check "the PortableCommandAlias values are the frozen five, then the declared additions in order" (($aliases -join ',') -ceq ((@($AnchorAliases) + @($DeclaredAliases)) -join ',')) ("found: " + ($aliases -join ','))
 $badPath = @()
 for ($i = 0; $i -lt $aliases.Count; $i++) {
     if ($paths[$i] -cne "$($aliases[$i]).exe") { $badPath += "$($paths[$i]) is not $($aliases[$i]).exe" }
@@ -208,17 +213,17 @@ if ($Install) {
     Write-Host "INSTALL" -ForegroundColor Cyan
     $pkgRoot = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Packages"
     $links   = Join-Path $env:LOCALAPPDATA "Microsoft\WinGet\Links"
-    $already = @(Get-ChildItem $pkgRoot -Directory -Filter "$AnchorIdentifier*" -ErrorAction SilentlyContinue)
+    $already = @(if (Test-FileDoPath -Path $pkgRoot) { Get-FileDoListing -Path $pkgRoot -Type dir -Name "$AnchorIdentifier*" | ForEach-Object { [IO.DirectoryInfo]$_ } })
     if ($already.Count) {
         Check "no earlier $AnchorIdentifier install is in the way" $false "remove it first: winget uninstall $AnchorIdentifier"
     } else {
         $iOut = & winget install --manifest $Path --accept-package-agreements --accept-source-agreements --disable-interactivity 2>&1 | Out-String
         Check "winget install --manifest succeeds (exit $LASTEXITCODE)" ($LASTEXITCODE -eq 0) ($iOut.Trim())
-        $dir = @(Get-ChildItem $pkgRoot -Directory -Filter "$AnchorIdentifier*" -ErrorAction SilentlyContinue)
+        $dir = @(if (Test-FileDoPath -Path $pkgRoot) { Get-FileDoListing -Path $pkgRoot -Type dir -Name "$AnchorIdentifier*" | ForEach-Object { [IO.DirectoryInfo]$_ } })
         Check "the package landed in $pkgRoot" ($dir.Count -eq 1) "found $($dir.Count) directories"
         if ($dependsOnPath -ceq 'true') {
             $pkgDir = if ($dir.Count -eq 1) { $dir[0].FullName } else { $null }
-            $noExe = @($AnchorAliases | Where-Object { -not $pkgDir -or -not (Test-Path (Join-Path $pkgDir "$_.exe")) })
+            $noExe = @(if ($pkgDir) { Get-FileDoMissingPath -Path @($AnchorAliases | ForEach-Object { Join-Path $pkgDir "$_.exe" }) | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) } } else { $AnchorAliases })
             Check "all five executables are in the package folder" ($noExe.Count -eq 0) ($noExe -join ', ')
             $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
             Check "the package folder is on the user PATH" ([bool]$pkgDir -and (@($userPath -split ';') -contains $pkgDir)) "user PATH does not name $pkgDir"
@@ -226,17 +231,17 @@ if ($Install) {
         } else {
             # Every alias must be a real shim, and the one that matters must run: an exe named in
             # the manifest but absent from the zip produces a link that resolves to nothing.
-            $noShim = @($AnchorAliases | Where-Object { -not (Test-Path (Join-Path $links "$_.exe")) })
+            $noShim = @(Get-FileDoMissingPath -Path @($AnchorAliases | ForEach-Object { Join-Path $links "$_.exe" }) | ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_) })
             Check "all five shims were created in $links" ($noShim.Count -eq 0) ($noShim -join ', ')
             $shim = Join-Path $links "filedo.exe"
         }
-        if ($shim -and (Test-Path $shim)) {
+        if ($shim -and (Test-FileDoPath -Path $shim)) {
             $sOut = & $shim "-?" 2>&1 | Out-String
             Check "the installed filedo runs" ($LASTEXITCODE -eq 0 -and $sOut -match 'FileDO') (($sOut.Trim() -split "`n" | Select-Object -First 2) -join ' / ')
         }
         $uOut = & winget uninstall $AnchorIdentifier --disable-interactivity 2>&1 | Out-String
         Check "winget uninstall succeeds (exit $LASTEXITCODE)" ($LASTEXITCODE -eq 0) ($uOut.Trim())
-        $left = @(Get-ChildItem $pkgRoot -Directory -Filter "$AnchorIdentifier*" -ErrorAction SilentlyContinue)
+        $left = @(if (Test-FileDoPath -Path $pkgRoot) { Get-FileDoListing -Path $pkgRoot -Type dir -Name "$AnchorIdentifier*" | ForEach-Object { [IO.DirectoryInfo]$_ } })
         Check "uninstall leaves no package directory behind" ($left.Count -eq 0) ($left.Name -join ', ')
     }
 }

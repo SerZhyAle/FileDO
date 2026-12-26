@@ -7,8 +7,49 @@ import (
 	"path/filepath"
 	"strings"
 
+	"filedo/fsx"
 	"filedo/vdisk"
 )
+
+// maxDryRunPreviewItems bounds the inline preview list in copy/move --dry-run
+// JSON answers (matching maxSelectInlineItems); the full count sits in previewTotal.
+const maxDryRunPreviewItems = 50
+
+// dryRunPreviewItem is one resolved source-to-destination entry in a copy or
+// move dry-run preview (FILEDO-1436).
+type dryRunPreviewItem struct {
+	Source      string `json:"source"`
+	Destination string `json:"destination"`
+	Action      string `json:"action"`
+	Policy      string `json:"policy,omitempty"`
+}
+
+type dryRunPreviewCollector struct {
+	items []dryRunPreviewItem
+	total int
+}
+
+func (c *dryRunPreviewCollector) add(src, dst, action, policy string) {
+	c.total++
+	if len(c.items) < maxDryRunPreviewItems {
+		c.items = append(c.items, dryRunPreviewItem{
+			Source:      redactCredentialText(src),
+			Destination: redactCredentialText(dst),
+			Action:      action,
+			Policy:      policy,
+		})
+	}
+}
+
+func (c *dryRunPreviewCollector) publish(data map[string]interface{}) {
+	items := c.items
+	if items == nil {
+		items = []dryRunPreviewItem{}
+	}
+	data["preview"] = items
+	data["previewTotal"] = c.total
+	data["previewTruncated"] = c.total > len(items)
+}
 
 func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, allowPermanent bool, planOut string) error {
 	if err := refuseCopyPaths(verb, sourcePath, targetPath); err != nil {
@@ -23,8 +64,9 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		return err
 	}
 	replace := policy == ConflictReplace
-	if policy == ConflictReplace || policy == ConflictNewer {
-		if err := checkUndoProtectedPath(dstNorm); err != nil {
+	checkProtectedTarget := policy != ConflictDefault && policy != ConflictKeep
+	if checkProtectedTarget {
+		if err := checkCreationProtectedPath(dstNorm); err != nil {
 			return err
 		}
 	}
@@ -50,12 +92,15 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		excludes             = newCopyExcludeTracker(copyExcludes)
 		rbByVol              = make(map[string]int64)
 		planItems            []OperationPlanItem
+		planFolders          []OperationPlanFolder
+		blockedFolders       []OperationPlanFolder
 		collisions           caseCollisionIndex
 		reserved             = make(map[string]bool)
+		preview              dryRunPreviewCollector
 		firstErr             error
 	)
 
-	addPlanItem := func(act, s, d string, isReplace bool) {
+	addPlanItem := func(act, s, d string, isReplace bool, decision string) {
 		if planOut == "" {
 			return
 		}
@@ -67,6 +112,7 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				Source:      srcSnap,
 				Destination: &dstSnap,
 				Replace:     isReplace,
+				Decision:    decision,
 			})
 		} else {
 			unreadable++
@@ -80,8 +126,8 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 	}
 
 	recordOne := func(s string, si os.FileInfo, d string) {
-		if policy != ConflictDefault && policy != ConflictKeep {
-			if err := checkUndoProtectedPath(d); err != nil {
+		if checkProtectedTarget {
+			if err := checkCreationProtectedPath(d); err != nil {
 				if firstErr == nil {
 					firstErr = err
 				}
@@ -99,7 +145,8 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				plannedCopy++
 				plannedBytes += si.Size()
 				plannedTransferBytes += si.Size()
-				addPlanItem("copy", s, d, false)
+				preview.add(s, d, "copy", "")
+				addPlanItem("copy", s, d, false, "")
 				return
 			}
 			if di.IsDir() || !di.Mode().IsRegular() {
@@ -107,6 +154,7 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				case ConflictFail:
 					conflicts++
 					skipped++
+					preview.add(s, d, "conflict", string(ConflictFail))
 					runConflictItem("conflict", d, "", string(ConflictFail), "destination already exists (not a regular file)")
 				case ConflictRename:
 					cand, rerr := conflictRenamePath(d, false, reserved)
@@ -116,12 +164,16 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 						runItem("failed", d, rerr.Error())
 						return
 					}
+					if firstErr = checkInstallFile(cand, false); firstErr != nil {
+						return
+					}
 					plannedCopy++
 					plannedRename++
 					plannedBytes += si.Size()
 					plannedTransferBytes += si.Size()
+					preview.add(s, cand, "rename", string(ConflictRename))
 					runConflictItem("renamed", d, cand, string(ConflictRename), "would write numbered copy")
-					addPlanItem("copy", s, cand, false)
+					addPlanItem("copy", s, cand, false, "")
 				default:
 					unreadable++
 					skipped++
@@ -138,22 +190,26 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 			}
 			if exists && !differs {
 				alreadyThere++
+				preview.add(s, d, "already-there", "")
 				return
 			}
 			switch policy {
 			case ConflictFail:
 				conflicts++
 				skipped++
+				preview.add(s, d, "conflict", string(ConflictFail))
 				runConflictItem("conflict", d, "", string(ConflictFail), "destination already exists")
 			case ConflictNewer:
 				switch newerCompare(si.ModTime(), di.ModTime()) {
 				case newerSrcOlder:
 					skippedOlder++
 					skipped++
+					preview.add(s, d, "skip", string(ConflictNewer))
 					runConflictItem("skipped", d, "", string(ConflictNewer), "skipped-older")
 				case newerTie:
 					skippedTie++
 					skipped++
+					preview.add(s, d, "skip", string(ConflictNewer))
 					runConflictItem("skipped", d, "", string(ConflictNewer), "skipped-tie")
 				default:
 					plannedReplace++
@@ -161,8 +217,9 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 					plannedTransferBytes += si.Size()
 					volRoot, _ := volumeRootForUndoPath(d)
 					rbByVol[volRoot] += di.Size()
+					preview.add(s, d, "replace", string(ConflictNewer))
 					runConflictItem("replaced", d, "", string(ConflictNewer), "would replace older destination")
-					addPlanItem("replace", s, d, true)
+					addPlanItem("replace", s, d, true, planDecisionForPolicy(policy))
 				}
 			case ConflictRename:
 				cand, rerr := conflictRenamePath(d, false, reserved)
@@ -172,37 +229,52 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 					runItem("failed", d, rerr.Error())
 					return
 				}
+				if firstErr = checkInstallFile(cand, false); firstErr != nil {
+					return
+				}
 				plannedCopy++
 				plannedRename++
 				plannedBytes += si.Size()
 				plannedTransferBytes += si.Size()
+				preview.add(s, cand, "rename", string(ConflictRename))
 				runConflictItem("renamed", d, cand, string(ConflictRename), "would write numbered copy")
-				addPlanItem("copy", s, cand, false)
+				addPlanItem("copy", s, cand, false, "")
 			default: // ConflictReplace
 				plannedReplace++
 				plannedBytes += si.Size()
 				plannedTransferBytes += si.Size()
 				volRoot, _ := volumeRootForUndoPath(d)
 				rbByVol[volRoot] += di.Size()
+				preview.add(s, d, "replace", string(ConflictReplace))
 				runConflictItem("replaced", d, "", string(ConflictReplace), "would replace existing destination")
-				addPlanItem("replace", s, d, true)
+				addPlanItem("replace", s, d, true, planDecisionForPolicy(policy))
 			}
 			return
 		}
 
 		v, verr := skipDecision(si, d)
+		if jsonRefusalReason(verr) == reasonProtectedTarget {
+			firstErr = verr
+			return
+		}
 		switch v {
 		case copyNeeded, copyReplaceEmpty:
 			plannedCopy++
 			plannedBytes += si.Size()
 			plannedTransferBytes += si.Size()
-			addPlanItem("copy", s, d, false)
+			preview.add(s, d, "copy", "")
+			addPlanItem("copy", s, d, false, "")
 		case skipAlreadyCopied:
 			alreadyThere++
+			preview.add(s, d, "already-there", "")
 		case skipTargetDiffers:
 			conflicts++
 			skipped++
+			preview.add(s, d, "conflict", string(ConflictKeep))
 			runConflictItem("conflict", d, "", string(ConflictKeep), "target already exists with different size or time")
+			// The kept item stays in the plan with its own decision, so the
+			// plan can be edited to replace, rename or keep the newer per item.
+			addPlanItem("keep", s, d, false, planDecisionKeep)
 		default:
 			unreadable++
 			skipped++
@@ -214,8 +286,16 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		}
 	}
 
+	folderClash := func(folder, file string) {
+		if planOut != "" {
+			blockedFolders = append(blockedFolders, OperationPlanFolder{Source: folder, Destination: file})
+		}
+		conflicts++
+		skipped++
+		runConflictItem("conflict", file, "", string(ConflictKeep), fileInPlaceText(file))
+	}
 	if srcInfo.IsDir() {
-		werr := copyWalk(srcNorm, func(path string, info os.FileInfo, walkErr error) error {
+		werr := copyTreeWalk(srcNorm, func(path string, info os.FileInfo, walkErr error) error {
 			if runStopRequested() {
 				return filepath.SkipAll
 			}
@@ -225,7 +305,7 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				runItem("failed", path, walkErr.Error())
 				return nil
 			}
-			rel, rerr := filepath.Rel(srcNorm, path)
+			rel, rerr := fsx.Rel(srcNorm, path)
 			if rerr != nil {
 				unreadable++
 				skipped++
@@ -259,10 +339,21 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				if !copySkipEmptyDirs {
 					dstDir := dstNorm
 					if rel != "." {
-						dstDir = filepath.Join(dstNorm, rel)
+						dstDir = fsx.Under(dstNorm, rel)
+						if checkProtectedTarget {
+							if err := checkCreationProtectedPath(dstDir); err != nil {
+								return err
+							}
+						}
 					}
-					if _, lerr := os.Lstat(dstDir); errors.Is(lerr, os.ErrNotExist) {
+					di, lerr := os.Stat(dstDir)
+					if lerr == nil && !di.IsDir() {
+						folderClash(path, dstDir)
+						return filepath.SkipDir
+					}
+					if errors.Is(lerr, os.ErrNotExist) {
 						plannedDirs++
+						planFolders = append(planFolders, OperationPlanFolder{Source: path, Destination: dstDir})
 					}
 				}
 				return nil
@@ -271,7 +362,13 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				skipped++
 				return nil
 			}
-			recordOne(path, info, filepath.Join(dstNorm, rel))
+			if copySkipEmptyDirs {
+				if file := fileInPlaceOfFolder(filepath.Dir(fsx.Under(dstNorm, rel))); file != "" {
+					folderClash(filepath.Dir(path), file)
+					return nil
+				}
+			}
+			recordOne(path, info, fsx.Under(dstNorm, rel))
 			if firstErr != nil {
 				return firstErr
 			}
@@ -285,7 +382,11 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		}
 	} else {
 		if _, excluded := excludes.matchFile(srcNorm, srcInfo.Name(), srcInfo.Name()); !excluded {
-			resolvedDst, serr := resolveSingleFileTargetNoCreate(verb, srcNorm, dstNorm)
+			targetForSingle := dstNorm
+			if (strings.HasSuffix(targetPath, `\`) || strings.HasSuffix(targetPath, "/")) && !strings.HasSuffix(targetForSingle, `\`) {
+				targetForSingle += `\`
+			}
+			resolvedDst, serr := resolveSingleFileTargetNoCreate(verb, srcNorm, targetForSingle)
 			if serr != nil {
 				return serr
 			}
@@ -361,6 +462,7 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 	if undoReason != "" {
 		data["undoReason"] = undoReason
 	}
+	preview.publish(data)
 	runSetData(data)
 	excludes.recordOutcome()
 
@@ -379,6 +481,9 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		if files := copyExcludes.fileRuleSpecs(); len(files) > 0 {
 			optsMap["excludeFile"] = files
 		}
+		if kept := copyExcludes.keepDirRuleSpecs(); len(kept) > 0 {
+			optsMap["keepDir"] = kept
+		}
 		plan := &OperationPlan{
 			SchemaVersion: OperationPlanSchemaVersion,
 			Operation:     "copy",
@@ -393,7 +498,10 @@ func runCopyDryRun(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				Conflicts:            conflicts,
 				Skipped:              skipped,
 			},
-			Items: planItems,
+			Items:   planItems,
+			Folders: planFolders,
+
+			BlockedFolders: blockedFolders,
 		}
 		if _, err := writeOperationPlan(planOut, plan); err != nil {
 			return err
@@ -558,6 +666,9 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 	if st.Header.RunID > 0 {
 		visited[st.Header.RunID] = true
 	}
+	// What the rows already passed (the later ones) take away, so an earlier row
+	// does not call its place taken (FILEDO-1381).
+	cleared := map[string]bool{}
 	for i := len(st.Entries) - 1; i >= 0; i-- {
 		e := st.Entries[i]
 		if e.Phase == undoPhaseAborted || e.Phase == undoPhaseIntent || e.UndoStatus == "restored" {
@@ -572,8 +683,17 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 						reason = "a reparse point now occupies the created folder path"
 					}
 					runItem("conflict", e.Dst, reason)
-				} else if st.Header.Operation == "mkdir" {
-					*planned++
+				} else {
+					if children, rerr := os.ReadDir(e.Dst); rerr == nil {
+						empties := true
+						for _, c := range children {
+							empties = empties && cleared[strings.ToLower(filepath.Join(e.Dst, c.Name()))]
+						}
+						cleared[strings.ToLower(e.Dst)] = empties
+					}
+					if st.Header.Operation == "mkdir" {
+						*planned++
+					}
 				}
 			}
 			continue
@@ -599,15 +719,22 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 		*plannedBytes += e.Size
 		switch e.Op {
 		case undoOpDelete, undoOpDeleteDir:
-			if fileExists(e.Src) {
+			rec := recycleRecord{InfoPath: e.RecycleInfo, DataPath: e.RecycleData, VolumeRoot: e.VolumeRoot}
+			if backFromBin(e, rec, e.Src) {
+				continue
+			}
+			if fileExists(e.Src) && !cleared[strings.ToLower(e.Src)] {
 				*conflicts++
 				runItem("conflict", e.Src, "a file already exists at the original path")
-			} else if !undoRecycle.Exists(recycleRecord{InfoPath: e.RecycleInfo, DataPath: e.RecycleData, VolumeRoot: e.VolumeRoot}) {
+			} else if !undoRecycle.Exists(rec) {
 				*lost++
 				runItem("lost", e.Src, "missing from the Windows Recycle Bin")
 			}
 		case undoOpReplace:
 			rec := recycleRecord{InfoPath: e.RecycleInfo, DataPath: e.RecycleData, VolumeRoot: e.VolumeRoot}
+			if backFromBin(e, rec, e.Dst) {
+				continue
+			}
 			if !undoRecycle.Exists(rec) {
 				*lost++
 				runItem("lost", e.Dst, "previous version is no longer in the Windows Recycle Bin")
@@ -618,15 +745,56 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 					runItem("conflict", e.Dst, "destination was modified after the replace run")
 				}
 			}
-		case undoOpCreate:
+		case undoOpUnblock:
+			if status, reason := checkUnblockUndo(e); status == "conflict" {
+				*conflicts++
+				runItem("conflict", e.Dst, reason)
+			} else if status == "lost" {
+				*lost++
+				runItem("lost", e.Dst, reason)
+			}
+		case undoOpDeleteTask:
+			if present, err := taskPresence(e.Src); err == nil && present {
+				*conflicts++
+				runItem("conflict", e.Src, errTaskExists.Error())
+			}
+		case undoOpCreateTask, undoOpReplaceTask:
+			if status, reason := checkRegisterTaskUndo(e); status == "conflict" {
+				*conflicts++
+				runItem("conflict", e.Src, reason)
+			} else if status == "lost" {
+				*lost++
+				runItem("lost", e.Src, reason)
+			}
+		case undoOpDeleteLink:
+			if status, reason := checkDeletedLinkUndo(e); status == "conflict" {
+				*conflicts++
+				runItem("conflict", e.Src, reason)
+			}
+		case undoOpCreateLink:
 			if fileExists(e.Dst) {
+				if why := linkStillOurs(e); why != "" {
+					*conflicts++
+					runItem("conflict", e.Dst, why)
+				}
+			}
+		case undoOpCreate:
+			if why := chainArchiveSourceGone(st, e); why != "" && fileExists(e.Dst) {
+				*conflicts++
+				runItem("conflict", e.Dst, why)
+			} else if fileExists(e.Dst) {
 				match, merr := fileMatchesExpected(e.Dst, e.NewSize, e.NewMtime, e.NewSha256)
 				if merr == nil && !match {
 					*conflicts++
 					runItem("conflict", e.Dst, "copied file was modified after the run")
+				} else if merr == nil {
+					cleared[strings.ToLower(e.Dst)] = true
 				}
 			}
 		case undoOpMove, undoOpMoveReplace:
+			if backFromMove(e, recycleRecord{InfoPath: e.DstRecycleInfo, DataPath: e.DstRecycleData, VolumeRoot: e.DstVolumeRoot}) {
+				continue
+			}
 			if fileExists(e.Src) {
 				*conflicts++
 				runItem("conflict", e.Src, "a file already exists at the original path")
@@ -635,7 +803,21 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 				runItem("lost", e.Dst, "moved file is no longer at its destination")
 			}
 		case undoOpMoveCross:
+			if e.CopyBack && e.Phase != undoPhaseRecycled {
+				switch status, path, reason := previewCopyBack(e); status {
+				case "conflict":
+					*conflicts++
+					runItem(status, path, reason)
+				case "lost":
+					*lost++
+					runItem(status, path, reason)
+				}
+				continue
+			}
 			srcRec := recycleRecord{InfoPath: e.RecycleInfo, DataPath: e.RecycleData, VolumeRoot: e.VolumeRoot}
+			if backFromBin(e, srcRec, e.Src) {
+				continue
+			}
 			if fileExists(e.Src) {
 				*conflicts++
 				runItem("conflict", e.Src, "a file already exists at the original path")

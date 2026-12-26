@@ -16,7 +16,20 @@ Public Module SelfTestHelp
     Private Function HelpBaseline() As List(Of String)
         Dim lines As New List(Of String)()
         Dim root = Help.Root()
-        If root = "" Then Return lines
+        ' An installed copy ships the help folder without this build-time list: read the embedded one then.
+        If root = "" OrElse Not File.Exists(Path.Combine(root, "help-baseline.txt")) Then
+            Using stream = GetType(HelpMap).Assembly.GetManifestResourceStream("FileDOWpf.help-baseline.txt")
+                If stream IsNot Nothing Then
+                    Using reader As New StreamReader(stream)
+                        While Not reader.EndOfStream
+                            Dim t = If(reader.ReadLine(), "").Trim()
+                            If t <> "" AndAlso Not t.StartsWith("#", StringComparison.Ordinal) Then lines.Add(t)
+                        End While
+                    End Using
+                End If
+            End Using
+            Return lines
+        End If
         Dim f = Path.Combine(root, "help-baseline.txt")
         If Not File.Exists(f) Then Return lines
         For Each ln In File.ReadAllLines(f)
@@ -54,6 +67,9 @@ Public Module SelfTestHelp
             For Each sec In tree.Sections
                 If sec.Entries Is Nothing Then Continue For
                 For Each entry In sec.Entries
+                    ' The Commander button (FILEDO-0508) starts another program: no page here, so no map row,
+                    ' and it is in the rail only where Commander is installed.
+                    If entry.Id = "rail_job_commander" Then Continue For
                     railKeys.Add(entry.Id)
                 Next
             Next
@@ -182,6 +198,58 @@ Public Module SelfTestHelp
         check("help:resolve:unknown-surface", Help.Resolve("no-such-surface").HelpId = Help.IndexId, "")
         check("help:resolve:disk-manager", Help.Resolve("disk-manager", "mount").Anchor = "e-mount", "")
 
+        For Each p In CommanderHelpContent.Pages
+            Dim row = map.ById(p.SurfaceId)
+            Dim target = Help.Resolve(p.SurfaceId)
+            check("help:commander:page:" & p.Id, row IsNot Nothing AndAlso row.Form = "page" AndAlso target.HelpId = p.Id, target.HelpId)
+        Next
+        For Each surface In {CommanderHelpContent.NewFolder, CommanderHelpContent.Delete, CommanderHelpContent.CommandList, CommanderHelpContent.Bars,
+                             CommanderHelpContent.FolderHistory}
+            Dim element = CommanderHelpContent.InheritedElement(surface)
+            Dim target = Help.Resolve(surface)
+            check("help:commander:anchor:" & surface,
+                  target.HelpId = CommanderHelpContent.Main AndAlso target.Anchor = HelpContent.AnchorOf(element),
+                  target.HelpId & "#" & target.Anchor)
+        Next
+        For Each pair In {Tuple.Create(CommanderHelpContent.Viewer, "commander-viewer"),
+                          Tuple.Create(CommanderHelpContent.QuickView, "commander-quick-view"),
+                          Tuple.Create(CommanderHelpContent.Search, "commander-search"),
+                          Tuple.Create(CommanderHelpContent.SettingsId("thumbnails"), "commander-settings-thumbnails"),
+                          Tuple.Create(CommanderHelpContent.SettingsId("viewer"), "commander-settings-viewer"),
+                          Tuple.Create(CommanderHelpContent.SettingsId("search"), "commander-settings-search"),
+                          Tuple.Create(CommanderHelpContent.RenameMany, "commander-multi-rename"),
+                          Tuple.Create(CommanderHelpContent.CompareFolders, "commander-compare-folders"),
+                          Tuple.Create(CommanderHelpContent.Duplicates, "commander-duplicates"),
+                          Tuple.Create(CommanderHelpContent.SettingsId("rename-presets"), "commander-settings-rename-presets"),
+                          Tuple.Create(CommanderHelpContent.SettingsId("compare-sync"), "commander-settings-compare-sync")}
+            Dim target = Help.Resolve(pair.Item1)
+            check("help:commander:m4-map:" & pair.Item1, target.HelpId = pair.Item2, target.HelpId)
+        Next
+        ' FILEDO-0425: the small windows of the jobs surfaces open a topic of another page.
+        For Each pair In {Tuple.Create(CommanderHelpContent.UndoList, CommanderHelpContent.JobsStrip),
+                          Tuple.Create(CommanderHelpContent.QueuePick, CommanderHelpContent.Queues),
+                          Tuple.Create(CommanderHelpContent.CloseQuestion, CommanderHelpContent.SettingsId("when-closes"))}
+            Dim element = CommanderHelpContent.InheritedElement(pair.Item1)
+            Dim target = Help.Resolve(pair.Item1)
+            check("help:commander:anchor:" & pair.Item1,
+                  target.HelpId = pair.Item2 AndAlso target.Anchor = HelpContent.AnchorOf(element),
+                  target.HelpId & "#" & target.Anchor)
+        Next
+        ' FILEDO-0618: the M3 inherit surfaces open a topic of their settings page.
+        For Each pair In {Tuple.Create(CommanderHelpContent.UserCommandEditor, CommanderHelpContent.SettingsId("user-commands")),
+                          Tuple.Create(CommanderHelpContent.CommandPreview, CommanderHelpContent.SettingsId("user-commands")),
+                          Tuple.Create(CommanderHelpContent.TcBarPreview, CommanderHelpContent.SettingsId("bars")),
+                          Tuple.Create(CommanderHelpContent.ProgramSaysNo, CommanderHelpContent.SettingsId("my-programs")),
+                          Tuple.Create(CommanderHelpContent.ExternalControl, CommanderHelpContent.SettingsId("drives-network"))}
+            Dim element = CommanderHelpContent.InheritedElement(pair.Item1)
+            Dim target = Help.Resolve(pair.Item1)
+            check("help:commander:anchor:" & pair.Item1,
+                  target.HelpId = pair.Item2 AndAlso target.Anchor = HelpContent.AnchorOf(element),
+                  target.HelpId & "#" & target.Anchor)
+        Next
+        Dim commanderRow = map.ById(CommanderHelpContent.Main)
+        check("help:commander:card", commanderRow IsNot Nothing AndAlso commanderRow.Reason.Contains("help card", StringComparison.Ordinal), "")
+
         Dim addr = Help.Address(Help.Resolve("shell.settings", "setting-theme"))
         check("help:address", addr.Contains("settings.html") AndAlso addr.Contains("?theme=") AndAlso addr.EndsWith("#e-setting-theme", StringComparison.Ordinal), addr)
 
@@ -241,6 +309,32 @@ Public Module SelfTestHelp
             check("help:host-exists",
                   host.HelpExists("shell.command", "") AndAlso host.HelpExists("disk-manager", "") AndAlso host.HelpExists("shell.settings", "setting-theme"),
                   "host HelpExists true for shell, disk-manager, settings")
+            check("help:host-exists-rejects-unknown-and-bad-anchor",
+                  Not host.HelpExists("shell.shell.history", "") AndAlso
+                  Not host.HelpExists("no-such-surface", "") AndAlso
+                  Not host.HelpExists("shell-dialog", "") AndAlso
+                  Not host.HelpExists("history-status", "") AndAlso
+                  Not host.HelpExists("shell.history", "history-status") AndAlso
+                  Not host.HelpExists("shell.settings", "nothing-here") AndAlso
+                  host.HelpExists("shell.history", "") AndAlso
+                  host.HelpExists("shell.history", "help") AndAlso
+                  host.HelpExists("shell.commands", "") AndAlso
+                  host.HelpExists("shell.about", ""),
+                  "host HelpExists rejects dotted shell.shell.*, unknown surfaces, form=none, and missing anchors")
+            For Each pair In New Tuple(Of String, String)() {
+                Tuple.Create("rail_job_history", "history.html"),
+                Tuple.Create("rail_job_command", "command.html"),
+                Tuple.Create("rail_job_commands", "command.html"),
+                Tuple.Create("rail_job_settings", "settings.html"),
+                Tuple.Create("rail_job_about", "about.html")}
+                opened.Clear()
+                Dim sid = Help.ShellSurfaceId(pair.Item1)
+                host.OpenHelp(sid, Nothing)
+                Dim u = If(opened.Count = 1, opened(0), "")
+                check("help:standalone:" & pair.Item1,
+                      Not host.HelpExists("shell." & sid, Nothing) AndAlso host.HelpExists(sid, Nothing) AndAlso u.Contains("/" & pair.Item2 & "?theme="),
+                      u)
+            Next
 
             opened.Clear()
             host.OpenHelp(Help.ShellSurfaceId("rail_job_command"), "e-operation")

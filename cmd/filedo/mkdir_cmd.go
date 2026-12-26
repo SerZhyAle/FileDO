@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"filedo/fileduplicates"
+	"filedo/fsx"
 )
 
 // `filedo mkdir <path>..` creates one or several folders along with any missing
@@ -62,24 +63,21 @@ func parseMkdirArgs(args []string) (mkdirOptions, error) {
 // ASCII letter ("a") to a drive root ("A:\"), while refusing empty paths,
 // wildcards, raw device objects, and drive/share/volume roots.
 func normalizeMkdirTarget(raw string) (string, error) {
-	p := strings.TrimSpace(raw)
+	p := fsx.Typed(raw)
 	if p == "" {
 		return "", exitClassf(10, "mkdir: folder path is empty")
 	}
 	if strings.ContainsRune(p, 0) {
 		return "", exitClassf(10, "mkdir: folder path %q contains a NUL character", raw)
 	}
+	if isRawDevicePath(p) {
+		return "", exitClassf(10, "%s names a raw device or a device object; mkdir works on folder paths", raw)
+	}
 	if r := wipeRootBySpelling(p); r != "" {
 		return "", &jsonRefusalError{
 			code:   12,
 			reason: reasonProtectedTarget,
 			err:    fmt.Errorf("refusing protected target %q: %s", raw, r),
-		}
-	}
-	if strings.HasPrefix(p, `\\.\`) {
-		rest := p[4:]
-		if !(len(rest) >= 3 && isDriveLetter(rest[0]) && rest[1] == ':' && (rest[2] == '\\' || rest[2] == '/')) {
-			return "", exitClassf(10, "%s names a raw device or a device object; mkdir works on folder paths", raw)
 		}
 	}
 
@@ -99,11 +97,14 @@ func normalizeMkdirTarget(raw string) (string, error) {
 		abs = filepath.Clean(p)
 	} else {
 		var err error
-		abs, err = filepath.Abs(p)
+		abs, err = fsx.Abs(p)
 		if err != nil {
 			return "", fmt.Errorf("cannot resolve path %q: %w", raw, err)
 		}
 		abs = filepath.Clean(abs)
+	}
+	if isRawDevicePath(abs) {
+		return "", exitClassf(10, "%s names a raw device or a device object; mkdir works on folder paths", raw)
 	}
 	abs = trimTrailingSeparators(abs)
 	if r := wipeRootBySpelling(abs); r != "" {
@@ -119,8 +120,8 @@ func normalizeMkdirTarget(raw string) (string, error) {
 // validateMkdirTarget enforces FileDO's path-safety rules on abs and its
 // existing ancestors and returns the ordered list of missing directories
 // (top-down) that must be created to reach abs.
-func validateMkdirTarget(raw, abs string) ([]string, error) {
-	if err := checkUndoProtectedPath(abs); err != nil {
+func validateMkdirTarget(protection *wipeProtection, raw, abs string) ([]string, error) {
+	if err := protection.checkCreationProtectedPath(abs); err != nil {
 		return nil, err
 	}
 
@@ -194,12 +195,13 @@ func validateMkdirTarget(raw, abs string) ([]string, error) {
 	// FileDO's own data folder). Subdirectories under %TEMP% remain allowed
 	// because %TEMP% itself is protected with inside=false.
 	if len(missingRev) > 0 {
-		if canon, err := resolvedPath(existingDir); err == nil {
-			for _, pp := range wipeProtectedPaths() {
-				if !pp.inside {
+		if dir, found, err := fsx.ResolveIdentity(existingDir); err == nil {
+			protection.load()
+			for _, pp := range protection.paths {
+				if !pp.inside || pp.resolveErr != nil {
 					continue
 				}
-				if in, werr := pathWithin(canon, pp.path); werr == nil && in {
+				if fsx.WithinResolved(dir, found, pp.resolved, pp.found) {
 					return nil, &jsonRefusalError{
 						code:   12,
 						reason: reasonProtectedTarget,
@@ -223,13 +225,14 @@ func planMkdirTargets(rawTargets []string) (mkdirPlan, error) {
 	var plan mkdirPlan
 	seenTargets := make(map[string]bool, len(rawTargets))
 	seenCreate := make(map[string]bool)
+	var protection wipeProtection
 
 	for _, raw := range rawTargets {
 		abs, err := normalizeMkdirTarget(raw)
 		if err != nil {
 			return mkdirPlan{}, err
 		}
-		missing, err := validateMkdirTarget(raw, abs)
+		missing, err := validateMkdirTarget(&protection, raw, abs)
 		if err != nil {
 			return mkdirPlan{}, err
 		}
@@ -364,7 +367,7 @@ func rollbackCreatedDirs(created []string) atomicRollbackReport {
 }
 
 func recordMkdirUndoJournal(summary string, created []string, status string) (int64, error) {
-	j, err := openUndoJournal(undoRunHeader{
+	j, err := openAfterFactUndoJournal(undoRunHeader{
 		Operation: "mkdir",
 		Summary:   summary,
 		Undoable:  true,
@@ -627,6 +630,7 @@ func applyMkdirPlan(plan *OperationPlan, planPath string, permanentFlag, dryRun 
 	var skippedItems []fileduplicates.PlanSkipItem
 	var staleSkipped int64
 	seenCreate := make(map[string]bool)
+	var protection wipeProtection
 
 	for _, item := range plan.Items {
 		abs, err := normalizeMkdirTarget(item.Source.Path)
@@ -636,7 +640,7 @@ func applyMkdirPlan(plan *OperationPlan, planPath string, permanentFlag, dryRun 
 			}
 			return err
 		}
-		missing, err := validateMkdirTarget(item.Source.Path, abs)
+		missing, err := validateMkdirTarget(&protection, item.Source.Path, abs)
 		if err != nil {
 			if isAtomicMode() && !dryRun {
 				recordAtomicPreflightFailure(item.Source.Path, err)

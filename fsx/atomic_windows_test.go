@@ -119,3 +119,60 @@ func TestPartialFile_CloseKeepPreservesPartialOnDisk(t *testing.T) {
 		t.Fatalf("final dst should not exist, stat err = %v", err)
 	}
 }
+
+func TestFiletimeConversionAndCopyKeepExtremeDates(t *testing.T) {
+	cases := []time.Time{
+		time.Date(1601, 1, 2, 3, 4, 5, 678900000, time.UTC),
+		time.Date(1677, 9, 20, 0, 0, 0, 0, time.UTC),
+		time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2263, 5, 6, 7, 8, 9, 100000000, time.UTC),
+	}
+	for _, want := range cases {
+		ft := FiletimeFromTime(want)
+		got := TimeFromFiletime(ft).UTC()
+		if !got.Equal(want) {
+			t.Errorf("round-trip %s: got %s (ft=%+v)", want.Format(time.RFC3339Nano), got.Format(time.RFC3339Nano), ft)
+		}
+	}
+	if ft := FiletimeFromTime(time.Date(1599, 12, 31, 23, 59, 59, 0, time.UTC)); ft.LowDateTime != 0 || ft.HighDateTime != 0 {
+		t.Errorf("pre-1601 date did not clamp to 0: %+v", ft)
+	}
+	if ft := FiletimeFromTime(time.Date(65000, 1, 1, 0, 0, 0, 0, time.UTC)); ft.LowDateTime != 0xffffffff || ft.HighDateTime != 0xffffffff {
+		t.Errorf("far-future date did not clamp to MaxUint64: %+v", ft)
+	}
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "old.txt")
+	dst := filepath.Join(dir, "old-copy.txt")
+	wantOld := time.Date(1601, 1, 2, 0, 0, 0, 0, time.UTC)
+	if err := os.WriteFile(src, []byte("ancient"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetFileTimes(src, wantOld, wantOld); err != nil {
+		t.Fatalf("SetFileTimes(src): %v", err)
+	}
+	fi, err := os.Stat(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ModTimeOf(fi).UTC(); !got.Equal(wantOld) {
+		t.Fatalf("ModTimeOf(src) = %s, want %s", got.Format(time.RFC3339), wantOld.Format(time.RFC3339))
+	}
+	fid, err := FileIDOf(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fid.ModTime.UTC(); !got.Equal(wantOld) {
+		t.Fatalf("FileIDOf(src).ModTime = %s, want %s", got.Format(time.RFC3339), wantOld.Format(time.RFC3339))
+	}
+	if err := CopyFile(t.Context(), src, dst, CopyOptions{}); err != nil {
+		t.Fatalf("CopyFile: %v", err)
+	}
+	dstInfo, err := os.Stat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ModTimeOf(dstInfo).UTC(); !got.Equal(wantOld) {
+		t.Fatalf("ModTimeOf(dst) = %s, want %s", got.Format(time.RFC3339), wantOld.Format(time.RFC3339))
+	}
+}

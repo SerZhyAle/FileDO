@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Mehrfach umbenennen</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Mehrfach umbenennen</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Mehrfach umbenennen</h1></div>
+    <p class="lead">Viele Dateien auf einmal umbenennen und jeden neuen Namen vorher sehen.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-multi-rename.de.dark.png" width="888" height="605" alt="Mehrfach umbenennen: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-multi-rename.de.light.png" width="888" height="605" alt="">
+      <a class="pin" style="--x:1.6%;--y:4.6%" href="#e-preset" aria-label="1, Vorlage">1</a>
+      <a class="pin" style="--x:36.7%;--y:4.6%" href="#e-name-mask" aria-label="2, Namens- und Erweiterungsmaske">2</a>
+      <a class="pin" style="--x:1.6%;--y:26.4%" href="#e-find" aria-label="3, Suchen und ersetzen">3</a>
+      <a class="pin" style="--x:1.6%;--y:33.3%" href="#e-case" aria-label="4, Groß- und Kleinschreibung">4</a>
+      <a class="pin" style="--x:27.7%;--y:33.3%" href="#e-counter" aria-label="5, Zähler">5</a>
+      <a class="pin" style="--x:1.6%;--y:39.0%" href="#e-cyrflip" aria-label="6, Tastaturlayout oder Feststelltaste korrigieren">6</a>
+      <a class="pin" style="--x:1.6%;--y:44.6%" href="#e-preview" aria-label="7, Aktuelle und neue Namen">7</a>
+      <a class="pin" style="--x:70.9%;--y:94.4%" href="#e-start" aria-label="8, Mit FileDO umbenennen">8</a>
+      <a class="pin" style="--x:67.1%;--y:94.4%" href="#e-help" aria-label="11, Hilfe">11</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Markieren Sie die Dateien oder Ordner in einem Fenster und drücken Sie Strg+M.</li>
+    <li>Wählen Sie eine fertige Vorlage <a class="ref" href="#e-preset">1</a> oder schreiben Sie eine eigene Namensmaske <a class="ref" href="#e-name-mask">2</a>.</li>
+    <li>Lesen Sie die neuen Namen in der Liste <a class="ref" href="#e-preview">7</a> und klicken Sie dann auf »Mit FileDO umbenennen« <a class="ref" href="#e-start">8</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-preset">
+      <summary><span class="mk">1</span><span><span class="name">Vorlage</span><span class="one">Sechs fertige Regeln, die die Felder für Sie ausfüllen.</span></span></summary>
+      <div class="full">
+        <p>Interpret und Titel aus Musik-Tags, Name und Aufnahmedatum, Unterstriche zu Leerzeichen, Kleinbuchstaben, Name des übergeordneten Ordners mit Nummer oder Produktname und Version. Danach können Sie jedes Feld noch ändern.</p>
+      </div>
+    </details>
+    <details class="el" id="e-name-mask">
+      <summary><span class="mk">2</span><span><span class="name">Namens- und Erweiterungsmaske</span><span class="one">Normaler Text und Buchstaben in eckigen Klammern, die für Angaben zur Datei stehen.</span></span></summary>
+      <div class="full">
+        <p>[N] ist der aktuelle Name, [E] die Erweiterung, [C] der Zähler und [P] der Name des Ordners. [Y] [M] [D] und [h] [m] [s] sind Datum und Uhrzeit der letzten Änderung; Groß- und Kleinbuchstaben sind verschieden. [T] ist das Aufnahmedatum eines Fotos, [A] und [I] sind Interpret und Titel eines Musikstücks, [PN] und [V] Produktname und Version eines Programms. Beispiel: Die Maske »Urlaub [C] [N]« macht aus »Strand« den Namen »Urlaub 1 Strand«. Ein Ordner hat keine Erweiterung.</p>
+      </div>
+    </details>
+    <details class="el" id="e-find">
+      <summary><span class="mk">3</span><span><span class="name">Suchen und ersetzen</span><span class="one">Einen Textteil in jedem Namen ändern.</span></span></summary>
+      <div class="full">
+        <p>Jeder Treffer im neuen Namen wird ersetzt; die Erweiterung bleibt unberührt, Groß- und Kleinbuchstaben gelten als gleich. Lassen Sie »Ersetzen durch« leer, um den Text zu entfernen. Schalten Sie »Regulärer Ausdruck« nur ein, wenn Sie dessen Regeln kennen: Dann folgt die Suche ihnen, und die Schreibweise zählt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-case">
+      <summary><span class="mk">4</span><span><span class="name">Groß- und Kleinschreibung</span><span class="one">Buchstaben klein, groß oder nur am Wortanfang groß schreiben.</span></span></summary>
+      <div class="full">
+        <p>Die Änderung gilt für den ganzen neuen Namen samt Erweiterung. »Beibehalten« lässt die Buchstaben, wie sie sind.</p>
+      </div>
+    </details>
+    <details class="el" id="e-counter">
+      <summary><span class="mk">5</span><span><span class="name">Zähler</span><span class="one">Die Nummern festlegen, die [C] in die Namen setzt.</span></span></summary>
+      <div class="full">
+        <p>»Zähler ab« ist die erste Nummer, »Schritt« der Abstand zur nächsten Datei, und »Stellen« füllt kurze Nummern mit Nullen auf: Bei 3 Stellen entstehen 001, 002, 003. Ohne [C] in einer Maske haben die Nummern keine Wirkung.</p>
+      </div>
+    </details>
+    <details class="el" id="e-cyrflip">
+      <summary><span class="mk">6</span><span><span class="name">Tastaturlayout oder Feststelltaste korrigieren</span><span class="one">Ein freiwilliger Schritt für Namen, die im falschen Layout oder mit Feststelltaste getippt wurden.</span></span></summary>
+      <div class="full">
+        <p>Dafür muss CyrFlip auf diesem PC sein. Wählen Sie die Richtung und klicken Sie auf eine Schaltfläche: Die neuen Namen in der Liste werden korrigiert, noch keine Datei wird geändert. Machen Sie das zuletzt, denn jede Änderung an einem Feld verwirft die Korrektur. Ausblenden können Sie den Schritt in den Einstellungen unter »Umbenennungsvorlagen«.</p>
+      </div>
+    </details>
+    <details class="el" id="e-preview">
+      <summary><span class="mk">7</span><span><span class="name">Aktuelle und neue Namen</span><span class="one">Sehen, was aus jedem Namen wird, bevor etwas umbenannt wird.</span></span></summary>
+      <div class="full">
+        <p>Die Liste folgt jeder Ihrer Änderungen. Die Spalte »Status« zeigt Probleme: »Name existiert bereits« heißt, dass zwei Dateien denselben Namen bekämen oder der Name schon vergeben ist; »Kein Wert für die Maske« heißt, dass die Datei diese Angabe nicht hat, zum Beispiel kein Aufnahmedatum. Ändern Sie die Maske, bis in jeder Zeile »Wird umbenannt« oder »Unverändert« steht.</p>
+      </div>
+    </details>
+    <details class="el" id="e-start">
+      <summary><span class="mk">8</span><span><span class="name">Mit FileDO umbenennen</span><span class="one">Alles in der Liste als einen Auftrag umbenennen.</span></span></summary>
+      <div class="full">
+        <p>Die Schaltfläche ist verfügbar, wenn sich mindestens ein Name ändert und keine Zeile ein Problem hat. Vorher werden die Dateien noch einmal geprüft; hat sich eine geändert, wird nichts umbenannt. Scheitert der Auftrag mittendrin, erhalten die schon umbenannten Dateien ihre alten Namen zurück.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">9</span><span><span class="name">Umbenennen rückgängig machen</span><span class="one">Alle alten Namen in einem Schritt zurückholen.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie im Hauptfenster Strg+Z. Egal wie viele Dateien umbenannt wurden: Ein Rückgängig stellt alle Namen wieder her.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-column">
+      <summary><span class="mk">10</span><span><span class="name">Spaltenwerte in Namen</span><span class="one">Den Spaltenwert einer Datei in ihren neuen Namen setzen.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie eine Spalte in der Liste Spalte einfügen.. oder tippen Sie [=provider.field] in eine Maske, etwa [=filedo.crc32]. Die Vorschau füllt die Werte beim Lesen und ersetzt Zeichen, die ein Dateiname nicht enthalten darf. Solange ein Wert fehlt oder noch gelesen wird, bleibt Mit FileDO umbenennen gesperrt.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-settings-rename-presets.html"><b>Umbenennungsvorlagen</b><span class="pill">Fenster</span><small>Fertige Umbenennungsregeln und der CyrFlip-Schritt</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Auftragsleiste</b><span class="pill">Fenster</span><small>Was läuft und wartet, unter den Fensterhälften</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

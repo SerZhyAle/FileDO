@@ -113,7 +113,10 @@ Public Module HelpContent
         Return keys
     End Function
 
-    Public ReadOnly Pages As HelpPageDef() = {
+#If COMMANDER Then
+    Public ReadOnly Pages As HelpPageDef() = CommanderHelpContent.Pages
+#Else
+    Public ReadOnly Pages As HelpPageDef() = New HelpPageDef() {
         New HelpPageDef("job-page", "jp", "", "help_jp_title", "help_jp_for", Steps("jp", 6), "",
             {E("jp", "rail", parts:="nu"),
              E("jp", "target", "shell_step1_target", "nu"),
@@ -167,8 +170,10 @@ Public Module HelpContent
              E("st", "group-windows", "settings_windows", oneKey:="help_st_group_windows_one", locator:="settings-group:windows:header"),
              E("st", "setting-autoplay", "settings_autoplay", "nu", "help_st_setting_autoplay_one", locator:="setting:autoplay"),
              E("st", "setting-autoplay-system", "settings_autoplay_open", "n", "help_st_setting_autoplay_system_one", locator:="setting:autoplay-system"),
+             E("st", "group-external-control", "settings_group_external_control", oneKey:="help_st_group_external_control_one", locator:="settings-group:external-control:header"),
              E("st", "setting-commands", "settings_commands_restricted", "u", "settings_commands_restricted_hint", locator:="setting:commands"),
-             E("st", "setting-reset", "settings_window_positions", "nu", "settings_reset_hint", locator:="setting:reset"),
+             E("st", "group-window-positions", "settings_window_positions", oneKey:="help_st_group_window_positions_one", locator:="settings-group:window-positions:header"),
+             E("st", "setting-reset", "settings_window_positions_saved", "nu", "settings_reset_hint", locator:="setting:reset"),
              E("st", "group-context-menu", "settings_ctx_group", "nu", "help_st_group_context_menu_one", locator:="settings-group:context-menu:header"),
              HelpButtonElement()},
             {Win("about", "rail_job_about", "help_rel_about_note"),
@@ -224,7 +229,8 @@ Public Module HelpContent
              New HelpLinkDef("sibling", Links.FMSInstall, "help_rel_fms_title", "help_rel_fms_note"),
              Site("guides/glossary.html", "help_rel_glossary_title", "help_rel_glossary_note")},
             "disk-manager")
-    }
+    }.Concat(CommanderHelpContent.Pages).ToArray()
+#End If
 
     Public Function PageById(helpId As String) As HelpPageDef
         Return Pages.FirstOrDefault(Function(p) String.Equals(p.Id, helpId, StringComparison.Ordinal))

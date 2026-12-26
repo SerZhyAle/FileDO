@@ -490,3 +490,68 @@ func TestCheckpoint_VdVerifyExportCloneSealCheckpoints(t *testing.T) {
 		t.Fatalf("vd seal --resume failed: code=%d raw=%s", codeS, rawS)
 	}
 }
+
+// A restore that was killed is finished by the same command; what another
+// process still restores is left alone, and a temporary folder nobody noted is
+// never removed without --reset.
+func TestRestoreGoesOnAfterAKill(t *testing.T) {
+	for _, row := range []struct {
+		name  string
+		note  bool
+		owner runOwner
+		extra []string
+		code  int
+		says  string
+	}{
+		{"same command", true, runOwner{PID: 0x7ffffff0, PIDStart: 1}, nil, 0, ""},
+		{"--resume", true, runOwner{}, []string{"--resume"}, 0, ""},
+		{"still running", true, runOwner{PID: os.Getppid(), PIDStart: processStartTime(os.Getppid())}, nil, 10, "still restoring"},
+		{"still running, --reset", true, runOwner{PID: os.Getppid(), PIDStart: processStartTime(os.Getppid())}, []string{"--reset"}, 10, "still restoring"},
+		{"no note", false, runOwner{}, nil, 2, "--reset"},
+		{"no note, --reset", false, runOwner{}, []string{"--reset"}, 0, ""},
+	} {
+		isolateState(t)
+		dir := t.TempDir()
+		src, arc, dst := filepath.Join(dir, "MyData"), filepath.Join(dir, "a.zip"), filepath.Join(dir, "out")
+		writeFile(t, filepath.Join(src, "one.txt"), []byte("hello one"))
+		writeFile(t, filepath.Join(src, "two.txt"), []byte("hello two"))
+		w, err := backupzip.Walk(src, backupzip.WalkOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := backupzip.Pack(arc, w, backupzip.PackOptions{Level: 0, Name: "MyData"}); err != nil {
+			t.Fatal(err)
+		}
+		partial := fsx.PartialName(dst)
+		writeFile(t, filepath.Join(partial, "one.txt"), []byte("hello one"))
+		writeFile(t, filepath.Join(partial, "two.txt"), []byte("hello XX")) // cut off, or damaged on the way
+		cp, _ := checkpointPath("restore", strings.ToLower(canonicalResumePath(arc))+"\x00"+strings.ToLower(canonicalResumePath(dst)))
+		if row.note {
+			fp, _ := computeFileFingerprint(arc, nil)
+			if err := saveCheckpointJSON(cp, map[string]interface{}{
+				"schema": "filedo.restore-checkpoint", "version": 1, "archivePath": arc, "destPath": dst, "partialPath": partial,
+				"archiveFingerprint": fp, "updatedAt": checkpointNow().UTC(), "pid": row.owner.PID, "pidStart": row.owner.PIDStart,
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, raw, code := runJSONDispatch(t, append([]string{"restore", arc, "to", dst, "--json"}, row.extra...)...)
+		if code != row.code || !strings.Contains(raw, row.says) {
+			t.Fatalf("%s: code=%d, want %d with %q: %s", row.name, code, row.code, row.says, raw)
+		}
+		if row.code != 0 {
+			if got, _ := os.ReadFile(filepath.Join(partial, "two.txt")); string(got) != "hello XX" || fileExists(dst) {
+				t.Errorf("%s: a refused restore changed something", row.name)
+			}
+			continue
+		}
+		for n, want := range map[string]string{"one.txt": "hello one", "two.txt": "hello two"} {
+			if got, err := os.ReadFile(filepath.Join(dst, n)); err != nil || string(got) != want {
+				t.Errorf("%s: %s = %q (%v)", row.name, n, got, err)
+			}
+		}
+		if fileExists(partial) || fileExists(cp) {
+			t.Errorf("%s: the temporary folder or its note is still there", row.name)
+		}
+	}
+}

@@ -1,0 +1,138 @@
+{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "video",
+  "name": "Video facts",
+  "version": "1.0.0",
+  "description": "Reports video resolution, duration, frame rate, and codec summary in a separate process.",
+  "kinds": [
+    "column"
+  ],
+  "executable": "../../filedo_commander.exe",
+  "arguments": [
+    "--addon-video"
+  ],
+  "defaultTimeoutSeconds": 15,
+  "columns": [
+    {
+      "id": "resolution",
+      "name": "Resolution",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "dimensions",
+      "name": "Dimensions",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "width",
+      "name": "Width",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "height",
+      "name": "Height",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "duration",
+      "name": "Duration",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "durationSeconds",
+      "name": "Duration (s)",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "fps",
+      "name": "FPS",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    },
+    {
+      "id": "codec",
+      "name": "Codec",
+      "type": "text",
+      "align": "left",
+      "extensions": [
+        ".mp4",
+        ".m4v",
+        ".mov",
+        ".3gp",
+        ".mkv",
+        ".webm",
+        ".avi"
+      ]
+    }
+  ]
+}

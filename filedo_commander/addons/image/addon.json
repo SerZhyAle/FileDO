@@ -1,0 +1,170 @@
+{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "image",
+  "name": "Picture facts",
+  "version": "1.0.0",
+  "description": "Reports image dimensions, bit depth, and EXIF camera details in a separate process.",
+  "kinds": [
+    "column"
+  ],
+  "executable": "../../filedo_commander.exe",
+  "arguments": [
+    "--addon-image"
+  ],
+  "defaultTimeoutSeconds": 15,
+  "columns": [
+    {
+      "id": "dimensions",
+      "name": "Dimensions",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".bmp",
+        ".webp",
+        ".tif",
+        ".tiff",
+        ".ico"
+      ]
+    },
+    {
+      "id": "width",
+      "name": "Width",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".bmp",
+        ".webp",
+        ".tif",
+        ".tiff",
+        ".ico"
+      ]
+    },
+    {
+      "id": "height",
+      "name": "Height",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".bmp",
+        ".webp",
+        ".tif",
+        ".tiff",
+        ".ico"
+      ]
+    },
+    {
+      "id": "bitDepth",
+      "name": "Bit depth",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".gif",
+        ".bmp",
+        ".webp",
+        ".tif",
+        ".tiff",
+        ".ico"
+      ]
+    },
+    {
+      "id": "camera",
+      "name": "Camera",
+      "type": "text",
+      "align": "left",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    },
+    {
+      "id": "iso",
+      "name": "ISO",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    },
+    {
+      "id": "exposure",
+      "name": "Exposure",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    },
+    {
+      "id": "aperture",
+      "name": "Aperture",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    },
+    {
+      "id": "focalLength",
+      "name": "Focal length",
+      "type": "text",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    },
+    {
+      "id": "orientation",
+      "name": "Orientation",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".tif",
+        ".tiff"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -50,7 +51,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 	if jsonOutputMode && (o.del || o.wipe) && !o.assumeYes {
 		return wrapInteractiveRefusal(usagef("removing or wiping the original folder requires confirmation; pass -y to proceed without a prompt"))
 	}
-	abs, err := filepath.Abs(path)
+	abs, err := fsx.Abs(path)
 	if err != nil {
 		return err
 	}
@@ -66,7 +67,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 		return err
 	}
 	inside := false
-	if dabs, derr := filepath.Abs(dstPath); derr == nil {
+	if dabs, derr := fsx.Abs(dstPath); derr == nil {
 		inside = fdsecPathInside(strings.ToLower(dabs), strings.ToLower(abs))
 	}
 	// A junction, subst drive or other spelling of the folder passes the
@@ -107,6 +108,7 @@ func fdsecSecureTree(path string, o *fdsecOpts, cred fdsec.Credential, hl *Histo
 		if err != nil {
 			return err
 		}
+		removeOldFdsecPartials(dstPath)
 		opts := []fdsec.StreamOption{newFdsecTracker("secure", total), fdsecStreamStop(), fdsecReadBackVerifyOpt()}
 		if replace {
 			opts = append(opts, fdsec.AllowReplace())
@@ -544,7 +546,7 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 		fdsecTreeCheckpointVersion = 1
 	)
 	isValidStageName := func(name string) bool {
-		return strings.HasPrefix(name, ".fdsec-restore-") && !strings.ContainsAny(name, `/\`) && name != "." && name != ".."
+		return strings.HasPrefix(name, fdsecRestorePrefix) && !strings.ContainsAny(name, `/\`) && name != "." && name != ".."
 	}
 
 	resumeMode := isResumeMode()
@@ -586,8 +588,9 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 			removeCheckpoint(treeCPPath)
 		}
 	}
+	removeDeadFdsecRestores(parent)
 	if !reusingStage {
-		tmpDir, err = os.MkdirTemp(parent, ".fdsec-restore-*")
+		tmpDir, err = os.MkdirTemp(parent, fdsecRestorePattern())
 		if err != nil {
 			return err
 		}
@@ -636,6 +639,15 @@ func fdsecUnsecureTree(path string, c *fdsec.Container, src *os.File, containerS
 		stageName := filepath.Base(tmpDir)
 		if !isValidStageName(stageName) {
 			return false
+		}
+		// The kept folder outlives this process, so it gives up the name that
+		// says whose it is.
+		if _, owned := fdsecRestoreOwner(stageName); owned {
+			kept := fdsecRestorePrefix + stageName[strings.LastIndexByte(stageName, '-')+1:]
+			if renameNoReplaceWithLockRetry(context.Background(), tmpDir, filepath.Join(parent, kept)) != nil {
+				return false
+			}
+			tmpDir, stageName = filepath.Join(parent, kept), kept
 		}
 		if serr := saveCheckpointJSON(treeCPPath, fdsecTreeCheckpointState{
 			Schema:               fdsecTreeCheckpointSchema,

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Архивы</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Архивы</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Архивы</h1></div>
+    <p class="lead">Как открываются, упаковываются и распаковываются архивы</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-settings-archives.ru.dark.png" width="984" height="861" alt="Архивы: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-settings-archives.ru.light.png" width="984" height="861" alt="">
+      <a class="pin" style="--x:28.6%;--y:6.4%" href="#e-archive-enter" aria-label="1, Открывать архивы как папки">1</a>
+      <a class="pin" style="--x:28.6%;--y:11.0%" href="#e-archive-temp-delete" aria-label="2, Удалять временные копии">2</a>
+      <a class="pin" style="--x:28.6%;--y:20.7%" href="#e-archive-pack-format" aria-label="3, Alt+P упаковывает в">3</a>
+      <a class="pin" style="--x:28.6%;--y:25.8%" href="#e-archive-unpack-folder" aria-label="4, Alt+U в отдельную папку">4</a>
+      <a class="pin" style="--x:28.6%;--y:30.4%" href="#e-archive-background" aria-label="5, Упаковывать и распаковывать в фоне">5</a>
+      <a class="pin" style="--x:28.6%;--y:38.2%" href="#e-archive-kinds-7zip" aria-label="6, Виды, открываемые через 7-Zip">6</a>
+      <a class="pin" style="--x:28.6%;--y:43.3%" href="#e-archive-kinds-fms" aria-label="7, Виды, открываемые в FMS_Win">7</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="8, Справка">8</a>
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <p>Эти настройки можно менять в любом порядке.</p>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-archive-enter">
+      <summary><span class="mk">1</span><span><span class="name">Открывать архивы как папки</span><span class="one">Enter заходит в архив.</span></span></summary>
+      <div class="full">
+        <p>Выключено: Enter открывает архив, как Windows; Ctrl+PgDn всё равно заходит внутрь.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-temp-delete">
+      <summary><span class="mk">2</span><span><span class="name">Удалять временные копии</span><span class="one">Копии удаляются при закрытии просмотра.</span></span></summary>
+      <div class="full">
+        <p>Выключено: копии остаются до закрытия Commander. Копии из секретных контейнеров и с других устройств это не затрагивает.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-pack-format">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Alt+P упаковывает в</span><span class="one">С какого формата начинает окно упаковки.</span></span></summary>
+      <div class="full">
+        <p>Выберите обычный или zip. Без 7-Zip всегда zip; для 7z нужен 7-Zip.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-unpack-folder">
+      <summary><span class="mk">4</span><span><span class="name">Alt+U в отдельную папку</span><span class="one">Папка с именем архива.</span></span></summary>
+      <div class="full">
+        <p>Выключено: в текущую папку; имеющиеся файлы остаются.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-background">
+      <summary><span class="mk">5</span><span><span class="name">Упаковывать и распаковывать в фоне</span><span class="one">Кнопка по умолчанию в обоих окнах.</span></span></summary>
+      <div class="full">
+        <p>Так же работает Alt+U. 7-Zip всегда идёт в полосе заданий.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-kinds-7zip">
+      <summary><span class="mk">6</span><span><span class="name">Виды, открываемые через 7-Zip</span><span class="one">Окончания файлов через пробел.</span></span></summary>
+      <div class="full">
+        <p>Действует, когда 7-Zip установлен. Пусто - обычный список. Zip всегда открывает FileDO.</p>
+      </div>
+    </details>
+    <details class="el" id="e-archive-kinds-fms">
+      <summary><span class="mk">7</span><span><span class="name">Виды, открываемые в FMS_Win</span><span class="one">Когда 7-Zip вид не открывает.</span></span></summary>
+      <div class="full">
+        <p>Окончания файлов через пробел; действует, когда установлен FMS_Win. Пусто - обычный список.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander-settings-general.html"><b>Общие</b><span class="pill">Окно</span><small>Язык, светлая или тёмная тема, цветовая схема и клавиши</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

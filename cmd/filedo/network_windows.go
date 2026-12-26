@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
-	"time"
+
+	"filedo/fsx"
 )
 
 // NetworkTester implements FakeCapacityTester for network paths. It writes
@@ -80,7 +80,7 @@ func getNetworkInfo(path string, fullScan bool) (NetworkInfo, error) {
 
 	// Test if the network path exists and is accessible
 	canRead := testNetworkRead(normalizedPath)
-	canWrite := testNetworkWrite(normalizedPath)
+	canWrite := dirAcceptsNewFile(normalizedPath)
 
 	var size uint64
 	var fileCount, folderCount int64
@@ -126,27 +126,6 @@ func testNetworkRead(path string) bool {
 	// If we can read at least the directory listing, consider it readable
 	_ = entries
 	return true
-}
-
-func testNetworkWrite(path string) bool {
-	// Create a unique temporary file name
-	tempFileName := fmt.Sprintf("__filedo_test_%d.tmp", time.Now().UnixNano())
-	tempFilePath := filepath.Join(path, tempFileName)
-
-	// Try to create a temporary file
-	file, err := os.Create(tempFilePath)
-	if err != nil {
-		return false
-	}
-
-	// Write a small test content
-	_, writeErr := file.WriteString("test")
-	file.Close()
-
-	// Clean up the test file
-	os.Remove(tempFilePath)
-
-	return writeErr == nil
 }
 
 func scanNetworkPathRoot(path string) (uint64, int64, int64, bool) {
@@ -201,7 +180,7 @@ func scanNetworkPath(path string) (uint64, int64, int64, bool, error) {
 			}
 			if de.IsDir() {
 				dirFolders++
-				subs = append(subs, walkDirTask{dir: filepath.Join(task.dir, de.Name())})
+				subs = append(subs, walkDirTask{dir: fsx.Child(task.dir, de.Name())})
 			} else {
 				dirFiles++
 				if info, ierr := de.Info(); ierr == nil {
@@ -253,7 +232,8 @@ func isNetworkError(err error) bool {
 }
 
 func runNetworkSpeedTest(networkPath, sizeMBStr string, noDelete, shortFormat bool, logger *HistoryLogger) error {
-	return runSpeedTest("Network", networkPath, sizeMBStr, noDelete, shortFormat, logger)
+	_, err := runSpeedTest("Network", networkPath, sizeMBStr, noDelete, shortFormat, logger)
+	return err
 }
 
 // runNetworkFill fills the share with the same writer as every other fill,

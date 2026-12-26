@@ -431,3 +431,59 @@ func TestHistoryBatchLineIsolation(t *testing.T) {
 		t.Errorf("snap2 artifacts unexpected: %+v", snap2.artifacts)
 	}
 }
+
+func TestShowLastHistoryOrigin(t *testing.T) {
+	stateDir := t.TempDir()
+	t.Setenv(statedir.EnvOverride, stateDir)
+
+	entries := []HistoryEntry{
+		{
+			Timestamp:   time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC),
+			Command:     "sizes",
+			Target:      `D:\Legacy`,
+			Operation:   "sizes",
+			FullCommand: `filedo sizes D:\Legacy`,
+			Duration:    "1s",
+			Success:     true,
+		},
+		{
+			Timestamp:   time.Date(2026, 12, 23, 10, 5, 0, 0, time.UTC),
+			Command:     "copy",
+			Target:      `D:\Src`,
+			Operation:   "copy",
+			FullCommand: `filedo copy D:\Src D:\Dst`,
+			Duration:    "2s",
+			Success:     true,
+			Origin:      "owner",
+		},
+	}
+	raw, err := json.Marshal(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stateDir, "history.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	origOut := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	histErr := ShowLastHistory(5)
+	_ = w.Close()
+	os.Stdout = origOut
+	outBytes, _ := io.ReadAll(r)
+	_ = r.Close()
+	if histErr != nil {
+		t.Fatalf("ShowLastHistory: %v", histErr)
+	}
+	out := string(outBytes)
+	if !strings.Contains(out, "    Origin: owner\n") {
+		t.Errorf("ShowLastHistory missing origin line:\n%s", out)
+	}
+	if strings.Count(out, "Origin:") != 1 {
+		t.Errorf("ShowLastHistory expected exactly 1 Origin line (legacy entry omitted):\n%s", out)
+	}
+}

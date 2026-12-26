@@ -107,6 +107,9 @@ func skipDecision(src os.FileInfo, dst string) (skipVerdict, error) {
 	ti, err := targetStat(dst)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if err := checkInstallFile(dst, false); err != nil {
+				return skipUnverified, err
+			}
 			return copyNeeded, nil
 		}
 		return skipUnverified, err
@@ -120,6 +123,9 @@ func skipDecision(src os.FileInfo, dst string) (skipVerdict, error) {
 		return skipAlreadyCopied, nil
 	}
 	if ti.Size() == 0 && src.Size() > 0 {
+		if err := checkInstallFile(dst, true); err != nil {
+			return skipUnverified, err
+		}
 		return copyReplaceEmpty, nil
 	}
 	return skipTargetDiffers, nil

@@ -28,6 +28,8 @@ var (
 	procSHFileOperationW   = undoShell32.NewProc("SHFileOperationW")
 	procSHQueryRecycleBinW = undoShell32.NewProc("SHQueryRecycleBinW")
 	procSHChangeNotify     = undoShell32.NewProc("SHChangeNotify")
+	procILCreateFromPathW  = undoShell32.NewProc("ILCreateFromPathW")
+	procILFree             = undoShell32.NewProc("ILFree")
 )
 
 const (
@@ -37,7 +39,10 @@ const (
 	fofAllowUndo      uint16 = 0x0040
 	fofNoErrorUI      uint16 = 0x0400
 
+	shellInvalidFiles = 124 // DE_INVALIDFILES
+
 	shcneUpdateDir uint32 = 0x00001000
+	shcnfIDList    uint32 = 0x0000
 	shcnfPathW     uint32 = 0x0005
 )
 
@@ -99,7 +104,9 @@ type batchRecycleBackend interface {
 
 var undoRecycle recycleBackend = windowsRecycleBackend{}
 
-type windowsRecycleBackend struct{}
+type windowsRecycleBackend struct {
+	itemID string // the name in the bin the next item is to get, see binPlan
+}
 
 var (
 	cachedUserSIDMu sync.Mutex
@@ -136,6 +143,21 @@ func stripWin32PrefixForShell(p string) string {
 		return clean[4:]
 	}
 	return clean
+}
+
+func literalOnlyError(p string) error {
+	return fmt.Errorf("cannot move %q to the Recycle Bin: a name in it ends in a dot or a space or is a device name such as NUL, which the Recycle Bin cannot take; delete it with --permanent, or rename it", p)
+}
+
+// notInBinError: Windows took the item, and the bin has no entry of it. Nobody may read that as "it is in the bin".
+//
+// A new version of the file that waits for its name gets it: with the old one
+// gone, throwing the new one away would leave nothing.
+func notInBinError(p, binDir string) error {
+	if fsx.AfterLost(p) {
+		return fmt.Errorf("the old %q is gone, but the Recycle Bin %s has no entry of it: Windows may have deleted it for good, and undo cannot bring it back; the new file is in its place", p, binDir)
+	}
+	return fmt.Errorf("%q is gone, but the Recycle Bin %s has no entry of it: Windows may have deleted it for good, and undo cannot bring it back", p, binDir)
 }
 
 func volumeRootForUndoPath(p string) (string, error) {
@@ -191,6 +213,14 @@ func recycleBinAnswers(root string, rootPtr *uint16) bool {
 	if _, ok := recycleBinSeen.Load(root); ok {
 		return true
 	}
+	// A bin that already has its system folder on this volume has been used
+	// before, and sizing it is exactly the slow part (17 s with a full bin,
+	// FILEDO-0568). The folder is the cheap proof; SHQueryRecycleBinW stays
+	// for a volume that has never had one, where the bin is empty and the call is fast.
+	if fi, serr := os.Stat(filepath.Join(root, "$Recycle.Bin")); serr == nil && fi.IsDir() {
+		recycleBinSeen.Store(root, struct{}{})
+		return true
+	}
 	var rb shQueryRBInfo
 	rb.cbSize = uint32(unsafe.Sizeof(rb))
 	if hr, _, _ := procSHQueryRecycleBinW.Call(uintptr(unsafe.Pointer(rootPtr)), uintptr(unsafe.Pointer(&rb))); hr != 0 {
@@ -221,6 +251,11 @@ func (windowsRecycleBackend) CheckVolume(volRoot string) (recycleVolumeInfo, err
 		return info, nil
 	}
 
+	if recycleBinOffByPolicy() {
+		// The shell would delete for good what it is told to recycle.
+		info.Reason = "Recycle Bin is turned off by a policy of this PC"
+		return info, nil
+	}
 	if !recycleBinAnswers(root, rootPtr) {
 		info.Reason = fmt.Sprintf("Windows Recycle Bin is unavailable on %s", root)
 		return info, nil
@@ -268,7 +303,29 @@ func (windowsRecycleBackend) CheckVolume(volRoot string) (recycleVolumeInfo, err
 	return info, nil
 }
 
+// deAccessDeniedSrc is SHFileOperation's DE_ACCESSDENIEDSRC: Windows refused
+// access to the source, as for a file an elevated program created at a drive
+// root (a high integrity label stops a normal-rights process from changing it).
+const deAccessDeniedSrc = 0x78
+
+// shellAccessDeniedError is a Recycle Bin move Windows refused for rights: it
+// reads as one plain sentence and unwraps to ERROR_ACCESS_DENIED, so the run
+// ends refused for permission (exit 12), not "Not proven" (FILEDO-0581).
+type shellAccessDeniedError struct {
+	action string
+	ret    uintptr
+}
+
+func (e *shellAccessDeniedError) Error() string {
+	return fmt.Sprintf("%s: access denied - Windows lets only an administrator change this item (shell code %d)", e.action, e.ret)
+}
+
+func (e *shellAccessDeniedError) Unwrap() error { return errAccessDenied }
+
 func wrapShellOpError(action string, ret uintptr, aborted int32, callErr error) error {
+	if ret == deAccessDeniedSrc || ret == uintptr(errAccessDenied) {
+		return &shellAccessDeniedError{action: action, ret: ret}
+	}
 	if ret == uintptr(errSharingViolation) || ret == uintptr(errLockViolation) || ret == uintptr(errUserMappedFileSection) {
 		return fmt.Errorf("%s (shell code %d): %w", action, ret, syscall.Errno(ret))
 	}
@@ -291,6 +348,33 @@ func (b windowsRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 	if !volInfo.Supported {
 		return recycleRecord{}, fmt.Errorf("cannot move %q to the Recycle Bin: %s", absPath, volInfo.Reason)
 	}
+	if err := ensureRecycleBinDir(volInfo.RecycleBinDir); err != nil {
+		return recycleRecord{}, fmt.Errorf("cannot move %q to the Recycle Bin: %w", absPath, err)
+	}
+	if err := awaitRecyclable(absPath); err != nil {
+		return recycleRecord{}, err
+	}
+	if fsx.LiteralOnly(absPath) {
+		// The shell drops the ending of such a name, and would take a file beside it.
+		rec, ok := recycleFileDirect(volInfo, absPath, false, b.itemID)
+		if !ok {
+			return recycleRecord{}, literalOnlyError(absPath)
+		}
+		return rec, nil
+	}
+	if rec, ok := recycleFileDirect(volInfo, winPath, false, b.itemID); ok {
+		b.NotifyChange(winPath)
+		b.NotifyChange(rec.InfoPath)
+		return rec, nil
+	}
+	if shellWouldDestroy(winPath) || !shellBinWorks(volInfo, filepath.Dir(winPath)) {
+		rec, err := recycleByRename(volInfo, winPath)
+		if err == nil {
+			b.NotifyChange(winPath)
+			b.NotifyChange(rec.InfoPath)
+		}
+		return rec, err
+	}
 
 	beforeSet := snapshotRecycleInfoNames(volInfo.RecycleBinDir)
 	beforeTime := time.Now()
@@ -308,8 +392,11 @@ func (b windowsRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 		fFlags: fofAllowUndo | fofNoConfirmation | fofNoErrorUI | fofSilent,
 	}
 	ret, callErr := shellFileOperation(&op)
+	if ret != 0 && holdsLiteralOnlyName(winPath) {
+		return recycleRecord{}, literalOnlyError(winPath)
+	}
 	if ret != 0 || op.fAnyOperationsAborted != 0 {
-		return recycleRecord{}, wrapShellOpError(fmt.Sprintf("cannot move %q to the Recycle Bin", winPath), ret, op.fAnyOperationsAborted, callErr)
+		return recycleRecord{}, explainHeldFolder(winPath, wrapShellOpError(fmt.Sprintf("cannot move %q to the Recycle Bin", winPath), ret, op.fAnyOperationsAborted, callErr))
 	}
 	if _, serr := os.Lstat(winPath); serr == nil || !errors.Is(serr, os.ErrNotExist) {
 		return recycleRecord{}, fmt.Errorf("path %q still exists after Recycle Bin move", winPath)
@@ -317,8 +404,9 @@ func (b windowsRecycleBackend) Recycle(absPath string) (recycleRecord, error) {
 
 	rec, ok := findRecycleMatch(volInfo.RecycleBinDir, volInfo.VolumeRoot, winPath, beforeSet, beforeTime.Add(-5*time.Second))
 	if !ok {
-		return recycleRecord{}, fmt.Errorf("moved %q to the Recycle Bin, but could not verify its Recycle Bin entry in %s", winPath, volInfo.RecycleBinDir)
+		return recycleRecord{}, notInBinError(winPath, volInfo.RecycleBinDir)
 	}
+	recycleShellTrimmed(volInfo.VolumeRoot)
 	return rec, nil
 }
 
@@ -326,6 +414,32 @@ type recycleBatchItem struct {
 	idx     int
 	winPath string
 	key     string
+}
+
+// awaitRecyclable keeps a held item out of the move to the bin, which would wait
+// for its holder without a limit. A new file that waits for the name of the item
+// takes its access rights over here.
+func awaitRecyclable(absPath string) error {
+	if err := fsx.AwaitRelease(absPath); err != nil {
+		return fmt.Errorf("cannot move %q to the Recycle Bin: %w", absPath, err)
+	}
+	if err := fsx.BeforeDisplaced(absPath); err != nil {
+		return fmt.Errorf("cannot give the new file the access rights of %q: %w", absPath, err)
+	}
+	return nil
+}
+
+// holdsLiteralOnlyName looks for a name that ends in a dot or a space below dir.
+func holdsLiteralOnlyName(dir string) bool {
+	found := false
+	_ = fsx.WalkDir(dir, func(_ string, d os.DirEntry, err error) error {
+		if err == nil && !fsx.PlainName(d.Name()) {
+			found = true
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord, []error) {
@@ -344,7 +458,19 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 	byVol := make(map[string][]recycleBatchItem)
 	var volOrder []string
 	for i, absPath := range absPaths {
+		if errs[i] = awaitRecyclable(absPath); errs[i] != nil {
+			continue
+		}
+		if fsx.LiteralOnly(absPath) {
+			recs[i], errs[i] = b.Recycle(absPath)
+			continue
+		}
 		winPath := stripWin32PrefixForShell(absPath)
+		if shellWouldDestroy(winPath) {
+			// One such item makes the shell destroy every item of the same call.
+			recs[i], errs[i] = b.Recycle(absPath)
+			continue
+		}
 		volRoot, err := volumeRootForUndoPath(winPath)
 		if err != nil || volRoot == "" {
 			errs[i] = fmt.Errorf("cannot move %q to the Recycle Bin: no local volume Recycle Bin", absPath)
@@ -377,6 +503,12 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 			}
 			continue
 		}
+		if err := ensureRecycleBinDir(volInfo.RecycleBinDir); err != nil {
+			for _, it := range group {
+				errs[it.idx] = fmt.Errorf("cannot move %q to the Recycle Bin: %w", absPaths[it.idx], err)
+			}
+			continue
+		}
 
 		for start := 0; start < len(group); start += recycleBatchWaveSize {
 			end := start + recycleBatchWaveSize
@@ -390,6 +522,15 @@ func (b windowsRecycleBackend) RecycleBatch(absPaths []string) ([]recycleRecord,
 }
 
 func (b windowsRecycleBackend) recycleVolumeChunk(volInfo recycleVolumeInfo, chunk []recycleBatchItem, absPaths []string, recs []recycleRecord, errs []error) {
+	if chunk = b.recycleChunkDirect(volInfo, chunk, recs); len(chunk) == 0 {
+		return
+	}
+	if !shellBinWorks(volInfo, filepath.Dir(chunk[0].winPath)) {
+		for _, it := range chunk {
+			recs[it.idx], errs[it.idx] = b.Recycle(absPaths[it.idx])
+		}
+		return
+	}
 	beforeSet := snapshotRecycleInfoNames(volInfo.RecycleBinDir)
 	beforeTime := time.Now()
 
@@ -448,7 +589,7 @@ func (b windowsRecycleBackend) recycleVolumeChunk(volInfo recycleVolumeInfo, chu
 			break
 		}
 		if len(still) == 1 {
-			errs[still[0].idx] = batchErr
+			errs[still[0].idx] = explainHeldFolder(still[0].winPath, batchErr)
 			break
 		}
 
@@ -475,12 +616,13 @@ func (b windowsRecycleBackend) recycleVolumeChunk(volInfo recycleVolumeInfo, chu
 	}
 
 	if len(wants) > 0 {
+		recycleShellTrimmed(volInfo.VolumeRoot)
 		matched := findRecycleMatchesBatch(volInfo.RecycleBinDir, volInfo.VolumeRoot, wants, beforeSet, beforeTime.Add(-5*time.Second))
 		for _, it := range allRemoved {
 			if rec, ok := matched[it.key]; ok {
 				recs[it.idx] = rec
 			} else {
-				errs[it.idx] = fmt.Errorf("moved %q to the Recycle Bin, but could not verify its Recycle Bin entry in %s", it.winPath, volInfo.RecycleBinDir)
+				errs[it.idx] = notInBinError(it.winPath, volInfo.RecycleBinDir)
 			}
 		}
 	}
@@ -498,6 +640,57 @@ func (b windowsRecycleBackend) FindRecycled(absPath string, since time.Time) (re
 	}
 	rbDir := filepath.Join(volRoot, "$Recycle.Bin", sid)
 	return findRecycleMatch(rbDir, volRoot, winPath, nil, since.Add(-5*time.Second))
+}
+
+func (b windowsRecycleBackend) planItem(path string) binPlan {
+	winPath := stripWin32PrefixForShell(path)
+	volRoot, err := volumeRootForUndoPath(winPath)
+	if err != nil || volRoot == "" {
+		return binPlan{}
+	}
+	volInfo, err := b.CheckVolume(volRoot)
+	if err != nil || !volInfo.Supported {
+		return binPlan{}
+	}
+	id := recycleItemID()
+	return binPlan{id: id, data: filepath.Join(volInfo.RecycleBinDir, "$R"+id+strings.TrimRight(filepath.Ext(winPath), ". "))}
+}
+
+func (b windowsRecycleBackend) recycleAs(path string, plan binPlan) (recycleRecord, error) {
+	b.itemID = plan.id
+	return b.Recycle(path)
+}
+
+// recycledKey is how a path is looked up among the items of the bin.
+func recycledKey(path string) string {
+	return strings.ToLower(filepath.Clean(stripWin32PrefixForShell(path)))
+}
+
+// FindRecycledAll is FindRecycled for many paths with one reading of each bin.
+// The result is keyed by recycledKey.
+func (b windowsRecycleBackend) FindRecycledAll(paths []string, since time.Time) map[string]recycleRecord {
+	out := map[string]recycleRecord{}
+	sid, err := currentUserSIDString()
+	if err != nil {
+		return out
+	}
+	byVolume := map[string]map[string]struct{}{}
+	for _, p := range paths {
+		volRoot, err := volumeRootForUndoPath(stripWin32PrefixForShell(p))
+		if err != nil || volRoot == "" {
+			continue
+		}
+		if byVolume[volRoot] == nil {
+			byVolume[volRoot] = map[string]struct{}{}
+		}
+		byVolume[volRoot][recycledKey(p)] = struct{}{}
+	}
+	for volRoot, wants := range byVolume {
+		for key, rec := range findRecycleMatchesBatch(filepath.Join(volRoot, "$Recycle.Bin", sid), volRoot, wants, nil, since.Add(-5*time.Second)) {
+			out[key] = rec
+		}
+	}
+	return out
 }
 
 func (windowsRecycleBackend) Exists(rec recycleRecord) bool {
@@ -518,6 +711,7 @@ func (b windowsRecycleBackend) RestoreFile(rec recycleRecord, origPath string) e
 	if err := renameNoReplaceWithLockRetry(nil, rec.DataPath, origPath); err != nil {
 		return err
 	}
+	restoreInheritedRights(filepath.Dir(rec.DataPath), origPath)
 	if rec.InfoPath != "" {
 		_ = os.Remove(rec.InfoPath)
 	}
@@ -542,6 +736,12 @@ func (b windowsRecycleBackend) RemoveMetadata(rec recycleRecord) error {
 
 func (windowsRecycleBackend) NotifyChange(path string) {
 	dir := filepath.Dir(stripWin32PrefixForShell(path))
+	if !heldNotices.keep(dir) {
+		notifyFolderChanged(dir)
+	}
+}
+
+func notifyFolderChanged(dir string) {
 	ptr, err := windows.UTF16PtrFromString(dir)
 	if err != nil {
 		return
@@ -549,7 +749,32 @@ func (windowsRecycleBackend) NotifyChange(path string) {
 	if procSHChangeNotify.Find() != nil {
 		return
 	}
+	// Told the path, the shell takes twice as long to find the folder as when
+	// it is asked for the item first.
+	if pidl, _, _ := procILCreateFromPathW.Call(uintptr(unsafe.Pointer(ptr))); pidl != 0 {
+		_, _, _ = procSHChangeNotify.Call(uintptr(shcneUpdateDir), uintptr(shcnfIDList), pidl, 0)
+		_, _, _ = procILFree.Call(pidl)
+		return
+	}
 	_, _, _ = procSHChangeNotify.Call(uintptr(shcneUpdateDir), uintptr(shcnfPathW), uintptr(unsafe.Pointer(ptr)), 0)
+}
+
+// warmShell loads the shell while the journal of a delete is written: the first
+// call into it costs about 7 ms, most of a small delete. The caller calls the
+// returned function before it ends, so the process never exits inside a load.
+func (windowsRecycleBackend) warmShell(path string) (wait func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ptr, err := windows.UTF16PtrFromString(filepath.Dir(stripWin32PrefixForShell(path)))
+		if err != nil || procILCreateFromPathW.Find() != nil {
+			return
+		}
+		if pidl, _, _ := procILCreateFromPathW.Call(uintptr(unsafe.Pointer(ptr))); pidl != 0 {
+			_, _, _ = procILFree.Call(pidl)
+		}
+	}()
+	return func() { <-done }
 }
 
 func isRecycleInfoName(name string) bool {

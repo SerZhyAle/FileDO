@@ -3,10 +3,10 @@
 # Prose style: ".." statt Auslassungspunkten, einfacher Bindestrich statt Gedankenstrich.
 
 @@ShortDescription
-All-in-one-Speicherwerkzeug: Prüfen Sie Kapazität und Tempo von USB-Sticks und SD-Karten, erkennen Sie gefälschte Medien, finden Sie doppelte Dateien, löschen Sie freien Speicher, damit eine Wiederherstellung schwerer wird, schützen Sie Dateien per Passwort und automatisieren Sie Aufgaben per JSON-CLI - im Fenster oder per Befehlszeile.
+USB-Sticks und SD-Karten auf Kapazität und Tempo prüfen. Dateien mit FileDO Commander durchsuchen und verschieben, Duplikate finden. Löschen Sie freien Speicher, um die Wiederherstellung zu erschweren. Passwortschutz und Automatisierung per JSON-CLI.
 
 @@Description
-Ist Ihr USB-Stick oder Ihre SD-Karte wirklich so groß, wie das Etikett verspricht? FileDO ist ein All-in-one-Speicherwerkzeug, das echte Daten darauf schreibt und zurückliest, sodass eine Fälschung auffällt, bevor sie Ihre Dateien verschluckt. Der Test füllt den freien Speicher, daher dauert er auf großen Medien eine Weile. Außerdem hilft FileDO bei der Datenpflege und Automatisierung: Es findet doppelte Dateien, vergleicht und kopiert Ordner, löscht freien Speicherplatz, damit eine Wiederherstellung schwerer wird, schützt eine Datei mit einem Passwort und bietet deterministische JSON-CLI-Befehle.
+Prüfen Sie USB- und SD-Speicher, verwalten Sie Dateien, finden Sie Duplikate und schützen Sie Daten. Dieses All-in-one-Speicherwerkzeug schreibt echte Daten in den freien Speicher und liest sie zurück, sodass eine Fälschung auffällt, bevor sie Ihre Dateien verschluckt; auf großen Medien dauert der Test eine Weile. Nutzen Sie den Dateimanager mit zwei Dateilisten, vergleichen und kopieren Sie Ordner, löschen Sie freien Speicherplatz, um die Wiederherstellung zu erschweren, schützen Sie Dateien mit einem Passwort und automatisieren Sie Aufgaben per JSON-CLI.
 
 Öffnen Sie es über das Startmenü oder tippen Sie filedo in einem beliebigen Terminal - dahinter arbeitet dieselbe Engine.
 
@@ -14,7 +14,10 @@ PRÜFEN
 - Kapazitätstest: schreibt echte Daten in den freien Speicher und liest sie zurück, sodass ein USB-Stick oder eine SD-Karte, die mehr Platz verspricht als vorhanden ist, auffällt, bevor sie Ihre Dateien verschluckt. Beginnen Sie mit einer leeren Karte: Geprüft wird nur der freie Speicher, und eine große Karte braucht Zeit.
 - Geschwindigkeitstest für Laufwerke, Ordner und Netzwerkfreigaben mit detaillierten Zeitmessungen.
 
-AUFRÄUMEN UND VERSCHIEBEN
+DURCHSUCHEN, AUFRÄUMEN UND VERSCHIEBEN
+- Ordner durchsuchen, Dateien ordnen und verschieben mit FileDO Commander, dem Dateimanager mit zwei Dateilisten.
+- Funktionstasten im Stil von Norton Commander oder Total Commander (F5 kopieren, F6 verschieben, F7 neuer Ordner, F8 löschen), eine Befehlsliste mit Strg+Umschalt+P, Ordner-Tabs und eine Liste Ihrer häufigen Ordner.
+- Kopieren, Verschieben und Löschen führt FileDO aus, mit Rückgängig; Umschalt+Entf löscht endgültig. Commander hat ein eigenes Einstellungsfenster und Farbschemata und übernimmt Einstellungen aus Total Commander nach einer Vorschau, ohne in Total Commander etwas zu ändern.
 - Duplikatsuche: Dateien werden nach Inhalt verglichen, mit einem Hash-Cache, der zwischen den Läufen wiederverwendet wird; ein Duplikat wird erst nach einem Byte-für-Byte-Vergleich gelöscht; Duplikate lassen sich nach älter, neuer oder Name löschen oder verschieben.
 - Zwei Ordner vergleichen und große Verzeichnisbäume kopieren, mit Live-Fortschritt, Restzeit und Rücksicht auf langsame oder beschädigte Laufwerke.
 
@@ -32,10 +35,10 @@ SKRIPTE UND AGENTEN
 - Deterministische CLI-Operationen für Skripte und KI-Agenten: einzeilige --json-Antworten, strukturierte --events, feste Exitcodes, list und sizes, SHA-256-Prüfsummen, exaktes replace-text und text-info, rückgängig machbares delete und move, wait, archive und filedo query für System-, Laufwerks-, Prozess- und Git-Fakten.
 
 PRIVATSPHÄRE
-FileDO läuft vollständig auf Ihrem Gerät. Es verbindet sich weder mit dem Internet noch mit einem anderen Computer, und es hat keine Telemetrie, keine Werbung und keine Konten. Der Quellcode ist offen: https://github.com/SerZhyAle/FileDO
+FileDO arbeitet auf Ihrem Gerät und hat keine Telemetrie und keine Werbung. Das Netzwerk nutzt es nur, wenn Sie es verlangen: um einen Netzwerkordner zu öffnen, um eine im Befehl genannte Webadresse zu prüfen oder herunterzuladen oder für die optionale Anmeldung bei Ihren eigenen Geräten oder Google Drive in FileDO Commander, die bis zur Anmeldung aus ist. Der Quellcode ist offen: https://github.com/SerZhyAle/FileDO
 
 GUT ZU WISSEN
-- Dies ist die Microsoft-Store-Edition. Sie fügt keine Einträge zum Explorer-Kontextmenü hinzu; diese gehören zum MSI-Installer. Sie beansprucht den Dateityp .fd-sec, daher öffnet ein Doppelklick auf einen Container FileDO. Dieselben Vorgänge stehen im Fenster und mit dem Befehl filedo zur Verfügung.
+- Dies ist die Microsoft-Store-Edition. Unter Windows 11 enthält sie das Explorer-Menü auf oberster Ebene mit übersetzten Einträgen: "File DO.." für Dateien und Ordner (Einträge zum Wiederherstellen erscheinen nur bei .fd-sec-Containern) und "Open in FileDO Commander" für Ordner, Ordnerhintergrund und Laufwerke; bei Ordnern fasst Windows 11 beide Einträge unter FileDO zusammen. Sie beansprucht außerdem den Dateityp .fd-sec, daher öffnet ein Doppelklick auf einen Container FileDO. Dieselben Vorgänge stehen im Fenster und mit dem Befehl filedo zur Verfügung.
 - FileDO braucht den Full-Trust-Zugriff einer Desktop-App auf rohe Laufwerks- und Gerätedaten: Kapazitätstest, Geschwindigkeitsmessung und das Überschreiben von Daten funktionieren ohne ihn nicht. Überschreiben und Füllen zerstören Daten bestimmungsgemäß und fragen vor Laufwerkswurzeln und Systemordnern immer nach.
 - Das Einbinden virtueller .fdd-Datenträger ist in der Microsoft-Store-Edition nicht verfügbar: Eine paketierte App kann den iSCSI-Initiator von Windows weder konfigurieren noch Administratorrechte anfordern. Ein Doppelklick auf eine .fdd öffnet FileDO auf diesem Container, der sich hier vollständig auf Schäden lesen und exportieren lässt; zum Einbinden nehmen Sie das Setup oder die portable Version von GitHub.
 - Im Terminal zeigt filedo query den Windows-Arbeitsspeicher, die Prozessorauslastung, laufende Prozesse, lokale Laufwerke, vorhandene Geräte und den lokalen Commit-Verlauf einer Datei. Für den Verlauf wird Git für Windows benötigt.
@@ -48,19 +51,19 @@ Kapazitätstest: schreibt echte Daten in den freien Speicher und liest sie zurü
 Lese- und Schreibgeschwindigkeitstests für Laufwerke, Ordner und Netzwerkfreigaben mit detaillierten Zeitmessungen
 
 @@Feature3
-Duplikatsuche nach Inhalt mit wiederverwendbarem Hash-Cache; Duplikate nach älter, neuer oder Name löschen oder verschieben
+FileDO Commander: Dateimanager mit zwei Listen und Tasten wie in Norton oder Total Commander; FileDO kopiert, verschiebt und löscht, mit Rückgängig
 
 @@Feature4
-Zwei Ordner vergleichen und große Verzeichnisbäume kopieren, mit Live-Fortschritt, Restzeit und Rücksicht auf langsame oder beschädigte Laufwerke
+Duplikatsuche nach Inhalt mit wiederverwendbarem Hash-Cache; Duplikate nach älter, neuer oder Name löschen oder verschieben
 
 @@Feature5
-Freien Speicher oder eine einzelne Datei überschreiben, damit eine Wiederherstellung schwerer wird; das Leeren eines Ordners verlangt zuvor die Eingabe von WIPE
+Zwei Ordner vergleichen und große Verzeichnisbäume kopieren, mit Live-Fortschritt, Restzeit und Rücksicht auf langsame oder beschädigte Laufwerke
 
 @@Feature6
-Geheime Dateien: eine Datei in einen passwortgeschützten .fd-sec-Container packen, zurückholen oder ohne Entpacken öffnen
+Freien Speicher oder eine einzelne Datei überschreiben, damit eine Wiederherstellung schwerer wird; das Leeren eines Ordners verlangt zuvor die Eingabe von WIPE
 
 @@Feature7
-Die Kopie eines geöffneten Containers ist schreibgeschützt, nur für Ihr Konto lesbar und wird entfernt, sobald Sie fertig sind
+Geheime Dateien: eine Datei in einen .fd-sec-Container mit Passwort packen, zurückholen oder als schreibgeschützte Kopie öffnen, die danach entfernt wird
 
 @@Feature8
 Ein Fenster für jede Aufgabe und der Befehl filedo für jedes Terminal - eine Engine dahinter
@@ -81,7 +84,7 @@ usb stick kapazität
 sd karte kapazität
 
 @@SearchTerm4
-usb stick tester
+dateimanager
 
 @@SearchTerm5
 doppelte dateien
@@ -93,4 +96,4 @@ speicherplatz überschreiben
 dateien mit passwort schützen
 
 @@ReleaseNotes
-Neu: Das Fenster ist neu geschrieben und bringt seine eigene .NET-Laufzeit mit, der Download ist daher größer; neue Seiten für Dateien, Größen und Prüfsummen und zum Prüfen einer Sicherung; das Bereinigen von Duplikaten zeigt erst eine Vorschau. Neue Befehle wie list, sizes, hash, delete, move, undo, replace-text, wait und query, dazu Probelauf und Laufarten. Geändert, prüfen Sie Ihre Skripte: eine Exit-Code-Tabelle und eine --json-Antwort für alle Befehle; Duplikate, Löschen beim Vergleich, rehash und Löschen nach dem Vorgang nutzen jetzt den Papierkorb und halten auf USB-Stick, SD-Karte oder Netzfreigabe an, solange die Befehlszeile kein --permanent enthält; copy lehnt unbekannte Optionen ab.
+Neues Programm: FileDO Commander, ein Dateimanager mit zwei Dateilisten und den Tasten von Total Commander oder Norton Commander. Er öffnet Archive wie Ordner, sortiert, benennt um und vergleicht, zeigt ein Android-Telefon am Kabel und Netzwerkcomputer und kopiert in Aufträgen mit Rückgängig. Neu im Fenster: Prüfung eines neuen Laufwerks mit einem Urteil, Sicherungssätze, Entfernen alter Dateien, Baumansicht für JSON, XML und INI. Das Explorer-Menü spricht die Sprache von Windows. Neue Befehle: run, find-text, write-text, data, exists, fetch, holders und weitere query-Themen. Kopieren über vorhandene Dateien, Verschieben und Löschen vieler Dateien sind um ein Mehrfaches schneller, sehr lange Pfade landen jetzt im Papierkorb. Geändert, prüfen Sie Ihre Skripte: Ein Laufwerksbuchstabe meint immer das ganze Laufwerk, eine vertippte copy-Option wird abgelehnt, und [ ] in Mustern sind gewöhnliche Zeichen.

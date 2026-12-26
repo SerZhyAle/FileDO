@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"filedo/callstat"
+	"filedo/fsx"
 )
 
 // PreviewPlanSchemaVersion is the JSON format version shared between the
@@ -119,7 +122,7 @@ func writePreviewPlan(path string, result *DuplicateResult, options DuplicateOpt
 		Groups:          make([]PreviewPlanGroup, 0, len(groups)),
 	}
 	if options.OutputFileSpecified {
-		if abs, err := filepath.Abs(options.OutputPath); err == nil {
+		if abs, err := fsx.Abs(options.OutputPath); err == nil {
 			plan.ReportPath = abs
 		} else {
 			plan.ReportPath = options.OutputPath
@@ -161,7 +164,7 @@ func writePreviewPlan(path string, result *DuplicateResult, options DuplicateOpt
 	if _, err := tmp.Write(data); err != nil {
 		return cleanup(err)
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", tmp); err != nil {
 		return cleanup(err)
 	}
 	if err := tmp.Close(); err != nil {
@@ -260,6 +263,69 @@ func planGroupsAsFileInfos(plan *PreviewPlan) [][]DuplicateFileInfo {
 	return out
 }
 
+// verifyWholePlan is the --require-unchanged gate: it proves, before anything
+// is touched, that the scan read everything and that every kept file and every
+// copy to remove is still the file that was reviewed, with the same bytes.
+// One miss refuses the whole plan.
+func verifyWholePlan(plan *PreviewPlan, stopped func() bool) error {
+	refuse := func(path, why string) error {
+		return fmt.Errorf("%w: the reviewed plan is no longer complete and current (%s: %s); nothing was removed - scan again", ErrConflict, why, path)
+	}
+	if plan.Unreadable > 0 {
+		return refuse(plan.RootPath, fmt.Sprintf("the scan could not read %d item(s)", plan.Unreadable))
+	}
+	type objectKey struct {
+		vol uint32
+		idx uint64
+	}
+	listed := make(map[objectKey]bool)
+	verify := func(f PreviewPlanFile) error {
+		live, status, err := checkSnapshot(f)
+		switch status {
+		case snapshotMissing:
+			return refuse(f.Path, "missing")
+		case snapshotChanged:
+			return refuse(f.Path, "changed")
+		case snapshotError:
+			return refuse(f.Path, "cannot be verified: "+err.Error())
+		}
+		key := objectKey{live.VolSerial, live.FileIndex}
+		if listed[key] {
+			return refuse(f.Path, "listed twice")
+		}
+		listed[key] = true
+		return nil
+	}
+	halted := fmt.Errorf("%w: while verifying the plan; nothing was removed", ErrStopped)
+	for _, g := range plan.Groups {
+		if len(g.Victims) == 0 {
+			continue
+		}
+		if err := verify(g.Keeper); err != nil {
+			return err
+		}
+		for _, v := range g.Victims {
+			if stopped() {
+				return halted
+			}
+			if err := verify(v); err != nil {
+				return err
+			}
+			same, err := sameContent(g.Keeper.Path, v.Path, stopped)
+			if errors.Is(err, ErrStopped) {
+				return halted
+			}
+			if err != nil {
+				return refuse(v.Path, "cannot be read: "+err.Error())
+			}
+			if !same {
+				return refuse(v.Path, "content differs from the kept copy")
+			}
+		}
+	}
+	return nil
+}
+
 // ApplyPreviewPlan executes a previously previewed delete or move plan.
 //
 // Before touching any victim, FileDO verifies both the group's keeper and the
@@ -344,6 +410,11 @@ func ApplyPreviewPlan(planPath string, options DuplicateOptions) (*DuplicateResu
 		fmt.Println("No duplicate files in plan.")
 		result.ProcessingTime = time.Since(startTime)
 		return result, nil
+	}
+	if options.RequireUnchanged {
+		if err := verifyWholePlan(plan, rs.stopped); err != nil {
+			return result, err
+		}
 	}
 	if options.PreflightFunc != nil {
 		var victims []DuplicateFileInfo
@@ -577,7 +648,7 @@ groups:
 			switch options.Action {
 			case DeleteAction, ArchiveDeleteAction:
 				if options.Action == DeleteAction && options.DeleteBatchFunc != nil && !options.StopOnError {
-					pendingDel = append(pendingDel, v)
+					pendingDel = append(pendingDel, DuplicateFileInfo{Path: v.Path, Size: v.Size})
 					if len(pendingDel) >= 256 {
 						flushPendingDel()
 					}

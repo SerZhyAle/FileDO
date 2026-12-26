@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-total-commander.uk.dark.png" width="984" height="861" alt="Total Commander: вікно з пронумерованими частинами">
-      <img class="on-light" src="../img/commander-settings-total-commander.uk.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:28.5%;--y:21.1%" href="#e-tc-preview" aria-label="1, Що буде перенесено">1</a>
+      <img class="on-dark" src="../img/commander-settings-total-commander.uk.dark.png" width="984" height="1161" alt="Total Commander: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-settings-total-commander.uk.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:28.5%;--y:15.7%" href="#e-tc-preview" aria-label="1, Що буде перенесено">1</a>
+      <a class="pin" style="--x:28.5%;--y:39.7%" href="#e-tc-open-in-tc" aria-label="2, Відкрити цю теку в Total Commander">2</a>
+      <a class="pin" style="--x:28.5%;--y:45.5%" href="#e-tc-bars-preview" aria-label="3, Панелі та команди користувача Total Commander">3</a>
+      <a class="pin" style="--x:28.5%;--y:52.7%" href="#e-tc-bars-take" aria-label="4, Перенести панелі та команди користувача">4</a>
+      <a class="pin" style="--x:28.5%;--y:57.9%" href="#e-tc-bars-undo" aria-label="5, Скасувати перенесення панелей">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="8, Довідка">8</a>
     </div>
     <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
   </figure>
@@ -54,14 +59,51 @@
         <p>Якщо теку не знайдено автоматично, укажіть її. Перегляньте зміни перед перенесенням. Commander читає вихідні файли й дає змогу скасувати перенесення.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+    <details class="el" id="e-tc-open-in-tc">
+      <summary><span class="mk">2</span><span><span class="name">Відкрити цю теку в Total Commander</span><span class="one">Працюйте з обома програмами поруч.</span></span></summary>
+      <div class="full">
+        <p>Коли ввімкнено, меню команд (розділ «Шлях і термінали») та меню теки пропонують відкрити поточну теку в Total Commander. Перемикач недоступний, якщо програму Total Commander не знайдено. Списки, архіви та інші віртуальні теки так не відкрити, а файли Total Commander не змінюються ніколи.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-preview">
+      <summary><span class="mk">3</span><span><span class="name">Панелі та команди користувача Total Commander</span><span class="one">Попередній перегляд панелей, замінених команд і записів usercmd.ini.</span></span></summary>
+      <div class="full">
+        <p>Показує, що Commander знайшов у панелях кнопок і usercmd.ini Total Commander, зокрема програми, замінені на команди FileDO, та пропущені елементи. Файли Total Commander лише читаються.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-take">
+      <summary><span class="mk">4</span><span><span class="name">Перенести панелі та команди користувача</span><span class="one">Скопіювати показані панелі й команди Total Commander до Commander.</span></span></summary>
+      <div class="full">
+        <p>Переносить показані панелі й команди користувача до теки налаштувань Commander, зберігаючи резервну копію для скасування.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-undo">
+      <summary><span class="mk">5</span><span><span class="name">Скасувати перенесення панелей</span><span class="one">Повернути панелі та команди користувача, що були до перенесення.</span></span></summary>
+      <div class="full">
+        <p>Скасовує останнє перенесення панелей і команд користувача з Total Commander та знову завантажує попередні панелі.</p>
+      </div>
+    </details>
+    <details class="el" id="e-repeat-read">
+      <summary><span class="mk">6</span><span><span class="name">Повторне читання після перенесення</span><span class="one">Наступні читання показують лише зміни.</span></span></summary>
+      <div class="full">
+        <p>Після перенесення Commander зберігає короткий запис без ваших шляхів і назв. Наступного разу попередній перегляд перелічує лише відмінності; увімкніть «Показати повний попередній перегляд», щоб знову побачити все.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-kinds">
+      <summary><span class="mk">7</span><span><span class="name">Набори стовпців і типи файлів</span><span class="one">Читаються і ваші стовпці, і дії для типів файлів.</span></span></summary>
+      <div class="full">
+        <p>У попередньому перегляді перелічено ваші набори стовпців Total Commander і те, чим відкривається кожен тип файлів, та сказано, що не перенесено й чому. Перенесені набори додаються поруч із наборами Commander і отримують клавішу Total Commander, лише якщо її не зайняв інший набір. Стовпці плагінів і стовпці з кількох значень не переносяться. Дії для типів файлів лише показуються: Commander відкриває файли програмами з розділу «Програми».</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
       <div class="full">
         <p>Натисніть F1 або кнопку «Довідка».</p>
         <dl class="facts">
           <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +115,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612171739, 2026-12-17.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

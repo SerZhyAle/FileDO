@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Schaltflächen-Editor</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Schaltflächen-Editor</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Schaltflächen-Editor</h1></div>
+    <p class="lead">Beschriftung, Symbol, Tastenkürzel und Ziel einer Schaltfläche ändern</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-button-editor.de.dark.png" width="508" height="293" alt="Schaltflächen-Editor: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-button-editor.de.light.png" width="508" height="293" alt="">
+      <a class="pin" style="--x:27.1%;--y:4.8%" href="#e-caption" aria-label="1, Beschriftung und Symbol">1</a>
+      <a class="pin" style="--x:27.1%;--y:21.2%" href="#e-key" aria-label="2, Tastenkürzel">2</a>
+      <a class="pin" style="--x:27.1%;--y:32.8%" href="#e-target" aria-label="3, Was die Schaltfläche ausführt">3</a>
+      <a class="pin" style="--x:27.1%;--y:45.7%" href="#e-parameters" aria-label="4, Arbeitsordner und Parameter">4</a>
+      <a class="pin" style="--x:27.1%;--y:57.3%" href="#e-run-mode" aria-label="5, Ausführungsart">5</a>
+      <a class="pin" style="--x:27.1%;--y:68.9%" href="#e-admin" aria-label="6, Als Administrator ausführen">6</a>
+      <a class="pin" style="--x:27.1%;--y:80.5%" href="#e-clicks" aria-label="7, Umschalt-Klick und Strg-Klick">7</a>
+      <a class="pin" style="--x:2.8%;--y:88.4%" href="#e-help" aria-label="8, Hilfe">8</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Legen Sie das Ziel fest <a class="ref" href="#e-target">3</a>, geben Sie Beschriftung <a class="ref" href="#e-caption">1</a> und Kürzel <a class="ref" href="#e-key">2</a> an und wählen Sie die Ausführungsart <a class="ref" href="#e-run-mode">5</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-caption">
+      <summary><span class="mk">1</span><span><span class="name">Beschriftung und Symbol</span><span class="one">Name und Symbol auf der Leiste.</span></span></summary>
+      <div class="full">
+        <p>Lassen Sie die Beschriftung leer, um den Namen des Befehls zu verwenden. Das Symbolfeld nimmt einen Programm- oder Symboldateipfad auf oder bleibt leer für das Standardsymbol.</p>
+      </div>
+    </details>
+    <details class="el" id="e-key">
+      <summary><span class="mk">2</span><span><span class="name">Tastenkürzel</span><span class="one">Eine Tastenkombination, die diese Schaltfläche auslöst.</span></span></summary>
+      <div class="full">
+        <p>Geben Sie eine Kombination wie Strg+Alt+B ein oder lassen Sie das Feld leer. Ist das Kürzel reserviert oder ungültig, erscheint der Grund darunter und OK bleibt gesperrt, bis es behoben oder geleert wird.</p>
+      </div>
+    </details>
+    <details class="el" id="e-target">
+      <summary><span class="mk">3</span><span><span class="name">Was die Schaltfläche ausführt</span><span class="one">Eine Commander-Aktion, ein Programm, ein Ordner, ein Benutzerbefehl oder eine Kette.</span></span></summary>
+      <div class="full">
+        <p>Geben Sie eine Aktions-ID, einen Programm- oder Ordnerpfad, einen Benutzerbefehl oder eine Kettendatei an. Bei einer Kettenschaltfläche öffnet »Schritte bearbeiten« nach dem Speichern den Ketten-Editor; »Entfernen« nimmt die Schaltfläche von der Leiste.</p>
+      </div>
+    </details>
+    <details class="el" id="e-parameters">
+      <summary><span class="mk">4</span><span><span class="name">Arbeitsordner und Parameter</span><span class="one">Argumente, die beim Start übergeben werden.</span></span></summary>
+      <div class="full">
+        <p>Der Arbeitsordner setzt das Startverzeichnis (leer nutzt das aktive Feld). Parameter unterstützen Total-Commander-Platzhalter wie %P, %T, %N, %M, %O, %E, %S, %L, %UL sowie ein führendes ? für eine Vorschau vor dem Start. Kennwörter in Parametern werden abgewiesen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run-mode">
+      <summary><span class="mk">5</span><span><span class="name">Ausführungsart</span><span class="one">Starten, Hintergrund oder eine benannte Warteschlange.</span></span></summary>
+      <div class="full">
+        <p>Wird für Schaltflächen gezeigt, die FileDOs Auftragsdienst ausführen kann. Wählen Sie Starten für den direkten Start, Hintergrund für die Auftragsleiste oder Warteschlange mit einem Warteschlangennamen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-admin">
+      <summary><span class="mk">6</span><span><span class="name">Als Administrator ausführen</span><span class="one">Vor dem Start erhöhte Windows-Rechte anfordern.</span></span></summary>
+      <div class="full">
+        <p>Ist dies aktiv, fragt Windows bei jedem Start nach der Berechtigung. Aufträge mit Administratorrechten starten nie unbeaufsichtigt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-clicks">
+      <summary><span class="mk">7</span><span><span class="name">Umschalt-Klick und Strg-Klick</span><span class="one">Optionale Zweitziele auf derselben Schaltfläche.</span></span></summary>
+      <div class="full">
+        <p>Tragen Sie einen Ordner- oder Programmpfad für Umschalt-Klick oder Strg-Klick ein, um bei gedrückter Taste ein anderes Ziel zu starten. Leer bedeutet keine Zweitaktion.</p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-settings-bars.html"><b>Leisten</b><span class="pill">Fenster</span><small>Befehlsleisten, Symbolgröße, Schaltflächenfolge und Total-Commander-Leisten</small></a></li>
+    <li><a href="commander-chain-editor.html"><b>Ketten-Editor</b><span class="pill">Fenster</span><small>Mehrere FileDO-Schritte der Reihe nach von einer Schaltfläche ausführen</small></a></li>
+    <li><a href="commander-settings-user-commands.html"><b>Benutzerbefehle</b><span class="pill">Fenster</span><small>Benannte Programme mit Total-Commander-Platzhaltern und Ausführungsarten</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

@@ -4,8 +4,11 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"io"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed command-help.json
@@ -38,8 +41,9 @@ type helpSharedOption struct {
 }
 
 type helpExitCode struct {
-	Code  int    `json:"code"`
-	Label string `json:"label"`
+	Code    int    `json:"code"`
+	Verdict string `json:"verdict"`
+	Label   string `json:"label"`
 }
 
 type helpGroup struct {
@@ -167,6 +171,8 @@ type helpCatalog struct {
 	Groups        []helpGroup        `json:"groups"`
 	Families      []helpFamily       `json:"families"`
 	Commands      []helpCommand      `json:"commands"`
+	Reasons       []helpReason       `json:"reasons"`
+	ExitCodeNotes []string           `json:"exitCodeNotes"`
 
 	targetByID map[string]*helpTargetKind
 	sharedByID map[string]*helpSharedOption
@@ -216,11 +222,9 @@ func isCommandHelpFlag(tok string) bool {
 
 // extractCommandHelpQuery detects `<command> [subcommand] --help` (plus -help,
 // -?, /?, -h) before `--`. Requiring the help flag at the end prevents
-// hijacking value arguments such as `--old --help`.
+// hijacking value arguments such as `--old --help`; the word nohist after it
+// changes nothing.
 func extractCommandHelpQuery(args []string) ([]string, bool) {
-	if len(args) < 2 {
-		return nil, false
-	}
 	end := len(args)
 	for i, a := range args {
 		if a == "--" {
@@ -228,13 +232,48 @@ func extractCommandHelpQuery(args []string) ([]string, bool) {
 			break
 		}
 	}
-	if end < 2 {
+	for end > 0 && isNoHistToken(args[end-1]) {
+		end--
+	}
+	if end < 2 || !isCommandHelpFlag(args[end-1]) || optionTakesValue(args[end-2]) {
 		return nil, false
 	}
-	if isCommandHelpFlag(args[end-1]) {
-		return args[:end-1], true
+	return commandWordsOf(args[:end-1]), true
+}
+
+// commandWordsOf finds the command in a line that also has its target, values and options
+// (`copy a b`, `C: speed 100`, `query past processes`): the longest name at the first word that begins
+// one. A line without a command comes back as it is, for the message.
+func commandWordsOf(line []string) []string {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		return line
 	}
-	return nil, false
+	const longestName = 3 // words
+	for start := range line {
+		for end := min(start+longestName, len(line)); end > start; end-- {
+			if helpEntryNamed(cat, line[start:end]) {
+				return line[start:end]
+			}
+		}
+	}
+	return line
+}
+
+// helpEntryNamed reports whether the words are a command, a family or a group of commands themselves,
+// not a target followed by one.
+func helpEntryNamed(cat *helpCatalog, words []string) bool {
+	if _, _, _, ok := lookupHelpEntry(cat, words); !ok {
+		return false
+	}
+	if len(words) == 1 {
+		return true
+	}
+	_, _, _, tail := lookupHelpEntry(cat, words[1:])
+	name := strings.Join(words, " ")
+	return !tail || slices.ContainsFunc(cat.Commands, func(c helpCommand) bool {
+		return strings.EqualFold(c.Name, name) || slices.ContainsFunc(c.Aliases, func(a string) bool { return strings.EqualFold(a, name) })
+	})
 }
 
 func formatHelpScalar(v any) string {
@@ -649,6 +688,12 @@ func renderHelpForQuery(tokens []string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	if isReasonsQuery(tokens) {
+		return renderReasonsHelp(cat), true
+	}
+	if isExitCodesQuery(tokens) {
+		return renderExitCodesHelp(cat), true
+	}
 	cmd, fam, famCmds, ok := lookupHelpEntry(cat, tokens)
 	if !ok {
 		return "", false
@@ -683,6 +728,7 @@ func fullUsageText() string {
 	b.WriteString("DEVICE OPERATIONS (Hard drives, USB drives, SD cards)\n")
 	b.WriteString("  filedo.exe C:                    → Show device information (instant)\n")
 	b.WriteString("  filedo.exe device D: info        → Full drive scan (counts files and folders)\n")
+	b.WriteString("  filedo.exe C: health             → Drive health counters only (no file count)\n")
 	b.WriteString("  filedo.exe C: speed 100          → Test write speed with 100MB file\n")
 	b.WriteString("  filedo.exe C: test               → Test for fake capacity (100 files, 95% space)\n")
 	b.WriteString("  filedo.exe D: probe              → Fast raw-disk probe (Administrator, ~1 min)\n")
@@ -790,13 +836,363 @@ func fullUsageText() string {
 	for _, ec := range cat.ExitCodes {
 		fmt.Fprintf(&b, "  %-3d → %s\n", ec.Code, ec.Label)
 	}
+	for _, note := range cat.ExitCodeNotes {
+		fmt.Fprintf(&b, "  %s\n", note)
+	}
 
 	b.WriteString("\nHELP & SUPPORT:\n")
 	b.WriteString("  filedo.exe -?                  → Show quick help summary\n")
 	b.WriteString("  filedo.exe help                → Show full reference (this screen)\n")
 	b.WriteString("  filedo.exe help <command>      → Detailed card for one command\n")
 	b.WriteString("  filedo.exe <command> --help    → Detailed card for one command\n")
+	b.WriteString("  filedo.exe help reasons        → Every reason word of an answer, with its meaning\n")
+	b.WriteString("  filedo.exe help exit-codes     → Exit codes with their verdict words\n")
 	b.WriteString("  Website: https://serzhyale.github.io/FileDO/\n")
 	b.WriteString("  GitHub:  https://github.com/SerZhyAle/FileDO\n")
 	return b.String()
+}
+
+// helpCommandSummary is the compact per-command index entry emitted by family
+// and top-level `help --json` responses; callers inspect full parameter schemas,
+// targets, safety metadata, exit codes and examples with `filedo help <cmd> --json`.
+type helpCommandSummary struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Family       string   `json:"family"`
+	Group        string   `json:"group"`
+	Grammar      string   `json:"grammar"`
+	Aliases      []string `json:"aliases"`
+	Synopsis     string   `json:"synopsis"`
+	Short        string   `json:"short"`
+	Summary      string   `json:"summary"`
+	SupportsJSON bool     `json:"supportsJson"`
+}
+
+func summarizeHelpCommand(c *helpCommand) helpCommandSummary {
+	aliases := c.Aliases
+	if aliases == nil {
+		aliases = []string{}
+	}
+	return helpCommandSummary{
+		ID:           c.ID,
+		Name:         c.Name,
+		Family:       c.Family,
+		Group:        c.Group,
+		Grammar:      c.Grammar,
+		Aliases:      aliases,
+		Synopsis:     c.Synopsis,
+		Short:        c.Short,
+		Summary:      c.Summary,
+		SupportsJSON: c.Capabilities.SupportsJSON,
+	}
+}
+
+func resolveCommandSharedOptions(cmd *helpCommand, cat *helpCatalog) []helpSharedOption {
+	out := make([]helpSharedOption, 0, len(cmd.SharedOptionRefs))
+	for _, ref := range cmd.SharedOptionRefs {
+		if so, ok := cat.sharedByID[ref]; ok && so != nil {
+			out = append(out, *so)
+		}
+	}
+	return out
+}
+
+func resolveCommandTargetKinds(cmd *helpCommand, cat *helpCatalog) []helpTargetKind {
+	seen := make(map[string]bool, len(cmd.Targets))
+	out := make([]helpTargetKind, 0, len(cmd.Targets))
+	for _, t := range cmd.Targets {
+		if seen[t.Kind] {
+			continue
+		}
+		if tk, ok := cat.targetByID[t.Kind]; ok && tk != nil {
+			seen[t.Kind] = true
+			out = append(out, *tk)
+		}
+	}
+	return out
+}
+
+// buildHelpQueryPayload builds the structured `data` and `numbers` maps for
+// `filedo help <query> --json`, `filedo <query> --help --json`, `filedo query help --json`,
+// and `filedo <app-command> --help --json`.
+func buildHelpQueryPayload(tokens []string) (map[string]interface{}, map[string]interface{}, bool, error) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if isReasonsQuery(tokens) {
+		data, numbers := reasonsHelpPayload(cat)
+		return data, numbers, true, nil
+	}
+	if isExitCodesQuery(tokens) {
+		data, numbers := exitCodesHelpPayload(cat)
+		return data, numbers, true, nil
+	}
+	cmd, fam, famCmds, ok := lookupHelpEntry(cat, tokens)
+	if !ok {
+		return nil, nil, false, nil
+	}
+	query := strings.TrimSpace(strings.Join(tokens, " "))
+	if cmd != nil {
+		sharedOpts := resolveCommandSharedOptions(cmd, cat)
+		targetKinds := resolveCommandTargetKinds(cmd, cat)
+		groupLabel := cat.groupLabel[cmd.Group]
+		data := map[string]interface{}{
+			"kind":          "command",
+			"query":         query,
+			"product":       cat.Product,
+			"cliVersion":    cat.CLIVersion,
+			"groupLabel":    groupLabel,
+			"command":       cmd,
+			"sharedOptions": sharedOpts,
+			"targetKinds":   targetKinds,
+		}
+		numbers := map[string]interface{}{
+			"parameterCount":    len(cmd.Parameters),
+			"sharedOptionCount": len(sharedOpts),
+			"exampleCount":      len(cmd.Examples),
+		}
+		return data, numbers, true, nil
+	}
+	summaries := make([]helpCommandSummary, 0, len(famCmds))
+	for i := range famCmds {
+		summaries = append(summaries, summarizeHelpCommand(&famCmds[i]))
+	}
+	data := map[string]interface{}{
+		"kind":       "family",
+		"query":      query,
+		"product":    cat.Product,
+		"cliVersion": cat.CLIVersion,
+		"family":     fam,
+		"commands":   summaries,
+	}
+	numbers := map[string]interface{}{
+		"commandCount": len(summaries),
+	}
+	return data, numbers, true, nil
+}
+
+// buildHelpOverviewPayload builds the structured `data` and `numbers` maps for
+// bare `filedo help --json` (`mode: "full"`) and short help `filedo ?|-?|/?|--help --json`
+// (`mode: "short"`).
+func buildHelpOverviewPayload(short bool) (map[string]interface{}, map[string]interface{}, error) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		return nil, nil, err
+	}
+	mode := "full"
+	if short {
+		mode = "short"
+	}
+	summaries := make([]helpCommandSummary, 0, len(cat.Commands))
+	for i := range cat.Commands {
+		summaries = append(summaries, summarizeHelpCommand(&cat.Commands[i]))
+	}
+	data := map[string]interface{}{
+		"kind":          "overview",
+		"mode":          mode,
+		"product":       cat.Product,
+		"cliVersion":    cat.CLIVersion,
+		"version":       version,
+		"groups":        cat.Groups,
+		"families":      cat.Families,
+		"targetKinds":   cat.TargetKinds,
+		"sharedOptions": cat.SharedOptions,
+		"exitCodes":     cat.ExitCodes,
+		"safetyBadges":  cat.SafetyBadges,
+		"commands":      summaries,
+	}
+	numbers := map[string]interface{}{
+		"commandCount":      len(summaries),
+		"familyCount":       len(cat.Families),
+		"groupCount":        len(cat.Groups),
+		"sharedOptionCount": len(cat.SharedOptions),
+	}
+	return data, numbers, nil
+}
+
+// recordHelpQueryJSON records a structured help query into the active run
+// outcome so finishRun emits the uniform one-line `--json` answer. Returns
+// (false, nil) when the query matches no command or family.
+func recordHelpQueryJSON(tokens, args []string) (bool, error) {
+	data, numbers, found, err := buildHelpQueryPayload(tokens)
+	if err != nil {
+		beginRun(runActs, "help", "", args)
+		runFailure(err)
+		return true, err
+	}
+	if !found {
+		return false, nil
+	}
+	beginRun(runActs, "help", "", args)
+	for k, v := range numbers {
+		runNumber(k, v)
+	}
+	runSetData(data)
+	return true, nil
+}
+
+// recordHelpOverviewJSON records the top-level structured help overview into
+// the active run outcome so finishRun emits the uniform one-line `--json` answer.
+func recordHelpOverviewJSON(short bool, args []string) error {
+	data, numbers, err := buildHelpOverviewPayload(short)
+	beginRun(runActs, "help", "", args)
+	if err != nil {
+		runFailure(err)
+		return err
+	}
+	for k, v := range numbers {
+		runNumber(k, v)
+	}
+	runSetData(data)
+	return nil
+}
+
+func parseOptionalJSONFlag(tok string) (isFlag bool, enabled bool, invalid bool, badVal string) {
+	trimmed := strings.TrimSpace(tok)
+	low := strings.ToLower(trimmed)
+	if low == "--json" {
+		return true, true, false, ""
+	}
+	if strings.HasPrefix(low, "--json=") {
+		rawVal := trimmed[len("--json="):]
+		switch strings.ToLower(rawVal) {
+		case "true":
+			return true, true, false, ""
+		case "false":
+			return true, false, false, ""
+		default:
+			return true, true, true, rawVal
+		}
+	}
+	return false, false, false, ""
+}
+
+func emitStandaloneHelpJSON(out io.Writer, status, verdict string, exitCode int, reason, message string, numbers, data map[string]interface{}, startedAt time.Time) {
+	if out == nil {
+		return
+	}
+	now := time.Now()
+	elapsedMs := now.Sub(startedAt).Milliseconds()
+	if elapsedMs < 0 {
+		elapsedMs = 0
+	}
+	ans := machineAnswer{
+		SchemaVersion: SchemaVersion,
+		Command:       "help",
+		Status:        status,
+		Verdict:       verdict,
+		ExitCode:      exitCode,
+		Reason:        reason,
+		Message:       strings.TrimSpace(message),
+		ElapsedMs:     elapsedMs,
+		StartedAt:     startedAt.UTC().Format(time.RFC3339Nano),
+		FinishedAt:    now.UTC().Format(time.RFC3339Nano),
+		Numbers:       numbers,
+		Data:          data,
+		Next:          deriveDefaultNext(Verdict(verdict), exitCode, reason, strings.TrimSpace(message), nil),
+	}
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(ans); err != nil {
+		fallback := machineAnswer{
+			SchemaVersion: SchemaVersion,
+			Command:       "help",
+			Status:        status,
+			Verdict:       verdict,
+			ExitCode:      exitCode,
+			Reason:        reason,
+			ElapsedMs:     elapsedMs,
+		}
+		b.Reset()
+		enc = json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(fallback)
+	}
+	_, _ = io.WriteString(out, b.String())
+}
+
+// tryAppCommandHelp handles `<app-command> --help [--json]` (and reversed flag
+// order, plus `-help`, `-h`, `-?`, `/?` and `--json=true|false`) ahead of pipe
+// forwarding, emitting either the text help card or the uniform one-line
+// `machineAnswer` JSON help card on appCmdOut.
+func tryAppCommandHelp(e *appCmdEntry, rest []string) (bool, int) {
+	if e == nil {
+		return false, 0
+	}
+	// `job stop --id 5 --help`: the options before it do not hide the question.
+	var forms []string
+	for len(rest)+len(forms) > 2 {
+		last := rest[len(rest)-1]
+		if isJSON, _, _, _ := parseOptionalJSONFlag(last); isJSON && len(forms) == 0 {
+			forms, rest = []string{last}, rest[:len(rest)-1]
+			continue
+		}
+		if !isCommandHelpFlag(last) || slices.Contains(rest, "--") {
+			return false, 0
+		}
+		rest = append([]string{last}, forms...)
+		forms = nil
+	}
+	rest = append(rest[:len(rest):len(rest)], forms...)
+	jsonMode := false
+	invalidJSON := false
+	invalidJSONVal := ""
+	switch len(rest) {
+	case 1:
+		if !isCommandHelpFlag(rest[0]) {
+			return false, 0
+		}
+	case 2:
+		if isCommandHelpFlag(rest[0]) {
+			isFlag, enabled, invalid, badVal := parseOptionalJSONFlag(rest[1])
+			if !isFlag {
+				return false, 0
+			}
+			jsonMode = enabled
+			invalidJSON = invalid
+			invalidJSONVal = badVal
+		} else if isCommandHelpFlag(rest[1]) {
+			isFlag, enabled, invalid, badVal := parseOptionalJSONFlag(rest[0])
+			if !isFlag && optionTakesValue(rest[0]) {
+				return false, 0
+			}
+			jsonMode = enabled
+			invalidJSON = invalid
+			invalidJSONVal = badVal
+		} else {
+			return false, 0
+		}
+	default:
+		return false, 0
+	}
+
+	if invalidJSON {
+		emitStandaloneHelpJSON(appCmdOut, "refused", string(VerdictNotProven), 10, reasonBadArgument,
+			fmt.Sprintf("--json takes true or false, not %q", invalidJSONVal), nil, nil, time.Now())
+		return true, 10
+	}
+
+	if jsonMode {
+		startedAt := time.Now()
+		data, numbers, found, err := buildHelpQueryPayload(strings.Fields(e.Name))
+		if err != nil {
+			emitStandaloneHelpJSON(appCmdOut, "not-proven", string(VerdictNotProven), 2, "not-proven", err.Error(), nil, nil, startedAt)
+			return true, 2
+		}
+		if !found {
+			emitStandaloneHelpJSON(appCmdOut, "refused", string(VerdictNotProven), 10, reasonBadArgument,
+				fmt.Sprintf("Unknown command %q. Run 'filedo -?' or 'filedo commands' to list commands.", e.Name), nil, nil, startedAt)
+			return true, 10
+		}
+		emitStandaloneHelpJSON(appCmdOut, "done", string(VerdictDone), 0, "", "", numbers, data, startedAt)
+		return true, 0
+	}
+
+	if card, ok := renderHelpForQuery(strings.Fields(e.Name)); ok {
+		fmt.Fprintln(appCmdOut, card)
+		return true, 0
+	}
+	return false, 0
 }

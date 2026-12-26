@@ -38,7 +38,9 @@
     <div class="frame">
       <img class="on-dark" src="../img/commander-settings-file-colours.en.dark.png" width="984" height="861" alt="File colours: the window with its numbered parts">
       <img class="on-light" src="../img/commander-settings-file-colours.en.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:19.3%;--y:8.2%" href="#e-colours-age" aria-label="1, Colours in this scheme">1</a>
+      <a class="pin" style="--x:19.7%;--y:8.2%" href="#e-colours-age" aria-label="1, Colours in this scheme">1</a>
+      <a class="pin" style="--x:18.5%;--y:61.7%" href="#e-rules-list" aria-label="2, Your rule list">2</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="5, Help">5</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -54,14 +56,33 @@
         <p>Rules can be switched on or off. The first enabled rule that matches a file determines its colour.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+    <details class="el" id="e-rules-list">
+      <summary><span class="mk">2</span><span><span class="name">Your rule list</span><span class="one">Rules are read from top to bottom; the first one that fits paints the file.</span></span></summary>
+      <div class="full">
+        <p>Add, edit, move up or down, switch off or remove rules. Rules taken over from Total Commander stay at the top: you can switch, move or remove them, but not edit them.</p>
+      </div>
+    </details>
+    <details class="el" id="e-conditions">
+      <summary><span class="mk">3</span><span><span class="name">What a rule looks at</span><span class="one">Names, kind, attributes, age or a column value.</span></span></summary>
+      <div class="full">
+        <p>Give a rule a name and at least one condition: file names or masks (such as *.log) with optional exceptions, file or folder, attributes, changed within so many minutes, or a column value such as a picture width. A value that is not known yet or cannot be read leaves the file to the next rule.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-rule-colours">
+      <summary><span class="mk">4</span><span><span class="name">Colours of your own rules</span><span class="one">Each scheme colours your rules its own way.</span></span></summary>
+      <div class="full">
+        <p>A rule of yours gets its colour on the Colours page. A built-in scheme cannot be changed, so save a copy of it first.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
       <div class="full">
         <p>Press F1 or choose the Help button.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +94,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171739, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

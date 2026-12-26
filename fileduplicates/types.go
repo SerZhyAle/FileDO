@@ -159,6 +159,7 @@ type DuplicateOptions struct {
 	DryRun              bool                   // Simulate without deleting, moving, or creating target dirs
 	IsDevice            bool                   // Whether root path is a device
 	BatchMode           bool                   // -y / --yes: no per-file prompt
+	RequireUnchanged    bool                   // --require-unchanged: apply a plan only when all of it is still current
 	Permanent           bool                   // --permanent / --no-undo: bypass Recycle Bin and undo journal
 	StopOnError         bool                   // stop immediately after the first failed/refused item
 	WorkerCount         int                    // >0 overrides optimal hash worker count
@@ -173,7 +174,11 @@ type DuplicateOptions struct {
 
 	// Optional undo/Recycle-Bin and archive hooks wired by cmd/filedo. When nil,
 	// package callers fall back to os.Remove and moveNoReplace.
-	PreflightFunc   func(victims []DuplicateFileInfo) error
+	PreflightFunc func(victims []DuplicateFileInfo) error
+	// ProgressFunc, when set, hears every hashed candidate: the stage
+	// ("quick hash" or "full hash"), files and bytes done and the stage's
+	// totals. It is called from several goroutines (FILEDO-0412).
+	ProgressFunc    func(stage string, done, total, doneBytes, totalBytes int64)
 	ArchiveFunc     func(victims []DuplicateFileInfo, roots []string) (ArchiveSummary, error)
 	DeleteFunc      func(path string, size int64) error
 	DeleteBatchFunc func(items []DuplicateFileInfo) []error

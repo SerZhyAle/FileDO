@@ -27,6 +27,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"filedo/fsx"
 )
 
 // guardrailCaps is one command line's three caps; zero means "not asked for".
@@ -333,10 +335,15 @@ func refuseGuardrailPreflight(verb string, files, bytes int64, caps guardrailCap
 // silently undercounting before a cap decision. It runs only when a scope cap
 // is set.
 func countGuardTree(root string) (files, bytes int64, err error) {
-	return countGuardTreeFiltered(root, nil)
+	return countGuardWalk(root, nil, func(fn filepath.WalkFunc) filepath.WalkFunc { return fn })
 }
 
+// countGuardTreeFiltered counts what a copy would take.
 func countGuardTreeFiltered(root string, filter *copyExcludeFilter) (files, bytes int64, err error) {
+	return countGuardWalk(root, filter, func(fn filepath.WalkFunc) filepath.WalkFunc { return userTree(root, fn) })
+}
+
+func countGuardWalk(root string, filter *copyExcludeFilter, scope func(filepath.WalkFunc) filepath.WalkFunc) (files, bytes int64, err error) {
 	info, serr := os.Lstat(root)
 	if serr != nil {
 		return 0, 0, preRunError(fmt.Errorf("cannot inspect %q: %w", root, serr))
@@ -347,7 +354,7 @@ func countGuardTreeFiltered(root string, filter *copyExcludeFilter) (files, byte
 		}
 		return 1, info.Size(), nil
 	}
-	werr := filepath.Walk(root, func(p string, fi os.FileInfo, werr error) error {
+	werr := fsx.Walk(root, scope(func(p string, fi os.FileInfo, werr error) error {
 		if werr != nil {
 			return preRunError(fmt.Errorf("cannot inspect %q: %w", p, werr))
 		}
@@ -355,7 +362,7 @@ func countGuardTreeFiltered(root string, filter *copyExcludeFilter) (files, byte
 			return nil
 		}
 		if !filter.empty() {
-			rel, _ := filepath.Rel(root, p)
+			rel, _ := fsx.Rel(root, p)
 			if fi.IsDir() {
 				if filter.matchesDir(fi.Name(), rel) {
 					return filepath.SkipDir
@@ -371,7 +378,7 @@ func countGuardTreeFiltered(root string, filter *copyExcludeFilter) (files, byte
 		files++
 		bytes += fi.Size()
 		return nil
-	})
+	}))
 	if werr != nil {
 		return 0, 0, werr
 	}

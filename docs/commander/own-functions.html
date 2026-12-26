@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/own-functions.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/own-functions.html" />
+    <link rel="icon" type="image/png" href="../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/commander/own-functions.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander with pinned commands bar and user buttons" />
+    <meta property="og:title" content="Add your own functions - FileDO Commander" />
+    <meta property="og:description" content="Pin bars and buttons, create user commands with Total Commander placeholders, build FileDO chains with one undo, and assign keys." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Add your own functions - FileDO Commander",
+        "headline": "Add your own functions - FileDO Commander",
+        "description": "Pin bars and buttons, create user commands with Total Commander placeholders, build FileDO chains with one undo, and assign keys.",
+        "url": "https://serzhyale.github.io/FileDO/commander/own-functions.html",
+        "inLanguage": ["en"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "FileDO", "item": "https://serzhyale.github.io/FileDO/" },
+          { "@type": "ListItem", "position": 2, "name": "FileDO Commander", "item": "https://serzhyale.github.io/FileDO/commander/" },
+          { "@type": "ListItem", "position": 3, "name": "Add your own functions", "item": "https://serzhyale.github.io/FileDO/commander/own-functions.html" }
+        ]
+      }
+    </script>
+    <title>Add your own functions - FileDO Commander</title>
+    <meta name="description" content="Pin bars and buttons, create user commands with Total Commander placeholders, build FileDO chains with one undo, and assign keys." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          var params = new URLSearchParams(location.search);
+          function queryLocale(value) {
+            if (value === "uk") value = "ua";
+            return (value === "ru" || value === "en" || value === "ua") ? value : null;
+          }
+          var p = queryLocale(params.get("lang")) || queryLocale(params.get("l"));
+          var l = (p === "ru" || p === "en" || p === "ua") ? p : localStorage.getItem("sza-lang");
+          if (l === "uk") l = "ua";
+          if (l !== "ru" && l !== "en" && l !== "ua") {
+            var n = (navigator.language || "en").toLowerCase();
+            l = n.indexOf("ru") === 0 ? "ru" : n.indexOf("uk") === 0 ? "ua" : "en";
+          }
+          document.documentElement.dataset.lang = l;
+          document.documentElement.lang = l === "ua" ? "uk" : l;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="en">Skip to content</span><span data-l="ru">К содержимому</span><span data-l="ua">До змісту</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="en">Commander</span><span data-l="ru">Commander</span><span data-l="ua">Commander</span></a>
+        <a href="first-steps.html"><span data-l="en">First steps</span><span data-l="ru">Первые шаги</span><span data-l="ua">Перші кроки</span></a>
+        <a href="keys.html"><span data-l="en">Keys</span><span data-l="ru">Клавиши</span><span data-l="ua">Клавіші</span></a>
+        <a href="settings.html"><span data-l="en">Settings</span><span data-l="ru">Настройки</span><span data-l="ua">Налаштування</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-set-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-set-lang="ru">RU</button>
+          <button type="button" class="lang-btn" data-set-lang="ua">UA</button>
+        </div>
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1>
+          <span data-l="en">Add your own functions</span>
+          <span data-l="ru">Добавьте свои функции</span>
+          <span data-l="ua">Додайте власні функції</span>
+        </h1>
+        <p class="lead">
+          <span data-l="en">Pin buttons and bars, turn any program or script into a user command with Total Commander placeholders, chain FileDO steps into one button with one undo, and bind any key.</span>
+          <span data-l="ru">Закрепляйте кнопки и панели, превращайте любую программу или скрипт в пользовательскую команду с подстановками Total Commander, собирайте цепочки FileDO в одну кнопку с одной отменой и назначайте клавиши.</span>
+          <span data-l="ua">Закріплюйте кнопки й панелі, перетворюйте будь-яку програму або скрипт на команду користувача з підстановками Total Commander, збирайте ланцюжки FileDO в одну кнопку з одним скасуванням і призначайте клавіші.</span>
+        </p>
+      </div>
+
+      <section class="section" id="bars-and-buttons">
+        <h2>
+          <span data-l="en">Bars, buttons, and dropping to pin</span>
+          <span data-l="ru">Панели, кнопки и закрепление перетаскиванием</span>
+          <span data-l="ua">Панелі, кнопки й закріплення перетягуванням</span>
+        </h2>
+        <p>
+          <span data-l="en">The pinned commands bar sits above the file panels. Drag any program, script, folder, or command from a panel onto the bar to pin it as a button. You can keep multiple bars and switch between them, or group buttons into sub-bars.</span>
+          <span data-l="ru">Панель закреплённых команд расположена над файловыми панелями. Перетащите любую программу, скрипт, папку или команду из панели на эту полосу, чтобы закрепить её как кнопку. Можно вести несколько панелей и переключаться между ними или собирать кнопки в подпанели.</span>
+          <span data-l="ua">Панель закріплених команд розташована над файловими панелями. Перетягніть будь-яку програму, скрипт, теку або команду з панелі на цю смугу, щоб закріпити її як кнопку. Можна вести кілька панелей і перемикатися між ними або збирати кнопки в підпанелі.</span>
+        </p>
+      </section>
+
+      <section class="section" id="user-commands">
+        <h2>
+          <span data-l="en">User commands and Total Commander placeholders</span>
+          <span data-l="ru">Пользовательские команды и подстановки Total Commander</span>
+          <span data-l="ua">Команди користувача й підстановки Total Commander</span>
+        </h2>
+        <p>
+          <span data-l="en">A user command runs any program or script with arguments built from the active and target panels. FileDO Commander supports the standard Total Commander placeholders:</span>
+          <span data-l="ru">Пользовательская команда запускает любую программу или скрипт с аргументами из активной и целевой панелей. FileDO Commander поддерживает стандартные подстановки Total Commander:</span>
+          <span data-l="ua">Команда користувача запускає будь-яку програму або скрипт з аргументами з активної та цільової панелей. FileDO Commander підтримує стандартні підстановки Total Commander:</span>
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th><span data-l="en">Placeholder</span><span data-l="ru">Подстановка</span><span data-l="ua">Підстановка</span></th>
+              <th><span data-l="en">Meaning</span><span data-l="ru">Значение</span><span data-l="ua">Значення</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>%P</code></td><td><span data-l="en">Source path (with trailing backslash)</span><span data-l="ru">Путь в активной панели (с обратным слешем)</span><span data-l="ua">Шлях в активній панелі (зі зворотним слешем)</span></td></tr>
+            <tr><td><code>%N</code></td><td><span data-l="en">File name under the cursor</span><span data-l="ru">Имя файла под курсором</span><span data-l="ua">Ім'я файлу під курсором</span></td></tr>
+            <tr><td><code>%T</code></td><td><span data-l="en">Target panel path</span><span data-l="ru">Путь в целевой панели</span><span data-l="ua">Шлях у цільовій панелі</span></td></tr>
+            <tr><td><code>%M</code></td><td><span data-l="en">File name in the target panel</span><span data-l="ru">Имя файла в целевой панели</span><span data-l="ua">Ім'я файлу в цільовій панелі</span></td></tr>
+            <tr><td><code>%S</code></td><td><span data-l="en">All selected file names</span><span data-l="ru">Все выделенные имена файлов</span><span data-l="ua">Усі виділені імена файлів</span></td></tr>
+            <tr><td><code>%L</code></td><td><span data-l="en">Path to a temporary UTF-8/ANSI list file of selected paths</span><span data-l="ru">Путь к временному файлу-списку выделенных путей</span><span data-l="ua">Шлях до тимчасового файлу-списку виділених шляхів</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section" id="preview-and-loops">
+        <h2>
+          <span data-l="en">Show me the final command first, and once per file or once for all</span>
+          <span data-l="ru">Сначала показать итоговую команду, один раз на файл или один раз для всех</span>
+          <span data-l="ua">Спочатку показати підсумкову команду, один раз на файл чи один раз для всіх</span>
+        </h2>
+        <p>
+          <span data-l="en">Turn on "Show me the final command first" in the button editor to preview the expanded command line before anything runs. Choose whether the command runs once for all selected files together, or once per selected file in sequence.</span>
+          <span data-l="ru">Включите «Сначала показать итоговую команду» в редакторе кнопки, чтобы увидеть итоговую командную строку перед запуском. Выберите режим: один запуск для всех выделенных файлов сразу или по очереди для каждого файла.</span>
+          <span data-l="ua">Увімкніть «Спочатку показати підсумкову команду» в редакторі кнопки, щоб побачити підсумковий командний рядок перед запуском. Виберіть режим: один запуск для всіх виділених файлів одразу або по черзі для кожного файлу.</span>
+        </p>
+      </section>
+
+      <section class="section" id="chains">
+        <h2>
+          <span data-l="en">FileDO chains as one button with one undo</span>
+          <span data-l="ru">Цепочки FileDO как одна кнопка с одной отменой</span>
+          <span data-l="ua">Ланцюжки FileDO як одна кнопка з одним скасуванням</span>
+        </h2>
+        <p>
+          <span data-l="en">A FileDO chain combines several FileDO operations (for example, check, copy, and compare) into a single button. The whole chain runs as one tracked job and can be rolled back with a single Ctrl+Z undo.</span>
+          <span data-l="ru">Цепочка FileDO объединяет несколько операций FileDO (например, проверку, копирование и сравнение) в одну кнопку. Вся цепочка выполняется как одно задание и отменяется одним нажатием Ctrl+Z.</span>
+          <span data-l="ua">Ланцюжок FileDO об'єднує кілька операцій FileDO (наприклад, перевірку, копіювання та порівняння) в одну кнопку. Увесь ланцюжок виконується як одне завдання й скасовується одним натисканням Ctrl+Z.</span>
+        </p>
+      </section>
+
+      <section class="section" id="keys-modes-filters">
+        <h2>
+          <span data-l="en">Keys, run modes, and file-kind filters</span>
+          <span data-l="ru">Клавиши, режимы запуска и фильтры типов файлов</span>
+          <span data-l="ua">Клавіші, режими запуску та фільтри типів файлів</span>
+        </h2>
+        <p>
+          <span data-l="en">Bind any keyboard shortcut to any built-in action, user command, or chain. Choose the run mode (normal, minimised, hidden, or elevated) and optional file-kind filters so a button only activates on matching files or folders.</span>
+          <span data-l="ru">Назначьте любую клавишу на встроенное действие, пользовательскую команду или цепочку. Выберите режим запуска (обычный, свёрнутый, скрытый или от администратора) и фильтр типов файлов, чтобы кнопка срабатывала только на нужных файлах или папках.</span>
+          <span data-l="ua">Призначте будь-яку клавішу на вбудовану дію, команду користувача або ланцюжок. Виберіть режим запуску (звичайний, згорнутий, прихований або від адміністратора) та фільтр типів файлів, щоб кнопка спрацьовувала лише на потрібних файлах чи теках.</span>
+        </p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="en">Site links</span><span data-l="ru">Ссылки сайта</span><span data-l="ua">Посилання сайту</span></span>
+            <a href="../guides/index.html"><span data-l="en">Guides</span><span data-l="ru">Руководства</span><span data-l="ua">Посібники</span></a> ·
+            <a href="../">FileDO</a> ·
+            <a href="../guides/support.html"><span data-l="en">Support</span><span data-l="ru">Поддержка</span><span data-l="ua">Підтримка</span></a> ·
+            <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        en: { title: "Add your own functions - FileDO Commander", description: "Pin bars and buttons, create user commands with Total Commander placeholders, build FileDO chains with one undo, and assign keys." },
+        ru: { title: "Добавьте свои функции - FileDO Commander", description: "Закрепляйте кнопки и панели, создавайте пользовательские команды с подстановками Total Commander и цепочки FileDO с одной отменой." },
+        ua: { title: "Додайте власні функції - FileDO Commander", description: "Закріплюйте кнопки й панелі, створюйте команди користувача з підстановками Total Commander та ланцюжки FileDO з одним скасуванням." }
+      };
+    </script>
+    <script src="../kit/uikit/sza-uikit.js"></script>
+    <script src="../guides/guide.js"></script>
+  </body>
+</html>

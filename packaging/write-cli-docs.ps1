@@ -33,6 +33,7 @@ $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'scripts\filedo-cli.ps1')
 $manifestPath = Join-Path $root 'docs\cli-commands.json'
+$catalogPath = Join-Path $root 'catalog\commands.json'
 $embeddedPath = Join-Path $root 'cmd\filedo\cli-commands.json'
 $outPath = Join-Path $root 'docs\CLI.md'
 $guidePages = @('docs\guides\commands.html', 'docs\de\guides\commands.html', 'docs\fr\guides\commands.html')
@@ -42,13 +43,17 @@ function Stop-Unverified([string]$why) {
     exit 2
 }
 
-foreach ($p in @($manifestPath, $embeddedPath)) {
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Stop-Unverified "$([IO.Path]::GetRelativePath($root, $p)) is missing" }
-}
+$missing = @(Get-FileDoMissingPath -Path $manifestPath, $embeddedPath, $catalogPath -PathType Leaf)
+if ($missing.Count) { Stop-Unverified "$([IO.Path]::GetRelativePath($root, $missing[0])) is missing" }
 try {
     $manifest = [IO.File]::ReadAllText($manifestPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
 } catch {
     Stop-Unverified "docs/cli-commands.json does not parse: $($_.Exception.Message)"
+}
+try {
+    $reasons = @(([IO.File]::ReadAllText($catalogPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json).reasonCatalog)
+} catch {
+    Stop-Unverified "catalog/commands.json has no readable reasonCatalog: $($_.Exception.Message)"
 }
 
 $failures = [System.Collections.Generic.List[string]]::new()
@@ -117,22 +122,20 @@ $riskText = [ordered]@{
     'leaves-machine'   = 'sends anything off this computer'
 }
 # String keys on purpose: an ordered dictionary indexed by an integer reads a position, not a key.
-$exitText = [ordered]@{
-    '0'  = 'passed or done (also reveal clean sandbox removal on stop)'
-    '1'  = 'the command ran and found a defect or failed'
-    '2'  = 'not proven (unclassified failure, time bound passed, or panic)'
-    '10' = 'usage, declined confirmation, unknown command or option, missing required option, or request too large'
-    '11' = 'target missing or not ready, no window program running, or busy'
-    '12' = 'permission denied, running FileDO elevated vs non-elevated caller, risk setting switched off, or dangerous target needing console confirmation'
-    '13' = 'not enough space or resources'
-    '14' = 'hardware I/O failure or uncreatable destination name'
-    '15' = 'network or share failure'
-    '16' = 'stopped by the caller before completion'
-    '20' = 'wrong password/credential or tampered container'
-    '21' = 'damaged or truncated container'
-    '22' = 'unsupported container format or feature on this build'
-    '23' = 'virtual disk transport unavailable (Microsoft iSCSI Initiator unavailable)'
-    '24' = 'virtual disk container busy (mounted, open, or locked)'
+# Exit codes are worded once: the labels of catalog/i18n/en.json, the words and notes of catalog/commands.json.
+$catalog = [IO.File]::ReadAllText($catalogPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
+$exitLabels = ([IO.File]::ReadAllText((Join-Path $root 'catalog\i18n\en.json'), [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json).exitCodes
+
+# 0, 1, 2, 10, 11, 12 -> "0-2, 10-12"
+function CodeList([object[]]$codes) {
+    $n = @($codes | ForEach-Object { [int]$_ } | Sort-Object)
+    $parts = [System.Collections.Generic.List[string]]::new()
+    for ($i = 0; $i -lt $n.Count; $i++) {
+        $j = $i
+        while ($j + 1 -lt $n.Count -and $n[$j + 1] -eq $n[$j] + 1) { $j++ }
+        if ($j - $i -ge 2) { $parts.Add("$($n[$i])-$($n[$j])"); $i = $j } else { $parts.Add([string]$n[$i]) }
+    }
+    return $parts -join ', '
 }
 
 $userCommands = @($commands | Where-Object { -not (IsDeveloper $_) })
@@ -167,8 +170,18 @@ function RenderCommandSection([object]$c) {
     $aliases = @($c.aliases)
     if ($aliases.Count) {
         $cmdExe = if ($c.PSObject.Properties['exe'] -and [string]$c.exe) { [string]$c.exe } else { [string]$manifest.exe }
-        $shown = @($aliases | ForEach-Object { FormatAlias $_ $cmdExe })
-        Line "- **Kept spellings:** $($shown -join ', ') - older forms that still start the same thing"
+        # Only an alias marked legacy is an older, kept spelling; any other alias gets the neutral label.
+        $isLegacy = { param($a) ($a -isnot [string]) -and ($a.PSObject.Properties['legacy'] -and $a.legacy -eq $true) }
+        $kept = @($aliases | Where-Object { & $isLegacy $_ })
+        $plain = @($aliases | Where-Object { -not (& $isLegacy $_) })
+        if ($plain.Count) {
+            $shownPlain = @($plain | ForEach-Object { FormatAlias $_ $cmdExe })
+            Line "- **Aliases:** $($shownPlain -join ', ')"
+        }
+        if ($kept.Count) {
+            $shown = @($kept | ForEach-Object { FormatAlias $_ $cmdExe })
+            Line "- **Kept spellings:** $($shown -join ', ') - older forms that still start the same thing"
+        }
     }
     if ($c.PSObject.Properties['deprecated'] -and $c.deprecated) { Line "- **Deprecated:** $($c.deprecated)" }
     Line "- **Since:** command set $($c.since)"
@@ -284,26 +297,134 @@ if ($families.Count) {
         Line "- **Event contract:** $($f.eventContract)"
         Line
         if ($f.PSObject.Properties['operations'] -and @($f.operations).Count) {
-            Line '| Operation | Synopsis | Options | What it does |'
-            Line '| --- | --- | --- | --- |'
+            Line '| Operation | Synopsis | Options | What it does | Exit codes |'
+            Line '| --- | --- | --- | --- | --- |'
             foreach ($op in @($f.operations)) {
                 $opts = if ($op.PSObject.Properties['options'] -and @($op.options).Count) { (@($op.options) | ForEach-Object { "``$_``" }) -join ', ' } else { '-' }
-                Line "| ``$(Cell $op.name)`` | ``$(Cell $op.synopsis)`` | $opts | $(Cell $op.summary) |"
+                Line "| ``$(Cell $op.name)`` | ``$(Cell $op.synopsis)`` | $opts | $(Cell $op.summary) | $(CodeList @($op.exitCodes)) |"
             }
             Line
+            # What a code says about this command in particular; the manifest carries the numbers only (FILEDO-0968).
+            $own = @($catalog.commands | Where-Object { $_.family -eq $f.name } | ForEach-Object {
+                    $name = $_.name
+                    $_.exitCodes | Where-Object { $_.PSObject.Properties['meaning'] -and $_.meaning } |
+                        ForEach-Object { "| ``$(Cell $name)`` | $($_.code) | $(Cell $_.meaning) |" }
+                })
+            if ($own.Count) {
+                Line 'What a code means for one operation. Every other code has the meaning of the table under Exit codes.'
+                Line
+                Line '| Operation | Exit code | Meaning |'
+                Line '| --- | --- | --- |'
+                foreach ($row in $own) { Line $row }
+                Line
+            }
         }
     }
 }
 
 
 
+# Shared switches are catalog data, not manifest data: read them from the catalog and its English sidecar.
+$enCliPath = Join-Path $root 'catalog\i18n\en.json'
+$enCli = [IO.File]::ReadAllText($enCliPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json
+$sharedOpts = @(([IO.File]::ReadAllText($catalogPath, [Text.UTF8Encoding]::new($false)) | ConvertFrom-Json).sharedOptions)
+Line '## Shared options'
+Line
+Line 'Switches that more than one command accepts. `filedo -?` and `filedo help` list all of them; a command''s own help card lists the ones it takes.'
+Line
+Line '| Switch | Kind | Meaning |'
+Line '| --- | --- | --- |'
+foreach ($so in $sharedOpts) {
+    $soText = $enCli.sharedOptions.PSObject.Properties[[string]$so.id].Value
+    Line "| ``$(Cell $so.spelling)`` | $(Cell $so.kind) | $(Cell $soText.tooltip) |"
+}
+Line
+
 Line '## Exit codes'
 Line
 Line 'Every FileDO command - forwarded window commands, target-first operations, `fdsec` and `vd` - returns a code from one unified vocabulary:'
 Line
-Line '| Code | Meaning here |'
+Line '`filedo help exit-codes` prints this table, with `--json` too.'
+Line
+Line '| Code | Verdict | Meaning |'
+Line '| --- | --- | --- |'
+foreach ($ec in @($catalog.exitCodeCatalog | Sort-Object { [int]$_.code })) {
+    Line "| $($ec.code) | $($ec.verdict) | $(Cell $exitLabels.PSObject.Properties[[string]$ec.code].Value) |"
+}
+Line
+foreach ($note in @($catalog.exitCodeNotes)) { Line "- $note" }
+Line
+Line '## Answers and console behaviour'
+Line
+Line '- A read-only question such as `vd status` answers `Passed` while a holder or a state in its answer is `unknown`: the verdict word is about the question asked, not about the disk.'
+Line '- A second Ctrl+C within 3 seconds ends the program at once with 2, `Not proven`, not 16: a forced exit proves nothing. A defect the run had already found is kept, and the run then ends with 1, `Failed`.'
+Line '- App commands print their answer without a header and without a `Result:` line. `hist` and `help` print no `Result:` line either, but keep the usual header and `Finish:` line, which `--quiet` removes.'
+Line '- `--quiet` is the common switch that shortens console text. Some verbs also keep their older words: `quiet`, `q`, `short`, `s` and `--summary`, each only on the verbs that list it. `nohist` is the word spelling of `--no-history`: it keeps a run out of the history and does not change the text. There is no common `--verbose`.'
+Line '- `check` has its own `--quiet`, `--verbose` and `--precount` switches. Each option of `check` can also be set by a `FILEDO_CHECK_*` environment variable, such as `FILEDO_CHECK_QUIET=1`, `FILEDO_CHECK_VERBOSE=1` and `FILEDO_CHECK_PRECOUNT=0`; an option on the command line wins over the variable.'
+Line
+Line 'A `--json` answer has one of three shapes:'
+Line
+Line '| Shape | Who gives it | Members |'
+Line '| --- | --- | --- |'
+Line '| A run | console operations, `vd`, `fdsec`, `query`, `hist`, `help` | `schemaVersion`, `command`, `status`, `verdict`, `exitCode`, `elapsedMs`, and when they apply `reason`, `message`, `startedAt`, `finishedAt`, `numbers`, `artifacts`, `undo`, `next`, `items`, `moreItems`, `data`, `filesLeft`, `reports`, `detailFile` |'
+Line '| An app command | the commands of the table above, such as `status` or `version` | `schemaVersion`, `requestId`, `command`, `status`, `verdict`, `exitCode`, and when they apply `reason`, `message`, `data` |'
+Line '| The command list | `commands --json` | `schemaVersion`, `product`, `exe`, `cliVersion`, `families`, `commands` |'
+Line
+Line 'A value in `numbers` is not always a number: it may hold words, such as the file system or the volume name in the answer of `info`.'
+Line
+# The members of `data`, `numbers` and `items`, per command, are catalog data (FILEDO-1316).
+Line '## Answer fields'
+Line
+Line 'The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is present only when it applies to the run. A name with `[]` is a member of each element of a list. The common members can stand in the answer of any command below.'
+Line
+foreach ($cmd in $catalog.answerFields.PSObject.Properties) {
+    Line $(if ($cmd.Name -eq 'common') { '### Common members' } else { "### Answer of ``filedo $($cmd.Name)``" })
+    Line
+    if ($cmd.Value.PSObject.Properties['sameAs']) {
+        Line "The same members as the answer of ``filedo $($cmd.Value.sameAs)``."
+        Line
+        continue
+    }
+    if (-not @($cmd.Value.PSObject.Properties).Count) {
+        Line 'The answer has no `data`, `numbers` or `items` members of its own.'
+        Line
+        continue
+    }
+    Line '| Member | Meaning |'
+    Line '| --- | --- |'
+    foreach ($section in @(@('numbers', 'numbers.'), @('data', 'data.'), @('items', 'items[].'))) {
+        $members = $cmd.Value.PSObject.Properties[$section[0]]
+        if (-not $members) { continue }
+        foreach ($f in $members.Value.PSObject.Properties) { Line "| ``$($section[1])$($f.Name)`` | $(Cell $f.Value) |" }
+    }
+    Line
+    if ($cmd.Value.PSObject.Properties['open']) {
+        foreach ($at in @($cmd.Value.open)) {
+            Line "The member names below ``data.$at`` come from the run itself."
+            Line
+        }
+    }
+    if ($cmd.Value.PSObject.Properties['recursive']) {
+        foreach ($at in @($cmd.Value.recursive)) {
+            Line "Each element of ``data.$at[]`` is a node of the same shape as the list it stands in."
+            Line
+        }
+    }
+    if ($cmd.Value.PSObject.Properties['repeatedIn']) {
+        foreach ($at in @($cmd.Value.repeatedIn)) {
+            Line "Each element of ``data.$at`` also carries the ``data`` members above that describe one part."
+            Line
+        }
+    }
+}
+
+Line '## Reason tokens'
+Line
+Line 'The short fixed words FileDO writes where an answer, an event or a report says why. `filedo help reasons` prints the same list, with `--json` too. The list is kept in `catalog/commands.json`.'
+Line
+Line '| Token | Meaning |'
 Line '| --- | --- |'
-foreach ($k in $exitText.Keys) { Line "| $k | $($exitText[[string]$k]) |" }
+foreach ($r in $reasons) { Line "| ``$($r.token)`` | $(Cell $r.meaning) |" }
 Line
 Line '## Risk classes and the one setting'
 Line
@@ -329,7 +450,8 @@ if (-not $Check) {
     exit 0
 }
 
-if (-not (Test-Path -LiteralPath $outPath -PathType Leaf)) {
+$missing = @(Get-FileDoMissingPath -Path (@($outPath) + @($guidePages | ForEach-Object { Join-Path $root $_ })) -PathType Leaf)
+if ($missing -contains $outPath) {
     $failures.Add('docs/CLI.md does not exist (run packaging/write-cli-docs.ps1)')
 } else {
     $have = ([IO.File]::ReadAllText($outPath, [Text.UTF8Encoding]::new($false))) -replace "`r`n", "`n"
@@ -338,7 +460,7 @@ if (-not (Test-Path -LiteralPath $outPath -PathType Leaf)) {
 
 foreach ($rel in $guidePages) {
     $page = Join-Path $root $rel
-    if (-not (Test-Path -LiteralPath $page -PathType Leaf)) { $failures.Add("$($rel -replace '\\', '/') does not exist (the commands guide has a page in en, de and fr)"); continue }
+    if ($missing -contains $page) { $failures.Add("$($rel -replace '\\', '/') does not exist (the commands guide has a page in en, de and fr)"); continue }
     $html = [IO.File]::ReadAllText($page, [Text.UTF8Encoding]::new($false))
     foreach ($c in $commands) {
         $want = Spelling $c

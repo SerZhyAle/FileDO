@@ -50,7 +50,7 @@ Public NotInheritable Class WpfCommandPageView
     ' Shared modifiers the fixed check boxes already carry; the rest of a command's shared options
     ' become generated fields.
     Private Shared ReadOnly FixedSharedOptions As String() = {
-        "json", "nohist", "turbo", "background", "verified", "resume", "yes", "credential"
+        "json", "nohist", "quiet", "turbo", "background", "verified", "resume", "yes", "credential"
     }
 
     Private Shared Function BuildOperations() As String()
@@ -102,6 +102,7 @@ Public NotInheritable Class WpfCommandPageView
 
     Private Shared ReadOnly ProbeYesWords As String() = {"yes", "y", "allright", "force"}
     Private Shared ReadOnly CleanYesWords As String() = {"--yes", "-y", "yes", "y", "--force", "/y"}
+    Private Shared ReadOnly WrapLogItemTemplate As DataTemplate = BuildWrapLogItemTemplate()
 
     Private ReadOnly _host As FileDoKitHost
     Private ReadOnly _controller As JobSessionController
@@ -159,7 +160,10 @@ Public NotInheritable Class WpfCommandPageView
             Dim cb = TryCast(Box, CheckBox)
             If cb IsNot Nothing Then Return If(cb.IsChecked.GetValueOrDefault(), "true", "")
             Dim combo = TryCast(Box, ComboBox)
-            If combo IsNot Nothing Then Return If(combo.SelectedIndex > 0, CStr(combo.SelectedItem), "")
+            If combo IsNot Nothing Then
+                If combo.IsEditable Then Return combo.Text.Trim()
+                Return If(combo.SelectedIndex > 0, CStr(combo.SelectedItem), "")
+            End If
             Dim tb = TryCast(Box, TextBox)
             If tb IsNot Nothing Then Return tb.Text.Trim()
             Return ""
@@ -211,9 +215,16 @@ Public NotInheritable Class WpfCommandPageView
     Private _verdictGlyph As KitGlyph
     Private _verdictLabel As TextBlock
     Private _progressBar As ProgressBar
+    Private _cmdTargetLabel As TextBlock
+    Private _cmdMetaRow As WrapPanel
+    Private _cmdPercentLabel As TextBlock
+    Private _cmdThroughputLabel As TextBlock
+    Private _cmdTimeLabel As TextBlock
+    Private _outputWrapCheck As CheckBox
     Private _logView As KitLogView
 
     Private _suspendEvents As Boolean = False
+    Private _initializing As Boolean = False
     Private _drivesListed As Boolean = False
     Private _delTickedByFill As Boolean = False
     Private _confirmationLine As String = ""
@@ -228,9 +239,14 @@ Public NotInheritable Class WpfCommandPageView
         UseLayoutRounding = True
         SnapsToDevicePixels = True
 
-        BuildLayout()
-        PopulateControls()
-        ApplyPendingHandoff()
+        _initializing = True
+        Try
+            BuildLayout()
+            PopulateControls()
+            ApplyPendingHandoff()
+        Finally
+            _initializing = False
+        End Try
 
         AddHandler Loaded, AddressOf OnLoaded
         AddHandler Unloaded, AddressOf OnUnloaded
@@ -360,28 +376,28 @@ Public NotInheritable Class WpfCommandPageView
 
         _flagsFlow = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 2, 0, 4)}
         AutomationProperties.SetAutomationId(_flagsFlow, "help:flags")
-        _flagCheckShort = NewFlag("short", "fl_short")
-        _flagCheckDel = NewFlag("del", "fl_del")
+        _flagCheckShort = NewFlag("cmd_flag_short", "short", "fl_short")
+        _flagCheckDel = NewFlag("cmd_flag_del", "del", "fl_del")
         AddHandler _flagCheckDel.Click, Sub() _delTickedByFill = False
-        _flagCheckNoDel = NewFlag("nodel", "fl_nodel")
-        _flagCheckMax = NewFlag("max", "fl_max")
-        _flagCheckVerify = NewFlag("verify", "fl_verify")
-        _flagCheckYes = NewFlag("yes", "fl_yes")
+        _flagCheckNoDel = NewFlag("cmd_flag_nodel", "nodel", "fl_nodel")
+        _flagCheckMax = NewFlag("cmd_flag_max", "max", "fl_max")
+        _flagCheckVerify = NewFlag("cmd_flag_verify", "verify", "fl_verify")
+        _flagCheckYes = NewFlag("cmd_flag_yes", "yes", "fl_yes")
         _flagCheckYes.SetResourceReference(Control.ForegroundProperty, ThemeResources.Key("Danger"))
-        _flagCheckFix = NewFlag("fix", "fl_fix")
-        _flagCheckFormat = NewFlag("format", "fl_format")
+        _flagCheckFix = NewFlag("cmd_flag_fix", "fix", "fl_fix")
+        _flagCheckFormat = NewFlag("cmd_flag_format", "format", "fl_format")
         _flagCheckFormat.SetResourceReference(Control.ForegroundProperty, ThemeResources.Key("Danger"))
-        _flagCheckAllUsers = NewFlag("-all-users", "fl_all_users")
-        _flagCheckNoHist = NewFlag("nohist", "fl_nohist")
-        _flagCheckWipe = NewFlag("wipe", "fl_fdsec_wipe")
-        _flagCheckRename = NewFlag("rename", "fl_rename")
-        _flagCheckHere = NewFlag("here", "fl_here")
-        _flagCheckRw = NewFlag("-rw", "fl_rw")
-        _flagCheckKeep = NewFlag("-keep", "fl_keep")
-        _flagCheckResume = NewFlag("--resume", "fl_resume")
-        _flagCheckTurbo = NewFlag("--turbo", "fl_turbo")
-        _flagCheckBackground = NewFlag("--background", "fl_background")
-        _flagCheckVerified = NewFlag("--verified", "fl_verified")
+        _flagCheckAllUsers = NewFlag("cmd_flag_all_users", "-all-users", "fl_all_users")
+        _flagCheckNoHist = NewFlag("cmd_flag_nohist", "nohist", "fl_nohist")
+        _flagCheckWipe = NewFlag("cmd_flag_wipe", "wipe", "fl_fdsec_wipe")
+        _flagCheckRename = NewFlag("cmd_flag_rename", "rename", "fl_rename")
+        _flagCheckHere = NewFlag("cmd_flag_here", "here", "fl_here")
+        _flagCheckRw = NewFlag("cmd_flag_rw", "-rw", "fl_rw")
+        _flagCheckKeep = NewFlag("cmd_flag_keep", "-keep", "fl_keep")
+        _flagCheckResume = NewFlag("cmd_flag_resume", "--resume", "fl_resume")
+        _flagCheckTurbo = NewFlag("cmd_flag_turbo", "--turbo", "fl_turbo")
+        _flagCheckBackground = NewFlag("cmd_flag_background", "--background", "fl_background")
+        _flagCheckVerified = NewFlag("cmd_flag_verified", "--verified", "fl_verified")
         AddHandler _flagCheckTurbo.Checked,
             Sub()
                 If Not _suspendEvents AndAlso _flagCheckBackground.IsChecked.GetValueOrDefault() Then
@@ -402,7 +418,7 @@ Public NotInheritable Class WpfCommandPageView
             End Sub
         AddHandler _flagCheckVerify.Checked, Sub() If Not _suspendEvents Then UpdateRunModeFlagsForFill()
         AddHandler _flagCheckVerify.Unchecked, Sub() If Not _suspendEvents Then UpdateRunModeFlagsForFill()
-        _flagCheckForce = NewFlag("-y / --force", "fl_force")
+        _flagCheckForce = NewFlag("cmd_flag_force", "-y", "fl_force")
         _flagCheckForce.SetResourceReference(Control.ForegroundProperty, ThemeResources.Key("Danger"))
 
         For Each c In New CheckBox() {
@@ -425,7 +441,7 @@ Public NotInheritable Class WpfCommandPageView
 
         BuildRulesRow()
         BuildCredentialRow()
-        _checkOptions = New WpfCheckOptionsPanel() With {.Visibility = Visibility.Collapsed}
+        _checkOptions = New WpfCheckOptionsPanel(Function() OwnerHandle()) With {.Visibility = Visibility.Collapsed}
         AddHandler _checkOptions.Changed, Sub() If Not _suspendEvents Then BuildCommandLine()
 
         stack.Children.Add(_rulesRow)
@@ -436,8 +452,18 @@ Public NotInheritable Class WpfCommandPageView
         _inputCard.Child = stack
     End Sub
 
-    Private Function NewFlag(text As String, helpKey As String) As CheckBox
-        Dim c = WpfControlKit.MakeCheckBox(text)
+    Private Function FormatFlagCaption(labelKey As String, token As String) As String
+        Return L(labelKey) & " (" & token & ")"
+    End Function
+
+    Private Shared Function ForceFlagToken(op As String) As String
+        If IsCatalogBuilt(op) Then Return "--yes"
+        If IsBackupOp(op) Then Return "y"
+        Return "-y"
+    End Function
+
+    Private Function NewFlag(labelKey As String, token As String, helpKey As String) As CheckBox
+        Dim c = WpfControlKit.MakeCheckBox(FormatFlagCaption(labelKey, token))
         c.Visibility = Visibility.Collapsed
         c.ToolTip = L(helpKey)
         c.Tag = helpKey
@@ -456,8 +482,8 @@ Public NotInheritable Class WpfCommandPageView
         _dupRuleCombo = WpfControlKit.MakeComboBox(L("shell_dup_rule"), editable:=False)
         _dupRuleCombo.MinWidth = 150
         _dupRuleCombo.Margin = New Thickness(0, 2, 16, 2)
-        For Each tok In CliRules.DupRuleTokens
-            _dupRuleCombo.Items.Add(If(tok = "", L("shell_dup_rule_default"), tok))
+        For Each key In CliRules.DupRuleLabelKeys
+            _dupRuleCombo.Items.Add(L(key))
         Next
         _dupRuleCombo.SelectedIndex = 0
         AddHandler _dupRuleCombo.SelectionChanged, Sub() If Not _suspendEvents Then RuleChanged()
@@ -496,7 +522,7 @@ Public NotInheritable Class WpfCommandPageView
         _dupListBox.Margin = New Thickness(0, 2, 16, 2)
         AddHandler _dupListBox.TextChanged, Sub() If Not _suspendEvents Then BuildCommandLine()
 
-        _dupQuietCheck = WpfControlKit.MakeCheckBox("quiet")
+        _dupQuietCheck = WpfControlKit.MakeCheckBox(L("shell_dup_quiet"))
         _dupQuietCheck.ToolTip = L("shell_dup_quiet")
         AddHandler _dupQuietCheck.Checked, Sub() If Not _suspendEvents Then BuildCommandLine()
         AddHandler _dupQuietCheck.Unchecked, Sub() If Not _suspendEvents Then BuildCommandLine()
@@ -507,8 +533,8 @@ Public NotInheritable Class WpfCommandPageView
         _cmpRuleCombo = WpfControlKit.MakeComboBox(L("cmp_label"), editable:=False)
         _cmpRuleCombo.MinWidth = 150
         _cmpRuleCombo.Margin = New Thickness(0, 2, 16, 2)
-        For Each tok In CliRules.CmpRuleTokens
-            _cmpRuleCombo.Items.Add(If(tok = "", L("shell_cmp_rule_none"), tok))
+        For Each key In CliRules.CmpRuleLabelKeys
+            _cmpRuleCombo.Items.Add(L(key))
         Next
         _cmpRuleCombo.SelectedIndex = 0
         AddHandler _cmpRuleCombo.SelectionChanged, Sub() If Not _suspendEvents Then RuleChanged()
@@ -559,6 +585,9 @@ Public NotInheritable Class WpfCommandPageView
     Private Sub ToggleCredShow(show As Boolean)
         _credPair.Revealed = show
         _credConfirmPair.Revealed = show
+        If Not _suspendEvents AndAlso Not _initializing Then
+            SaveVolatileCredential()
+        End If
     End Sub
 
     Private Sub BuildRunCard()
@@ -625,15 +654,35 @@ Public NotInheritable Class WpfCommandPageView
         vRow.Children.Add(_verdictLabel)
         stack.Children.Add(vRow)
 
-        _progressBar = New ProgressBar() With {
-            .Height = 14,
-            .Minimum = 0,
-            .Maximum = 100,
-            .Margin = New Thickness(0, 0, 0, 8),
-            .Visibility = Visibility.Collapsed
-        }
+        _progressBar = WpfControlKit.MakeProgressBar()
+        _progressBar.Margin = New Thickness(0, 0, 0, 8)
+        _progressBar.Visibility = Visibility.Collapsed
         AutomationProperties.SetName(_progressBar, L("shell_state_running"))
         stack.Children.Add(_progressBar)
+
+        _cmdTargetLabel = WpfControlKit.MakeLabel("", "TextMuted")
+        _cmdTargetLabel.Margin = New Thickness(0, 0, 0, 6)
+        _cmdTargetLabel.Visibility = Visibility.Collapsed
+        stack.Children.Add(_cmdTargetLabel)
+
+        _cmdMetaRow = New WrapPanel() With {.Orientation = Orientation.Horizontal, .Margin = New Thickness(0, 0, 0, 6)}
+        _cmdPercentLabel = WpfControlKit.MakeLabel("", "TextPrimary", bold:=True)
+        _cmdPercentLabel.Margin = New Thickness(0, 0, 16, 0)
+        _cmdThroughputLabel = WpfControlKit.MakeLabel("", "TextMuted")
+        _cmdThroughputLabel.Margin = New Thickness(0, 0, 16, 0)
+        _cmdTimeLabel = WpfControlKit.MakeLabel("", "TextMuted")
+        _cmdMetaRow.Children.Add(_cmdPercentLabel)
+        _cmdMetaRow.Children.Add(_cmdThroughputLabel)
+        _cmdMetaRow.Children.Add(_cmdTimeLabel)
+        _cmdMetaRow.Visibility = Visibility.Collapsed
+        stack.Children.Add(_cmdMetaRow)
+
+        _outputWrapCheck = WpfControlKit.MakeCheckBox(L("shell_cmd_wrap_output"), New Thickness(0, 0, 0, 4))
+        _outputWrapCheck.ToolTip = L("shell_cmd_wrap_output_tip")
+        AutomationProperties.SetAutomationId(_outputWrapCheck, "cmd:output-wrap")
+        AddHandler _outputWrapCheck.Checked, Sub() ApplyOutputWrap(True)
+        AddHandler _outputWrapCheck.Unchecked, Sub() ApplyOutputWrap(False)
+        stack.Children.Add(_outputWrapCheck)
 
         _logView = New KitLogView(L("shell_btn_show_output")) With {
             .MaxLines = LogStreamHub.MaxBufferedLines,
@@ -646,6 +695,32 @@ Public NotInheritable Class WpfCommandPageView
         stack.Children.Add(_logView)
 
         _runCard.Child = stack
+    End Sub
+
+    Private Shared Function BuildWrapLogItemTemplate() As DataTemplate
+        Dim tpl As New DataTemplate()
+        Dim factory As New FrameworkElementFactory(GetType(TextBlock))
+        factory.SetBinding(TextBlock.TextProperty, New System.Windows.Data.Binding("Text"))
+        factory.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap)
+        tpl.VisualTree = factory
+        tpl.Seal()
+        Return tpl
+    End Function
+
+    ' Keeps Kit.LogList style and VirtualizingPanel.ScrollUnit="Item" intact so KitLogView trim offsets
+    ' and SelfTestColourLab element classification continue to match unchanged.
+    Private Sub ApplyOutputWrap(wrap As Boolean)
+        If _logView Is Nothing Then Return
+        Dim list = TryCast(_logView.Content, ListBox)
+        If list Is Nothing Then Return
+        If wrap Then
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled)
+            list.ItemTemplate = WrapLogItemTemplate
+        Else
+            list.ClearValue(ItemsControl.ItemTemplateProperty)
+            list.ClearValue(ScrollViewer.HorizontalScrollBarVisibilityProperty)
+        End If
+        If _logView.FollowsTail Then _logView.ScrollToEnd()
     End Sub
 
     Private Sub PopulateControls()
@@ -667,17 +742,22 @@ Public NotInheritable Class WpfCommandPageView
             Dim cred = _controller.PendingCommandCredential
             _controller.PendingCommandLine = Nothing
             _controller.PendingCommandCredential = Nothing
+            _controller.ClearCommandCredential()
             SetCommand(line, cred)
+            If Not String.IsNullOrEmpty(cred) Then SaveVolatileCredential()
         ElseIf Not String.IsNullOrEmpty(_controller.PendingCommandOp) Then
             Dim op = _controller.PendingCommandOp
             Dim target = _controller.PendingCommandTarget
             _controller.PendingCommandOp = Nothing
             _controller.PendingCommandTarget = Nothing
+            _controller.ClearCommandCredential()
             If Not String.IsNullOrEmpty(target) Then
                 ChooseOperationOnTarget(op, target)
             Else
                 ChooseOperation(op)
             End If
+        Else
+            RestoreVolatileCredential()
         End If
 
         Dim snap = _controller.CommandRun.LogHub.SnapshotLines()
@@ -686,6 +766,32 @@ Public NotInheritable Class WpfCommandPageView
             _logView.AppendLines(snap)
         End If
         SyncCommandRunUi()
+    End Sub
+
+    Private Sub SaveVolatileCredential()
+        If _controller Is Nothing Then Return
+        Dim op = CurrentOp()
+        If Not TakesCredential(op) Then
+            _controller.ClearCommandCredential()
+            Return
+        End If
+        _controller.SaveCommandCredential(op, _credPair.Text, _credConfirmPair.Text, _credShowCheck.IsChecked.GetValueOrDefault())
+    End Sub
+
+    Private Sub RestoreVolatileCredential()
+        If _controller Is Nothing Then Return
+        Dim saved = _controller.GetCommandCredential()
+        If saved Is Nothing Then Return
+        Dim op = CurrentOp()
+        If Not TakesCredential(op) OrElse Not String.Equals(saved.Op, op, StringComparison.Ordinal) Then Return
+        _suspendEvents = True
+        _credPair.Text = saved.Password
+        _credConfirmPair.Text = saved.Confirm
+        _credShowCheck.IsChecked = saved.Revealed
+        ToggleCredShow(saved.Revealed)
+        _suspendEvents = False
+        UpdateFdsecNotice()
+        UpdateRunButtonState()
     End Sub
 
     Private Sub OnLoaded(sender As Object, e As RoutedEventArgs)
@@ -711,6 +817,7 @@ Public NotInheritable Class WpfCommandPageView
         AddHandler _controller.CommandRun.StateChanged, AddressOf SyncCommandRunUi
         AddHandler _controller.CommandRun.LogHub.BatchAppended, AddressOf OnLogBatchAppended
         AddHandler _controller.CommandRun.LogHub.Cleared, AddressOf OnLogCleared
+        AddHandler ShellSettings.ValuesChanged, AddressOf SyncCommandRunUi
     End Sub
 
     Private Sub UnsubscribeRunEvents()
@@ -719,6 +826,7 @@ Public NotInheritable Class WpfCommandPageView
         RemoveHandler _controller.CommandRun.StateChanged, AddressOf SyncCommandRunUi
         RemoveHandler _controller.CommandRun.LogHub.BatchAppended, AddressOf OnLogBatchAppended
         RemoveHandler _controller.CommandRun.LogHub.Cleared, AddressOf OnLogCleared
+        RemoveHandler ShellSettings.ValuesChanged, AddressOf SyncCommandRunUi
     End Sub
 
     Private Sub OnLogBatchAppended(lines As IReadOnlyList(Of String))
@@ -746,7 +854,7 @@ Public NotInheritable Class WpfCommandPageView
             Else
                 WpfControlKit.UpdateGlyphButtonText(_stopBtn, If(cr.IsRevealing, L("shell_btn_remove_copy"), L("shell_btn_stop")))
                 _stopBtn.IsEnabled = True
-                _verdictLabel.Text = L("shell_state_running")
+                _verdictLabel.Text = If(String.IsNullOrEmpty(cr.CurrentStepText), L("shell_state_running"), cr.CurrentStepText)
             End If
             _verdictLabel.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key("Accent"))
             _verdictGlyph.Visibility = Visibility.Collapsed
@@ -757,14 +865,59 @@ Public NotInheritable Class WpfCommandPageView
             Else
                 _progressBar.IsIndeterminate = True
             End If
+            ShowCommandProgress(cr)
         Else
             _stopBtn.IsEnabled = False
             WpfControlKit.UpdateGlyphButtonText(_stopBtn, L("shell_btn_stop"))
             _progressBar.Visibility = Visibility.Collapsed
+            _cmdTargetLabel.Visibility = Visibility.Collapsed
+            _cmdMetaRow.Visibility = Visibility.Collapsed
             If cr.LastResult IsNot Nothing Then
                 ShowVerdict(cr.LastResult)
             End If
             UpdateRunButtonState()
+        End If
+    End Sub
+
+    ' FILEDO-0605: the command run strip mirrors the job strip - the command line as
+    ' the target, percent, speed, totals, elapsed and remaining time.
+    Private Sub ShowCommandProgress(cr As CommandRunState)
+        Dim p = cr.CurrentProgress
+        Dim pct = If(p Is Nothing, -1, p.Percent())
+        If pct >= 0 Then
+            _cmdPercentLabel.Text = pct.ToString(Globalization.CultureInfo.InvariantCulture) & "%"
+            _cmdPercentLabel.Visibility = Visibility.Visible
+        Else
+            _cmdPercentLabel.Text = ""
+            _cmdPercentLabel.Visibility = Visibility.Collapsed
+        End If
+        Dim parts As New List(Of String)()
+        If ShellSettings.ProgressShowSpeed() AndAlso p IsNot Nothing AndAlso p.SpeedBps > 0 Then
+            parts.Add((p.SpeedBps / (1024.0 * 1024.0)).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " MB/s")
+        End If
+        If ShellSettings.ProgressShowTotals() AndAlso p IsNot Nothing Then
+            If p.TotalBytes > 0 Then
+                parts.Add($"{(p.DoneBytes / (1024.0 * 1024.0)):0.0} / {(p.TotalBytes / (1024.0 * 1024.0)):0.0} MB")
+            ElseIf p.TotalItems > 0 Then
+                parts.Add($"{p.DoneItems} / {p.TotalItems}")
+            End If
+        End If
+        _cmdThroughputLabel.Text = String.Join("  ", parts)
+        _cmdThroughputLabel.Visibility = If(parts.Count > 0, Visibility.Visible, Visibility.Collapsed)
+        Dim timeText = L("shell_elapsed") & ": " & WpfUiHelpers.FormatDuration(cr.Elapsed)
+        If ShellSettings.ProgressShowRemaining() Then
+            Dim left = WpfUiHelpers.EstimateRemaining(cr.Elapsed, pct)
+            If left.HasValue Then timeText &= "  " & L("shell_remaining") & ": " & WpfUiHelpers.FormatDuration(left.Value)
+        End If
+        _cmdTimeLabel.Text = timeText
+        _cmdMetaRow.Visibility = Visibility.Visible
+        If ShellSettings.ProgressShowTarget() AndAlso _cmdLineBox IsNot Nothing AndAlso
+           Not String.IsNullOrWhiteSpace(_cmdLineBox.Text) Then
+            _cmdTargetLabel.Text = Localization.Format(L("shell_progress_target_fmt"), _cmdLineBox.Text.Trim())
+            _cmdTargetLabel.Visibility = Visibility.Visible
+        Else
+            _cmdTargetLabel.Text = ""
+            _cmdTargetLabel.Visibility = Visibility.Collapsed
         End If
     End Sub
 
@@ -992,6 +1145,17 @@ Public NotInheritable Class WpfCommandPageView
             SetVis(_flagCheckNoHist, refs.Contains("nohist"))
             SetVis(_flagCheckForce, refs.Contains("yes"))
         End If
+        Dim delLabelKey = "cmd_flag_del"
+        Dim delTipKey = "fl_del"
+        Select Case op
+            Case "secure" : delLabelKey = "cmd_flag_del_original" : delTipKey = "fl_del_original"
+            Case "unsecure" : delLabelKey = "cmd_flag_del_container" : delTipKey = "fl_del_container"
+            Case "restore" : delLabelKey = "cmd_flag_del_archive" : delTipKey = "fl_del_archive"
+        End Select
+        WpfControlKit.SetToggleCaption(_flagCheckDel, FormatFlagCaption(delLabelKey, "del"))
+        _flagCheckDel.Tag = delTipKey
+        WpfControlKit.SetToggleCaption(_flagCheckForce, FormatFlagCaption("cmd_flag_force", ForceFlagToken(op)))
+
         BuildOptionFields(If(catalogBuilt, cmd, Nothing))
         ApplyCatalogTips(cmd)
         _flagsLabel.Visibility = If(AnyFlagVisible() OrElse _optionFields.Count > 0, Visibility.Visible, Visibility.Collapsed)
@@ -1006,6 +1170,9 @@ Public NotInheritable Class WpfCommandPageView
             _credConfirmPair.Text = ""
             _credShowCheck.IsChecked = False
             ToggleCredShow(False)
+            If Not _initializing Then _controller?.ClearCommandCredential()
+        ElseIf Not _initializing Then
+            SaveVolatileCredential()
         End If
 
         Dim dup = (op = "cd")
@@ -1058,7 +1225,17 @@ Public NotInheritable Class WpfCommandPageView
 
     Private Function MakeOptionField(cmd As CatalogCommand, p As CatalogParam) As OptionField
         Dim label = CommandCatalog.ParamText(cmd, p, "label")
-        If label = "" Then label = p.Spelling
+        If label = "" Then
+            label = p.Spelling
+        ElseIf p.Position <> "positional" AndAlso p.Spelling <> "" AndAlso p.Spelling.IndexOf("|"c) < 0 Then
+            Dim bareToken = p.Spelling.TrimStart("-"c)
+            If p.Spelling.StartsWith("-"c) AndAlso bareToken <> "" AndAlso
+               label.EndsWith(" (" & bareToken & ")", StringComparison.OrdinalIgnoreCase) Then
+                label = label.Substring(0, label.Length - (" (" & bareToken & ")").Length) & " (" & p.Spelling & ")"
+            ElseIf label.IndexOf("(" & p.Spelling & ")", StringComparison.OrdinalIgnoreCase) < 0 Then
+                label = label & " (" & p.Spelling & ")"
+            End If
+        End If
         Dim tip = CommandCatalog.ParamText(cmd, p, "tooltip")
         Dim help = CommandCatalog.ParamText(cmd, p, "help")
         Dim tipText = If(tip = "", label, tip)
@@ -1076,7 +1253,16 @@ Public NotInheritable Class WpfCommandPageView
             caption.VerticalAlignment = VerticalAlignment.Center
             caption.Margin = New Thickness(0, 0, 6, 0)
             cell.Children.Add(caption)
-            If p.Kind = "enum" Then
+            If cmd.Id = "split" AndAlso p.Id = "size" Then
+                ' FILEDO-1073: the part sizes with a name, and any other size typed in.
+                Dim sizes = WpfControlKit.MakeComboBox(label, editable:=True, width:=180.0)
+                For Each v In {"fat32", "dvd", "2GB", "100MB"}
+                    sizes.Items.Add(v)
+                Next
+                sizes.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent,
+                                 New TextChangedEventHandler(Sub(s, a) OptionChanged()))
+                f.Box = sizes
+            ElseIf p.Kind = "enum" Then
                 Dim combo = WpfControlKit.MakeComboBox(label)
                 combo.MinWidth = 110
                 combo.Items.Add("")
@@ -1160,7 +1346,9 @@ Public NotInheritable Class WpfCommandPageView
         Return problem
     End Function
 
-    ' The fixed check boxes' tooltips: the database's words for the option, the page's own when it has none.
+    ' Fixed check boxes use their accurate plain-language fl_* tooltips on bespoke operations (where
+    ' some catalog entries are terse or generic); catalog-built shared flags keep catalog tooltips first
+    ' so conflict notes such as --dry-run stay visible, falling back to fl_* when absent.
     Private Sub ApplyCatalogTips(cmd As CatalogCommand)
         Dim map As New List(Of Tuple(Of CheckBox, String)) From {
             Tuple.Create(_flagCheckShort, "short"), Tuple.Create(_flagCheckDel, "del"),
@@ -1174,15 +1362,24 @@ Public NotInheritable Class WpfCommandPageView
             Tuple.Create(_flagCheckBackground, "background"), Tuple.Create(_flagCheckVerified, "verified"),
             Tuple.Create(_flagCheckNoHist, "nohist"), Tuple.Create(_flagCheckForce, "yes")
         }
+        Dim catalogBuilt = IsCatalogBuilt(CurrentOp())
         For Each m In map
             Dim tip = ""
-            If m.Item2 <> "" Then
+            Dim fallbackKey = CStr(m.Item1.Tag)
+            If catalogBuilt AndAlso m.Item2 <> "" Then
                 Dim p As CatalogParam = Nothing
                 If cmd IsNot Nothing Then p = cmd.FindParam(m.Item2)
                 If p Is Nothing Then p = CommandCatalog.SharedOption(m.Item2)
                 If p IsNot Nothing Then tip = CommandCatalog.ParamText(cmd, p, "tooltip")
             End If
-            m.Item1.ToolTip = If(tip = "", L(CStr(m.Item1.Tag)), tip)
+            If tip = "" AndAlso fallbackKey <> "" Then tip = L(fallbackKey)
+            If tip = "" AndAlso m.Item2 <> "" Then
+                Dim p As CatalogParam = Nothing
+                If cmd IsNot Nothing Then p = cmd.FindParam(m.Item2)
+                If p Is Nothing Then p = CommandCatalog.SharedOption(m.Item2)
+                If p IsNot Nothing Then tip = CommandCatalog.ParamText(cmd, p, "tooltip")
+            End If
+            m.Item1.ToolTip = tip
         Next
 
         ' The parameter box of a hand-built operation (speed's size, test's count) names its first
@@ -1299,6 +1496,7 @@ Public NotInheritable Class WpfCommandPageView
 
     Private Sub CredentialChanged()
         If _suspendEvents Then Return
+        If Not _initializing Then SaveVolatileCredential()
         UpdateFdsecNotice()
         UpdateRunButtonState()
     End Sub
@@ -1311,19 +1509,17 @@ Public NotInheritable Class WpfCommandPageView
             Return
         End If
 
-        Dim pwd = _credPair.Text
-        Dim role = "Warning"
-        If pwd.Length = 0 Then
-            _credNoticeLabel.Text = L("shell_cred_empty")
-        ElseIf pwd.Length < 12 Then
-            _credNoticeLabel.Text = L("shell_cred_short")
-        ElseIf (op = "secure" OrElse op = "backup sec") AndAlso _credConfirmPair.Text <> pwd Then
-            _credNoticeLabel.Text = L("shell_cred_mismatch")
+        Dim isCreating = (op = "secure" OrElse op = "backup sec")
+        Dim role = "TextMuted"
+        Dim key = FdsecResults.CredentialNoticeKey(isCreating, _credPair.Text, _credConfirmPair.Text, role)
+        If key = "" Then
+            _credNoticeLabel.Text = ""
+            _credNoticeLabel.Visibility = Visibility.Collapsed
         Else
-            _credNoticeLabel.Text = L("shell_cred_ok")
-            role = "TextMuted"
+            _credNoticeLabel.Text = L(key)
+            _credNoticeLabel.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(WpfControlKit.TextInk(role)))
+            _credNoticeLabel.Visibility = Visibility.Visible
         End If
-        _credNoticeLabel.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(WpfControlKit.TextInk(role)))
 
         Dim unanswerable = (op = "secure") AndAlso Not IsBackupOp(CurrentOp()) AndAlso
                            (_flagCheckWipe.IsChecked.GetValueOrDefault() OrElse _flagCheckDel.IsChecked.GetValueOrDefault()) AndAlso
@@ -1794,6 +1990,9 @@ Public NotInheritable Class WpfCommandPageView
         If target <> "" AndAlso Not TakesNoTarget(CurrentOp()) Then _targetCombo.Text = target
         Dim destination = ShellSettings.CommandPageState("Dest")
         If destination <> "" AndAlso TakesDestination(CurrentOp()) Then _paramBox.Text = destination
+        Dim wrapOut = (ShellSettings.CommandPageState("OutputWrap") = "1")
+        _outputWrapCheck.IsChecked = wrapOut
+        ApplyOutputWrap(wrapOut)
     End Sub
 
     Public Sub RememberState()
@@ -1803,6 +2002,7 @@ Public NotInheritable Class WpfCommandPageView
         Dim keepPaths = ShellSettings.HistoryEnabled()
         ShellSettings.SetCommandPageState("Target", If(keepPaths AndAlso Not TakesNoTarget(op), _targetCombo.Text.Trim(), ""))
         ShellSettings.SetCommandPageState("Dest", If(keepPaths AndAlso TakesDestination(op), _paramBox.Text.Trim(), ""))
+        ShellSettings.SetCommandPageState("OutputWrap", If(_outputWrapCheck.IsChecked.GetValueOrDefault(), "1", "0"))
     End Sub
 
     Private Sub RememberRun(shownLine As String, args As IList(Of String))
@@ -1847,12 +2047,21 @@ Public NotInheritable Class WpfCommandPageView
     End Sub
 
     Public Sub SetCommand(cmd As String, Optional credential As String = "")
+        _suspendEvents = True
         _wipeBox.Text = ""
         _credShowCheck.IsChecked = False
         ToggleCredShow(False)
         _credPair.Text = If(credential, "")
         _credConfirmPair.Text = If(credential, "")
         _cmdLineBox.Text = If(cmd, "")
+        _suspendEvents = False
+        If Not _initializing Then
+            If String.IsNullOrEmpty(credential) Then
+                _controller?.ClearCommandCredential()
+            Else
+                SaveVolatileCredential()
+            End If
+        End If
         UpdateFdsecNotice()
         UpdateRunButtonState()
     End Sub
@@ -1882,22 +2091,74 @@ Public NotInheritable Class WpfCommandPageView
         UpdateRunButtonState()
     End Sub
 
+    Private Shared Function DiskVerb(args As List(Of String)) As String
+        If args Is Nothing OrElse args.Count < 2 Then Return ""
+        For i = 0 To args.Count - 2
+            Dim lt = args(i).ToLowerInvariant()
+            If Array.IndexOf(CliRunner.FdsecFamilyTokens, lt) >= 0 Then Return ""
+            Dim nextTok = args(i + 1).ToLowerInvariant()
+            If DiskCommands.IsOneOfWords(lt, DiskCommands.VdNamespaceWords) Then
+                Return NormalizeDiskVerb(nextTok)
+            End If
+            If DiskCommands.IsFddPath(args(i)) AndAlso Array.IndexOf(CliRunner.VdRedactVerbs, nextTok) >= 0 Then
+                Return NormalizeDiskVerb(nextTok)
+            End If
+        Next
+        Return ""
+    End Function
+
+    Private Shared Function NormalizeDiskVerb(verb As String) As String
+        Select Case verb
+            Case "shrink" : Return "compact"
+            Case "resize" : Return "grow"
+            Case Else : Return verb
+        End Select
+    End Function
+
     Private Sub ShowVerdict(res As CliRunResult)
         If res Is Nothing Then Return
-        Dim word = L("shell_verdict_" & res.Verdict.ToLowerInvariant().Replace(" ", "_"))
+        Dim args = LineArgs()
+        Dim dVerb = DiskVerb(args)
+        Dim credVerb = If(dVerb <> "", "", CredentialVerb(args))
+        Dim op = If(credVerb <> "", credVerb, If(dVerb <> "", "", CurrentOp()))
+        Dim revealCleanClose = FdsecResults.IsRevealCleanClose(op, res)
+        Dim word = L(If(revealCleanClose, "shell_verdict_done", "shell_verdict_" & res.Verdict.ToLowerInvariant().Replace(" ", "_")))
         Dim line = word & " - " &
                    Localization.Format(L("shell_result_summary_fmt"), WpfUiHelpers.FormatDuration(res.Duration), res.ExitCode)
-        If Not String.IsNullOrEmpty(res.Reason) Then line &= Environment.NewLine & L(res.Reason)
-        Dim why = RunExplanation.SentenceFor(res)
-        If why <> "" Then line &= Environment.NewLine & why
+        Dim fdsecKey = ""
+        Dim diskKey = ""
+        If Not String.IsNullOrEmpty(res.Reason) Then
+            line &= Environment.NewLine & L(res.Reason)
+        ElseIf FdsecResults.IsRevealCopyRemoved(op, res) Then
+            fdsecKey = "shell_fdsec_reveal_removed"
+            line &= Environment.NewLine & L(fdsecKey)
+        Else
+            If op <> "" Then fdsecKey = FdsecResults.ExitKeyFor(op, res.ExitCode, res.Output)
+            If fdsecKey = "shell_fdsec_dest_name" Then
+                line &= Environment.NewLine & Localization.Format(L(fdsecKey), FdsecResults.RefusedCharacters)
+            ElseIf fdsecKey <> "" Then
+                line &= Environment.NewLine & L(fdsecKey)
+            ElseIf dVerb <> "" Then
+                diskKey = DiskCommands.ExitKeyFor(dVerb, res.ExitCode, res.Output)
+                If diskKey <> "" Then line &= Environment.NewLine & L(diskKey)
+            End If
+        End If
+        If fdsecKey = "" AndAlso diskKey = "" Then
+            Dim why = RunExplanation.SentenceFor(res)
+            If why <> "" Then line &= Environment.NewLine & why
+        End If
 
         Dim glyphId = "status.unknown"
         Dim role = "TextMuted"
-        Select Case res.Verdict.ToLowerInvariant()
-            Case "passed", "done" : glyphId = "status.ok" : role = "Success"
-            Case "failed" : glyphId = "status.error" : role = "Danger"
-            Case "stopped" : glyphId = "status.warning" : role = "Warning"
-        End Select
+        If revealCleanClose Then
+            glyphId = "status.ok" : role = "Success"
+        Else
+            Select Case res.Verdict.ToLowerInvariant()
+                Case "passed", "done" : glyphId = "status.ok" : role = "Success"
+                Case "failed" : glyphId = "status.error" : role = "Danger"
+                Case "stopped" : glyphId = "status.warning" : role = "Warning"
+            End Select
+        End If
 
         _verdictGlyph.GlyphId = glyphId
         _verdictGlyph.SetResourceReference(KitGlyph.InkProperty, ThemeResources.Key(role))
@@ -1933,6 +2194,41 @@ Public NotInheritable Class WpfCommandPageView
         CredentialChanged()
     End Sub
 
+    Friend Sub SetCredentialRevealedForTest(revealed As Boolean)
+        _credShowCheck.IsChecked = revealed
+        ToggleCredShow(revealed)
+    End Sub
+
+    Friend ReadOnly Property CredentialTextForTest As String
+        Get
+            Return _credPair.Text
+        End Get
+    End Property
+
+    Friend ReadOnly Property ConfirmTextForTest As String
+        Get
+            Return _credConfirmPair.Text
+        End Get
+    End Property
+
+    Friend ReadOnly Property CredentialRevealedForTest As Boolean
+        Get
+            Return _credShowCheck.IsChecked.GetValueOrDefault() AndAlso _credPair.Revealed AndAlso _credConfirmPair.Revealed
+        End Get
+    End Property
+
+    Friend ReadOnly Property CredentialNoticeTextForTest As String
+        Get
+            Return _credNoticeLabel.Text
+        End Get
+    End Property
+
+    Friend ReadOnly Property CredentialNoticeVisibleForTest As Boolean
+        Get
+            Return _credNoticeLabel.Visibility = Visibility.Visible
+        End Get
+    End Property
+
     Friend Sub SetLineForTest(line As String)
         _cmdLineBox.Text = If(line, "")
         UpdateRunButtonState()
@@ -1962,6 +2258,51 @@ Public NotInheritable Class WpfCommandPageView
             Return _logView
         End Get
     End Property
+
+    Friend ReadOnly Property OutputWrapCheckForTest As CheckBox
+        Get
+            Return _outputWrapCheck
+        End Get
+    End Property
+
+    Friend ReadOnly Property IsOutputWrappedForTest As Boolean
+        Get
+            Dim list = If(_logView Is Nothing, Nothing, TryCast(_logView.Content, ListBox))
+            If list Is Nothing Then Return False
+            Return ScrollViewer.GetHorizontalScrollBarVisibility(list) = ScrollBarVisibility.Disabled AndAlso
+                   list.ItemTemplate Is WrapLogItemTemplate
+        End Get
+    End Property
+
+    Friend Function VisibleFlagEntriesForTest() As List(Of Tuple(Of String, String, Boolean))
+        Dim items As New List(Of Tuple(Of String, String, Boolean))()
+        Dim textOf = Function(cb As CheckBox) As String
+                         Dim tb = TryCast(cb.Content, TextBlock)
+                         Return If(tb IsNot Nothing, tb.Text, If(cb.Content Is Nothing, "", cb.Content.ToString()))
+                     End Function
+        For Each child As UIElement In _flagsFlow.Children
+            Dim cb = TryCast(child, CheckBox)
+            If cb IsNot Nothing AndAlso cb.Visibility = Visibility.Visible Then
+                items.Add(Tuple.Create(textOf(cb), If(TryCast(cb.ToolTip, String), ""), True))
+            End If
+        Next
+        For Each f In _optionFields
+            If f.Box.Visibility <> Visibility.Visible Then Continue For
+            Dim needsToken = (f.Param.Position <> "positional")
+            Dim cb = TryCast(f.Box, CheckBox)
+            If cb IsNot Nothing Then
+                items.Add(Tuple.Create(textOf(cb), If(TryCast(cb.ToolTip, String), ""), needsToken))
+            Else
+                Dim cell = TryCast(f.Box.Parent, Panel)
+                Dim caption = If(cell Is Nothing, Nothing, cell.Children.OfType(Of TextBlock)().FirstOrDefault())
+                items.Add(Tuple.Create(If(caption Is Nothing, f.Param.Spelling, caption.Text), If(TryCast(f.Box.ToolTip, String), ""), needsToken))
+            End If
+        Next
+        If _rulesRow.Visibility = Visibility.Visible AndAlso _dupQuietCheck.Visibility = Visibility.Visible Then
+            items.Add(Tuple.Create(textOf(_dupQuietCheck), If(TryCast(_dupQuietCheck.ToolTip, String), ""), True))
+        End If
+        Return items
+    End Function
 
     Friend ReadOnly Property VerdictTextForTest As String
         Get

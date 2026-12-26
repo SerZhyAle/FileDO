@@ -72,7 +72,7 @@ func runDeviceProbe(devicePath string) error {
 		probeUnlockVolume(handle)
 		fmt.Printf("Volume unlocked.\n")
 	}()
-	fmt.Printf("✓ Volume locked (exclusive write access granted)\n\n")
+	decoratedf("✓ Volume locked (exclusive write access granted)\n\n")
 
 	// ── Size of the VOLUME, not of the disk ─────────────────────────────────
 	// Offsets are applied to the volume handle, so the range must be the
@@ -93,16 +93,16 @@ func runDeviceProbe(devicePath string) error {
 		registerProbeRestore(globalInterruptHandler),
 		runStopRequested)
 	if len(res.restoreErrs) > 0 {
-		fmt.Printf("❌ %d sector(s) could NOT be restored:\n", len(res.restoreErrs))
+		decoratedf("❌ %d sector(s) could NOT be restored:\n", len(res.restoreErrs))
 		for _, e := range res.restoreErrs {
 			fmt.Printf("   %v\n", e)
 		}
 		fmt.Printf("   Run chkdsk %c: /f before using the drive.\n", driveLetter)
 	} else if res.written > 0 {
-		fmt.Printf("✓ All %d written sectors restored\n", res.written)
+		decoratedf("✓ All %d written sectors restored\n", res.written)
 	}
 	if res.unreadable > 0 {
-		fmt.Printf("⚠ %d position(s) could not be read and were left untouched.\n", res.unreadable)
+		decoratedf("⚠ %d position(s) could not be read and were left untouched.\n", res.unreadable)
 	}
 	if err != nil {
 		return err
@@ -111,7 +111,7 @@ func runDeviceProbe(devicePath string) error {
 	fmt.Println()
 	verdict := probeVerdict(res)
 	if errors.Is(verdict, errDefect) {
-		fmt.Printf("⚠️  FAKE CAPACITY DETECTED\n")
+		decoratedf("⚠️  FAKE CAPACITY DETECTED\n")
 		fmt.Printf("   Markers wrong  : %d / %d (%d answered with another marker's content)\n", res.mismatches+res.aliases, res.written, res.aliases)
 		details := map[string]interface{}{
 			"claimedCapacityGB": float64(totalBytes) / (1 << 30),
@@ -131,7 +131,7 @@ func runDeviceProbe(devicePath string) error {
 	if verdict != nil {
 		return verdict
 	}
-	fmt.Printf("✅ GENUINE: all %d probe markers verified - no fake capacity detected.\n", res.written)
+	decoratedf("✅ GENUINE: all %d probe markers verified - no fake capacity detected.\n", res.written)
 	return nil
 }
 
@@ -368,7 +368,7 @@ func probeDriveFlow(devicePath string, driveLetter rune, assumeYes bool, autoRep
 		return nil
 	}
 
-	fmt.Printf("\n⚠️  WARNING: drive %c: is not accessible after probe.\n", driveLetter)
+	decoratedf("\n⚠️  WARNING: drive %c: is not accessible after probe.\n", driveLetter)
 	fmt.Printf("   You may need filesystem repair or quick format.\n")
 
 	if !autoRepair {
@@ -391,7 +391,7 @@ func probeDriveFlow(devicePath string, driveLetter rune, assumeYes bool, autoRep
 		return fmt.Errorf("quick format failed for %c:: %w", driveLetter, err)
 	}
 
-	fmt.Printf("✅ Quick format completed. Drive %c: should be usable now.\n", driveLetter)
+	decoratedf("✅ Quick format completed. Drive %c: should be usable now.\n", driveLetter)
 	return nil
 }
 
@@ -433,13 +433,13 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 		chkdskCmd := exec.Command("cmd", "/C", "chkdsk", checkTarget, "/f", "/x")
 		out, err := chkdskCmd.CombinedOutput()
 		if err != nil {
-			fmt.Printf("⚠ chkdsk returned error: %v\n", err)
+			decoratedf("⚠ chkdsk returned error: %v\n", err)
 			if s := strings.TrimSpace(string(out)); s != "" {
 				fmt.Printf("%s\n", s)
 			}
 		}
 		if _, statErr := os.Stat(checkTarget + "\\"); statErr == nil {
-			fmt.Printf("✅ Drive %c: is accessible after chkdsk.\n", driveLetter)
+			decoratedf("✅ Drive %c: is accessible after chkdsk.\n", driveLetter)
 			return nil
 		}
 	}
@@ -458,7 +458,7 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 		return fmt.Errorf("quick format failed for %c:: %w", driveLetter, err)
 	}
 
-	fmt.Printf("✅ Quick format completed. Drive %c: should be usable now.\n", driveLetter)
+	decoratedf("✅ Quick format completed. Drive %c: should be usable now.\n", driveLetter)
 	return nil
 }
 
@@ -527,7 +527,7 @@ func probeQuickFormat(driveLetter rune) error {
 	chkdskCmd := exec.Command("cmd", "/C", "chkdsk", checkTarget, "/f", "/x")
 	_, _ = chkdskCmd.CombinedOutput()
 	if _, statErr := os.Stat(checkTarget + "\\"); statErr == nil {
-		fmt.Printf("✓ chkdsk repaired the volume. Format not required.\n")
+		decoratedf("✓ chkdsk repaired the volume. Format not required.\n")
 		return nil
 	}
 
@@ -569,7 +569,7 @@ func probePrintDiskpartGuide(driveLetter rune) {
 	fmt.Printf("   format fs=exfat quick label=FD_RECOV\n")
 	fmt.Printf("   assign letter=%c\n", driveLetter)
 	fmt.Printf("   exit\n")
-	fmt.Printf("⚠ Verify the selected volume before formatting to avoid data loss on wrong disk.\n\n")
+	decoratedf("⚠ Verify the selected volume before formatting to avoid data loss on wrong disk.\n\n")
 }
 
 // isRunningAsAdmin checks if the current process has admin token.

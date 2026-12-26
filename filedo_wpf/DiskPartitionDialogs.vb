@@ -427,7 +427,7 @@ Public Module DiskPartitionDialogs
         Dim showChk As New CheckBox() With {.Content = T(sess.Dict, "shell_cred_show"), .MinHeight = 22.0, .VerticalContentAlignment = VerticalAlignment.Center, .Margin = New Thickness(0, 2, 0, 4)}
 
         For Each box In New PasswordBox() {pwBox, cfBox}
-            WpfControlKit.ApplyKitStyle(box, "Kit.PasswordBox")
+            WpfControlKit.ApplyOwnStyle(box, "FileDo.PasswordBox")
         Next
         For Each box In New TextBox() {pwVisible, cfVisible}
             WpfControlKit.ApplyKitStyle(box, "Kit.TextBox")

@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"filedo/callstat"
 	"filedo/statedir"
 
 	"golang.org/x/term"
@@ -53,30 +55,38 @@ func extractGlobalFlags(args []string) (filtered []string, eventsPath string, st
 		}
 		if !endOpts {
 			lower := strings.ToLower(arg)
-			if arg == "--events" && i+1 < len(args) {
+			if lower == "--events" && i+1 < len(args) {
 				eventsPath = args[i+1]
 				i++
 				continue
-			} else if strings.HasPrefix(arg, "--events=") {
-				eventsPath = strings.TrimPrefix(arg, "--events=")
+			} else if strings.HasPrefix(lower, "--events=") {
+				eventsPath = arg[len("--events="):]
 				continue
-			} else if arg == "--stop-file" && i+1 < len(args) {
+			} else if lower == "--stop-file" && i+1 < len(args) {
 				stopFilePath = args[i+1]
 				i++
 				continue
-			} else if strings.HasPrefix(arg, "--stop-file=") {
-				stopFilePath = strings.TrimPrefix(arg, "--stop-file=")
+			} else if strings.HasPrefix(lower, "--stop-file=") {
+				stopFilePath = arg[len("--stop-file="):]
 				continue
-			} else if arg == "--no-ui" {
+			} else if (lower == "--events" || lower == "--stop-file") && (i < 2 || !optionTakesValue(args[i-1])) {
+				if jsonErr == nil {
+					jsonErr = exitClassf(10, "%s needs a file: %s <path>", lower, lower)
+				}
+				continue
+			} else if lower == "--no-ui" {
 				noUI = true
 				continue
-			} else if arg == "--pause" || arg == "-pause" || arg == "/pause" {
+			} else if lower == "--pause" || lower == "-pause" || lower == "/pause" {
 				pause = true
 				continue
-			} else if arg == "--no-history" {
+			} else if lower == quietFlag && quietBelongsToRun(args, i) {
+				quietMode = true
+				continue
+			} else if lower == "--no-history" {
 				noHistoryFlag = true
 				continue
-			} else if arg == "--logon-task" {
+			} else if lower == "--logon-task" {
 				logonTaskFlag = true
 				continue
 			} else if lower == "--json" {
@@ -246,6 +256,12 @@ type HistoryEntry struct {
 	Verdict       string                 `json:"verdict,omitempty"`
 	Reason        string                 `json:"reason,omitempty"`
 	ErrorMsg      string                 `json:"error,omitempty"`
+	// Run identity (FILEDO-0415): the run id of the run card, the link to the
+	// run's events file (or its detail file when it had none) and who ran it
+	// (owner, schedule, agent, script).
+	RunID  string `json:"runId,omitempty"`
+	Link   string `json:"link,omitempty"`
+	Origin string `json:"origin,omitempty"`
 }
 
 type HistoryLogger struct {
@@ -483,6 +499,7 @@ func (hl *HistoryLogger) Finish() {
 	if hl.entry.ResultSummary == "" && hl.entry.Success {
 		hl.entry.ResultSummary = hl.generateResultSummary()
 	}
+	applyRunIdentityToHistory(&hl.entry)
 
 	if err := saveToHistory(hl.entry); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: history not saved: %v\n", err)
@@ -613,7 +630,21 @@ func saveToHistory(entry HistoryEntry) error {
 	defer unlock()
 
 	var history []HistoryEntry
-	if data, err := os.ReadFile(historyFile); err == nil && len(bytes.TrimSpace(data)) > 0 {
+	data, rerr := statedir.ReadFile(historyFile)
+	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+		// Unread is not empty: a new list here would replace the whole record.
+		return fmt.Errorf("history.json could not be read, this run is not recorded: %w", rerr)
+	}
+	if rerr == nil {
+		out, ok, err := appendToHistoryBytes(data, entry, historyLimit())
+		if err != nil {
+			return err
+		}
+		if ok {
+			return statedir.WriteFileAtomic(historyFile, out, 0o644)
+		}
+	}
+	if rerr == nil && len(bytes.TrimSpace(data)) > 0 {
 		if uerr := json.Unmarshal(data, &history); uerr != nil {
 			kept := historyFile + ".corrupt-" + time.Now().Format("20060102-150405")
 			if rerr := os.Rename(historyFile, kept); rerr != nil {
@@ -626,11 +657,11 @@ func saveToHistory(entry HistoryEntry) error {
 
 	history = append(history, entry)
 
-	if len(history) > 1000 {
-		history = history[len(history)-1000:]
+	if limit := historyLimit(); len(history) > limit {
+		history = history[len(history)-limit:]
 	}
 
-	data, err := json.MarshalIndent(history, "", "  ")
+	data, err = json.MarshalIndent(history, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -669,6 +700,7 @@ var list_of_flags_for_restore = []string{"restore", "-restore"}
 var list_of_flags_for_rehash = []string{"rehash", "re-hash"}
 var list_of_flags_for_list = []string{"list", "ls"}
 var list_of_flags_for_select = []string{"select"}
+var list_of_flags_for_prune = []string{"prune", "retention"}
 var list_of_flags_for_sizes = []string{"sizes", "size", "du"}
 var list_of_flags_for_query = []string{"query"}
 var list_of_flags_for_hash = []string{"hash", "checksum"}
@@ -678,15 +710,37 @@ var list_of_flags_for_undo = []string{"undo"}
 var list_of_flags_for_replace_text = []string{"replace-text", "text-replace", "treplace"}
 var list_of_flags_for_text_info = []string{"text-info", "textinfo", "tinfo"}
 var list_of_flags_for_read_text = []string{"read-text", "readtext", "rtext"}
+var list_of_flags_for_write_text = []string{"write-text", "writetext", "wtext"}
+var list_of_flags_for_find_text = []string{"find-text", "search-text", "findtext", "ftext"}
+var list_of_flags_for_data = []string{"data", "struct", "sdata"}
 var list_of_flags_for_wait = []string{"wait", "wait-for", "waitfor"}
+var list_of_flags_for_probe = []string{"probe", "probe-port"}
+var list_of_flags_for_fetch = []string{"fetch"}
+var list_of_flags_for_run = []string{"run"}
 var list_of_flags_for_apply = []string{"apply", "apply-plan"}
 var list_of_flags_for_receipt = []string{"receipt"}
 var list_of_flags_for_vm = []string{"vm"}
 var list_of_flags_for_mkdir = []string{"mkdir", "md"}
+var list_of_flags_for_link = []string{"link"}
+var list_of_flags_for_split = []string{"split"}
+var list_of_flags_for_combine = []string{"combine"}
+var list_of_flags_for_eject = []string{"eject"}
+var list_of_flags_for_attrib = []string{"attrib", "attr"}
+var list_of_flags_for_touch = []string{"touch"}
+var list_of_flags_for_unblock = []string{"unblock"}
+var list_of_flags_for_assistant = []string{"assistant"}
+var list_of_flags_for_checkup = []string{"checkup"}
+var list_of_flags_for_exists = []string{"exists"}
+var list_of_flags_for_tempdir = []string{"tempdir"}
+var list_of_flags_for_holders = []string{"holders"}
+var list_of_flags_for_lock = []string{"lock"}
+var list_of_flags_for_watch = []string{"watch"}
+var list_of_flags_for_tail = []string{"tail"}
+var list_of_flags_for_process = []string{"process", "proc"}
 var list_fo_flags_for_help = []string{"?", "/?", "-?", "--help", "help", "h", "/help"}
 var list_fo_flags_for_short_help = []string{"?", "/?", "-?", "--help"}
 var list_fo_flags_for_full_help = []string{"help", "h", "/help"}
-var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_wait...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...)
+var list_of_flags_for_all = append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(list_of_flags_for_device, list_of_flags_for_folder...), list_of_flags_for_file...), list_of_flags_for_network...), list_of_flags_for_from...), list_of_flags_for_chain...), list_of_flags_for_hist...), list_of_flags_for_duplicates...), list_of_flags_for_compare...), list_of_flags_for_copy...), list_of_flags_for_fastcopy...), list_of_flags_for_synccopy...), list_of_flags_for_balanced...), list_of_flags_for_maxcopy...), list_of_flags_for_smartcopy...), list_of_flags_for_safecopy...), list_of_flags_for_check...), list_of_flags_for_wipe...), list_of_flags_for_fdsec...), list_of_flags_for_ui...), list_of_flags_for_dm...), list_of_flags_for_vd...), list_of_flags_for_backup...), list_of_flags_for_archive...), list_of_flags_for_offload...), list_of_flags_for_mirror...), list_of_flags_for_restore...), list_of_flags_for_rehash...), list_of_flags_for_list...), list_of_flags_for_select...), list_of_flags_for_sizes...), list_of_flags_for_hash...), list_of_flags_for_delete...), list_of_flags_for_move...), list_of_flags_for_undo...), list_of_flags_for_replace_text...), list_of_flags_for_text_info...), list_of_flags_for_read_text...), list_of_flags_for_write_text...), list_of_flags_for_find_text...), list_of_flags_for_data...), list_of_flags_for_wait...), list_of_flags_for_probe...), list_of_flags_for_query...), list_of_flags_for_apply...), list_of_flags_for_receipt...), list_of_flags_for_vm...), list_of_flags_for_mkdir...), list_of_flags_for_attrib...), list_of_flags_for_touch...), list_of_flags_for_assistant...), list_of_flags_for_holders...), list_of_flags_for_process...), list_of_flags_for_link...), list_of_flags_for_unblock...), list_of_flags_for_run...), list_of_flags_for_prune...), list_of_flags_for_fetch...), list_of_flags_for_lock...), list_of_flags_for_split...), list_of_flags_for_combine...), list_of_flags_for_eject...)
 
 func contains(slice []string, item string) bool {
 	for _, s := range slice {
@@ -734,16 +788,20 @@ func handleAutoCopyCommand(sourcePath, targetPath string) error {
 		cfg.MaxBufferSize = copyBufferCap()
 		return copyWithSafeFallback("copy", sourcePath, targetPath, cfg)
 	}
+	if benchWantsFeedback() {
+		cfg := applyBenchCopyConfig(NewFastCopyConfig())
+		return copyWithSafeFallback("copy", sourcePath, targetPath, cfg)
+	}
 	// Perform silent advanced strategy analysis
 	analysis, err := AnalyzeCopyStrategyQuiet(sourcePath, targetPath)
 	if err != nil {
 		// Fallback to basic smart copy if advanced analysis fails
-		fmt.Printf("🔄 Starting intelligent copy...\n")
+		notef("🔄 Starting intelligent copy...\n")
 		return handleSmartCopyCommand(sourcePath, targetPath)
 	}
 
 	// Execute optimal strategy with minimal output
-	fmt.Printf("🔄 Starting copy with auto-optimization (%s)...\n", analysis.StrategyName)
+	notef("🔄 Starting copy with auto-optimization (%s)...\n", analysis.StrategyName)
 	return ExecuteSelectedStrategy(analysis, sourcePath, targetPath)
 }
 
@@ -771,7 +829,7 @@ func ShowLastHistory(count int) error {
 		return nil
 	}
 
-	data, err := os.ReadFile(historyFile)
+	data, err := statedir.ReadFile(historyFile)
 	if err != nil {
 		fmt.Printf("Error reading history: %v\n", err)
 		return err
@@ -897,6 +955,9 @@ func ShowLastHistory(count int) error {
 		if entry.DetailFile != "" {
 			fmt.Printf("    Detail file: %s\n", entry.DetailFile)
 		}
+		if entry.Origin != "" {
+			fmt.Printf("    Origin: %s\n", entry.Origin)
+		}
 
 		if i < len(history[start:])-1 {
 			fmt.Println()
@@ -906,12 +967,21 @@ func ShowLastHistory(count int) error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == mcpSpareWord && !becomeMcpCall() {
+		os.Exit(0)
+	}
 	start_time = time.Now()
+	if code, refused := refuseTooLittleMemory(os.Args[1:]); refused {
+		os.Exit(code)
+	}
+	callstat.Begin("filedo", version, os.Args[1:], catalogWord) // off unless this PC switched it on (FILEDO-1156)
+	defer func() { callstat.Finish(globalExitCode) }()
+	early := callstat.Start("early")
 	rememberCredentialValues(os.Args[1:])
 
 	// Optimize GC settings for better performance and less memory overhead
-	debug.SetGCPercent(50) // More frequent GC to reduce memory usage
-	runtime.GOMAXPROCS(0)  // Use all available CPUs
+	debug.SetGCPercent(savingGCPercent) // More frequent GC to reduce memory usage
+	runtime.GOMAXPROCS(0)                // Use all available CPUs
 
 	// Initialize global interrupt handler first
 	globalInterruptHandler = NewInterruptHandler()
@@ -921,52 +991,86 @@ func main() {
 	if isVdInternal(os.Args) {
 		os.Exit(vdInternalMain(os.Args[2:]))
 	}
+	// The supervisor of a detached run (run_supervisor_windows.go) is internal too.
+	if isRunInternal(os.Args) {
+		os.Exit(runInternalMain(os.Args[3:]))
+	}
+	// The MCP server for agent programs (mcp_server.go) owns stdin and stdout: not a run either. Only the bare
+	// word, so a folder of this name stays reachable as `.\mcp` or `mcp info`.
+	if len(os.Args) == 2 && os.Args[1] == mcpWord {
+		os.Exit(mcpMain())
+	}
+	// The developer strategy bench (strategy_bench.go) is not a verb either.
+	if len(os.Args) > 1 && os.Args[1] == strategyBenchWord {
+		os.Exit(strategyBenchMain(os.Args[2:], globalInterruptHandler))
+	}
+	deferFirstGC() // from here on the process answers one call
+	loadBenchStrategyKnobs()
+
+	// `can` and `copies` (FILEDO-0950) are questions about FileDO itself, not runs: one short answer,
+	// no banner, no history, and - like any finder - they write no install record.
+	if code, handled := probeVerbMain(os.Args[1:]); handled {
+		exitMeasured(code)
+	}
+
+	// SIBLING-INVOCATION rule 1 (FILEDO-0567): the first start of a copy, or of a Store build with
+	// its execution alias, leaves the per-user install record other programs of the owner read.
+	// One registry read when nothing changes; never fails a start; skipped for the `commands` probe.
+	early()
+	ended := callstat.Start("sibling-record")
+	ensureSiblingRecord(os.Args[1:])
+	ended()
 
 	// An app command (APP-COMMANDS 0.1, appcmd.go) decides its role before
 	// anything else loads: the running window program does the work, this
 	// process only carries the command and exits with the answer's code. Its
 	// verbs win over a path probe; every other first word goes on below.
-	if rmModes, rmFiltered, rmErr := checkAppCommandRunModes(os.Args[1:]); true {
+	table := callstat.Start("command-table")
+	appLine := appCommandLine(os.Args[1:])
+	if rmModes, rmFiltered, rmErr := checkAppCommandRunModes(appLine); true {
 		if e, rest := appCommandOf(rmFiltered); e != nil {
+			if rmErr == nil && !rmModes.IsDefault() {
+				rmErr = validateRunModes(e.Name, rmModes)
+			}
 			if rmErr != nil {
-				fmt.Fprintf(os.Stderr, "Error: %v\n", rmErr)
-				os.Exit(10)
-			}
-			if !rmModes.IsDefault() {
-				if vErr := validateRunModes(e.Name, rmModes); vErr != nil {
-					fmt.Fprintf(os.Stderr, "Error: %v\n", vErr)
-					os.Exit(10)
+				asJSON, message := wantsJSON(rest), rmErr.Error()
+				if !asJSON {
+					message = "Error: " + message
 				}
+				exitMeasured(printAppCmdResponse(appCmdResponse{
+					RequestID: newRequestID(), Command: e.Name, Status: "refused", ExitCode: 10,
+					Reason: reasonBadArgument, Message: message,
+				}, asJSON))
 			}
-			if (len(rest) == 1 && isCommandHelpFlag(rest[0])) ||
-				(len(rest) == 2 && ((isCommandHelpFlag(rest[0]) && wantsJSON(rest[1:])) || (isCommandHelpFlag(rest[1]) && wantsJSON(rest[:1])))) {
-				if wantsJSON(rest) {
-					fmt.Fprintln(os.Stderr, "Error: help does not support --json; run filedo commands --json instead")
-					os.Exit(10)
-				}
-				if card, ok := renderHelpForQuery(strings.Fields(e.Name)); ok {
-					fmt.Fprintln(appCmdOut, card)
-					os.Exit(0)
-				}
+			table()
+			if handled, code := tryAppCommandHelp(e, rest); handled {
+				exitMeasured(code)
 			}
-			os.Exit(appCommandMain(e, rest))
+			exitAppCommand(e, rest)
 		}
 	}
-	if e, rest := appCommandOf(os.Args[1:]); e != nil {
-		os.Exit(appCommandMain(e, rest))
+	if e, rest := appCommandOf(appLine); e != nil {
+		table()
+		exitAppCommand(e, rest)
 	}
 
-	// Lifetime mechanism 3 (spec 8.2): every FileDO start reclaims any reveal
+	table()
+
+	// Lifetime mechanism 3 (spec 8.2): FileDO starts reclaim any reveal
 	// sandbox left behind by a previous one, before anything else runs. This
 	// is the only remedy for a handler that never locks its input and for a
 	// power loss while a copy exists - stage S0's probe P2 established that
 	// the OS itself will not tidy %LOCALAPPDATA% up for us. A sandbox that is
 	// in use right now, in another FileDO, holds a lock and is stepped around.
-	fdsecSweepReveals()
-	reconcileInterruptedUndoRuns()
+	tidyUp(os.Args[1:])
 
+	ended = callstat.Start("flags")
 	rawArgs := os.Args
 	args, eventsPath, stopFilePath, noUI, pause, jsonMode, jsonErr := extractGlobalFlags(rawArgs)
+	args, idErr := extractRunIdentityFlags(args)
+	if jsonErr == nil {
+		jsonErr = idErr
+	}
 	var rmErr error
 	if len(args) > 1 {
 		var filteredTail []string
@@ -979,7 +1083,8 @@ func main() {
 	} else {
 		pendingRunModes = RunModes{}
 	}
-	jsonOutputMode = jsonMode
+	// A --jsonl stream of watch or tail owns stdout the way --json does.
+	jsonOutputMode = jsonMode || (len(args) > 1 && wantsStreamJSONL(args[1:]))
 	if jsonOutputMode {
 		// Machine-readable mode owns stdout: one JSON line and nothing else,
 		// and never holds the console for --pause (FILEDO-0297).
@@ -997,6 +1102,7 @@ func main() {
 		}
 	}
 	pauseOnExit = pause
+	ended()
 
 	// A document for a program (`--json`, FILEDO-0297; `vd status json`, SP-0063 8.1;
 	// `<drive> info json`, FILEDO-0295) is the whole of stdout: no banner before it
@@ -1006,7 +1112,7 @@ func main() {
 
 	// Startup banner (ABOUT-PAGE 1.1 rule 6: author name and site, no e-mail).
 	hi_message := "\n" + start_time.Format("2006-01-02 15:04:05") + " FileDO " + version + " - Author: Serhii Zhyhunenko - https://sza.od.ua\n"
-	if !machineOutput {
+	if !machineOutput && !quietMode {
 		fmt.Print(hi_message)
 	}
 
@@ -1016,13 +1122,16 @@ func main() {
 
 	// Ensure bue_message is always printed. Panic recovery is registered after
 	// finishRun below so it records Not proven before the result is emitted.
-	defer func() {
-		if machineOutput {
+	finishSaid := false
+	sayFinish := func() {
+		if machineOutput || quietMode || finishSaid {
 			return
 		}
+		finishSaid = true
 		bue_message := "\n Finish:" + time.Now().Format("2006-01-02 15:04:05") + ", Duration: " + formatDurationDetailed(time.Since(start_time)) + "\n"
 		fmt.Print(bue_message)
-	}()
+	}
+	defer sayFinish()
 
 	if eventsPath != "" {
 		em, err := InitEventManager(eventsPath)
@@ -1037,21 +1146,33 @@ func main() {
 		machineStopChannel = true
 		globalInterruptHandler.WatchStopFile(stopFilePath)
 	}
+	// A run with an events file leaves a run card (FILEDO-0415); one started
+	// without a stop file gets its own in the state folder, so `job stop --id`
+	// can reach it.
+	ended = callstat.Start("run-card")
+	prepareRunCard(eventsPath, stopFilePath)
+	ended()
 
 	// Initialize history logger. The deferred func flushes the history entry
 	// and only then honours a nonzero exit code - os.Exit skips defers,
 	// so the ordering is deliberate.
+	ended = callstat.Start("history-open")
 	historyLogger := NewHistoryLogger(args)
+	ended()
 	activeHistoryLogger = historyLogger
 	defer func() {
 		activeHistoryLogger = nil
+		ended := callstat.Start("history")
 		historyLogger.Finish()
+		ended()
 		if globalEventManager != nil {
 			globalEventManager.Close()
 		}
 		// os.Exit skips every remaining defer, so the window has to be held
-		// here rather than in the deferred call registered above.
+		// here rather than in the deferred call registered above; so is the finish line.
 		if globalExitCode != 0 {
+			sayFinish()
+			callstat.Finish(globalExitCode) // the wait of --pause is not the call's
 			holdConsoleIfAsked()
 			os.Exit(globalExitCode)
 		}
@@ -1061,7 +1182,10 @@ func main() {
 	// event has to be on disk while the events file is still open, and the
 	// exit code has to be decided before the deferred os.Exit reads it.
 	// finishRun is the only writer of both (outcome.go).
-	defer finishRun()
+	defer func() {
+		defer callstat.Start("finish")()
+		finishRun()
+	}()
 	defer recoverRunPanic()
 
 	if jsonErr != nil {
@@ -1097,5 +1221,29 @@ func main() {
 	}
 
 	// The one dispatch, shared with the batch path (dispatch.go, CLI-30).
+	defer callstat.Start("operation")()
+	defer heldNotices.hold()()
 	dispatchLine(args[1:], historyLogger, false)
+}
+
+// exitAppCommand runs an app command as the operation of this call and ends the process.
+func exitAppCommand(e *appCmdEntry, rest []string) {
+	ended := callstat.Start("operation")
+	tell := heldNotices.hold()
+	code := appCommandMain(e, rest)
+	tell()
+	ended()
+	exitMeasured(code)
+}
+
+// catalogWord reports whether the command catalog spells w exactly so. The statistics record no
+// other word: it could be a name or a password.
+func catalogWord(w string) bool {
+	return bytes.Contains(commandHelpCatalogBytes, []byte(`"`+w+`"`))
+}
+
+// exitMeasured ends the process after writing its statistics line, when the mode is on.
+func exitMeasured(code int) {
+	callstat.Finish(code)
+	os.Exit(code)
 }

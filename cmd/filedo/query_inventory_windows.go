@@ -1,205 +1,749 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"runtime"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unsafe"
 
+	"filedo/fileident"
+	"filedo/fsx"
+	"filedo/procinfo"
+	"filedo/servwire"
+
 	"golang.org/x/sys/windows"
 )
 
 type queryProcess struct {
-	PID             uint32  `json:"pid"`
-	ParentPID       uint32  `json:"parentPid"`
-	Name            string  `json:"name"`
-	Path            string  `json:"path,omitempty"`
-	WorkingSetBytes *uint64 `json:"workingSetBytes,omitempty"`
-	StartedAt       string  `json:"startedAt,omitempty"`
-	SessionID       *uint32 `json:"sessionId,omitempty"`
-	CommandLine     string  `json:"commandLine,omitempty"`
+	PID             uint32   `json:"pid"`
+	ParentPID       uint32   `json:"parentPid"`
+	Name            string   `json:"name"`
+	ParentName      string   `json:"parentName,omitempty"`
+	Path            string   `json:"path,omitempty"`
+	WorkingSetBytes *uint64  `json:"workingSetBytes,omitempty"`
+	StartedAt       string   `json:"startedAt,omitempty"`
+	StartTicks      int64    `json:"startTicks,omitempty"` // exact start, .NET UTC ticks
+	SessionID       *uint32  `json:"sessionId,omitempty"`
+	CommandLine     string   `json:"commandLine,omitempty"`
+	CPUSeconds      *float64 `json:"cpuSeconds,omitempty"`
+	HandleCount     *uint32  `json:"handleCount,omitempty"`
+	ThreadCount     *uint32  `json:"threadCount,omitempty"`
+	PrivateBytes    *uint64  `json:"privateBytes,omitempty"`
+	DetailsRefused  bool     `json:"detailsRefused,omitempty"` // refused to filedoserv too
+
+	PeakWorkingSetBytes *uint64 `json:"peakWorkingSetBytes,omitempty"`
+	PeakPrivateBytes    *uint64 `json:"peakPrivateBytes,omitempty"`
+	GDIObjects          *uint32 `json:"gdiObjects,omitempty"` // --details only
+	UserObjects         *uint32 `json:"userObjects,omitempty"`
+
+	Modules    []queryModule     `json:"modules,omitempty"`        // --modules only
+	Threads    []queryThread     `json:"threads,omitempty"`        // --threads only
+	Unverified map[string]string `json:"couldNotVerify,omitempty"` // why a fact is missing
 }
 
-type queryProcessMemoryCounters struct {
-	CB                         uint32
-	PageFaultCount             uint32
-	PeakWorkingSetSize         uintptr
-	WorkingSetSize             uintptr
-	QuotaPeakPagedPoolUsage    uintptr
-	QuotaPagedPoolUsage        uintptr
-	QuotaPeakNonPagedPoolUsage uintptr
-	QuotaNonPagedPoolUsage     uintptr
-	PagefileUsage              uintptr
-	PeakPagefileUsage          uintptr
+// queryModule is one program or library loaded in a process. The version is that
+// of the file on the disk now.
+type queryModule struct {
+	Name            string            `json:"name"`
+	Path            string            `json:"path"`
+	FileVersion     string            `json:"fileVersion,omitempty"`
+	FileVersionText string            `json:"fileVersionText,omitempty"`
+	Unverified      map[string]string `json:"couldNotVerify,omitempty"`
 }
 
-var queryK32GetProcessMemoryInfo = queryKernel32.NewProc("K32GetProcessMemoryInfo")
+// queryThread is one thread of a process from SystemProcessInformation.
+type queryThread struct {
+	ID              uint32  `json:"id"`
+	CPUSeconds      float64 `json:"cpuSeconds"`
+	State           string  `json:"state"`
+	WaitReason      string  `json:"waitReason,omitempty"`
+	StartAddress    string  `json:"startAddress,omitempty"`
+	ContextSwitches uint32  `json:"contextSwitches"`
+}
 
-func populateQueryProcessDetails(proc *queryProcess) {
-	if proc.PID == 0 {
-		return
-	}
-	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, proc.PID)
-	if err != nil {
-		return
-	}
-	defer windows.CloseHandle(handle)
+const (
+	queryProcessDefaultTopLimit = 10
+	queryProcessMaxLimit        = 500
+	queryProcessDefaultSample   = 1 * time.Second
+	queryProcessMinSample       = 100 * time.Millisecond
+	queryProcessMaxSample       = 30 * time.Second
+)
 
-	var pathBuf [windows.MAX_PATH]uint16
-	size := uint32(len(pathBuf))
-	if err := windows.QueryFullProcessImageName(handle, 0, &pathBuf[0], &size); err == nil && size > 0 {
-		proc.Path = windows.UTF16ToString(pathBuf[:size])
-	} else if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
-		longBuf := make([]uint16, 32768)
-		size = uint32(len(longBuf))
-		if err := windows.QueryFullProcessImageName(handle, 0, &longBuf[0], &size); err == nil && size > 0 {
-			proc.Path = windows.UTF16ToString(longBuf[:size])
+type queryProcessArgs struct {
+	names     []string
+	pids      []uint32
+	details   bool
+	cmdLine   string
+	tree      bool
+	top       procinfo.TopMetric
+	limit     int
+	hasLimit  bool
+	sample    time.Duration
+	hasSample bool
+	noGroup   bool
+	modules   bool
+	threads   bool
+}
+
+// filtered says whether the caller asked for some processes only.
+func (a *queryProcessArgs) filtered() bool { return len(a.names) > 0 || len(a.pids) > 0 }
+
+// wants reports whether a process has one of the asked names and one of the
+// asked numbers; a kind that was not asked for lets everything through.
+func (a *queryProcessArgs) wants(pid uint32, name string) bool {
+	if len(a.pids) > 0 && !slices.Contains(a.pids, pid) {
+		return false
+	}
+	return len(a.names) == 0 || slices.ContainsFunc(a.names, func(want string) bool { return procinfo.MatchName(name, want) })
+}
+
+func queryProcessFromEntry(e procinfo.ProcessEntry) queryProcess {
+	return queryProcess{
+		PID:             e.PID,
+		ParentPID:       e.ParentPID,
+		Name:            e.Name,
+		ParentName:      e.ParentName,
+		Path:            e.Path,
+		WorkingSetBytes: e.WorkingSetBytes,
+
+		PeakWorkingSetBytes: e.PeakWorkingSetBytes,
+		PeakPrivateBytes:    e.PeakPrivateBytes,
+
+		StartedAt:      e.StartedAt,
+		StartTicks:     e.StartTicks,
+		SessionID:      e.SessionID,
+		CommandLine:    e.CommandLine,
+		CPUSeconds:     e.CPUSeconds,
+		HandleCount:    e.HandleCount,
+		ThreadCount:    e.ThreadCount,
+		PrivateBytes:   e.PrivateBytes,
+		DetailsRefused: e.DetailsRefused,
+	}
+}
+
+func applyServiceProcessBackfill(entries []procinfo.ProcessEntry, items []queryProcess) {
+	for i := range entries {
+		entries[i].Path = items[i].Path
+		entries[i].StartedAt = items[i].StartedAt
+		entries[i].StartTicks = items[i].StartTicks
+		entries[i].CommandLine = items[i].CommandLine
+		entries[i].SessionID = items[i].SessionID
+		entries[i].WorkingSetBytes = items[i].WorkingSetBytes
+		entries[i].CPUSeconds = items[i].CPUSeconds
+		entries[i].DetailsRefused = items[i].DetailsRefused
+	}
+}
+
+// askProcessDetails asks filedoserv about the processes this caller could not
+// read in full and fills only what is missing. Without an answer the list stays
+// as it was; the result is how many processes were left unanswered.
+func askProcessDetails(items []queryProcess) int {
+	var asked []int
+	for i, p := range items {
+		if p.PID != 0 && (p.Path == "" || p.StartedAt == "" || p.CommandLine == "") {
+			asked = append(asked, i)
 		}
 	}
-
-	if queryK32GetProcessMemoryInfo.Find() == nil {
-		var pmc queryProcessMemoryCounters
-		pmc.CB = uint32(unsafe.Sizeof(pmc))
-		if ok, _, _ := queryK32GetProcessMemoryInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(&pmc)), uintptr(pmc.CB)); ok != 0 {
-			ws := uint64(pmc.WorkingSetSize)
-			proc.WorkingSetBytes = &ws
+	for len(asked) > 0 {
+		batch := asked[:min(len(asked), servwire.MaxProcesses)]
+		asked = asked[len(batch):]
+		req := servwire.Request{Op: servwire.OpProcesses}
+		byPID := map[uint32]int{}
+		for _, i := range batch {
+			req.Processes = append(req.Processes, servwire.ProcessRef{PID: items[i].PID, Name: items[i].Name})
+			byPID[items[i].PID] = i
+		}
+		a := askIndex(req)
+		if a == nil {
+			return len(batch) + len(asked)
+		}
+		for _, theirs := range a.Processes {
+			if i, ok := byPID[theirs.PID]; ok {
+				fillProcess(&items[i], theirs)
+			}
 		}
 	}
-
-	var creation, exitTime, kernelTime, userTime windows.Filetime
-	if err := windows.GetProcessTimes(handle, &creation, &exitTime, &kernelTime, &userTime); err == nil &&
-		(creation.LowDateTime != 0 || creation.HighDateTime != 0) {
-		proc.StartedAt = time.Unix(0, creation.Nanoseconds()).UTC().Format(time.RFC3339)
-	}
+	return 0
 }
 
-var queryNtQueryInformationProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationProcess")
-
-// queryProcessCommandLine reads the command line through ProcessCommandLineInformation (class 60, Windows 8.1+).
-func queryProcessCommandLine(pid uint32) string {
-	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
-	if err != nil {
+// processDetailsNote says why details are missing; empty when nothing is, or
+// when the caller has administrator rights already.
+func processDetailsNote(unanswered, listed int, elevated bool) string {
+	if unanswered == 0 || elevated {
 		return ""
 	}
-	defer windows.CloseHandle(handle)
-	if queryNtQueryInformationProcess.Find() != nil {
-		return ""
-	}
-	buf := make([]byte, 8192)
-	for attempt := 0; attempt < 3; attempt++ {
-		var need uint32
-		status, _, _ := queryNtQueryInformationProcess.Call(uintptr(handle), 60,
-			uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)), uintptr(unsafe.Pointer(&need)))
-		switch uint32(status) {
-		case 0:
-			us := (*windows.NTUnicodeString)(unsafe.Pointer(&buf[0]))
-			if us.Buffer == nil || us.Length == 0 {
-				return ""
-			}
-			return windows.UTF16ToString(unsafe.Slice(us.Buffer, int(us.Length)/2))
-		case 0xC0000004, 0xC0000023, 0x80000005: // length mismatch / buffer too small / overflow
-			if int(need) <= len(buf) {
-				return ""
-			}
-			buf = make([]byte, need)
-		default:
-			return ""
-		}
-	}
-	return ""
+	return fmt.Sprintf("Details are incomplete for %d of %d processes: administrator rights needed, FileDO's service (filedoserv) did not give them", unanswered, listed)
 }
 
-// parseQueryProcessArgs accepts --name <exe>, --pid <N> and --details in any order, each at most once.
-func parseQueryProcessArgs(args []string) (name string, pid uint32, hasPID, details bool, err error) {
-	bad := func() error {
-		return exitClassf(10, "Expected [--name <exe>] [--pid <N>] [--details]. Run filedo query help")
+func fillProcess(p *queryProcess, theirs servwire.Process) {
+	p.Path = cmp.Or(p.Path, theirs.Path)
+	p.StartedAt = cmp.Or(p.StartedAt, theirs.StartedAt)
+	p.StartTicks = cmp.Or(p.StartTicks, theirs.StartTicks)
+	p.CommandLine = cmp.Or(p.CommandLine, theirs.CommandLine)
+	p.SessionID = cmp.Or(p.SessionID, theirs.SessionID)
+	p.WorkingSetBytes = cmp.Or(p.WorkingSetBytes, theirs.WorkingSetBytes)
+	p.CPUSeconds = cmp.Or(p.CPUSeconds, theirs.CPUSeconds)
+	p.DetailsRefused = theirs.Refused
+}
+
+// parseQueryProcessArgs accepts --name, --pid, --details, --cmdline, --tree,
+// --top, --limit, --sample and --no-group in any order (--name and --pid as
+// often as wanted, the others at most once), supporting both "--opt value" and
+// "--opt=value".
+func parseQueryProcessArgs(args []string) (queryProcessArgs, error) {
+	var parsed queryProcessArgs
+	bad := func(msg string) error {
+		return exitClassf(10, "%s. Expected [--name <exe>].. [--pid <N>].. [--details] [--cmdline <text>] [--tree] [--top <memory|cpu>] [--limit <N>] [--sample <dur>] [--no-group] [--modules] [--threads]. Run filedo query help", msg)
 	}
 	seen := map[string]bool{}
 	for i := 0; i < len(args); i++ {
-		opt := strings.ToLower(args[i])
-		if seen[opt] {
-			return "", 0, false, false, bad()
+		key, inlineVal, hasEq := splitFlagToken(args[i])
+		if seen[key] && key != "--name" && key != "--pid" {
+			return parsed, bad(fmt.Sprintf("Duplicate option %s", key))
 		}
-		seen[opt] = true
-		switch opt {
+		seen[key] = true
+		switch key {
 		case "--details":
-			details = true
+			if hasEq {
+				return parsed, bad("--details does not take a value")
+			}
+			parsed.details = true
+		case "--tree":
+			if hasEq {
+				return parsed, bad("--tree does not take a value")
+			}
+			parsed.tree = true
+		case "--modules":
+			if hasEq {
+				return parsed, bad("--modules does not take a value")
+			}
+			parsed.modules = true
+		case "--threads":
+			if hasEq {
+				return parsed, bad("--threads does not take a value")
+			}
+			parsed.threads = true
+		case "--no-group":
+			if hasEq {
+				return parsed, bad("--no-group does not take a value")
+			}
+			parsed.noGroup = true
 		case "--name":
-			if i+1 >= len(args) || strings.TrimSpace(args[i+1]) == "" {
-				return "", 0, false, false, bad()
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil || strings.TrimSpace(val) == "" {
+				return parsed, bad("--name requires a non-empty executable name")
 			}
-			i++
-			name = args[i]
+			parsed.names = append(parsed.names, val)
+		case "--cmdline":
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil || strings.TrimSpace(val) == "" {
+				return parsed, bad("--cmdline requires a non-empty search text")
+			}
+			parsed.cmdLine = val
 		case "--pid":
-			if i+1 >= len(args) {
-				return "", 0, false, false, bad()
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return parsed, bad("--pid requires a positive integer")
 			}
-			i++
-			n, perr := strconv.ParseUint(strings.TrimSpace(args[i]), 10, 32)
+			n, perr := strconv.ParseUint(strings.TrimSpace(val), 10, 32)
 			if perr != nil || n == 0 {
-				return "", 0, false, false, bad()
+				return parsed, bad("--pid must be a positive integer")
 			}
-			pid, hasPID = uint32(n), true
+			parsed.pids = append(parsed.pids, uint32(n))
+		case "--top":
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return parsed, bad("--top requires memory or cpu")
+			}
+			switch strings.ToLower(strings.TrimSpace(val)) {
+			case string(procinfo.TopMetricMemory):
+				parsed.top = procinfo.TopMetricMemory
+			case string(procinfo.TopMetricCPU):
+				parsed.top = procinfo.TopMetricCPU
+			default:
+				return parsed, bad("--top must be memory or cpu")
+			}
+		case "--limit":
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return parsed, bad("--limit requires an integer")
+			}
+			n, nerr := strconv.Atoi(strings.TrimSpace(val))
+			if nerr != nil || n < 1 || n > queryProcessMaxLimit {
+				return parsed, bad(fmt.Sprintf("--limit must be between 1 and %d", queryProcessMaxLimit))
+			}
+			parsed.limit, parsed.hasLimit = n, true
+		case "--sample":
+			val, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+			if err != nil {
+				return parsed, bad("--sample requires a duration")
+			}
+			d, derr := time.ParseDuration(strings.TrimSpace(val))
+			if derr != nil || d < queryProcessMinSample || d > queryProcessMaxSample {
+				return parsed, bad(fmt.Sprintf("--sample must be between %s and %s", queryProcessMinSample, queryProcessMaxSample))
+			}
+			parsed.sample, parsed.hasSample = d, true
 		default:
-			return "", 0, false, false, bad()
+			return parsed, bad(fmt.Sprintf("unknown option %q for query processes", args[i]))
 		}
 	}
-	return name, pid, hasPID, details, nil
+	if parsed.hasSample && parsed.top != procinfo.TopMetricCPU {
+		return parsed, bad("--sample requires --top cpu")
+	}
+	if parsed.noGroup && parsed.top == "" {
+		return parsed, bad("--no-group requires --top")
+	}
+	if parsed.top != "" && (parsed.tree || parsed.filtered() || parsed.cmdLine != "") {
+		return parsed, bad("--top cannot be combined with --tree, --name, --pid or --cmdline")
+	}
+	if parsed.modules && (parsed.tree || parsed.top != "") {
+		return parsed, bad("--modules cannot be combined with --tree or --top")
+	}
+	if parsed.modules && len(parsed.pids) == 0 {
+		return parsed, bad("--modules requires --pid")
+	}
+	if parsed.threads && (parsed.tree || parsed.top != "") {
+		return parsed, bad("--threads cannot be combined with --tree or --top")
+	}
+	if parsed.threads && len(parsed.pids) == 0 {
+		return parsed, bad("--threads requires --pid")
+	}
+	return parsed, nil
+}
+
+func setUnverified(p *queryProcess, key, why string) {
+	if p.Unverified == nil {
+		p.Unverified = map[string]string{}
+	}
+	p.Unverified[key] = why
+}
+
+// fillModules adds the loaded modules of each process. A process that does not
+// tell them says why, and that cause classes the whole answer: never an empty list.
+func fillModules(ctx context.Context, items []queryProcess) error {
+	var causes causeKeeper
+	for i := range items {
+		modules, err := procinfo.Modules(items[i].PID)
+		if err != nil {
+			why := err.Error()
+			switch {
+			case errors.Is(err, windows.ERROR_ACCESS_DENIED) && !queryElevated():
+				why = "access is denied; run from an elevated prompt"
+			case errors.Is(err, windows.ERROR_INVALID_PARAMETER):
+				why, err = "the process has exited", &exitClassError{code: 11, err: err}
+			}
+			setUnverified(&items[i], "modules", why)
+			causes.keep(err)
+			continue
+		}
+		items[i].Modules = make([]queryModule, len(modules))
+		for j, m := range modules {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			version := fileident.Version(fsx.LongPath(m.Path))
+			items[i].Modules[j] = queryModule{Name: m.Name, Path: m.Path, FileVersion: version.FileVersion,
+				FileVersionText: version.FileVersionText, Unverified: version.Unverified}
+		}
+	}
+	if causes.get() != nil {
+		return causes.classify(errors.New("the modules of one or more processes could not be read"))
+	}
+	return nil
+}
+
+// formatQueryModules is the --modules block under one process.
+func formatQueryModules(p queryProcess) []string {
+	if why := p.Unverified["modules"]; why != "" {
+		return []string{"        modules could not be read: " + why}
+	}
+	lines := make([]string, 0, len(p.Modules))
+	for _, m := range p.Modules {
+		lines = append(lines, fmt.Sprintf("        %-18s %s", cmp.Or(m.FileVersion, "-"), m.Path))
+	}
+	return lines
+}
+
+// fillThreads adds the per-thread rows of each process. A process that has
+// exited says why, and that cause classes the whole answer: never an empty list.
+func fillThreads(ctx context.Context, items []queryProcess) error {
+	if len(items) == 0 {
+		return nil
+	}
+	pids := make([]uint32, len(items))
+	for i, item := range items {
+		pids[i] = item.PID
+	}
+	byPID, err := procinfo.ThreadsForPIDs(ctx, pids)
+	if err != nil {
+		return err
+	}
+	var causes causeKeeper
+	for i := range items {
+		raw, ok := byPID[items[i].PID]
+		if !ok {
+			setUnverified(&items[i], "threads", "the process has exited")
+			causes.keep(&exitClassError{code: 11, err: windows.ERROR_INVALID_PARAMETER})
+			continue
+		}
+		threads := make([]queryThread, len(raw))
+		for j, th := range raw {
+			start := ""
+			if th.StartAddress != 0 {
+				start = fmt.Sprintf("0x%x", th.StartAddress)
+			}
+			threads[j] = queryThread{
+				ID:              th.ID,
+				CPUSeconds:      th.CPUSeconds,
+				State:           th.State,
+				WaitReason:      th.WaitReason,
+				StartAddress:    start,
+				ContextSwitches: th.ContextSwitches,
+			}
+		}
+		items[i].Threads = threads
+	}
+	if causes.get() != nil {
+		return causes.classify(errors.New("the threads of one or more processes could not be read"))
+	}
+	return nil
+}
+
+// formatQueryThreads is the --threads block under one process.
+func formatQueryThreads(p queryProcess) []string {
+	if why := p.Unverified["threads"]; why != "" {
+		return []string{"        threads could not be read: " + why}
+	}
+	lines := make([]string, 0, len(p.Threads))
+	for _, th := range p.Threads {
+		wait := cmp.Or(th.WaitReason, "-")
+		start := cmp.Or(th.StartAddress, "-")
+		lines = append(lines, fmt.Sprintf("        tid %-6d  cpu %8.3fs  %-12s  %-18s  sw %-10d  %s",
+			th.ID, th.CPUSeconds, th.State, wait, th.ContextSwitches, start))
+	}
+	return lines
+}
+
+// fillGUIObjects adds the GDI and USER counts; a process that does not tell
+// them keeps them absent.
+func fillGUIObjects(items []queryProcess) {
+	for i := range items {
+		counts, _ := procinfo.GUIResources(items[i].PID) // the nil count is the report
+		items[i].GDIObjects, items[i].UserObjects = counts.GDIObjects, counts.UserObjects
+	}
+}
+
+// formatQueryProcessFigures is the --details line under one process.
+func formatQueryProcessFigures(p queryProcess) string {
+	size := func(v *uint64) string {
+		if v == nil {
+			return "-"
+		}
+		return formatBytes(*v)
+	}
+	count := func(v *uint32) string {
+		if v == nil {
+			return "-"
+		}
+		return strconv.FormatUint(uint64(*v), 10)
+	}
+	return fmt.Sprintf("        working set %s (peak %s), private %s (peak %s), threads %s, handles %s, GDI %s, USER %s",
+		size(p.WorkingSetBytes), size(p.PeakWorkingSetBytes), size(p.PrivateBytes), size(p.PeakPrivateBytes),
+		count(p.ThreadCount), count(p.HandleCount), count(p.GDIObjects), count(p.UserObjects))
+}
+
+func formatQueryProcessSearch(items []queryProcess) []string {
+	lines := []string{fmt.Sprintf("%d processes", len(items))}
+	for _, item := range items {
+		started := item.StartedAt
+		if started == "" {
+			started = "-"
+		}
+		parent := "-"
+		if item.ParentPID != 0 {
+			if item.ParentName != "" {
+				parent = fmt.Sprintf("%d %s", item.ParentPID, item.ParentName)
+			} else {
+				parent = strconv.FormatUint(uint64(item.ParentPID), 10)
+			}
+		}
+		mem := "-"
+		if item.WorkingSetBytes != nil {
+			mem = formatBytes(*item.WorkingSetBytes)
+		}
+		line := fmt.Sprintf("%6d  %-20s  %-22s  %10s  %-20s", item.PID, started, parent, mem, item.Name)
+		if item.CommandLine != "" {
+			line += "  " + item.CommandLine
+		}
+		lines = append(lines, strings.TrimRight(line, " "))
+	}
+	return lines
+}
+
+func formatQueryProcessTreeNodes(lines *[]string, nodes []procinfo.TreeNode, prefix string, showDetails bool) {
+	for i, node := range nodes {
+		last := i == len(nodes)-1
+		connector := "|- "
+		childPrefix := prefix + "|  "
+		if last {
+			connector = "`- "
+			childPrefix = prefix + "   "
+		}
+		p := node.Process
+		parts := []string{fmt.Sprintf("%d %s", p.PID, p.Name)}
+		if p.StartedAt != "" {
+			parts = append(parts, p.StartedAt)
+		}
+		if p.WorkingSetBytes != nil {
+			parts = append(parts, formatBytes(*p.WorkingSetBytes))
+		}
+		if showDetails && p.CommandLine != "" {
+			parts = append(parts, p.CommandLine)
+		}
+		*lines = append(*lines, prefix+connector+strings.Join(parts, "  "))
+		if len(node.Children) > 0 {
+			formatQueryProcessTreeNodes(lines, node.Children, childPrefix, showDetails)
+		}
+	}
+}
+
+func formatQueryProcessTree(nodes []procinfo.TreeNode, showDetails bool) []string {
+	lines := []string{fmt.Sprintf("%d tree root(s)", len(nodes))}
+	formatQueryProcessTreeNodes(&lines, nodes, "", showDetails)
+	return lines
+}
+
+func formatQueryProcessPIDList(pids []uint32) string {
+	if len(pids) == 0 {
+		return "-"
+	}
+	const maxShown = 6
+	shown := pids
+	suffix := ""
+	if len(pids) > maxShown {
+		shown = pids[:maxShown]
+		suffix = fmt.Sprintf(", .. (%d total)", len(pids))
+	}
+	parts := make([]string, len(shown))
+	for i, pid := range shown {
+		parts[i] = strconv.FormatUint(uint64(pid), 10)
+	}
+	return strings.Join(parts, ", ") + suffix
+}
+
+func formatQueryProcessTop(res *procinfo.TopResult) []string {
+	mode := "grouped"
+	if !res.Grouped {
+		mode = "ungrouped"
+	}
+	sampleNote := ""
+	if res.Metric == procinfo.TopMetricCPU && res.SampleMs > 0 {
+		sampleNote = fmt.Sprintf(", %d ms sample", res.SampleMs)
+	}
+	metricLabel := string(res.Metric)
+	if res.Metric == procinfo.TopMetricCPU {
+		metricLabel = "CPU"
+	}
+	if res.Tree {
+		mode = "summed by process tree"
+	}
+	lines := []string{fmt.Sprintf("Top %d processes by %s (%s%s):", len(res.Entries), metricLabel, mode, sampleNote)}
+	for i, e := range res.Entries {
+		name := e.Name
+		if e.Count > 1 {
+			name = fmt.Sprintf("%s (x%d)", name, e.Count)
+		}
+		mem := formatBytes(e.PrivateWorkingSetBytes)
+		pids := formatQueryProcessPIDList(e.PIDs)
+		if res.Metric == procinfo.TopMetricCPU && e.CPUPercent != nil {
+			lines = append(lines, fmt.Sprintf("%2d. %-28s  %5.1f%%  %10s  PIDs: %s", i+1, name, *e.CPUPercent, mem, pids))
+		} else {
+			lines = append(lines, fmt.Sprintf("%2d. %-28s  %10s  PIDs: %s", i+1, name, mem, pids))
+		}
+	}
+	return lines
 }
 
 func queryProcesses(ctx context.Context, args []string) (map[string]any, []string, error) {
-	filter, wantPID, hasPID, details, err := parseQueryProcessArgs(args)
+	parsed, err := parseQueryProcessArgs(args)
 	if err != nil {
 		return nil, nil, err
 	}
-	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return nil, nil, fmt.Errorf("read the process list: %w", err)
-	}
-	defer windows.CloseHandle(snapshot)
 
-	total := 0
-	items := make([]queryProcess, 0)
-	entry := windows.ProcessEntry32{Size: uint32(unsafe.Sizeof(windows.ProcessEntry32{}))}
-	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+	if parsed.top != "" {
+		limit := queryProcessDefaultTopLimit
+		if parsed.hasLimit {
+			limit = parsed.limit
+		}
+		sample := queryProcessDefaultSample
+		if parsed.hasSample {
+			sample = parsed.sample
+		}
+		res, terr := procinfo.TopProcesses(ctx, procinfo.TopOptions{
+			Metric:      parsed.top,
+			Limit:       limit,
+			Sample:      sample,
+			GroupByName: !parsed.noGroup,
+		})
+		if terr != nil {
+			return nil, nil, terr
+		}
+		if res.Entries == nil {
+			res.Entries = []procinfo.TopEntry{}
+		}
+		runNumber("total", res.TotalProcesses)
+		runNumber("matched", len(res.Entries))
+		return map[string]any{"top": res}, formatQueryProcessTop(res), nil
+	}
+
+	includeDetails := parsed.details || parsed.cmdLine != ""
+	hasFilter := parsed.filtered() || parsed.cmdLine != ""
+
+	if parsed.tree {
+		allEntries, total, serr := procinfo.Snapshot(ctx, procinfo.SnapshotOptions{
+			IncludeDetails: includeDetails,
+		})
+		if serr != nil {
+			return nil, nil, serr
+		}
+		allItems := make([]queryProcess, len(allEntries))
+		for i, e := range allEntries {
+			allItems[i] = queryProcessFromEntry(e)
+		}
+		note := ""
+		if includeDetails {
+			note = processDetailsNote(askProcessDetails(allItems), len(allItems), queryElevated())
+			applyServiceProcessBackfill(allEntries, allItems)
+		}
+		items := make([]queryProcess, 0)
+		roots := make([]uint32, 0)
+		for _, item := range allItems {
+			if !parsed.wants(item.PID, item.Name) {
+				continue
+			}
+			if parsed.cmdLine != "" && !procinfo.MatchCommandLine(item.CommandLine, parsed.cmdLine) {
+				continue
+			}
+			items = append(items, item)
+			roots = append(roots, item.PID)
+		}
+		if parsed.hasLimit && len(items) > parsed.limit {
+			items = items[:parsed.limit]
+			roots = roots[:parsed.limit]
+		}
+		var tree []procinfo.TreeNode
+		if !hasFilter {
+			tree = procinfo.BuildTree(allEntries, nil)
+			if parsed.hasLimit && len(tree) > parsed.limit {
+				tree = tree[:parsed.limit]
+			}
+		} else if len(roots) > 0 {
+			tree = procinfo.BuildTree(allEntries, roots)
+		}
+		if tree == nil {
+			tree = []procinfo.TreeNode{}
+		}
+		if parsed.details {
+			fillGUIObjects(items)
+		}
+		runNumber("total", total)
+		runNumber("matched", len(items))
+		lines := formatQueryProcessTree(tree, includeDetails)
+		data := map[string]any{"processes": items, "tree": tree}
+		if note != "" {
+			data["note"] = note
+			lines = append(lines, note)
+		}
+		return data, lines, nil
+	}
+
+	entries, total, serr := procinfo.Snapshot(ctx, procinfo.SnapshotOptions{
+		IncludeDetails: includeDetails,
+		Want:           parsed.wants,
+	})
+	if serr != nil {
+		return nil, nil, serr
+	}
+	items := make([]queryProcess, len(entries))
+	for i, e := range entries {
+		items[i] = queryProcessFromEntry(e)
+	}
+	note := ""
+	if includeDetails {
+		beforeCount := len(items)
+		unanswered := askProcessDetails(items)
+		if parsed.cmdLine != "" {
+			filtered := make([]queryProcess, 0, len(items))
+			for _, item := range items {
+				if procinfo.MatchCommandLine(item.CommandLine, parsed.cmdLine) {
+					filtered = append(filtered, item)
+				}
+			}
+			items = filtered
+		}
+		note = processDetailsNote(unanswered, beforeCount, queryElevated())
+	}
+	if parsed.hasLimit && len(items) > parsed.limit {
+		items = items[:parsed.limit]
+	}
+	if parsed.details {
+		fillGUIObjects(items)
+	}
+	var modulesErr, threadsErr error
+	if parsed.modules {
+		modulesErr = fillModules(ctx, items)
 		if ctx.Err() != nil {
 			return nil, nil, ctx.Err()
 		}
-		total++
-		name := windows.UTF16ToString(entry.ExeFile[:])
-		if (filter == "" || strings.EqualFold(name, filter)) && (!hasPID || entry.ProcessID == wantPID) {
-			proc := queryProcess{
-				PID:       entry.ProcessID,
-				ParentPID: entry.ParentProcessID,
-				Name:      name,
-			}
-			populateQueryProcessDetails(&proc)
-			if details {
-				var sid uint32
-				if windows.ProcessIdToSessionId(proc.PID, &sid) == nil {
-					proc.SessionID = &sid
-				}
-				proc.CommandLine = queryProcessCommandLine(proc.PID)
-			}
-			items = append(items, proc)
+	}
+	if parsed.threads {
+		threadsErr = fillThreads(ctx, items)
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
 		}
 	}
-	if !errors.Is(err, windows.ERROR_NO_MORE_FILES) {
-		return nil, nil, fmt.Errorf("read the process list: %w", err)
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].PID < items[j].PID })
 	runNumber("total", total)
 	runNumber("matched", len(items))
-	lines := []string{fmt.Sprintf("%d processes", len(items))}
-	for _, item := range items {
-		lines = append(lines, fmt.Sprintf("%6d  %s", item.PID, item.Name))
+	var lines []string
+	if parsed.cmdLine != "" {
+		lines = formatQueryProcessSearch(items)
+		for _, item := range items {
+			if parsed.modules {
+				lines = append(lines, fmt.Sprintf("modules of %d %s:", item.PID, item.Name))
+				lines = append(lines, formatQueryModules(item)...)
+			}
+			if parsed.threads {
+				lines = append(lines, fmt.Sprintf("threads of %d %s:", item.PID, item.Name))
+				lines = append(lines, formatQueryThreads(item)...)
+			}
+		}
+	} else {
+		lines = []string{fmt.Sprintf("%d processes", len(items))}
+		for _, item := range items {
+			lines = append(lines, fmt.Sprintf("%6d  %s", item.PID, item.Name))
+			if parsed.details {
+				lines = append(lines, formatQueryProcessFigures(item))
+			}
+			if parsed.modules {
+				lines = append(lines, formatQueryModules(item)...)
+			}
+			if parsed.threads {
+				lines = append(lines, formatQueryThreads(item)...)
+			}
+		}
 	}
-	return map[string]any{"processes": items}, lines, nil
+	data := map[string]any{"processes": items}
+	if note != "" {
+		data["note"] = note
+		lines = append(lines, note)
+	}
+	return data, lines, cmp.Or(modulesErr, threadsErr)
 }
 
 type queryDrive struct {
@@ -318,73 +862,4 @@ func queryDrives(ctx context.Context, _ []string) (map[string]any, []string, err
 		return data, lines, causes.classify(errors.New("one or more local drives could not be queried"))
 	}
 	return data, lines, nil
-}
-
-type queryDevice struct {
-	Name  string `json:"name"`
-	Class string `json:"class"`
-}
-
-func queryDevices(ctx context.Context, args []string) (map[string]any, []string, error) {
-	filter, err := queryFilter(args, "--class")
-	if err != nil {
-		return nil, nil, err
-	}
-	deviceSet, err := windows.SetupDiGetClassDevsEx(nil, "", 0, windows.DIGCF_PRESENT|windows.DIGCF_ALLCLASSES, 0, "")
-	if err != nil {
-		return nil, nil, fmt.Errorf("list present Windows devices: %w", err)
-	}
-	defer deviceSet.Close()
-
-	total := 0
-	items := make([]queryDevice, 0)
-	var incomplete error
-	for i := 0; ; i++ {
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
-		}
-		entry, err := deviceSet.EnumDeviceInfo(i)
-		if errors.Is(err, windows.ERROR_NO_MORE_ITEMS) {
-			break
-		}
-		if err != nil {
-			incomplete = fmt.Errorf("read all present Windows devices: %w", err)
-			break
-		}
-		total++
-		class := queryDeviceLabel(deviceSet, entry, windows.SPDRP_CLASS)
-		if class == "" {
-			class = "Unknown"
-		}
-		if filter != "" && !strings.EqualFold(class, filter) {
-			continue
-		}
-		name := queryDeviceLabel(deviceSet, entry, windows.SPDRP_FRIENDLYNAME)
-		if name == "" {
-			name = queryDeviceLabel(deviceSet, entry, windows.SPDRP_DEVICEDESC)
-		}
-		if name == "" {
-			name = "Unnamed device"
-		}
-		items = append(items, queryDevice{Name: name, Class: class})
-	}
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Class == items[j].Class {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].Class < items[j].Class
-	})
-	runNumber("total", total)
-	runNumber("matched", len(items))
-	lines := []string{fmt.Sprintf("%d present devices", len(items))}
-	for _, item := range items {
-		lines = append(lines, fmt.Sprintf("%s  %s", item.Class, item.Name))
-	}
-	return map[string]any{"devices": items, "incomplete": incomplete != nil}, lines, incomplete
-}
-
-func queryDeviceLabel(deviceSet windows.DevInfo, entry *windows.DevInfoData, property windows.SPDRP) string {
-	value, _ := deviceSet.DeviceRegistryProperty(entry, property)
-	text, _ := value.(string)
-	return text
 }

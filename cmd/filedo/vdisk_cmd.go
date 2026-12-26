@@ -64,7 +64,14 @@ import (
 var errVdTransport = errors.New("the transport is unavailable")
 
 func errTransport(msg string) error { return fmt.Errorf("%w: %s", errVdTransport, msg) }
-func errBusy(msg string) error      { return fmt.Errorf("%w: %s", vdisk.ErrBusy, msg) }
+
+// vdNeedsAdmin refuses a step that would have to ask for consent where nobody can
+// answer: in a batch, with --json, and for the worker of the exchange server.
+func vdNeedsAdmin(what, orElse string) error {
+	return errTransport(what + " needs administrator rights, and no consent prompt is raised in a batch or with --json; run it from an elevated console" + orElse)
+}
+
+func errBusy(msg string) error { return fmt.Errorf("%w: %s", vdisk.ErrBusy, msg) }
 func vdUsagef(format string, args ...interface{}) error {
 	return fmt.Errorf("%w: %s", vdisk.ErrUsage, fmt.Sprintf(format, args...))
 }
@@ -356,6 +363,8 @@ func runVd(args []string, hl *HistoryLogger, batch bool) error {
 	switch v.name {
 	case "disks":
 		return vdDisks(rest)
+	case "autorepair":
+		return vdAutoRepairVerb(rest)
 	case "new":
 		return vdNew(rest)
 	case "mount":
@@ -602,6 +611,7 @@ func vdCopy(args []string, seal bool) error {
 	if seal {
 		verb, act, form = "seal", "Sealing", "seal <new.fdd> [nopass]"
 	}
+	args = vdDropTo(args, 1)
 	if len(args) < 2 {
 		return vdUsagef("%s needs a container and a new file: filedo <file.fdd> %s", verb, form)
 	}
@@ -658,7 +668,7 @@ func vdCopy(args []string, seal bool) error {
 		sweepExpiredCheckpoints()
 	}
 	copyCPPath, _ := checkpointPath("vd-copy", verb+"\x00"+strings.ToLower(canonicalResumePath(src))+"\x00"+strings.ToLower(canonicalResumePath(dst))+"\x00"+fmt.Sprint(nopass))
-	partialDst := dst + fsx.PartialSuffix
+	partialDst := fsx.PartialName(dst)
 	if resetMode {
 		_ = os.Remove(partialDst)
 		removeCheckpoint(copyCPPath)
@@ -816,8 +826,8 @@ func vdPercent(act string) *vdPercentLine { return &vdPercentLine{act: act, last
 
 func (l *vdPercentLine) Progress(done, total int64) {
 	if pct := int(done * 100 / max(total, 1)); pct != l.last {
-		l.last, l.shown = pct, true
-		fmt.Printf("\r%s: %d%%", l.act, pct)
+		l.last, l.shown = pct, progressShown()
+		progressf("\r%s: %d%%", l.act, pct)
 		EmitProgressEvent(done, total, 0, 0, 0, l.act)
 	}
 }

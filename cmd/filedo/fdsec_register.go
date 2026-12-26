@@ -91,6 +91,10 @@ const fdsecPauseFlag = "--pause"
 // into whatever folder the file happens to live in. Stripped like --pause.
 const fdsecNoHistoryFlag = "--no-history"
 
+// fdsecContainerAppliesTo is the Windows Explorer AppliesTo AQS filter placed
+// on container-only decryption entries so they stay hidden on plain files.
+const fdsecContainerAppliesTo = `System.FileExtension:="` + fdsecExtension + `"`
+
 // fdsecMenuItem is one line of the "File DO.." sub-menu.
 //
 // key is a registry key name and the order is what it buys: Explorer
@@ -115,6 +119,13 @@ type fdsecMenuItem struct {
 	// icons\<icon>.ico from beside the exe, never the product mark, which
 	// belongs to the group entry alone (ICON-SET rule 7).
 	icon string
+	// appliesTo is an optional Windows Explorer AppliesTo AQS filter string
+	// (e.g. System.FileExtension:=".fd-sec") so container-only entries stay
+	// hidden on plain files.
+	appliesTo string
+	// resID is the frozen Win32 STRINGTABLE resource ID in FileDOShell.dll
+	// (shellext/menu_strings.h) used for MUI indirect strings and fallback.
+	resID int
 }
 
 // fdsecMenuItems is the sub-menu, in the order it is drawn.
@@ -139,16 +150,24 @@ type fdsecMenuItem struct {
 // disposition here that no undelete tool can walk back, so it keeps its typed
 // WIPE, and the honest caveat it prints is information rather than a prompt.
 var fdsecMenuItems = []fdsecMenuItem{
-	{key: "10Secure", label: "Secure", args: `"%1" secure`, icon: "action.secure"},
-	{key: "20SecureDel", label: "Secure and delete original", args: `"%1" secure del -y`, icon: "action.secure"},
-	{key: "30SecureWipe", label: "Secure and wipe original", args: `"%1" secure wipe`, icon: "action.secure"},
-	{key: "40SecureRename", label: "Secure with a random name", args: `"%1" secure rename`, icon: "action.secure"},
-	{key: "50Unsecure", label: "Unsecure", args: `"%1" unsecure`, separator: true, icon: "action.unsecure"},
-	{key: "60UnsecureDel", label: "Unsecure and delete container", args: `"%1" unsecure del -y`, icon: "action.unsecure"},
-	{key: "65UnsecureStart", label: "Unsecure and start", args: `"%1" unsecure start`, icon: "action.unsecure"},
-	{key: "70Wipe", label: "Wipe this file", args: `file "%1" wipe`, separator: true, icon: "action.wipe"},
-	{key: "80Check", label: "Check this file", args: `check "%1"`, icon: "action.verify"},
-	{key: "90Info", label: "Info", args: `file "%1" info`, icon: "app.info"},
+	{key: "10Secure", label: "Secure", args: `"%1" secure`, icon: "action.secure", resID: idsMenuSecure},
+	{key: "20SecureDel", label: "Secure and delete original", args: `"%1" secure del -y`, icon: "action.secure", resID: idsMenuSecureDel},
+	{key: "30SecureWipe", label: "Secure and wipe original", args: `"%1" secure wipe`, icon: "action.secure", resID: idsMenuSecureWipe},
+	{key: "40SecureRename", label: "Secure with a random name", args: `"%1" secure rename`, icon: "action.secure", resID: idsMenuSecureRename},
+	{key: "50Unsecure", label: "Unsecure", args: `"%1" unsecure`, separator: true, icon: "action.unsecure", appliesTo: fdsecContainerAppliesTo, resID: idsMenuUnsecure},
+	{key: "60UnsecureDel", label: "Unsecure and delete container", args: `"%1" unsecure del -y`, icon: "action.unsecure", appliesTo: fdsecContainerAppliesTo, resID: idsMenuUnsecureDel},
+	{key: "65UnsecureStart", label: "Unsecure and start", args: `"%1" unsecure start`, icon: "action.unsecure", appliesTo: fdsecContainerAppliesTo, resID: idsMenuUnsecureStart},
+	{key: "70Wipe", label: "Wipe this file", args: `file "%1" wipe`, separator: true, icon: "action.wipe", resID: idsMenuWipe},
+	{key: "80Check", label: "Check this file", args: `check "%1"`, icon: "action.verify", resID: idsMenuCheck},
+	{key: "90Info", label: "Info", args: `file "%1" info`, icon: "app.info", resID: idsMenuInfo},
+}
+
+// fdsecFolderMenuItems is the folder-only "File DO.." sub-menu registered
+// under Directory\shell\FileDO (FILEDO-0756). It shares fdsecMenuGroupKey,
+// fdsecMenuGroupLabel, and fdsecMenuCommand with fdsecMenuItems so all three
+// writers stay synchronized.
+var fdsecFolderMenuItems = []fdsecMenuItem{
+	{key: "10OpenAssistant", label: "Open in AI assistant", args: `assistant "%1"`, icon: "nav.open-external", resID: idsMenuOpenAssistant},
 }
 
 // fdsecRegisterUsage is one string because the register and unregister
@@ -332,6 +351,12 @@ func fdsecRegisterReport(allUsers bool, exe string) {
 	fmt.Printf("  %s\\Software\\Classes\\*\\shell\\%s   (%s, %d entries)\n",
 		root, fdsecMenuGroupKey, fdsecMenuGroupLabel, len(fdsecMenuItems))
 	for _, it := range fdsecMenuItems {
+		fmt.Printf("    %-30s %s\n", it.label, fdsecMenuCommand(exe, it))
+	}
+	fmt.Printf("  %s\\Software\\Classes\\Directory\\shell\\%s   (%s, %d %s)\n",
+		root, fdsecMenuGroupKey, fdsecMenuGroupLabel, len(fdsecFolderMenuItems),
+		map[bool]string{true: "entry", false: "entries"}[len(fdsecFolderMenuItems) == 1])
+	for _, it := range fdsecFolderMenuItems {
 		fmt.Printf("    %-30s %s\n", it.label, fdsecMenuCommand(exe, it))
 	}
 	fmt.Println("On Windows 11 the group is under \"Show more options\".")

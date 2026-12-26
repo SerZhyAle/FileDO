@@ -35,3 +35,7 @@ func (l *lazyRegexp) FindStringSubmatch(s string) []string {
 func (l *lazyRegexp) ReplaceAllString(src, repl string) string {
 	return l.compile().ReplaceAllString(src, repl)
 }
+
+func (l *lazyRegexp) FindAllStringSubmatch(s string, n int) [][]string {
+	return l.compile().FindAllStringSubmatch(s, n)
+}

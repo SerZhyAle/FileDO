@@ -12,12 +12,15 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"filedo/fsx"
 
 	"golang.org/x/sys/windows"
 )
@@ -35,6 +38,8 @@ const (
 	modeQuick checkMode = iota
 	modeBalanced
 	modeDeep
+	// modeFull reads every byte of a file (FILEDO-1339).
+	modeFull
 )
 
 type checkConfig struct {
@@ -52,6 +57,7 @@ type checkConfig struct {
 	maxFiles          int64
 	maxDuration       time.Duration
 	maxDurationBudget time.Duration
+	deadline          time.Time // end of the --max-duration budget; a full read stops inside a file at it
 	precount          bool
 	dryRun            bool
 	verbose           bool
@@ -156,6 +162,8 @@ func detectMode() checkMode {
 		return modeBalanced
 	case "deep":
 		return modeDeep
+	case "full":
+		return modeFull
 	default:
 		return modeQuick
 	}
@@ -280,6 +288,23 @@ func loadCheckConfig(root string) *checkConfig {
 	return cfg
 }
 
+// checkOptionsOnly leaves out the history word and spells a bare mode word as the option it means, as
+// filedo_check always took it.
+func checkOptionsOnly(args []string) []string {
+	var out []string
+	for i, a := range args {
+		switch {
+		case isNoHistToken(a):
+			continue
+		case (i == 0 || !strings.HasPrefix(args[i-1], "-") || strings.Contains(args[i-1], "=")) &&
+			slices.Contains([]string{"quick", "balanced", "deep", "full"}, strings.ToLower(a)):
+			a = "--mode=" + strings.ToLower(a)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // HandleCheckArgs parses CLI flags for CHECK, sets corresponding FILEDO_CHECK_* env vars (flags take precedence), then runs CheckFolder.
 func HandleCheckArgs(root string, args []string) error {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
@@ -290,7 +315,7 @@ func HandleCheckArgs(root string, args []string) error {
 	warmIdle := fs.Float64("warmup-idle", math.NaN(), "Idle reset for warmup in seconds (FILEDO_CHECK_WARMUP_IDLE_RESET_SECONDS)")
 	workers := fs.Int("workers", -1, "Worker count (auto if not set) (FILEDO_CHECK_WORKERS)")
 	bufKB := fs.Int("buf-kb", -1, "Read buffer size in KB (FILEDO_CHECK_BUF_KB)")
-	mode := fs.String("mode", "", "Mode: quick|balanced|deep (FILEDO_CHECK_MODE)")
+	mode := fs.String("mode", "", "Mode: quick|balanced|deep|full (FILEDO_CHECK_MODE)")
 	balancedMinMB := fs.Int("balanced-min-mb", -1, "Min size in MB for mid-file probe (FILEDO_CHECK_BALANCED_MIN_MB)")
 	minMB := fs.Float64("min-mb", math.NaN(), "Min file size in MB to include (FILEDO_CHECK_MIN_MB)")
 	maxMB := fs.Float64("max-mb", math.NaN(), "Max file size in MB to include (FILEDO_CHECK_MAX_MB)")
@@ -317,8 +342,13 @@ func HandleCheckArgs(root string, args []string) error {
 	sleepStep := fs.Int("sleep-step-ms", -1, "Adaptive sleep step in ms (FILEDO_CHECK_SLEEP_STEP_MS)")
 	goodList := fs.String("good-list", "", "Path to good files list (FILEDO_CHECK_GOODLIST)")
 
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(checkOptionsOnly(args)); err != nil {
 		return &exitClassError{code: 10, err: err}
+	}
+	if fs.NArg() > 0 {
+		// The flag package stops at the first other word: a second folder, and every option after it, used to be
+		// ignored, and the answer said Passed (FILEDO-1272).
+		return exitClassf(10, "check takes one folder or file; %q is not an option of it", fs.Arg(0))
 	}
 
 	// The flags reach CheckFolder through the process environment. Each value
@@ -510,6 +540,8 @@ const (
 	// the media's - locked, access denied - so nothing was learned (CHK-04).
 	checkUnverified
 	checkStopped
+	// checkOverBudget: the --max-duration budget ran out inside the file, so it was not read to the end.
+	checkOverBudget
 )
 
 type checkResult struct {
@@ -548,9 +580,12 @@ func checkFile(ctx context.Context, job checkJob, cfg *checkConfig, buf []byte, 
 		return r
 	}
 	var fileInfo windows.ByHandleFileInformation
+	length := size
 	if err := windows.GetFileInformationByHandle(windows.Handle(f.Fd()), &fileInfo); err == nil {
 		vol = fileInfo.VolumeSerialNumber
 		fid = uint64(fileInfo.FileIndexHigh)<<32 | uint64(fileInfo.FileIndexLow)
+		// The listing can lag behind the file; the open handle does not.
+		length = max(length, int64(fileInfo.FileSizeHigh)<<32|int64(fileInfo.FileSizeLow))
 	}
 	done := make(chan struct{})
 	go func() {
@@ -568,7 +603,9 @@ func checkFile(ctx context.Context, job checkJob, cfg *checkConfig, buf []byte, 
 		warmup(f)
 	}
 
+	lastRead := 0 // bytes the latest probe moved f by
 	probe := func(off int64) (time.Duration, bool, error) {
+		lastRead = 0
 		if off > 0 {
 			if _, err := f.Seek(off, io.SeekStart); err != nil {
 				return 0, false, err
@@ -577,6 +614,7 @@ func checkFile(ctx context.Context, job checkJob, cfg *checkConfig, buf []byte, 
 		t0 := time.Now()
 		n, rerr := f.Read(buf)
 		d := time.Since(t0)
+		lastRead = n
 		if n > 0 {
 			atomic.AddInt64(readBytes, int64(n))
 		}
@@ -619,7 +657,26 @@ func checkFile(ctx context.Context, job checkJob, cfg *checkConfig, buf []byte, 
 				detail: fmt.Sprintf(">%.1fs read delay (%.1fs)", cfg.threshold.Seconds(), e1.Seconds())}
 		}
 	}
-	if cfg.mode != modeQuick {
+	if cfg.mode == modeFull {
+		// Every byte, in order, to the end. lastRead, not the buffer size,
+		// moves the offset: a network share may answer with a short read.
+		for off := int64(lastRead); lastRead > 0 && off < length; off += int64(lastRead) {
+			if ctx.Err() != nil {
+				return checkResult{outcome: checkStopped, first: e1}
+			}
+			if !cfg.deadline.IsZero() && !time.Now().Before(cfg.deadline) {
+				return checkResult{outcome: checkOverBudget, first: e1}
+			}
+			e, slowAt, err := probe(off)
+			if err != nil {
+				return judgeErr(e1, err)
+			}
+			if slowAt {
+				return checkResult{outcome: checkDamaged, first: e1, status: "delay-full",
+					detail: fmt.Sprintf(">%.1fs read delay at byte %d (%.1fs)", cfg.threshold.Seconds(), off, e.Seconds()), vol: vol, fid: fid}
+			}
+		}
+	} else if cfg.mode != modeQuick {
 		minBytes := cfg.minSizeBytes
 		if minBytes == 0 {
 			minBytes = toBytesMBEnv(float64(cfg.balancedMinMB))
@@ -750,7 +807,12 @@ func CheckFolder(root string) error {
 	if goodFile := strings.TrimSpace(os.Getenv("FILEDO_CHECK_GOODLIST")); goodFile != "" {
 		goodList, gerr = loadStateList(goodFile)
 	} else {
-		goodList, gerr = openStateList(checkGoodListName, true)
+		// A full check trusts only what a full check read (FILEDO-1339).
+		if cfg.mode == modeFull {
+			goodList, gerr = openStateList(checkFullGoodListName, false)
+		} else {
+			goodList, gerr = openStateList(checkGoodListName, true)
+		}
 	}
 	if gerr != nil {
 		fmt.Printf("Warning: cannot read the good list: %v\n", gerr)
@@ -791,6 +853,12 @@ func CheckFolder(root string) error {
 		if r, e := newReportWriter(cfg.report, cfg.reportFile); e == nil {
 			rep = r
 			defer rep.Close()
+			reportPath := cfg.reportFile
+			if abs, absErr := fsx.Abs(reportPath); absErr == nil {
+				reportPath = abs
+			}
+			runReportFile(reportPath)
+			runArtifact("report", reportPath)
 		} else {
 			fmt.Printf("Report init failed: %v\n", e)
 		}
@@ -819,10 +887,13 @@ func CheckFolder(root string) error {
 	var stopOnce sync.Once
 	stopWorkers := func() { stopOnce.Do(func() { close(stop) }) }
 	start := time.Now()
+	if cfg.maxDurationBudget > 0 {
+		cfg.deadline = start.Add(cfg.maxDurationBudget)
+	}
 
 	walkerErrCh := make(chan error, 1)
 	go func() {
-		walkErr := filepath.Walk(walkRoot, func(p string, fi os.FileInfo, err error) error {
+		walkErr := fsx.Walk(walkRoot, func(p string, fi os.FileInfo, err error) error {
 			if ih.IsForceExit() || ih.IsInterrupted() {
 				return errCheckStopped
 			}
@@ -830,6 +901,9 @@ func CheckFolder(root string) error {
 			case <-stop:
 				return errCheckLimit
 			default:
+			}
+			if err != nil && leaveOutWindowsOwn(walkRoot, p) || leaveOutPagingFile(walkRoot, p) {
+				return nil
 			}
 			if err != nil {
 				atomic.AddInt64(&walkErrors, 1)
@@ -907,7 +981,7 @@ func CheckFolder(root string) error {
 	// counter, the walker added to it and a 3-file folder reported 6.
 	var precTotal int64
 	if cfg.precount && !singleFile {
-		filepath.Walk(walkRoot, func(p string, fi os.FileInfo, err error) error {
+		fsx.Walk(walkRoot, func(p string, fi os.FileInfo, err error) error {
 			if ih.IsInterrupted() {
 				return errCheckStopped
 			}
@@ -981,7 +1055,7 @@ func CheckFolder(root string) error {
 				if v := lastDamaged.Load(); v != nil && cfg.verbose {
 					line += fmt.Sprintf(", last=%s", v.(string))
 				}
-				if !cfg.quiet {
+				if !cfg.quiet && progressShown() {
 					// Clear tail from previous longer line
 					pad := 0
 					if ll := len(line); ll < lastLen {
@@ -1003,6 +1077,10 @@ func CheckFolder(root string) error {
 	handle := func(job checkJob, r checkResult) bool {
 		switch r.outcome {
 		case checkStopped:
+			return true
+		case checkOverBudget:
+			budgetHit.Store(true)
+			stopWorkers()
 			return true
 		case checkDamaged:
 			atomic.AddInt64(&damagedFiles, 1)
@@ -1283,7 +1361,7 @@ func CheckFolder(root string) error {
 	// read here at all still proves nothing.
 	budgetHitRun := budgetHit.Load()
 	if budgetHitRun {
-		problems = append(problems, fmt.Sprintf("stopped at the --max-duration limit (%s) after %d of the %d file(s) found; %d file(s) the walk had not reached were not read", cfg.maxDurationBudget, checked, found, found-checked-unverified-onlineOnly))
+		problems = append(problems, fmt.Sprintf("stopped at the --max-duration limit (%s) after %d of the %d file(s) found; %d file(s) were not reached or not read to the end", cfg.maxDurationBudget, checked, found, found-checked-unverified-onlineOnly))
 		runNext(outcomeNext{Resumable: true, AllowOption: "--resume", SuggestedCommand: buildResumeSuggestedCommand(activeRawDispatchArgs()), Hint: "Re-run check with --resume to continue from where the time budget stopped it."})
 	}
 	resumeDone := !isStopped && !budgetHitRun && checked == 0 && newDamaged+oldDamaged == 0 && len(problems) == 0 && good > 0

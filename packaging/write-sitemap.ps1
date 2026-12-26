@@ -42,6 +42,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $siteBase = 'https://serzhyale.github.io/FileDO/'
 $registryPath = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl'
 if (-not $SitemapPath) { $SitemapPath = Join-Path $root 'docs\sitemap.xml' }
@@ -79,11 +80,13 @@ try {
 
 $external = @($registry | Where-Object { $_.PSObject.Properties.Name -contains 'path' -and $_.corpus -eq 'external' -and $_.role -eq 'source' })
 $listedByUrl = @{}   # url -> repo-relative path of the page that answers there
+$pagePaths = @($external | ForEach-Object { ([string]$_.path) -replace '\\', '/' } | Where-Object { $_ -match '^docs/.+\.html$' } | ForEach-Object { Join-Path $root $_ })
+$missing = @(if ($pagePaths.Count) { Get-FileDoMissingPath -Path $pagePaths -PathType Leaf })
 foreach ($r in $external) {
     $rel = ([string]$r.path) -replace '\\', '/'
     if ($rel -notmatch '^docs/.+\.html$') { continue }
     $full = Join-Path $root $rel
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if ($missing -contains $full) { Stop-Unverified "$rel is missing" }
     $text = [IO.File]::ReadAllText($full)
     if ($null -eq $text) { $text = '' }
     if ($text -match '(?i)http-equiv\s*=\s*["'']refresh') { continue }   # a redirect stub is not a public page
@@ -106,7 +109,7 @@ $orderedUrls.AddRange($others)
 if ($Check) {
     $problems = [System.Collections.Generic.List[string]]::new()
     $fileUrls = [System.Collections.Generic.List[string]]::new()
-    if (-not (Test-Path -LiteralPath $SitemapPath -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $SitemapPath -PathType Leaf)) {
         $problems.Add("$SitemapPath does not exist")
     } else {
         # The bytes, once: a byte order mark, a CR or a missing final newline is a hand edit the XML parse would not see.
@@ -190,7 +193,7 @@ foreach ($url in $orderedUrls) {
 $bytes = [System.Text.UTF8Encoding]::new($false).GetBytes($sb.ToString())
 
 $existing = $null
-if (Test-Path -LiteralPath $SitemapPath -PathType Leaf) { $existing = [IO.File]::ReadAllBytes($SitemapPath) }
+if (Test-FileDoPath -Path $SitemapPath -PathType Leaf) { $existing = [IO.File]::ReadAllBytes($SitemapPath) }
 $unchanged = $null -ne $existing -and [System.Linq.Enumerable]::SequenceEqual([byte[]]$existing, [byte[]]$bytes)
 if (-not $unchanged) { [IO.File]::WriteAllBytes($SitemapPath, $bytes) }
 

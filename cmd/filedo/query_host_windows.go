@@ -19,6 +19,8 @@ var (
 	queryKernel32                         = windows.NewLazySystemDLL("kernel32.dll")
 	queryGlobalMemoryStatusEx             = queryKernel32.NewProc("GlobalMemoryStatusEx")
 	queryGetLogicalProcessorInformationEx = queryKernel32.NewProc("GetLogicalProcessorInformationEx")
+	queryGetActiveProcessorGroupCount     = queryKernel32.NewProc("GetActiveProcessorGroupCount")
+	queryGetSystemTimes                   = queryKernel32.NewProc("GetSystemTimes")
 
 	queryPDH                 = windows.NewLazySystemDLL("pdh.dll")
 	queryPDHOpen             = queryPDH.NewProc("PdhOpenQueryW")
@@ -145,6 +147,30 @@ type queryMemoryStatus struct {
 	availableExtendedVirtual         uint64
 }
 
+// windowsCaption is the product name Windows shows, such as "Microsoft Windows
+// 11 Pro"; empty when it does not tell. The registry still says Windows 10 on
+// Windows 11, so the name comes from the branding library (FILEDO-1161).
+func windowsCaption() string {
+	format := windows.NewLazySystemDLL("winbrand.dll").NewProc("BrandingFormatString")
+	if format.Find() != nil {
+		return ""
+	}
+	pattern, err := windows.UTF16PtrFromString("%WINDOWS_LONG%")
+	if err != nil {
+		return ""
+	}
+	r, _, _ := format.Call(uintptr(unsafe.Pointer(pattern)))
+	if r == 0 {
+		return ""
+	}
+	name := windows.UTF16PtrToString(*(**uint16)(unsafe.Pointer(&r)))
+	_, _, _ = queryKernel32.NewProc("GlobalFree").Call(r)
+	if name = strings.TrimSpace(name); name == "" || strings.Contains(name, "%") {
+		return ""
+	}
+	return "Microsoft " + strings.TrimPrefix(name, "Microsoft ")
+}
+
 func querySystem(_ context.Context, _ []string) (map[string]any, []string, error) {
 	version := windows.RtlGetVersion()
 	build := fmt.Sprintf("%d.%d.%d", version.MajorVersion, version.MinorVersion, version.BuildNumber)
@@ -154,8 +180,13 @@ func querySystem(_ context.Context, _ []string) (map[string]any, []string, error
 		"osVersion": build, "logicalProcessors": cpus,
 		"uptimeSeconds": int64(uptime / time.Second),
 	}
+	title := "Windows " + build
+	if caption := windowsCaption(); caption != "" {
+		data["osCaption"] = caption
+		title = caption + " " + build
+	}
 	lines := []string{
-		"Windows " + build,
+		title,
 		fmt.Sprintf("Uptime %s, logical processors %d", uptime, cpus),
 	}
 	procID := readProcessorIdentity()
@@ -207,51 +238,123 @@ type queryPDHValue struct {
 }
 
 func queryCPU(ctx context.Context, _ []string) (map[string]any, []string, error) {
-	if err := queryPDHOpen.Find(); err != nil {
-		return nil, nil, fmt.Errorf("load Windows CPU performance counters: %w", err)
+	// The performance counter library takes about 200 ms to add one counter,
+	// so it is used only where the direct call is not relied on: a PC with more
+	// than one processor group (more than 64 logical processors).
+	sample := queryCPUFromSystemTimes
+	if groups, _, _ := queryGetActiveProcessorGroupCount.Call(); uint16(groups) != 1 {
+		sample = queryCPUFromCounter
 	}
-	var query, counter uintptr
-	status, _, _ := queryPDHOpen.Call(0, 0, uintptr(unsafe.Pointer(&query)))
-	if uint32(status) != 0 {
-		return nil, nil, fmt.Errorf("open CPU performance query: PDH status 0x%08x", uint32(status))
-	}
-	defer queryPDHClose.Call(query)
-	path, err := windows.UTF16PtrFromString(`\Processor Information(_Total)\% Processor Time`)
+	percent, sampled, err := sample(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
-	status, _, _ = queryPDHAddEnglish.Call(query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&counter)))
-	if uint32(status) != 0 {
-		return nil, nil, fmt.Errorf("find the total CPU time counter: PDH status 0x%08x", uint32(status))
-	}
-	status, _, _ = queryPDHCollect.Call(query)
-	if uint32(status) != 0 {
-		return nil, nil, fmt.Errorf("start the CPU sample: PDH status 0x%08x", uint32(status))
-	}
-	start := time.Now()
-	timer := time.NewTimer(queryCPUSample)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return nil, nil, ctx.Err()
-	case <-timer.C:
-	}
-	status, _, _ = queryPDHCollect.Call(query)
-	sampled := time.Since(start)
-	if uint32(status) != 0 {
-		return nil, nil, fmt.Errorf("finish the CPU sample: PDH status 0x%08x", uint32(status))
-	}
-	var value queryPDHValue
-	status, _, _ = queryPDHFormattedCounter.Call(counter, pdhFormatDouble, 0, uintptr(unsafe.Pointer(&value)))
-	if uint32(status) != 0 || (value.status != 0 && value.status != pdhNewData) || math.IsNaN(value.value) || value.value < 0 || value.value > 100 {
-		return nil, nil, fmt.Errorf("CPU utilization is unavailable: PDH status 0x%08x, data status 0x%08x", uint32(status), value.status)
-	}
-	data := map[string]any{"percent": value.value, "sampleMs": sampled.Milliseconds()}
-	lines := []string{fmt.Sprintf("CPU utilization: %.1f%% over %d ms", value.value, sampled.Milliseconds())}
+	data := map[string]any{"percent": percent, "sampleMs": sampled.Milliseconds()}
+	lines := []string{fmt.Sprintf("CPU utilization: %.1f%% over %d ms", percent, sampled.Milliseconds())}
 	procID := readProcessorIdentity()
 	applyProcessorIdentity(data, procID)
 	if procLine := formatProcessorLine(procID); procLine != "" {
 		lines = append(lines, procLine)
 	}
 	return data, lines, nil
+}
+
+// queryCPUWait waits for the sample interval or for the run to be stopped.
+func queryCPUWait(ctx context.Context) error {
+	timer := time.NewTimer(queryCPUSample)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// queryCPUTimes are the times of all processors since start, in 100 ns units.
+// Windows counts the idle time inside the kernel time.
+type queryCPUTimes struct{ idle, kernel, user uint64 }
+
+// queryCPUBusyPercent is the share of processor time between two readings that
+// was not idle.
+func queryCPUBusyPercent(first, last queryCPUTimes) (float64, error) {
+	if last.idle < first.idle || last.kernel < first.kernel || last.user < first.user {
+		return 0, errors.New("CPU utilization is unavailable: the processor times went backwards")
+	}
+	idle := last.idle - first.idle
+	total := (last.kernel - first.kernel) + (last.user - first.user)
+	if total == 0 {
+		return 0, errors.New("CPU utilization is unavailable: the processor times did not move")
+	}
+	if idle >= total {
+		return 0, nil
+	}
+	return float64(total-idle) / float64(total) * 100, nil
+}
+
+func queryCPUReadTimes() (queryCPUTimes, error) {
+	var t queryCPUTimes
+	ok, _, err := queryGetSystemTimes.Call(uintptr(unsafe.Pointer(&t.idle)),
+		uintptr(unsafe.Pointer(&t.kernel)), uintptr(unsafe.Pointer(&t.user)))
+	if ok == 0 {
+		return t, fmt.Errorf("read the processor times: %w", err)
+	}
+	return t, nil
+}
+
+func queryCPUFromSystemTimes(ctx context.Context) (float64, time.Duration, error) {
+	first, err := queryCPUReadTimes()
+	if err != nil {
+		return 0, 0, err
+	}
+	start := time.Now()
+	if err := queryCPUWait(ctx); err != nil {
+		return 0, 0, err
+	}
+	last, err := queryCPUReadTimes()
+	sampled := time.Since(start)
+	if err != nil {
+		return 0, 0, err
+	}
+	percent, err := queryCPUBusyPercent(first, last)
+	return percent, sampled, err
+}
+
+func queryCPUFromCounter(ctx context.Context) (float64, time.Duration, error) {
+	if err := queryPDHOpen.Find(); err != nil {
+		return 0, 0, fmt.Errorf("load Windows CPU performance counters: %w", err)
+	}
+	var query, counter uintptr
+	status, _, _ := queryPDHOpen.Call(0, 0, uintptr(unsafe.Pointer(&query)))
+	if uint32(status) != 0 {
+		return 0, 0, fmt.Errorf("open CPU performance query: PDH status 0x%08x", uint32(status))
+	}
+	defer queryPDHClose.Call(query)
+	path, err := windows.UTF16PtrFromString(`\Processor Information(_Total)\% Processor Time`)
+	if err != nil {
+		return 0, 0, err
+	}
+	status, _, _ = queryPDHAddEnglish.Call(query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&counter)))
+	if uint32(status) != 0 {
+		return 0, 0, fmt.Errorf("find the total CPU time counter: PDH status 0x%08x", uint32(status))
+	}
+	status, _, _ = queryPDHCollect.Call(query)
+	if uint32(status) != 0 {
+		return 0, 0, fmt.Errorf("start the CPU sample: PDH status 0x%08x", uint32(status))
+	}
+	start := time.Now()
+	if err := queryCPUWait(ctx); err != nil {
+		return 0, 0, err
+	}
+	status, _, _ = queryPDHCollect.Call(query)
+	sampled := time.Since(start)
+	if uint32(status) != 0 {
+		return 0, 0, fmt.Errorf("finish the CPU sample: PDH status 0x%08x", uint32(status))
+	}
+	var value queryPDHValue
+	status, _, _ = queryPDHFormattedCounter.Call(counter, pdhFormatDouble, 0, uintptr(unsafe.Pointer(&value)))
+	if uint32(status) != 0 || (value.status != 0 && value.status != pdhNewData) || math.IsNaN(value.value) || value.value < 0 || value.value > 100 {
+		return 0, 0, fmt.Errorf("CPU utilization is unavailable: PDH status 0x%08x, data status 0x%08x", uint32(status), value.status)
+	}
+	return value.value, sampled, nil
 }

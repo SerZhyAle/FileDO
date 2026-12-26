@@ -30,28 +30,76 @@
               packaging/write-install-matrix.ps1 -Check fails when it is stale (SP-0166 F18). The command reference
               pages (en, de, fr) are a render target of the READMEs' Command Reference, read check and Advanced
               Features: packaging/write-cli-reference.ps1 -Check fails when they are stale (SP-0166 F12).
+              Commander's key reference (keys.html, en, de, fr) is a render target of filedo_commander's key map and
+              action names: packaging/write-site-keys.ps1 -Check fails when it is stale (FILEDO-0531).
+              Its settings reference (settings.html, en, de, fr) is a render target of the Settings window's
+              pages: packaging/write-site-settings.ps1 -Check fails when it is stale (FILEDO-0532).
               The product's pictures - the master's SVG forms, every rendition and assets/identity/identity-
               manifest.json - are a render target of the drawing in assets/make-product-icons.ps1
               (PRODUCT-IDENTITY): its -Check fails on a file that differs or a retired second drawing (FILEDO-0236).
+
+  Two modes (TASK-FLOW 0.82 section 57, FILEDO-0988, FILEDO-1016). Stale generated published-documentation
+  targets (paths declared in .sza-profile.json publishedDocs.paths, excluding missing files, broken markers
+  and product-identity icons) are documentation debt: by default (between releases) debt is listed as DEBT,
+  counted in the verdict line and passes; with -Release (release preparation, build.ps1 -ReleaseDocs,
+  release.ps1) any debt fails. Registry, link, internal-style, non-published render targets (docs/CLI.md,
+  embedded cli-commands.json, product icons) and generator/source defects fail in both modes.
 
   Exit code (CHECK-VERDICT): 0 = pass, 1 = a defect was found, 2 = could not verify (git cannot
   list the tree, the registry cannot be read, or the manifest does not parse). The last line is the verdict.
 #>
 [CmdletBinding()]
 param(
-    [string]$Registry
+    [string]$Registry,
+    [switch]$Release
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $Registry) { $Registry = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl' }
 $registryRel = [IO.Path]::GetRelativePath($root, $Registry) -replace '\\', '/'
 
 function Stop-Unverified([string]$why) {
     Write-Host "internal-docs: COULD NOT VERIFY ($why)" -ForegroundColor Yellow
     exit 2
+}
+
+# ---- Generated documents: started here, judged below ----------------------------------
+# Each generator's -Check verdict is this check's. They only read the tree and do not depend on each other or on
+# the checks above their verdicts, so they run side by side with all of it: one after another they took this
+# check past the fast tier's 5 s (FILEDO-0594).
+$generators = @(
+    # The manifest and the copy filedo.exe embeds, docs/CLI.md, and the commands guide pages naming every command.
+    'packaging/write-cli-docs.ps1'
+    # The five README command tables, from the command database (FILEDO-0344).
+    'packaging/write-readme-commands.ps1'
+    # The install guide's component and channel table, from the packaging files (SP-0166 F18).
+    'packaging/write-install-matrix.ps1'
+    # The command reference pages (en, de, fr), from the command database and the READMEs (SP-0166 F12, FILEDO-0352).
+    'packaging/write-cli-reference.ps1'
+    # The commands guide pages' command blocks, from the command database (FILEDO-0352).
+    'packaging/write-site-commands.ps1'
+    # Commander's key reference, from its key map and action names (FILEDO-0531).
+    'packaging/write-site-keys.ps1'
+    # Commander's settings reference, from the Settings window's pages (FILEDO-0532).
+    'packaging/write-site-settings.ps1'
+    # The product's pictures, redrawn into a scratch folder and compared (PRODUCT-IDENTITY, FILEDO-0236).
+    'assets/make-product-icons.ps1'
+)
+$generatorJob = $generators | ForEach-Object -ThrottleLimit $generators.Count -AsJob -Parallel {
+    $global:LASTEXITCODE = $null
+    try {
+        $out = & (Join-Path $using:root $_) -Check *>&1 | Out-String
+        # No exit code at all proves nothing.
+        $code = if ($null -eq $global:LASTEXITCODE) { 2 } else { $global:LASTEXITCODE }
+    } catch {
+        $out = $_.Exception.Message
+        $code = 2
+    }
+    [pscustomobject]@{ Script = $_; Out = $out; Code = $code }
 }
 
 # ---- The tree as a clone has it ----------------------------------------------
@@ -61,16 +109,22 @@ if ($LASTEXITCODE -ne 0) { Stop-Unverified "git cannot list the tree: $(($listin
 # ls-files --cached still names a tracked file deleted in the working tree.
 $files = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $dirs = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach ($f in $listing) {
-    $f = [string]$f
-    if (-not $f -or -not (Test-Path -LiteralPath (Join-Path $root $f) -PathType Leaf)) { continue }
+$listed = @($listing | ForEach-Object { [string]$_ } | Where-Object { $_ })
+# One `filedo exists` call per 100 paths (FILEDO-1438): one call per file would take about a minute.
+$absent = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+for ($i = 0; $i -lt $listed.Count; $i += 100) {
+    $chunk = @($listed[$i..([Math]::Min($i + 99, $listed.Count - 1))] | ForEach-Object { Join-Path $root $_ })
+    foreach ($gone in Get-FileDoMissingPath -Path $chunk -PathType Leaf) { [void]$absent.Add($gone) }
+}
+foreach ($f in $listed) {
+    if ($absent.Contains((Join-Path $root $f))) { continue }
     [void]$files.Add($f)
     $d = $f
     while (($i = $d.LastIndexOf('/')) -gt 0) { $d = $d.Substring(0, $i); if (-not $dirs.Add($d)) { break } }
 }
 
 # ---- Registry ------------------------------------------------------------------
-if (-not (Test-Path -LiteralPath $Registry)) { Stop-Unverified "registry is missing: $registryRel" }
+if (-not (Test-FileDoPath -Path $Registry)) { Stop-Unverified "registry is missing: $registryRel" }
 $records = @()
 $n = 0
 try {
@@ -104,7 +158,7 @@ foreach ($r in $records) {
     if ($docs.Contains($path)) { $failures.Add("$where $path is declared twice"); continue }
     $docs[$path] = $d
     if (-not $files.Contains($path)) {
-        $why = if (Test-Path -LiteralPath (Join-Path $root $path)) { 'is git-ignored' } else { 'is not on disk' }
+        $why = if (Test-FileDoPath -Path (Join-Path $root $path)) { 'is git-ignored' } else { 'is not on disk' }
         $failures.Add("$where declared document $path $why")
     }
 }
@@ -227,7 +281,7 @@ foreach ($path in $docs.Keys) {
             } elseif ($dirs.Contains($target) -and -not $l.Image) {
                 if ($anchor) { $target = "$target/index.html"; if (-not $files.Contains($target)) { $failures.Add("$where $kind '$t' has an anchor into a folder with no index.html"); continue } }
             } else {
-                $why = if (Test-Path -LiteralPath $full) { 'is git-ignored, so a clone does not have it' } else { 'does not exist' }
+                $why = if (Test-FileDoPath -Path $full) { 'is git-ignored, so a clone does not have it' } else { 'does not exist' }
                 $failures.Add("$where $kind '$t' -> $target $why")
                 continue
             }
@@ -244,7 +298,8 @@ $linkFailures = $failures.Count - $registryFailures
 
 # ---- House style and offline safety, internal corpus (rules 5-7) -----------------------
 $styleRules = @(
-    @{ Name = 'ellipsis (write ..)';             Pattern = '\.\.\.|…' },
+    # FILEDO-1100: a three-dot run right after a slash is a Go package pattern (./...) or a path, not prose.
+    @{ Name = 'ellipsis (write ..)';             Pattern = '(?<!/)\.\.\.|…' },
     @{ Name = 'en or em dash (write -)';          Pattern = '[–—]' },
     @{ Name = 'http:// link (use https://)';      Pattern = '(?i)http://' },
     @{ Name = 'remote embed';                     Pattern = '(?i)<(script|iframe|link|object|embed)\b' },
@@ -266,78 +321,76 @@ foreach ($path in $docs.Keys) {
 }
 $styleFailures = $failures.Count - $registryFailures - $linkFailures
 
-# ---- Generated documents: docs/CLI.md renders from the command manifest (SP-0220) ------
-# packaging/write-cli-docs.ps1 -Check holds the manifest to the copy filedo.exe embeds, docs/CLI.md to what the
-# manifest renders to, and the commands guide pages (en, de, fr) to naming every command; its verdict is this check's.
-$generatedOut = & "$PSScriptRoot\write-cli-docs.ps1" -Check *>&1 | Out-String
-$generatedCode = $LASTEXITCODE
-if ($generatedCode -eq 2) { Stop-Unverified "write-cli-docs.ps1 could not verify: $((($generatedOut.Trim() -split "`r?`n")[-1]))" }
+# ---- Generated documents: every render target against its source ------------------------
+$publishedDocPatterns = @()
+$profilePath = Join-Path $root '.sza-profile.json'
+if (Test-FileDoPath -Path $profilePath -PathType Leaf) {
+    try {
+        $prof = Get-Content -LiteralPath $profilePath -Raw | ConvertFrom-Json
+        if ($prof -and $prof.PSObject.Properties['publishedDocs'] -and $prof.publishedDocs -and
+            $prof.publishedDocs.PSObject.Properties['paths']) {
+            $publishedDocPatterns = @($prof.publishedDocs.paths | Where-Object { $_ } | ForEach-Object {
+                (([string]$_) -replace '\\', '/') -replace '^(\./)+', ''
+            })
+        }
+    } catch {
+        # Unreadable profile fails closed: no path is treated as documentation debt.
+        $publishedDocPatterns = @()
+    }
+}
+function Test-PublishedDocTarget([string]$msg) {
+    if (-not $publishedDocPatterns.Count) { return $false }
+    if ($msg -notmatch '^\s*([^\s:]+)(?::|\s)') { return $false }
+    $rel = ($Matches[1] -replace '\\', '/') -replace '^(\./)+', ''
+    # Missing files or broken generator markers are structural defects, not staleness debt.
+    if ($msg -match 'does not exist|expected one .+ between its markers') { return $false }
+    foreach ($pat in $publishedDocPatterns) {
+        if ($pat.EndsWith('/')) { if ($rel.StartsWith($pat, [StringComparison]::OrdinalIgnoreCase)) { return $true } }
+        elseif ($pat -match '[*?]') { if ($rel -like $pat) { return $true } }
+        elseif ($rel -ieq $pat) { return $true }
+    }
+    return $false
+}
+
+$runs = @{}
+$generatorJob | Receive-Job -Wait -AutoRemoveJob | ForEach-Object { $runs[$_.Script] = $_ }
+
+$debt = [System.Collections.Generic.List[string]]::new()
 $beforeGenerated = $failures.Count
-foreach ($gl in ($generatedOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
+foreach ($script in $generators) {
+    $name = Split-Path $script -Leaf
+    $run = $runs[$script]
+    if (-not $run) { Stop-Unverified "$name did not report" }
+    if ($run.Code -eq 2) { Stop-Unverified "$name could not verify: $((($run.Out.Trim() -split "`r?`n")[-1]))" }
+    $before = $failures.Count + $debt.Count
+    $allowDebt = ($script -ne 'assets/make-product-icons.ps1')
+    foreach ($gl in ($run.Out -split "`r?`n")) {
+        if ($gl -match '^\s*FAIL\s+(.+)$') {
+            $msg = $Matches[1]
+            if ($allowDebt -and (Test-PublishedDocTarget $msg)) { $debt.Add($msg) }
+            else { $failures.Add($msg) }
+        }
+    }
+    if ($run.Code -ne 0 -and ($failures.Count + $debt.Count) -eq $before) { $failures.Add("$name -Check exited $($run.Code) with no FAIL line") }
 }
-if ($generatedCode -ne 0 -and $failures.Count -eq $beforeGenerated) { $failures.Add("write-cli-docs.ps1 -Check exited $generatedCode with no FAIL line") }
-# The five README command tables render from the command database (FILEDO-0344); a database change fails here
-# until packaging/write-readme-commands.ps1 re-renders them.
-$readmeCmdOut = & "$PSScriptRoot\write-readme-commands.ps1" -Check *>&1 | Out-String
-$readmeCmdCode = $LASTEXITCODE
-if ($readmeCmdCode -eq 2) { Stop-Unverified "write-readme-commands.ps1 could not verify: $((($readmeCmdOut.Trim() -split "`r?`n")[-1]))" }
-$beforeReadmeCmd = $failures.Count
-foreach ($gl in ($readmeCmdOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
-}
-if ($readmeCmdCode -ne 0 -and $failures.Count -eq $beforeReadmeCmd) { $failures.Add("write-readme-commands.ps1 -Check exited $readmeCmdCode with no FAIL line") }
-# The install guide's component and channel table renders from the packaging files (SP-0166 F18); a change of
-# packaging/wix/FileDO.wxs, msix/AppxManifest.xml or the winget installer manifest fails here until it is re-rendered.
-$matrixOut = & "$PSScriptRoot\write-install-matrix.ps1" -Check *>&1 | Out-String
-$matrixCode = $LASTEXITCODE
-if ($matrixCode -eq 2) { Stop-Unverified "write-install-matrix.ps1 could not verify: $((($matrixOut.Trim() -split "`r?`n")[-1]))" }
-$beforeMatrix = $failures.Count
-foreach ($gl in ($matrixOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
-}
-if ($matrixCode -ne 0 -and $failures.Count -eq $beforeMatrix) { $failures.Add("write-install-matrix.ps1 -Check exited $matrixCode with no FAIL line") }
-# The command reference pages (en, de, fr) render Operations from the command database plus the READMEs' Command
-# Reference grammar, read check and Advanced Features (SP-0166 F12, FILEDO-0352).
-$referenceOut = & "$PSScriptRoot\write-cli-reference.ps1" -Check *>&1 | Out-String
-$referenceCode = $LASTEXITCODE
-if ($referenceCode -eq 2) { Stop-Unverified "write-cli-reference.ps1 could not verify: $((($referenceOut.Trim() -split "`r?`n")[-1]))" }
-$beforeReference = $failures.Count
-foreach ($gl in ($referenceOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
-}
-if ($referenceCode -ne 0 -and $failures.Count -eq $beforeReference) { $failures.Add("write-cli-reference.ps1 -Check exited $referenceCode with no FAIL line") }
-# The commands guide pages (en, de, fr) render their command blocks from the command database (FILEDO-0352); a
-# catalog edit fails here until packaging/write-site-commands.ps1 re-renders them.
-$siteCmdOut = & "$PSScriptRoot\write-site-commands.ps1" -Check *>&1 | Out-String
-$siteCmdCode = $LASTEXITCODE
-if ($siteCmdCode -eq 2) { Stop-Unverified "write-site-commands.ps1 could not verify: $((($siteCmdOut.Trim() -split "`r?`n")[-1]))" }
-$beforeSiteCmd = $failures.Count
-foreach ($gl in ($siteCmdOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
-}
-if ($siteCmdCode -ne 0 -and $failures.Count -eq $beforeSiteCmd) { $failures.Add("write-site-commands.ps1 -Check exited $siteCmdCode with no FAIL line") }
-# The product's pictures render from one drawing (PRODUCT-IDENTITY, FILEDO-0236): assets/make-product-icons.ps1 -Check
-# redraws every master form, rendition and the identity manifest into a scratch folder and fails on a file that
-# differs from what the drawing gives, or on a retired second drawing put back.
-$identityOut = & (Join-Path $root 'assets\make-product-icons.ps1') -Check *>&1 | Out-String
-$identityCode = $LASTEXITCODE
-if ($identityCode -eq 2) { Stop-Unverified "make-product-icons.ps1 could not verify: $((($identityOut.Trim() -split "`r?`n")[-1]))" }
-$beforeIdentity = $failures.Count
-foreach ($gl in ($identityOut -split "`r?`n")) {
-    if ($gl -match '^\s*FAIL\s+(.+)$') { $failures.Add($Matches[1]) }
-}
-if ($identityCode -ne 0 -and $failures.Count -eq $beforeIdentity) { $failures.Add("make-product-icons.ps1 -Check exited $identityCode with no FAIL line") }
 $generatedFailures = $failures.Count - $beforeGenerated
+if ($Release) {
+    foreach ($d in $debt) { $failures.Add($d) }
+    $generatedFailures += $debt.Count
+}
 
 Write-Host "  registry  $($docs.Count) documents, $($ignores.Count) ignore records - $registryFailures problems"
 Write-Host "  links     $linkCount relative links and anchors - $linkFailures problems"
 Write-Host "  style     $styleScanned internal documents - $styleFailures problems"
-Write-Host "  generated docs/CLI.md and the commands guide against the manifest, the install matrix against the packaging files, the README and site command pages against the command database, the product's pictures against their drawing - $generatedFailures problems"
+Write-Host "  generated docs/CLI.md and the commands guide against the manifest, the install matrix against the packaging files, the README and site command pages against the command database, the product's pictures against their drawing - $generatedFailures problems$(if (-not $Release -and $debt.Count) { ", $($debt.Count) documentation debt" })"
+if (-not $Release) {
+    foreach ($d in $debt) { Write-Host "  DEBT  $d" -ForegroundColor DarkYellow }
+}
+$summary = "$($docs.Count) documents, $linkCount links, $styleScanned internal documents styled, documentation debt $($debt.Count)$(if ($Release) { ' (release mode)' })"
 if ($failures.Count) {
     $failures | ForEach-Object { Write-Host "  FAIL  $_" -ForegroundColor Red }
-    Write-Host "internal-docs: FAIL ($($failures.Count) problems)" -ForegroundColor Red
+    Write-Host "internal-docs: FAIL ($($failures.Count) problems; $summary)" -ForegroundColor Red
     exit 1
 }
-Write-Host "internal-docs: PASS ($($docs.Count) documents, $linkCount links, $styleScanned internal documents styled)" -ForegroundColor Green
+Write-Host "internal-docs: PASS ($summary)" -ForegroundColor Green
 exit 0

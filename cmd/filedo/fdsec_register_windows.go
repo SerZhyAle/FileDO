@@ -277,6 +277,9 @@ func fdsecShellRegister(allUsers bool) error {
 		}
 	}
 	icon := fdsecRegisteredIcon(exe)
+	labels := newShellLabelResolver(exe)
+	typeMui, typeDefault := labels.muiAndDefault(idsFdsecType, fdsecTypeLabel)
+	openMui, openDefault := labels.muiAndDefault(idsFdsecOpenVerb, fdsecOpenVerbLabel)
 
 	// The extension first, remembering whoever owned it, so unregister can
 	// hand it back instead of leaving a file type nobody opens.
@@ -285,49 +288,63 @@ func fdsecShellRegister(allUsers bool) error {
 			return err
 		}
 	}
-	group := `*\shell\` + fdsecMenuGroupKey
+	groups := []struct {
+		path  string
+		items []fdsecMenuItem
+	}{
+		{`*\shell\` + fdsecMenuGroupKey, fdsecMenuItems},
+		{`Directory\shell\` + fdsecMenuGroupKey, fdsecFolderMenuItems},
+	}
 	steps := []struct{ sub, name, value string }{
 		{fdsecExtension, "", fdsecProgID},
-		{fdsecProgID, "", fdsecTypeLabel},
-		{fdsecProgID, "FriendlyTypeName", fdsecTypeLabel},
+		{fdsecProgID, "", typeDefault},
+		{fdsecProgID, "FriendlyTypeName", typeMui},
 		{fdsecProgID, fdsecOwnerValue, exe},
 		{fdsecProgID + `\DefaultIcon`, "", fdsecDocumentIcon(exe)},
 		{fdsecProgID + `\shell`, "", "open"},
-		{fdsecProgID + `\shell\open`, "", fdsecOpenVerbLabel},
+		{fdsecProgID + `\shell\open`, "", openDefault},
+		{fdsecProgID + `\shell\open`, "MUIVerb", openMui},
 		{fdsecProgID + `\shell\open`, "Icon", icon},
 		{fdsecProgIDShellOpen, "", fdsecOpenCommand(exe)},
-
-		// The cascading group. SubCommands set to an EMPTY string is what
-		// turns this key into a sub-menu whose entries are the `shell`
-		// subkey below it - the one registry shape that produces a cascade
-		// without a shell extension of any kind. A non-empty SubCommands
-		// would instead be a list of canonical verb names, which only works
-		// for verbs registered machine-wide under their own key, so it is
-		// not an option for a per-user registration.
-		//
-		// The group's own (Default) value is deliberately NOT written. With
-		// SubCommands present a (Default) on the group makes the shell build
-		// the sub-menu empty - the arrow is drawn and nothing opens, in
-		// Explorer's classic menu and in every file manager that asks the shell
-		// for the menu. MUIVerb alone carries the label.
-		{group, "MUIVerb", fdsecMenuGroupLabel},
-		{group, "Icon", icon},
-		{group, "SubCommands", ""},
-		{group, fdsecOwnerValue, exe},
 	}
-	for _, it := range fdsecMenuItems {
-		sub := group + `\shell\` + it.key
+	// The cascading groups. SubCommands set to an EMPTY string is what
+	// turns each key into a sub-menu whose entries are the `shell` subkey
+	// below it - the one registry shape that produces a cascade without a
+	// shell extension of any kind. A non-empty SubCommands would instead be
+	// a list of canonical verb names, which only works for verbs registered
+	// machine-wide under their own key, so it is not an option for a
+	// per-user registration.
+	//
+	// Each group's own (Default) value is deliberately NOT written. With
+	// SubCommands present a (Default) on the group makes the shell build
+	// the sub-menu empty - the arrow is drawn and nothing opens, in
+	// Explorer's classic menu and in every file manager that asks the shell
+	// for the menu. MUIVerb alone carries the label.
+	for _, g := range groups {
 		steps = append(steps,
-			struct{ sub, name, value string }{sub, "", it.label},
-			struct{ sub, name, value string }{sub, "MUIVerb", it.label},
-			// One invocation per selected file, which is Q10's "a multi-file
-			// selection packs one container per file" said in the only place
-			// the shell reads it.
-			struct{ sub, name, value string }{sub, "MultiSelectModel", "Player"},
-			struct{ sub, name, value string }{sub + `\command`, "", fdsecMenuCommand(exe, it)},
+			struct{ sub, name, value string }{g.path, "MUIVerb", fdsecMenuGroupLabel},
+			struct{ sub, name, value string }{g.path, "Icon", icon},
+			struct{ sub, name, value string }{g.path, "SubCommands", ""},
+			struct{ sub, name, value string }{g.path, fdsecOwnerValue, exe},
 		)
-		if ico, ok := fdsecMeaningIcon(exe, it.icon); ok {
-			steps = append(steps, struct{ sub, name, value string }{sub, "Icon", ico})
+		for _, it := range g.items {
+			sub := g.path + `\shell\` + it.key
+			itemMui, itemDefault := labels.muiAndDefault(it.resID, it.label)
+			steps = append(steps,
+				struct{ sub, name, value string }{sub, "", itemDefault},
+				struct{ sub, name, value string }{sub, "MUIVerb", itemMui},
+				// One invocation per selected item, which is Q10's "a multi-file
+				// selection packs one container per file" said in the only place
+				// the shell reads it.
+				struct{ sub, name, value string }{sub, "MultiSelectModel", "Player"},
+				struct{ sub, name, value string }{sub + `\command`, "", fdsecMenuCommand(exe, it)},
+			)
+			if it.appliesTo != "" {
+				steps = append(steps, struct{ sub, name, value string }{sub, "AppliesTo", it.appliesTo})
+			}
+			if ico, ok := fdsecMeaningIcon(exe, it.icon); ok {
+				steps = append(steps, struct{ sub, name, value string }{sub, "Icon", ico})
+			}
 		}
 	}
 	for _, st := range steps {
@@ -340,28 +357,31 @@ func fdsecShellRegister(allUsers bool) error {
 	// them so the one numeric value in the registration does not need a
 	// second field in the table above.
 	const ecfSeparatorBefore = 0x20
-	for _, it := range fdsecMenuItems {
-		if !it.separator {
-			continue
-		}
-		if err := scope.setDWord(group+`\shell\`+it.key, "CommandFlags", ecfSeparatorBefore); err != nil {
-			return err
+	for _, g := range groups {
+		for _, it := range g.items {
+			if !it.separator {
+				continue
+			}
+			if err := scope.setDWord(g.path+`\shell\`+it.key, "CommandFlags", ecfSeparatorBefore); err != nil {
+				return err
+			}
 		}
 	}
 
 	// An earlier build put the product mark on every entry (SP-0016 T8). An
 	// exe without the icons folder writes no Icon, so the old value is taken
 	// away rather than left standing for a meaning.
-	for _, it := range fdsecMenuItems {
-		if _, ok := fdsecMeaningIcon(exe, it.icon); !ok {
-			scope.deleteValue(group+`\shell\`+it.key, "Icon")
+	for _, g := range groups {
+		for _, it := range g.items {
+			if _, ok := fdsecMeaningIcon(exe, it.icon); !ok {
+				scope.deleteValue(g.path+`\shell\`+it.key, "Icon")
+			}
 		}
+		// An earlier build wrote a (Default) on the group, which is what made the
+		// sub-menu open empty. Writing the new shape over the old one does not
+		// remove it, so a re-register takes it away.
+		scope.deleteValue(g.path, "")
 	}
-
-	// An earlier build wrote a (Default) on the group, which is what made the
-	// sub-menu open empty. Writing the new shape over the old one does not
-	// remove it, so a re-register takes it away.
-	scope.deleteValue(group, "")
 
 	// The first shape's single verb, and the document type's second verb,
 	// are both retired. A machine that still carries them would show the old
@@ -370,13 +390,14 @@ func fdsecShellRegister(allUsers bool) error {
 	fdsecRemoveRetiredKeys(scope)
 
 	fdsecNotifyAssociationsChanged()
-	entriesAffected := len(fdsecMenuItems) + 2 // menu items + .fd-sec extension + ProgID
+	menuCount := len(fdsecMenuItems) + len(fdsecFolderMenuItems)
+	entriesAffected := menuCount + 2 // file + folder menu items + .fd-sec extension + ProgID
 	runNumber("entriesAffected", entriesAffected)
-	runNumber("menuEntries", len(fdsecMenuItems))
+	runNumber("menuEntries", menuCount)
 	runSetData(map[string]interface{}{
 		"scope":           scopeTok,
 		"entriesAffected": entriesAffected,
-		"menuEntries":     len(fdsecMenuItems),
+		"menuEntries":     menuCount,
 		"progId":          fdsecProgID,
 		"extension":       fdsecExtension,
 		"stoodDown":       false,
@@ -417,8 +438,20 @@ func fdsecShellUnregister(allUsers bool) error {
 	}
 	removed := 0
 
+	group := `*\shell\` + fdsecMenuGroupKey
+	folderGroup := `Directory\shell\` + fdsecMenuGroupKey
 	if scope.keyExists(fdsecProgID) {
 		if err := scope.requireOurs(fdsecProgID, fdsecProgIDShellOpen); err != nil {
+			return err
+		}
+	}
+	if scope.keyExists(group) {
+		if err := scope.requireOurs(group, group+`\shell\`+fdsecMenuItems[0].key+`\command`); err != nil {
+			return err
+		}
+	}
+	if scope.keyExists(folderGroup) {
+		if err := scope.requireOurs(folderGroup, folderGroup+`\shell\`+fdsecFolderMenuItems[0].key+`\command`); err != nil {
 			return err
 		}
 	}
@@ -441,12 +474,14 @@ func fdsecShellUnregister(allUsers bool) error {
 		}
 		removed++
 	}
-	group := `*\shell\` + fdsecMenuGroupKey
 	if scope.keyExists(group) {
-		if err := scope.requireOurs(group, group+`\shell\`+fdsecMenuItems[0].key+`\command`); err != nil {
+		if err := scope.deleteTree(group); err != nil {
 			return err
 		}
-		if err := scope.deleteTree(group); err != nil {
+		removed++
+	}
+	if scope.keyExists(folderGroup) {
+		if err := scope.deleteTree(folderGroup); err != nil {
 			return err
 		}
 		removed++

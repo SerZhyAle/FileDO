@@ -52,7 +52,7 @@ Public NotInheritable Class FileDoKitStrings
         {"refresh", {"Refresh", "Обновить", "Оновити", "Aktualisieren", "Actualiser"}},
         {"filter", {"Filter", "Фильтр", "Фільтр", "Filter", "Filtre"}},
         {"selected_count", {"Selected {0} of {1}", "Выбрано {0} из {1}", "Вибрано {0} із {1}", "{0} von {1} ausgewählt", "{0} sur {1} sélectionné(s)"}},
-        {"nothing_selected", {"Nothing selected", "Ничего не выбрано", "Нічого не вибрано", "Nichts ausgewählt", "Aucune sélection"}},
+        {"nothing_selected", {"Select an item to view its details.", "Выберите элемент, чтобы посмотреть сведения.", "Виберіть елемент, щоб переглянути відомості.", "Wählen Sie ein Element aus, um dessen Details anzuzeigen.", "Sélectionnez un élément pour afficher ses détails."}},
         {"selected_items", {"Selected items: {0}", "Выбрано элементов: {0}", "Вибрано елементів: {0}", "Ausgewählte Elemente: {0}", "Éléments sélectionnés : {0}"}},
         {"load_failed", {"Could not load the list.", "Не удалось загрузить список.", "Не вдалося завантажити список.", "Liste konnte nicht geladen werden.", "Impossible de charger la liste."}},
         {"details_pane", {"Details", "Сведения", "Відомості", "Details", "Détails"}},

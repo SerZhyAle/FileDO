@@ -21,8 +21,8 @@
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
-    <UiKitPackageFile>packages\Sza.UiKit.0.13.0.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>fba9af80552efd79a50abd23b00e8c97d2182a6a3f8f429453d716ee9c21fcab</UiKitPackageSha256>
+    <UiKitPackageFile>packages\Sza.UiKit.0.19.1.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba</UiKitPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,7 +33,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.13.0" />
+    <!-- The colour lab's element inventory and floors, shared with the Commander (FILEDO-0587). -->
+    <Compile Include="..\filedo_commander\ColourInventory.vb" Link="Shared\ColourInventory.vb" />
+    <Compile Include="..\filedo_commander\ContactSheet.vb" Link="Shared\ContactSheet.vb" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="0.19.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -50,6 +56,17 @@
     <EmbeddedResource Include="..\docs\cli-commands.json">
       <Link>docs\cli-commands.json</Link>
       <LogicalName>FileDOWpf.cli-commands.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <!-- Standalone in-app help map and baseline fallback when no help/ folder sits beside the exe (FILEDO-0885). -->
+    <EmbeddedResource Include="..\docs\help\help-map.json">
+      <Link>docs\help\help-map.json</Link>
+      <LogicalName>FileDOWpf.help-map.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\docs\help\help-baseline.txt">
+      <Link>docs\help\help-baseline.txt</Link>
+      <LogicalName>FileDOWpf.help-baseline.txt</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
     <!-- The central command database (FILEDO-0341) the Command page, picker, guide and tooltips read (FILEDO-0343). -->
@@ -86,6 +103,10 @@
     <EmbeddedResource Include="..\cmd\filedo\testdata\vdstatus\golden.json">
       <Link>testdata\vdstatus\golden.json</Link>
       <LogicalName>FileDOWpf.vdstatus.golden.json</LogicalName>
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+    <EmbeddedResource Include="BackupSet.answers.jsonl">
+      <LogicalName>FileDOWpf.backupset.answers.jsonl</LogicalName>
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
   </ItemGroup>

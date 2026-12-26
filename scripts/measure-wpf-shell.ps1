@@ -17,7 +17,8 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 if (-not $OutDir) {
     $OutDir = Join-Path $repoRoot 'temp\measure-wpf-shell'
 }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+. (Join-Path $PSScriptRoot 'filedo-cli.ps1')
+New-FileDoDirectory -Path $OutDir
 $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
 
 $winFormsExe = Join-Path $repoRoot 'dist\bin\filedo_win.exe'
@@ -29,9 +30,7 @@ if (-not (Test-Path -LiteralPath $wpfExe)) {
     throw "WPF executable not found: $wpfExe"
 }
 
-$existingWin = @(Get-Process -Name 'filedo_win' -ErrorAction SilentlyContinue)
-$existingWpf = @(Get-Process -Name 'filedo_wpf' -ErrorAction SilentlyContinue)
-if ($existingWin.Count -gt 0 -or $existingWpf.Count -gt 0) {
+if ((Test-FileDoProcessRunning -Name 'filedo_win') -or (Test-FileDoProcessRunning -Name 'filedo_wpf')) {
     throw "An active filedo_win or filedo_wpf window is already open; close it before running cold-start measurements."
 }
 
@@ -298,7 +297,7 @@ $samples | Export-Csv -LiteralPath $csvPath -NoTypeInformation -Encoding utf8
             throw "WinForms STA benchmark failed (exit $LASTEXITCODE): $($wfOut | Out-String)"
         }
     } finally {
-        Remove-Item -LiteralPath $wfScript -Force -ErrorAction SilentlyContinue
+        Remove-FileDoItem -Path $wfScript -Permanent -IgnoreErrors
     }
 
     $wpfCsv = Import-Csv -LiteralPath (Join-Path $OutDir 'wpf-page-timings.csv')

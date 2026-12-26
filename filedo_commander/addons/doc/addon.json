@@ -1,0 +1,86 @@
+{
+  "manifestVersion": 1,
+  "channelVersion": 1,
+  "id": "doc",
+  "name": "Document facts",
+  "version": "1.0.0",
+  "description": "Reports PDF, e-book, and Office page count, title, author, and subject in a separate process.",
+  "kinds": [
+    "column"
+  ],
+  "executable": "../../filedo_commander.exe",
+  "arguments": [
+    "--addon-doc"
+  ],
+  "defaultTimeoutSeconds": 15,
+  "columns": [
+    {
+      "id": "pages",
+      "name": "Pages",
+      "type": "number",
+      "align": "right",
+      "extensions": [
+        ".pdf",
+        ".epub",
+        ".fb2",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+        ".odt",
+        ".ods",
+        ".odp"
+      ]
+    },
+    {
+      "id": "title",
+      "name": "Title",
+      "type": "text",
+      "align": "left",
+      "extensions": [
+        ".pdf",
+        ".epub",
+        ".fb2",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+        ".odt",
+        ".ods",
+        ".odp"
+      ]
+    },
+    {
+      "id": "author",
+      "name": "Author",
+      "type": "text",
+      "align": "left",
+      "extensions": [
+        ".pdf",
+        ".epub",
+        ".fb2",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+        ".odt",
+        ".ods",
+        ".odp"
+      ]
+    },
+    {
+      "id": "subject",
+      "name": "Subject",
+      "type": "text",
+      "align": "left",
+      "extensions": [
+        ".pdf",
+        ".epub",
+        ".fb2",
+        ".docx",
+        ".xlsx",
+        ".pptx",
+        ".odt",
+        ".ods",
+        ".odp"
+      ]
+    }
+  ]
+}

@@ -34,7 +34,7 @@ func planFiletimeToUnixNano(ft int64) int64 {
 // Exists=false when absent) for stale-checked dry-run apply plans.
 func snapshotPathOnDisk(path string) (PlanFileSnapshot, error) {
 	clean := filepath.Clean(path)
-	if abs, err := filepath.Abs(clean); err == nil {
+	if abs, err := fsx.Abs(clean); err == nil {
 		clean = abs
 	}
 	info, err := os.Lstat(clean)
@@ -86,7 +86,7 @@ func snapshotPathOnDisk(path string) (PlanFileSnapshot, error) {
 // so directory delete/move plans detect modified, deleted, or newly added files.
 func snapshotDirChildren(root string) ([]PlanFileSnapshot, error) {
 	var paths []string
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
+	err := fsx.WalkDir(root, func(p string, d fs.DirEntry, werr error) error {
 		if werr != nil {
 			return werr
 		}

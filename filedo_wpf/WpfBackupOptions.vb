@@ -211,6 +211,16 @@ Public NotInheritable Class WpfBackupOptionsPanel
         _stemBox.IsEnabled = haveRetention
         _genNote.Visibility = If((_verb = "backup") AndAlso haveSet AndAlso Not haveDays, Visibility.Visible, Visibility.Collapsed)
         _keepDaysNote.Visibility = If((_verb = "backup") AndAlso haveDays AndAlso Not haveSet, Visibility.Visible, Visibility.Collapsed)
+        If _verb = "backup" Then
+            If haveRetention Then
+                _noteLabel.Visibility = Visibility.Collapsed
+            Else
+                _noteLabel.Text = If(sealedNow, L("shell_bk_note_sec"), L("shell_bk_note"))
+                _noteLabel.Visibility = Visibility.Visible
+            End If
+        Else
+            _noteLabel.Visibility = Visibility.Visible
+        End If
 
         Dim delNow = _delCheck.IsChecked.GetValueOrDefault()
         If delNow AndAlso Not _suffixCheck.IsChecked.GetValueOrDefault() Then
@@ -458,5 +468,12 @@ Public NotInheritable Class WpfBackupOptionsPanel
         _suspendEvents = False
         Raise()
     End Sub
+
+    Friend ReadOnly Property NoteTextForTest As String
+        Get
+            If _noteLabel Is Nothing OrElse _noteLabel.Visibility <> Visibility.Visible Then Return ""
+            Return If(_noteLabel.Text, "")
+        End Get
+    End Property
 
 End Class

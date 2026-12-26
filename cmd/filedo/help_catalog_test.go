@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -126,6 +128,26 @@ func TestHelpCatalog_ExtractCommandHelpQuery(t *testing.T) {
 	if q, ok := extractCommandHelpQuery([]string{"--help"}); ok {
 		t.Fatalf("standalone --help should go through isHelpWord, got %v", q)
 	}
+	// FILEDO-1271: the target, the values and nohist do not hide the command.
+	for line, want := range map[string]string{
+		"copy a b --help":                 "copy",
+		"copy a b --help nohist":          "copy",
+		"hash list --help":                "hash",
+		"C: speed 100 --help":             "speed",
+		"D:\\x cd del --help":             "cd",
+		"query past processes --help":     "query past",
+		"vd status x.fdd --help":          "vd status",
+		"backup set add x --help":         "backup set",
+		"wipe D:\\x --yes --help":         "wipe",
+		"nonsense thing --help":           "nonsense thing",
+		"find-text f --pattern --help":    "",
+		"run --timeout 5s -- prog --help": "",
+	} {
+		q, _ := extractCommandHelpQuery(strings.Fields(line))
+		if strings.Join(q, " ") != want {
+			t.Errorf("%q asks for the help of %q, want %q", line, strings.Join(q, " "), want)
+		}
+	}
 }
 
 func TestHelpCatalog_ShortAndFullUsageContracts(t *testing.T) {
@@ -149,6 +171,71 @@ func TestHelpCatalog_ShortAndFullUsageContracts(t *testing.T) {
 		if !strings.Contains(full, needle) {
 			t.Errorf("fullUsageText() missing %q", needle)
 		}
+	}
+}
+
+// filedo -? (shortUsage) and filedo help (fullUsageText) must name every shared switch of the catalog,
+// --events included, so neither text can lose a common switch silently.
+func TestHelpCatalog_SharedSwitchesAgree(t *testing.T) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		t.Fatalf("loadHelpCatalog failed: %v", err)
+	}
+	full := fullUsageText()
+	for _, so := range cat.SharedOptions {
+		if !strings.Contains(shortUsage, so.Spelling) {
+			t.Errorf("filedo -? does not list shared switch %q", so.Spelling)
+		}
+		if !strings.Contains(full, so.Spelling) {
+			t.Errorf("filedo help does not list shared switch %q", so.Spelling)
+		}
+	}
+	if !strings.Contains(shortUsage, "--events") || !strings.Contains(full, "--events") {
+		t.Errorf("--events must be listed by both filedo -? and filedo help")
+	}
+}
+
+// FILEDO-1319: every supervised command (everything that reaches InitEventManager in main.go)
+// references the shared option "events", so `filedo help <command>` and its JSON card list --events.
+// Non-supervised commands (app, developer, mcp, can, copies) exit before InitEventManager and do not.
+func TestHelpCatalog_EventsSharedOptionRefs(t *testing.T) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		t.Fatalf("loadHelpCatalog failed: %v", err)
+	}
+	nonSupervised := map[string]bool{
+		"can":    true,
+		"copies": true,
+		"mcp":    true,
+	}
+	var supervisedCount, excludedCount int
+	for _, cmd := range cat.Commands {
+		wantEvents := cmd.Family != "app" && cmd.Family != "developer" && !nonSupervised[cmd.Name]
+		hasEvents := false
+		for _, ref := range cmd.SharedOptionRefs {
+			if ref == "events" {
+				hasEvents = true
+				break
+			}
+		}
+		if hasEvents != wantEvents {
+			t.Errorf("%s (family=%s): sharedOptionRefs has events=%v, want %v", cmd.Name, cmd.Family, hasEvents, wantEvents)
+		}
+		if wantEvents {
+			supervisedCount++
+			card, ok := renderHelpForQuery(strings.Fields(cmd.Name))
+			if !ok {
+				t.Fatalf("renderHelpForQuery(%q) returned false", cmd.Name)
+			}
+			if !strings.Contains(card, "SHARED OPTIONS:") || !strings.Contains(card, "--events") {
+				t.Errorf("%s help card must list --events under SHARED OPTIONS:\n%s", cmd.Name, card)
+			}
+		} else {
+			excludedCount++
+		}
+	}
+	if supervisedCount == 0 || excludedCount == 0 {
+		t.Fatalf("unexpected command counts: supervised=%d excluded=%d", supervisedCount, excludedCount)
 	}
 }
 
@@ -192,5 +279,118 @@ func TestHelpCatalog_DispatchHelpAndUnknown(t *testing.T) {
 	}
 	if err := dispatchLine([]string{"help", "nonexistent-verb-xyz"}, hl, false); err == nil {
 		t.Fatal("expected error for unknown command help")
+	}
+}
+
+func TestHelpCatalog_JSONPayloadCompleteness(t *testing.T) {
+	cat, err := loadHelpCatalog()
+	if err != nil {
+		t.Fatalf("loadHelpCatalog failed: %v", err)
+	}
+	for _, cmd := range cat.Commands {
+		data, numbers, found, err := buildHelpQueryPayload(strings.Fields(cmd.Name))
+		if err != nil || !found {
+			t.Fatalf("buildHelpQueryPayload(%q) = found:%v err:%v", cmd.Name, found, err)
+		}
+		if data["kind"] != "command" {
+			t.Errorf("%s payload kind=%v, want command", cmd.Name, data["kind"])
+		}
+		if got, ok := data["command"].(*helpCommand); !ok || got.Name != cmd.Name {
+			t.Errorf("%s payload command mismatch: %#v", cmd.Name, data["command"])
+		}
+		if _, ok := data["sharedOptions"].([]helpSharedOption); !ok {
+			t.Errorf("%s payload sharedOptions missing", cmd.Name)
+		}
+		if _, ok := data["targetKinds"].([]helpTargetKind); !ok {
+			t.Errorf("%s payload targetKinds missing", cmd.Name)
+		}
+		if numbers["parameterCount"] != len(cmd.Parameters) {
+			t.Errorf("%s parameterCount=%v, want %d", cmd.Name, numbers["parameterCount"], len(cmd.Parameters))
+		}
+	}
+}
+
+func TestAppCommandHelp_TextAndJSON(t *testing.T) {
+	savedOut := appCmdOut
+	defer func() { appCmdOut = savedOut }()
+
+	// 1. Text help card on `--help` and `--help --json=false`.
+	for _, argv := range [][]string{
+		{"status", "--help"},
+		{"status", "--help", "--json=false"},
+		{"status", "--json=false", "--help"},
+	} {
+		var buf bytes.Buffer
+		appCmdOut = &buf
+		e, rest := appCommandOf(argv)
+		if e == nil {
+			t.Fatalf("appCommandOf(%v) returned nil", argv)
+		}
+		handled, code := tryAppCommandHelp(e, rest)
+		if !handled || code != 0 {
+			t.Fatalf("tryAppCommandHelp(%v) = (%v, %d), want (true, 0)", argv, handled, code)
+		}
+		if !strings.Contains(buf.String(), "FileDO - status") || !strings.Contains(buf.String(), "SYNOPSIS:") {
+			t.Errorf("text help for %v unexpected: %s", argv, buf.String())
+		}
+	}
+
+	// 2. Single-line JSON help card for single-word and multi-word app commands.
+	for _, tc := range []struct {
+		argv     []string
+		wantName string
+	}{
+		{[]string{"status", "--help", "--json"}, "status"},
+		{[]string{"status", "--json", "--help"}, "status"},
+		{[]string{"status", "--help", "--json=true"}, "status"},
+		{[]string{"job", "list", "--help", "--json"}, "job list"},
+	} {
+		var buf bytes.Buffer
+		appCmdOut = &buf
+		e, rest := appCommandOf(tc.argv)
+		if e == nil {
+			t.Fatalf("appCommandOf(%v) returned nil", tc.argv)
+		}
+		handled, code := tryAppCommandHelp(e, rest)
+		if !handled || code != 0 {
+			t.Fatalf("tryAppCommandHelp(%v) = (%v, %d), want (true, 0)", tc.argv, handled, code)
+		}
+		raw := strings.TrimRight(buf.String(), "\r\n")
+		if strings.Contains(raw, "\n") {
+			t.Fatalf("expected one JSON line for %v, got %q", tc.argv, raw)
+		}
+		var ans machineAnswer
+		if err := json.Unmarshal([]byte(raw), &ans); err != nil {
+			t.Fatalf("invalid JSON for %v: %v (%s)", tc.argv, err, raw)
+		}
+		if ans.SchemaVersion != SchemaVersion || ans.Command != "help" || ans.Status != "done" || ans.Verdict != string(VerdictDone) || ans.ExitCode != 0 {
+			t.Fatalf("unexpected envelope for %v: %+v", tc.argv, ans)
+		}
+		cmdObj, _ := ans.Data["command"].(map[string]interface{})
+		if ans.Data["kind"] != "command" || cmdObj["name"] != tc.wantName {
+			t.Errorf("for %v: kind=%v command.name=%v, want command / %q", tc.argv, ans.Data["kind"], cmdObj["name"], tc.wantName)
+		}
+	}
+
+	// 3. Invalid `--json=<bad>` value refuses with exit 10 JSON line.
+	var badBuf bytes.Buffer
+	appCmdOut = &badBuf
+	e, rest := appCommandOf([]string{"status", "--help", "--json=maybe"})
+	handled, code := tryAppCommandHelp(e, rest)
+	if !handled || code != 10 {
+		t.Fatalf("invalid --json value: got (%v, %d), want (true, 10)", handled, code)
+	}
+	var badAns machineAnswer
+	if err := json.Unmarshal(bytes.TrimSpace(badBuf.Bytes()), &badAns); err != nil {
+		t.Fatalf("invalid JSON on bad --json value: %v (%s)", err, badBuf.String())
+	}
+	if badAns.Status != "refused" || badAns.Reason != reasonBadArgument || badAns.ExitCode != 10 {
+		t.Fatalf("unexpected refusal envelope: %+v", badAns)
+	}
+
+	// 4. Normal app-command invocation is not intercepted.
+	e2, rest2 := appCommandOf([]string{"status", "--json"})
+	if handled2, _ := tryAppCommandHelp(e2, rest2); handled2 {
+		t.Fatal("status --json should not be intercepted as help")
 	}
 }

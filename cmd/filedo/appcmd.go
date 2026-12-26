@@ -31,6 +31,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,6 +88,7 @@ type appCmdFamilyOp struct {
 	Synopsis     string   `json:"synopsis"`
 	Options      []string `json:"options,omitempty"`
 	SupportsJSON bool     `json:"supportsJson,omitempty"`
+	ExitCodes    []int    `json:"exitCodes,omitempty"`
 }
 
 type appCmdFamily struct {
@@ -248,10 +250,15 @@ func loadAppCmdHeader() (*appCmdManifest, error) {
 // appCommandOf reports which manifest verb the command line starts with and
 // the arguments after its words. A verb is one or two words (rule 1), compared
 // without regard to case; the longest match wins. Aliases are not matched here:
-// an alias keeps the start it always made.
+// an alias keeps the start it always made. The one spelling read here is the
+// conventional `--version` (FILEDO-0395): it is `version`, with the arguments
+// after it read as `version`'s own, in any letter case.
 func appCommandOf(args []string) (*appCmdEntry, []string) {
 	if len(args) == 0 {
 		return nil, nil
+	}
+	if strings.EqualFold(args[0], "--version") {
+		args = append([]string{"version"}, args[1:]...)
 	}
 	if !appCmdFirstWords[strings.ToLower(args[0])] {
 		return nil, nil
@@ -286,6 +293,54 @@ func appCommandOf(args []string) (*appCmdEntry, []string) {
 		return nil, nil
 	}
 	return best, args[bestWords:]
+}
+
+// appCommandLine puts a call of an app command into the order its parser reads:
+// the verb first. The switches shared by every call may stand before it, and the
+// ones that keep a run out of the history are dropped, because an app command is
+// never recorded there. Any other call comes back as it was typed.
+func appCommandLine(args []string) []string {
+	isJSON := func(a string) bool { ok, _, _, _ := parseOptionalJSONFlag(a); return ok }
+	first := 0
+	for first < len(args) && (isJSON(args[first]) || isIdleAppSwitch(args[first])) {
+		first++
+	}
+	if first == len(args) {
+		return args
+	}
+	e, _ := appCommandOf(args[first:])
+	if e == nil {
+		return args
+	}
+	line := make([]string, 0, len(args))
+	value := false // the word belongs to the option before it
+	for i, a := range args[first:] {
+		if a == "--" {
+			line = append(line, args[first+i:]...)
+			break
+		}
+		if !value && isIdleAppSwitch(a) {
+			continue
+		}
+		line = append(line, a)
+		value = !value && slices.ContainsFunc(e.Args, func(s appCmdArg) bool {
+			return s.Kind != "bool" && strings.EqualFold(a, "--"+s.Name)
+		})
+	}
+	for _, a := range args[:first] {
+		if isJSON(a) {
+			line = append(line, a)
+		}
+	}
+	return line
+}
+
+// isIdleAppSwitch names the global switches with nothing to do on an app command: it writes no history
+// and prints no banner.
+func isIdleAppSwitch(a string) bool { return isNoHistSwitch(a) || strings.EqualFold(a, quietFlag) }
+
+func isNoHistSwitch(a string) bool {
+	return isNoHistToken(a) || strings.EqualFold(a, fdsecNoHistoryFlag)
 }
 
 // appCmdServedHere reports whether filedo.exe is the front of a verb: the entry's
@@ -337,7 +392,7 @@ func parseAppCmdArgs(e *appCmdEntry, args []string) (appCmdOptions, string) {
 			}
 		}
 		if spec == nil {
-			return nil, fmt.Sprintf("--%s is not an option of %s; see filedo commands", name, e.Name)
+			return nil, fmt.Sprintf("unknown option %q for %s; see filedo commands", "--"+name, e.Name)
 		}
 		key := strings.ToLower(spec.Name)
 		if _, dup := out[key]; dup {
@@ -435,6 +490,9 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 		if problem != "" {
 			return refuse("refused", 10, "bad-argument", problem)
 		}
+		if opts["compact"] == "true" {
+			return printAppCmdNames(jsonOut)
+		}
 		return printAppCmdList(jsonOut, opts["developer"] == "true")
 	case "version":
 		if _, problem := parseAppCmdArgs(e, args); problem != "" {
@@ -445,11 +503,51 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 		return printAppCmdResponse(appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: reqID, Command: e.Name, Status: "done", Verdict: string(VerdictDone), ExitCode: 0,
 			Message: fmt.Sprintf("%s %s, commands %s", m.Product, version, m.CliVersion), Data: data}, jsonOut)
 	}
+	// `job list` (APP-COMMANDS 0.10 section 14 item AG.2, forward never, coldStart
+	// oneshot): always answered here from the run cards, with or without the
+	// window program; the pipe is never touched. The window program keeps its own
+	// snapshot for the GUI consumers that ask it directly.
+	if e.Name == "job list" {
+		opts, problem := parseAppCmdArgs(e, args)
+		if problem != "" {
+			return refuse("refused", 10, "bad-argument", problem)
+		}
+		state := "all"
+		if s, given := opts["state"]; given && s != "" {
+			state = s
+		}
+		return printAppCmdResponse(jobListFromCards(reqID, state), jsonOut)
+	}
 	if e.isForwardNever() {
 		return refuse("refused", 10, "unknown-verb", fmt.Sprintf("%s runs in its own process and is not forwarded.", e.Name))
 	}
 
-	req := appCmdRequest{SchemaVersion: appCmdSchemaVersion, Command: e.Name, Args: append([]string{}, args...), Origin: "cli", RequestID: reqID, Wait: "done"}
+	// Run cards (FILEDO-0415, APP-COMMANDS 0.10 section 14): `job stop --id`
+	// stops one run through its stop file without the window program, and
+	// `job list --state` filters here, so the window program never sees it.
+	forwardArgs := args
+	parseArgs := args
+	switch e.Name {
+	case "job stop":
+		opts, problem := parseAppCmdArgs(e, args)
+		if problem != "" {
+			return refuse("refused", 10, "bad-argument", problem)
+		}
+		if id, given := opts["id"]; given {
+			if _, both := opts["where"]; both {
+				return refuse("refused", 10, "bad-argument", "job stop takes --id or --where, not both")
+			}
+			return printAppCmdResponse(jobStopByIDAnswer(id, reqID), jsonOut)
+		}
+	case "job run":
+		// FILEDO-0416: checked here, handed whole to the job host.
+		if reason, problem := jobRunProblem(e, args); problem != "" {
+			return refuse("refused", 10, reason, problem)
+		}
+		parseArgs, _, _ = splitJobRunArgs(args)
+	}
+
+	req := appCmdRequest{SchemaVersion: appCmdSchemaVersion, Command: e.Name, Args: append([]string{}, forwardArgs...), Origin: "cli", RequestID: reqID, Wait: "done"}
 	if wd, err := os.Getwd(); err == nil {
 		req.WorkingDir = wd
 	}
@@ -485,7 +583,7 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 	}
 
 	// No first instance: the verb's coldStart decides (rule 10).
-	if _, problem := parseAppCmdArgs(e, args); problem != "" {
+	if _, problem := parseAppCmdArgs(e, parseArgs); problem != "" {
 		return refuse("refused", 10, "bad-argument", problem)
 	}
 	switch e.ColdStart {
@@ -558,7 +656,8 @@ func appCmdStartArgs(verb string) []string {
 	switch verb {
 	case "disk-manager show":
 		return []string{"--disks"}
-	case "tray start":
+	case "tray start", "job run":
+		// job run: the job host lives in the tray program (FILEDO-0416).
 		return []string{"--startup", "--tray"}
 	}
 	return nil
@@ -660,7 +759,7 @@ func printAppCmdResponse(resp appCmdResponse, jsonOut bool) int {
 		if resp.Status == "done" || resp.Status == "accepted" {
 			fmt.Fprintln(appCmdOut, resp.Message)
 		} else {
-			fmt.Fprintln(appCmdErr, resp.Message)
+			fmt.Fprintln(appCmdErr, asErrorLine(resp.Message))
 		}
 	}
 	if len(resp.Data) > 0 && (resp.Status == "done" || resp.Status == "accepted") {
@@ -674,10 +773,22 @@ func printAppCmdResponse(resp appCmdResponse, jsonOut bool) int {
 				printAppCmdJobs(resp.Data[k])
 				continue
 			}
+			if k == "queues" {
+				printAppCmdQueues(resp.Data[k])
+				continue
+			}
 			fmt.Fprintf(appCmdOut, "  %s: %v\n", k, resp.Data[k])
 		}
 	}
 	return resp.ExitCode
+}
+
+// asErrorLine begins a refusal as every other command of the program does.
+func asErrorLine(message string) string {
+	if strings.HasPrefix(message, "Error: ") {
+		return message
+	}
+	return "Error: " + message
 }
 
 // printAppCmdJobs prints the `jobs` array of `job list` one run to a line: where,
@@ -696,19 +807,58 @@ func printAppCmdJobs(v interface{}) {
 		if pct, ok := j["percent"].(float64); ok {
 			line += fmt.Sprintf(" %d%%", int(pct))
 		}
+		// A run card (FILEDO-0415) says its id, who ran it and, when done, its verdict.
+		if id, _ := j["runId"].(string); id != "" {
+			line += " " + id
+			if o, _ := j["origin"].(string); o != "" {
+				line += " (" + o + ")"
+			}
+			if at, err := time.Parse(time.RFC3339, fmt.Sprint(j["startedAt"])); err == nil {
+				line += " started " + at.Local().Format("2006-01-02 15:04:05")
+			}
+			if v, _ := j["verdict"].(string); v != "" {
+				line += " " + v
+				if reason, _ := j["reason"].(string); reason != "" {
+					line += " (reason: " + reason + ")"
+				}
+			}
+		}
 		fmt.Fprintln(appCmdOut, strings.TrimRight(line, " "))
 	}
 }
 
-// printAppCmdList is `commands`: the embedded manifest as it ships, or one
+// printAppCmdQueues prints the `queues` array of `job list` one named queue to a
+// line: its name, then its hold and its fixed clash rule when it has them.
+func printAppCmdQueues(v interface{}) {
+	list, _ := v.([]interface{})
+	for _, item := range list {
+		q, _ := item.(map[string]interface{})
+		name, _ := q["name"].(string)
+		line := "  queue " + name
+		if held, _ := q["held"].(bool); held {
+			line += " held"
+		}
+		if rule, _ := q["clashRule"].(string); rule != "" {
+			line += " on-conflict " + rule
+		}
+		fmt.Fprintln(appCmdOut, line)
+	}
+}
+
+// printAppCmdList is `commands`: the embedded manifest as one JSON line, or one
 // readable line per verb (rule 17), hiding developer verbs unless --developer
-// is given (item D) and listing families underneath (item B).
+// is given (item D) and listing families underneath (item B). The manifest is
+// printed without its indentation (FILEDO-1492): a script reads the answer line
+// by line, and 6,400 lines cost it more than the whole run of this process.
 func printAppCmdList(jsonOut, showDeveloper bool) int {
 	if jsonOut {
-		_, _ = appCmdOut.Write(appCmdManifestBytes)
-		if !bytes.HasSuffix(appCmdManifestBytes, []byte("\n")) {
-			fmt.Fprintln(appCmdOut)
+		var line bytes.Buffer
+		if err := json.Compact(&line, appCmdManifestBytes); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 14
 		}
+		line.WriteByte('\n')
+		_, _ = appCmdOut.Write(line.Bytes())
 		return 0
 	}
 	m, _ := loadAppCmdManifest()
@@ -745,6 +895,60 @@ func printAppCmdList(jsonOut, showDeveloper bool) int {
 			}
 		}
 	}
+	return 0
+}
+
+// printAppCmdNames answers `commands --compact`: the names and the options they
+// take, in the shape of the manifest, about a tenth of its size. A script asks
+// this once to know what the installed FileDO can do (FILEDO-1212).
+func printAppCmdNames(jsonOut bool) int {
+	type op struct {
+		Name    string   `json:"name"`
+		Options []string `json:"options"`
+	}
+	type family struct {
+		Name       string `json:"name"`
+		Operations []op   `json:"operations"`
+	}
+	var full struct {
+		SchemaVersion int      `json:"schemaVersion"`
+		Product       string   `json:"product"`
+		CliVersion    string   `json:"cliVersion"`
+		Families      []family `json:"families"`
+		Commands      []struct {
+			Name string `json:"name"`
+			Args []struct {
+				Name string `json:"name"`
+			} `json:"args"`
+		} `json:"commands"`
+	}
+	if err := json.Unmarshal(appCmdManifestBytes, &full); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 14
+	}
+	commands := make([]op, 0, len(full.Commands))
+	for _, c := range full.Commands {
+		o := op{Name: c.Name, Options: []string{}}
+		for _, a := range c.Args {
+			o.Options = append(o.Options, "--"+a.Name)
+		}
+		commands = append(commands, o)
+	}
+	if !jsonOut {
+		for _, f := range append(full.Families, family{Operations: commands}) {
+			for _, o := range f.Operations {
+				fmt.Fprintf(appCmdOut, "%s  %s\n", o.Name, strings.Join(o.Options, " "))
+			}
+		}
+		return 0
+	}
+	line, err := json.Marshal(map[string]any{"schemaVersion": full.SchemaVersion, "product": full.Product, "cliVersion": full.CliVersion,
+		"compact": true, "families": full.Families, "commands": commands})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 14
+	}
+	_, _ = appCmdOut.Write(append(line, '\n'))
 	return 0
 }
 

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Справка - Инструменты FileDO для выделенного</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Оглавление справки</a><span class="sep" aria-hidden="true">/</span><span>Инструменты FileDO для выделенного</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Справка по окну</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>Инструменты FileDO для выделенного</h1></div>
+    <p class="lead">Контрольные суммы, дубликаты, защита, стирание и другое</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-tools.ru.dark.png" width="1167" height="754" alt="Инструменты FileDO для выделенного: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-tools.ru.light.png" width="1167" height="754" alt="">
+    </div>
+    <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
+  </figure>
+
+  <h2>В каком порядке</h2>
+  <ol class="order">
+    <li>Сделайте выделение <a class="ref" href="#e-selection">1</a>, затем выберите инструмент в меню правой кнопки.</li>
+  </ol>
+
+  <h2>Элементы окна</h2>
+  <div class="elements">
+    <details class="el" id="e-selection">
+      <summary><span class="mk">1</span><span><span class="name">Выделение</span><span class="one">Инструменты работают с выделенным.</span></span></summary>
+      <div class="full">
+        <p>Выделите объекты или встаньте на один и щёлкните правой кнопкой: подходящие инструменты есть в меню и в списке команд. Внутри архива и открытого защищённого файла они не предлагаются. Долгие выполняются в фоне как задания на полосе заданий.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-sizes">
+      <summary><span class="mk">2</span><span><span class="name">Размеры всех папок</span><span class="one">Считает все папки в панели.</span></span></summary>
+      <div class="full">
+        <p>Размеры появляются в строке под списком. Ничего не записывается.</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-checksums">
+      <summary><span class="mk">3</span><span><span class="name">Контрольные суммы</span><span class="one">Вычисляет контрольные суммы выделенного.</span></span></summary>
+      <div class="full">
+        <p>Фоновое задание читает выделенные файлы и папки и вычисляет их контрольные суммы.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-duplicates">
+      <summary><span class="mk">4</span><span><span class="name">Найти дубликаты</span><span class="one">Ищет файлы с одинаковым содержимым.</span></span></summary>
+      <div class="full">
+        <p>Открывается окно «Дубликаты файлов»: поиск идёт в фоне, а удаляется только то, что вы выберете. Нажмите в нём F1, чтобы открыть его справку.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-backup">
+      <summary><span class="mk">5</span><span><span class="name">Резервная копия папки</span><span class="one">Создаёт проверенный zip папки.</span></span></summary>
+      <div class="full">
+        <p>Zip-архив попадает в папку другой панели или рядом с самой папкой, если это то же место.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-offload">
+      <summary><span class="mk">6</span><span><span class="name">Переместить с проверкой</span><span class="one">Скопировать, перечитать, оригинал - в корзину.</span></span></summary>
+      <div class="full">
+        <p>Каждый объект копируется в папку другой панели, копия перечитывается и сравнивается по SHA-256, и только потом оригинал уходит в корзину. На каждый объект - своё задание.</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-secure">
+      <summary><span class="mk">7</span><span><span class="name">Защита паролем (.fd-sec)</span><span class="one">Защитить, восстановить или открыть на время.</span></span></summary>
+      <div class="full">
+        <p>«Защитить паролем», «Восстановить из .fd-sec» и «Открыть .fd-sec на время» открывают FileDO в отдельном консольном окне, где он спрашивает пароль. Пароль никогда не попадает в командную строку, историю или журнал задания.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wipe">
+      <summary><span class="mk">8</span><span><span class="name">Стереть без восстановления</span><span class="one">Для подтверждения введите WIPE.</span></span></summary>
+      <div class="full">
+        <p>Стёртое вернуть нельзя. Ничего не происходит, пока вы не введёте слово WIPE. Для корня системного диска и папки Windows инструмент отказывается работать.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-drive">
+      <summary><span class="mk">9</span><span><span class="name">Инструменты диска</span><span class="one">Только для флешек и USB-дисков.</span></span></summary>
+      <div class="full">
+        <p>Щёлкните правой кнопкой по съёмному диску. «Проверить настоящий объём диска» проверяет, вмещает ли он столько, сколько заявлено. «Удалить тестовые файлы FileDO с диска» удаляет только оставленные FileDO тестовые файлы FILL_ и speedtest_, предварительно спросив; по умолчанию выбрана отмена. На системном диске эти инструменты не работают.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-vdisks">
+      <summary><span class="mk">10</span><span><span class="name">Виртуальные диски</span><span class="one">Диски FileDO на панели дисков.</span></span></summary>
+      <div class="full">
+        <p>В меню дисков есть «Виртуальные диски»: все диски, зарегистрированные в FileDO, подключённые и нет. Один щелчок подключает диск (с запросом Windows, где он нужен) и открывает его в панели. Щелчок по подключённому диску отключает его. В сборке из Microsoft Store этого пункта нет: Windows не позволяет программе из Store подключать такие диски.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name">Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+      <div class="full">
+        <p>Нажмите F1 или кнопку «Справка».</p>
+        <dl class="facts">
+          <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>См. также</h2>
+  <ul class="related">
+    <li><a href="commander-duplicates.html"><b>Дубликаты файлов</b><span class="pill">Окно</span><small>Найдите файлы с одинаковым содержимым и оставьте по одной копии.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Сравнение папок</b><span class="pill">Окно</span><small>Посмотрите, чем отличаются две папки, и приведите их к одному виду.</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Полоса заданий</b><span class="pill">Окно</span><small>Что выполняется и ждёт - под панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Окно</span><small>Работайте с файлами и папками в двух панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Оглавление справки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

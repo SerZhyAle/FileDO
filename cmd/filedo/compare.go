@@ -24,6 +24,7 @@ type fileMeta struct {
 	rel  string
 	size int64
 	mod  time.Time
+	link bool // a link, not a file; for a file symlink size and mod are the target's
 }
 
 type diffEntry struct {
@@ -53,7 +54,9 @@ type CompareResult struct {
 	DiffSourceSize int64
 	DiffTargetSize int64
 
-	Diffs []diffEntry
+	Diffs      []diffEntry
+	OnlySource []fileMeta
+	OnlyTarget []fileMeta
 }
 
 // folderScan is one side of a compare: its files, and what could not be
@@ -82,6 +85,8 @@ type compareOptions struct {
 	// assumeYes: --yes skips the question before the delete phase, never a
 	// safety check (AUD-16-F1).
 	assumeYes bool
+	// noReport: --no-report leaves no compare_report_*.log in the current folder.
+	noReport bool
 	// permanent: --permanent / --no-undo deletes permanently without Recycle Bin or undo run.
 	permanent bool
 }
@@ -102,6 +107,8 @@ func splitCompareArgs(extra []string) (compareOptions, []string) {
 			opts.assumeYes = true
 		case "--permanent", "--no-undo":
 			opts.permanent = true
+		case "--no-report":
+			opts.noReport = true
 		case "nohist", "no_history":
 		default:
 			rest = append(rest, a)
@@ -118,6 +125,8 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	// Validate
 	if info, err := os.Stat(src); err != nil {
 		return preRunError(fmt.Errorf("source is not accessible: %s: %w", sourcePath, err))
+	} else if dinfo, derr := os.Stat(dst); derr == nil && info.Mode().IsRegular() && dinfo.Mode().IsRegular() {
+		return compareTwoFiles(src, dst, info, dinfo, extraArgs)
 	} else if !info.IsDir() {
 		return exitClassf(10, "source is not a directory: %s", sourcePath)
 	}
@@ -136,6 +145,10 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	}
 	if overlap {
 		return overlapError("compare", sourcePath, targetPath)
+	}
+
+	if syncPlanRequested(extraArgs) {
+		return handleCompareSyncPlan(src, dst, extraArgs)
 	}
 
 	opts, extra := splitCompareArgs(extraArgs)
@@ -191,14 +204,31 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	}
 
 	start := time.Now()
-	fmt.Printf("🔍 Comparing folders...\n  Source: %s\n  Target: %s\n\n", src, dst)
+	notef("🔍 Comparing folders...\n  Source: %s\n  Target: %s\n\n", src, dst)
 
+	// The `progress` event (FILEDO-0412): the walk has no totals until it ends,
+	// so the first event says "unknown" and the second reports both sides read.
+	jp := startJobProgress("compare", 0, 0)
 	srcScan, dstScan := scanComparePair(src, dst)
 	res := compareScans(src, dst, srcScan, dstScan)
+	scanned, scannedBytes := res.SourceTotalFiles+res.TargetTotalFiles, res.SourceTotalSize+res.TargetTotalSize
+	jp.SetTotals(scanned, scannedBytes, !runStopRequested())
+	jp.Finish(scanned, scannedBytes)
 	if guardTimeBudgetExpired() && !runStopRequested() {
 		runNumber("totalSource", res.SourceTotalFiles)
 		runNumber("totalTarget", res.TargetTotalFiles)
 		return guardBudgetErr(fmt.Sprintf("scanned %d source and %d target file(s)", res.SourceTotalFiles, res.TargetTotalFiles))
+	}
+	// --by-hash answers on content: equal size alone does not make a pair the
+	// same file (FILEDO-1145).
+	var hashProblems []string
+	if opts.byHash {
+		hashProblems = hashSameSizePairs(res, srcScan, dstScan)
+		if guardTimeBudgetExpired() && !runStopRequested() {
+			runNumber("totalSource", res.SourceTotalFiles)
+			runNumber("totalTarget", res.TargetTotalFiles)
+			return guardBudgetErr("hashed part of the pairs")
+		}
 	}
 	// The counts ride the result event in every mode (SP-0130 R2, published
 	// as CLI-EVENT-STREAM rule 16): a program reads the comparison from the
@@ -214,11 +244,12 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	fmt.Printf("Summary:\n")
 	fmt.Printf("  Only in source: %d files, %s\n", res.OnlySourceFiles, formatBytesShort(uint64(res.OnlySourceSize)))
 	fmt.Printf("  Only in target: %d files, %s\n", res.OnlyTargetFiles, formatBytesShort(uint64(res.OnlyTargetSize)))
-	fmt.Printf("  Present in both (same size): %d files, %s\n", res.SameFiles, formatBytesShort(uint64(res.SameSize)))
+	sameBy, diffBy := pairLabels(opts.byHash)
+	fmt.Printf("  Present in both (%s): %d files, %s\n", sameBy, res.SameFiles, formatBytesShort(uint64(res.SameSize)))
 	if res.DiffFiles > 0 {
-		fmt.Printf("  Present in both (different size): %d files, src=%s, dst=%s\n", res.DiffFiles, formatBytesShort(uint64(res.DiffSourceSize)), formatBytesShort(uint64(res.DiffTargetSize)))
+		fmt.Printf("  Present in both (%s): %d files, src=%s, dst=%s\n", diffBy, res.DiffFiles, formatBytesShort(uint64(res.DiffSourceSize)), formatBytesShort(uint64(res.DiffTargetSize)))
 	} else {
-		fmt.Printf("  Present in both (different size): %d files\n", res.DiffFiles)
+		fmt.Printf("  Present in both (%s): %d files\n", diffBy, res.DiffFiles)
 	}
 	fmt.Printf("  Total on source: %d files, %s\n", res.SourceTotalFiles, formatBytesShort(uint64(res.SourceTotalSize)))
 	fmt.Printf("  Total on target: %d files, %s\n", res.TargetTotalFiles, formatBytesShort(uint64(res.TargetTotalSize)))
@@ -227,6 +258,15 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	// a file under an unreadable folder shows up as "only on the other
 	// side", which is not the truth (CHK-06).
 	var problems []string
+	if len(hashProblems) > 0 {
+		for i, e := range hashProblems {
+			runItem("failed", "pair", e)
+			if i < 10 {
+				fmt.Printf("  %s\n", e)
+			}
+		}
+		problems = append(problems, strings.Join(hashProblems, "; "))
+	}
 	for _, side := range []struct {
 		name string
 		scan *folderScan
@@ -258,12 +298,17 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	fmt.Printf("\nCompleted in %s\n", formatDuration(time.Since(start)))
 
 	// Write detailed log unless --json or --dry-run was requested (FILEDO-0297: no litter in cwd).
-	if !jsonOutputMode && !isDryRun() {
+	if !jsonOutputMode && !isDryRun() && !opts.noReport {
 		logName := makeCompareLogName()
-		if err := writeCompareLog(logName, res, time.Since(start)); err != nil {
+		if err := writeCompareLog(logName, res, opts.byHash, time.Since(start)); err != nil {
 			fmt.Printf("Warning: cannot write log file: %v\n", err)
 		} else {
 			fmt.Printf("Log saved to %s\n", logName)
+			if abs, aerr := fsx.Abs(logName); aerr == nil {
+				runReportFile(abs)
+			} else {
+				runReportFile(logName)
+			}
 		}
 	}
 
@@ -289,7 +334,7 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 		if runStopRequested() {
 			return nil
 		}
-		return judgeCompareStrict(src, dst, opts, res, srcScan, dstScan)
+		return judgeCompareStrict(opts, res, srcScan, dstScan)
 	}
 	return nil
 }
@@ -311,72 +356,33 @@ func compareStrictRequested(extra []string) bool {
 // judgeCompareStrict is --strict's verdict side (SP-0130 R1). A pair is the
 // same file when its size and modification time match - the rule the delete
 // phase applies - or, with --by-hash, when its content hashes the same,
-// whatever the times say. A file only on one side differs, and the numbers
+// whatever the times say (hashSameSizePairs has judged that already). A file only on one side differs, and the numbers
 // the result carries are this mode's comparison, so the verdict is the
 // numbers' own answer. The scans' unreadable entries were handled by the
-// caller; a pair that cannot be hashed ends Not proven here.
-func judgeCompareStrict(srcRoot, dstRoot string, opts compareOptions, res *CompareResult, srcScan, dstScan *folderScan) error {
+// caller, and so were the pairs that could not be hashed.
+func judgeCompareStrict(opts compareOptions, res *CompareResult, srcScan, dstScan *folderScan) error {
 	var samePairs, diffPairs int64
-	var diffNames, hashProblems []string
-
-	type strictHashJob struct {
-		rel    string
-		srcAbs string
-		dstAbs string
-		eq     bool
-		err    error
-	}
-	var hashJobs []strictHashJob
-	for key, s := range srcScan.files {
-		d, ok := dstScan.files[key]
-		if !ok {
-			continue // only on the source side: counted already
+	var diffNames []string
+	if opts.byHash {
+		// hashSameSizePairs already judged every pair by content, and a pair
+		// it could not read ended the run before this point.
+		samePairs, diffPairs = res.SameFiles, res.DiffFiles
+		for _, d := range res.Diffs {
+			diffNames = append(diffNames, d.relPath)
 		}
-		if opts.byHash && s.size == d.size {
-			hashJobs = append(hashJobs, strictHashJob{
-				rel:    s.rel,
-				srcAbs: filepath.Join(srcRoot, s.rel),
-				dstAbs: filepath.Join(dstRoot, d.rel),
-			})
-			continue
-		}
-		if s.size == d.size && sameModTime(s.mod, d.mod) {
-			samePairs++
-		} else {
-			diffPairs++
-			diffNames = append(diffNames, s.rel)
-		}
-	}
-
-	if len(hashJobs) > 0 {
-		sort.Slice(hashJobs, func(i, j int) bool { return hashJobs[i].rel < hashJobs[j].rel })
-		workers := workersForPaths(WorkloadCPURead, srcRoot, dstRoot)
-		parallelForEach(workers, hashJobs, guardBudgetStop(), func(idx int, job strictHashJob) {
-			eqBytes, err := sameContent(job.srcAbs, job.dstAbs)
-			hashJobs[idx].eq = eqBytes
-			hashJobs[idx].err = err
-		})
-		if guardTimeBudgetExpired() && !runStopRequested() {
-			return guardBudgetErr(fmt.Sprintf("hashed part of %d pair(s)", len(hashJobs)))
-		}
-		if runStopRequested() {
-			return nil
-		}
-		for _, job := range hashJobs {
-			if job.err != nil {
-				hashProblems = append(hashProblems, fmt.Sprintf("%s could not be hashed: %v", job.rel, job.err))
-				continue
+	} else {
+		for key, s := range srcScan.files {
+			d, ok := dstScan.files[key]
+			if !ok {
+				continue // only on the source side: counted already
 			}
-			if job.eq {
+			if s.size == d.size && sameModTime(s.mod, d.mod) {
 				samePairs++
 			} else {
 				diffPairs++
-				diffNames = append(diffNames, job.rel)
+				diffNames = append(diffNames, s.rel)
 			}
 		}
-	}
-	if len(hashProblems) > 0 {
-		return fmt.Errorf("compare could not verify everything: %s", strings.Join(hashProblems, "; "))
 	}
 	// SP-0130 R2: the counts are this mode's comparison, so a consumer can
 	// read the verdict off them.
@@ -430,6 +436,81 @@ func judgeCompareStrict(srcRoot, dstRoot string, opts compareOptions, res *Compa
 	return nil
 }
 
+// pairLabels names what made a pair count as the same or as different.
+func pairLabels(byHash bool) (same, different string) {
+	if byHash {
+		return "same content", "different content"
+	}
+	return "same size", "different size"
+}
+
+// hashSameSizePairs reads the content of every pair compareScans counted as the
+// same for its size, and moves the ones that differ to the differing side. A
+// pair that could not be hashed, or was not reached before a stop, is counted
+// on neither side. It returns one line per pair that could not be hashed.
+func hashSameSizePairs(res *CompareResult, srcScan, dstScan *folderScan) []string {
+	type hashJob struct {
+		rel            string
+		srcAbs, dstAbs string
+		size           int64
+		done, eq       bool
+		err            error
+	}
+	var jobs []hashJob
+	var small, large int
+	for key, s := range srcScan.files {
+		d, ok := dstScan.files[key]
+		if !ok || s.size != d.size {
+			continue
+		}
+		if s.size > adaptiveLargeFileThreshold {
+			large++
+		} else {
+			small++
+		}
+		jobs = append(jobs, hashJob{
+			rel:    s.rel,
+			srcAbs: fsx.Under(res.SourceRoot, s.rel),
+			dstAbs: fsx.Under(res.TargetRoot, d.rel),
+			size:   s.size,
+		})
+	}
+	if len(jobs) == 0 {
+		return nil
+	}
+	sort.Slice(jobs, func(i, j int) bool { return jobs[i].rel < jobs[j].rel })
+	cp := planCompare(true, res.SourceRoot, res.TargetRoot, small, large)
+	workers := workersForPaths(WorkloadCPURead, res.SourceRoot, res.TargetRoot)
+	if cp.Workers > 0 {
+		workers = cp.Workers
+	}
+	parallelForEach(workers, jobs, guardBudgetStop(), func(idx int, job hashJob) {
+		eq, err := sameContent(job.srcAbs, job.dstAbs)
+		jobs[idx].eq, jobs[idx].err = eq, err
+		jobs[idx].done = err != errCompareStopped
+	})
+	var problems []string
+	for _, job := range jobs {
+		if job.done && job.err == nil && job.eq {
+			continue
+		}
+		res.SameFiles--
+		res.SameSize -= job.size
+		switch {
+		case !job.done:
+		case job.err != nil:
+			problems = append(problems, fmt.Sprintf("%s could not be hashed: %v", job.rel, job.err))
+		default:
+			res.DiffFiles++
+			res.DiffSourceSize += job.size
+			res.DiffTargetSize += job.size
+			res.Diffs = append(res.Diffs, diffEntry{relPath: job.rel, srcSize: job.size, dstSize: job.size})
+		}
+	}
+	sort.Slice(res.Diffs, func(i, j int) bool { return res.Diffs[i].relPath < res.Diffs[j].relPath })
+	return problems
+}
+
 // compareScans computes the sets of a compare from its two scans.
 func compareScans(srcRoot, dstRoot string, srcScan, dstScan *folderScan) *CompareResult {
 	res := &CompareResult{
@@ -456,17 +537,21 @@ func compareScans(srcRoot, dstRoot string, srcScan, dstScan *folderScan) *Compar
 		} else {
 			res.OnlySourceFiles++
 			res.OnlySourceSize += sMeta.size
+			res.OnlySource = append(res.OnlySource, sMeta)
 		}
 	}
 	for key, dMeta := range dstScan.files {
 		if _, ok := srcScan.files[key]; !ok {
 			res.OnlyTargetFiles++
 			res.OnlyTargetSize += dMeta.size
+			res.OnlyTarget = append(res.OnlyTarget, dMeta)
 		}
 	}
 
-	// Sort diffs for stable logging
+	// Sort diffs and one-sided lists for stable logging
 	sort.Slice(res.Diffs, func(i, j int) bool { return res.Diffs[i].relPath < res.Diffs[j].relPath })
+	sort.Slice(res.OnlySource, func(i, j int) bool { return res.OnlySource[i].rel < res.OnlySource[j].rel })
+	sort.Slice(res.OnlyTarget, func(i, j int) bool { return res.OnlyTarget[i].rel < res.OnlyTarget[j].rel })
 	return res
 }
 
@@ -506,6 +591,7 @@ func scanFiles(root string) *folderScan {
 			mu.Unlock()
 			return nil, nil
 		}
+		des = userEntries(root, task.dir, des)
 
 		type scannedEntry struct {
 			key  string
@@ -522,7 +608,7 @@ func scanFiles(root string) *folderScan {
 				return nil, errRunStopped
 			}
 			name := d.Name()
-			full := filepath.Join(task.dir, name)
+			full := fsx.Child(task.dir, name)
 			itemRel := name
 			if task.rel != "" {
 				itemRel = filepath.Join(task.rel, name)
@@ -537,11 +623,21 @@ func scanFiles(root string) *folderScan {
 				causes = append(causes, ierr)
 				continue
 			}
+			meta := fileMeta{rel: itemRel, size: info.Size(), mod: info.ModTime()}
+			if isInspectReparseLink(full, info) {
+				// No delete rule may take a link for a copy, whatever it points
+				// at. A file link is judged by the file it points at, the way copy
+				// copies it; a junction, a link to a folder, or to nothing, stays
+				// an entry of its own size.
+				meta.link = true
+				if info.Mode()&os.ModeSymlink != 0 {
+					if ti, terr := os.Stat(full); terr == nil && ti.Mode().IsRegular() {
+						meta.size, meta.mod = ti.Size(), ti.ModTime()
+					}
+				}
+			}
 			key := strings.ToLower(filepath.ToSlash(itemRel))
-			entries = append(entries, scannedEntry{
-				key:  key,
-				meta: fileMeta{rel: itemRel, size: info.Size(), mod: info.ModTime()},
-			})
+			entries = append(entries, scannedEntry{key: key, meta: meta})
 		}
 
 		if len(entries) > 0 || len(errs) > 0 {
@@ -575,7 +671,7 @@ func makeCompareLogName() string {
 	return fmt.Sprintf("compare_report_%s.log", ts)
 }
 
-func writeCompareLog(path string, res *CompareResult, took time.Duration) error {
+func writeCompareLog(path string, res *CompareResult, byHash bool, took time.Duration) error {
 	var b strings.Builder
 	b.WriteString("FileDO Compare Report\n")
 	b.WriteString(fmt.Sprintf("Generated: %s\n", time.Now().Format(time.RFC3339)))
@@ -585,20 +681,37 @@ func writeCompareLog(path string, res *CompareResult, took time.Duration) error 
 	b.WriteString("Summary\n")
 	b.WriteString(fmt.Sprintf("Only in source: %d files, %s\n", res.OnlySourceFiles, formatBytesShort(uint64(res.OnlySourceSize))))
 	b.WriteString(fmt.Sprintf("Only in target: %d files, %s\n", res.OnlyTargetFiles, formatBytesShort(uint64(res.OnlyTargetSize))))
-	b.WriteString(fmt.Sprintf("Present in both (same size): %d files, %s\n", res.SameFiles, formatBytesShort(uint64(res.SameSize))))
+	sameBy, diffBy := pairLabels(byHash)
+	b.WriteString(fmt.Sprintf("Present in both (%s): %d files, %s\n", sameBy, res.SameFiles, formatBytesShort(uint64(res.SameSize))))
 	if res.DiffFiles > 0 {
-		b.WriteString(fmt.Sprintf("Present in both (different size): %d files, src=%s, dst=%s\n", res.DiffFiles, formatBytesShort(uint64(res.DiffSourceSize)), formatBytesShort(uint64(res.DiffTargetSize))))
+		b.WriteString(fmt.Sprintf("Present in both (%s): %d files, src=%s, dst=%s\n", diffBy, res.DiffFiles, formatBytesShort(uint64(res.DiffSourceSize)), formatBytesShort(uint64(res.DiffTargetSize))))
 	} else {
-		b.WriteString(fmt.Sprintf("Present in both (different size): %d files\n", res.DiffFiles))
+		b.WriteString(fmt.Sprintf("Present in both (%s): %d files\n", diffBy, res.DiffFiles))
 	}
 	b.WriteString(fmt.Sprintf("Total on source: %d files, %s\n", res.SourceTotalFiles, formatBytesShort(uint64(res.SourceTotalSize))))
 	b.WriteString(fmt.Sprintf("Total on target: %d files, %s\n", res.TargetTotalFiles, formatBytesShort(uint64(res.TargetTotalSize))))
 	b.WriteString(fmt.Sprintf("Time: %s\n", formatDuration(took)))
 
 	if len(res.Diffs) > 0 {
-		b.WriteString("\nFiles present on both sides with different sizes:\n")
+		header := "\nFiles present on both sides with different sizes:\n"
+		if byHash {
+			header = "\nFiles present on both sides with different content:\n"
+		}
+		b.WriteString(header)
 		for _, d := range res.Diffs {
 			b.WriteString(fmt.Sprintf("%s | src=%s | dst=%s\n", d.relPath, formatBytesShort(uint64(d.srcSize)), formatBytesShort(uint64(d.dstSize))))
+		}
+	}
+	if len(res.OnlySource) > 0 {
+		b.WriteString("\nOnly in source:\n")
+		for _, f := range res.OnlySource {
+			b.WriteString(fmt.Sprintf("%s | %s\n", f.rel, formatBytesShort(uint64(f.size))))
+		}
+	}
+	if len(res.OnlyTarget) > 0 {
+		b.WriteString("\nOnly in target:\n")
+		for _, f := range res.OnlyTarget {
+			b.WriteString(fmt.Sprintf("%s | %s\n", f.rel, formatBytesShort(uint64(f.size))))
 		}
 	}
 
@@ -688,14 +801,14 @@ var compareHashBufPool = sync.Pool{
 // once a stop is requested, so a stop never waits for a large file to be read
 // to its end (AUD-16-F3).
 func hashFileSHA256(p string) ([]byte, error) {
-	f, err := openFileWithLockRetry(nil, p)
+	f, err := openBenchSource(nil, p)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 	h := sha256.New()
 	var buf []byte
-	if isTurboMode() || isBackgroundMode() {
+	if isTurboMode() || isBackgroundMode() || (activeBenchKnobs() != nil && activeBenchKnobs().BufferBytes > 0) {
 		buf = make([]byte, scaledBufferSize(256<<10, 1<<20, 64<<10))
 	} else {
 		buf = compareHashBufPool.Get().([]byte)
@@ -732,6 +845,7 @@ var errCompareStopped = fmt.Errorf("compare stopped")
 func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareOptions, srcScan, dstScan *folderScan) []string {
 	var problems []string
 	var mismatches []string
+	var linked []string
 
 	// Build tasks
 	tasks := make([]delTask, 0, 1024)
@@ -740,10 +854,11 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 		if !ok || srcScan.collisions[key] || dstScan.collisions[key] {
 			continue
 		}
-		srcAbs := filepath.Join(srcRoot, s.rel)
-		dstAbs := filepath.Join(dstRoot, d.rel)
+		srcAbs := fsx.Under(srcRoot, s.rel)
+		dstAbs := fsx.Under(dstRoot, d.rel)
 		srcTask := delTask{side: "source", rel: s.rel, abs: srcAbs, other: dstAbs, size: s.size, selfMeta: s, otherMeta: d}
 		dstTask := delTask{side: "target", rel: d.rel, abs: dstAbs, other: srcAbs, size: d.size, selfMeta: d, otherMeta: s}
+		before := len(tasks)
 		switch mode {
 		case "source", "target":
 			t := srcTask
@@ -804,6 +919,12 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 					tasks = append(tasks, dstTask)
 				}
 			}
+		}
+		if (s.link || d.link) && len(tasks) > before {
+			// A link holds no copy: what it points at may be the very file another
+			// pair of this run deletes. Both names stay.
+			tasks = tasks[:before]
+			linked = append(linked, s.rel)
 		}
 	}
 
@@ -881,6 +1002,19 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 			fmt.Printf("  %s\n", u)
 		}
 		problems = append(problems, fmt.Sprintf("%d pair(s) could not be identified and were not deleted", len(unidentified)))
+	}
+
+	if len(linked) > 0 {
+		sort.Strings(linked)
+		fmt.Printf("Kept %d pair(s) where a name is a link, not a file:\n", len(linked))
+		for i, l := range linked {
+			if i >= 10 {
+				fmt.Printf("  .. and %d more\n", len(linked)-10)
+				break
+			}
+			fmt.Printf("  %s\n", l)
+		}
+		problems = append(problems, fmt.Sprintf("%d pair(s) hold a link and were not deleted", len(linked)))
 	}
 
 	if len(mismatches) > 0 {
@@ -1104,7 +1238,21 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	// Run workers
 	workerCount := workersForPaths(WorkloadWriteModify, srcRoot, dstRoot)
 	if opts.byHash {
+		smallCount, largeCount := 0, 0
+		for _, t := range tasks {
+			if t.hash {
+				if t.size > adaptiveLargeFileThreshold {
+					largeCount++
+				} else {
+					smallCount++
+				}
+			}
+		}
+		cp := planCompare(true, srcRoot, dstRoot, smallCount, largeCount)
 		workerCount = workersForPaths(WorkloadCPURead, srcRoot, dstRoot)
+		if cp.Workers > 0 {
+			workerCount = cp.Workers
+		}
 	}
 	var deleted []delTask
 	var errs []string
@@ -1205,7 +1353,7 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 				}
 				absTarget := filepath.Clean(t.abs)
 				if !filepath.IsAbs(absTarget) {
-					if a, aerr := filepath.Abs(absTarget); aerr == nil {
+					if a, aerr := fsx.Abs(absTarget); aerr == nil {
 						absTarget = a
 					}
 				}

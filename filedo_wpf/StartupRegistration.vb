@@ -46,6 +46,8 @@ Public Module StartupRegistration
                 End If
             End Using
             ShellSettings.SetAutostart(choice)
+            ' The person's own choice now: "Continue waiting jobs after I log in" no longer owns the entry (FILEDO-0423).
+            SharedPrefs.WriteValue(SharedPrefs.AutostartByJobsValueName, 0)
             Return True
         Catch ex As Exception
             ShellLog.Write("change application startup", ex)

@@ -231,6 +231,16 @@ func lockRetrySleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// lockedPaths is where to look for the holder: at the file inside a folder when
+// the error names it, else at the paths of the operation.
+func lockedPaths(err error, paths []string) []string {
+	var held *heldInsideError
+	if errors.As(err, &held) {
+		return []string{held.Path}
+	}
+	return paths
+}
+
 func findHoldersAcrossPaths(paths []string) (string, []waitHolder) {
 	primary := ""
 	for _, p := range paths {
@@ -246,6 +256,24 @@ func findHoldersAcrossPaths(paths []string) (string, []waitHolder) {
 		}
 	}
 	return primary, nil
+}
+
+// findHoldersForError is findHoldersAcrossPaths, except after a replacement that
+// was given up: its holder would hold Restart Manager too (FILEDO-1372).
+func findHoldersForError(err error, paths []string) (string, []waitHolder) {
+	var given *fsx.ReplaceTimeoutError
+	if !errors.As(err, &given) {
+		return findHoldersAcrossPaths(paths)
+	}
+	for _, p := range paths {
+		if holders := replaceHoldersFn(p); len(holders) > 0 {
+			return p, holders
+		}
+	}
+	if len(paths) > 0 {
+		return paths[0], nil
+	}
+	return "", nil
 }
 
 // withLockRetry executes fn and, on a transient Windows file-lock violation,
@@ -275,7 +303,7 @@ func withLockRetryPaths(ctx context.Context, paths []string, fn func() error) er
 
 	budget := activeLockRetryBudget()
 	if budget <= 0 {
-		lockedPath, holders := findHoldersAcrossPaths(paths)
+		lockedPath, holders := findHoldersForError(err, lockedPaths(err, paths))
 		runRecordLockConflict(lockedPath, holders, 0, 0)
 		return &lockConflictError{
 			Path:    lockedPath,
@@ -335,7 +363,7 @@ func withLockRetryPaths(ctx context.Context, paths []string, fn func() error) er
 	if waitedMs < 0 {
 		waitedMs = 0
 	}
-	lockedPath, holders := findHoldersAcrossPaths(paths)
+	lockedPath, holders := findHoldersForError(err, paths)
 	runRecordLockConflict(lockedPath, holders, retries, waitedMs)
 	return &lockConflictError{
 		Path:     lockedPath,
@@ -368,19 +396,19 @@ func readFileWithLockRetry(ctx context.Context, path string) ([]byte, error) {
 
 func removeWithLockRetry(ctx context.Context, path string) error {
 	return withLockRetry(ctx, path, func() error {
-		return os.Remove(path)
+		return fsx.Remove(path)
 	})
 }
 
 func renameNoReplaceWithLockRetry(ctx context.Context, src, dst string) error {
 	return withLockRetryPaths(ctx, []string{src, dst}, func() error {
-		return fsx.RenameNoReplace(src, dst)
+		return renameFolderPastHold(ctx, src, func() error { return fsx.RenameNoReplace(src, dst) })
 	})
 }
 
 func renameReplaceWithLockRetry(ctx context.Context, src, dst string) error {
 	return withLockRetryPaths(ctx, []string{dst, src}, func() error {
-		return fsx.RenameReplace(src, dst)
+		return renameFolderPastHold(ctx, src, func() error { return fsx.RenameReplace(src, dst) })
 	})
 }
 
@@ -401,7 +429,7 @@ func recycleBatchWithLockRetry(ctx context.Context, br batchRecycleBackend, path
 			if activeLockRetryBudget() > 0 {
 				recs[i], errs[i] = recycleWithLockRetry(ctx, paths[i])
 			} else {
-				lockedPath, holders := findHoldersAcrossPaths([]string{paths[i]})
+				lockedPath, holders := findHoldersForError(err, lockedPaths(err, []string{paths[i]}))
 				runRecordLockConflict(lockedPath, holders, 0, 0)
 				errs[i] = &lockConflictError{
 					Path:    lockedPath,

@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-total-commander.ru.dark.png" width="984" height="861" alt="Total Commander: окно с пронумерованными частями">
-      <img class="on-light" src="../img/commander-settings-total-commander.ru.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:28.6%;--y:21.1%" href="#e-tc-preview" aria-label="1, Что будет перенесено">1</a>
+      <img class="on-dark" src="../img/commander-settings-total-commander.ru.dark.png" width="984" height="1161" alt="Total Commander: окно с пронумерованными частями">
+      <img class="on-light" src="../img/commander-settings-total-commander.ru.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:28.6%;--y:15.7%" href="#e-tc-preview" aria-label="1, Что будет перенесено">1</a>
+      <a class="pin" style="--x:28.6%;--y:39.7%" href="#e-tc-open-in-tc" aria-label="2, Открыть эту папку в Total Commander">2</a>
+      <a class="pin" style="--x:28.6%;--y:45.5%" href="#e-tc-bars-preview" aria-label="3, Панели и пользовательские команды Total Commander">3</a>
+      <a class="pin" style="--x:28.6%;--y:52.7%" href="#e-tc-bars-take" aria-label="4, Перенести панели и пользовательские команды">4</a>
+      <a class="pin" style="--x:28.6%;--y:57.9%" href="#e-tc-bars-undo" aria-label="5, Отменить перенос панелей">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="8, Справка">8</a>
     </div>
     <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
   </figure>
@@ -54,14 +59,51 @@
         <p>Если папка не найдена автоматически, укажите её. Просмотрите изменения перед переносом. Commander читает исходные файлы и позволяет отменить перенос.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+    <details class="el" id="e-tc-open-in-tc">
+      <summary><span class="mk">2</span><span><span class="name">Открыть эту папку в Total Commander</span><span class="one">Работайте с обеими программами рядом.</span></span></summary>
+      <div class="full">
+        <p>Когда включено, меню команд (раздел «Путь и терминалы») и меню папки предлагают открыть текущую папку в Total Commander. Переключатель недоступен, если программа Total Commander не найдена. Списки, архивы и другие виртуальные папки так не открыть, а файлы Total Commander не изменяются никогда.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-preview">
+      <summary><span class="mk">3</span><span><span class="name">Панели и пользовательские команды Total Commander</span><span class="one">Предпросмотр панелей, заменённых команд и записей usercmd.ini.</span></span></summary>
+      <div class="full">
+        <p>Показывает, что Commander нашёл в панелях кнопок и usercmd.ini Total Commander, включая программы, заменённые на команды FileDO, и пропущенные элементы. Файлы Total Commander только читаются.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-take">
+      <summary><span class="mk">4</span><span><span class="name">Перенести панели и пользовательские команды</span><span class="one">Скопировать показанные панели и команды Total Commander в Commander.</span></span></summary>
+      <div class="full">
+        <p>Переносит показанные панели и пользовательские команды в папку настроек Commander, сохраняя резервную копию для отмены.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-undo">
+      <summary><span class="mk">5</span><span><span class="name">Отменить перенос панелей</span><span class="one">Вернуть панели и пользовательские команды, бывшие до переноса.</span></span></summary>
+      <div class="full">
+        <p>Отменяет последний перенос панелей и пользовательских команд из Total Commander и снова загружает прежние панели.</p>
+      </div>
+    </details>
+    <details class="el" id="e-repeat-read">
+      <summary><span class="mk">6</span><span><span class="name">Повторное чтение после переноса</span><span class="one">Следующие чтения показывают только изменения.</span></span></summary>
+      <div class="full">
+        <p>После переноса Commander хранит краткую запись без ваших путей и имён. В следующий раз предпросмотр перечисляет только отличия; включите «Показать полный предпросмотр», чтобы снова увидеть всё.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-kinds">
+      <summary><span class="mk">7</span><span><span class="name">Наборы столбцов и типы файлов</span><span class="one">Читаются и ваши столбцы, и действия для типов файлов.</span></span></summary>
+      <div class="full">
+        <p>В предпросмотре перечислены ваши наборы столбцов Total Commander и то, чем открывается каждый тип файлов, и сказано, что не перенесено и почему. Перенесённые наборы добавляются рядом с наборами Commander и получают клавишу Total Commander, только если она не занята другим набором. Столбцы плагинов и столбцы из нескольких значений не переносятся. Действия для типов файлов только показываются: Commander открывает файлы программами из раздела «Программы».</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
       <div class="full">
         <p>Нажмите F1 или кнопку «Справка».</p>
         <dl class="facts">
           <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +115,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Снято с FileDO 2612171739, 2026-12-17.</span>
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Оглавление справки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

@@ -39,7 +39,7 @@ func ImageToFile(ctx context.Context, src Carrier, dst string, p ProgressSink) (
 	if err != nil {
 		return err
 	}
-	tmp := dst + fsx.PartialSuffix
+	tmp := fsx.PartialName(dst)
 	f, err := os.OpenFile(tmp, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		if os.IsExist(err) {

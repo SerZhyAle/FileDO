@@ -78,6 +78,7 @@ type vdRunOptions struct {
 	verify       bool
 	noVerify     bool
 	nosave       bool
+	noRepair     bool
 	forceUnmount bool
 	unmountRetry time.Duration
 	hasRetryFlag bool
@@ -200,6 +201,9 @@ func parseVdRunArgs(args []string) (vdRunOptions, error) {
 		case low == "no-verify" || key == "--no-verify" || key == "-no-verify":
 			// verify stays as it was said: both words together are refused below.
 			opts.noVerify = true
+			continue
+		case low == vdAutoRepairOptOutWord:
+			opts.noRepair = true
 			continue
 		case low == "nosave" || key == "--nosave" || key == "-nosave":
 			opts.nosave = true
@@ -333,7 +337,7 @@ func parseVdRunArgs(args []string) (vdRunOptions, error) {
 			opts.chain.inlineStepBuilders[lastInline].gateExprs = append(opts.chain.inlineStepBuilders[lastInline].gateExprs, splitChainGateList(val)...)
 			continue
 		case strings.HasPrefix(arg, "-"):
-			return opts, vdUsagef("unknown option %q for 'vd run'", arg)
+			return opts, vdUsagef("unknown option %q for vd run", arg)
 		default:
 			if stepBuildersStarted {
 				if strings.TrimSpace(arg) == "" {
@@ -685,8 +689,10 @@ func vdRunSingleStepIsReadOnly(origArgs []string, explicitLetter string) bool {
 
 	rest := stripped[1:]
 	switch verb {
-	case "list", "sizes", "text-info", "read-text", "check", "query", "wait", "hist", "receipt":
+	case "list", "sizes", "holders", "exists", "text-info", "read-text", "find-text", "check", "query", "wait", "hist", "receipt":
 		return true
+	case "data":
+		return len(rest) >= 1 && chainHasWord(rest[:1], "validate", "get", "query")
 	case "device", "folder", "file", "network":
 		if len(rest) < 2 {
 			return true
@@ -1179,7 +1185,7 @@ func vdRun(args []string, hl *HistoryLogger, batch bool) error {
 		return err
 	}
 	if batch && !vdRunHooks.isElevated() {
-		return errTransport("mounting needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+		return vdNeedsAdmin("mounting", "")
 	}
 	if opts.letter != "" && !vdRunHooks.letterFree(opts.letter) {
 		return errTransport(fmt.Sprintf("the drive letter %s is in use", opts.letter))
@@ -1210,12 +1216,15 @@ func vdRun(args []string, hl *HistoryLogger, batch bool) error {
 	}
 
 	sessionStarted := vdRunHooks.now()
+	vdAutoRepairRunOptOut = opts.noRepair
 	mountRes, err := vdRunHooks.mount(path, info, opts.letter, ro, cred, opts.cred, batch)
+	vdAutoRepairRunOptOut = false
 	if err != nil {
 		return err
 	}
 
 	row := mountRes.Row
+	ro = ro || row.ReadOnly // a failed automatic check mounts read-only
 	if row.MountPath == "" && row.Letter != "" {
 		row.MountPath = row.Letter + `\`
 	}
@@ -1334,7 +1343,7 @@ func vdRun(args []string, hl *HistoryLogger, batch bool) error {
 		}
 
 		executedCount++
-		fmt.Printf("\n[%d] Executing: %s\n", spec.Index, strings.Join(redactCredentialArgs(resolvedArgs), " "))
+		notef("\n[%d] Executing: %s\n", spec.Index, strings.Join(redactCredentialArgs(resolvedArgs), " "))
 		stepRes, histSnap, stepErr := executeBatchStepWithHistory(spec.Index, resolvedArgs, hiddenPaths)
 		stepRes.Name = spec.Name
 		stepRes.Gates = spec.GateExprs
@@ -1377,7 +1386,7 @@ func vdRun(args []string, hl *HistoryLogger, batch bool) error {
 					failMsg = eventSafeErrorMessage(stepErr)
 				}
 				runItem("failed", stepRes.Command, failMsg)
-				fmt.Printf("Step %d failed\n", spec.Index)
+				fmt.Printf("Step %d failed%s\n", spec.Index, stepEndText(stepRes.ExitCode, stepRes.Reason))
 			}
 			if stopOnError {
 				stoppedOnError = true

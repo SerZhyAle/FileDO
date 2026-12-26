@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"filedo/callstat"
 	"filedo/statedir"
 )
 
@@ -311,7 +312,7 @@ func (c *HashCache) Save() error {
 	if err := w.Flush(); err != nil {
 		return fail(err)
 	}
-	if err := tmp.Sync(); err != nil {
+	if err := callstat.Sync("flush.file", tmp); err != nil {
 		return fail(err)
 	}
 	if err := tmp.Close(); err != nil {

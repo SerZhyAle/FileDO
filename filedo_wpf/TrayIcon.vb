@@ -24,13 +24,16 @@ Public NotInheritable Class TrayIcon
     Private _lastToolTip As String = "FileDO"
     Private _disposed As Boolean
 
-    Public Shared Function MenuKeys(packaged As Boolean, mounted As Integer, jobs As Integer) As String()
+    ' `hostJobs` counts the job host's running and waiting jobs: with any, "Stop at a safe point and exit" stands
+    ' before Exit (FILEDO-0422).
+    Public Shared Function MenuKeys(packaged As Boolean, mounted As Integer, jobs As Integer, Optional hostJobs As Integer = 0) As String()
         Dim keys As New List(Of String) From {"app.show", "disks.manager", "-"}
         If Not packaged AndAlso mounted > 0 Then keys.Add("disks.unmount-all")
         If jobs > 0 Then keys.Add("jobs.stop-all")
         If keys.Last() <> "-" Then keys.Add("-")
         keys.Add("settings.startup")
         keys.Add("help.index")
+        If hostJobs > 0 Then keys.Add("jobs.safe-exit")
         keys.Add("app.exit")
         Return keys.ToArray()
     End Function
@@ -61,6 +64,7 @@ Public NotInheritable Class TrayIcon
             End Try
         End If
         AddHandler _tray.Click, Sub(sender, e) _host.ShowShell()
+        AddHandler _tray.BalloonClick, Sub() OpenLastNotice()
         _timer = New DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background,
                                      Sub() UpdateState(), Dispatcher.CurrentDispatcher)
         _timer.Start()
@@ -80,7 +84,7 @@ Public NotInheritable Class TrayIcon
 
     Public Sub UpdateState()
         If _disposed Then Return
-        Dim shouldBeVisible = _host.TrayHeld
+        Dim shouldBeVisible = _host.TrayHeld OrElse _host.HostHoldsJobs
         _visibleShadow = shouldBeVisible
         Try
             _tray.Visible = shouldBeVisible
@@ -101,7 +105,7 @@ Public NotInheritable Class TrayIcon
     Public Function BuildMenuCommands() As IReadOnlyList(Of KitCommand)
         Dim result As New List(Of KitCommand)()
         Dim startGroupNext = False
-        For Each key In MenuKeys(PackagingInfo.IsPackaged(), _host.MountedDisks, _host.RunningJobs)
+        For Each key In MenuKeys(PackagingInfo.IsPackaged(), _host.MountedDisks, _host.RunningJobs, _host.Jobs.RunningCount + _host.Jobs.WaitingCount)
             If key = "-" Then
                 startGroupNext = True
                 Continue For
@@ -144,6 +148,60 @@ Public NotInheritable Class TrayIcon
                 ShellLog.Write("show tray balloon", ex)
             End Try
         End If
+    End Sub
+
+    ' The end notice of a job of the host (FILEDO-0416): for background and queued jobs, with the result - done, done
+    ' with problems or stopped - and a click that opens the job's details. The Settings switch "Notify when a job
+    ' finishes" still decides; a job started with Start is watched by whoever started it and gets no notice.
+    Public Shared Function NoticeFor(job As HostJob) As String
+        If job Is Nothing OrElse job.Place = JobHost.PlaceNow OrElse Not ShellSettings.FinishNotification() Then Return Nothing
+        Return JobHost.NoticeText(job)
+    End Function
+
+    Public Shared SoundSinkForTest As Action(Of String) = Nothing
+
+    ' The sound of a background or queued job's end (FILEDO-0422, Commander's Settings > When Commander closes):
+    ' off until turned on; "done" or "problems", Nothing when no sound is due.
+    Public Shared Function SoundFor(job As HostJob) As String
+        If job Is Nothing OrElse job.Place = JobHost.PlaceNow OrElse Not SharedPrefs.FinishSound() Then Return Nothing
+        Return If(job.ResultWord = "done", "done", "problems")
+    End Function
+
+    Public Sub JobFinished(job As HostJob)
+        UpdateState()
+        Dim sound = SoundFor(job)
+        If sound IsNot Nothing Then
+            If SoundSinkForTest IsNot Nothing Then
+                SoundSinkForTest(sound)
+            Else
+                Try
+                    If sound = "done" Then Global.System.Media.SystemSounds.Asterisk.Play() Else Global.System.Media.SystemSounds.Exclamation.Play()
+                Catch ex As Exception
+                    ShellLog.Write("play a job's end sound", ex)
+                End Try
+            End If
+        End If
+        Dim text = NoticeFor(job)
+        If text Is Nothing Then Return
+        _lastNoticeReport = job.ReportPath
+        Dim tone = If(job.ResultWord = "done", Sza.UiKit.Model.Tone.Info, Sza.UiKit.Model.Tone.Warning)
+        BalloonSinkForTest?.Invoke("FileDO", text, tone)
+        If Not Visible Then Return
+        Try
+            _tray.ShowBalloon("FileDO", text, tone)
+        Catch ex As Exception
+            ShellLog.Write("show a job's end notice", ex)
+        End Try
+    End Sub
+
+    Private _lastNoticeReport As String = ""
+
+    Private Sub OpenLastNotice()
+        If String.IsNullOrEmpty(_lastNoticeReport) OrElse Not IO.File.Exists(_lastNoticeReport) Then
+            _host.ShowShell()
+            Return
+        End If
+        WpfUiHelpers.OpenTextFile(IntPtr.Zero, _lastNoticeReport)
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose

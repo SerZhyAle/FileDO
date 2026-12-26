@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chocolatey community package source (FILEDO-0380). packaging/update-chocolatey-package.ps1 renders a copy
+     with the release values; the placeholders below are never packed as they are. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>filedo</id>
+    <version>__NUGET_VERSION__</version>
+    <title>FileDO</title>
+    <authors>SerZhyAle</authors>
+    <owners>SerZhyAle</owners>
+    <projectUrl>https://github.com/SerZhyAle/FileDO</projectUrl>
+    <packageSourceUrl>https://github.com/SerZhyAle/FileDO/tree/main/packaging/chocolatey</packageSourceUrl>
+    <licenseUrl>https://github.com/SerZhyAle/FileDO/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/SerZhyAle/FileDO</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/SerZhyAle/FileDO/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/SerZhyAle/FileDO/releases/tag/v__STAMP__</releaseNotes>
+    <tags>filedo storage usb sd-card fake-capacity duplicates copy compare wipe cli portable</tags>
+    <summary>All-in-one storage toolkit: fake-capacity tests, duplicates, folder compare and copy, free-space wipe.</summary>
+    <description>All-in-one storage toolkit: test USB sticks and SD cards for fake capacity, find duplicate files, compare and copy folders, wipe free space, and automate CLI tasks with JSON output.
+
+Release __STAMP__ (the package version __NUGET_VERSION__ is the ten-digit release stamp YYMMDDHHMM written as YY.MMDD.HHMM).</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

@@ -59,10 +59,41 @@ func TestCheckReportPathsRoundTrip(t *testing.T) {
 	sort.Strings(names)
 	wd := t.TempDir()
 
+	readResultReports := func(eventsPath string) []string {
+		t.Helper()
+		raw, err := os.ReadFile(eventsPath)
+		if err != nil {
+			t.Fatalf("read events %s: %v", eventsPath, err)
+		}
+		var reports []string
+		for _, ln := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			if strings.TrimSpace(ln) == "" {
+				continue
+			}
+			var ev struct {
+				Kind string `json:"kind"`
+				Data struct {
+					Reports []string `json:"reports"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(ln), &ev); err != nil {
+				t.Fatalf("parse event line: %v", err)
+			}
+			if ev.Kind == "result" {
+				reports = ev.Data.Reports
+			}
+		}
+		return reports
+	}
+
 	csvFile := filepath.Join(wd, "report.csv")
-	out, code := run(t, wd, "check", root, "--no-precount", "--report", "csv", "--report-file", csvFile)
+	csvEvents := filepath.Join(wd, "events-csv.jsonl")
+	out, code := run(t, wd, "--events", csvEvents, "check", root, "--no-precount", "--report", "csv", "--report-file", csvFile)
 	if code != 0 {
 		t.Fatalf("check --report csv exited %d\n%s", code, out)
+	}
+	if reps := readResultReports(csvEvents); len(reps) != 1 || !strings.EqualFold(reps[0], csvFile) {
+		t.Errorf("check --report csv result event reports = %q, want [%q]", reps, csvFile)
 	}
 	f, err := os.Open(csvFile)
 	if err != nil {
@@ -89,9 +120,13 @@ func TestCheckReportPathsRoundTrip(t *testing.T) {
 	}
 
 	jsonFile := filepath.Join(wd, "report.json")
-	out, code = run(t, wd, "check", root, "--no-precount", "--report", "json", "--report-file", jsonFile)
+	jsonEvents := filepath.Join(wd, "events-json.jsonl")
+	out, code = run(t, wd, "--events", jsonEvents, "check", root, "--no-precount", "--report", "json", "--report-file", jsonFile)
 	if code != 0 {
 		t.Fatalf("check --report json exited %d\n%s", code, out)
+	}
+	if reps := readResultReports(jsonEvents); len(reps) != 1 || !strings.EqualFold(reps[0], jsonFile) {
+		t.Errorf("check --report json result event reports = %q, want [%q]", reps, jsonFile)
 	}
 	b, err := os.ReadFile(jsonFile)
 	if err != nil {

@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"time"
 
+	"filedo/fileident"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -55,7 +57,23 @@ func getFileInfo(path string, fullScan bool) (FileInfo, error) {
 	attrs := getWindowsFileAttributes(path)
 	isLink, linkKind, linkTarget := inspectPathLink(path)
 
+	var facts fileident.Facts
+	if info.Mode().IsRegular() {
+		facts = fileident.Read(path, longPathForAPI(path))
+	}
+
+	// A cloud placeholder is left alone: reading its header would download it.
+	var image *imageSize
+	if info.Mode().IsRegular() && attrs&(FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) == 0 {
+		image = readImageSize(path)
+	}
+
 	return FileInfo{
+		Image:        image,
+		Binary:       facts.Binary,
+		DownloadMark: facts.Mark,
+		Access:       facts.Access,
+		Signature:    facts.Signature,
 		Path:         path,
 		Size:         uint64(info.Size()),
 		ModTime:      info.ModTime(),

@@ -127,7 +127,7 @@ func vdChkdsk(args []string, batch bool) error {
 		}
 	}
 	if batch && !windows.GetCurrentProcessToken().IsElevated() {
-		return errTransport("chkdsk needs administrator rights, and a batch never raises a consent prompt; run the batch from an elevated console")
+		return vdNeedsAdmin("chkdsk", "")
 	}
 	key, err := vdCredentialFor(info, o.cred)
 	if err != nil {
@@ -182,6 +182,14 @@ func vdChkdsk(args []string, batch bool) error {
 		"dirty":       !cleanAfter,
 		"summary":     what,
 	})
+	// Clear the recovery sidecar after a successful repair; then record a repair on sight, so a
+	// failed one stays on record and is not run again by itself.
+	if o.fix {
+		if ok {
+			vdClearRecovery(info.ContainerID)
+		}
+		vdRecordOnSight(info.ContainerID, path, res.ChkdskExit, res.ChkdskText)
+	}
 	if !ok {
 		if o.fix {
 			vdLogf("chkdsk fix %s: %s (exit %d)", path, what, res.ChkdskExit)
@@ -189,10 +197,6 @@ func vdChkdsk(args []string, batch bool) error {
 		}
 		vdLogf("chkdsk %s: %s (exit %d)", path, what, res.ChkdskExit)
 		return fmt.Errorf("%w: chkdsk %s in the volume of %s (exit %d). Repair it with: filedo %s chkdsk fix", vdisk.ErrDamaged, what, path, res.ChkdskExit, where)
-	}
-	// Clear recovery sidecar after a successful repair.
-	if o.fix {
-		vdClearRecovery(info.ContainerID)
 	}
 	if o.fix {
 		fmt.Printf("chkdsk %s in the volume of %s, and the container is closed cleanly.\n", what, path)

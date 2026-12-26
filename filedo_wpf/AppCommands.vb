@@ -160,6 +160,10 @@ Public NotInheritable Class CommandRequest
     Public WorkingDir As String = ""
     Public Origin As String = ""
     Public Legacy As Boolean
+    ' Set by the listener, never read from the request: the caller is FileDO's own Commander (FILEDO-0486).
+    Public ByOwner As Boolean
+    ' Private external sibling-program job payload from FileDO's own Commander (FILEDO-0434).
+    Public ExternalJob As ExternalProgramJob
 End Class
 
 Public NotInheritable Class PendingCommand
@@ -405,7 +409,8 @@ Public Module AppCommands
             End If
 
             Dim options As Dictionary(Of String, String) = Nothing
-            Dim problem = ParseArgs(spec, args, options)
+            ' job run (FILEDO-0416): its own options end at "--"; what follows is the command it hands over.
+            Dim problem = ParseArgs(spec, If(spec.Name = "job run", BeforeDash(args), args), options)
             If problem IsNot Nothing Then
                 Dim parseResp = answer(CommandResponse.Refused(10, "bad-argument", problem))
                 parseResp.Command = spec.Name
@@ -484,9 +489,15 @@ Public Module AppCommands
         Return "?"
     End Function
 
-    Public Function Gate(spec As CommandSpec, Optional legacy As Boolean = False) As CommandResponse
+    Public Function Gate(spec As CommandSpec, Optional legacy As Boolean = False, Optional args As IList(Of String) = Nothing) As CommandResponse
         If spec Is Nothing OrElse spec.IsForwardNever OrElse String.Equals(spec.Risk, "safe", StringComparison.Ordinal) Then Return Nothing
         If legacy AndAlso spec.HasLegacyAlias() Then Return Nothing
+        ' `job run` (APP-COMMANDS 0.10 item AG.1, Risk): the class is that of the handed verb, so a verb the catalog calls
+        ' read-only is safe; every other verb needs the switch, whatever --origin says.
+        If args IsNot Nothing AndAlso String.Equals(spec.Name, "job run", StringComparison.Ordinal) Then
+            Dim dash = args.IndexOf("--")
+            If dash >= 0 AndAlso dash + 1 < args.Count AndAlso JobHost.CatalogReadOnly(args.Skip(dash + 1).ToList()) Then Return Nothing
+        End If
         If ShellSettings.AcceptsRestrictedCommands() Then Return Nothing
         Return CommandResponse.Refused(12, "switch-off", Localization.Format(Localization.T("appcmd_switch_off"), Localization.T("settings_commands_restricted")))
     End Function
@@ -539,10 +550,30 @@ Public Module AppCommands
                 Return CommandResponse.Done(Localization.T("appcmd_done_settings"))
             Case "tray start"
                 Return CommandResponse.Done(Localization.T("appcmd_done_tray"))
+            Case "job run"
+                Return RunJob(request)
+            Case JobHost.InternalProgramJobCommand
+                Return RunExternalJob(request)
             Case "job list"
                 Dim runs = host.Runs()
-                Return CommandResponse.Done(JobsMessage(runs), New Dictionary(Of String, Object) From {{"jobs", RunSnapshot.ToData(runs)}})
+                Return CommandResponse.Done(JobsMessage(runs), New Dictionary(Of String, Object) From {
+                    {"jobs", RunSnapshot.ToData(runs)}, {"queues", QueuesData(JobHost.Current)}})
+            Case "job start"
+                Return StartOneJob(JobHost.Current, OptionOf(request, "id"), request.ByOwner)
+            Case "job continue"
+                Return ContinueOneJob(JobHost.Current, OptionOf(request, "id"), request.ByOwner)
+            Case "job move"
+                Return MoveOneJob(JobHost.Current, OptionOf(request, "id"), OptionOf(request, "queue"))
+            Case "job hold"
+                Return HoldNamedQueue(JobHost.Current, OptionOf(request, "queue"), OptionOf(request, "off") = "true")
             Case "job stop"
+                ' FILEDO-0418: `job stop --id` over the pipe stops that one job of the host, never every run.
+                Dim stopId As String = Nothing
+                If request.Options.TryGetValue("id", stopId) Then
+                    ' FILEDO-0503: a present but empty/blank id is refused like job start/continue/move, never widened to all runs.
+                    If String.IsNullOrWhiteSpace(stopId) Then Return CommandResponse.Refused(10, "bad-argument", Localization.Format(Localization.T("appcmd_arg_needs"), "id"))
+                    Return StopOneJob(JobHost.Current, stopId)
+                End If
                 Dim scope As String = Nothing
                 If Not request.Options.TryGetValue("where", scope) OrElse String.IsNullOrEmpty(scope) Then scope = "all"
                 Dim cleared As Integer
@@ -571,6 +602,332 @@ Public Module AppCommands
                 Return CommandResponse.Done(Localization.T("appcmd_done_commands"), m.Raw)
         End Select
         Return CommandResponse.Refused(10, "unknown-verb", Localization.T("appcmd_unknown_verb"))
+    End Function
+
+    ' `job stop --id <runId>` (APP-COMMANDS 0.10 section 14): the answers filedo.exe gives without the window program -
+    ' stop-requested, already-finished (with the verdict) or unknown-run - for a job the host holds.
+    Friend Function StopOneJob(jobs As JobHost, id As String) As CommandResponse
+        Dim data As New Dictionary(Of String, Object) From {{"runId", id}, {"stopped", 0}, {"cleared", 0}}
+        Dim job = jobs?.Find(id)
+        If job Is Nothing Then Return CommandResponse.Refused(11, "unknown-run", Localization.Format(Localization.T("appcmd_stop_one_unknown"), id))
+        If job.State = JobHost.StateDone Then
+            data("outcome") = "already-finished"
+            If job.Verdict <> "" Then data("verdict") = job.Verdict
+            Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_stop_one_finished"), id), data)
+        End If
+        jobs.StopJob(id)
+        data("outcome") = "stop-requested"
+        data("stopped") = 1
+        Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_stop_one"), id), data)
+    End Function
+
+    ' ---- Change of mind (FILEDO-0486): none of these waits for a job's end ---------------------------------------------
+
+    Private Function OptionOf(request As CommandRequest, name As String) As String
+        Dim value As String = Nothing
+        Return If(request.Options.TryGetValue(name, value), If(value, ""), "")
+    End Function
+
+    ' The job of `id`, or the refusal: bad-argument for an empty id, unknown-run for one the host does not hold.
+    Private Function FindJob(jobs As JobHost, id As String, ByRef refused As CommandResponse) As HostJob
+        refused = Nothing
+        If String.IsNullOrWhiteSpace(id) Then
+            refused = CommandResponse.Refused(10, "bad-argument", Localization.Format(Localization.T("appcmd_arg_needs"), "id"))
+            Return Nothing
+        End If
+        Dim job = jobs?.Find(id)
+        If job Is Nothing Then refused = CommandResponse.Refused(11, "unknown-run", Localization.Format(Localization.T("appcmd_stop_one_unknown"), id))
+        Return job
+    End Function
+
+    ' `job start --id`: a waiting job starts now; only the owner's start releases a job that waits for the owner.
+    Friend Function StartOneJob(jobs As JobHost, id As String, byOwner As Boolean) As CommandResponse
+        Dim refused As CommandResponse = Nothing
+        Dim job = FindJob(jobs, id, refused)
+        If job Is Nothing Then Return refused
+        Dim data As New Dictionary(Of String, Object) From {{"runId", id}}
+        If job.State = JobHost.StateDone Then
+            data("outcome") = "already-finished"
+            If job.Verdict <> "" Then data("verdict") = job.Verdict
+            Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_stop_one_finished"), id), data)
+        End If
+        If job.State = JobHost.StateRunning Then
+            data("outcome") = "already-running"
+            Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_start_running"), id), data)
+        End If
+        If job.WaitsForOwner AndAlso Not byOwner Then
+            Return CommandResponse.Refused(12, "needs-person", Localization.Format(Localization.T("appcmd_start_needs_owner"), id))
+        End If
+        jobs.StartNow(id, byOwner)
+        If job.State = JobHost.StateDone Then
+            ' It left at once: Windows' prompt was refused, or the program could not be started.
+            data("verdict") = job.Verdict
+            Return CommandResponse.Failed(If(job.ExitCode = 0, 2, job.ExitCode), If(job.Reason = "", "start-failed", job.Reason),
+                                          Localization.Format(Localization.T("appcmd_start_failed"), id), data)
+        End If
+        data("outcome") = "started"
+        Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_jobrun_started"), id), data)
+    End Function
+
+    ' `job continue --id`: a stopped job runs again as a new run; the answer names it as `job run` does.
+    Friend Function ContinueOneJob(jobs As JobHost, id As String, byOwner As Boolean) As CommandResponse
+        Dim refused As CommandResponse = Nothing
+        Dim job = FindJob(jobs, id, refused)
+        If job Is Nothing Then Return refused
+        Dim again = jobs.ContinueJob(id, byOwner)
+        If again Is Nothing Then Return CommandResponse.Refused(10, "bad-argument", Localization.Format(Localization.T("appcmd_continue_not_stopped"), id))
+        Dim state = If(again.State = JobHost.StateQueued, "queued", "started")
+        Dim data As New Dictionary(Of String, Object) From {
+            {"runId", again.RunId}, {"eventsPath", again.EventsPath}, {"state", state}, {"place", again.Place},
+            {"origin", again.Origin}, {"continuedRunId", id}}
+        If again.Place = JobHost.PlaceQueue Then data("queue") = again.QueueName
+        Dim message = Localization.Format(Localization.T(If(state = "queued", "appcmd_jobrun_queued", "appcmd_jobrun_started")), again.RunId)
+        Return New CommandResponse With {.Status = "accepted", .Verdict = "Done", .ExitCode = 0, .Message = message, .Data = data}
+    End Function
+
+    ' `job move --id --queue`: a waiting job goes into another named queue.
+    Friend Function MoveOneJob(jobs As JobHost, id As String, queueName As String) As CommandResponse
+        If Not JobHost.ValidQueueName(queueName) Then Return CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_queue_bad"))
+        Dim refused As CommandResponse = Nothing
+        Dim job = FindJob(jobs, id, refused)
+        If job Is Nothing Then Return refused
+        If Not jobs.MoveToQueue(id, queueName) Then Return CommandResponse.Refused(10, "bad-argument", Localization.Format(Localization.T("appcmd_move_not_waiting"), id))
+        Dim data As New Dictionary(Of String, Object) From {
+            {"runId", id}, {"queue", job.QueueName}, {"state", If(job.State = JobHost.StateQueued, "queued", "started")}}
+        Return CommandResponse.Done(Localization.Format(Localization.T("appcmd_move_done"), id, job.QueueName), data)
+    End Function
+
+    ' `job hold --queue [--off]`: hold a named queue, or let it run again.
+    Friend Function HoldNamedQueue(jobs As JobHost, queueName As String, off As Boolean) As CommandResponse
+        If Not JobHost.ValidQueueName(queueName) Then Return CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_queue_bad"))
+        If jobs Is Nothing Then Return CommandResponse.Refused(10, "place-unsupported", Localization.T("appcmd_jobrun_no_host"))
+        jobs.HoldQueue(queueName, Not off)
+        Dim q = jobs.Queue(queueName)
+        Dim data As New Dictionary(Of String, Object) From {{"queue", q.Name}, {"held", q.Held}}
+        Return CommandResponse.Done(Localization.Format(Localization.T(If(off, "appcmd_hold_off", "appcmd_hold_on")), q.Name), data)
+    End Function
+
+    ' `data.queues` of `job list`: every named queue of the host, its hold and its fixed clash rule.
+    Friend Function QueuesData(jobs As JobHost) As List(Of Dictionary(Of String, Object))
+        Dim out As New List(Of Dictionary(Of String, Object))()
+        If jobs Is Nothing Then Return out
+        For Each q In jobs.Queues()
+            out.Add(New Dictionary(Of String, Object) From {{"name", q.Name}, {"held", q.Held}, {"clashRule", q.ClashRule}})
+        Next
+        Return out
+    End Function
+
+    Friend Function BeforeDash(args As IList(Of String)) As List(Of String)
+        Dim out As New List(Of String)()
+        For Each a In args
+            If a = "--" Then Exit For
+            out.Add(a)
+        Next
+        Return out
+    End Function
+
+    ' `job run` (APP-COMMANDS 0.10 item AG.1): the command after "--" goes to the job host, and the answer comes at once
+    ' with the run id and the events file the host chose. The handed command keeps its own refusals (filedo.exe makes
+    ' them when the job runs); the class rule 13 applies is the handed verb's, checked before this by Gate.
+    Friend Function RunJob(request As CommandRequest) As CommandResponse
+        Dim jobs = JobHost.Current
+        If jobs Is Nothing Then Return CommandResponse.Refused(10, "place-unsupported", Localization.T("appcmd_jobrun_no_host"))
+        Dim dash = request.Args.IndexOf("--")
+        Dim handed = If(dash >= 0, request.Args.Skip(dash + 1).ToList(), New List(Of String)())
+        Dim place As String = Nothing, queueName As String = Nothing, origin As String = Nothing
+        request.Options.TryGetValue("place", place)
+        request.Options.TryGetValue("queue", queueName)
+        request.Options.TryGetValue("origin", origin)
+        If String.IsNullOrEmpty(place) Then place = JobHost.PlaceNow
+        If handed.Count = 0 OrElse (place = JobHost.PlaceQueue AndAlso Not JobHost.ValidQueueName(queueName)) OrElse
+           (place <> JobHost.PlaceQueue AndAlso Not String.IsNullOrEmpty(queueName)) Then
+            Return CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_jobrun_bad"))
+        End If
+        Dim refusal As String = Nothing
+        Dim job = jobs.Submit(handed, place, queueName, origin, refusal, request.WorkingDir)
+        If job Is Nothing Then
+            Dim key = If(refusal = "not-queueable", "appcmd_jobrun_not_queueable", If(refusal = "place-unsupported", "appcmd_jobrun_place", "appcmd_jobrun_bad"))
+            Return CommandResponse.Refused(10, If(refusal, "bad-argument"), Localization.T(key))
+        End If
+        Dim state = If(job.State = JobHost.StateQueued, "queued", "started")
+        Dim data As New Dictionary(Of String, Object) From {
+            {"runId", job.RunId}, {"eventsPath", job.EventsPath}, {"state", state}, {"place", place}, {"origin", job.Origin}}
+        If place = JobHost.PlaceQueue Then data("queue") = job.QueueName
+        Dim message = Localization.Format(Localization.T(If(state = "queued", "appcmd_jobrun_queued", "appcmd_jobrun_started")), job.RunId)
+        Return New CommandResponse With {.Status = "accepted", .Verdict = "Done", .ExitCode = 0, .Message = message, .Data = data}
+    End Function
+
+    ' Reads the private `commander.program-job` pipe request (FILEDO-0434). Returns False for every other command so
+    ' public manifest parsing stays untouched. Non-Commander callers receive `unknown-verb` (exit 10).
+    Public Function TryReadCommanderProgramJob(line As String, callerImage As String, hostDir As String,
+                                               ByRef request As CommandRequest, ByRef refusal As CommandResponse,
+                                               Optional recordedDir As String = Nothing) As Boolean
+        request = Nothing
+        refusal = Nothing
+        If line Is Nothing OrElse Not line.Contains(JobHost.InternalProgramJobCommand, StringComparison.Ordinal) Then Return False
+        If Encoding.UTF8.GetByteCount(line) > MaxRequestBytes Then
+            refusal = CommandResponse.Refused(10, "too-large", Localization.T("appcmd_too_large"))
+            Return True
+        End If
+        Dim doc As JsonDocument = Nothing
+        Try
+            doc = JsonDocument.Parse(line)
+        Catch
+            Return False
+        End Try
+        Using doc
+            If doc.RootElement.ValueKind <> JsonValueKind.Object Then Return False
+            Dim root = doc.RootElement
+            Dim command = GetStrProp(root, "command")
+            If Not String.Equals(command, JobHost.InternalProgramJobCommand, StringComparison.Ordinal) Then Return False
+
+            Dim id = GetStrProp(root, "requestId")
+            If String.IsNullOrWhiteSpace(id) Then
+                refusal = CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed"))
+                Return True
+            End If
+            Dim answer = Function(r As CommandResponse) As CommandResponse
+                             r.RequestId = id
+                             r.Command = JobHost.InternalProgramJobCommand
+                             Return r
+                         End Function
+
+            Dim svEl As JsonElement
+            Dim sv As Integer
+            If Not root.TryGetProperty("schemaVersion", svEl) OrElse svEl.ValueKind <> JsonValueKind.Number OrElse Not svEl.TryGetInt32(sv) Then
+                refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                Return True
+            End If
+            If sv > 1 Then
+                refusal = answer(CommandResponse.Refused(2, "schema", Localization.T("appcmd_schema")))
+                Return True
+            End If
+            If sv < 1 Then
+                refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                Return True
+            End If
+
+            Dim origin = GetStrProp(root, "origin")
+            Dim own = If(recordedDir Is Nothing, JobHost.OwnCommander(callerImage, hostDir), JobHost.OwnCommander(callerImage, hostDir, recordedDir))
+            If Not own OrElse Not String.Equals(origin, "owner", StringComparison.Ordinal) Then
+                refusal = answer(CommandResponse.Refused(10, "unknown-verb", Localization.T("appcmd_unknown_verb")))
+                Return True
+            End If
+
+            Dim payloadEl As JsonElement
+            If Not root.TryGetProperty("programJob", payloadEl) OrElse payloadEl.ValueKind <> JsonValueKind.Object Then
+                refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                Return True
+            End If
+
+            Dim stepsEl As JsonElement
+            If Not payloadEl.TryGetProperty("steps", stepsEl) OrElse stepsEl.ValueKind <> JsonValueKind.Array Then
+                refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                Return True
+            End If
+            Dim steps As New List(Of List(Of String))()
+            For Each stepEl In stepsEl.EnumerateArray()
+                If stepEl.ValueKind <> JsonValueKind.Array Then
+                    refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                    Return True
+                End If
+                Dim one As New List(Of String)()
+                For Each argEl In stepEl.EnumerateArray()
+                    If argEl.ValueKind <> JsonValueKind.String Then
+                        refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                        Return True
+                    End If
+                    Dim s = argEl.GetString()
+                    If s Is Nothing Then
+                        refusal = answer(CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_malformed")))
+                        Return True
+                    End If
+                    If Encoding.UTF8.GetByteCount(s) > MaxArgBytes Then
+                        refusal = answer(CommandResponse.Refused(10, "too-large", Localization.T("appcmd_too_large")))
+                        Return True
+                    End If
+                    one.Add(s)
+                Next
+                steps.Add(one)
+            Next
+
+            Dim passJson = True
+            Dim pjEl As JsonElement
+            If payloadEl.TryGetProperty("passJson", pjEl) AndAlso (pjEl.ValueKind = JsonValueKind.True OrElse pjEl.ValueKind = JsonValueKind.False) Then
+                passJson = pjEl.GetBoolean()
+            End If
+            Dim passResult = True
+            Dim prEl As JsonElement
+            If payloadEl.TryGetProperty("passResult", prEl) AndAlso (prEl.ValueKind = JsonValueKind.True OrElse prEl.ValueKind = JsonValueKind.False) Then
+                passResult = prEl.GetBoolean()
+            End If
+            Dim passEvents = False
+            Dim peEl As JsonElement
+            If payloadEl.TryGetProperty("passEvents", peEl) AndAlso (peEl.ValueKind = JsonValueKind.True OrElse peEl.ValueKind = JsonValueKind.False) Then
+                passEvents = peEl.GetBoolean()
+            End If
+
+            Dim ext As New ExternalProgramJob With {
+                .ProgramKey = GetStrProp(payloadEl, "programKey"),
+                .ProgramName = GetStrProp(payloadEl, "programName"),
+                .Executable = GetStrProp(payloadEl, "executable"),
+                .Verb = GetStrProp(payloadEl, "verb"),
+                .Destination = GetStrProp(payloadEl, "destination"),
+                .Describe = GetStrProp(payloadEl, "describe"),
+                .PassJsonFlag = passJson,
+                .PassResultFlag = passResult,
+                .PassEventsFlag = passEvents,
+                .Steps = steps
+            }
+            Dim place = GetStrProp(payloadEl, "place")
+            Dim queue = GetStrProp(payloadEl, "queue")
+            Dim opts As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {{"origin", "owner"}}
+            If place <> "" Then opts("place") = place
+            If queue <> "" Then opts("queue") = queue
+            Dim summaryArgs As New List(Of String) From {ext.ProgramKey, ext.Verb}
+            If ext.Destination <> "" Then summaryArgs.Add(ext.Destination)
+            request = New CommandRequest With {
+                .Spec = New CommandSpec With {.Name = JobHost.InternalProgramJobCommand, .Risk = "leaves-machine", .TimeoutMs = 10000},
+                .Command = JobHost.InternalProgramJobCommand,
+                .Args = summaryArgs,
+                .Options = opts,
+                .RequestId = id,
+                .WorkingDir = GetStrProp(root, "workingDir"),
+                .Origin = "owner",
+                .ByOwner = True,
+                .ExternalJob = ext
+            }
+            Return True
+        End Using
+    End Function
+
+    Friend Function RunExternalJob(request As CommandRequest) As CommandResponse
+        If request Is Nothing OrElse Not request.ByOwner OrElse request.ExternalJob Is Nothing Then
+            Return CommandResponse.Refused(10, "unknown-verb", Localization.T("appcmd_unknown_verb"))
+        End If
+        Dim jobs = JobHost.Current
+        If jobs Is Nothing Then Return CommandResponse.Refused(10, "place-unsupported", Localization.T("appcmd_jobrun_no_host"))
+        Dim place As String = Nothing, queueName As String = Nothing
+        request.Options.TryGetValue("place", place)
+        request.Options.TryGetValue("queue", queueName)
+        If String.IsNullOrEmpty(place) Then place = JobHost.PlaceNow
+        If (place = JobHost.PlaceQueue AndAlso Not JobHost.ValidQueueName(queueName)) OrElse
+           (place <> JobHost.PlaceQueue AndAlso Not String.IsNullOrEmpty(queueName)) Then
+            Return CommandResponse.Refused(10, "bad-argument", Localization.T("appcmd_jobrun_bad"))
+        End If
+        Dim refusal As String = Nothing
+        Dim job = jobs.SubmitExternal(request.ExternalJob, place, queueName, "owner", refusal, request.WorkingDir)
+        If job Is Nothing Then
+            Dim code = If(refusal = "target-missing", 11, If(refusal = "needs-person", 12, 10))
+            Dim key = If(refusal = "not-queueable", "appcmd_jobrun_not_queueable", If(refusal = "place-unsupported", "appcmd_jobrun_place", "appcmd_jobrun_bad"))
+            Return CommandResponse.Refused(code, If(refusal, "bad-argument"), Localization.T(key))
+        End If
+        Dim state = If(job.State = JobHost.StateQueued, "queued", "started")
+        Dim data As New Dictionary(Of String, Object) From {
+            {"runId", job.RunId}, {"eventsPath", job.EventsPath}, {"state", state}, {"place", place}, {"origin", job.Origin}}
+        If place = JobHost.PlaceQueue Then data("queue") = job.QueueName
+        Dim message = Localization.Format(Localization.T(If(state = "queued", "appcmd_jobrun_queued", "appcmd_jobrun_started")), job.RunId)
+        Return New CommandResponse With {.Status = "accepted", .Verdict = "Done", .ExitCode = 0, .Message = message, .Data = data}
     End Function
 
     Private Function JobsMessage(runs As IList(Of RunInfo)) As String

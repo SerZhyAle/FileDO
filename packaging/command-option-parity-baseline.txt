@@ -1,0 +1,16 @@
+# FILEDO-0390 - option words that the parsers of the parity rows accept and the command manifest does not declare.
+# Read by packaging/check-command-catalog.ps1 section 4g. Format: command|word, the word without leading dashes.
+# Shrink-only: delete a line once its word is declared or the parser stops accepting it; a stale line fails the check.
+# A new undeclared word fails the check. Declare it in catalog/commands.json instead of adding a line here.
+wait|gone
+wait|missing
+wait|not-exists
+wait|readable
+wait|free
+wait|line
+wait|text
+wait|match
+wait|or
+wait|all
+wait|process
+wait|proc

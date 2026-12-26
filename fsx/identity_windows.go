@@ -12,8 +12,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // FileID holds the filesystem-level volume serial number and 64-bit file index,
@@ -39,7 +41,16 @@ func FileIDOf(p string) (FileID, error) {
 		return fid, err
 	}
 	defer windows.CloseHandle(h)
+	return fileIDOfHandle(h, p)
+}
 
+// FileIDOfOpen is FileIDOf for a file the caller already has open.
+func FileIDOfOpen(f *os.File) (FileID, error) {
+	return fileIDOfHandle(windows.Handle(f.Fd()), f.Name())
+}
+
+func fileIDOfHandle(h windows.Handle, p string) (FileID, error) {
+	var fid FileID
 	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
 		return fid, &os.PathError{Op: "GetFileInformationByHandle", Path: p, Err: err}
@@ -47,7 +58,7 @@ func FileIDOf(p string) (FileID, error) {
 	fid.VolSerial = info.VolumeSerialNumber
 	fid.FileIndex = uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow)
 	fid.Size = int64(info.FileSizeHigh)<<32 | int64(info.FileSizeLow)
-	fid.ModTime = time.Unix(0, info.LastWriteTime.Nanoseconds())
+	fid.ModTime = TimeFromFiletime(info.LastWriteTime)
 	fid.IsDir = info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0
 	fid.IsRegular = info.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) == 0
 	return fid, nil
@@ -77,15 +88,25 @@ type Identity struct {
 	VolSerial uint32
 	FileIndex uint64
 	IsDir     bool
+	// localFinal and localVolume, when non-empty, hold the local-volume final
+	// path and volume root for a UNC path that resolves to a share hosted on
+	// this machine. Final and Volume keep the UNC spelling so IsVolumeRoot and
+	// share-root safety guards continue to recognise a share root.
+	localFinal  string
+	localVolume string
 }
 
 // IdentityOf resolves p. The object must exist.
 func IdentityOf(p string) (Identity, error) {
+	return identityOf(p, true)
+}
+
+func identityOf(p string, resolveShare bool) (Identity, error) {
 	var id Identity
 	if strings.TrimSpace(p) == "" {
 		return id, errors.New("empty path")
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := Abs(p)
 	if err != nil {
 		return id, err
 	}
@@ -111,12 +132,160 @@ func IdentityOf(p string) (Identity, error) {
 	}
 	id.Final = final
 
+	if vol := volumeOfHandle(h, final); vol != "" {
+		id.Volume = vol
+		return id, nil
+	}
 	vol, err := VolumePathName(final)
 	if err != nil {
 		return id, &os.PathError{Op: "GetVolumePathName", Path: final, Err: err}
 	}
 	id.Volume = vol
+	if resolveShare && isUNCShareVolume(id.Volume) {
+		populateLocalShare(&id)
+	}
 	return id, nil
+}
+
+// localShareLookup resolves a local SMB share name on this machine to its
+// backing local directory path. Overridden in unit tests.
+var localShareLookup = lookupLocalSharePath
+
+func isUNCShareVolume(vol string) bool {
+	return strings.HasPrefix(vol, `\\`) &&
+		!strings.HasPrefix(vol, `\\?\`) &&
+		!strings.HasPrefix(vol, `\\.\`)
+}
+
+func splitUNCShare(vol string) (server, share string, ok bool) {
+	if !isUNCShareVolume(vol) {
+		return "", "", false
+	}
+	rest := strings.TrimRight(vol[2:], `\`)
+	server, share, found := strings.Cut(rest, `\`)
+	if !found || server == "" || share == "" || strings.Contains(share, `\`) {
+		return "", "", false
+	}
+	return server, share, true
+}
+
+func isAdminDriveShare(share string) bool {
+	if len(share) != 2 || share[1] != '$' {
+		return false
+	}
+	c := share[0]
+	return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
+}
+
+func populateLocalShare(id *Identity) {
+	_, share, ok := splitUNCShare(id.Volume)
+	if !ok {
+		return
+	}
+	sharePath, ok := localShareLookup(share)
+	if !ok || strings.TrimSpace(sharePath) == "" {
+		return
+	}
+	vol := strings.TrimRight(id.Volume, `\`)
+	rel := ""
+	if HasPrefixFold(id.Final, vol) {
+		rel = strings.TrimLeft(id.Final[len(vol):], `\`)
+	}
+	candidate := sharePath
+	if rel != "" {
+		candidate = filepath.Join(sharePath, rel)
+	}
+	localID, err := identityOf(candidate, false)
+	if err != nil || !localID.SameObject(*id) || isUNCShareVolume(localID.Volume) {
+		return
+	}
+	id.localFinal = localID.Final
+	id.localVolume = localID.Volume
+}
+
+func lookupLocalSharePath(share string) (string, bool) {
+	if isAdminDriveShare(share) {
+		return strings.ToUpper(share[:1]) + `:\`, true
+	}
+	if strings.EqualFold(share, "ADMIN$") {
+		if root := os.Getenv("SystemRoot"); root != "" {
+			return root, true
+		}
+		if root := os.Getenv("windir"); root != "" {
+			return root, true
+		}
+	}
+	if p, ok := lookupShareRegistry(share); ok {
+		return p, true
+	}
+	return lookupShareNetAPI(share)
+}
+
+func lookupShareRegistry(share string) (string, bool) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Services\LanmanServer\Shares`,
+		registry.QUERY_VALUE)
+	if err != nil {
+		return "", false
+	}
+	defer k.Close()
+	vals, _, err := k.GetStringsValue(share)
+	if err != nil {
+		return "", false
+	}
+	for _, entry := range vals {
+		if HasPrefixFold(entry, "Path=") {
+			if p := strings.TrimSpace(entry[len("Path="):]); p != "" {
+				return p, true
+			}
+		}
+	}
+	return "", false
+}
+
+var (
+	modNetapi32      = windows.NewLazySystemDLL("netapi32.dll")
+	procNetShareInfo = modNetapi32.NewProc("NetShareGetInfo")
+	procNetBufFree   = modNetapi32.NewProc("NetApiBufferFree")
+)
+
+// shareInfo2 is SHARE_INFO_2 (lmshare.h) for NetShareGetInfo level 2.
+type shareInfo2 struct {
+	Netname     *uint16
+	Type        uint32
+	Remark      *uint16
+	Permissions uint32
+	MaxUses     uint32
+	CurrentUses uint32
+	Path        *uint16
+	Passwd      *uint16
+}
+
+func lookupShareNetAPI(share string) (string, bool) {
+	namePtr, err := windows.UTF16PtrFromString(share)
+	if err != nil {
+		return "", false
+	}
+	var buf *byte
+	r0, _, _ := procNetShareInfo.Call(
+		0,
+		uintptr(unsafe.Pointer(namePtr)),
+		2,
+		uintptr(unsafe.Pointer(&buf)),
+	)
+	if r0 != 0 || buf == nil {
+		return "", false
+	}
+	defer procNetBufFree.Call(uintptr(unsafe.Pointer(buf)))
+	info := (*shareInfo2)(unsafe.Pointer(buf))
+	if info.Path == nil {
+		return "", false
+	}
+	p := strings.TrimSpace(windows.UTF16PtrToString(info.Path))
+	if p == "" {
+		return "", false
+	}
+	return p, true
 }
 
 // openForIdentity opens a file or a directory for attribute queries only,
@@ -143,7 +312,7 @@ func LongPath(p string) string {
 	if strings.HasPrefix(p, `\\?\`) || strings.HasPrefix(p, `\\.\`) {
 		return p
 	}
-	abs, err := filepath.Abs(p)
+	abs, err := Abs(p)
 	if err != nil {
 		return p
 	}
@@ -155,7 +324,28 @@ const (
 	fileNameNormalized = 0x0
 	volumeNameDOS      = 0x0
 	volumeNameGUID     = 0x1
+	volumeNameNone     = 0x4
 )
+
+// volumeOfHandle is VolumePathName(final) without its walk up the path, which
+// opens every folder on the way and was most of the time of a small command:
+// the name of the object below its volume is taken off the end of final. "" for
+// a share and for a name that does not end so; the caller then asks Windows.
+func volumeOfHandle(h windows.Handle, final string) string {
+	if len(final) < 3 || final[1] != ':' {
+		return ""
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), fileNameNormalized|volumeNameNone)
+	if err != nil || n == 0 || int(n) >= len(buf) {
+		return ""
+	}
+	below := windows.UTF16ToString(buf[:n])
+	if below[0] == '\\' && strings.HasSuffix(final, below) {
+		return final[:len(final)-len(below)+1]
+	}
+	return ""
+}
 
 // finalPathOfHandle is GetFinalPathNameByHandle in DOS form, with the
 // extended-length prefixes removed so the result compares with ordinary paths.
@@ -193,24 +383,6 @@ func stripExtendedPrefix(p string) string {
 	return p
 }
 
-// VolumePathName is GetVolumePathName: the root of the volume (or mount
-// point) that holds p, with a trailing separator.
-func VolumePathName(p string) (string, error) {
-	name, err := windows.UTF16PtrFromString(LongPath(p))
-	if err != nil {
-		return "", err
-	}
-	buf := make([]uint16, windows.MAX_LONG_PATH)
-	if err := windows.GetVolumePathName(name, &buf[0], uint32(len(buf))); err != nil {
-		return "", err
-	}
-	v := stripExtendedPrefix(windows.UTF16ToString(buf))
-	if !strings.HasSuffix(v, `\`) {
-		v += `\`
-	}
-	return v, nil
-}
-
 // SameObject reports whether two identities name one file or directory.
 func (id Identity) SameObject(other Identity) bool {
 	return id.VolSerial == other.VolSerial && id.FileIndex == other.FileIndex
@@ -242,13 +414,13 @@ func SameFile(a, b string) (bool, error) {
 	return ia.SameObject(ib), nil
 }
 
-// resolveIdentity is the identity of p even when p does not exist yet: that of
+// ResolveIdentity is the identity of p even when p does not exist yet: that of
 // its nearest existing ancestor, whose Final has the missing tail appended.
 // found is false when no ancestor could be opened at all (Final is then the
 // absolute path as typed, and the volume fields are empty). The object fields
 // - FileIndex, IsDir - describe the ancestor, not the tail.
-func resolveIdentity(p string) (id Identity, found bool, err error) {
-	abs, err := filepath.Abs(p)
+func ResolveIdentity(p string) (id Identity, found bool, err error) {
+	abs, err := Abs(p)
 	if err != nil {
 		return Identity{}, false, err
 	}
@@ -260,6 +432,9 @@ func resolveIdentity(p string) (id Identity, found bool, err error) {
 		if err == nil {
 			for i := len(tail) - 1; i >= 0; i-- {
 				got.Final = filepath.Join(got.Final, tail[i])
+				if got.localFinal != "" {
+					got.localFinal = filepath.Join(got.localFinal, tail[i])
+				}
 			}
 			got.Abs = abs
 			return got, true, nil
@@ -283,7 +458,7 @@ func resolveIdentity(p string) (id Identity, found bool, err error) {
 // names (`C:\Data` and `\\localhost\C$\Data`) resolve to different strings, so
 // a containment decision goes through Within, Overlap or LiesWithin instead.
 func Resolve(p string) (string, error) {
-	id, _, err := resolveIdentity(p)
+	id, _, err := ResolveIdentity(p)
 	if err != nil {
 		return "", err
 	}
@@ -292,31 +467,59 @@ func Resolve(p string) (string, error) {
 
 // RelToVolume is the object's final path below its volume root, with a leading
 // separator: `\Windows\System32` for both `C:\Windows\System32` and
-// `\\localhost\C$\Windows\System32`. The volume root itself is a lone `\`.
+// `\\localhost\C$\Windows\System32`. When id is a share hosted on this machine,
+// it is the path below the backing local volume root rather than below the
+// share root. The volume root itself is a lone `\`.
 func (id Identity) RelToVolume() string {
-	vol := strings.TrimRight(id.Volume, `\`)
-	rel := id.Final
+	final, vol := id.Final, id.Volume
+	if id.localFinal != "" && id.localVolume != "" {
+		final, vol = id.localFinal, id.localVolume
+	}
+	vol = strings.TrimRight(vol, `\`)
+	rel := final
 	if vol != "" && HasPrefixFold(rel, vol) {
 		rel = rel[len(vol):]
 	}
 	return `\` + strings.TrimLeft(rel, `\`)
 }
 
+// hasVolumeRel reports whether id.RelToVolume() is anchored at the actual root
+// of the volume named by id.VolSerial (a local volume, a resolved local share,
+// or an administrative drive share such as \\host\C$\). For an unresolved
+// non-admin UNC share, id.Volume is the share root rather than the volume root,
+// so its RelToVolume() cannot be compared against a different id.Volume.
+func (id Identity) hasVolumeRel() bool {
+	if id.localFinal != "" && id.localVolume != "" {
+		return true
+	}
+	if !isUNCShareVolume(id.Volume) {
+		return true
+	}
+	_, share, ok := splitUNCShare(id.Volume)
+	return ok && isAdminDriveShare(share)
+}
+
 // LiesWithin reports whether id is parent itself or lies below it on the same
 // volume, however either was spelled: the volume serial number says which
 // volume, RelToVolume says where on it. A path whose volume could not be
-// determined (no serial) is never matched here; the spelling test covers it.
+// determined (no serial), or an unresolved non-admin UNC share compared across
+// a different volume spelling, is never matched here; the spelling test covers
+// same-share containment and SameFile covers identical targets.
 func (id Identity) LiesWithin(parent Identity) bool {
 	if id.VolSerial == 0 || id.VolSerial != parent.VolSerial {
+		return false
+	}
+	if !strings.EqualFold(id.Volume, parent.Volume) &&
+		(!id.hasVolumeRel() || !parent.hasVolumeRel()) {
 		return false
 	}
 	return CanonicalWithin(id.RelToVolume(), parent.RelToVolume())
 }
 
-// withinResolved is the containment decision on two resolved paths: identity
+// WithinResolved is the containment decision on two resolved paths: identity
 // first (the volume and the path below its root), then the canonical spelling,
 // which can only add a "yes" for a path no volume could be found for.
-func withinResolved(child Identity, childFound bool, parent Identity, parentFound bool) bool {
+func WithinResolved(child Identity, childFound bool, parent Identity, parentFound bool) bool {
 	if childFound && parentFound && child.LiesWithin(parent) {
 		return true
 	}
@@ -328,15 +531,15 @@ func withinResolved(child Identity, childFound bool, parent Identity, parentFoun
 // local share, a mapped drive, a mount point, a junction). Neither needs to
 // exist: the nearest existing ancestor of each is what is compared.
 func Within(child, parent string) (bool, error) {
-	c, cFound, err := resolveIdentity(child)
+	c, cFound, err := ResolveIdentity(child)
 	if err != nil {
 		return false, err
 	}
-	p, pFound, err := resolveIdentity(parent)
+	p, pFound, err := ResolveIdentity(parent)
 	if err != nil {
 		return false, err
 	}
-	return withinResolved(c, cFound, p, pFound), nil
+	return WithinResolved(c, cFound, p, pFound), nil
 }
 
 // CanonicalWithin compares two canonical paths case-insensitively, the way
@@ -360,15 +563,15 @@ func OverlapError(verb, source, target string) error {
 // within the other. It is the refusal test for every two-path verb that
 // writes to or deletes from its second path.
 func Overlap(a, b string) (bool, error) {
-	ia, aFound, err := resolveIdentity(a)
+	ia, aFound, err := ResolveIdentity(a)
 	if err != nil {
 		return false, err
 	}
-	ib, bFound, err := resolveIdentity(b)
+	ib, bFound, err := ResolveIdentity(b)
 	if err != nil {
 		return false, err
 	}
-	if withinResolved(ia, aFound, ib, bFound) || withinResolved(ib, bFound, ia, aFound) {
+	if WithinResolved(ia, aFound, ib, bFound) || WithinResolved(ib, bFound, ia, aFound) {
 		return true, nil
 	}
 	// Two spellings the final path does not unify (a hard link to a file,

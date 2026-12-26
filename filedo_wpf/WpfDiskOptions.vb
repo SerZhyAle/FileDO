@@ -264,12 +264,15 @@ Public NotInheritable Class WpfDiskOptionsPanel
 
         BuildCredentialBlock()
 
-        _confirmRow = NewRow()
+        _confirmRow = NewRow(vertical:=True)
         _confirmRow.Margin = New Thickness(0, 6, 0, 0)
         _confirmLabel = NewLabel("vd_confirm_format")
         _confirmLabel.FontWeight = FontWeights.SemiBold
+        _confirmLabel.VerticalAlignment = VerticalAlignment.Top
+        _confirmLabel.Margin = New Thickness(0, 2, 0, 4)
         _confirmLabel.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key("DangerInk"))
         _confirmBox = NewBox("vd_confirm_format", 130)
+        _confirmBox.Margin = New Thickness(0, 2, 0, 4)
         _confirmRow.Children.Add(_confirmLabel)
         _confirmRow.Children.Add(_confirmBox)
 
@@ -601,6 +604,16 @@ Public NotInheritable Class WpfDiskOptionsPanel
         Return ""
     End Function
 
+    Public ReadOnly Property ConfirmPromptText As String
+        Get
+            Dim word = ConfirmWord()
+            If word <> "" AndAlso _confirmBox IsNot Nothing AndAlso _confirmBox.Text.Trim() <> word Then
+                Return If(_confirmLabel IsNot Nothing, _confirmLabel.Text, "")
+            End If
+            Return ""
+        End Get
+    End Property
+
     Private Shared Function FileExistsQuietly(path As String) As Boolean
         Try
             Return Not String.IsNullOrEmpty(path) AndAlso (File.Exists(path) OrElse Directory.Exists(path))
@@ -841,11 +854,14 @@ Public NotInheritable Class WpfDiskResultPanel
     Private ReadOnly _openDriveBtn As Button
     Private ReadOnly _unmountBtn As Button
     Private ReadOnly _autoOffBtn As Button
+    Private ReadOnly _mountNowBtn As Button
     Private ReadOnly _managerBtn As Button
 
     Private _rows As New List(Of DiskRecord)()
     Private _mountedLetter As String = ""
+    Private _createdPath As String = ""
     Private _showingList As Boolean = False
+    Private _showingCreated As Boolean = False
 
     Public Sub New()
         _dict = Localization.GetDict(ShellSettings.Language())
@@ -873,12 +889,17 @@ Public NotInheritable Class WpfDiskResultPanel
         AddHandler _unmountBtn.Click, Sub() RequestForSelected("rail_job_vd_unmount", "")
         _autoOffBtn = WpfControlKit.MakeGlyphButton(L("vd_btn_auto_off_row"), "action.auto-mount")
         AddHandler _autoOffBtn.Click, Sub() RequestForSelected("rail_job_vd_auto", "off")
+        _mountNowBtn = WpfControlKit.MakeGlyphButton(L("vd_btn_mount_now"), DiskGlyphs.MountDisk, "Accent")
+        AddHandler _mountNowBtn.Click, Sub()
+                                           If _createdPath <> "" Then RaiseEvent JobRequested("rail_job_vd_mount", _createdPath, "")
+                                       End Sub
         _managerBtn = WpfControlKit.MakeGlyphButton(L("vd_mgr_title"), "nav.go-to")
         AddHandler _managerBtn.Click, Sub() RaiseEvent ManagerRequested()
 
         _buttonRow.Children.Add(_openDriveBtn)
         _buttonRow.Children.Add(_unmountBtn)
         _buttonRow.Children.Add(_autoOffBtn)
+        _buttonRow.Children.Add(_mountNowBtn)
         _buttonRow.Children.Add(_managerBtn)
 
         Children.Add(_messageLabel)
@@ -899,11 +920,13 @@ Public NotInheritable Class WpfDiskResultPanel
         _table.Visibility = Visibility.Collapsed
         _messageLabel.Visibility = Visibility.Collapsed
         _mountedLetter = ""
+        _createdPath = ""
         _showingList = False
+        _showingCreated = False
         UpdateButtons()
     End Sub
 
-    Public Sub ShowResult(verb As String, showMounted As Boolean, res As CliRunResult)
+    Public Sub ShowResult(verb As String, showMounted As Boolean, res As CliRunResult, Optional targetPath As String = "")
         Clear()
         If res Is Nothing Then Return
         Dim output = If(res.Output, "")
@@ -929,6 +952,10 @@ Public NotInheritable Class WpfDiskResultPanel
         ElseIf verb = "mount" AndAlso res.ExitCode = 0 Then
             _mountedLetter = DiskCommands.MountedLetterIn(output)
             Visibility = If(_mountedLetter <> "", Visibility.Visible, Visibility.Collapsed)
+        ElseIf verb = "new" AndAlso res.ExitCode = 0 Then
+            _showingCreated = True
+            _createdPath = If(targetPath, "").Trim()
+            Visibility = Visibility.Visible
         End If
         UpdateButtons()
     End Sub
@@ -985,13 +1012,26 @@ Public NotInheritable Class WpfDiskResultPanel
             _unmountBtn.IsEnabled = (r IsNot Nothing AndAlso r.Letter <> "")
             _autoOffBtn.Visibility = Visibility.Visible
             _autoOffBtn.IsEnabled = (r IsNot Nothing AndAlso r.AutoMount AndAlso r.Path <> "")
+            _mountNowBtn.Visibility = Visibility.Collapsed
+            WpfControlKit.UpdateGlyphButtonText(_managerBtn, L("vd_mgr_title"))
             _managerBtn.Visibility = Visibility.Visible
+        ElseIf _showingCreated Then
+            _openDriveBtn.Visibility = Visibility.Collapsed
+            _unmountBtn.Visibility = Visibility.Collapsed
+            _autoOffBtn.Visibility = Visibility.Collapsed
+            Dim canMount = (Not PackagingInfo.IsPackaged()) AndAlso _createdPath <> ""
+            _mountNowBtn.Visibility = If(canMount, Visibility.Visible, Visibility.Collapsed)
+            _mountNowBtn.IsEnabled = canMount
+            WpfControlKit.UpdateGlyphButtonText(_managerBtn, L("vd_btn_open_manager"))
+            _managerBtn.Visibility = Visibility.Visible
+            _managerBtn.IsEnabled = True
         Else
             _openDriveBtn.Visibility = If(_mountedLetter <> "", Visibility.Visible, Visibility.Collapsed)
             _openDriveBtn.IsEnabled = True
             WpfControlKit.UpdateGlyphButtonText(_openDriveBtn, Localization.Format(L("vd_btn_open_drive_fmt"), _mountedLetter))
             _unmountBtn.Visibility = Visibility.Collapsed
             _autoOffBtn.Visibility = Visibility.Collapsed
+            _mountNowBtn.Visibility = Visibility.Collapsed
             _managerBtn.Visibility = Visibility.Collapsed
         End If
     End Sub
@@ -1024,6 +1064,24 @@ Public NotInheritable Class WpfDiskResultPanel
         Get
             If _openDriveBtn.Visibility <> Visibility.Visible Then Return ""
             Return AutomationProperties.GetName(_openDriveBtn)
+        End Get
+    End Property
+
+    Friend ReadOnly Property MountNowVisibleForTest As Boolean
+        Get
+            Return Visibility = Visibility.Visible AndAlso _mountNowBtn.Visibility = Visibility.Visible
+        End Get
+    End Property
+
+    Friend ReadOnly Property ManagerVisibleForTest As Boolean
+        Get
+            Return Visibility = Visibility.Visible AndAlso _managerBtn.Visibility = Visibility.Visible
+        End Get
+    End Property
+
+    Friend ReadOnly Property CreatedPathForTest As String
+        Get
+            Return _createdPath
         End Get
     End Property
 

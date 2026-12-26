@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Aide - Renommer en groupe</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Index de l'aide</a><span class="sep" aria-hidden="true">/</span><span>Renommer en groupe</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Aide de la fenêtre</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Renommer en groupe</h1></div>
+    <p class="lead">Renommez de nombreux fichiers d'un coup en voyant chaque nouveau nom à l'avance.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-multi-rename.fr.dark.png" width="888" height="605" alt="Renommer en groupe : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-multi-rename.fr.light.png" width="888" height="605" alt="">
+      <a class="pin" style="--x:1.6%;--y:4.6%" href="#e-preset" aria-label="1, Modèle">1</a>
+      <a class="pin" style="--x:36.7%;--y:4.6%" href="#e-name-mask" aria-label="2, Masques du nom et de l'extension">2</a>
+      <a class="pin" style="--x:1.6%;--y:26.4%" href="#e-find" aria-label="3, Rechercher et remplacer">3</a>
+      <a class="pin" style="--x:1.6%;--y:33.3%" href="#e-case" aria-label="4, Casse">4</a>
+      <a class="pin" style="--x:29.5%;--y:33.3%" href="#e-counter" aria-label="5, Compteur">5</a>
+      <a class="pin" style="--x:1.6%;--y:39.0%" href="#e-cyrflip" aria-label="6, Corriger la disposition du clavier ou Verr. Maj">6</a>
+      <a class="pin" style="--x:1.6%;--y:44.6%" href="#e-preview" aria-label="7, Noms actuels et nouveaux">7</a>
+      <a class="pin" style="--x:71.6%;--y:94.4%" href="#e-start" aria-label="8, Renommer avec FileDO">8</a>
+      <a class="pin" style="--x:67.8%;--y:94.4%" href="#e-help" aria-label="11, Aide">11</a>
+    </div>
+    <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
+  </figure>
+
+  <h2>Dans cet ordre</h2>
+  <ol class="order">
+    <li>Sélectionnez les fichiers ou dossiers dans un panneau et appuyez sur Ctrl+M.</li>
+    <li>Choisissez un modèle prêt à l'emploi <a class="ref" href="#e-preset">1</a> ou écrivez votre propre masque de nom <a class="ref" href="#e-name-mask">2</a>.</li>
+    <li>Lisez les nouveaux noms dans la liste <a class="ref" href="#e-preview">7</a>, puis cliquez sur « Renommer avec FileDO » <a class="ref" href="#e-start">8</a>.</li>
+  </ol>
+
+  <h2>Les éléments</h2>
+  <div class="elements">
+    <details class="el" id="e-preset">
+      <summary><span class="mk">1</span><span><span class="name">Modèle</span><span class="one">Six règles prêtes à l'emploi qui remplissent les champs à votre place.</span></span></summary>
+      <div class="full">
+        <p>Artiste et titre depuis les balises audio, nom et date de prise de vue, tirets bas en espaces, minuscules, nom du dossier parent avec un numéro, ou nom et version du produit. Vous pouvez ensuite modifier chaque champ.</p>
+      </div>
+    </details>
+    <details class="el" id="e-name-mask">
+      <summary><span class="mk">2</span><span><span class="name">Masques du nom et de l'extension</span><span class="one">Du texte simple et des lettres entre crochets qui représentent des informations sur le fichier.</span></span></summary>
+      <div class="full">
+        <p>[N] est le nom actuel, [E] l'extension, [C] le compteur et [P] le nom du dossier. [Y] [M] [D] et [h] [m] [s] sont la date et l'heure de la dernière modification ; majuscules et minuscules sont différentes. [T] est la date de prise de vue d'une photo, [A] et [I] l'artiste et le titre d'un morceau, [PN] et [V] le nom et la version d'un programme. Exemple : le masque « Vacances [C] [N] » transforme « plage » en « Vacances 1 plage ». Un dossier n'a pas d'extension.</p>
+      </div>
+    </details>
+    <details class="el" id="e-find">
+      <summary><span class="mk">3</span><span><span class="name">Rechercher et remplacer</span><span class="one">Modifiez un morceau de texte dans chaque nom.</span></span></summary>
+      <div class="full">
+        <p>Chaque occurrence dans le nouveau nom est remplacée ; l'extension n'est pas touchée, et majuscules et minuscules sont équivalentes. Laissez « Remplacer par » vide pour supprimer le texte. N'activez « Expression régulière » que si vous en connaissez les règles : la recherche les suit alors, et la casse compte.</p>
+      </div>
+    </details>
+    <details class="el" id="e-case">
+      <summary><span class="mk">4</span><span><span class="name">Casse</span><span class="one">Mettez les lettres en minuscules, en majuscules, ou en majuscules au début des mots.</span></span></summary>
+      <div class="full">
+        <p>Le changement concerne tout le nouveau nom, extension comprise. « Conserver » laisse les lettres telles quelles.</p>
+      </div>
+    </details>
+    <details class="el" id="e-counter">
+      <summary><span class="mk">5</span><span><span class="name">Compteur</span><span class="one">Réglez les numéros que [C] place dans les noms.</span></span></summary>
+      <div class="full">
+        <p>« Compteur à partir de » est le premier numéro, « Pas » l'écart avec le fichier suivant, et « Chiffres » complète les numéros courts par des zéros : avec 3 chiffres, on obtient 001, 002, 003. Sans [C] dans un masque, les numéros n'ont aucun effet.</p>
+      </div>
+    </details>
+    <details class="el" id="e-cyrflip">
+      <summary><span class="mk">6</span><span><span class="name">Corriger la disposition du clavier ou Verr. Maj</span><span class="one">Une étape facultative pour les noms tapés avec la mauvaise disposition ou avec Verr. Maj.</span></span></summary>
+      <div class="full">
+        <p>CyrFlip doit être présent sur ce PC. Choisissez le sens et cliquez sur un bouton : les nouveaux noms de la liste sont corrigés, aucun fichier n'est encore modifié. Faites-le en dernier, car toute modification d'un champ annule la correction. Vous pouvez masquer cette étape dans les paramètres, « Modèles de renommage ».</p>
+      </div>
+    </details>
+    <details class="el" id="e-preview">
+      <summary><span class="mk">7</span><span><span class="name">Noms actuels et nouveaux</span><span class="one">Voyez ce que devient chaque nom avant tout renommage.</span></span></summary>
+      <div class="full">
+        <p>La liste suit chacune de vos modifications. La colonne « État » montre les problèmes : « Nom déjà existant » signifie que deux fichiers auraient le même nom ou que le nom est déjà pris ; « Aucune valeur pour le masque » signifie que le fichier n'a pas cette information, par exemple aucune date de prise de vue. Modifiez le masque jusqu'à ce que chaque ligne indique « Sera renommé » ou « Inchangé ».</p>
+      </div>
+    </details>
+    <details class="el" id="e-start">
+      <summary><span class="mk">8</span><span><span class="name">Renommer avec FileDO</span><span class="one">Renommez toute la liste en une seule tâche.</span></span></summary>
+      <div class="full">
+        <p>Le bouton est disponible lorsqu'au moins un nom change et qu'aucune ligne ne pose problème. Les fichiers sont d'abord vérifiés une nouvelle fois ; si l'un d'eux a changé, rien n'est renommé. Si la tâche échoue en cours de route, les noms déjà changés sont rétablis.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">9</span><span><span class="name">Annuler le renommage</span><span class="one">Rétablissez tous les anciens noms en une seule fois.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur Ctrl+Z dans la fenêtre principale. Quel que soit le nombre de fichiers renommés, une seule annulation rétablit tous les noms.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-column">
+      <summary><span class="mk">10</span><span><span class="name">Valeurs de colonne dans les noms</span><span class="one">Placer la valeur de colonne d'un fichier dans son nouveau nom.</span></span></summary>
+      <div class="full">
+        <p>Choisissez une colonne dans la liste Insérer une colonne.. ou saisissez [=provider.field] dans un masque, par exemple [=filedo.crc32]. L'aperçu remplit les valeurs au fil de la lecture et remplace les caractères interdits dans un nom de fichier. Tant qu'une valeur manque ou se lit encore, Renommer avec FileDO reste indisponible.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+      <div class="full">
+        <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
+        <dl class="facts">
+          <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Voir aussi</h2>
+  <ul class="related">
+    <li><a href="commander-settings-rename-presets.html"><b>Modèles de renommage</b><span class="pill">Fenêtre</span><small>Règles de renommage prêtes à l'emploi et étape CyrFlip</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Bande des tâches</b><span class="pill">Fenêtre</span><small>Ce qui tourne et attend, sous les panneaux</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenêtre</span><small>Travaillez sur les fichiers et les dossiers dans deux panneaux.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Index de l'aide</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

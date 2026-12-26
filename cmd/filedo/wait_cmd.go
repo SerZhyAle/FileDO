@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"filedo/netdiag"
 	"golang.org/x/sys/windows"
 )
 
@@ -22,6 +24,11 @@ import (
 //	filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked |
 //	                      --contains <text>... [--from-start] | --pid <N>)
 //	            --timeout <dur> [--poll <dur>] [--json] [nohist]
+//	filedo wait --device <text> [--exists | --absent] --timeout <dur> [--poll <dur>]
+//	filedo wait --name <exe> [--exists | --absent] --timeout <dur> [--poll <dur>]
+//	filedo wait --port <host:port|port> [--closed | --absent] [--probe-timeout <dur>] --timeout <dur> [--poll <dur>]
+//	filedo wait --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>] --timeout <dur> [--poll <dur>]
+//	filedo wait --for <dur> [--json] [nohist]
 //
 // Conditions:
 //   - --exists:   file or folder exists
@@ -33,6 +40,12 @@ import (
 //                 --from-start scans from byte 0). Repeat --contains to OR multiple lines.
 //   - --pid:      process <N> has ended; answer includes its exit code.
 //                 May be combined with a file condition (OR: whichever happens first).
+//   - --for:      no condition, a plain delay of <dur> that exits 0; it takes no
+//                 path, no other condition, no --timeout and no --poll (FILEDO-1117).
+//   - --device:   a device whose name or identifier holds <text> is present, or with
+//                 --absent none is (FILEDO-0959, query_devices_windows.go).
+//   - --name:     a program of that name (* and ? allowed) runs, or with --absent
+//                 none does (FILEDO-1163, wait_name_windows.go).
 //
 // Noticing (owner decision 2026-12-13):
 //   - Local drives: Windows FindFirstChangeNotificationW + WaitForMultipleObjects.
@@ -67,18 +80,33 @@ const (
 )
 
 type waitOpts struct {
-	path         string
-	fileCond     waitFileCond
-	stableFor    time.Duration
-	contains     []string
-	fromStart    bool
-	hasPID       bool
-	pid          uint32
-	allowMissing bool
-	timeout      time.Duration
-	hasTimeout   bool
-	poll         time.Duration
-	hasPoll      bool
+	path           string
+	fileCond       waitFileCond
+	stableFor      time.Duration
+	contains       []string
+	fromStart      bool
+	hasPID         bool
+	pid            uint32
+	device         string
+	name           string
+	portRaw        string
+	portTarget     netdiag.Target
+	portClosed     bool
+	probeTimeout   time.Duration
+	hasProbeTO     bool
+	url            string
+	statuses       []int
+	hasStatuses    bool
+	method         string
+	noFollow       bool
+	requestTimeout time.Duration
+	hasRequestTO   bool
+	allowMissing   bool
+	delay          time.Duration
+	timeout        time.Duration
+	hasTimeout     bool
+	poll           time.Duration
+	hasPoll        bool
 }
 
 type waitLastState struct {
@@ -161,6 +189,18 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				}
 				o.timeout = d
 				o.hasTimeout = true
+				continue
+
+			case "--for", "-for":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				d, err := parseWaitDuration(v)
+				if err != nil {
+					return nil, exitClassf(10, "%s: %v", key, err)
+				}
+				o.delay = d
 				continue
 
 			case "--poll", "-poll", "--interval", "-interval":
@@ -290,20 +330,169 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				o.hasPID = true
 				o.pid = uint32(n)
 				continue
+
+			case "--name", "-name":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.name = strings.TrimSpace(v); o.name == "" || strings.ContainsAny(o.name, `\/`) {
+					return nil, exitClassf(10, "%s needs a program name such as notepad.exe, not %q", key, v)
+				}
+				continue
+
+			case "--device", "-device":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.device = strings.TrimSpace(v); o.device == "" {
+					return nil, exitClassf(10, "%s needs a part of the device's name or identifier", key)
+				}
+				continue
+
+			case "--port", "-port":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				t, perr := netdiag.ParseHostPort(v)
+				if perr != nil {
+					return nil, exitClassf(10, "%s: %v", key, perr)
+				}
+				o.portRaw = strings.TrimSpace(v)
+				o.portTarget = t
+				continue
+
+			case "--closed", "-closed":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.portClosed = true
+				continue
+
+			case "--probe-timeout", "-probe-timeout":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				d, derr := parseWaitDuration(v)
+				if derr != nil {
+					return nil, exitClassf(10, "%s: %v", key, derr)
+				}
+				o.probeTimeout = d
+				o.hasProbeTO = true
+				continue
+
+			case "--url", "-url":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				u, uerr := validateWaitHTTPURL(v)
+				if uerr != nil {
+					return nil, exitClassf(10, "%s: %v", key, uerr)
+				}
+				o.url = u
+				continue
+
+			case "--status", "-status":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				codes, serr := parseWaitHTTPStatuses(v)
+				if serr != nil {
+					return nil, exitClassf(10, "%s: %v", key, serr)
+				}
+				o.statuses = append(o.statuses, codes...)
+				o.hasStatuses = true
+				continue
+
+			case "--method", "-method":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				m := strings.ToUpper(strings.TrimSpace(v))
+				if m != "HEAD" && m != "GET" {
+					return nil, exitClassf(10, "%s must be HEAD or GET, got %q", key, v)
+				}
+				o.method = m
+				continue
+
+			case "--no-follow", "-no-follow":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.noFollow = true
+				continue
+
+			case "--request-timeout", "-request-timeout":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				d, derr := parseWaitDuration(v)
+				if derr != nil {
+					return nil, exitClassf(10, "%s: %v", key, derr)
+				}
+				o.requestTimeout = d
+				o.hasRequestTO = true
+				continue
 			}
 
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "wait: unknown option %q", tok)
+				return nil, exitClassf(10, "unknown option %q for wait", tok)
 			}
 		}
 		positionals = append(positionals, tok)
 	}
 
+	if o.delay > 0 {
+		if o.fileCond != waitCondNone || o.hasPID || o.device != "" || o.name != "" ||
+			o.portRaw != "" || o.url != "" || o.portClosed || o.hasProbeTO ||
+			o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO ||
+			len(positionals) > 0 || o.fromStart || o.allowMissing || o.hasTimeout || o.hasPoll {
+			return nil, exitClassf(10, "wait --for is a plain delay; it takes no path, condition, --timeout or --poll")
+		}
+		return o, nil
+	}
 	if !o.hasTimeout {
 		return nil, exitClassf(10, "wait requires --timeout <duration> (for example --timeout 30s); endless waiting is not allowed")
 	}
+	if o.portRaw != "" && o.url != "" {
+		return nil, exitClassf(10, "wait --port and wait --url cannot be combined")
+	}
+	if (o.portClosed || o.hasProbeTO) && o.portRaw == "" {
+		return nil, exitClassf(10, "--closed and --probe-timeout apply only with --port")
+	}
+	if (o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO) && o.url == "" {
+		return nil, exitClassf(10, "--status, --method, --no-follow and --request-timeout apply only with --url")
+	}
+	if o.portRaw != "" {
+		if o.device != "" || o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+			o.fileCond != waitCondNone && o.fileCond != waitCondAbsent {
+			return nil, exitClassf(10, "wait --port goes only with --closed, --absent, --probe-timeout, --timeout and --poll")
+		}
+		return o, nil
+	}
+	if o.url != "" {
+		if o.device != "" || o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+			o.fileCond != waitCondNone {
+			return nil, exitClassf(10, "wait --url goes only with --status, --method, --no-follow, --request-timeout, --timeout and --poll")
+		}
+		return o, nil
+	}
+	if o.device != "" || o.name != "" {
+		if o.device != "" && o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+			o.fileCond != waitCondNone && o.fileCond != waitCondExists && o.fileCond != waitCondAbsent {
+			return nil, exitClassf(10, "wait --device and wait --name go only with --exists, --absent, --timeout and --poll")
+		}
+		return o, nil
+	}
 	if o.fileCond == waitCondNone && !o.hasPID {
-		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, or --pid <N>)")
+		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, --pid <N>, --name <program>, --device <text>, --port <host:port|port>, --url <http(s)://..>, or --for <duration>)")
 	}
 	if o.fromStart && o.fileCond != waitCondContains {
 		return nil, exitClassf(10, "--from-start applies only with --contains")
@@ -329,6 +518,22 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 
 func (o *waitOpts) conditionLabel() string {
 	switch {
+	case o.delay > 0:
+		return "delay"
+	case o.portRaw != "" && (o.portClosed || o.fileCond == waitCondAbsent):
+		return "port-closed"
+	case o.portRaw != "":
+		return "port-open"
+	case o.url != "":
+		return "url-ready"
+	case o.name != "" && o.fileCond == waitCondAbsent:
+		return "process-absent"
+	case o.name != "":
+		return "process-present"
+	case o.device != "" && o.fileCond == waitCondAbsent:
+		return "device-absent"
+	case o.device != "":
+		return "device-present"
 	case o.fileCond != waitCondNone && o.hasPID:
 		return string(o.fileCond) + "|pid-exit"
 	case o.fileCond != waitCondNone:
@@ -339,8 +544,23 @@ func (o *waitOpts) conditionLabel() string {
 }
 
 func (o *waitOpts) targetLabel() string {
+	if o.delay > 0 {
+		return "for:" + o.delay.String()
+	}
 	if o.path != "" {
 		return o.path
+	}
+	if o.portRaw != "" {
+		return "port:" + o.portRaw
+	}
+	if o.url != "" {
+		return "url:" + o.url
+	}
+	if o.name != "" {
+		return "name:" + o.name
+	}
+	if o.device != "" {
+		return "device:" + o.device
 	}
 	return fmt.Sprintf("pid:%d", o.pid)
 }
@@ -354,7 +574,24 @@ type waitTextScanner struct {
 	bomChecked   bool
 	pending      string
 	maxPatLen    int
+
+	seen     []byte // the last bytes before offset, as they were read
+	head     []byte // the first bytes of a file longer than that
+	lastSize int64
+	lastMod  time.Time
+	lastRead time.Time // when the file was last opened
 }
+
+// waitReopenAfter is how long a file that looks unchanged is left closed. While
+// it is open, a program that puts another file in its place is refused.
+const waitReopenAfter = 2 * time.Second
+
+// waitSeenBytes is how much of the text already read is kept to notice that a
+// file was written anew: its size alone can stay the same or look like growth.
+const (
+	waitSeenBytes = 64 << 10
+	waitHeadBytes = 256
+)
 
 func newWaitTextScanner(path string, fromStart bool, patterns []string) *waitTextScanner {
 	s := &waitTextScanner{}
@@ -369,9 +606,67 @@ func newWaitTextScanner(path string, fromStart bool, patterns []string) *waitTex
 		}
 		if !fromStart {
 			s.offset = fi.Size()
+			s.lastSize, s.lastMod = fi.Size(), fi.ModTime()
+			if f, err := waitOpenSharedReadFn(path); err == nil {
+				s.keepSeen(f)
+				f.Close()
+			}
 		}
 	}
 	return s
+}
+
+// keepSeen reads the window before offset.
+func (s *waitTextScanner) keepSeen(f io.ReaderAt) {
+	s.seen = make([]byte, min(s.offset, waitSeenBytes))
+	if n, _ := f.ReadAt(s.seen, s.offset-int64(len(s.seen))); n < len(s.seen) {
+		s.seen = nil
+	}
+	s.head = nil
+	if s.offset > waitSeenBytes {
+		s.head = make([]byte, waitHeadBytes)
+		if n, _ := f.ReadAt(s.head, 0); n < len(s.head) {
+			s.head = nil
+		}
+	}
+}
+
+// rewind goes back to the first line that is not as it was read, when the file
+// was written anew or its end written over. What stands before it is not new.
+func (s *waitTextScanner) rewind(f io.ReaderAt) {
+	if head := make([]byte, len(s.head)); len(head) > 0 {
+		if n, _ := f.ReadAt(head, 0); n == len(head) && !bytes.Equal(head, s.head) {
+			s.offset, s.pending, s.seen, s.bomChecked, s.utf16LE = 0, "", nil, false, false
+			return
+		}
+	}
+	now := make([]byte, len(s.seen))
+	from := s.offset - int64(len(now))
+	if n, _ := f.ReadAt(now, from); n < len(now) || bytes.Equal(now, s.seen) {
+		return
+	}
+	i := 0
+	for now[i] == s.seen[i] {
+		i++
+	}
+	unit := 1
+	if s.utf16LE {
+		unit = 2
+	}
+	at := from + int64(i)
+	at -= at % int64(unit)
+	for ; at > from; at -= int64(unit) {
+		if end := at - from; end >= int64(unit) && now[end-int64(unit)] == '\n' && (unit == 1 || now[end-1] == 0) {
+			break
+		}
+	}
+	if at <= from {
+		at = 0 // nothing of the window is left, or its first line changed
+	}
+	s.offset, s.pending, s.seen = at, "", nil
+	if at == 0 {
+		s.bomChecked, s.utf16LE = false, false
+	}
 }
 
 func (s *waitTextScanner) detectBOM(path string) {
@@ -438,6 +733,11 @@ func truncateWaitLine(s string, maxChars int) string {
 
 // scan reads newly available bytes from path and returns (matched, pattern, line, size, modTime, exists, err).
 func (s *waitTextScanner) scan(path string, patterns []string) (matched bool, pattern, matchedLine string, size int64, modTime time.Time, exists bool, err error) {
+	if time.Since(s.lastRead) < waitReopenAfter {
+		if fi, serr := os.Stat(path); serr == nil && !fi.IsDir() && fi.Size() == s.lastSize && fi.ModTime().Equal(s.lastMod) {
+			return false, "", "", s.lastSize, s.lastMod, true, nil
+		}
+	}
 	f, oerr := waitOpenSharedReadFn(path)
 	if oerr != nil {
 		if errors.Is(oerr, os.ErrNotExist) {
@@ -456,6 +756,18 @@ func (s *waitTextScanner) scan(path string, patterns []string) (matched bool, pa
 	}
 	size = fi.Size()
 	modTime = fi.ModTime()
+
+	if len(s.seen) > 0 && size >= s.offset && (size != s.lastSize || !modTime.Equal(s.lastMod)) {
+		s.rewind(f)
+	}
+	s.lastSize, s.lastMod, s.lastRead = size, modTime, time.Now()
+	if from := s.offset; size >= from {
+		defer func() {
+			if s.offset != from || s.seen == nil {
+				s.keepSeen(f)
+			}
+		}()
+	}
 
 	if size < s.offset {
 		// File was truncated or replaced; start over from byte 0.
@@ -570,6 +882,38 @@ func formatWaitDuration(d time.Duration) string {
 	return fmt.Sprintf("%.2fs", d.Seconds())
 }
 
+// waitDelay sleeps for --for; a stop request ends it like any other wait.
+func waitDelay(ctx context.Context, opts *waitOpts) error {
+	ce := newWaitCancelEvent(ctx)
+	if ce != nil {
+		defer ce.Close()
+	}
+	start := waitNowFn()
+	deadline := start.Add(opts.delay)
+	for {
+		if inspectStopped() {
+			return context.Canceled
+		}
+		remaining := deadline.Sub(waitNowFn())
+		if remaining <= 0 {
+			break
+		}
+		if _, canceled := waitSleepOrSignal(ctx, ce, nil, remaining); canceled {
+			return context.Canceled
+		}
+	}
+	elapsed := waitNowFn().Sub(start)
+	runNumber("elapsedMs", elapsed.Milliseconds())
+	runData("condition", opts.conditionLabel())
+	runData("elapsedMs", elapsed.Milliseconds())
+	runData("delayMs", opts.delay.Milliseconds())
+	runData("satisfied", true)
+	if !jsonOutputMode {
+		fmt.Printf("Ready: waited %s\n", formatWaitDuration(elapsed))
+	}
+	return nil
+}
+
 func handleWaitCommand(args []string, hl *HistoryLogger) error {
 	opts, err := parseWaitArgs(args)
 	if err != nil {
@@ -590,9 +934,25 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 		return rmErr
 	}
 	defer restoreModes()
+	ctx := inspectContext()
+	if opts.delay > 0 {
+		runStep("wait", fmt.Sprintf("Waiting %s", opts.delay))
+		return waitDelay(ctx, opts)
+	}
 	runStep("wait", fmt.Sprintf("Waiting for %s (timeout %s)", opts.conditionLabel(), opts.timeout))
 
-	ctx := inspectContext()
+	if opts.portRaw != "" {
+		return waitForPort(ctx, opts)
+	}
+	if opts.url != "" {
+		return waitForURL(ctx, opts)
+	}
+	if opts.device != "" {
+		return waitForDevice(ctx, opts)
+	}
+	if opts.name != "" {
+		return waitForProcessName(ctx, opts)
+	}
 	start := waitNowFn()
 	deadline := start.Add(opts.timeout)
 
@@ -605,6 +965,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 			if errors.Is(perr, os.ErrNotExist) && opts.allowMissing {
 				procMissing = true
 			} else if errors.Is(perr, os.ErrNotExist) {
+				runNext(outcomeNext{Hint: queryMissingHints["process stop"]})
 				err := exitClassf(11, "process %d is not running (already exited or does not exist)", opts.pid)
 				if !jsonOutputMode {
 					fmt.Fprintf(os.Stderr, "Error: %v\n", err)

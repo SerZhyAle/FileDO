@@ -40,6 +40,50 @@ func encodeUTF16Bytes(s string, bom bool, bigEndian bool) []byte {
 	return out
 }
 
+// TestText_ReplaceRefusesSplattedNohist (FILEDO-0488): PowerShell passes a string splatted with @name one
+// character per argument. The trailing one-letter targets must be refused as usage (exit 10) and not read
+// as drive letters, while the bare word, a drive list and a two-letter pair still parse as before.
+func TestText_ReplaceRefusesSplattedNohist(t *testing.T) {
+	base := []string{"friction.txt", "--old-file", "before.txt", "--new-file", "after.txt", "--expect", "1", "--dry-run"}
+	with := func(extra ...string) []string {
+		return append(append([]string{}, base...), extra...)
+	}
+
+	for _, splat := range [][]string{
+		with("n", "o", "h", "i", "s", "t"),
+		with("n", "o", "_", "h", "i", "s", "t", "o", "r", "y"),
+	} {
+		_, err := parseReplaceTextArgs(splat)
+		if err == nil {
+			t.Fatalf("splatted word %v was accepted; the letters would be read as drives", splat[len(base):])
+		}
+		if code := failureExitCode(err); code != 10 {
+			t.Fatalf("splatted word %v: exit code %d, want 10 (usage): %v", splat[len(base):], code, err)
+		}
+		if !strings.Contains(err.Error(), `"n" "o"`) {
+			t.Fatalf("splatted word %v: message does not name the letters: %v", splat[len(base):], err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		targets []string
+	}{
+		{"bare word", with("nohist"), []string{"friction.txt"}},
+		{"drive list", with("c", "d"), []string{"friction.txt", "c", "d"}},
+		{"two letters", with("n", "o"), []string{"friction.txt", "n", "o"}},
+	} {
+		opts, err := parseReplaceTextArgs(tc.args)
+		if err != nil {
+			t.Fatalf("%s: refused: %v", tc.name, err)
+		}
+		if strings.Join(opts.targets, "|") != strings.Join(tc.targets, "|") {
+			t.Fatalf("%s: targets %q, want %q", tc.name, opts.targets, tc.targets)
+		}
+	}
+}
+
 func TestText_ReplaceCRLFAndCyrillicByteExact(t *testing.T) {
 	t.Setenv(statedir.EnvOverride, t.TempDir())
 	newFakeRecycleBackend(t)

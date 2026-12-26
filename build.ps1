@@ -20,6 +20,11 @@
 #    3. filedo_check.exe  - standalone "check" tool  (cmd\filedo-check)
 #    4. filedo_test.exe   - standalone "test" tool   (cmd\filedo-test)
 #    5. filedo_win.exe    - Windows GUI front-end    (filedo_wpf, WPF / .NET 10)
+#    6. filedo_commander.exe - FileDO Commander (filedo_commander, WPF / .NET 10), with its
+#       schemes\ folder beside it; staged with the others into the ZIP and the installer's own
+#       Commander feature (FILEDO-0508)
+#    7. FileDOShell.dll  - 5-locale Win32 MUI string resource DLL & Explorer command
+#       (shellext\build-shellext.ps1, FILEDO-0868); staged beside filedo.exe in the MSI
 #
 #  Requirements: Go toolchain on PATH - exactly the version go.mod's `toolchain`
 #  line pins - plus goversioninfo v1.4.1 (Go variants), and MSBuild / VS Build
@@ -45,6 +50,8 @@
 #    .\build.ps1                       # exes + installer (the normal case)
 #    .\build.ps1 -Test                 # ..and run the smoke-test + go test gate (the release tier)
 #    .\build.ps1 -Test -Commit "msg"   # ..and commit, only if both pass
+#    .\build.ps1 -Test -FailFast -HelpFreshness   # release.ps1: cheap checks + help freshness first, stop there on a miss
+#    .\build.ps1 -Test -ChecksOnly     # build nothing: smoke + cheap checks on dist\bin as it is (release.ps1 reuse)
 #    .\build.ps1 -SkipGui              # Go variants only (no MSBuild needed)
 #    .\build.ps1 -SkipInstaller        # no dist\ artifacts (fast inner loop)
 #    .\build.ps1 -Install              # build, then RUN the installer here
@@ -111,6 +118,20 @@ param(
     # The installer itself is built either way; this only says how hard a
     # missing packaging tool is. release.ps1 passes it before it tags.
     [switch]$Msi,
+    # With -Test: build nothing and judge the executables already in dist\bin - the smoke check and the
+    # cheap checks only, then the verdict (FILEDO-0375). release.ps1 passes it when its record says the
+    # long steps of the gate already passed on the same inputs; a plain run has no use for it.
+    [switch]$ChecksOnly,
+    # With -Test: the smoke check and the cheap checks run first; when one of them fails or could not
+    # verify, the gate ends there, before the go tests and the GUI selftest (FILEDO-0375).
+    [switch]$FailFast,
+    # With -Test: add the in-app help freshness check (packaging\check-help.ps1 -Exe: regenerate the help
+    # set from the built filedo_win.exe and compare it with docs\help) to the cheap checks. It needs an
+    # interactive desktop session; release.ps1 passes it.
+    [switch]$HelpFreshness,
+    # Release mode of the help and internal-docs checks (FILEDO-0988, FILEDO-1016): documentation debt fails
+    # instead of being counted. release.ps1 passes it on every gate run; without it the debt is printed and passes.
+    [switch]$ReleaseDocs,
     # Build the installer and RUN it - the setup EXE starts, Windows asks for
     # elevation, and this script waits for it and reports how it ended. This
     # is the only switch that changes the machine it runs on.
@@ -129,6 +150,16 @@ $ErrorActionPreference = "Stop"
 # Global, never script-scoped: a script-scoped copy would shadow every later exit code.
 $global:LASTEXITCODE = 0
 $root = $PSScriptRoot
+# FILEDO-1138: file steps go through the installed filedo, never dist\bin (the program under test);
+# the helper falls back to native PowerShell without it (CI, bootstrap, FILEDO_CLI_DISABLE=1).
+. (Join-Path $root 'scripts\filedo-cli.ps1')
+
+# A file wildcard copy: Copy-Item "<Folder>\<Name>" <Destination> -Force.
+function Copy-BuildFile([string]$Folder, [string]$Name, [string]$Destination) {
+    foreach ($file in @(Get-FileDoListing -Path $Folder -Name $Name)) {
+        Copy-FileDoItem -Source $file -Destination (Join-Path $Destination (Split-Path $file -Leaf)) -Replace
+    }
+}
 
 # REL-06: every relative path below (`go test ./fdsec/`, `go vet ./cmd/filedo/`) means
 # the repository, whatever directory the caller stands in. The try below has no body
@@ -182,9 +213,14 @@ if ($Fast) {
     $fastSteps = [ordered]@{
         'check-placement' = 'check-placement.ps1'
         'command-catalog' = 'check-command-catalog.ps1'
-        'internal-docs'   = 'check-internal-docs.ps1'
+        'internal-docs'   = @{ Path = 'packaging\check-internal-docs.ps1'; Args = @{ Release = $ReleaseDocs } }
         'build-inputs'    = 'check-build-inputs.ps1'
-        'help-pages'      = 'check-help.ps1'
+        'service-excluded' = 'check-no-filedoserv.ps1'
+        'help-pages'      = @{ Path = 'packaging\check-help.ps1'; Args = @{ Release = $ReleaseDocs } }
+        # FileDO Commander's STAGING suite must grow with Commander (new run kind, planner verb, action, scheme or
+        # fixed finding): the static half of tests\run-commander-stage.ps1, about 2 s. Its regression findings warn
+        # here and fail only in the release tier (release.ps1).
+        'commander-stage' = @{ Path = 'tests\check-commander-stage-coverage.ps1'; Args = @{ Fast = $true } }
     }
     $fastFailures = [System.Collections.Generic.List[string]]::new()
     $fastUnverified = [System.Collections.Generic.List[string]]::new()
@@ -196,7 +232,12 @@ if ($Fast) {
             $stepOut = "${name}: COULD NOT VERIFY (Git prohibited for this run)"
             $stepCode = 2
         } else {
-            $stepOut = & "$root\packaging\$($fastSteps[$name])" *>&1 | Out-String
+            # a step is a script in packaging\, or @{ Path = <repo-relative script>; Args = @{ <switch> = $true } }
+            $step = $fastSteps[$name]
+            $stepArgs = @{}
+            if ($step -is [System.Collections.IDictionary]) { $stepScript = Join-Path $root $step.Path; if ($step.Args) { $stepArgs = $step.Args } }
+            else { $stepScript = "$root\packaging\$step" }
+            $stepOut = & $stepScript @stepArgs *>&1 | Out-String
             $stepCode = $LASTEXITCODE
         }
         $seconds = $stepClock.Elapsed.TotalSeconds
@@ -241,6 +282,17 @@ if ($Msi -and $SkipInstaller) {
     Write-Host "-Msi and -SkipInstaller contradict each other: one demands the installer, the other drops it." -ForegroundColor Yellow
     Exit-Gate 2 '-Msi with -SkipInstaller'
 }
+if ($ChecksOnly) {
+    $contradicting = @(
+        if (-not $Test) { 'no -Test' }
+        if ($Commit) { '-Commit' }
+        if ($Install) { '-Install' }
+    )
+    if ($contradicting.Count) {
+        Write-Host "-ChecksOnly judges the built executables inside the -Test gate, so it cannot run with $($contradicting -join ', ')." -ForegroundColor Yellow
+        Exit-Gate 2 "-ChecksOnly with $($contradicting -join ', ')"
+    }
+}
 
 # Version = current build date/time in yyMMddHHmm format unless a release pins it.
 if (-not $Version) { $Version = Get-Date -Format "yyMMddHHmm" }
@@ -278,7 +330,10 @@ Write-Host "Version: $version   (PE $peVersion, installer $installerVersion)"
 Write-Host ""
 
 $out = "$root\dist\bin"
-if (-not (Test-Path -LiteralPath $out -PathType Container)) { New-Item -ItemType Directory -Force -Path $out | Out-Null }
+New-FileDoDirectory -Path $out
+# FileDO Commander is built into dist\bin with the others, its schemes\ folder beside it (FILEDO-0508).
+$commanderDir = $out
+$commanderExe = Join-Path $commanderDir 'filedo_commander.exe'
 
 function Write-BuildSummary {
     Write-Host ""
@@ -286,7 +341,7 @@ function Write-BuildSummary {
     Write-Host "  Executables : $out"
     $setupBuilt = "$root\dist\FileDO-$version-setup.exe"
     $msiBuilt   = "$root\dist\FileDO-$version-windows-x64.msi"
-    if (Test-Path $setupBuilt) {
+    if (Test-FileDoPath -Path $setupBuilt) {
         Write-Host "  INSTALLER   : $setupBuilt" -ForegroundColor Green
         Write-Host "  MSI inside  : $msiBuilt"
         if (-not $Install) { Write-Host "  Run it with a double-click, or: .\build.ps1 -Install" }
@@ -305,7 +360,7 @@ function Write-BuildSummary {
 function Write-BuildLedger {
     $kind = if ($env:FILEDO_BUILD_KIND -ceq 'release') { 'release' } else { 'test' }
     $artifact = "dist/FileDO-$version-setup.exe"
-    if (-not (Test-Path (Join-Path $root $artifact))) { $artifact = 'dist/bin/filedo_win.exe' }
+    if (-not (Test-FileDoPath -Path (Join-Path $root $artifact))) { $artifact = 'dist/bin/filedo_win.exe' }
     $savedExit = if (Test-Path variable:global:LASTEXITCODE) { $global:LASTEXITCODE } else { 0 }
     try {
         $ledgerOut = @(& pwsh -NoProfile -File "$root\packaging\release-ledger.ps1" build -Package filedo -Kind $kind -Version $version -Artifact $artifact 2>&1)
@@ -355,7 +410,75 @@ function Write-GateVerdict([int]$code, [string[]]$failures, [string[]]$unverifie
 # A skip stays code 0 and is named above the verdict line, one per line (rule 13); the one declared input of this
 # gate, the repository root of the cmd\filedo surfaces test, is a failure that carries the marker, not a skip.
 # Returns the result object; Write-GoTestReport prints it, Record-GateStep takes Code and Detail.
+#
+# The packages of one step run at the same time and cmd\filedo runs in parts (FILEDO-1376): Start-GateGoPackages and
+# Start-GateGoParts run the tests first and keep the event stream under the arguments of the call that judges it.
+# A call without a kept stream runs go test itself, so the order of the calls decides nothing but the time.
+$script:goTestStreams = @{}
+
+# Runs several packages in one go test, which works on them in parallel, and keeps each package's events.
+function Start-GateGoPackages([string[]]$Packages) {
+    $kept = @{}
+    foreach ($p in $Packages) { $kept["filedo/$($p.Trim('.', '/'))"] = @{ Lines = [System.Collections.Generic.List[string]]::new(); Code = 1; Expected = @() } }
+    $common = [System.Collections.Generic.List[string]]::new()
+    & go test -json -count=1 @Packages 2>&1 | ForEach-Object {
+        $raw = [string]$_
+        $entry = $null
+        if ($raw -match '"(?:Package|ImportPath)":"([^" ]+)') { $entry = $kept[($Matches[1] -replace '(_test|\.test)$', '')] }
+        if ($null -eq $entry) { $common.Add($raw); return }
+        $entry.Lines.Add($raw)
+        # The event that ends a package names no test; a package that never ends keeps its code 1.
+        if ($raw -match '"Action":"(?:pass|skip)"' -and $raw -notmatch '"Test":') { $entry.Code = 0 }
+    }
+    foreach ($p in $Packages) {
+        $entry = $kept["filedo/$($p.Trim('.', '/'))"]
+        if ($entry.Code -ne 0) { $entry.Lines.AddRange($common) }
+        $script:goTestStreams["$p -count=1"] = $entry
+    }
+}
+
+# Runs one package's tests in several processes at the same time and keeps their events as one stream. Expected
+# names every test the package has, so that a test no part ran is seen.
+function Start-GateGoParts([string]$Package, [string[]]$GoArgs, [int]$Parts) {
+    $entry = @{ Lines = [System.Collections.Generic.List[string]]::new(); Code = 1; Expected = @() }
+    $script:goTestStreams[$GoArgs -join ' '] = $entry
+    $work = Join-Path ([IO.Path]::GetTempPath()) "filedo-gate-parts-$PID"
+    New-FileDoDirectory -Path $work
+    $dir = Join-Path $root $Package.Trim('.', '/').Replace('/', '\')
+    $exe = Join-Path $work 'part.test.exe'
+    $oldStatistics = $env:FILEDO_CALL_STATISTICS
+    try {
+        & go test -c -vet=off -o $exe $Package 2>&1 | ForEach-Object { $entry.Lines.Add([string]$_) }
+        if ($LASTEXITCODE -ne 0) { return }
+        $env:FILEDO_CALL_STATISTICS = '0'      # test runs are no calls of the person at this PC
+        Push-Location $dir
+        try { $names = @(& $exe '-test.list' '.*' 2>&1 | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -match '^(Test|Example|Fuzz)' }) }
+        finally { Pop-Location }
+        $entry.Expected = $names
+        if ($names.Count -eq 0) { $entry.Code = 0; return }
+        $running = @(foreach ($i in 0..([Math]::Min($Parts, $names.Count) - 1)) {
+            $mine = @(for ($n = $i; $n -lt $names.Count; $n += $Parts) { $names[$n] })
+            $process = Start-Process go -PassThru -NoNewWindow -WorkingDirectory $dir -RedirectStandardOutput "$work\$i.out" -RedirectStandardError "$work\$i.err" -ArgumentList @(
+                'tool', 'test2json', '-t', '-p', "filedo/$($Package.Trim('.', '/'))", "`"$exe`"", '-test.v=test2json', '-test.paniconexit0', '-test.timeout=10m0s', '-test.count=1', "-test.run=^($($mine -join '|'))$")
+            $null = $process.Handle            # without it ExitCode is empty after the process has ended
+            $process
+        })
+        foreach ($process in $running) { $process.WaitForExit() }
+        $entry.Code = 0
+        foreach ($process in $running) { if ($process.ExitCode -ne 0) { $entry.Code = 1 } }
+        foreach ($i in 0..($running.Count - 1)) {
+            foreach ($file in "$work\$i.out", "$work\$i.err") { $entry.Lines.AddRange([IO.File]::ReadAllLines($file)) }
+        }
+    } finally {
+        if ($null -eq $oldStatistics) { Remove-Item Env:FILEDO_CALL_STATISTICS -ErrorAction SilentlyContinue } else { $env:FILEDO_CALL_STATISTICS = $oldStatistics }
+        Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
+    }
+}
+
 function Invoke-GateGoTest([string]$Subject, [string[]]$GoArgs, [string]$UnverifiedMarker = '') {
+    $stream = $script:goTestStreams[$GoArgs -join ' ']
+    $script:goTestStreams.Remove($GoArgs -join ' ')      # judged once: a second call runs the tests again
+    $done = [System.Collections.Generic.HashSet[string]]::new()
     $run = 0; $skipped = 0; $sawMarker = $false
     $skipLines = [System.Collections.Generic.List[string]]::new()
     $failedText = [System.Collections.Generic.List[string]]::new()
@@ -363,7 +486,7 @@ function Invoke-GateGoTest([string]$Subject, [string[]]$GoArgs, [string]$Unverif
     $perTest = @{}                                  # "package|test" -> its output, until the test has a result
     $resultsIn = @{}                                # package -> tests that reached a result
     $emptyPackages = [System.Collections.Generic.List[string]]::new()
-    & go test -json @GoArgs 2>&1 | ForEach-Object {
+    & { if ($stream) { $stream.Lines } else { & go test -json @GoArgs 2>&1 } } | ForEach-Object {
         $raw = [string]$_
         $ev = $null
         if ($raw.StartsWith('{')) { try { $ev = $raw | ConvertFrom-Json } catch { $ev = $null } }
@@ -389,6 +512,7 @@ function Invoke-GateGoTest([string]$Subject, [string[]]$GoArgs, [string]$Unverif
             $buffer = if ($perTest.ContainsKey($key)) { $perTest[$key].ToString() } else { '' }
             $perTest.Remove($key)
             $resultsIn[$pkg] = 1 + [int]$resultsIn[$pkg]
+            [void]$done.Add($test)
             if ($action -eq 'pass') {
                 $run++
             } elseif ($action -eq 'fail') {
@@ -405,12 +529,14 @@ function Invoke-GateGoTest([string]$Subject, [string[]]$GoArgs, [string]$Unverif
             if (-not $resultsIn.ContainsKey($pkg)) { $emptyPackages.Add($pkg) }
         }
     }
-    $nativeCode = $LASTEXITCODE
+    $nativeCode = if ($stream) { $stream.Code } else { $LASTEXITCODE }
 
     $problems = [System.Collections.Generic.List[string]]::new()
     if ($nativeCode -eq 0) {
         if ($run -eq 0) { $problems.Add($(if ($skipped) { "every test skipped ($skipped), none ran" } else { 'no test was discovered, none ran' })) }
         else { foreach ($p in $emptyPackages) { $problems.Add("package $p passed without running a test") } }
+        $unrun = @(if ($stream) { $stream.Expected | Where-Object { -not $done.Contains($_) } })
+        if ($unrun.Count) { $problems.Add("no result from $($unrun.Count) test(s): $(($unrun | Select-Object -First 10) -join ', ')") }
     }
     $code = if ($nativeCode -ne 0) { if ($sawMarker) { 2 } else { 1 } } elseif ($problems.Count) { 2 } else { 0 }
 
@@ -530,7 +656,7 @@ function New-VersionResource([string]$dir) {
     }
 }
 function Remove-VersionResource([string]$dir) {
-    Remove-Item (Join-Path $dir 'resource.syso') -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path (Join-Path $dir 'resource.syso') -Permanent -IgnoreErrors
 }
 
 $builds = @(
@@ -540,86 +666,198 @@ $builds = @(
     @{ Name = "filedo_test";  Dir = "$root\cmd\filedo-test";  Out = "$out\filedo_test.exe" }
 )
 
-$failed = @()
-
-# ---- Go variants -----------------------------------------------------------
-foreach ($b in $builds) {
-    $name = $b.Name
-    Write-Host "Building $name..." -NoNewline
-
-    Push-Location $b.Dir
-    try {
-        # The release.yml build line, flag for flag: the version resource, -trimpath, the
-        # stamp. No -s -w - stripped Go binaries draw more antivirus false positives.
-        New-VersionResource $b.Dir
-        $goOut = go build -trimpath -ldflags "-X main.version=$version" -o $b.Out . 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$goOut" }
-        Write-Host " OK"
-    } catch {
-        Write-Host " FAILED: $_"
-        $failed += $name
-    } finally {
-        Remove-VersionResource $b.Dir
-        Pop-Location
-    }
-}
-
-# MSBuild missing is a prerequisite, not a defect (REL-06): the GUI could not be built, so
-# nothing about it was proven - exit 2 after the Go results, unless -SkipGui asked for that.
-$guiUnverified = $null
-
-# ---- Windows GUI variant (filedo_win.exe) ----------------------------------
-# Built every run as a self-contained compressed single-file .NET 10 win-x64 publish.
-if ($SkipGui) {
-    Write-Host "Building filedo_win (GUI)... SKIPPED (-SkipGui)"
+# -ChecksOnly (FILEDO-0375): nothing is built; the gate judges dist\bin as it is.
+if ($ChecksOnly) {
+    Write-Host "Building... SKIPPED (-ChecksOnly: the gate judges the executables already in $out)"
 } else {
-    Write-Host "Building filedo_win (GUI)..." -NoNewline
-    $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
-    if ($dotnet) {
-        $guiVersion = $peVersion
-        $guiPubDir = Join-Path $env:TEMP ("filedo_wpf_pub_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
-        New-Item -ItemType Directory -Path $guiPubDir -Force | Out-Null
+    $failed = @()
+
+    # ---- Go variants -----------------------------------------------------------
+    foreach ($b in $builds) {
+        $name = $b.Name
+        Write-Host "Building $name..." -NoNewline
+
+        Push-Location $b.Dir
         try {
-            $pubOut = & $dotnet.Source publish "$root\filedo_wpf\FileDOWpf.vbproj" `
+            # The release.yml build line, flag for flag: the version resource, -trimpath, the
+            # stamp. No -s -w - stripped Go binaries draw more antivirus false positives.
+            New-VersionResource $b.Dir
+            $goOut = go build -trimpath -ldflags "-X main.version=$version" -o $b.Out . 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$goOut" }
+            Write-Host " OK"
+        } catch {
+            Write-Host " FAILED: $_"
+            $failed += $name
+        } finally {
+            Remove-VersionResource $b.Dir
+            Pop-Location
+        }
+    }
+
+    # MSBuild missing is a prerequisite, not a defect (REL-06): the GUI could not be built, so
+    # nothing about it was proven - exit 2 after the Go results, unless -SkipGui asked for that.
+    $guiUnverified = $null
+
+    # ---- Windows GUI variant (filedo_win.exe) ----------------------------------
+    # Built every run as a self-contained single-file .NET 10 win-x64 publish.
+    # FILEDO-1416: no bundle compression (as Commander, FILEDO-1413). A compressed bundle unpacks
+    # every assembly into private memory (+63 MB private, +107 MB working set at start).
+    if ($SkipGui) {
+        Write-Host "Building filedo_win (GUI)... SKIPPED (-SkipGui)"
+    } else {
+        Write-Host "Building filedo_win (GUI)..." -NoNewline
+        $dotnet = Get-Command dotnet -ErrorAction SilentlyContinue
+        if ($dotnet) {
+            $guiVersion = $peVersion
+            $guiPubDir = Join-Path $env:TEMP ("filedo_wpf_pub_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+            New-FileDoDirectory -Path $guiPubDir
+            try {
+                $pubOut = & $dotnet.Source publish "$root\filedo_wpf\FileDOWpf.vbproj" `
+                    -c Release -r win-x64 --self-contained true `
+                    --configfile "$root\filedo_wpf\nuget.config" `
+                    -p:PublishSingleFile=true `
+                    -p:EnableCompressionInSingleFile=false `
+                    -p:IncludeNativeLibrariesForSelfExtract=true `
+                    "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+                    -p:DebugType=None -p:DebugSymbols=false `
+                    "-p:BuildStamp=$version" "-p:AssemblyVersion=$guiVersion" `
+                    -o $guiPubDir 2>&1
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Host " FAILED: dotnet publish exit code $LASTEXITCODE"
+                    $pubOut | ForEach-Object { Write-Host "  $_" }
+                    $failed += "filedo_win"
+                } else {
+                    Copy-FileDoItem -Source (Join-Path $guiPubDir "filedo_win.exe") -Destination "$out\filedo_win.exe" -Replace
+                    Remove-FileDoItem -Path "$out\filedo_win.exe.config" -Permanent -IgnoreErrors
+                    Remove-FileDoItem -Path "$out\filedo_win.pdb" -Permanent -IgnoreErrors
+                    Write-Host " OK"
+                }
+            } finally {
+                Remove-FileDoItem -Path $guiPubDir -Permanent -IgnoreErrors
+            }
+        } else {
+            Write-Host " NOT BUILT: .NET SDK (dotnet) not found (install .NET 10 SDK, or pass -SkipGui)" -ForegroundColor Yellow
+            $guiUnverified = "dotnet SDK not found - filedo_win.exe was not built"
+        }
+    }
+
+    # ---- FileDO Commander (filedo_commander.exe, FILEDO-0399) -------------------
+    # Built like filedo_win.exe into dist\bin, where the stage, ZIP, installer and deploy copy take
+    # it from (FILEDO-0508). -SkipGui skips it with the GUI.
+    if ($SkipGui) {
+        Write-Host "Building filedo_commander... SKIPPED (-SkipGui)"
+    } elseif (-not $dotnet) {
+        Write-Host "Building filedo_commander... NOT BUILT: .NET SDK (dotnet) not found" -ForegroundColor Yellow
+    } else {
+        Write-Host "Building filedo_commander..." -NoNewline
+        Remove-FileDoItem -Path $commanderExe -Permanent -IgnoreErrors
+        $cmdPubDir = Join-Path $env:TEMP ("filedo_commander_pub_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+        New-FileDoDirectory -Path $cmdPubDir
+        # FILEDO-0570: the Google Drive sign-in client (Desktop app) of the Drive channel, as FMS_Win passes its
+        # own: FILEDO_COMMANDER_DRIVE_CLIENT_ID + _SECRET from the shell, else the client JSON outside git. MSBuild
+        # reads the two CommanderDriveClient* environment variables as properties, set for this publish only and
+        # never printed. Without a pair the Commander is built with the Drive channel hidden.
+        $cmdDriveId = [string]$env:FILEDO_COMMANDER_DRIVE_CLIENT_ID; $cmdDriveSecret = [string]$env:FILEDO_COMMANDER_DRIVE_CLIENT_SECRET
+        if (-not $cmdDriveId -or -not $cmdDriveSecret) {
+            $cmdDriveId = ''; $cmdDriveSecret = ''
+            $cmdDriveJson = Join-Path $env:USERPROFILE '.sza\secrets\filedo-commander-drive-client.json'
+            if (Test-FileDoPath -Path $cmdDriveJson) {
+                try {
+                    $cmdDriveInstalled = (Get-Content -LiteralPath $cmdDriveJson -Raw -Encoding utf8 | ConvertFrom-Json).installed
+                    if ($cmdDriveInstalled) { $cmdDriveId = [string]$cmdDriveInstalled.client_id; $cmdDriveSecret = [string]$cmdDriveInstalled.client_secret }
+                } catch { $cmdDriveId = ''; $cmdDriveSecret = '' }
+            }
+        }
+        $cmdDriveWord = if ($cmdDriveId -and $cmdDriveSecret) { 'Drive client: set' } else { 'Drive client: none, Drive channel hidden' }
+        $priorCmdDriveId = $env:CommanderDriveClientId; $priorCmdDriveSecret = $env:CommanderDriveClientSecret
+        if ($cmdDriveId -and $cmdDriveSecret) { $env:CommanderDriveClientId = $cmdDriveId; $env:CommanderDriveClientSecret = $cmdDriveSecret }
+        else { Remove-Item Env:CommanderDriveClientId, Env:CommanderDriveClientSecret -ErrorAction SilentlyContinue }
+        try {
+            # FILEDO-1413: no bundle compression. A compressed bundle unpacks every assembly into private
+            # memory (+67 MB at start); uncompressed ones are mapped from the exe.
+            $cmdPubOut = & $dotnet.Source publish "$root\filedo_commander\FileDOCommander.vbproj" `
                 -c Release -r win-x64 --self-contained true `
-                --configfile "$root\filedo_wpf\nuget.config" `
+                --configfile "$root\filedo_commander\nuget.config" `
                 -p:PublishSingleFile=true `
-                -p:EnableCompressionInSingleFile=true `
+                -p:EnableCompressionInSingleFile=false `
                 -p:IncludeNativeLibrariesForSelfExtract=true `
                 "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
                 -p:DebugType=None -p:DebugSymbols=false `
-                "-p:BuildStamp=$version" "-p:AssemblyVersion=$guiVersion" `
-                -o $guiPubDir 2>&1
+                "-p:BuildStamp=$version" "-p:AssemblyVersion=$peVersion" `
+                -o $cmdPubDir 2>&1
             if ($LASTEXITCODE -ne 0) {
                 Write-Host " FAILED: dotnet publish exit code $LASTEXITCODE"
-                $pubOut | ForEach-Object { Write-Host "  $_" }
-                $failed += "filedo_win"
+                $cmdPubOut | ForEach-Object { Write-Host "  $_" }
+                $failed += "filedo_commander"
             } else {
-                Copy-Item (Join-Path $guiPubDir "filedo_win.exe") "$out\filedo_win.exe" -Force
-                Remove-Item "$out\filedo_win.exe.config" -Force -ErrorAction SilentlyContinue
-                Remove-Item "$out\filedo_win.pdb" -Force -ErrorAction SilentlyContinue
-                Write-Host " OK"
+                New-FileDoDirectory -Path $commanderDir
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'filedo_commander.exe') -Destination $commanderExe -Replace
+                # FILEDO-0403: the built-in colour schemes are readable JSON files beside the exe.
+                $cmdSchemes = Join-Path $commanderDir 'schemes'
+                Remove-FileDoItem -Path $cmdSchemes -Permanent -IgnoreErrors
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'schemes') -Destination $cmdSchemes -Replace
+                # FILEDO-1534: starter out-of-process column add-on manifests beside the exe.
+                $cmdAddons = Join-Path $commanderDir 'addons'
+                Remove-FileDoItem -Path $cmdAddons -Permanent -IgnoreErrors
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'addons') -Destination $cmdAddons -Replace
+                # FILEDO-1432: the exchange kit's share worker and its .sha256, beside the exe (WORKER-LAUNCH).
+                $cmdWorker = Join-Path $commanderDir 'fms-share-worker'
+                Remove-FileDoItem -Path $cmdWorker -Permanent -IgnoreErrors
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'fms-share-worker') -Destination $cmdWorker -Replace
+                Write-Host " OK ($cmdDriveWord)"
             }
         } finally {
-            Remove-Item $guiPubDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-FileDoItem -Path $cmdPubDir -Permanent -IgnoreErrors
+            # the shell gets back exactly what it had (usually nothing)
+            $env:CommanderDriveClientId = $priorCmdDriveId; $env:CommanderDriveClientSecret = $priorCmdDriveSecret
+            $cmdDriveId = $null; $cmdDriveSecret = $null; $priorCmdDriveId = $null; $priorCmdDriveSecret = $null
         }
-    } else {
-        Write-Host " NOT BUILT: .NET SDK (dotnet) not found (install .NET 10 SDK, or pass -SkipGui)" -ForegroundColor Yellow
-        $guiUnverified = "dotnet SDK not found - filedo_win.exe was not built"
     }
-}
 
-Write-Host ""
-if ($failed.Count -ne 0) {
-    # A build error outranks a missing tool: exit 1 even when MSBuild was absent too.
-    Write-Host "Failed: $($failed -join ', ')"
-    Exit-Gate 1 "build: $($failed -join ', ')"
+    # ---- FileDOShell.dll (5-locale MUI resource DLL & Explorer command, FILEDO-0868) ---
+    # Built into dist\bin so the MSI stages it beside filedo.exe for classic MUI indirect
+    # strings. Missing MSVC x64 tools is exit 2 when -Msi/-Install demands the installer,
+    # otherwise a skipped warning so Go-only checkouts still build.
+    $shellUnverified = $null
+    $vswherePath = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $hasMsvcX64 = $false
+    if (Test-FileDoPath -Path $vswherePath) {
+        $hasMsvcX64 = [bool](& $vswherePath -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
+    }
+    if (-not $hasMsvcX64) {
+        Write-Host "Building FileDOShell.dll... NOT BUILT: MSVC x64 tools not found" -ForegroundColor Yellow
+        if ($installerNeeded) { $shellUnverified = "MSVC x64 tools not found - FileDOShell.dll was not built" }
+    } else {
+        Write-Host "Building FileDOShell.dll..." -NoNewline
+        $shellOutDir = Join-Path $env:TEMP ("filedo_shellext_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+        try {
+            & "$root\shellext\build-shellext.ps1" -OutDir $shellOutDir -FileVersion $peVersion | Out-Null
+            Copy-FileDoItem -Source (Join-Path $shellOutDir 'FileDOShell.dll') -Destination "$out\FileDOShell.dll" -Replace
+            Write-Host " OK"
+        } catch {
+            Write-Host " FAILED: $_"
+            $failed += "FileDOShell.dll"
+        } finally {
+            Remove-FileDoItem -Path $shellOutDir -Permanent -IgnoreErrors
+        }
+    }
+
+    Write-Host ""
+    if ($failed.Count -ne 0) {
+        # A build error outranks a missing tool: exit 1 even when MSBuild was absent too.
+        Write-Host "Failed: $($failed -join ', ')"
+        Exit-Gate 1 "build: $($failed -join ', ')"
+    }
+    if ($guiUnverified) {
+        Write-Host "Cannot verify: $guiUnverified." -ForegroundColor Yellow
+        Exit-Gate 2 $guiUnverified
+    }
+    if ($shellUnverified) {
+        Write-Host "Cannot verify: $shellUnverified." -ForegroundColor Yellow
+        Exit-Gate 2 $shellUnverified
+    }
+    Write-Host "All builds successful."
 }
-if ($guiUnverified) {
-    Write-Host "Cannot verify: $guiUnverified." -ForegroundColor Yellow
-    Exit-Gate 2 $guiUnverified
-}
-Write-Host "All builds successful."
 
 # ---- Local test gate (-Test / implied by -Commit) ---------------------------
 # Cheap, deterministic checks that the freshly built artifacts actually run.
@@ -653,7 +891,7 @@ if ($Test) {
     # 0) The artifact the gate is about to smoke-run must exist. If a build
     #    reported OK and the exe is still absent, the gate has proven nothing -
     #    exit 2 ("could not verify"), never exit 1 ("found a defect").
-    if (-not (Test-Path "$out\filedo.exe")) {
+    if (-not (Test-FileDoPath -Path "$out\filedo.exe")) {
         Write-Host "Cannot verify: $out\filedo.exe is missing." -ForegroundColor Yellow
         Write-BuildSummary
         Write-GateVerdict 2 @() @('filedo.exe is missing') 0 0
@@ -668,7 +906,7 @@ if ($Test) {
     $smokeProblems = [System.Collections.Generic.List[string]]::new()
     foreach ($exe in @('filedo.exe', 'filedo_fill.exe', 'filedo_check.exe', 'filedo_test.exe')) {
         $path = Join-Path $out $exe
-        if (-not (Test-Path $path)) { $smokeProblems.Add("$exe is missing"); continue }
+        if (-not (Test-FileDoPath -Path $path)) { $smokeProblems.Add("$exe is missing"); continue }
         $smoke = & $path '-?' 2>&1 | Out-String
         if ($LASTEXITCODE -ne 0) { $smokeProblems.Add("$exe -? exited $LASTEXITCODE") }
         if ($smoke -notmatch [regex]::Escape($version)) { $smokeProblems.Add("$exe does not print $version") }
@@ -676,26 +914,175 @@ if ($Test) {
         if ($buildInfo -notmatch "(?m):\s+$([regex]::Escape($pinnedToolchain))\s*$") { $smokeProblems.Add("$exe was not built with $pinnedToolchain") }
         if ($buildInfo -notmatch '(?m)^\s*build\s+GOARCH=amd64\s*$') { $smokeProblems.Add("$exe is not an amd64 build") }
         if ($buildInfo -notmatch '(?m)^\s*build\s+-trimpath=true\s*$') { $smokeProblems.Add("$exe was built without -trimpath") }
-        $fileVersion = (Get-Item $path).VersionInfo.FileVersion
+        $fileVersion = Get-FileDoFileVersion -Path $path
         if ($fileVersion -ne $peVersion) { $smokeProblems.Add("$exe PE version is '$fileVersion', want '$peVersion'") }
         # The manifest is stored as plain XML in the PE's resources.
-        if (-not [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($path)).Contains('longPathAware')) {
+        $manifestRaw = & (Join-Path $out 'filedo.exe') find-text $path --binary --pattern longPathAware --files-only --json nohist | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            $smokeProblems.Add("$exe app.manifest search exited $LASTEXITCODE")
+        } elseif (($manifestRaw | ConvertFrom-Json).numbers.matchedFiles -ne 1) {
             $smokeProblems.Add("$exe carries no app.manifest")
         }
     }
     if (-not $SkipGui) {
         $guiPath = Join-Path $out 'filedo_win.exe'
-        if (-not (Test-Path $guiPath)) {
+        if (-not (Test-FileDoPath -Path $guiPath)) {
             $smokeProblems.Add('filedo_win.exe is missing')
         } else {
-            $guiStamp = (Get-Item $guiPath).VersionInfo.FileVersion
+            $guiStamp = Get-FileDoFileVersion -Path $guiPath
             if ($guiStamp -ne $peVersion) { $smokeProblems.Add("filedo_win.exe PE version is '$guiStamp', want '$peVersion'") }
+        }
+        # FILEDO-0508: Commander ships in the packages, so it carries the stamp too.
+        if (-not (Test-FileDoPath -Path $commanderExe)) {
+            $smokeProblems.Add('filedo_commander.exe is missing')
+        } else {
+            $cmdStamp = Get-FileDoFileVersion -Path $commanderExe
+            if ($cmdStamp -ne $peVersion) { $smokeProblems.Add("filedo_commander.exe PE version is '$cmdStamp', want '$peVersion'") }
+        }
+        # FILEDO-1432: the share worker is a vendored prebuilt, so its own .sha256 is what it is held to.
+        $workerExe = Join-Path $commanderDir 'fms-share-worker\fms-share-worker.exe'
+        if (@(Get-FileDoMissingPath -Path $workerExe, "$workerExe.sha256").Count -gt 0) {
+            $smokeProblems.Add('fms-share-worker\fms-share-worker.exe or its .sha256 is missing')
+        } else {
+            $workerWant = ((Get-Content -LiteralPath "$workerExe.sha256" -Raw).Trim() -split '\s+')[0]
+            if ((Get-FileDoSha256 -Path $workerExe -Upper) -ne $workerWant) { $smokeProblems.Add('fms-share-worker.exe does not match its .sha256') }
+        }
+    }
+    if ($installerNeeded -or (Test-FileDoPath -Path (Join-Path $out 'FileDOShell.dll'))) {
+        $shellDllPath = Join-Path $out 'FileDOShell.dll'
+        if (-not (Test-FileDoPath -Path $shellDllPath)) {
+            $smokeProblems.Add('FileDOShell.dll is missing')
+        } else {
+            $shellStamp = Get-FileDoFileVersion -Path $shellDllPath
+            if ($shellStamp -ne $peVersion) { $smokeProblems.Add("FileDOShell.dll PE version is '$shellStamp', want '$peVersion'") }
         }
     }
     if ($smokeProblems.Count) {
         Record-GateStep 'smoke' 1 ($smokeProblems -join '; ')
     } else {
         Record-GateStep 'smoke' 0
+    }
+
+    # ---- The cheap steps (FILEDO-0375): seconds each, so they run before the long ones and a docs,
+    #      notices or catalog slip is named minutes earlier. Each reads only files, so the order of the
+    #      gate's steps does not change what any of them judges.
+    # 1b) THIRD-PARTY-NOTICES.txt against the Go modules each shipped executable links
+    #    (REL-18). The file is edited by hand; a dependency added or bumped without its
+    #    license section would otherwise ship without one (canon invariant 12).
+    Write-Host "third-party notices vs linked modules ..." -NoNewline
+    $noticesOut = & "$root\packaging\check-third-party-notices.ps1" *>&1 | Out-String
+    $noticesCode = $LASTEXITCODE
+    Record-GateStep 'third-party-notices' $noticesCode $(if ($noticesCode -eq 2) { ($noticesOut.Trim() -split "`r?`n")[-1] } else { $noticesOut }) (Get-ChildVerdict $noticesOut)
+
+    # 1c) The pins that make this gate's binary the release's binary (CI-03): the Go the
+    #    workflow installs is go.mod's toolchain line, which the local Go was checked
+    #    against before the build. Drift between the two files would only surface inside the
+    #    tagged run - one irreversible step too late.
+    Write-Host "release.yml pins the same Go ($pinnedToolchain) ..." -NoNewline
+    $workflow = "$root\.github\workflows\release.yml"
+    if (-not (Test-FileDoPath -Path $workflow)) {
+        Record-GateStep 'release-pins' 2 "could not verify: $workflow is missing"
+    } else {
+        $workflowGo = @([regex]::Matches((Get-Content $workflow -Raw), "(?m)^\s*go-version:\s*'?`"?([0-9.]+)'?`"?\s*$") | ForEach-Object { "go$($_.Groups[1].Value)" })
+        $pinProblems = @()
+        if ($workflowGo.Count -eq 0) { $pinProblems += "release.yml sets no go-version" }
+        foreach ($w in $workflowGo) { if ($w -ne $pinnedToolchain) { $pinProblems += "release.yml installs $w, go.mod pins $pinnedToolchain" } }
+        Record-GateStep 'release-pins' ([int]($pinProblems.Count -gt 0)) ($pinProblems -join '; ')
+    }
+
+    # 1d) The documentation corpus against DOC-INTERNAL-QUALITY (SP-0061): every document
+    #    declared in dev/DOCUMENT_REGISTRY.jsonl and every declared one on disk, every
+    #    relative link and anchor resolving, and the internal corpus in house style with no
+    #    remote embeds. The flag tables are held to the parser by go test (step 4).
+    Write-Host "documentation registry, links and style ..." -NoNewline
+    if ($NoGit) {
+        $docsOut = 'internal-docs: COULD NOT VERIFY (Git prohibited for this run)'
+        $docsCode = 2
+    } else {
+        $docsOut = & "$root\packaging\check-internal-docs.ps1" -Release:$ReleaseDocs *>&1 | Out-String
+        $docsCode = $LASTEXITCODE
+    }
+    Record-GateStep 'internal-docs' $docsCode $(if ($docsCode -eq 2) { ($docsOut.Trim() -split "`r?`n")[-1] } else { $docsOut }) (Get-ChildVerdict $docsOut)
+
+    # 1e) The published site and the READMEs against DOC-EXTERNAL-QUALITY (SP-0062): glossary
+    #    and subject index, the sitemap against the page set, the SEO block, every locale
+    #    present and its translation not older than the English, the termbase, screenshots,
+    #    and prose hygiene. An EN edit fails here until check-external-docs.ps1 -Record.
+    Write-Host "published site and READMEs ..." -NoNewline
+    $siteOut = & "$root\packaging\check-external-docs.ps1" *>&1 | Out-String
+    $siteCode = $LASTEXITCODE
+    Record-GateStep 'external-docs' $siteCode $(if ($siteCode -eq 2) { ($siteOut.Trim() -split "`r?`n")[-1] } else { $siteOut }) (Get-ChildVerdict $siteOut)
+
+    # 1f) No build input is git-ignored (SP-0049 AUD-18-F1). Every step above passes on the
+    #     files on this disk; `git add -A` and the clean-tree check skip an ignored one without a
+    #     word, so the tagged run - which builds from a checkout - would be the first to miss it.
+    Write-Host "no build input is git-ignored ..." -NoNewline
+    if ($NoGit) {
+        $inputsOut = 'build-inputs: COULD NOT VERIFY (Git prohibited for this run)'
+        $inputsCode = 2
+    } else {
+        $inputsOut = & "$root\packaging\check-build-inputs.ps1" *>&1 | Out-String
+        $inputsCode = $LASTEXITCODE
+    }
+    Record-GateStep 'build-inputs' $inputsCode $(if ($inputsCode -eq 2) { ($inputsOut.Trim() -split "`r?`n")[-1] } else { $inputsOut }) (Get-ChildVerdict $inputsOut)
+
+    # 1g) The in-app help set against CONTEXT-HELP (SP-0168): the map, a page per surface in every shipped
+    #     language, the anatomy, no request, every link and picture. The surfaces of the source against
+    #     the map are the `help:` rows of the GUI selftest; the regenerated-and-compared half (rung 2) is
+    #     `packaging\check-help.ps1 -Exe`, which needs an interactive desktop session: step 1i with
+    #     -HelpFreshness, which `release.ps1` passes (SP-0227, FILEDO-0375).
+    Write-Host "in-app help pages, map and links ..." -NoNewline
+    $helpOut = & "$root\packaging\check-help.ps1" -Release:$ReleaseDocs *>&1 | Out-String
+    $helpCode = $LASTEXITCODE
+    Record-GateStep 'help-pages' $helpCode $(if ($helpCode -eq 2) { ($helpOut.Trim() -split "`r?`n")[-1] } else { $helpOut }) (Get-ChildVerdict $helpOut)
+
+    # 1h) Central command metadata database parity (FILEDO-0341): schema, 5-language
+    #     completeness, house style, termbase, Go dispatchers & capabilities, and
+    #     manifest projection freshness.
+    Write-Host "command metadata database parity ..." -NoNewline
+    $catalogOut = & "$root\packaging\check-command-catalog.ps1" *>&1 | Out-String
+    $catalogCode = $LASTEXITCODE
+    Record-GateStep 'command-catalog' $catalogCode $(if ($catalogCode -eq 2) { ($catalogOut.Trim() -split "`r?`n")[-1] } else { $catalogOut }) (Get-ChildVerdict $catalogOut)
+
+    # 1i) The in-app help regenerated from the built GUI and compared with docs\help (CONTEXT-HELP 0.5 section 7
+    #     item D rung 2) - only with -HelpFreshness, which release.ps1 passes: it needs an interactive desktop
+    #     session and takes about a minute, which still beats finding a stale page after the go tests.
+    if ($HelpFreshness) {
+        Write-Host "in-app help freshness (check-help.ps1 -Exe) ..." -NoNewline
+        if ($SkipGui -or -not (Test-FileDoPath -Path "$out\filedo_win.exe")) {
+            Record-GateStep 'help-freshness' 2 'could not verify: filedo_win.exe is not in this build'
+        } else {
+            $freshOut = & pwsh -NoProfile -File "$root\packaging\check-help.ps1" -Exe "$out\filedo_win.exe" "-Release:`$$ReleaseDocs" *>&1 | Out-String
+            $freshCode = $LASTEXITCODE
+            Record-GateStep 'help-freshness' $freshCode $(if ($freshCode -eq 2) { ($freshOut.Trim() -split "`r?`n")[-1] } else { $freshOut }) (Get-ChildVerdict $freshOut)
+        }
+    }
+
+    # Two checks of the long step compile-test-module read files a reused gate does not fingerprint (the
+    # placement registry reads every script under packaging\ and tests\ and the runner files it names; the
+    # gated-packages check walks every Go package, tests\ included), so -ChecksOnly runs them here again.
+    if ($ChecksOnly) {
+        Write-Host "placement registry and gated packages (-ChecksOnly) ..." -NoNewline
+        $placementOut = & "$root\packaging\check-placement.ps1" 2>&1 | Out-String
+        $placementCode = $LASTEXITCODE
+        $gatedOut = & "$root\packaging\check-gated-packages.ps1" 2>&1 | Out-String
+        $gatedCode = $LASTEXITCODE
+        $pgDetails = @(if ($placementCode -ne 0) { $placementOut.TrimEnd() }; if ($gatedCode -ne 0) { $gatedOut.TrimEnd() })
+        $pgVerdicts = @((Get-ChildVerdict $placementOut), (Get-ChildVerdict $gatedOut)) | Where-Object { $_ }
+        Record-GateStep 'placement-and-gated' (Get-WorstGateCode @($placementCode, $gatedCode)) ($pgDetails -join "`n") ($pgVerdicts -join '; ')
+    }
+
+    # -ChecksOnly ends the gate here; -FailFast ends it here when a cheap step did not pass, before the long steps.
+    if ($ChecksOnly -or ($FailFast -and ($gateFailures.Count -or $gateUnverified.Count))) {
+        if ($ChecksOnly) {
+            Write-Host "go tests, GUI selftest and installer ... NOT RUN (-ChecksOnly: judged by an earlier run of the same inputs)" -ForegroundColor Yellow
+        } else {
+            Write-Host "go tests and GUI selftest ... NOT RUN (-FailFast: a cheap step did not pass)" -ForegroundColor Yellow
+        }
+        $gateExit = if ($gateFailures.Count) { 1 } elseif ($gateUnverified.Count) { 2 } else { 0 }
+        Write-BuildSummary
+        Write-GateVerdict $gateExit $gateFailures.ToArray() $gateUnverified.ToArray() $gateRan $gateSkipped
+        exit $gateExit
     }
 
     # 2) Compile-check the companion test modules (root `go test ./...` is known-broken per
@@ -761,17 +1148,74 @@ if ($Test) {
     # backupzip (SP-0198), the archive half of backup and restore - the hostile-name
     # screening of restore above all - rides in the same step, alongside rehash
     # (FILEDO-0242), the native-format hash-change engine.
-    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/ and ./rehash/ ..." -NoNewline
+    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/, ./inspectrule/, ./diskindex/, ./diskvolume/, ./diskfollow/, ./rehash/, ./servwire/, ./histstore/, ./cmdmask/, ./syswatch/, ./drivehealth/, ./procinfo/, ./procwatch/, ./fileholders/, ./shadowcopy/, ./callstat/, ./regread/, ./backupset/, ./fileident/, ./procstop/, ./supervise/, ./sizehist/, ./coordlock/, ./dirwatch/, ./logtail/, ./netdiag/, ./prune/, ./structdata/, ./hvguests/ and ./cmd/filedoserv/ ..." -NoNewline
+    Start-GateGoPackages @('./vdisk/', './fmsworker/', './backupzip/', './inspectrule/', './diskindex/', './diskvolume/', './diskfollow/', './rehash/', './servwire/', './histstore/', './cmdmask/', './syswatch/', './drivehealth/', './procinfo/', './procwatch/', './fileholders/', './shadowcopy/', './callstat/', './regread/', './backupset/', './fileident/', './procstop/', './supervise/', './sizehist/', './coordlock/', './dirwatch/', './logtail/', './netdiag/', './prune/', './structdata/', './hvguests/')
     $vdiskResult = Invoke-GateGoTest 'go test ./vdisk/' @('./vdisk/', '-count=1')
     $fmsworkerResult = Invoke-GateGoTest 'go test ./fmsworker/' @('./fmsworker/', '-count=1')
     $backupzipResult = Invoke-GateGoTest 'go test ./backupzip/' @('./backupzip/', '-count=1')
+    $inspectruleResult = Invoke-GateGoTest 'go test ./inspectrule/' @('./inspectrule/', '-count=1')
+    $diskindexResult = Invoke-GateGoTest 'go test ./diskindex/' @('./diskindex/', '-count=1')
+    $diskvolumeResult = Invoke-GateGoTest 'go test ./diskvolume/' @('./diskvolume/', '-count=1')
+    $diskfollowResult = Invoke-GateGoTest 'go test ./diskfollow/' @('./diskfollow/', '-count=1')
     $rehashResult = Invoke-GateGoTest 'go test ./rehash/' @('./rehash/', '-count=1')
-    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $rehashResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
-    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $rehashResult.Code)) ($vdiskDetails -join "`n")
+    $servwireResult = Invoke-GateGoTest 'go test ./servwire/' @('./servwire/', '-count=1')
+    $histstoreResult = Invoke-GateGoTest 'go test ./histstore/' @('./histstore/', '-count=1')
+    $cmdmaskResult = Invoke-GateGoTest 'go test ./cmdmask/' @('./cmdmask/', '-count=1')
+    $syswatchResult = Invoke-GateGoTest 'go test ./syswatch/' @('./syswatch/', '-count=1')
+    $drivehealthResult = Invoke-GateGoTest 'go test ./drivehealth/' @('./drivehealth/', '-count=1')
+    $procinfoResult = Invoke-GateGoTest 'go test ./procinfo/' @('./procinfo/', '-count=1')
+    $procwatchResult = Invoke-GateGoTest 'go test ./procwatch/' @('./procwatch/', '-count=1')
+    $fileholdersResult = Invoke-GateGoTest 'go test ./fileholders/' @('./fileholders/', '-count=1')
+    $shadowcopyResult = Invoke-GateGoTest 'go test ./shadowcopy/' @('./shadowcopy/', '-count=1')
+    $callstatResult = Invoke-GateGoTest 'go test ./callstat/' @('./callstat/', '-count=1')
+    $regreadResult = Invoke-GateGoTest 'go test ./regread/' @('./regread/', '-count=1')
+    $backupsetResult = Invoke-GateGoTest 'go test ./backupset/' @('./backupset/', '-count=1')
+    $fileidentResult = Invoke-GateGoTest 'go test ./fileident/' @('./fileident/', '-count=1')
+    $procstopResult = Invoke-GateGoTest 'go test ./procstop/' @('./procstop/', '-count=1')
+    $superviseResult = Invoke-GateGoTest 'go test ./supervise/' @('./supervise/', '-count=1')
+    $sizehistResult = Invoke-GateGoTest 'go test ./sizehist/' @('./sizehist/', '-count=1')
+    $coordlockResult = Invoke-GateGoTest 'go test ./coordlock/' @('./coordlock/', '-count=1')
+    $dirwatchResult = Invoke-GateGoTest 'go test ./dirwatch/' @('./dirwatch/', '-count=1')
+    $logtailResult = Invoke-GateGoTest 'go test ./logtail/' @('./logtail/', '-count=1')
+    $netdiagResult = Invoke-GateGoTest 'go test ./netdiag/' @('./netdiag/', '-count=1')
+    $pruneResult = Invoke-GateGoTest 'go test ./prune/' @('./prune/', '-count=1')
+    $structdataResult = Invoke-GateGoTest 'go test ./structdata/' @('./structdata/', '-count=1')
+    $hvguestsResult = Invoke-GateGoTest 'go test ./hvguests/' @('./hvguests/', '-count=1')
+    $filedoservResult = Invoke-GateGoTest 'go test ./cmd/filedoserv/' @('./cmd/filedoserv/', '-count=1')
+    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $inspectruleResult, $diskindexResult, $diskvolumeResult, $diskfollowResult, $rehashResult, $servwireResult, $histstoreResult, $cmdmaskResult, $syswatchResult, $drivehealthResult, $procinfoResult, $procwatchResult, $fileholdersResult, $shadowcopyResult, $callstatResult, $regreadResult, $backupsetResult, $fileidentResult, $procstopResult, $superviseResult, $sizehistResult, $coordlockResult, $dirwatchResult, $logtailResult, $netdiagResult, $pruneResult, $structdataResult, $hvguestsResult, $filedoservResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
+    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $inspectruleResult.Code, $diskindexResult.Code, $diskvolumeResult.Code, $diskfollowResult.Code, $rehashResult.Code, $servwireResult.Code, $histstoreResult.Code, $cmdmaskResult.Code, $syswatchResult.Code, $drivehealthResult.Code, $procinfoResult.Code, $procwatchResult.Code, $fileholdersResult.Code, $shadowcopyResult.Code, $callstatResult.Code, $regreadResult.Code, $backupsetResult.Code, $fileidentResult.Code, $procstopResult.Code, $superviseResult.Code, $sizehistResult.Code, $coordlockResult.Code, $dirwatchResult.Code, $logtailResult.Code, $netdiagResult.Code, $pruneResult.Code, $structdataResult.Code, $hvguestsResult.Code, $filedoservResult.Code)) ($vdiskDetails -join "`n")
     Write-GoTestReport $vdiskResult
     Write-GoTestReport $fmsworkerResult
     Write-GoTestReport $backupzipResult
+    Write-GoTestReport $inspectruleResult
+    Write-GoTestReport $diskindexResult
+    Write-GoTestReport $diskvolumeResult
+    Write-GoTestReport $diskfollowResult
     Write-GoTestReport $rehashResult
+    Write-GoTestReport $servwireResult
+    Write-GoTestReport $histstoreResult
+    Write-GoTestReport $cmdmaskResult
+    Write-GoTestReport $syswatchResult
+    Write-GoTestReport $drivehealthResult
+    Write-GoTestReport $procinfoResult
+    Write-GoTestReport $procwatchResult
+    Write-GoTestReport $fileholdersResult
+    Write-GoTestReport $shadowcopyResult
+    Write-GoTestReport $callstatResult
+    Write-GoTestReport $regreadResult
+    Write-GoTestReport $backupsetResult
+    Write-GoTestReport $fileidentResult
+    Write-GoTestReport $procstopResult
+    Write-GoTestReport $superviseResult
+    Write-GoTestReport $sizehistResult
+    Write-GoTestReport $coordlockResult
+    Write-GoTestReport $dirwatchResult
+    Write-GoTestReport $logtailResult
+    Write-GoTestReport $netdiagResult
+    Write-GoTestReport $pruneResult
+    Write-GoTestReport $structdataResult
+    Write-GoTestReport $hvguestsResult
+    Write-GoTestReport $filedoservResult
 
     # The suite builds its own filedo.exe from this package directory. The version resource
     # is put back for the length of the run, so that exe carries the same app.manifest (UTF-8
@@ -791,6 +1235,7 @@ if ($Test) {
         } else {
             # The marker is the one declared input of this gate: the surfaces test fails with it, under the
             # variable set above, when it cannot find the repository root - "could not verify", not a defect.
+            Start-GateGoParts './cmd/filedo/' @('./cmd/filedo/', '-count=1', '-vet=off') ([Math]::Max(1, [Math]::Min(8, [Environment]::ProcessorCount / 2)))
             $cliResult = Invoke-GateGoTest 'go test ./cmd/filedo/' @('./cmd/filedo/', '-count=1', '-vet=off') 'FDSEC_SURFACES_REPO_ROOT_MISSING'
         }
     } finally {
@@ -808,7 +1253,7 @@ if ($Test) {
     # is exactly where this ratchet is meant to end up.
     $vetCode = 0
     $baseline = "$root\cmd\filedo\vet-baseline.txt"
-    if (-not (Test-Path $baseline)) {
+    if (-not (Test-FileDoPath -Path $baseline)) {
         $vetCode = 2; $cliDetails.Add("could not verify: missing $baseline")
     } else {
         $vetOut = go vet ./cmd/filedo/ 2>&1 | Out-String
@@ -871,35 +1316,35 @@ if ($Test) {
     if ($SkipGui) {
         $gateSkipped++
         Write-Host "filedo_win.exe --selftest ... SKIPPED (-SkipGui)" -ForegroundColor Yellow
-    } elseif (Test-Path $guiExe) {
+    } elseif (Test-FileDoPath -Path $guiExe) {
         Write-Host "filedo_win.exe --selftest ..." -NoNewline
         # SP-0029 SHELL-15: the log from an earlier run must not stand in for this one. A
         # selftest that dies before writing leaves no log, which is "could not verify" - never
         # the previous run's lines printed as this run's details.
         # Keep raw self-test evidence private, including the log the GUI writes beside its exe.
         $guiEvidence = Join-Path $root ("temp\evidence\build-gate-$version-" + [guid]::NewGuid().ToString('N') + '\gui')
-        New-Item -ItemType Directory -Path $guiEvidence -Force | Out-Null
-        Copy-Item -LiteralPath $guiExe -Destination (Join-Path $guiEvidence 'filedo_win.exe') -Force
-        Copy-Item -LiteralPath "$out\filedo.exe" -Destination $guiEvidence -Force
+        New-FileDoDirectory -Path $guiEvidence
+        Copy-FileDoItem -Source $guiExe -Destination (Join-Path $guiEvidence 'filedo_win.exe') -Replace
+        Copy-FileDoItem -Source "$out\filedo.exe" -Destination (Join-Path $guiEvidence 'filedo.exe') -Replace
         # The help set beside the exe, where the application reads it (SP-0168): the self-test's help rows
         # diff the map against the surfaces, and a copy that has no map would read as "nothing to check".
-        Copy-Item -LiteralPath "$root\docs\help" -Destination (Join-Path $guiEvidence 'help') -Recurse -Force
+        Copy-FileDoItem -Source "$root\docs\help" -Destination (Join-Path $guiEvidence 'help') -Replace
         $log = Join-Path $guiEvidence 'filedo_win_selftest.log'
         $staleLog = $null
-        if (Test-Path $log) {
-            try { Remove-Item $log -Force -ErrorAction Stop } catch { $staleLog = $_.Exception.Message }
+        if (Test-FileDoPath -Path $log) {
+            try { Remove-FileDoItem -Path $log -Permanent } catch { $staleLog = $_.Exception.Message }
         }
         if ($staleLog) {
             Record-GateStep 'gui-selftest' 2 "could not verify: the previous selftest log could not be removed ($staleLog)"
         } else {
             $stdLog = Join-Path $guiEvidence 'filedo_win_selftest_stdout.txt'
             $selfTest = Start-Process (Join-Path $guiEvidence 'filedo_win.exe') -ArgumentList "--selftest" -RedirectStandardOutput $stdLog -PassThru -Wait -WindowStyle Hidden
-            if (-not (Test-Path $log)) {
+            if (-not (Test-FileDoPath -Path $log)) {
                 Record-GateStep 'gui-selftest' 2 "could not verify: no selftest log (exit $($selfTest.ExitCode))"
             } elseif ($selfTest.ExitCode -ne 0) {
                 $logLines = Get-Content $log
                 $failLines = @($logLines | Where-Object { $_ -like 'FAIL *' -or $_ -like 'selftest:*' })
-                if (Test-Path $stdLog) {
+                if (Test-FileDoPath -Path $stdLog) {
                     $failLines += @(Get-Content $stdLog | Where-Object { $_ -like 'FAIL *' })
                 }
                 Record-GateStep 'gui-selftest' $selfTest.ExitCode ($failLines -join "`n")
@@ -912,90 +1357,61 @@ if ($Test) {
         Write-Host "filedo_win.exe --selftest ... SKIPPED (no GUI in this build)" -ForegroundColor Yellow
     }
 
-    # 6) THIRD-PARTY-NOTICES.txt against the Go modules each shipped executable links
-    #    (REL-18). The file is edited by hand; a dependency added or bumped without its
-    #    license section would otherwise ship without one (canon invariant 12).
-    Write-Host "third-party notices vs linked modules ..." -NoNewline
-    $noticesOut = & "$root\packaging\check-third-party-notices.ps1" *>&1 | Out-String
-    $noticesCode = $LASTEXITCODE
-    Record-GateStep 'third-party-notices' $noticesCode $(if ($noticesCode -eq 2) { ($noticesOut.Trim() -split "`r?`n")[-1] } else { $noticesOut }) (Get-ChildVerdict $noticesOut)
-
-    # 7) The pins that make this gate's binary the release's binary (CI-03): the Go the
-    #    workflow installs is go.mod's toolchain line, which the local Go was checked
-    #    against before the build. Drift between the two files would only surface inside the
-    #    tagged run - one irreversible step too late.
-    Write-Host "release.yml pins the same Go ($pinnedToolchain) ..." -NoNewline
-    $workflow = "$root\.github\workflows\release.yml"
-    if (-not (Test-Path $workflow)) {
-        Record-GateStep 'release-pins' 2 "could not verify: $workflow is missing"
+    # FileDO Commander's own gate (filedo_commander\SelfTest.vb, FILEDO-0399): the settings round-trip
+    # (shared and per-PC parts, atomic writes), language and theme from FileDO's values, and the window's
+    # placeholder rows. It shows no window and writes no registry value. Skipped with the GUI.
+    if ($SkipGui) {
+        $gateSkipped++
+        Write-Host "filedo_commander.exe --selftest ... SKIPPED (-SkipGui)" -ForegroundColor Yellow
+    } elseif (Test-FileDoPath -Path $commanderExe) {
+        Write-Host "filedo_commander.exe --selftest ..." -NoNewline
+        $cmdEvidence = Join-Path $root ("temp\evidence\build-gate-$version-" + [guid]::NewGuid().ToString('N') + '\commander')
+        New-FileDoDirectory -Path $cmdEvidence
+        Copy-FileDoItem -Source $commanderExe -Destination (Join-Path $cmdEvidence (Split-Path $commanderExe -Leaf)) -Replace
+        # FILEDO-0403 / FILEDO-0606: built-in colour schemes sit in schemes\ beside filedo_commander.exe.
+        $cmdSchemesSrc = Join-Path $commanderDir 'schemes'
+        if (Test-FileDoPath -Path $cmdSchemesSrc) {
+            Copy-FileDoItem -Source $cmdSchemesSrc -Destination (Join-Path $cmdEvidence 'schemes') -Replace
+        }
+        # FILEDO-1534: starter column add-on manifests sit in addons\ beside filedo_commander.exe.
+        $cmdAddonsSrc = Join-Path $commanderDir 'addons'
+        if (Test-FileDoPath -Path $cmdAddonsSrc) {
+            Copy-FileDoItem -Source $cmdAddonsSrc -Destination (Join-Path $cmdEvidence 'addons') -Replace
+        }
+        $cmdLog = Join-Path $cmdEvidence 'filedo_commander_selftest.log'
+        # FILEDO-0404: the file-operation rows run this build's filedo.exe in the self-test's scratch folder.
+        $cmdCliBefore = $env:FILEDO_CLI
+        $env:FILEDO_CLI = Join-Path $out 'filedo.exe'
+        try {
+            $cmdTest = Start-Process (Join-Path $cmdEvidence 'filedo_commander.exe') -ArgumentList '--selftest' -PassThru -Wait -WindowStyle Hidden
+        } finally {
+            $env:FILEDO_CLI = $cmdCliBefore
+        }
+        if (-not (Test-FileDoPath -Path $cmdLog)) {
+            Record-GateStep 'commander-selftest' 2 "could not verify: no selftest log (exit $($cmdTest.ExitCode))"
+        } elseif ($cmdTest.ExitCode -ne 0) {
+            $cmdFail = @(Get-Content -LiteralPath $cmdLog | Where-Object { $_ -like 'FAIL *' -or $_ -like 'selftest:*' })
+            Record-GateStep 'commander-selftest' 1 ($cmdFail -join "`n")
+        } else {
+            $cmdLogLines = @(Get-Content -LiteralPath $cmdLog)
+            if (-not ($cmdLogLines -contains 'PASS  selftest:no-visible-windows')) {
+                Record-GateStep 'commander-selftest' 1 'headless guard missing: expected PASS  selftest:no-visible-windows in filedo_commander_selftest.log'
+            } else {
+                Record-GateStep 'commander-selftest' 0 '' (($cmdLogLines | Where-Object { $_ -like 'selftest:*' } | Select-Object -Last 1))
+            }
+        }
     } else {
-        $workflowGo = @([regex]::Matches((Get-Content $workflow -Raw), "(?m)^\s*go-version:\s*'?`"?([0-9.]+)'?`"?\s*$") | ForEach-Object { "go$($_.Groups[1].Value)" })
-        $pinProblems = @()
-        if ($workflowGo.Count -eq 0) { $pinProblems += "release.yml sets no go-version" }
-        foreach ($w in $workflowGo) { if ($w -ne $pinnedToolchain) { $pinProblems += "release.yml installs $w, go.mod pins $pinnedToolchain" } }
-        Record-GateStep 'release-pins' ([int]($pinProblems.Count -gt 0)) ($pinProblems -join '; ')
+        $gateSkipped++
+        Write-Host "filedo_commander.exe --selftest ... SKIPPED (Commander not built in this run)" -ForegroundColor Yellow
     }
-
-    # 8) The documentation corpus against DOC-INTERNAL-QUALITY (SP-0061): every document
-    #    declared in dev/DOCUMENT_REGISTRY.jsonl and every declared one on disk, every
-    #    relative link and anchor resolving, and the internal corpus in house style with no
-    #    remote embeds. The flag tables are held to the parser by go test (step 4).
-    Write-Host "documentation registry, links and style ..." -NoNewline
-    if ($NoGit) {
-        $docsOut = 'internal-docs: COULD NOT VERIFY (Git prohibited for this run)'
-        $docsCode = 2
-    } else {
-        $docsOut = & "$root\packaging\check-internal-docs.ps1" *>&1 | Out-String
-        $docsCode = $LASTEXITCODE
-    }
-    Record-GateStep 'internal-docs' $docsCode $(if ($docsCode -eq 2) { ($docsOut.Trim() -split "`r?`n")[-1] } else { $docsOut }) (Get-ChildVerdict $docsOut)
-
-    # 9) The published site and the READMEs against DOC-EXTERNAL-QUALITY (SP-0062): glossary
-    #    and subject index, the sitemap against the page set, the SEO block, every locale
-    #    present and its translation not older than the English, the termbase, screenshots,
-    #    and prose hygiene. An EN edit fails here until check-external-docs.ps1 -Record.
-    Write-Host "published site and READMEs ..." -NoNewline
-    $siteOut = & "$root\packaging\check-external-docs.ps1" *>&1 | Out-String
-    $siteCode = $LASTEXITCODE
-    Record-GateStep 'external-docs' $siteCode $(if ($siteCode -eq 2) { ($siteOut.Trim() -split "`r?`n")[-1] } else { $siteOut }) (Get-ChildVerdict $siteOut)
-
-    # 10) No build input is git-ignored (SP-0049 AUD-18-F1). Every step above passes on the
-    #     files on this disk; `git add -A` and the clean-tree check skip an ignored one without a
-    #     word, so the tagged run - which builds from a checkout - would be the first to miss it.
-    Write-Host "no build input is git-ignored ..." -NoNewline
-    if ($NoGit) {
-        $inputsOut = 'build-inputs: COULD NOT VERIFY (Git prohibited for this run)'
-        $inputsCode = 2
-    } else {
-        $inputsOut = & "$root\packaging\check-build-inputs.ps1" *>&1 | Out-String
-        $inputsCode = $LASTEXITCODE
-    }
-    Record-GateStep 'build-inputs' $inputsCode $(if ($inputsCode -eq 2) { ($inputsOut.Trim() -split "`r?`n")[-1] } else { $inputsOut }) (Get-ChildVerdict $inputsOut)
-
-    # 11) The in-app help set against CONTEXT-HELP (SP-0168): the map, a page per surface in every shipped
-    #     language, the anatomy, no request, every link and picture. The surfaces of the source against
-    #     the map are the `help:` rows of step 5; the regenerated-and-compared half (rung 2) is
-    #     `packaging\check-help.ps1 -Exe`, which needs an interactive desktop session and runs before a
-    #     release in `release.ps1` step 2 (SP-0227).
-    Write-Host "in-app help pages, map and links ..." -NoNewline
-    $helpOut = & "$root\packaging\check-help.ps1" *>&1 | Out-String
-    $helpCode = $LASTEXITCODE
-    Record-GateStep 'help-pages' $helpCode $(if ($helpCode -eq 2) { ($helpOut.Trim() -split "`r?`n")[-1] } else { $helpOut }) (Get-ChildVerdict $helpOut)
-
-    # 12) Central command metadata database parity (FILEDO-0341): schema, 5-language
-    #     completeness, house style, termbase, Go dispatchers & capabilities, and
-    #     manifest projection freshness.
-    Write-Host "command metadata database parity ..." -NoNewline
-    $catalogOut = & "$root\packaging\check-command-catalog.ps1" *>&1 | Out-String
-    $catalogCode = $LASTEXITCODE
-    Record-GateStep 'command-catalog' $catalogCode $(if ($catalogCode -eq 2) { ($catalogOut.Trim() -split "`r?`n")[-1] } else { $catalogOut }) (Get-ChildVerdict $catalogOut)
 
     # A failed step outranks a step that could not verify. All recorded steps run before
-    # this decision - smoke, compile-test-module, fdsec, vdisk, filedo-cli-and-vet, gui-selftest,
-    # third-party-notices, release-pins, internal-docs, external-docs, build-inputs, help-pages,
-    # command-catalog (the Record-GateStep names, in the order they run) - so one run names every
-    # defect it found. A green run therefore prints "ran 13, skipped 0"; with -SkipGui, gui-selftest
-    # is counted as skipped instead: "ran 12, skipped 1".
+    # this decision - smoke, third-party-notices, release-pins, internal-docs, external-docs,
+    # build-inputs, help-pages, command-catalog, [help-freshness with -HelpFreshness],
+    # compile-test-module, fdsec, vdisk, filedo-cli-and-vet, gui-selftest, commander-selftest (the
+    # Record-GateStep names, in the order they run; -ChecksOnly and a -FailFast stop end after the cheap
+    # ones) - so one run names every defect it found. A green run therefore prints "ran 14, skipped 0";
+    # with -SkipGui, gui-selftest and commander-selftest are counted as skipped instead: "ran 12, skipped 2".
     $gateExit = if ($gateFailures.Count) { 1 } elseif ($gateUnverified.Count) { 2 } else { 0 }
     if ($gateExit -ne 0) {
         Write-BuildSummary
@@ -1041,9 +1457,10 @@ function Build-FileDOInstaller {
     # package root folder wixext5".
     #   UI                      - WixUI_FeatureTree, the feature checkboxes
     #   BootstrapperApplications - Burn, which turns the MSI into a setup EXE
+    #   Util                    - the finish page's unelevated start of FileDO Commander (FILEDO-0508)
     $wixVersion = ((& wix --version) | Select-Object -First 1) -replace '\+.*', ''
     $extList = & wix extension list --global 2>&1 | Out-String
-    foreach ($ext in @("WixToolset.UI.wixext", "WixToolset.BootstrapperApplications.wixext")) {
+    foreach ($ext in @("WixToolset.UI.wixext", "WixToolset.BootstrapperApplications.wixext", "WixToolset.Util.wixext")) {
         # REL-08: the name AND the tool's version. A 7.x copy of the extension in the global
         # cache matches the name alone, skips the pinned add, and `wix build` then fails on
         # "wixext5".
@@ -1066,8 +1483,8 @@ function Build-FileDOInstaller {
 
     $dist  = "$root\dist"
     $stage = "$dist\FileDO"
-    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Remove-FileDoItem -Path $stage -Permanent -IgnoreErrors
+    New-FileDoDirectory -Path $stage
 
     # Every build stamps a new version, so without this dist\ would collect one
     # 20 MB pair per run and the newest would be just another row in a list.
@@ -1075,27 +1492,43 @@ function Build-FileDOInstaller {
     # let go of, which is never a surprise worth hiding: a locked artifact means
     # an installer from an earlier build is open right now, and the person who
     # opened it should hear that rather than wonder why dist\ has three files.
-    foreach ($stale in @(Get-ChildItem $dist -File -Filter "FileDO-*" -ErrorAction SilentlyContinue |
-                         Where-Object { $_.Name -notlike "FileDO-$version*" })) {
+    foreach ($stale in @(Get-FileDoListing -Path $dist -Name 'FileDO-*' |
+                         Where-Object { (Split-Path $_ -Leaf) -notlike "FileDO-$version*" })) {
         try {
-            Remove-Item $stale.FullName -Force -ErrorAction Stop
+            Remove-FileDoItem -Path $stale -Permanent
         } catch {
-            Write-Host "  kept $($stale.Name) - in use (an installer from that build is open)." -ForegroundColor Yellow
+            Write-Host "  kept $(Split-Path $stale -Leaf) - in use (an installer from that build is open)." -ForegroundColor Yellow
         }
     }
 
-    Copy-Item "$out\filedo*.exe"        $stage -Force
-    Remove-Item "$stage\filedo_win.exe.config" -Force -ErrorAction SilentlyContinue
-    Copy-Item "$root\scripts\bat\*.bat" $stage -Force
-    Copy-Item "$root\LICENSE"           $stage -Force
-    Copy-Item "$root\THIRD-PARTY-NOTICES.txt" $stage -Force
-    Copy-Item "$root\README.md"         $stage -Force
-    Copy-Item "$root\assets\icon.ico"   "$stage\FileDO.ico" -Force
+    Copy-BuildFile $out 'filedo*.exe' $stage
+    if (Test-FileDoPath -Path "$out\FileDOShell.dll" -PathType Leaf) {
+        Copy-FileDoItem -Source "$out\FileDOShell.dll" -Destination "$stage\FileDOShell.dll" -Replace
+    }
+    Remove-FileDoItem -Path "$stage\filedo_win.exe.config" -Permanent -IgnoreErrors
+    # FileDO Commander's colour schemes, beside filedo_commander.exe (FILEDO-0508); the MSI puts
+    # both into Commander's own folder.
+    if (Test-FileDoPath -Path "$out\schemes" -PathType Container) {
+        Copy-FileDoItem -Source "$out\schemes" -Destination "$stage\schemes" -Replace
+    }
+    # FILEDO-1534: and Commander's starter column add-on manifests beside the exe.
+    if (Test-FileDoPath -Path "$out\addons" -PathType Container) {
+        Copy-FileDoItem -Source "$out\addons" -Destination "$stage\addons" -Replace
+    }
+    # FILEDO-1432: and Commander's share worker, in its own folder beside the exe.
+    if (Test-FileDoPath -Path "$out\fms-share-worker" -PathType Container) {
+        Copy-FileDoItem -Source "$out\fms-share-worker" -Destination "$stage\fms-share-worker" -Replace
+    }
+    Copy-BuildFile "$root\scripts\bat" '*.bat' $stage
+    Copy-FileDoItem -Source "$root\LICENSE" -Destination "$stage\LICENSE" -Replace
+    Copy-FileDoItem -Source "$root\THIRD-PARTY-NOTICES.txt" -Destination "$stage\THIRD-PARTY-NOTICES.txt" -Replace
+    Copy-FileDoItem -Source "$root\README.md" -Destination "$stage\README.md" -Replace
+    Copy-FileDoItem -Source "$root\assets\icon.ico" -Destination "$stage\FileDO.ico" -Replace
     # The Explorer entries' and the document type's meaning icons (SP-0016 T8).
-    New-Item -ItemType Directory -Force -Path "$stage\icons" | Out-Null
-    Copy-Item "$root\assets\menu-icons\*.ico" "$stage\icons" -Force
+    New-FileDoDirectory -Path "$stage\icons"
+    Copy-BuildFile "$root\assets\menu-icons" '*.ico' "$stage\icons"
     # The in-app help: pages in every language, their pictures and the help map (SP-0168).
-    Copy-Item "$root\docs\help" "$stage\help" -Recurse -Force
+    Copy-FileDoItem -Source "$root\docs\help" -Destination "$stage\help" -Replace
 
     # Publish loose self-contained .NET 10 win-x64 runtime files for the MSI, keeping only the
     # 5 shipped languages (en;ru;uk;de;fr) and moving filedo_win.exe to $stage to avoid duplicates.
@@ -1106,7 +1539,7 @@ function Build-FileDOInstaller {
         if ($installerNeeded) { Exit-Gate 2 "installer: dotnet SDK not found" }
         return
     }
-    New-Item -ItemType Directory -Force -Path $guiRuntimeDir | Out-Null
+    New-FileDoDirectory -Path $guiRuntimeDir
     $looseOut = & $dotnet.Source publish "$root\filedo_wpf\FileDOWpf.vbproj" `
         -c Release -r win-x64 --self-contained true `
         --configfile "$root\filedo_wpf\nuget.config" `
@@ -1120,30 +1553,30 @@ function Build-FileDOInstaller {
         $looseOut | ForEach-Object { Write-Host "  $_" }
         Exit-Gate 1 'installer: gui loose publish'
     }
-    Get-ChildItem $guiRuntimeDir -Recurse -File -Filter '*.pdb' | Remove-Item -Force -ErrorAction SilentlyContinue
-    $badSatellites = @(Get-ChildItem $guiRuntimeDir -Directory | Where-Object { $_.Name -notin @('en','ru','uk','de','fr') })
+    foreach ($pdb in @(Get-FileDoListing -Path $guiRuntimeDir -Name '*.pdb' -Recurse)) { Remove-FileDoItem -Path $pdb -Permanent -IgnoreErrors }
+    $badSatellites = @(Get-FileDoListing -Path $guiRuntimeDir -Type dir | ForEach-Object { Split-Path $_ -Leaf } | Where-Object { $_ -notin @('en','ru','uk','de','fr') })
     if ($badSatellites.Count -gt 0) {
-        Write-Host " FAILED: unexpected satellite folders in loose publish: $($badSatellites.Name -join ', ')" -ForegroundColor Red
+        Write-Host " FAILED: unexpected satellite folders in loose publish: $($badSatellites -join ', ')" -ForegroundColor Red
         Exit-Gate 1 'installer: unexpected satellite locales'
     }
-    foreach ($reqRuntime in 'filedo_win.exe', 'filedo_win.dll', 'coreclr.dll') {
-        if (-not (Test-Path (Join-Path $guiRuntimeDir $reqRuntime))) {
-            Write-Host " FAILED: loose publish missing $reqRuntime" -ForegroundColor Red
-            Exit-Gate 1 "installer: missing $reqRuntime"
-        }
+    $absentRuntime = @(Get-FileDoMissingPath -Path @('filedo_win.exe', 'filedo_win.dll', 'coreclr.dll' | ForEach-Object { Join-Path $guiRuntimeDir $_ }))
+    if ($absentRuntime.Count) {
+        $reqRuntime = Split-Path $absentRuntime[0] -Leaf
+        Write-Host " FAILED: loose publish missing $reqRuntime" -ForegroundColor Red
+        Exit-Gate 1 "installer: missing $reqRuntime"
     }
-    Move-Item (Join-Path $guiRuntimeDir 'filedo_win.exe') "$stage\filedo_win.exe" -Force
+    Move-FileDoItem -Source (Join-Path $guiRuntimeDir 'filedo_win.exe') -Destination "$stage\filedo_win.exe" -Replace -Permanent
 
     # Every file the wxs names must be in the stage, or wix reports it one at
     # a time. Saying so here names them all at once.
     $required = @("filedo.exe", "filedo_win.exe", "filedo_check.exe",
-                  "filedo_fill.exe", "filedo_test.exe", "FileDO.ico", "LICENSE", "THIRD-PARTY-NOTICES.txt", "README.md",
+                  "filedo_fill.exe", "filedo_test.exe", "filedo_commander.exe", "FileDOShell.dll", "schemes", "fms-share-worker\fms-share-worker.exe", "fms-share-worker\fms-share-worker.exe.sha256", "FileDO.ico", "LICENSE", "THIRD-PARTY-NOTICES.txt", "README.md",
                   "filedo_cd.bat", "filedo_clean.bat", "filedo_fill.bat", "filedo_speed.bat", "filedo_test.bat",
                   "icons\action.secure.ico", "icons\action.unsecure.ico", "icons\action.wipe.ico",
                   "icons\action.verify.ico", "icons\app.info.ico", "icons\content.secret-file.ico",
-                  "icons\content.disk-container.ico", "icons\app.disk-manager.ico",
+                  "icons\content.disk-container.ico", "icons\app.disk-manager.ico", "icons\nav.open-external.ico",
                   "help\help-map.json", "help\help.css", "help\uikit\sza-uikit.css", "help\uikit\sza-uikit.js", "help\en\index.html")
-    $missing = $required | Where-Object { -not (Test-Path "$stage\$_") }
+    $missing = @(Get-FileDoMissingPath -Path @($required | ForEach-Object { "$stage\$_" }) | ForEach-Object { $_.Substring($stage.Length + 1) })
     if ($missing) {
         Write-Host "No installer this run: the stage is missing $($missing -join ', ')." -ForegroundColor Yellow
         Write-Host "(-SkipGui does not rebuild filedo_win.exe; the stage then carries"
@@ -1152,12 +1585,48 @@ function Build-FileDOInstaller {
         return
     }
 
+    # FILEDO-1011: the index service never reaches a package. The staged folder is checked before the MSI is built from it.
+    & "$root\packaging\check-no-filedoserv.ps1" -Path $stage
+    if ($LASTEXITCODE -ne 0) { Exit-Gate 1 "service-excluded: the index service is in the stage ($stage)" }
+
+    # FILEDO-0880: pack and verify the unsigned desktop sparse MSIX alongside FileDOShell.dll
+    # (kept in $stage for the MSI; not written to dist\bin or the portable ZIP).
+    $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+    $hasMakeAppx = (Test-FileDoPath -Path $sdkBin -PathType Container) -and [bool](
+        Get-FileDoListing -Path $sdkBin -Type dir |
+            Where-Object { (Split-Path $_ -Leaf) -match '^10\.\d+\.\d+\.\d+$' -and (Test-FileDoPath -Path (Join-Path $_ 'x64\makeappx.exe') -PathType Leaf) } |
+            Select-Object -First 1)
+    if (-not $hasMakeAppx) {
+        Write-Host "Packing FileDOShellSparse.msix... NOT BUILT: Windows SDK (makeappx.exe) not found" -ForegroundColor Yellow
+        if ($installerNeeded) { Exit-Gate 2 'installer: no makeappx.exe found' }
+    } else {
+        Write-Host "Packing FileDOShellSparse.msix..." -NoNewline
+        try {
+            & "$root\packaging\wix\build-sparse-msix.ps1" `
+                -ProductVersion $productVersion `
+                -OutPath (Join-Path $stage 'FileDOShellSparse.msix') | Out-Null
+            Write-Host " OK"
+        } catch {
+            Write-Host " FAILED"
+            Write-Host $_.Exception.Message
+            Exit-Gate 1 'installer: sparse msix'
+        }
+    }
+
+    # FILEDO-0567: the per-user install record (SIBLING-INVOCATION rule 1) carries the exe's own version
+    # and the commands manifest's cliVersion; the wxs refuses to build without both defines.
+    $manifestVersion = [string]((Get-Content -Raw -Encoding UTF8 "$root\docs\cli-commands.json" | ConvertFrom-Json).cliVersion)
+    if ([string]::IsNullOrWhiteSpace($manifestVersion)) { Exit-Gate 1 'installer: docs\cli-commands.json has no cliVersion' }
+
     $msiPath = "$dist\FileDO-$version-windows-x64.msi"
     Write-Host "wix build -> $msiPath ..." -NoNewline
     $wixOut = & wix build "$root\packaging\wix\FileDO.wxs" `
         -arch x64 `
         -ext WixToolset.UI.wixext `
+        -ext WixToolset.Util.wixext `
         -d "ProductVersion=$productVersion" `
+        -d "AppVersion=$version" `
+        -d "ManifestVersion=$manifestVersion" `
         -d "StageDir=$stage" `
         -d "GuiRuntimeDir=$guiRuntimeDir" `
         -d "IconFile=$root\assets\icon.ico" `
@@ -1173,7 +1642,7 @@ function Build-FileDOInstaller {
         Exit-Gate 1 'installer: msi'
     }
     Write-Host " OK"
-    Write-Host "  SHA256: $((Get-FileHash -Algorithm SHA256 $msiPath).Hash)"
+    Write-Host "  SHA256: $(Get-FileDoSha256 -Path $msiPath -Upper)"
 
     # ---- The setup EXE -----------------------------------------------------
     # A Burn bundle carrying that MSI. This is the artifact a person downloads:
@@ -1197,14 +1666,14 @@ function Build-FileDOInstaller {
         Exit-Gate 1 'installer: setup exe'
     }
     Write-Host " OK"
-    Write-Host "  SHA256: $((Get-FileHash -Algorithm SHA256 $setupPath).Hash)"
+    Write-Host "  SHA256: $(Get-FileDoSha256 -Path $setupPath -Upper)"
 
     # The staged payload is 40 MB of copies of files that are already in
     # dist\bin\, and it has done its job the moment the EXE is built.
     # Leaving it next to the two artifacts is what makes a person ask which of
     # the three things in dist\ is the installer.
-    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item $guiRuntimeDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-FileDoItem -Path $stage -Permanent -IgnoreErrors
+    Remove-FileDoItem -Path $guiRuntimeDir -Permanent -IgnoreErrors
 
     # PACKAGE-VERSIONING P5 / W4 (SP-0171 W7): the version the two files really carry, read back from the
     # files wix just wrote and compared with the one the stamp maps to. $productVersion was only ever an
@@ -1255,7 +1724,7 @@ if ($Install) {
     Write-Host ""
     Write-Host "== Install =="
     $setupPath = "$root\dist\FileDO-$version-setup.exe"
-    if (-not (Test-Path $setupPath)) {
+    if (-not (Test-FileDoPath -Path $setupPath)) {
         Write-Host "Cannot verify: $setupPath was not built." -ForegroundColor Yellow
         Exit-Gate 2 'install: no setup EXE'
     }
@@ -1308,23 +1777,75 @@ if ($Commit) {
 # overwritten the developer's working tools (REL-07). Only the programs travel -
 # the executables, the .bat helpers and the GUI's .config; never a log, a
 # history.json or anything else a run leaves in dist\bin\.
+
+# Copies one program into the deploy folder, also over a running one (FILEDO-1479):
+# Windows refuses to overwrite a running exe but allows renaming it on the same
+# volume, so the old copy is moved into _replaced\ and put back if the new one
+# still does not land. Returns $true when the old copy had to be moved aside.
+function Copy-DeployFile {
+    param([string]$Source, [string]$Folder)
+    $target = Join-Path $Folder (Split-Path -Leaf $Source)
+    try {
+        Copy-Item -LiteralPath $Source -Destination $target -Force -ErrorAction Stop
+        return $false
+    }
+    catch {
+        if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw }
+        $asideDir = Join-Path $Folder '_replaced'
+        New-Item -ItemType Directory -Path $asideDir -Force -ErrorAction Stop | Out-Null
+        $aside = Join-Path $asideDir "$(Split-Path -Leaf $Source).$(Get-Date -Format 'yyMMddHHmmssfff')"
+        Move-Item -LiteralPath $target -Destination $aside -ErrorAction Stop
+        try { Copy-Item -LiteralPath $Source -Destination $target -Force -ErrorAction Stop }
+        catch {
+            Move-Item -LiteralPath $aside -Destination $target -Force
+            throw
+        }
+        return $true
+    }
+}
+
 if ($DeployTo) {
     Write-Host ""
-    if (-not (Test-Path $DeployTo -PathType Container)) {
+    if (-not (Test-FileDoPath -Path $DeployTo -PathType Container)) {
         Write-Host "Deploy skipped: $DeployTo is not a folder (from -DeployTo or FILEDO_DEPLOY_DIR)." -ForegroundColor Yellow
     } else {
-        $deployFiles = @(Get-ChildItem $out -File -Filter '*.exe') + @(Get-ChildItem "$root\scripts\bat" -File -Filter '*.bat')
+        $deployFiles = @(@(Get-FileDoListing -Path $out -Name '*.exe') + @(Get-FileDoListing -Path "$root\scripts\bat" -Name '*.bat') |
+            ForEach-Object { [IO.FileInfo]$_ })
         Write-Host "Deploying $($deployFiles.Count) files to $DeployTo ..." -NoNewline
         $deployFailed = @()
+        $deployReplaced = @()
+        # Old copies from earlier deploys go once nothing runs them; a running one
+        # refuses deletion and waits for the next deploy.
+        Get-ChildItem -LiteralPath (Join-Path $DeployTo '_replaced') -File -ErrorAction SilentlyContinue |
+            Remove-Item -Force -ErrorAction SilentlyContinue
         foreach ($deployFile in $deployFiles) {
-            try { Copy-Item -LiteralPath $deployFile.FullName -Destination $DeployTo -Force }
+            try {
+                if (Copy-DeployFile -Source $deployFile.FullName -Folder $DeployTo) { $deployReplaced += $deployFile.Name }
+            }
             catch { $deployFailed += $deployFile.Name }
+        }
+        # FileDO Commander's colour schemes travel with it (FILEDO-0508).
+        if (Test-FileDoPath -Path "$out\schemes" -PathType Container) {
+            try { Copy-Item -LiteralPath "$out\schemes" -Destination $DeployTo -Recurse -Force }
+            catch { $deployFailed += 'schemes' }
+        }
+        # FILEDO-1534: and Commander's starter column add-on manifests.
+        if (Test-FileDoPath -Path "$out\addons" -PathType Container) {
+            try { Copy-Item -LiteralPath "$out\addons" -Destination $DeployTo -Recurse -Force }
+            catch { $deployFailed += 'addons' }
+        }
+        if (Test-FileDoPath -Path "$out\fms-share-worker" -PathType Container) {
+            try { Copy-Item -LiteralPath "$out\fms-share-worker" -Destination $DeployTo -Recurse -Force }
+            catch { $deployFailed += 'fms-share-worker' }
         }
         if ($deployFailed.Count -eq 0) {
             Write-Host " OK"
         } else {
             Write-Host " PARTIAL" -ForegroundColor Yellow
             Write-Host "  Not copied (in use?): $($deployFailed -join ', ')" -ForegroundColor Yellow
+        }
+        if ($deployReplaced.Count -gt 0) {
+            Write-Host "  Replaced while running (old copy in _replaced\; restart to pick up the new one): $($deployReplaced -join ', ')"
         }
     }
 }

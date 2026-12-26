@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr" data-lang="fr" data-page-lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/view-and-search.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO Commander en thème sombre : deux panneaux avec des dossiers de démonstration et la barre des touches F" />
+    <meta property="og:title" content="Afficher et rechercher dans FileDO Commander" />
+    <meta property="og:description" content="Afficher les fichiers avec F3, les prévisualiser, parcourir des vignettes et chercher noms et texte dans FileDO Commander." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Afficher et rechercher dans FileDO Commander",
+        "headline": "Afficher et rechercher dans FileDO Commander",
+        "description": "Afficher les fichiers avec F3, les prévisualiser, parcourir des vignettes et chercher noms et texte dans FileDO Commander.",
+        "url": "https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html",
+        "inLanguage": [
+          "fr"
+        ],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": {
+          "@type": "WebSite",
+          "name": "FileDO",
+          "url": "https://serzhyale.github.io/FileDO/"
+        },
+        "about": {
+          "@type": "SoftwareApplication",
+          "name": "FileDO Commander",
+          "operatingSystem": "Windows 10, Windows 11",
+          "applicationCategory": "UtilitiesApplication"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Serhii Zhyhunenko"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "FileDO",
+            "item": "https://serzhyale.github.io/FileDO/fr/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "FileDO Commander",
+            "item": "https://serzhyale.github.io/FileDO/fr/commander/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Afficher et rechercher",
+            "item": "https://serzhyale.github.io/FileDO/fr/commander/view-and-search.html"
+          }
+        ]
+      }
+    </script>
+    <title>Afficher et rechercher dans FileDO Commander</title>
+    <meta
+      name="description"
+      content="Afficher les fichiers avec F3, les prévisualiser, parcourir des vignettes et chercher noms et texte dans FileDO Commander."
+    />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t =
+            (matchMedia("(prefers-color-scheme: light)").matches
+              ? "light"
+              : "dark");
+          document.documentElement.dataset.theme = t;
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Golos+Text:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="fr">Aller au contenu</span></a>
+    <div class="bg-blobs">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+    <header class="site-header">
+      <a class="brand" href="../"
+        ><span class="mark" aria-hidden="true"></span>FileDO<span class="dot"
+          >.</span
+        ></a
+      >
+      <div class="seg" role="group" aria-label="Langue">
+        <button data-set-lang="ru" data-go="../../commander/view-and-search.html">RU</button
+        ><button data-set-lang="en" data-go="../../commander/view-and-search.html">EN</button
+        ><button data-set-lang="ua" data-go="../../commander/view-and-search.html">UA</button>
+      </div>
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="Passer au thème clair" title="Passer au thème clair"><span class="gi gi-theme" aria-hidden="true"></span></button><a class="btn btn-primary btn-sm" href="../#get"
+        ><span data-l="fr">Installer</span></a
+      >
+    </header>
+    <nav class="lang-row" aria-label="Langues"><a href="../../commander/view-and-search.html" data-set-lang="ru" hreflang="ru" lang="ru">RU</a><a href="../../commander/view-and-search.html" data-set-lang="en" hreflang="en" lang="en">EN</a><a href="../../commander/view-and-search.html" data-set-lang="ua" hreflang="uk" lang="uk">UA</a><a href="../../de/commander/view-and-search.html" hreflang="de" lang="de">DE</a><span aria-current="page" lang="fr">FR</span></nav>
+    <main id="main" class="container">
+      <nav class="kicker" aria-label="Fil d’Ariane"><a href="../">FileDO</a> / <a href="index.html"><span data-l="fr">FileDO Commander</span></a> / <span aria-current="page"><span data-l="fr">Afficher et rechercher</span></span></nav>
+      <section class="hero">
+        <p class="kicker"><span data-l="fr">Guide · FileDO Commander</span></p>
+        <h1><span data-l="fr">Afficher et rechercher</span></h1>
+        <p class="lead"><span data-l="fr">Consultez les fichiers sans les modifier et retrouvez-les dans les dossiers et sur les disques.</span></p>
+      </section>
+
+      <section class="section" id="view">
+        <h2><span data-l="fr">Afficher un fichier (F3)</span></h2>
+        <p><span data-l="fr"><kbd>F3</kbd> ouvre le fichier sous le curseur selon son type. Le texte, les journaux et les autres octets s'ouvrent dans la visionneuse intégrée en lecture seule. Elle ne lit que la partie affichée : un journal de plusieurs gigaoctets s'ouvre sans être chargé en entier.</span></p>
+        <p><span data-l="fr">Les images, la vidéo et l'audio s'ouvrent dans FastMediaSorter pour Windows s'il est installé. Les livres et documents vont à doc2html ou au lecteur choisi. Vous pouvez imposer votre propre visionneuse dans <em>Paramètres, Programmes, Ouvrir avec</em>.</span></p>
+        <ul>
+          <li><span data-l="fr">De <kbd>1</kbd> à <kbd>7</kbd> changent la vue : texte, binaire, hexadécimal, informations d'image, HTML en texte, UTF-16 et UTF-8. <kbd>W</kbd> replie les longues lignes, <kbd>E</kbd> change l'encodage.</span></li>
+          <li><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>F</kbd> cherche du texte, <kbd>N</kbd> et <kbd>P</kbd> passent au fichier suivant et précédent du dossier, <kbd>Esc</kbd> ferme la fenêtre.</span></li>
+          <li><span data-l="fr"><kbd>F4</kbd> modifie dans votre éditeur ou le Bloc-notes. <kbd>Shift</kbd>+<kbd>F4</kbd> crée un nouveau fichier texte sans jamais en écraser un. <kbd>Shift</kbd>+<kbd>F3</kbd> affiche selon le nom, <kbd>Alt</kbd>+<kbd>F3</kbd> et <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F4</kbd> utilisent la seconde visionneuse et le second éditeur.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="quick-view">
+        <h2><span data-l="fr">Aperçu rapide</span></h2>
+        <p><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>Q</kbd> transforme l'autre panneau en aperçu qui suit le curseur ; appuyez de nouveau pour le retrouver. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd> ouvre le même aperçu dans sa propre fenêtre.</span></p>
+        <p><span data-l="fr">Il montre les images, les textes et journaux, le contenu d'une archive ZIP, les informations d'un fichier et, pour un dossier, le nombre d'éléments et la taille sur demande. Si une image est illisible, vous voyez le texte ou les octets. Les gros fichiers sont prévisualisés partiellement.</span></p>
+      </section>
+
+      <section class="section" id="thumbnails">
+        <h2><span data-l="fr">Vignettes</span></h2>
+        <p><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F1</kbd> affiche le panneau actif en vignettes. Elles se remplissent en arrière-plan : un partage réseau lent ne vous bloque pas. Elles sont gardées dans un cache de taille limitée sur ce PC, et le dossier s'ouvre plus vite ensuite.</span></p>
+        <p><span data-l="fr">Un dossier contenant surtout des images peut passer seul en vignettes. Taille, légendes, dossier et limite du cache se règlent dans <em>Paramètres, Apparence, Vignettes</em>.</span></p>
+      </section>
+
+      <section class="section" id="search">
+        <h2><span data-l="fr">Chercher dans les fichiers</span></h2>
+        <p><span data-l="fr"><kbd>Alt</kbd>+<kbd>F7</kbd> ouvre la fenêtre de recherche, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F7</kbd> une autre. La recherche se fait à côté des panneaux pendant que vous travaillez.</span></p>
+        <ul>
+          <li><span data-l="fr">Masques de noms ou expressions régulières, plusieurs dossiers, profondeur, exclusions, taille, date et attributs.</span></li>
+          <li><span data-l="fr">Du texte dans les fichiers avec les encodages choisis, des noms dans les archives ZIP et les doublons.</span></li>
+          <li><span data-l="fr">Les résultats apparaissent au fur et à mesure. Les fichiers verrouillés ou illisibles sont comptés et ignorés. <strong>Arrêter</strong> conserve la liste, <strong>Aller au dossier</strong> y mène le panneau.</span></li>
+          <li><span data-l="fr">Enregistrez une recherche sous un nom pour la relancer. Avec <strong>Utiliser Everything</strong> coché, la recherche par nom est confiée au programme Everything.</span></li>
+        </ul>
+      </section>
+
+      <section class="section" id="working-list">
+        <h2><span data-l="fr">Liste de travail</span></h2>
+        <p><span data-l="fr">Une liste de travail est un onglet de panneau qui rassemble des fichiers et dossiers de différents dossiers, disques et partages sans les déplacer. Ouvrez-la depuis la sélection avec la commande <strong>Afficher seulement la sélection</strong> du menu, déposez-y des éléments ou envoyez-y les résultats d'une recherche.</span></p>
+        <p><span data-l="fr">Copier, déplacer, supprimer, compresser, calculer les sommes, sécuriser et envoyer au téléphone agissent sur toute la liste en une seule tâche FileDO. Vous pouvez ouvrir le vrai dossier de chaque élément et enregistrer la liste sous un nom pour la rouvrir après un redémarrage.</span></p>
+      </section>
+
+      <section class="section" id="branch-view">
+        <h2><span data-l="fr">Vue en branche</span></h2>
+        <p><span data-l="fr"><kbd>Ctrl</kbd>+<kbd>B</kbd> affiche tous les fichiers du dossier courant dans une liste plate avec leur chemin relatif ; <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> fait de même pour les dossiers sélectionnés. Triez, filtrez et marquez comme d'habitude, arrêtez un long parcours à tout moment et appuyez de nouveau sur <kbd>Ctrl</kbd>+<kbd>B</kbd> pour revenir. Disponible pour les dossiers locaux et réseau, avec un nombre de fichiers limité.</span></p>
+      </section>
+
+      <section class="section" id="keys-and-settings">
+        <p><span data-l="fr">Toutes les touches sont dans <a href="keys.html">Touches de Commander</a>, toutes les options dans <a href="settings.html">Paramètres de Commander</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span
+          ><nav aria-labelledby="footerLinksTitle"><span class="sr-only" id="footerLinksTitle"><span data-l="fr">Liens du site</span></span><a href="../guides/index.html"><span data-l="fr">Guides</span></a> · <a href="../">FileDO</a> · <a href="../guides/support.html"><span data-l="fr">Assistance</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> ·
+            <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> ·
+            <a href="mailto:sza@ukr.net">sza@ukr.net</a></nav>
+        </div>
+      </div>
+    </footer>
+    <script>
+      window.guideMeta = {
+        fr: {
+          title: "Afficher et rechercher dans FileDO Commander",
+          description: "Afficher les fichiers avec F3, les prévisualiser, parcourir des vignettes et chercher noms et texte dans FileDO Commander.",
+        },
+      };
+    </script>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

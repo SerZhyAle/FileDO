@@ -31,7 +31,10 @@ Public NotInheritable Class LogStreamHub
 
     Public Sub New(Optional uiDispatcher As Dispatcher = Nothing)
         _dispatcher = If(uiDispatcher, Dispatcher.CurrentDispatcher)
-        _timer = New DispatcherTimer(TimeSpan.FromMilliseconds(40), DispatcherPriority.Background, AddressOf OnTick, _dispatcher)
+        _timer = New DispatcherTimer(DispatcherPriority.Background, _dispatcher) With {
+            .Interval = TimeSpan.FromMilliseconds(40)
+        }
+        AddHandler _timer.Tick, AddressOf OnTick
     End Sub
 
     Public ReadOnly Property TotalReceivedLines As Long
@@ -153,6 +156,8 @@ End Class
 Public NotInheritable Class KeptJobInput
     Public Property Target As String = ""
     Public Property TargetDrive As String = ""
+    ' Read from an old run report: only the two paths are known, every other control keeps what it shows.
+    Public Property PathsOnly As Boolean = False
     Public Property SecondTarget As String = ""
     Public Property Size As String = ""
     Public Property PresetIndex As Integer = 0
@@ -160,10 +165,8 @@ Public NotInheritable Class KeptJobInput
     Public Property NoDel As Boolean = False
     Public Property ShortFlag As Boolean = False
     Public Property Verify As Boolean = False
-    Public Property Here As Boolean = False
     Public Property ProbeFix As Boolean = False
     Public Property ForceFormat As Boolean = False
-    Public Property ForceFlag As Boolean = False
     Public Property NoHist As Boolean = False
     Public Property DupRule As Integer = 0
     Public Property CmpRule As Integer = 0
@@ -177,6 +180,10 @@ Public NotInheritable Class KeptJobInput
     Public Property DupListChecked As Boolean = False
     Public Property DupListPath As String = "duplicates.lst"
     Public Property DupQuiet As Boolean = False
+
+    ' Clean page, Prune mode (FILEDO-1238)
+    Public Property PruneMode As Boolean = False
+    Public Property PruneRules As PrunePreset = Nothing
 
     ' Backup non-sensitive options
     Public Property BackupLevelIndex As Integer = 0
@@ -208,7 +215,7 @@ Public NotInheritable Class KeptJobInput
     Public Property DiskName As String = ""
     Public Property DiskShowMounted As Boolean = False
 
-    ' Inspect (list / sizes / hash) non-sensitive options (FILEDO-0305)
+    ' Inspect (list / sizes / hash / find-text / text-info) non-sensitive options (FILEDO-0305, FILEDO-0781)
     Public Property InspectMode As String = "list"
     Public Property InspectNamePattern As String = ""
     Public Property InspectNewer As String = ""
@@ -226,6 +233,22 @@ Public NotInheritable Class KeptJobInput
     Public Property InspectHashExpect As String = ""
     Public Property InspectHashFile As String = ""
     Public Property InspectHashForce As Boolean = False
+    Public Property InspectFindPattern As String = ""
+    Public Property InspectFindIgnoreCase As Boolean = True
+    Public Property InspectFindRegex As Boolean = False
+    Public Property InspectFindFilesOnly As Boolean = False
+    Public Property InspectFindNamePattern As String = ""
+    Public Property InspectFindDepth As String = ""
+    Public Property InspectFindMaxMatches As String = ""
+    Public Property InspectFindEncodingIndex As Integer = 0
+    Public Property InspectTextShowIndex As Integer = 0
+    Public Property InspectTextIncludeBinary As Boolean = False
+    Public Property InspectTextNamePattern As String = ""
+    Public Property InspectTextDepth As String = ""
+    Public Property InspectTextLimit As String = ""
+    Public Property InspectTextEncodingIndex As Integer = 0
+    Public Property InspectDataFormatIndex As Integer = 0
+    Public Property InspectDataEncodingIndex As Integer = 0
 End Class
 
 Public NotInheritable Class JobRunState
@@ -246,10 +269,14 @@ Public NotInheritable Class JobRunState
     Public Sub New(Optional uiDispatcher As Dispatcher = Nothing)
         _dispatcher = If(uiDispatcher, Dispatcher.CurrentDispatcher)
         _logHub = New LogStreamHub(_dispatcher)
-        _elapsedTimer = New DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background,
-                                            Sub() RaiseStateChanged(), _dispatcher)
-        _graceTimer = New DispatcherTimer(TimeSpan.FromSeconds(StopGraceSeconds), DispatcherPriority.Normal,
-                                          AddressOf OnStopGraceElapsed, _dispatcher)
+        _elapsedTimer = New DispatcherTimer(DispatcherPriority.Background, _dispatcher) With {
+            .Interval = TimeSpan.FromMilliseconds(500)
+        }
+        AddHandler _elapsedTimer.Tick, Sub() RaiseStateChanged()
+        _graceTimer = New DispatcherTimer(DispatcherPriority.Normal, _dispatcher) With {
+            .Interval = TimeSpan.FromSeconds(StopGraceSeconds)
+        }
+        AddHandler _graceTimer.Tick, AddressOf OnStopGraceElapsed
 
         AddHandler _runner.OutputLineReceived,
             Sub(line, isErr)
@@ -261,7 +288,7 @@ Public NotInheritable Class JobRunState
             End Sub
         AddHandler _runner.StepChanged,
             Sub(stepName, desc)
-                Dim txt = If(String.IsNullOrEmpty(desc), stepName, desc)
+                Dim txt = StepDisplayText(ActiveVerb, stepName, desc)
                 PostToUi(Sub()
                              CurrentStepText = txt
                              RaiseStateChanged()
@@ -351,7 +378,8 @@ Public NotInheritable Class JobRunState
                                         diskShowMounted As Boolean, lastTarget As String,
                                         args As IEnumerable(Of String),
                                         Optional envVars As Dictionary(Of String, String) = Nothing,
-                                        Optional elevate As Boolean = False) As Task(Of CliRunResult)
+                                        Optional elevate As Boolean = False,
+                                        Optional dupResultPlanPath As String = "") As Task(Of CliRunResult)
         If IsRunning Then Return Nothing
         IsRunning = True
         HasUnreadVerdict = False
@@ -375,7 +403,23 @@ Public NotInheritable Class JobRunState
         _elapsedTimer.Start()
         RaiseStateChanged()
 
+        ' A file preview answers with the file's own values: none of them is written down (FILEDO-1337).
+        _runner.KeepOutput = (verb <> "data")
         Dim res = Await _runner.ExecuteAsync(args, envVars:=envVars, elevate:=elevate)
+        If res IsNot Nothing Then
+            Await LoadResultInlineDetailsAsync(jobId, res, dupResultPlanPath)
+            res.Checkup = CheckupCard.TakeFrom(args)
+            If String.Equals(jobId, "rail_job_info", StringComparison.Ordinal) AndAlso
+               String.Equals(verb, "info", StringComparison.Ordinal) AndAlso res.ExitCode = 0 AndAlso
+               args IsNot Nothing AndAlso Not args.Contains("short") Then
+                res.FileFacts = Await FileFacts.LoadAsync(lastTarget)
+            End If
+        ElseIf Not String.IsNullOrWhiteSpace(dupResultPlanPath) Then
+            DeleteTempPlanQuietly(dupResultPlanPath)
+        End If
+        If ShouldAutoRegisterCreatedDisk(jobId, verb, res, lastTarget) Then
+            Await AutoRegisterCreatedDiskAsync(lastTarget)
+        End If
 
         _elapsedTimer.Stop()
         _graceTimer.Stop()
@@ -388,6 +432,63 @@ Public NotInheritable Class JobRunState
         RaiseStateChanged()
         RaiseEvent RunCompleted(res)
         Return res
+    End Function
+
+    Private Shared Async Function LoadResultInlineDetailsAsync(jobId As String, res As CliRunResult, dupResultPlanPath As String) As Task
+        If Not String.IsNullOrWhiteSpace(dupResultPlanPath) Then
+            Dim planPath = dupResultPlanPath
+            Dim okVerdict = res.ExitCode = 0 AndAlso
+                            (String.Equals(res.Verdict, "Done", StringComparison.OrdinalIgnoreCase) OrElse
+                             String.Equals(res.Verdict, "Passed", StringComparison.OrdinalIgnoreCase))
+            Await Task.Run(
+                Sub()
+                    Try
+                        If okVerdict AndAlso System.IO.File.Exists(planPath) Then
+                            res.DuplicatePlan = DuplicatePreviewPlan.LoadFromFile(planPath)
+                        End If
+                    Finally
+                        DeleteTempPlanQuietly(planPath)
+                    End Try
+                End Sub)
+        End If
+
+        If String.Equals(jobId, "rail_job_compare", StringComparison.Ordinal) AndAlso
+           res.ResultInfo IsNot Nothing AndAlso res.ResultInfo.Reports IsNot Nothing AndAlso res.ResultInfo.Reports.Count > 0 Then
+            Dim reportsCopy = New List(Of String)(res.ResultInfo.Reports)
+            Await Task.Run(
+                Sub()
+                    For Each rawPath In reportsCopy
+                        Dim p = If(rawPath, "").Trim()
+                        If p = "" OrElse Not System.IO.File.Exists(p) Then Continue For
+                        Dim parsed = CompareReportSummary.LoadFromFile(p)
+                        If parsed IsNot Nothing AndAlso parsed.TotalCount > 0 Then
+                            res.CompareSummary = parsed
+                            Exit For
+                        End If
+                    Next
+                End Sub)
+        End If
+    End Function
+
+    Private Shared Sub DeleteTempPlanQuietly(path As String)
+        If String.IsNullOrWhiteSpace(path) Then Return
+        Try
+            If System.IO.File.Exists(path) Then System.IO.File.Delete(path)
+        Catch
+        End Try
+    End Sub
+
+    Public Shared Function StepDisplayText(verb As String, stepName As String, desc As String) As String
+        If String.Equals(verb, "checkup", StringComparison.OrdinalIgnoreCase) Then
+            Select Case If(stepName, "").ToLowerInvariant()
+                Case "checkup-info" : Return Localization.T("shell_checkup_step_info")
+                Case "checkup-speed" : Return Localization.T("shell_checkup_step_speed")
+                Case "checkup-capacity" : Return Localization.T("shell_checkup_step_capacity")
+                Case "write" : Return Localization.T("shell_checkup_step_capacity_write")
+                Case "verify" : Return Localization.T("shell_checkup_step_capacity_verify")
+            End Select
+        End If
+        Return If(String.IsNullOrEmpty(desc), stepName, desc)
     End Function
 
     Public Function RequestStop() As Boolean
@@ -419,6 +520,67 @@ Public NotInheritable Class JobRunState
         CurrentStepText = Localization.T("shell_stop_not_honoured")
         RaiseStateChanged()
     End Sub
+
+    Public Shared Function ShouldAutoRegisterCreatedDisk(jobId As String, verb As String, res As CliRunResult, targetPath As String) As Boolean
+        If Not String.Equals(jobId, "rail_job_vd_new", StringComparison.Ordinal) Then Return False
+        If Not String.Equals(verb, "new", StringComparison.OrdinalIgnoreCase) Then Return False
+        If res Is Nothing OrElse res.ExitCode <> 0 Then Return False
+        If Not (String.Equals(res.Verdict, "Done", StringComparison.OrdinalIgnoreCase) OrElse
+                String.Equals(res.Verdict, "Passed", StringComparison.OrdinalIgnoreCase)) Then Return False
+        Dim trimmed = If(targetPath, "").Trim()
+        Return DiskCommands.IsFddPath(trimmed)
+    End Function
+
+    Public Shared Function BuildAutoRegisterArgs(targetPath As String, snap As DiskSnapshot) As List(Of String)
+        Dim trimmed = If(targetPath, "").Trim()
+        If Not DiskCommands.IsFddPath(trimmed) Then Return Nothing
+        Dim fullPath = trimmed
+        Try
+            fullPath = System.IO.Path.GetFullPath(trimmed)
+        Catch
+        End Try
+        Dim taken As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If snap IsNot Nothing AndAlso snap.Disks IsNot Nothing Then
+            For Each d In snap.Disks
+                If d Is Nothing OrElse Not d.Registered Then Continue For
+                If Not String.IsNullOrEmpty(d.Path) Then
+                    Dim regPath = d.Path
+                    Try
+                        regPath = System.IO.Path.GetFullPath(d.Path)
+                    Catch
+                    End Try
+                    If String.Equals(regPath, fullPath, StringComparison.OrdinalIgnoreCase) Then Return Nothing
+                End If
+                If d.Name <> "" Then taken.Add(d.Name)
+            Next
+        End If
+        Dim stem = System.IO.Path.GetFileNameWithoutExtension(fullPath)
+        Dim chosen = DiskSmallDialogs.SuggestDiskName(stem, taken)
+        If String.IsNullOrWhiteSpace(chosen) Then Return Nothing
+        Return DiskCommands.Build("add", fullPath, New DiskOptions With {.Remember = True, .Name = chosen})
+    End Function
+
+    Private Async Function AutoRegisterCreatedDiskAsync(targetPath As String) As Task
+        Dim trimmed = If(targetPath, "").Trim()
+        If Not System.IO.File.Exists(trimmed) Then Return
+        Try
+            Dim snap = Await Task.Run(Function()
+                                          Dim prob = ""
+                                          Return DiskStateProbe.Read(prob)
+                                      End Function)
+            Dim addArgs = BuildAutoRegisterArgs(trimmed, snap)
+            If addArgs Is Nothing OrElse addArgs.Count = 0 Then Return
+            Using regRunner As New CliRunner()
+                Dim regRes = Await regRunner.ExecuteAsync(addArgs)
+                If regRes Is Nothing OrElse regRes.ExitCode <> 0 Then
+                    ShellLog.Info("register created disk " & trimmed & ": exit " &
+                                  If(regRes Is Nothing, "-1", regRes.ExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                End If
+            End Using
+        Catch ex As Exception
+            ShellLog.Write("register created disk", ex)
+        End Try
+    End Function
 
     Friend Sub BeginSyntheticRunForTest(jobId As String, label As String, verb As String, Optional pageVisible As Boolean = True)
         IsRunning = True
@@ -491,6 +653,7 @@ Public NotInheritable Class CommandRunState
     Private ReadOnly _dispatcher As Dispatcher
     Private ReadOnly _runner As New CliRunner()
     Private ReadOnly _logHub As LogStreamHub
+    Private ReadOnly _elapsedTimer As DispatcherTimer
     Private ReadOnly _graceTimer As DispatcherTimer
     Private _disposed As Boolean = False
 
@@ -500,8 +663,14 @@ Public NotInheritable Class CommandRunState
     Public Sub New(Optional uiDispatcher As Dispatcher = Nothing)
         _dispatcher = If(uiDispatcher, Dispatcher.CurrentDispatcher)
         _logHub = New LogStreamHub(_dispatcher)
-        _graceTimer = New DispatcherTimer(TimeSpan.FromSeconds(StopGraceSeconds), DispatcherPriority.Normal,
-                                          AddressOf OnStopGraceElapsed, _dispatcher)
+        _elapsedTimer = New DispatcherTimer(DispatcherPriority.Background, _dispatcher) With {
+            .Interval = TimeSpan.FromMilliseconds(500)
+        }
+        AddHandler _elapsedTimer.Tick, Sub() RaiseStateChanged()
+        _graceTimer = New DispatcherTimer(DispatcherPriority.Normal, _dispatcher) With {
+            .Interval = TimeSpan.FromSeconds(StopGraceSeconds)
+        }
+        AddHandler _graceTimer.Tick, AddressOf OnStopGraceElapsed
 
         AddHandler _runner.OutputLineReceived,
             Sub(line, isErr)
@@ -510,6 +679,14 @@ Public NotInheritable Class CommandRunState
         AddHandler _runner.NoteReported,
             Sub(msg)
                 _logHub.Enqueue("[note] " & msg)
+            End Sub
+        AddHandler _runner.StepChanged,
+            Sub(stepName, desc)
+                Dim txt = If(String.IsNullOrEmpty(desc), stepName, desc)
+                PostToUi(Sub()
+                             CurrentStepText = txt
+                             RaiseStateChanged()
+                         End Sub)
             End Sub
         AddHandler _runner.ProgressReported,
             Sub(p)
@@ -538,8 +715,18 @@ Public NotInheritable Class CommandRunState
     Public Property IsRevealing As Boolean = False
     Public Property VerdictState As String = ""
     Public Property CurrentProgress As CliProgressInfo = Nothing
+    Public Property CurrentStepText As String = ""
+    Public Property StartedAt As DateTime = DateTime.MinValue
     Public Property EndNowOffered As Boolean = False
     Public Property LastResult As CliRunResult = Nothing
+
+    Public ReadOnly Property Elapsed As TimeSpan
+        Get
+            If StartedAt = DateTime.MinValue Then Return TimeSpan.Zero
+            If LastResult IsNot Nothing AndAlso Not IsRunning Then Return LastResult.Duration
+            Return DateTime.Now - StartedAt
+        End Get
+    End Property
 
     Public Async Function StartRunAsync(args As IEnumerable(Of String), isRevealing As Boolean,
                                         Optional envVars As Dictionary(Of String, String) = Nothing) As Task(Of CliRunResult)
@@ -549,15 +736,19 @@ Public NotInheritable Class CommandRunState
         Me.IsRevealing = isRevealing
         VerdictState = "running"
         CurrentProgress = Nothing
+        CurrentStepText = ""
+        StartedAt = DateTime.Now
         EndNowOffered = False
         LastResult = Nothing
 
         _logHub.Clear()
         _logHub.Start()
+        _elapsedTimer.Start()
         RaiseStateChanged()
 
         Dim res = Await _runner.ExecuteAsync(args, envVars:=envVars)
 
+        _elapsedTimer.Stop()
         _graceTimer.Stop()
         EndNowOffered = False
         _logHub.Stop()
@@ -630,6 +821,7 @@ Public NotInheritable Class CommandRunState
     Public Sub Dispose() Implements IDisposable.Dispose
         If _disposed Then Return
         _disposed = True
+        _elapsedTimer.Stop()
         _graceTimer.Stop()
         _logHub.Dispose()
         _runner.Dispose()
@@ -640,10 +832,27 @@ End Class
 Public NotInheritable Class JobSessionController
     Implements IDisposable
 
+    ' Volatile window-scoped Command-page credential buffer (FILEDO-0854).
+    ' Lives only in memory for the current window session; never written to ShellSettings, registry, or disk.
+    Public NotInheritable Class VolatileCommandCredential
+        Public Property Op As String = ""
+        Public Property Password As String = ""
+        Public Property Confirm As String = ""
+        Public Property Revealed As Boolean = False
+
+        Public Sub Clear()
+            Op = ""
+            Password = ""
+            Confirm = ""
+            Revealed = False
+        End Sub
+    End Class
+
     Private ReadOnly _dispatcher As Dispatcher
     Private ReadOnly _jobRun As JobRunState
     Private ReadOnly _commandRun As CommandRunState
     Private ReadOnly _keptInputs As New Dictionary(Of String, KeptJobInput)(StringComparer.Ordinal)
+    Private ReadOnly _commandCredential As New VolatileCommandCredential()
 
     Private _closeWhenIdle As Boolean = False
     Private _stopAskedAt As DateTime = DateTime.MinValue
@@ -674,7 +883,7 @@ Public NotInheritable Class JobSessionController
         AddHandler _jobRun.StateChanged, AddressOf OnAnyRunStateChanged
         AddHandler _jobRun.RunCompleted, AddressOf OnJobRunFinished
         AddHandler _commandRun.StateChanged, AddressOf OnAnyRunStateChanged
-        AddHandler _commandRun.RunCompleted, AddressOf OnAnyRunFinished
+        AddHandler _commandRun.RunCompleted, AddressOf OnCommandRunFinished
     End Sub
 
     Public Sub ClearPendingDupPreview(Optional deleteTempFiles As Boolean = True)
@@ -739,6 +948,32 @@ Public NotInheritable Class JobSessionController
 
     Public Sub ForgetInput(jobId As String)
         If Not String.IsNullOrEmpty(jobId) Then _keptInputs.Remove(jobId)
+    End Sub
+
+    Public Sub SaveCommandCredential(op As String, password As String, confirm As String, revealed As Boolean)
+        If String.IsNullOrEmpty(op) OrElse
+           (String.IsNullOrEmpty(password) AndAlso String.IsNullOrEmpty(confirm) AndAlso Not revealed) Then
+            ClearCommandCredential()
+            Return
+        End If
+        _commandCredential.Op = op
+        _commandCredential.Password = If(password, "")
+        _commandCredential.Confirm = If(confirm, "")
+        _commandCredential.Revealed = revealed
+    End Sub
+
+    Public Function GetCommandCredential() As VolatileCommandCredential
+        If String.IsNullOrEmpty(_commandCredential.Op) Then Return Nothing
+        Return New VolatileCommandCredential With {
+            .Op = _commandCredential.Op,
+            .Password = _commandCredential.Password,
+            .Confirm = _commandCredential.Confirm,
+            .Revealed = _commandCredential.Revealed
+        }
+    End Function
+
+    Public Sub ClearCommandCredential()
+        _commandCredential.Clear()
     End Sub
 
     Public Function CanSwitchToJob(targetJobId As String, ByRef busyMessage As String) As Boolean
@@ -940,7 +1175,8 @@ Public NotInheritable Class JobSessionController
             Dim scan = ActiveDupPreviewScan
             ActiveDupPreviewScan = Nothing
             If res IsNot Nothing AndAlso res.ExitCode = 0 AndAlso
-               String.Equals(res.Verdict, "Done", StringComparison.OrdinalIgnoreCase) AndAlso
+               (String.Equals(res.Verdict, "Done", StringComparison.OrdinalIgnoreCase) OrElse
+                String.Equals(res.Verdict, "Passed", StringComparison.OrdinalIgnoreCase)) AndAlso
                System.IO.File.Exists(scan.PlanPath) Then
                 Dim plan = DuplicatePreviewPlan.LoadFromFile(scan.PlanPath)
                 If plan IsNot Nothing Then
@@ -950,11 +1186,18 @@ Public NotInheritable Class JobSessionController
                     RaiseEvent DupPreviewChanged()
                 Else
                     scan.CleanupTempFiles()
+                    RaiseEvent DupPreviewChanged()
                 End If
             Else
                 scan.CleanupTempFiles()
+                RaiseEvent DupPreviewChanged()
             End If
         End If
+        OnAnyRunFinished(res)
+    End Sub
+
+    Private Sub OnCommandRunFinished(res As CliRunResult)
+        ClearCommandCredential()
         OnAnyRunFinished(res)
     End Sub
 
@@ -971,6 +1214,7 @@ Public NotInheritable Class JobSessionController
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        ClearCommandCredential()
         If PendingDupPreview IsNot Nothing Then
             PendingDupPreview.CleanupTempFiles()
             PendingDupPreview = Nothing

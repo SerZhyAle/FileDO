@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+<!-- FileDO Commander mark, medium form, 33 to 63 px. Written by assets/make-product-icons.ps1 from the drawing in that script (PRODUCT-IDENTITY rule 33): change the script, never this file. -->
+<defs>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="2.625" y1="2.625" x2="45.375" y2="45.375"><stop offset="0" stop-color="#0F1A12"/><stop offset="1" stop-color="#080E0A"/></linearGradient>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="7.5" y1="9.375" x2="7.5" y2="38.625"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1E40AF"/></linearGradient>
+<linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="25.125" y1="9.375" x2="25.125" y2="38.625"><stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#1E40AF"/></linearGradient>
+</defs>
+<path d="M2.625 11.625 A9 9 0 0 1 11.625 2.625 L36.375 2.625 A9 9 0 0 1 45.375 11.625 L45.375 36.375 A9 9 0 0 1 36.375 45.375 L11.625 45.375 A9 9 0 0 1 2.625 36.375 Z" fill="url(#g1)" fill-rule="evenodd"/>
+<path d="M2.625 11.625 A9 9 0 0 1 11.625 2.625 L36.375 2.625 A9 9 0 0 1 45.375 11.625 L45.375 36.375 A9 9 0 0 1 36.375 45.375 L11.625 45.375 A9 9 0 0 1 2.625 36.375 Z" fill="none" stroke="#5ED684" stroke-opacity="0.7059" stroke-width="1"/>
+<path d="M7.5 11.25 A1.875 1.875 0 0 1 9.375 9.375 L21 9.375 A1.875 1.875 0 0 1 22.875 11.25 L22.875 36.75 A1.875 1.875 0 0 1 21 38.625 L9.375 38.625 A1.875 1.875 0 0 1 7.5 36.75 Z" fill="url(#g2)" fill-rule="evenodd"/>
+<path d="M7.5 11.25 A1.875 1.875 0 0 1 9.375 9.375 L21 9.375 A1.875 1.875 0 0 1 22.875 11.25 L22.875 36.75 A1.875 1.875 0 0 1 21 38.625 L9.375 38.625 A1.875 1.875 0 0 1 7.5 36.75 Z" fill="none" stroke="#93C5FD" stroke-width="1"/>
+<path d="M8.625 18.75 A0.75 0.75 0 0 1 9.375 18 L21 18 A0.75 0.75 0 0 1 21.75 18.75 L21.75 21.375 A0.75 0.75 0 0 1 21 22.125 L9.375 22.125 A0.75 0.75 0 0 1 8.625 21.375 Z" fill="#5ED684" fill-rule="evenodd"/>
+<path d="M9.375 20.0625 L16.35 20.0625" fill="none" stroke="#0A100C" stroke-width="1.125"/>
+<path d="M9.375 27 L18.675 27" fill="none" stroke="#DBEAFE" stroke-opacity="0.8627" stroke-width="1.125"/>
+<path d="M9.375 32.625 L16.35 32.625" fill="none" stroke="#DBEAFE" stroke-opacity="0.8627" stroke-width="1.125"/>
+<path d="M25.125 11.25 A1.875 1.875 0 0 1 27 9.375 L38.625 9.375 A1.875 1.875 0 0 1 40.5 11.25 L40.5 36.75 A1.875 1.875 0 0 1 38.625 38.625 L27 38.625 A1.875 1.875 0 0 1 25.125 36.75 Z" fill="url(#g3)" fill-rule="evenodd"/>
+<path d="M25.125 11.25 A1.875 1.875 0 0 1 27 9.375 L38.625 9.375 A1.875 1.875 0 0 1 40.5 11.25 L40.5 36.75 A1.875 1.875 0 0 1 38.625 38.625 L27 38.625 A1.875 1.875 0 0 1 25.125 36.75 Z" fill="none" stroke="#93C5FD" stroke-width="1"/>
+<path d="M27 20.0625 L35.1375 20.0625" fill="none" stroke="#DBEAFE" stroke-opacity="0.8627" stroke-width="1.125"/>
+<path d="M27 27 L36.8812 27" fill="none" stroke="#DBEAFE" stroke-opacity="0.8627" stroke-width="1.125"/>
+<path d="M27 32.625 L33.3937 32.625" fill="none" stroke="#DBEAFE" stroke-opacity="0.8627" stroke-width="1.125"/>
+</svg>

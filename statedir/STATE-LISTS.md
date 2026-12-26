@@ -6,6 +6,7 @@ The per-file lists FileDO keeps in its state root (`%LOCALAPPDATA%\FileDO\state\
 | --- | --- | --- | --- |
 | `check_damaged.list` | `check` | `check` | the file read slowly or failed with a device error; the next sweep re-reports it without reading it |
 | `check_files.list` | `check` | `check --resume` | the file read cleanly; `--resume` does not read it again |
+| `check_files_full.list` | `check --mode full` | `check --mode full --resume` | the file read cleanly from start to end; partial modes neither write nor read it |
 | `skip_files.list` | `safecopy` and the damaged-disk copy | every copy verb | the source proved unreadable; a copy skips it |
 
 The reader and the writer are `cmd/filedo/state_lists.go`. These files are FileDO's own state, not a

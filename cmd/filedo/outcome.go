@@ -121,6 +121,7 @@ type runOutcome struct {
 	next             *outcomeNext
 	detailFile       string
 	summary          string
+	windowsOwn       []string // left out at a drive root, see leaveOutWindowsOwn
 	lockStats        lockRetryStats
 	receiptPath      string
 	receiptItems     []ProofReceiptItem
@@ -309,6 +310,7 @@ func beginRun(kind runKind, command, target string, args []string) {
 		currentRun.rawArgs = cp
 	}
 	EmitRunEvent(version, command, target, args)
+	startRunCard(command, target, args)
 }
 
 // runStep names a phase of the work - what a window shows above the bar.
@@ -383,15 +385,7 @@ func runFailure(err error) {
 	currentRun.mu.Lock()
 	currentRun.notProven = true
 	code := failureExitCode(err)
-	if currentRun.failureCode == 0 || (currentRun.failureCode == 2 && code != 2) {
-		currentRun.failureCode = code
-	}
-	if currentRun.failureReason == "" && reasonTok != "" {
-		currentRun.failureReason = reasonTok
-	}
-	if currentRun.failureMessage == "" && safeMsg != "" {
-		currentRun.failureMessage = safeMsg
-	}
+	mergeFailure(&currentRun.failureCode, &currentRun.failureReason, &currentRun.failureMessage, code, reasonTok, safeMsg)
 	var lockNext outcomeNext
 	if hasLockErr {
 		lockNext.Retryable = true
@@ -412,15 +406,7 @@ func runFailure(err error) {
 	} else {
 		for ln := currentRun.line; ln != nil; ln = ln.parent {
 			ln.notProven = true
-			if ln.failureCode == 0 || (ln.failureCode == 2 && code != 2) {
-				ln.failureCode = code
-			}
-			if ln.failureReason == "" && reasonTok != "" {
-				ln.failureReason = reasonTok
-			}
-			if ln.failureMessage == "" && safeMsg != "" {
-				ln.failureMessage = safeMsg
-			}
+			mergeFailure(&ln.failureCode, &ln.failureReason, &ln.failureMessage, code, reasonTok, safeMsg)
 		}
 		if allowOpt != "" {
 			mergeNext(&currentRun.line.next, outcomeNext{AllowOption: allowOpt})
@@ -432,6 +418,28 @@ func runFailure(err error) {
 	currentRun.failures++
 	currentRun.mu.Unlock()
 	EmitFindingEvent("error", safeMsg, details)
+}
+
+// mergeFailure adds one more failure to a run. The first one with an exit class
+// of its own counts, and code, reason and message are always of the same one
+// (FILEDO-1384).
+func mergeFailure(code *int, reason, message *string, newCode int, newReason, newMessage string) {
+	if *code == 0 || (*code == 2 && newCode != 2) {
+		if *code != 0 || *reason == "" {
+			*reason = newReason
+		}
+		if newMessage != "" && (*code != 0 || *message == "") {
+			*message = newMessage
+		}
+		*code = newCode
+		return
+	}
+	if *reason == "" && newCode == *code {
+		*reason = newReason
+	}
+	if *message == "" {
+		*message = newMessage
+	}
 }
 
 // failureExitCode classifies typed errors, never the wording of a message.
@@ -483,6 +491,10 @@ func failureExitCode(err error) int {
 		switch n {
 		case errBadNetPath, errNetworkBusy, errDevNotExist, errUnexpNetErr, errNetnameDeleted, errNetworkAccessDenied, errBadNetName, errNetworkUnreachable, errHostUnreachable, errConnectionAborted:
 			return 15
+		case errInvalidHandle:
+			if isInvalidHandleOnNetwork(err) {
+				return 15
+			}
 		case errAccessDenied, errWriteProtect:
 			return 12
 		case errDiskFull, errHandleDiskFull, errNotEnoughQuota:
@@ -550,6 +562,9 @@ func (k *causeKeeper) get() error {
 func (k *causeKeeper) classify(summary error) error {
 	if cause := k.get(); cause != nil {
 		if code := failureExitCode(cause); code != 2 {
+			if jsonRefusalReason(cause) == reasonConflict {
+				return &jsonRefusalError{code: code, reason: reasonConflict, err: summary}
+			}
 			return &exitClassError{code: code, err: summary}
 		}
 	}
@@ -595,7 +610,7 @@ func eventSafeErrorMessage(err error) string {
 	if errors.As(err, &screened) {
 		return redactCredentialText(screened.eventMessage)
 	}
-	return redactCredentialText(err.Error())
+	return redactCredentialText(formatCLIError(err))
 }
 
 // runNumber adds one measurement to `result.numbers`, whose keys belong to the
@@ -626,7 +641,28 @@ type lockRetryStats struct {
 	clearedCount int
 	failedCount  int
 	holders      []waitHolder
+	// Files read from a shadow copy (CLI-EVENT-STREAM item AA).
+	shadowCount int
+	shadowFiles []shadowReadFile
+	// Why a locked file was not read from a shadow copy.
+	shadowNote string
+	// Replacing renames that Windows held (FILEDO-1372).
+	replaceWaitCount int
+	replaceWaitedMs  int64
+	replaceWaits     []replaceWaitFile
 }
+
+type shadowReadFile struct {
+	Path    string `json:"path"`
+	TakenAt string `json:"takenAt"`
+}
+
+type shadowReadSummary struct {
+	Count int              `json:"count"`
+	Files []shadowReadFile `json:"files"`
+}
+
+const maxShadowReadFiles = 100
 
 func (s *lockRetryStats) addCleared(retries int, waitedMs int64) {
 	if retries > 0 {
@@ -662,6 +698,25 @@ func (s *lockRetryStats) addConflict(holders []waitHolder, retries int, waitedMs
 }
 
 func (s *lockRetryStats) applyToOutcome(numbers *map[string]interface{}, data *map[string]interface{}, budgetMs int64) {
+	if s.shadowCount > 0 {
+		if *data == nil {
+			*data = make(map[string]interface{})
+		}
+		(*data)["shadowRead"] = shadowReadSummary{Count: s.shadowCount, Files: append([]shadowReadFile(nil), s.shadowFiles...)}
+	}
+	if s.shadowNote != "" {
+		if *data == nil {
+			*data = make(map[string]interface{})
+		}
+		(*data)["note"] = s.shadowNote
+	}
+	if s.replaceWaitCount > 0 {
+		if *data == nil {
+			*data = make(map[string]interface{})
+		}
+		(*data)["replaceWait"] = replaceWaitSummary{Count: s.replaceWaitCount, WaitedMs: s.replaceWaitedMs,
+			Files: append([]replaceWaitFile(nil), s.replaceWaits...)}
+	}
 	if s.retries == 0 && s.clearedCount == 0 && s.failedCount == 0 {
 		return
 	}
@@ -733,6 +788,64 @@ func mergeLockedOutcomeItem(items *[]outcomeItem, moreItems *int, item outcomeIt
 		*items = append(*items, item)
 	} else {
 		*moreItems++
+	}
+}
+
+// runRecordShadowRead records a file copied from a shadow copy.
+func runRecordShadowRead(path string, takenAt time.Time) {
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	s := &currentRun.lockStats
+	if currentRun.line != nil {
+		s = &currentRun.line.lockStats
+	}
+	s.shadowCount++
+	if len(s.shadowFiles) < maxShadowReadFiles {
+		s.shadowFiles = append(s.shadowFiles, shadowReadFile{
+			Path:    redactCredentialText(shadowPath(path)),
+			TakenAt: takenAt.Format(time.RFC3339),
+		})
+	}
+}
+
+const shadowUnavailableNote = "Locked files were not read: administrator rights needed, only FileDO's service (filedoserv) reads them and it is not available"
+
+// runNoteShadowUnavailable says once per run, or batch line, why a locked file
+// stays unread.
+func runNoteShadowUnavailable() {
+	currentRun.mu.Lock()
+	s := &currentRun.lockStats
+	if currentRun.line != nil {
+		s = &currentRun.line.lockStats
+	}
+	said := s.shadowNote != ""
+	s.shadowNote = shadowUnavailableNote
+	currentRun.mu.Unlock()
+	if !said {
+		fmt.Println(shadowUnavailableNote)
+		EmitNoteEvent(shadowUnavailableNote)
+	}
+}
+
+// runForgetLockConflict takes back the conflict of a file that was copied
+// after all, from a shadow copy.
+func runForgetLockConflict(path string) {
+	currentRun.mu.Lock()
+	defer currentRun.mu.Unlock()
+	s, items := &currentRun.lockStats, &currentRun.items
+	if currentRun.line != nil {
+		s, items = &currentRun.line.lockStats, &currentRun.line.items
+	}
+	want := redactCredentialText(path)
+	for i, item := range *items {
+		if item.Kind == "locked" && strings.EqualFold(item.Path, want) {
+			*items = append((*items)[:i], (*items)[i+1:]...)
+			s.failedCount--
+			if s.failedCount <= 0 {
+				s.failedCount, s.holders = 0, nil
+			}
+			return
+		}
 	}
 }
 
@@ -1126,7 +1239,7 @@ func finishBatchLine(stepNum int, commandLine, fallbackVerb string, elapsedMs in
 		}
 	case ln.stoppedByError || (err != nil && (fdsecStopped(err) || errors.Is(err, vdisk.ErrStopped))) || runStopRequested():
 		v = VerdictStopped
-		if ln.revealClosed || (revealClosed && verb == "reveal") {
+		if ln.revealClosed || (revealClosed && (verb == "reveal" || verb == "fdsec extract")) {
 			finalCode = 0
 		} else {
 			finalCode = 16
@@ -1464,18 +1577,79 @@ func setExitCode(code int) {
 	globalExitCode = code
 }
 
-func emitTextOutcome(command string, v Verdict, exitCode int, reason string) {
-	if machineOutputMode || jsonOutputMode {
+// typedCommand is the name a person reads: the word they typed where the run keeps another one. JSON,
+// history and events keep the run's own name.
+func typedCommand(command string, args []string) string {
+	switch command {
+	case "auto-copy", "batch", "unknown":
+	case "backup-verify", "fill-verify":
+		return strings.Replace(command, "-", " ", 1)
+	case "undo-list":
+		return "undo"
+	default:
+		return command
+	}
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") || isNoHistToken(a) {
+			continue
+		}
+		if word := strings.ToLower(a); catalogWord(word) {
+			return word
+		}
+		break
+	}
+	return command
+}
+
+// typedSpelling gives the alias or the longer name the person typed (`ls`, `archive list`) for the
+// command that ran. The word is looked for first and after a target, never further on.
+func typedSpelling(command string, args []string) string {
+	for len(args) > 0 && (strings.HasPrefix(args[0], "-") || isNoHistToken(args[0])) {
+		args = args[1:]
+	}
+	const longestName = 3 // words
+	for start := range min(2, len(args)) {
+		for end := min(start+longestName, len(args)); end > start; end-- {
+			typed := strings.ToLower(strings.Join(args[start:end], " "))
+			name, ok := catalogSpellings[typed]
+			if !ok {
+				continue
+			}
+			if name == command || strings.HasPrefix(name, command+" ") || strings.HasPrefix(name, command+"-") {
+				return typed
+			}
+			if start == 0 {
+				return command
+			}
+		}
+	}
+	return command
+}
+
+func emitTextOutcome(command string, v Verdict, exitCode int, reason, failureMessage string, undo *outcomeUndo) {
+	if machineOutputMode || jsonOutputMode || quietMode {
 		return
 	}
 	if strings.TrimSpace(command) == "" {
 		command = "unknown"
 	}
-	if exitCode != 0 && reason != "" {
-		fmt.Printf("Result: %s | %s (exit %d, reason: %s)\n", command, v, exitCode, reason)
-		return
+	command = typedCommand(command, os.Args[1:])
+	if exitCode != 0 {
+		hint := plainTextErrorHint(command, exitCode, reason, failureMessage)
+		if swallowed := swallowedQuoteHint(os.Args[1:]); swallowed != "" && (reason == reasonBadArgument || reason == "target-missing") {
+			hint = swallowed
+		}
+		if hint != "" {
+			fmt.Printf("Hint: %s\n", hint)
+		}
 	}
-	fmt.Printf("Result: %s | %s (exit %d)\n", command, v, exitCode)
+	if exitCode == 0 {
+		reason = ""
+	}
+	for _, p := range currentRun.windowsOwn {
+		fmt.Printf("Left out: %s (kept by Windows for itself)\n", p)
+	}
+	fmt.Printf("Result: %s | %s%s%s\n", typedSpelling(command, os.Args[1:]), v, stepEndText(exitCode, reason), resultTail(time.Since(start_time), undo))
 }
 
 // finishRun closes the run: one `result` event, one exit code, once. main()
@@ -1583,7 +1757,7 @@ func finishRun() {
 		)
 		writtenPath, werr := writeProofReceipt(receiptPath, payload)
 		if werr != nil {
-			receiptErrMsg := redactCredentialText(fmt.Sprintf("could not write proof receipt: %v", werr))
+			receiptErrMsg := redactCredentialText(fmt.Sprintf("could not write proof receipt: %s", formatCLIError(werr)))
 			fmt.Fprintf(os.Stderr, "Error: %s\n", receiptErrMsg)
 			if finalCode == 0 {
 				v = VerdictNotProven
@@ -1621,6 +1795,7 @@ func finishRun() {
 	setExitCode(finalCode)
 
 	_, reason := machineStatusAndReason(v, finalCode, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	finishRunCard(string(v), finalCode, reason)
 	if activeHistoryLogger != nil {
 		histSnap.command = command
 		histSnap.verdict = v
@@ -1633,7 +1808,7 @@ func finishRun() {
 	if receiptWrittenPath != "" && !machineOutputMode && !jsonOutputMode {
 		fmt.Printf("Receipt: %s\n", receiptWrittenPath)
 	}
-	emitTextOutcome(command, v, finalCode, reason)
+	emitTextOutcome(command, v, finalCode, reason, failureMessage, extras.undo)
 }
 
 // finishForcedRun is the second-Ctrl+C path.  os.Exit skips normal defers, so
@@ -1675,6 +1850,7 @@ func finishForcedRun() int {
 
 	EmitResultEvent(string(v), numbers, filesLeft, reports)
 	_, reason := machineStatusAndReason(v, code, defectReason, failureReason, len(items) > 0 || moreItems > 0)
+	finishRunCard(string(v), code, reason)
 	if activeHistoryLogger != nil {
 		histSnap.command = command
 		histSnap.verdict = v
@@ -1684,7 +1860,7 @@ func finishForcedRun() int {
 		activeHistoryLogger.ApplyOutcomeSnapshot(histSnap)
 	}
 	emitMachineAnswerFull(command, v, code, defectReason, failureReason, failureMessage, numbers, items, moreItems, data, filesLeft, reports, extras)
-	emitTextOutcome(command, v, code, reason)
+	emitTextOutcome(command, v, code, reason, failureMessage, extras.undo)
 	setExitCode(code)
 	return code
 }
@@ -1704,8 +1880,13 @@ func usageFailure(command string, args []string, format string, a ...interface{}
 	beginRun(runActs, command, "", args)
 	err := exitClassf(10, format, a...)
 	runFailure(err)
-	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
+	printedUsageError = err.Error()
 }
+
+// printedUsageError is the last usage error on the screen. A verb that reports
+// one and returns it as well must not have it printed a second time.
+var printedUsageError string
 
 // reportRunError prints an error, records it in the history entry and lets it
 // decide the verdict - the three things that used to be done by three separate
@@ -1714,7 +1895,10 @@ func reportRunError(err error, historyLogger *HistoryLogger) {
 	if err == nil {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	if printedUsageError == "" || err.Error() != printedUsageError {
+		fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
+	}
+	printedUsageError = ""
 	historyLogger.SetError(err)
 	runFailure(err)
 }

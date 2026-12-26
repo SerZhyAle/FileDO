@@ -24,20 +24,24 @@
 
   <!-- Welcome page. What the program is, and what this install will do. -->
   <String Id="WelcomeDlgTitle" Value="{\WixUI_Font_Bigger}Install FileDO" />
-  <String Id="WelcomeDlgDescription" Value="FileDO tells you what a drive really is: its true capacity behind what the label claims, its real speed, which files it can still read, and where your duplicates are. It also packs single files into password-protected .fd-sec containers - an empty password is accepted and means obfuscation only, not secrecy. It mounts .fdd virtual disks as drives, under the same rule: without a password a disk is obfuscated, not encrypted.&#13;&#10;&#13;&#10;This installs the command line and the FileDO window, adds them to PATH, and offers the Explorer right-click entries and the .fdd disk type. Nothing is sent over the internet, no telemetry." />
+  <String Id="WelcomeDlgDescription" Value="Test real drive capacity, speed, readability, and duplicates, or pack .fd-sec containers and .fdd virtual disks. Installs FileDO, its CLI on PATH, and optional Commander and Explorer menu. No telemetry." />
 
   <!-- License page. -->
-  <String Id="LicenseAgreementDlgDescription" Value="FileDO is free and open source, under the MIT licence. In short: use it for anything, and it comes with no warranty." />
+  <String Id="LicenseAgreementDlgDescription" Value="Free, open-source MIT license - use it for anything, no warranty." />
 
   <!-- The feature tree. The one page that answers &quot;what am I getting?&quot; -->
   <String Id="CustomizeDlgTitle" Value="{\WixUI_Font_Title}Choose what to install" />
-  <String Id="CustomizeDlgDescription" Value="Click a feature to read what it does. FileDO itself is required; the two under it are conveniences you can add now, drop now, or change later from FileDO's entry in Apps and features." />
+  <String Id="CustomizeDlgDescription" Value="FileDO is required. FileDO Commander and the other parts are optional." />
 
   <!-- Ready page: one line, and it is the last chance to say it plainly. -->
   <String Id="VerifyReadyDlgInstallText" Value="Click Install to put the selected features on this computer. Windows will ask for administrator rights, because FileDO installs for every account." />
 
   <!-- Finish page: where the program now is and how to start it. -->
   <String Id="ExitDialogTitle" Value="{\WixUI_Font_Bigger}FileDO is installed" />
-  <String Id="ExitDialogDescription" Value="Open FileDO from the Start menu, or type filedo in a new terminal window - a console already open will not have the new PATH yet. If you kept the Explorer integration, right-click any file and look under Show more options." />
+  <String Id="ExitDialogDescription" Value="Open FileDO or FileDO Commander from the Start menu, or run filedo in a new terminal window. On Windows 11, Explorer menu items appear at the top level." />
+
+  <!-- The finish page's checkbox, ticked, shown only when Commander is being installed
+       (FileDO.wxs, the UI block). Commander starts as you, not as administrator. -->
+  <String Id="CommanderStartNow" Value="Start FileDO Commander now" />
 
 </WixLocalization>

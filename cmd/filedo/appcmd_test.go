@@ -33,6 +33,9 @@ type appCmdHarness struct {
 
 func newAppCmdHarness(t *testing.T, pipe string) *appCmdHarness {
 	t.Helper()
+	// `job list` adds the run cards of the state folder (FILEDO-0415): a test
+	// never reads this machine's own.
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
 	h := &appCmdHarness{}
 	savedPath, savedLaunch, savedOut, savedErr := appCmdPipePath, appCmdLaunch, appCmdOut, appCmdErr
 	appCmdPipePath = func() string { return pipe }
@@ -46,6 +49,25 @@ func newAppCmdHarness(t *testing.T, pipe string) *appCmdHarness {
 
 func testPipePath(t *testing.T) string {
 	return fmt.Sprintf(`\\.\pipe\FileDO_Commands_test_%d_%s`, os.Getpid(), strings.ReplaceAll(newRequestID(), "-", ""))
+}
+
+// closeTestPipe closes a fake first instance's listener with a bounded wait, as
+// closeListener of the fmsworker tests does: go-winio v0.6.2 loses a close that
+// lands just as the listener starts to wait for a client, and Close then waits
+// forever - a full run of 2026-12-22 stood on it until the 10 min limit. The
+// pipe name is used once, so a listener left behind disturbs nobody.
+func closeTestPipe(t *testing.T, l net.Listener) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		l.Close()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Log("pipe listener Close did not return within 5 s (go-winio close race); left to process exit")
+	}
 }
 
 // runAppCmd runs one command line the way main() does.
@@ -73,7 +95,7 @@ func startFakeFirstInstance(t *testing.T, pipe string, answer func(req appCmdReq
 		t.Fatalf("listen %s: %v", pipe, err)
 	}
 	f := &fakeFirstInstance{l: l}
-	t.Cleanup(func() { l.Close() })
+	t.Cleanup(func() { closeTestPipe(t, l) })
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -184,7 +206,8 @@ func TestAppCommands_C1_EmbeddedManifestEqualsDocsFile(t *testing.T) {
 	}
 }
 
-// C1: `commands --json` with no first instance prints the shipped manifest,
+// C1: `commands --json` with no first instance prints the shipped manifest as
+// one line,
 // exits 0 and starts nothing; `commands` hides developer verbs unless --developer
 // is given and prints families[] underneath.
 func TestAppCommands_C1_CommandsJSONStartsNoWindow(t *testing.T) {
@@ -195,8 +218,16 @@ func TestAppCommands_C1_CommandsJSONStartsNoWindow(t *testing.T) {
 	if h.launched != 0 {
 		t.Fatal("commands --json started the window program")
 	}
-	if !bytes.Equal(bytes.TrimSpace(h.out.Bytes()), bytes.TrimSpace(appCmdManifestBytes)) {
+	var want bytes.Buffer
+	if err := json.Compact(&want, appCmdManifestBytes); err != nil {
+		t.Fatalf("compact the embedded manifest: %v", err)
+	}
+	want.WriteByte('\n')
+	if !bytes.Equal(h.out.Bytes(), want.Bytes()) {
 		t.Fatal("commands --json did not print the embedded manifest")
+	}
+	if n := bytes.Count(h.out.Bytes(), []byte("\n")); n != 1 {
+		t.Fatalf("commands --json printed %d lines, want 1", n)
 	}
 	h.out.Reset()
 	if code := runAppCmd(t, "COMMANDS"); code != 0 || !strings.Contains(h.out.String(), "filedo status") {
@@ -239,6 +270,33 @@ func TestAppCommands_C2_VersionAndStatusNotRunning(t *testing.T) {
 	}
 	if h.launched != 0 {
 		t.Fatal("status started the window program")
+	}
+}
+
+// FILEDO-0395: `--version` is the conventional spelling of `version`. It reads as
+// that verb with the arguments after it, in any letter case, answers as `version`
+// does, and refuses an argument the verb does not take with the same exit code.
+func TestAppCommands_VersionFlagAliasAnswersAsVersion(t *testing.T) {
+	h := newAppCmdHarness(t, testPipePath(t))
+	if e, rest := appCommandOf([]string{"--VERSION", "--json"}); e == nil || e.Name != "version" || len(rest) != 1 || rest[0] != "--json" {
+		t.Fatalf("--VERSION --json: verb %v, rest %q; want version with [--json]", e, rest)
+	}
+	if code := runAppCmd(t, "--version", "--json"); code != 0 {
+		t.Fatalf("--version --json: exit %d, want 0", code)
+	}
+	var v appCmdResponse
+	if err := json.Unmarshal(h.out.Bytes(), &v); err != nil || v.Command != "version" || v.Data["product"] != "FileDO" {
+		t.Fatalf("--version --json answered %q, want the version answer", h.out.String())
+	}
+	h.out.Reset()
+	if code := runAppCmd(t, "--version"); code != 0 {
+		t.Fatalf("--version: exit %d, want 0", code)
+	}
+	if code := runAppCmd(t, "--version", "nohist"); code != 10 {
+		t.Fatalf("--version nohist: exit %d, want 10 (the verb takes no value)", code)
+	}
+	if h.launched != 0 {
+		t.Fatal("--version started the window program")
 	}
 }
 
@@ -358,7 +416,7 @@ func TestAppCommands_C5_TakenPipeIsBusyWithinTheDeliveryBound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeTestPipe(t, l)
 	go func() {
 		c, err := l.Accept()
 		if err == nil {
@@ -685,8 +743,8 @@ func TestAppCommands_ReleaseToolingIsNotFilediosVerbs(t *testing.T) {
 }
 
 // C13 for the container-file start of filedo_win.exe (SP-0228): `open` carries
-// forward: never, defaultFor: filedo_win.exe, coldStart: oneshot, and the four
-// legacy aliases (bare path, --mount, --mount-ro, --unmount) with answers: false
+// forward: never, defaultFor: filedo_win.exe, coldStart: oneshot, and the six
+// legacy aliases (bare path and the --<mode> switches) with answers: false
 // and legacy: true; Program.vb wires OpenCallOf and filedo.exe does not reserve `open`.
 func TestAppCommands_C13_ContainerOpenSpellingsAreListed(t *testing.T) {
 	m, err := loadAppCmdManifest()
@@ -714,6 +772,12 @@ func TestAppCommands_C13_ContainerOpenSpellingsAreListed(t *testing.T) {
 		{"--mount {path}", []string{"--mode=mount"}},
 		{"--mount-ro {path}", []string{"--mode=mount-ro"}},
 		{"--unmount {path}", []string{"--mode=unmount"}},
+		{"--info {path}", []string{"--mode=info"}},
+		{"--verify {path}", []string{"--mode=verify"}},
+		{"--compact {path}", []string{"--mode=compact"}},
+		{"--password {path}", []string{"--mode=password"}},
+		{"--seal {path}", []string{"--mode=seal"}},
+		{"--export {path}", []string{"--mode=export"}},
 	}
 	for _, want := range wantAliases {
 		found := false
@@ -745,7 +809,7 @@ func TestAppCommands_C13_ContainerOpenSpellingsAreListed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read DiskModels.vb: %v", err)
 	}
-	for _, sw := range []string{`"--mount"`, `"--mount-ro"`, `"--unmount"`} {
+	for _, sw := range []string{`"--mount"`, `"--mount-ro"`, `"--unmount"`, `"--info"`, `"--verify"`, `"--compact"`, `"--password"`, `"--seal"`, `"--export"`} {
 		if !bytes.Contains(diskJobs, []byte(sw)) {
 			t.Errorf("DiskModels.vb does not list %s", sw)
 		}
@@ -762,7 +826,7 @@ func TestAppCommands_C15_OlderFirstInstance(t *testing.T) {
 		if err != nil {
 			t.Fatalf("listen %s: %v", pipe, err)
 		}
-		t.Cleanup(func() { l.Close() })
+		t.Cleanup(func() { closeTestPipe(t, l) })
 		go func() {
 			for {
 				c, err := l.Accept()

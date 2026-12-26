@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Self-test for the Store listing tools: the listing sources and build-store-listing-csv.ps1.
 
@@ -9,9 +9,10 @@
             the house text style, and the locale set of AppxManifest.xml.
   MANIFEST  AppxManifest.xml against the Store policies that can be read off the template:
             the declared capabilities (10.6), no hidden application, and the language set
-            behind the listing locales (10.7). Plus the opt-in Explorer command (AUD-17-F1):
+            behind the listing locales (10.7). Plus the default-ON Explorer command (FILEDO-0875):
             build-msix.ps1's own manifest generation and packed-manifest check (msix-manifest.ps1),
-            run on the template in both shapes - default without it, -ExplorerCommand with it.
+            run on the template in both shapes - default and explicit -ExplorerCommand with it,
+            and -ExplorerCommand:$false without it.
   BUILDER   build-store-listing-csv.ps1 against msix\testdata\listingData.fixture.csv, a real
             export's structure (453 rows, BOM, CRLF records, minimal quoting, no final newline)
             with every copy cell emptied. It carries no product data: the field IDs are the
@@ -33,13 +34,14 @@ param()
 
 $ErrorActionPreference = "Stop"
 $msix    = $PSScriptRoot
+. (Join-Path (Split-Path $msix -Parent) 'scripts\filedo-cli.ps1')
 $builder = Join-Path $msix "build-store-listing-csv.ps1"
 $fixture = Join-Path $msix "testdata\listingData.fixture.csv"
 $listing = Join-Path $msix "listing"
 $shots   = Join-Path $msix "screenshots"
 $hostExe = if ($PSVersionTable.PSEdition -eq 'Core') { Join-Path $PSHOME "pwsh.exe" } else { Join-Path $PSHOME "powershell.exe" }
 
-if (-not (Test-Path $builder) -or -not (Test-Path $fixture) -or -not (Test-Path $listing)) {
+if (@(Get-FileDoMissingPath -Path $builder, $fixture, $listing).Count) {
     Write-Host "store-tools: COULD NOT VERIFY (run=0 skipped=0, required listing source, fixture, or builder is missing)" -ForegroundColor Yellow
     exit 2
 }
@@ -71,7 +73,7 @@ $shared = Read-Fields (Join-Path $listing "shared.txt")
 Check "shared.txt carries the Title" ($shared.Contains('Title') -and $shared['Title'] -ceq 'FileDO')
 foreach ($code in $Locale.Keys) {
     $p = Join-Path $listing "$code.txt"
-    if (-not (Test-Path $p)) { Check "$code.txt exists" $false; continue }
+    if (-not (Test-FileDoPath $p)) { Check "$code.txt exists" $false; continue }
     $f = Read-Fields $p
     $missingF = @('ShortDescription', 'Description', 'ReleaseNotes') + (1..10 | ForEach-Object { "Feature$_" }) + (1..7 | ForEach-Object { "SearchTerm$_" }) | Where-Object { -not $f.Contains($_) -or -not $f[$_] }
     Check "$code.txt has every field filled" ($missingF.Count -eq 0) ($missingF -join ',')
@@ -86,7 +88,7 @@ foreach ($code in $Locale.Keys) {
     $all = ($f.Values -join "`n")
     # house text style for prose: no em/en dash, ".." never "..."
     Check "$code.txt house text style (no em/en dash, no three dots)" (($all -notmatch [regex]::Escape([string][char]0x2014)) -and ($all -notmatch [regex]::Escape([string][char]0x2013)) -and ($all -notmatch '\.\.\.'))
-    Check "$code.txt says the Store edition has no Explorer entries (plain statement, no implied parity)" ($f['Description'] -match 'MSI')
+    Check "$code.txt documents the Store Windows 11 Explorer menu (File DO.. + FileDO Commander)" ($f['Description'] -match 'Windows 11' -and $f['Description'] -match 'File DO\.\.' -and $f['Description'] -match 'FileDO Commander' -and $f['Description'] -notmatch 'does not add Explorer|не добавляет пункты|не додає пунктів|fügt keine Einträge|n''ajoute pas d''entrées')
 }
 # ---------------------------------------------------------------------------------------------
 # The manifest template against the Store policies it can be checked against statically
@@ -121,20 +123,43 @@ Check "no Application is hidden (AppListEntry='none' is rejected on this account
 $fdsecTypes = @($manifest.SelectNodes('/m:Package/m:Applications/m:Application[@Id="FileDOGui"]/m:Extensions/uap:Extension[@Category="windows.fileTypeAssociation"]/uap:FileTypeAssociation[@Name="filedo.securecontainer"]/uap:SupportedFileTypes/uap:FileType', $mns) | ForEach-Object { $_.InnerText })
 Check "manifest associates .fd-sec with the GUI (SP-0005 9.2)" (($fdsecTypes -join ',') -ceq '.fd-sec') "types: $($fdsecTypes -join ',')"
 
-# AUD-17-F1: the packaged Explorer command is opt-in (build-msix.ps1 -ExplorerCommand). The listing
-# claim above ("no Explorer entries") holds only because a DEFAULT build drops it. These run the
-# same manifest generation and packed-manifest assertion build-msix.ps1 runs, on the template,
-# with synthetic package entry lists - no SDK, no build.
+# FILEDO-0509: FileDO Commander is the third application, after FileDOGui (the first application is
+# what the Store's Open button starts), with its own logos, the filedo_commander alias and several windows.
+$mns.AddNamespace('uap3', 'http://schemas.microsoft.com/appx/manifest/uap/windows10/3')
+$mns.AddNamespace('desktop', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10')
+$mns.AddNamespace('desktop4', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4')
+$appIds = @($manifest.SelectNodes('/m:Package/m:Applications/m:Application', $mns) | ForEach-Object { $_.GetAttribute('Id') })
+Check "applications are FileDOGui, FileDOCommander, FileDO in that order" (($appIds -join ',') -ceq 'FileDOGui,FileDOCommander,FileDO') "found: $($appIds -join ',')"
+$cmdApp = $manifest.SelectSingleNode('/m:Package/m:Applications/m:Application[@Id="FileDOCommander"]', $mns)
+$cmdAlias = if ($cmdApp) { @($cmdApp.SelectNodes('m:Extensions/uap3:Extension[@Category="windows.appExecutionAlias"]/uap3:AppExecutionAlias/desktop:ExecutionAlias', $mns) | ForEach-Object { $_.GetAttribute('Alias') }) } else { @() }
+$cmdLogos = if ($cmdApp) { @($cmdApp.SelectSingleNode('uap:VisualElements', $mns).Attributes | Where-Object { $_.LocalName -like '*Logo' } | ForEach-Object Value) } else { @() }
+$cmdOk = $cmdApp -and $cmdApp.GetAttribute('Executable') -ceq 'filedo_commander.exe' -and
+         $cmdApp.GetAttribute('SupportsMultipleInstances', 'http://schemas.microsoft.com/appx/manifest/desktop/windows10/4') -ceq 'true' -and
+         ($cmdAlias -join ',') -ceq 'filedo_commander.exe' -and $cmdLogos.Count -eq 2 -and -not ($cmdLogos | Where-Object { $_ -notlike 'Assets\Commander\*' })
+Check "FileDOCommander runs filedo_commander.exe, several windows, alias filedo_commander.exe, logos under Assets\Commander" ([bool]$cmdOk) "alias: $($cmdAlias -join ','); logos: $($cmdLogos -join ',')"
+$cmdRendDir = Join-Path (Split-Path $msix -Parent) 'assets\identity\renditions\msix-commander'
+$cmdRendPaths = @('Square44x44Logo.png', 'Square71x71Logo.png', 'Square150x150Logo.png' | ForEach-Object { Join-Path $cmdRendDir $_ })
+$cmdRendMissing = @(Get-FileDoMissingPath -Path $cmdRendPaths | ForEach-Object { Split-Path $_ -Leaf })
+Check "Commander's logo renditions exist (assets\identity\renditions\msix-commander)" ($cmdRendMissing.Count -eq 0) ($cmdRendMissing -join ',')
+
+# FILEDO-0875: the packaged Explorer command is default-ON (build-msix.ps1; pass
+# -ExplorerCommand:$false to strip it). The listing claim above reflects the default build. These
+# run the same manifest generation and packed-manifest assertion build-msix.ps1 runs, on the
+# template, with synthetic package entry lists - no SDK, no build.
 . (Join-Path $msix "msix-manifest.ps1")
 $genArgs = @{ TemplatePath = (Join-Path $msix "AppxManifest.xml"); IdentityName = 'SZA.FileDO.LocalTest'
               Publisher = 'CN=SZA-LocalTest'; PublisherDisplayName = 'SZA (local test)'; Version = '26.926.1200.0' }
-$cppClsid = Get-FileDOShellClsid (Join-Path (Split-Path $msix -Parent) "shellext\FileDOShell.cpp")
+$cppPath = Join-Path (Split-Path $msix -Parent) "shellext\FileDOShell.cpp"
+$cppClsid = Get-FileDOShellClsid $cppPath
+$cppFolderClsid = Get-FileDOShellFolderClsid $cppPath
+$cppCommanderClsid = Get-FileDOShellCommanderClsid $cppPath
 $baseEntries = @('AppxManifest.xml', 'filedo.exe', 'filedo_win.exe')
 $withDll     = $baseEntries + 'FileDOShell.dll'
 try {
     $defXml = New-FileDOManifest @genArgs
+    $offXml = New-FileDOManifest @genArgs -ExplorerCommand:$false
     $expXml = New-FileDOManifest @genArgs -ExplorerCommand
-    foreach ($shape in @($defXml, $expXml)) {
+    foreach ($shape in @($defXml, $offXml, $expXml)) {
         $startupProblems = @(Test-ApplicationStartup -Manifest $shape)
         Check 'startup task is disabled, unique and GUI-only' ($startupProblems.Count -eq 0) ($startupProblems -join '; ')
     }
@@ -155,21 +180,92 @@ try {
         Check "startup task refuses $change" ($startupProblems.Count -gt 0) ($startupProblems -join '; ')
     }
     $defCats = @($defXml.SelectNodes("//*[@Category]") | ForEach-Object { $_.GetAttribute('Category') })
+    $offCats = @($offXml.SelectNodes("//*[@Category]") | ForEach-Object { $_.GetAttribute('Category') })
     $expCats = @($expXml.SelectNodes("//*[@Category]") | ForEach-Object { $_.GetAttribute('Category') })
-    Check "default manifest has no windows.fileExplorerContextMenus / windows.comServer extension" (-not ($defCats | Where-Object { $_ -in 'windows.fileExplorerContextMenus', 'windows.comServer' })) "categories: $($defCats -join ',')"
-    Check "default manifest keeps the .fd-sec and .fdd associations and the CLI alias" (@($defCats | Where-Object { $_ -eq 'windows.fileTypeAssociation' }).Count -eq 2 -and 'windows.fileTypeAssociation' -in $defCats -and 'windows.appExecutionAlias' -in $defCats) "categories: $($defCats -join ',')"
-    Check "-ExplorerCommand manifest carries both extensions" ('windows.fileExplorerContextMenus' -in $expCats -and 'windows.comServer' -in $expCats) "categories: $($expCats -join ',')"
-    Check "default manifest + no FileDOShell.dll passes the package check" ((Test-ExplorerCommand -Manifest $defXml -Entries $baseEntries -ExplorerCommand $false).Count -eq 0)
-    $p = Test-ExplorerCommand -Manifest $defXml -Entries $withDll -ExplorerCommand $false
-    Check "default build that packs FileDOShell.dll is refused" ($p.Count -eq 1 -and $p[0] -match 'FileDOShell\.dll') ($p -join '; ')
-    $p = Test-ExplorerCommand -Manifest $expXml -Entries $baseEntries -ExplorerCommand $false
-    Check "default build whose manifest keeps the command is refused (both extensions named)" ($p.Count -eq 2) ($p -join '; ')
-    $p = Test-ExplorerCommand -Manifest $expXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid
-    Check "-ExplorerCommand manifest + FileDOShell.dll passes (CLSID agrees with FileDOShell.cpp)" ($cppClsid -and $p.Count -eq 0) ($p -join '; ')
-    $p = Test-ExplorerCommand -Manifest $expXml -Entries $baseEntries -ExplorerCommand $true -SourceClsid $cppClsid
-    Check "-ExplorerCommand build without FileDOShell.dll is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'FileDOShell\.dll') ($p -join '; ')
-    $p = Test-ExplorerCommand -Manifest $defXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid
-    Check "-ExplorerCommand build whose manifest lacks the command is refused" ($p.Count -ge 2) ($p -join '; ')
+    Check "default manifest carries both windows.fileExplorerContextMenus and windows.comServer extensions" ('windows.fileExplorerContextMenus' -in $defCats -and 'windows.comServer' -in $defCats) "categories: $($defCats -join ',')"
+    Check "-ExplorerCommand:`$false manifest has no windows.fileExplorerContextMenus / windows.comServer extension" (-not ($offCats | Where-Object { $_ -in 'windows.fileExplorerContextMenus', 'windows.comServer' })) "categories: $($offCats -join ',')"
+    $p = @(Test-TypeDisplayName -Manifest $defXml)
+    Check ".fd-sec and .fdd carry an ms-resource DisplayName (FILEDO-0903)" ($p.Count -eq 0) ($p -join '; ')
+    $rc = Get-Content -LiteralPath (Join-Path $msix '..\shellext\menu_strings.rc') -Raw -Encoding UTF8
+    foreach ($type in $script:FileDOTypeNames.Values) {
+        $rcValues = @([regex]::Matches($rc, "(?m)^\s*$($type.RcId)\s+`"([^`"]*)`"") | ForEach-Object { $_.Groups[1].Value })
+        $reswValues = @(foreach ($lang in 'en-us', 'ru', 'uk', 'de', 'fr') {
+            $resw = [xml](Get-Content -LiteralPath (Join-Path $msix "Strings\$lang\Resources.resw") -Raw -Encoding UTF8)
+            ($resw.root.data | Where-Object name -CEQ $type.Key).value
+        })
+        Check "$($type.Key): Resources.resw matches menu_strings.rc $($type.RcId) in 5 languages" ($rcValues.Count -eq 5 -and ($reswValues -join '|') -ceq ($rcValues -join '|')) "resw: $($reswValues -join '|')"
+    }
+    Check "-ExplorerCommand:`$false manifest keeps the .fd-sec and .fdd associations and the CLI alias" (@($offCats | Where-Object { $_ -eq 'windows.fileTypeAssociation' }).Count -eq 2 -and 'windows.fileTypeAssociation' -in $offCats -and 'windows.appExecutionAlias' -in $offCats) "categories: $($offCats -join ',')"
+    Check "explicit -ExplorerCommand manifest carries both extensions" ('windows.fileExplorerContextMenus' -in $expCats -and 'windows.comServer' -in $expCats) "categories: $($expCats -join ',')"
+    $tdf = $defXml.SelectSingleNode("/m:Package/m:Dependencies/m:TargetDeviceFamily[@Name='Windows.Desktop']", (New-FileDOManifestNs $defXml))
+    Check "manifest keeps MinVersion='10.0.18362.0' and desktop10 in IgnorableNamespaces" ($tdf -and $tdf.GetAttribute('MinVersion') -ceq '10.0.18362.0' -and ($defXml.DocumentElement.GetAttribute('IgnorableNamespaces') -split '\s+') -contains 'desktop10') "MinVersion=$($tdf.GetAttribute('MinVersion')) Ignorable=$($defXml.DocumentElement.GetAttribute('IgnorableNamespaces'))"
+    Check "-ExplorerCommand:`$false manifest + no FileDOShell.dll passes the OFF check" ((Test-ExplorerCommand -Manifest $offXml -Entries $baseEntries -ExplorerCommand $false).Count -eq 0)
+    $p = Test-ExplorerCommand -Manifest $offXml -Entries $withDll -ExplorerCommand $false
+    Check "-ExplorerCommand:`$false build that packs FileDOShell.dll is refused" ($p.Count -eq 1 -and $p[0] -match 'FileDOShell\.dll') ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $defXml -Entries $baseEntries -ExplorerCommand $false
+    Check "-ExplorerCommand:`$false build whose manifest keeps the command is refused (both extensions named)" ($p.Count -eq 2) ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $defXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    $distinctClsids = @($cppClsid, $cppFolderClsid, $cppCommanderClsid | Select-Object -Unique).Count
+    Check "default manifest + FileDOShell.dll passes (3 distinct CLSIDs and 5 verbs agree with FileDOShell.cpp)" ($cppClsid -and $cppFolderClsid -and $cppCommanderClsid -and $distinctClsids -eq 3 -and $p.Count -eq 0) ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $expXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "explicit -ExplorerCommand manifest + FileDOShell.dll passes" ($p.Count -eq 0) ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $defXml -Entries $baseEntries -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "default (ON) build without FileDOShell.dll is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'FileDOShell\.dll') ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $offXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "ON check on a manifest lacking the command is refused" ($p.Count -ge 2) ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $dirItem = $badExp.SelectSingleNode("//*[local-name()='ItemType'][@Type='Directory']"); [void]$dirItem.ParentNode.RemoveChild($dirItem)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build without the 'Directory' ItemType is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Directory') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $cmdDirVerb = $badExp.SelectSingleNode("//*[local-name()='Verb'][@Id='FileDOCommander']"); [void]$cmdDirVerb.ParentNode.RemoveChild($cmdDirVerb)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build without the 'FileDOCommander' Directory verb is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'FileDOCommander') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $bgItem = $badExp.SelectSingleNode("//*[local-name()='ItemType'][@Type='Directory\Background']"); [void]$bgItem.ParentNode.RemoveChild($bgItem)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build without the 'Directory\Background' verb is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Background') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $drvItem = $badExp.SelectSingleNode("//*[local-name()='ItemType'][@Type='Drive']"); [void]$drvItem.ParentNode.RemoveChild($drvItem)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build without the 'Drive' verb is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Drive') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.SelectSingleNode("//*[local-name()='Verb'][@Id='FileDOFolder']").SetAttribute('Clsid', '00000000-0000-0000-0000-000000000000')
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build with mismatched 'Directory' CLSID is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Directory' -and ($p -join ' ') -match '00000000') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.SelectSingleNode("//*[local-name()='Verb'][@Id='FileDOCommanderDrive']").SetAttribute('Clsid', '00000000-0000-0000-0000-000000000000')
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build with mismatched 'Drive' Commander CLSID is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Drive' -and ($p -join ' ') -match '00000000') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.SelectSingleNode("//*[local-name()='Verb'][@Id='FileDOFolder']").SetAttribute('Clsid', $cppClsid)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build sharing one CLSID across '*' and 'Directory' is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'share CLSID') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.SelectSingleNode("//*[local-name()='Verb'][@Id='FileDOCommander']").SetAttribute('Clsid', $cppFolderClsid)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build sharing one CLSID across 'FileDOFolder' and Commander is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'differs from the other Commander verb') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $cmdCls = $badExp.SelectSingleNode("//*[local-name()='Class'][@Id='$cppCommanderClsid']"); [void]$cmdCls.ParentNode.RemoveChild($cmdCls)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build with only 2 COM classes is refused" ($p.Count -ge 1 -and ($p -join ' ') -match '2 surrogate COM classes') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $extraItem = $badExp.SelectSingleNode("//*[local-name()='ItemType'][@Type='Drive']").Clone(); $extraItem.SetAttribute('Type', 'DesktopBackground')
+    [void]$badExp.SelectSingleNode("//*[local-name()='FileExplorerContextMenus']").AppendChild($extraItem)
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build with an extra ItemType verb is refused" ($p.Count -ge 1 -and ($p -join ' ') -match '6 Explorer command verbs total') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.DocumentElement.SetAttribute('IgnorableNamespaces', ($badExp.DocumentElement.GetAttribute('IgnorableNamespaces') -replace '\s*desktop10\b', ''))
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build without desktop10 in IgnorableNamespaces is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'IgnorableNamespaces is missing desktop10') ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $expXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build missing SourceFolderClsid is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'CLSID_FileDOFolderCommand') ($p -join '; ')
+    $p = Test-ExplorerCommand -Manifest $expXml -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid
+    Check "-ExplorerCommand build missing SourceCommanderClsid is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'CLSID_FileDOCommanderCommand') ($p -join '; ')
+    $badExp = $expXml.Clone()
+    $badExp.SelectSingleNode("//*[local-name()='Class'][@Id='$cppCommanderClsid']").SetAttribute('Path', 'Missing.dll')
+    $p = Test-ExplorerCommand -Manifest $badExp -Entries $withDll -ExplorerCommand $true -SourceClsid $cppClsid -SourceFolderClsid $cppFolderClsid -SourceCommanderClsid $cppCommanderClsid
+    Check "-ExplorerCommand build whose Commander COM class names an unpacked DLL is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'Missing\.dll') ($p -join '; ')
 
     # WINDOWS-STORE rule 2 and rung 3: the packed file offered for upload is unsigned.
     $p = Test-UnsignedStorePackage -Entries $baseEntries
@@ -183,25 +279,25 @@ try {
     # no verb - the Store build cannot mount. The same check build-msix.ps1 runs on the packed
     # manifest, here on the template in both shapes and on four broken copies of it.
     $fddEntries = $baseEntries + 'Assets\DiskContainer.png'
-    foreach ($shape in @(@{ Name = 'default'; Xml = $defXml }, @{ Name = '-ExplorerCommand'; Xml = $expXml })) {
+    foreach ($shape in @(@{ Name = 'default'; Xml = $defXml }, @{ Name = '-ExplorerCommand:$false'; Xml = $offXml })) {
         $p = Test-DiskContainerAssociation -Manifest $shape.Xml -Entries $fddEntries
         Check "$($shape.Name) manifest declares .fdd once, for the GUI, with no verb (T6.27)" ($p.Count -eq 0) ($p -join '; ')
     }
-    $p = Test-DiskContainerAssociation -Manifest $defXml -Entries $baseEntries
+    $p = Test-DiskContainerAssociation -Manifest $offXml -Entries $baseEntries
     Check ".fdd association whose logo is not packed is refused" ($p.Count -eq 1 -and $p[0] -match 'logo') ($p -join '; ')
     $uapNs = 'http://schemas.microsoft.com/appx/manifest/uap/windows10'
     $fddAssoc = "//*[local-name()='FileTypeAssociation'][@Name='filedo.diskcontainer']"
-    $bad = $defXml.Clone()
+    $bad = $offXml.Clone()
     $sv = $bad.CreateElement('uap', 'SupportedVerbs', $uapNs)
     $vb = $bad.CreateElement('uap', 'Verb', $uapNs); $vb.SetAttribute('Id', 'mount'); $vb.InnerText = 'Mount'
     [void]$sv.AppendChild($vb); [void]$bad.SelectSingleNode($fddAssoc).AppendChild($sv)
     $p = Test-DiskContainerAssociation -Manifest $bad -Entries $fddEntries
     Check "a mount verb on the .fdd association is refused" ($p.Count -ge 1 -and ($p -join ' ') -match 'verb') ($p -join '; ')
-    $bad = $defXml.Clone()
+    $bad = $offXml.Clone()
     $ext = $bad.SelectSingleNode($fddAssoc).ParentNode; [void]$ext.ParentNode.RemoveChild($ext)
     $p = Test-DiskContainerAssociation -Manifest $bad -Entries $fddEntries
     Check "a manifest without the .fdd association is refused" ($p.Count -eq 1 -and $p[0] -match '0 filedo.diskcontainer') ($p -join '; ')
-    $bad = $defXml.Clone()
+    $bad = $offXml.Clone()
     $ft = $bad.CreateElement('uap', 'FileType', $uapNs); $ft.InnerText = '.fdd'
     [void]$bad.SelectSingleNode("//*[local-name()='FileTypeAssociation'][@Name='filedo.securecontainer']/*[local-name()='SupportedFileTypes']").AppendChild($ft)
     $p = Test-DiskContainerAssociation -Manifest $bad -Entries $fddEntries
@@ -221,9 +317,9 @@ Write-Host "BUILDER" -ForegroundColor Cyan
 $attrs = [System.IO.File]::ReadAllText((Join-Path (Split-Path $msix -Parent) ".gitattributes"))
 Check "the committed export fixture is marked -text in .gitattributes (rule 13)" ($attrs -match '(?m)^msix/testdata/listingData\.fixture\.csv[ \t]+-text[ \t\r]*$')
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("fd-listing-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-[void][System.IO.Directory]::CreateDirectory($tmp)
+New-FileDoDirectory -Path $tmp
 try {
-    $fx = Join-Path $tmp "export.csv"; Copy-Item $fixture $fx
+    $fx = Join-Path $tmp "export.csv"; Copy-FileDoItem -Source $fixture -Destination $fx -Replace -Permanent
 
     $r = Run-Builder @('-Csv', $fx, '-FillNothing')
     Check "round trip on the fixture is byte-identical (exit 0)" ($r.Code -eq 0 -and $r.Text -match 'byte-identical') $r.Text
@@ -255,22 +351,24 @@ try {
     Check "every source field landed in its language column, verbatim" ($bad.Count -eq 0) (($bad | Select-Object -First 4) -join '; ')
 
     $shotBad = New-Object System.Collections.ArrayList
-    $kinds = 'capacity', 'speed', 'duplicates', 'secure', 'wipe'
-    foreach ($code in $Locale.Keys) { for ($i = 1; $i -le 5; $i++) {
+    $kinds = 'commander', 'capacity', 'speed', 'duplicates', 'secure', 'wipe'
+    foreach ($code in $Locale.Keys) { for ($i = 1; $i -le 6; $i++) {
         $row = $new | Where-Object { $_.Field -ceq "DesktopScreenshot$i" } | Select-Object -First 1
         $want = "$($kinds[$i - 1])-$($Locale[$code]).png"
         # The cell carries the path Partner Center asks for: the import root folder's name, then the
         # file. A bare name is refused and drops the whole language, so the prefix is part of the check.
         $wantPath = "$(Split-Path -Leaf (Split-Path $out1))/$want"
         if ($row.($Locale[$code]) -cne $wantPath) { [void]$shotBad.Add("$($Locale[$code]) DesktopScreenshot$i = '$($row.($Locale[$code]))', want $wantPath") }
-        if (-not (Test-Path (Join-Path $shots $want))) { [void]$shotBad.Add("$want is not in msix\screenshots") }
-        if (-not (Test-Path (Join-Path (Split-Path $out1) $want))) { [void]$shotBad.Add("$want was not copied beside the CSV") }
+        $inShots = Join-Path $shots $want; $besideCsv = Join-Path (Split-Path $out1) $want
+        $absentShots = @(Get-FileDoMissingPath -Path $inShots, $besideCsv)
+        if ($inShots -in $absentShots) { [void]$shotBad.Add("$want is not in msix\screenshots") }
+        if ($besideCsv -in $absentShots) { [void]$shotBad.Add("$want was not copied beside the CSV") }
     } }
-    Check "DesktopScreenshot1..5 carry '<import folder>/<image>', present and copied beside the CSV" ($shotBad.Count -eq 0) (($shotBad | Select-Object -First 3) -join '; ')
-    Check "import zip written" (Test-Path (Join-Path $tmp "o1.zip"))
+    Check "DesktopScreenshot1..6 carry '<import folder>/<image>', present and copied beside the CSV" ($shotBad.Count -eq 0) (($shotBad | Select-Object -First 3) -join '; ')
+    Check "import zip written" (Test-FileDoPath (Join-Path $tmp "o1.zip"))
 
-    # nothing outside the copy fields and the five screenshot rows may change
-    $allowed = @($Locale.Keys | ForEach-Object { (Read-Fields (Join-Path $listing "$_.txt")).Keys }) + @($shared.Keys) + @(1..5 | ForEach-Object { "DesktopScreenshot$_" }) | Select-Object -Unique
+    # nothing outside the copy fields and the six screenshot rows may change
+    $allowed = @($Locale.Keys | ForEach-Object { (Read-Fields (Join-Path $listing "$_.txt")).Keys }) + @($shared.Keys) + @(1..6 | ForEach-Object { "DesktopScreenshot$_" }) | Select-Object -Unique
     $stray = New-Object System.Collections.ArrayList
     for ($i = 0; $i -lt $orig.Count; $i++) {
         foreach ($p in $orig[$i].psobject.Properties.Name) {
@@ -296,7 +394,7 @@ try {
     $p3 = Import-Csv -LiteralPath $out3 -Encoding utf8 | Where-Object { $_.Field -ceq 'DesktopScreenshot1' } | Select-Object -First 1
     $pIn = Import-Csv -LiteralPath $planted -Encoding utf8 | Where-Object { $_.Field -ceq 'DesktopScreenshot1' } | Select-Object -First 1
     Check "the URL was planted in en-us and nowhere else" ($pIn.'en-us' -ceq 'https://example.invalid/asset-1.png' -and -not $pIn.ru -and -not $pIn.default)
-    Check "a planted asset URL survives a -Screenshots run untouched, while the other languages still get their image" ($r.Code -eq 0 -and $p3.'en-us' -ceq 'https://example.invalid/asset-1.png' -and $p3.ru -ceq 'o3/capacity-ru.png') "en-us='$($p3.'en-us')' ru='$($p3.ru)'"
+    Check "a planted asset URL survives a -Screenshots run untouched, while the other languages still get their image" ($r.Code -eq 0 -and $p3.'en-us' -ceq 'https://example.invalid/asset-1.png' -and $p3.ru -ceq "o3/$($kinds[0])-ru.png") "en-us='$($p3.'en-us')' ru='$($p3.ru)'"
 
     $r = Run-Builder @('-Csv', $fx, '-Out', (Join-Path $tmp "o4\x.csv"), '-Refresh', 'DesktopScreenshot1')
     Check "-Refresh on a screenshot field is refused" ($r.Code -ne 0 -and $r.Text -match 'refused') $r.Text
@@ -330,7 +428,7 @@ try {
     [System.IO.File]::WriteAllText($nofr, ($cut -join "`r`n"), (New-Object System.Text.UTF8Encoding($true)))
     $o8 = Join-Path $tmp "o8\listingData.csv"
     $r = Run-Builder @('-Csv', $nofr, '-Out', $o8)
-    Check "a shipped language missing from the export is refused by name (exit 1) and nothing is written" ($r.Code -eq 1 -and $r.Text -match "refused: fr: the export has no 'fr' column" -and -not (Test-Path (Split-Path $o8))) $r.Text
+    Check "a shipped language missing from the export is refused by name (exit 1) and nothing is written" ($r.Code -eq 1 -and $r.Text -match "refused: fr: the export has no 'fr' column" -and -not (Test-FileDoPath (Split-Path $o8))) $r.Text
     $r = Run-Builder @('-Csv', $nofr, '-FillNothing')
     Check "the round-trip self-test refuses that export too" ($r.Code -eq 1 -and $r.Text -match "refused: fr: the export has no 'fr' column" -and $r.Text -notmatch 'byte-identical') $r.Text
 
@@ -339,26 +437,26 @@ try {
 
     # The self-test of the round trip leaves nothing behind, not even the empty default import folder.
     $dflt = Join-Path $msix "out\store-import"
-    $hadDflt = Test-Path $dflt
+    $hadDflt = Test-FileDoPath $dflt
     $r = Run-Builder @('-Csv', $fx, '-FillNothing')
-    Check "-FillNothing creates no import folder" ($r.Code -eq 0 -and ($hadDflt -or -not (Test-Path $dflt))) $r.Text
+    Check "-FillNothing creates no import folder" ($r.Code -eq 0 -and ($hadDflt -or -not (Test-FileDoPath $dflt))) $r.Text
 
     # --- WINDOWS-STORE 0.2 and rule 9: the caps refuse BEFORE anything is written ---------------------
     # The builder reads its decks from <its own folder>\listing, so a copy of the script beside a copy of
     # the decks lets a case break a deck without touching the real one.
     $alt = Join-Path $tmp "alt\msix"
-    [void][System.IO.Directory]::CreateDirectory($alt)
-    Copy-Item $builder $alt
+    New-FileDoDirectory -Path $alt
+    Copy-FileDoItem -Source $builder -Destination $alt -Replace -Permanent
     $altBuilder = Join-Path $alt "build-store-listing-csv.ps1"
     $altListing = Join-Path $alt "listing"
-    function Reset-Decks { if (Test-Path $altListing) { [System.IO.Directory]::Delete($altListing, $true) }; Copy-Item $listing $altListing -Recurse }
+    function Reset-Decks { Remove-FileDoItem -Path $altListing -Permanent; Copy-FileDoItem -Source $listing -Destination $altListing -Replace -Permanent }
     function Set-Deck([string]$code, [string]$field, [string]$value) {
         $path = Join-Path $altListing "$code.txt"
         $deck = [System.IO.File]::ReadAllText($path)
         $deck = ([regex]"(?ms)^@@$field[ \t]*\r?\n.*?(?=^@@|\z)").Replace($deck, "@@$field`n$value`n`n", 1)
         [System.IO.File]::WriteAllText($path, $deck, (New-Object System.Text.UTF8Encoding($false)))
     }
-    function Built([string]$name) { Test-Path (Join-Path $tmp $name) }   # was the output folder created at all?
+    function Built([string]$name) { Test-FileDoPath (Join-Path $tmp $name) }   # was the output folder created at all?
 
     Reset-Decks
     $r = Run-Builder @('-Csv', $fx, '-Out', (Join-Path $tmp "cap0\listingData.csv")) $altBuilder
@@ -394,13 +492,13 @@ try {
 
     # a duplicate search term is refused (rule 15)
     Reset-Decks
-    Set-Deck 'de' 'SearchTerm2' 'usb stick tester'
+    Set-Deck 'de' 'SearchTerm2' 'doppelte dateien'
     $r = Run-Builder @('-Csv', $fx, '-Out', (Join-Path $tmp "capdup\listingData.csv")) $altBuilder
     Check "a duplicate search term is refused" ($r.Code -eq 1 -and $r.Text -match 'refused: de: duplicate search terms' -and -not (Built "capdup")) $r.Text
 
     # a shipped language with a column but no deck is refused by name (rule 7, section 3)
     Reset-Decks
-    [System.IO.File]::Delete((Join-Path $altListing "fr.txt"))
+    Remove-FileDoItem -Path (Join-Path $altListing "fr.txt") -Permanent
     $r = Run-Builder @('-Csv', $fx, '-Out', (Join-Path $tmp "nodeck\listingData.csv")) $altBuilder
     Check "a shipped language with no source file is refused by name (exit 1) and nothing is written" ($r.Code -eq 1 -and $r.Text -match 'refused: fr: no source file msix\\listing\\fr\.txt' -and -not (Built "nodeck")) $r.Text
 
@@ -431,7 +529,7 @@ try {
     Check "an open last quoted cell in the export is refused (exit 1, nothing written)" ($r.Code -eq 1 -and $r.Text -match 'the last quoted cell is left open' -and -not (Built "open")) $r.Text
 }
 finally {
-    if (Test-Path $tmp) { [System.IO.Directory]::Delete($tmp, $true) }
+    Remove-FileDoItem -Path $tmp -Permanent
 }
 
 . (Join-Path $PSScriptRoot 'wack-verdict.ps1')

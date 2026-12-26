@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-total-commander.en.dark.png" width="984" height="861" alt="Total Commander: the window with its numbered parts">
-      <img class="on-light" src="../img/commander-settings-total-commander.en.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:19.3%;--y:21.1%" href="#e-tc-preview" aria-label="1, What will be taken">1</a>
+      <img class="on-dark" src="../img/commander-settings-total-commander.en.dark.png" width="984" height="1161" alt="Total Commander: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-settings-total-commander.en.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:19.7%;--y:15.7%" href="#e-tc-preview" aria-label="1, What will be taken">1</a>
+      <a class="pin" style="--x:19.7%;--y:37.0%" href="#e-tc-open-in-tc" aria-label="2, Open this folder in Total Commander">2</a>
+      <a class="pin" style="--x:19.7%;--y:42.7%" href="#e-tc-bars-preview" aria-label="3, Total Commander bars and user commands">3</a>
+      <a class="pin" style="--x:19.7%;--y:50.0%" href="#e-tc-bars-take" aria-label="4, Take in bars and user commands">4</a>
+      <a class="pin" style="--x:19.7%;--y:53.7%" href="#e-tc-bars-undo" aria-label="5, Undo bars take-in">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="8, Help">8</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
@@ -54,14 +59,51 @@
         <p>Choose the source folder if detection did not find it. Review the preview before taking over settings. Commander reads the source and offers Undo for the takeover.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+    <details class="el" id="e-tc-open-in-tc">
+      <summary><span class="mk">2</span><span><span class="name">Open this folder in Total Commander</span><span class="one">Keep using both programs side by side.</span></span></summary>
+      <div class="full">
+        <p>When on, the Commands menu (Path and terminals) and the folder menu offer to open the current folder in Total Commander. The switch is unavailable if Total Commander's program file was not found. Lists, archives and other virtual folders cannot be opened there, and Total Commander's files are never changed.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-preview">
+      <summary><span class="mk">3</span><span><span class="name">Total Commander bars and user commands</span><span class="one">Preview of bars, swapped commands and usercmd.ini entries.</span></span></summary>
+      <div class="full">
+        <p>Shows what Commander found in Total Commander's button bars and usercmd.ini, including any programs swapped for FileDO commands and any skipped items. Total Commander's files are only read.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-take">
+      <summary><span class="mk">4</span><span><span class="name">Take in bars and user commands</span><span class="one">Copy the previewed Total Commander bars and user commands into Commander.</span></span></summary>
+      <div class="full">
+        <p>Imports the previewed bars and user commands into your Commander settings folder while keeping a backup for Undo.</p>
+      </div>
+    </details>
+    <details class="el" id="e-tc-bars-undo">
+      <summary><span class="mk">5</span><span><span class="name">Undo bars take-in</span><span class="one">Restore your bars and user commands from before the take-in.</span></span></summary>
+      <div class="full">
+        <p>Reverts the last Total Commander bars and user commands take-in and reloads your previous bars.</p>
+      </div>
+    </details>
+    <details class="el" id="e-repeat-read">
+      <summary><span class="mk">6</span><span><span class="name">Reading again after a take-over</span><span class="one">Later reads show only what changed.</span></span></summary>
+      <div class="full">
+        <p>After a take-over Commander keeps a short record without your folder paths or names. The next time, the preview lists only the differences; turn on Show full preview to see everything again.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-columns-kinds">
+      <summary><span class="mk">7</span><span><span class="name">Column views and file kinds</span><span class="one">Your own columns and what each file kind does are read too.</span></span></summary>
+      <div class="full">
+        <p>The preview lists your Total Commander column views and what each file kind opens with, and says which were not taken and why. Taken views are added next to Commander's own and get their Total Commander key only if no other view uses it. Plugin columns and columns that join several values are not taken. File kind actions are only reported: Commander opens files with the programs set under Programs.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
       <div class="full">
         <p>Press F1 or choose the Help button.</p>
         <dl class="facts">
           <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +115,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612171739, 2026-12-17.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

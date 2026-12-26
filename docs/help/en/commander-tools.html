@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - FileDO's tools on the selection</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>FileDO's tools on the selection</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>FileDO's tools on the selection</h1></div>
+    <p class="lead">Checksums, duplicates, protection, wipe and more</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-tools.en.dark.png" width="1167" height="754" alt="FileDO's tools on the selection: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-tools.en.light.png" width="1167" height="754" alt="">
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Make a selection <a class="ref" href="#e-selection">1</a>, then choose a tool from the right-click menu.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-selection">
+      <summary><span class="mk">1</span><span><span class="name">Selection</span><span class="one">The tools work on the selected items.</span></span></summary>
+      <div class="full">
+        <p>Select items, or stand on one, and right-click: the tools that fit are in the menu and in the command list. They are not offered inside an archive or inside an opened protected file. The long ones run in the background as jobs on the jobs strip.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-sizes">
+      <summary><span class="mk">2</span><span><span class="name">Sizes of all folders</span><span class="one">Counts every folder in the panel.</span></span></summary>
+      <div class="full">
+        <p>The sizes appear in the strip under the list. Nothing is written.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-checksums">
+      <summary><span class="mk">3</span><span><span class="name">Checksums</span><span class="one">Calculates checksums of the selection.</span></span></summary>
+      <div class="full">
+        <p>A background job reads the selected files and folders and calculates their checksums.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-duplicates">
+      <summary><span class="mk">4</span><span><span class="name">Find duplicates</span><span class="one">Looks for files with the same content.</span></span></summary>
+      <div class="full">
+        <p>The Duplicate files window opens: the search runs in the background, and only what you choose is removed. Press F1 there for its own help.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-backup">
+      <summary><span class="mk">5</span><span><span class="name">Back up the folder</span><span class="one">Makes a verified zip of the folder.</span></span></summary>
+      <div class="full">
+        <p>The zip goes to the other panel's folder, or beside the folder when that is the same place.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-offload">
+      <summary><span class="mk">6</span><span><span class="name">Move with verification</span><span class="one">Copy, read back, then recycle the original.</span></span></summary>
+      <div class="full">
+        <p>Each item is copied to the other panel's folder, the copy is read back and compared by SHA-256, and only then the original goes to the Recycle Bin. One job for each item.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-secure">
+      <summary><span class="mk">7</span><span><span class="name">Password protection (.fd-sec)</span><span class="one">Protect, restore, or open for a while.</span></span></summary>
+      <div class="full">
+        <p>Protect with a password, Restore from .fd-sec and Open .fd-sec for a while open FileDO in a console window of its own, which asks for the password. The password is never part of a command line, the history or a job log.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wipe">
+      <summary><span class="mk">8</span><span><span class="name">Wipe beyond recovery</span><span class="one">Type WIPE to confirm.</span></span></summary>
+      <div class="full">
+        <p>Wiped items cannot be brought back. Nothing happens until you type the word WIPE. The tool refuses the root of the system drive and the Windows folder.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-drive">
+      <summary><span class="mk">9</span><span><span class="name">Drive tools</span><span class="one">For flash cards and USB drives only.</span></span></summary>
+      <div class="full">
+        <p>Right-click a removable drive. Check the real size of the drive tests whether it holds what it claims. Delete FileDO's test files from the drive removes only the FILL_ and speedtest_ files FileDO left there, and asks first; Cancel is the default answer. Neither runs on the system drive.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-vdisks">
+      <summary><span class="mk">10</span><span><span class="name">Virtual disks</span><span class="one">FileDO's own disks on the drive bar.</span></span></summary>
+      <div class="full">
+        <p>The drive menu has Virtual disks: every disk registered in FileDO, mounted or not. One click mounts it, with the Windows prompt where one is needed, and opens the new drive in the panel. One click on a mounted disk unmounts it. The Microsoft Store build has no entry: Windows does not let a Store program connect these disks.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name">Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-duplicates.html"><b>Duplicate files</b><span class="pill">Window</span><small>Find files with the same content and keep one copy of each.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Compare folders</b><span class="pill">Window</span><small>See how two folders differ and make them match.</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Jobs strip</b><span class="pill">Window</span><small>What runs and waits, under the panels</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

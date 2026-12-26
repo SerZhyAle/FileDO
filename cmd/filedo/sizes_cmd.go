@@ -12,26 +12,32 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"filedo/fsx"
+	"filedo/inspectrule"
 )
 
 // Read-only folder size summary, largest first (FILEDO-0298):
 //
-//	filedo sizes <folder|drive|share> [--depth <N>] [--limit <N>] [--json] [nohist]
+//	filedo sizes <folder|drive|share> [--depth <N>] [--limit <N>] [--full-walk] [--json] [nohist]
 
 type sizesOpts struct {
 	target   string
 	maxDepth int
 	limit    int
+	fullWalk bool // --full-walk: never ask the index
 }
 
-type sizeFolderEntry struct {
-	Path        string `json:"path"`
-	Depth       int    `json:"depth"`
-	SizeBytes   int64  `json:"sizeBytes"`
-	FileCount   int64  `json:"fileCount"`
-	FolderCount int64  `json:"folderCount"`
-	Incomplete  bool   `json:"incomplete,omitempty"`
-	lowerPath   string
+type sizeFolderEntry = inspectrule.FolderRow
+
+// sizesResult is what a gather hands to reportSizes; folders are in no order yet.
+type sizesResult struct {
+	folders    []sizeFolderEntry
+	total      dirAgg
+	rootFiles  int64
+	rootBytes  int64
+	unreadable []rawUnreadable
+	index      *indexSource // nil after a walk
 }
 
 func parseSizesArgs(args []string) (*sizesOpts, error) {
@@ -55,6 +61,13 @@ func parseSizesArgs(args []string) (*sizesOpts, error) {
 			}
 			key, inlineVal, hasEq := splitFlagToken(tok)
 			switch key {
+			case "--full-walk":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.fullWalk = true
+				continue
+
 			case "--depth", "-depth", "--max-depth", "-max-depth":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
@@ -80,7 +93,7 @@ func parseSizesArgs(args []string) (*sizesOpts, error) {
 				continue
 			}
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "sizes: unknown option %q", tok)
+				return nil, exitClassf(10, "unknown option %q for sizes", tok)
 			}
 		}
 		pos = append(pos, tok)
@@ -138,6 +151,13 @@ type sizeNode struct {
 	incomplete atomic.Bool
 }
 
+func sizesFileWord(n int64) string {
+	if n == 1 {
+		return "file"
+	}
+	return "files"
+}
+
 func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 	if inspectStopped() {
 		fmt.Println("Stopped before starting.")
@@ -158,16 +178,37 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 
 	runStep("scan", fmt.Sprintf("Summing folder sizes in %s", absRoot))
 
-	type rawUnreadable struct {
-		path string
-		err  error
+	// A kept or compared look goes deeper than what is shown (FILEDO-0954).
+	history := openSizesHistory(absRoot, hl != nil && hl.enabled)
+	measured := *o
+	measured.maxDepth = history.depth(o.maxDepth)
+
+	res := gatherSizesFromIndex(&measured, absRoot)
+	if res == nil {
+		res, err = gatherSizes(&measured, absRoot)
+		if errors.Is(err, errRunStopped) {
+			fmt.Println("Stopped before completion.")
+			return nil
+		}
 	}
+	growth := history.settle(absRoot, measured.maxDepth, res)
+
+	shown := res.folders[:0]
+	for _, f := range res.folders {
+		if inspectrule.SizesShows(f.Depth, o.maxDepth) {
+			shown = append(shown, f)
+		}
+	}
+	res.folders = shown
+	return reportSizes(o, absRoot, res, growth)
+}
+
+// gatherSizes walks absRoot; its only error is errRunStopped.
+func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 	var (
 		mu             sync.Mutex
 		nodes          []*sizeNode
 		rawUnreadables []rawUnreadable
-		unreadable     []unreadableEntry
-		causes         causeKeeper
 		rootFilesCount atomic.Int64
 		rootFilesBytes atomic.Int64
 	)
@@ -182,6 +223,9 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 				p = absRoot
 			}
 			curNode.incomplete.Store(true)
+			if leaveOutWindowsOwn(absRoot, task.dir) {
+				return nil, nil
+			}
 			mu.Lock()
 			rawUnreadables = append(rawUnreadables, rawUnreadable{path: p, err: rerr})
 			mu.Unlock()
@@ -204,24 +248,25 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 				return nil, errRunStopped
 			}
 			name := de.Name()
-			full := filepath.Join(task.dir, name)
+			full := fsx.Child(task.dir, name)
 			itemRel := name
 			if task.rel != "" {
 				itemRel = filepath.Join(task.rel, name)
 			}
 			relS := slashRel(itemRel)
 
-			fi, lerr := inspectLstat(full)
+			fi, lerr := inspectEntryInfo(de)
 			if lerr != nil {
 				localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
 				dirIncomplete = true
 				continue
 			}
-			if isInspectReparseLink(full, fi) {
+			kind := listedKind(full, fi)
+			if kind == inspectrule.Skipped {
 				continue
 			}
 			if fi.IsDir() {
-				if task.depth <= o.maxDepth {
+				if inspectrule.SizesShows(task.depth, o.maxDepth) {
 					childNode := &sizeNode{rel: relS, depth: task.depth, parent: curNode}
 					localNodes = append(localNodes, childNode)
 					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1, tag: childNode})
@@ -231,7 +276,7 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 				}
 				continue
 			}
-			if !fi.Mode().IsRegular() {
+			if kind != inspectrule.File {
 				continue
 			}
 			sz := fi.Size()
@@ -268,8 +313,7 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 		return subs, nil
 	})
 	if errors.Is(werr, errRunStopped) {
-		fmt.Println("Stopped before completion.")
-		return nil
+		return nil, errRunStopped
 	}
 
 	sort.Slice(nodes, func(i, j int) bool {
@@ -295,46 +339,32 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 			FileCount:   n.files.Load(),
 			FolderCount: n.folders.Load(),
 			Incomplete:  n.incomplete.Load(),
-			lowerPath:   strings.ToLower(n.rel),
+			LowerPath:   strings.ToLower(n.rel),
 		})
 	}
 
-	sort.Slice(rawUnreadables, func(i, j int) bool {
-		li, lj := strings.ToLower(rawUnreadables[i].path), strings.ToLower(rawUnreadables[j].path)
-		if li != lj {
-			return li < lj
-		}
-		return rawUnreadables[i].path < rawUnreadables[j].path
-	})
-	for _, u := range rawUnreadables {
-		reason := u.err.Error()
-		unreadable = append(unreadable, unreadableEntry{Path: u.path, Reason: reason})
-		runItem("unreadable", u.path, reason)
-		causes.keep(u.err)
-	}
+	return &sizesResult{
+		folders: folders,
+		total: dirAgg{
+			bytes:      rootNode.bytes.Load(),
+			files:      rootNode.files.Load(),
+			folders:    rootNode.folders.Load(),
+			incomplete: rootNode.incomplete.Load(),
+		},
+		rootFiles:  rootFilesCount.Load(),
+		rootBytes:  rootFilesBytes.Load(),
+		unreadable: rawUnreadables,
+	}, nil
+}
 
-	total := dirAgg{
-		bytes:      rootNode.bytes.Load(),
-		files:      rootNode.files.Load(),
-		folders:    rootNode.folders.Load(),
-		incomplete: rootNode.incomplete.Load(),
-	}
-	rootFiles := rootFilesCount.Load()
-	rootBytes := rootFilesBytes.Load()
+// reportSizes orders, records and prints a gathered size summary.
+func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGrowth) error {
+	var causes causeKeeper
+	unreadable := reportUnreadable(res.unreadable, &causes)
+	total, rootFiles, rootBytes, folders := res.total, res.rootFiles, res.rootBytes, res.folders
 
-	// Largest first; tie-break by file count descending, then path ascending.
 	sort.Slice(folders, func(i, j int) bool {
-		a, b := folders[i], folders[j]
-		if a.SizeBytes != b.SizeBytes {
-			return a.SizeBytes > b.SizeBytes
-		}
-		if a.FileCount != b.FileCount {
-			return a.FileCount > b.FileCount
-		}
-		if a.lowerPath != b.lowerPath {
-			return a.lowerPath < b.lowerPath
-		}
-		return a.Path < b.Path
+		return inspectrule.FolderLess(folders[i], folders[j])
 	})
 
 	shown := folders
@@ -346,10 +376,7 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 	if shown == nil {
 		shown = []sizeFolderEntry{}
 	}
-	if unreadable == nil {
-		unreadable = []unreadableEntry{}
-	}
-	incomplete := total.incomplete || len(unreadable) > 0
+	incomplete := len(unreadable) > 0 // a folder of Windows is marked in its own row only
 
 	runNumber("totalBytes", total.bytes)
 	runNumber("totalFiles", total.files)
@@ -359,19 +386,22 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 	runNumber("rootFilesCount", rootFiles)
 	runNumber("rootFilesBytes", rootBytes)
 	runNumber("unreadableEntries", len(unreadable))
-	runSetData(map[string]interface{}{
+	sizesData := map[string]interface{}{
 		"root":       absRoot,
 		"depth":      o.maxDepth,
 		"limit":      o.limit,
 		"truncated":  truncated,
 		"incomplete": incomplete,
-		"folders":    shown,
+		"folders":    growth.rows(shown),
 		"rootFiles": map[string]interface{}{
 			"fileCount": rootFiles,
 			"sizeBytes": rootBytes,
 		},
 		"unreadable": unreadable,
-	})
+	}
+	setAnsweredBy(sizesData, res.index)
+	growth.answer(o.limit, sizesData)
+	runSetData(sizesData)
 
 	fmt.Printf("Sizes: %s\n", absRoot)
 	for _, f := range shown {
@@ -379,10 +409,10 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 		if f.Incomplete {
 			mark = " [incomplete]"
 		}
-		fmt.Printf("  %10s  %8d files  %s%s\n", formatBytesShortInt64(f.SizeBytes), f.FileCount, f.Path, mark)
+		fmt.Printf("  %10s  %8d %-5s  %s%s\n", formatBytesShortInt64(f.SizeBytes), f.FileCount, sizesFileWord(f.FileCount), f.Path, mark)
 	}
 	if rootFiles > 0 {
-		fmt.Printf("  %10s  %8d files  (files in root)\n", formatBytesShortInt64(rootBytes), rootFiles)
+		fmt.Printf("  %10s  %8d %-5s  (files in root)\n", formatBytesShortInt64(rootBytes), rootFiles, sizesFileWord(rootFiles))
 	}
 	if len(shown) == 0 && rootFiles == 0 {
 		fmt.Println("  (empty folder)")
@@ -402,6 +432,8 @@ func runSizes(o *sizesOpts, hl *HistoryLogger) error {
 	}
 	fmt.Printf("\nTotal: %s in %d file(s), %d folder(s)%s\n",
 		formatBytesInt64(total.bytes), total.files, total.folders, extra)
+	growth.print(o.limit)
+	printAnsweredBy(res.index)
 
 	summary := fmt.Sprintf("Total: %s, %d file(s), %d folder(s)", formatBytesInt64(total.bytes), total.files, total.folders)
 	if incomplete {

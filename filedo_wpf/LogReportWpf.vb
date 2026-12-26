@@ -649,11 +649,19 @@ Public Module LogReport
         Return v
     End Function
 
+    Public Function FormatCliVersion(major As Integer, minor As Integer, build As Integer,
+                                     priv As Integer, raw As String) As String
+        Dim stamp = CommanderLink.StampOf(major, minor, build, priv)
+        If stamp <> "" Then Return stamp
+        Return CleanVersion(raw)
+    End Function
+
     Public Function CliVersion(Optional missingText As String = "not next to the GUI (PATH or Store alias)") As String
         Dim exe = CliRunner.LocateCLI()
         If Not Path.IsPathRooted(exe) OrElse Not File.Exists(exe) Then Return missingText
         Try
-            Dim v = CleanVersion(FileVersionInfo.GetVersionInfo(exe).FileVersion)
+            Dim info = FileVersionInfo.GetVersionInfo(exe)
+            Dim v = FormatCliVersion(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart, info.FilePrivatePart, info.FileVersion)
             If v <> "" Then Return v
             Return File.GetLastWriteTime(exe).ToString("yyMMddHHmm", CultureInfo.InvariantCulture)
         Catch

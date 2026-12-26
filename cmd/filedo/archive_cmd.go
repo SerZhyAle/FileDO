@@ -71,6 +71,7 @@ type archiveOpts struct {
 	yes                  bool
 	permanent            bool
 	cred                 credArg
+	mtime                *time.Time // fixed entry time: a byte-reproducible zip
 }
 
 type archiveStepStatus struct {
@@ -168,6 +169,17 @@ func parseArchiveArgsMode(args []string, allowSources bool) (*archiveOpts, error
 			}
 			o.level = n
 			i++
+		case lt == "mtime" || lt == "--mtime":
+			if i+1 >= len(args) {
+				return nil, exitClassf(10, "mtime needs a time such as 2026-01-01T00:00:00Z")
+			}
+			tm, err := time.Parse(time.RFC3339, args[i+1])
+			if err != nil {
+				return nil, exitClassf(10, "mtime takes an RFC 3339 time such as 2026-01-01T00:00:00Z, not %q", args[i+1])
+			}
+			tm = tm.UTC().Truncate(time.Second)
+			o.mtime = &tm
+			i++
 		case lt == "gen" || lt == "--gen":
 			if i+1 >= len(args) {
 				return nil, exitClassf(10, "gen needs the keep-count, a number from 1 to 999: filedo archive <source> gen 7")
@@ -254,6 +266,8 @@ func parseArchiveArgsMode(args []string, allowSources bool) (*archiveOpts, error
 		return nil, exitClassf(10, "--permanent/--no-undo requires del")
 	case o.allowSkippedLinksDel && (!o.skipLinks || (!o.del && !o.wipe)):
 		return nil, exitClassf(10, "--allow-skipped-links-delete requires skip-links together with del or wipe")
+	case o.mtime != nil && o.sec:
+		return nil, exitClassf(10, "mtime cannot be combined with sec: a sealed container is never byte-reproducible")
 	case o.keepZip && !o.sec:
 		return nil, exitClassf(10, "keep-zip keeps the zip a sealed archive was made from; it needs sec")
 	case o.gen > 0 && o.keepDays > 0:
@@ -269,6 +283,9 @@ func parseArchiveArgsMode(args []string, allowSources bool) (*archiveOpts, error
 }
 
 func handleArchiveCommand(args []string, hl *HistoryLogger) error {
+	if tarGzEntryRequested(args) || (!isArchiveEntrySubcommand(args) && tarGzCreateRequested(args)) {
+		return handleTarGzCommand(args, hl)
+	}
 	if isArchiveEntrySubcommand(args) {
 		return handleArchiveEntryCommand(args, hl)
 	}
@@ -309,20 +326,33 @@ func archiveDeleteModeString(o *archiveOpts) string {
 	}
 }
 
+// archiveNoCreateWord explains `archive create <source> <zip>`: list, extract, add
+// and test are words of the verb, but making an archive has none.
+func archiveNoCreateWord(raw string, sources int) string {
+	if sources > 1 && (strings.EqualFold(raw, "create") || strings.EqualFold(raw, "new")) {
+		return fmt.Sprintf(" (there is no word %q: write filedo archive <source>.. to <file.zip>)", raw)
+	}
+	return ""
+}
+
 func expandArchiveSources(o *archiveOpts) ([]archiveSourceTarget, []string, error) {
 	var sources []archiveSourceTarget
 	var skippedTopLinks []string
 	seen := make(map[string]struct{})
 
+	var protection wipeProtection // read once for all of them
 	for _, raw := range o.rawSources {
 		norm, err := normalizeInspectTarget(raw)
 		if err != nil {
+			if listSkipItem(raw, err) {
+				continue
+			}
 			return nil, nil, err
 		}
-		isPattern := strings.ContainsAny(norm, "*?")
+		isPattern := fsx.HasMask(norm)
 		var matched []string
 		if isPattern {
-			globbed, gerr := filepath.Glob(norm)
+			globbed, gerr := fsx.Glob(norm)
 			if gerr != nil {
 				return nil, nil, exitClassf(10, "invalid pattern %q: %v", raw, gerr)
 			}
@@ -336,47 +366,52 @@ func expandArchiveSources(o *archiveOpts) ([]archiveSourceTarget, []string, erro
 		}
 
 		for _, m := range matched {
-			abs, aerr := filepath.Abs(m)
+			abs, aerr := fsx.Abs(m)
 			if aerr != nil {
 				abs = m
 			}
 			abs = filepath.Clean(abs)
 			trimmed := trimTrailingSeparators(abs)
 
+			// itemErr is one source's refusal: a list run (FILEDO-0413) lists
+			// the item and goes on, any other run stops as before.
+			var itemErr error
 			info, serr := os.Lstat(trimmed)
-			if serr != nil {
-				return nil, nil, preRunError(fmt.Errorf("the source %s cannot be read: %w", trimmed, serr))
-			}
-
-			if isInspectReparseLink(trimmed, info) {
+			switch {
+			case serr != nil:
+				itemErr = preRunError(fmt.Errorf("the source %s cannot be read: %w%s", trimmed, serr, archiveNoCreateWord(raw, len(o.rawSources))))
+			case isInspectReparseLink(trimmed, info):
 				if o.del || o.wipe {
-					return nil, nil, &jsonRefusalError{
+					itemErr = &jsonRefusalError{
 						code:   12,
 						reason: reasonProtectedTarget,
 						err:    fmt.Errorf("refusing reparse point %q (junction/symlink/mount point)", trimmed),
 					}
-				}
-				if isPattern && o.skipLinks {
+				} else if isPattern && o.skipLinks {
 					skippedTopLinks = append(skippedTopLinks, trimmed)
 					continue
-				}
-				return nil, nil, backupSourceRefused("%s is a junction or a symbolic link: archive the folder or file it points to", trimmed)
-			}
-
-			if o.del || o.wipe {
-				if perr := checkUndoProtectedPath(trimmed); perr != nil {
-					return nil, nil, perr
+				} else {
+					itemErr = backupSourceRefused("%s is a junction or a symbolic link: archive the folder or file it points to", trimmed)
 				}
 			}
-			if backupIsRoot(trimmed) {
+			if itemErr == nil && (o.del || o.wipe) {
+				itemErr = protection.checkUndoProtectedPath(trimmed)
+			}
+			if itemErr == nil && backupIsRoot(trimmed) {
 				if isSystemVolumeRoot(trimmed) {
-					return nil, nil, backupSourceRefused("%s is the drive Windows runs from: a whole system drive is not archived with archive - select specific folders or files", trimmed)
+					itemErr = backupSourceRefused("%s is the drive Windows runs from: a whole system drive is not archived with archive - select specific folders or files", trimmed)
+				} else {
+					itemErr = backupSourceRefused("%s is the root of a drive or a share: use backup with root for whole volumes, or name specific folders/files", trimmed)
 				}
-				return nil, nil, backupSourceRefused("%s is the root of a drive or a share: use backup with root for whole volumes, or name specific folders/files", trimmed)
 			}
-
-			if !info.IsDir() && !info.Mode().IsRegular() && info.Mode()&os.ModeIrregular == 0 {
-				return nil, nil, backupSourceRefused("%s is neither an ordinary file nor a folder, and archive refuses it", trimmed)
+			if itemErr == nil && !info.IsDir() && !info.Mode().IsRegular() && info.Mode()&os.ModeIrregular == 0 {
+				itemErr = backupSourceRefused("%s is neither an ordinary file nor a folder, and archive refuses it", trimmed)
+			}
+			if itemErr != nil {
+				if listSkipItem(trimmed, itemErr) {
+					continue
+				}
+				return nil, nil, itemErr
 			}
 
 			key := canonicalUndoKey(trimmed)
@@ -411,6 +446,9 @@ func expandArchiveSources(o *archiveOpts) ([]archiveSourceTarget, []string, erro
 	}
 
 	if len(sources) == 0 {
+		if err := listSkipsOnly(0); err != nil {
+			return nil, skippedTopLinks, err
+		}
 		return nil, skippedTopLinks, exitClassf(11, "no archivable files or folders matched")
 	}
 
@@ -640,7 +678,7 @@ func resolveArchiveDestinationWithDefaults(o *archiveOpts, sources []archiveSour
 		zipName := defaultStem + "-" + time.Now().Format("0601021504") + ".zip"
 		zipPath = filepath.Join(defaultDir, zipName)
 		if o.haveTo {
-			to, aerr := filepath.Abs(o.to)
+			to, aerr := fsx.Abs(o.to)
 			if aerr != nil {
 				return nil, aerr
 			}
@@ -747,6 +785,7 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 				Dir:     false,
 				Size:    fi.Size(),
 				ModTime: fi.ModTime(),
+				Attrs:   fsx.AttrsOf(fi),
 			})
 			combined.Files++
 			combined.Bytes += fi.Size()
@@ -767,6 +806,10 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 		}
 		var linkErr *backupzip.LinkError
 		if errors.As(err, &linkErr) {
+			return backupzip.Walked{}, backupSourceRefused("%v", err)
+		}
+		var nameErr *backupzip.NameError
+		if errors.As(err, &nameErr) {
 			return backupzip.Walked{}, backupSourceRefused("%v", err)
 		}
 		if err != nil {
@@ -796,6 +839,10 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 			s.TreeSnaps[e.Rel] = takeFdsecSnapshot(e.Path, efi)
 		}
 
+		rootInfo, rerr := os.Lstat(s.Abs)
+		if rerr != nil {
+			return backupzip.Walked{}, preRunError(fmt.Errorf("the source %s cannot be read: %w", s.Abs, rerr))
+		}
 		if s.ArchiveRel == "" {
 			combined.Entries = append(combined.Entries, subWalk.Entries...)
 			combined.SkippedLinks = append(combined.SkippedLinks, subWalk.SkippedLinks...)
@@ -805,6 +852,7 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 				Path:    s.Abs,
 				Dir:     true,
 				ModTime: s.ModTime,
+				Attrs:   fsx.AttrsOf(rootInfo),
 			})
 			for _, e := range subWalk.Entries {
 				e.Rel = s.ArchiveRel + "/" + e.Rel
@@ -823,6 +871,26 @@ func walkArchiveSources(sources []archiveSourceTarget, skippedTopLinks []string,
 	}
 
 	return combined, nil
+}
+
+// reproducibleWalk is w as a byte-reproducible zip stores it: entries in the
+// ordinal order of their zip names, one time for all, no file attributes. w is
+// left as it is, for the sources are compared with it afterwards.
+func reproducibleWalk(w backupzip.Walked, mod time.Time) backupzip.Walked {
+	entries := append([]backupzip.Entry(nil), w.Entries...)
+	for i := range entries {
+		entries[i].ModTime = mod
+		entries[i].Attrs = 0
+	}
+	zipName := func(e backupzip.Entry) string {
+		if e.Dir {
+			return e.Rel + "/"
+		}
+		return e.Rel
+	}
+	sort.Slice(entries, func(i, j int) bool { return zipName(entries[i]) < zipName(entries[j]) })
+	w.Entries = entries
+	return w
 }
 
 // archiveEntryClash names the first entry Windows would treat as one with
@@ -1435,6 +1503,10 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		}
 	}
 
+	// The probe works against a deadline, so its choice may differ between runs.
+	if level < 0 && o.mtime != nil {
+		level = 6
+	}
 	if level < 0 {
 		runStep("probe", "Choosing the zip density")
 		tProbe := time.Now()
@@ -1469,9 +1541,9 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 	}
 
 	if dest.gen != nil || dest.keep != nil {
-		partials := []string{dest.zipPath + fsx.PartialSuffix}
+		partials := []string{fsx.PartialName(dest.zipPath)}
 		if o.sec {
-			partials = append(partials, dest.containerPath+fsx.PartialSuffix)
+			partials = append(partials, fsx.PartialName(dest.containerPath))
 		}
 		for _, p := range partials {
 			if cerr := backupGenClearPartial(p); cerr != nil {
@@ -1479,7 +1551,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 			}
 		}
 		if o.sec {
-			removeFdsecPartials(dest.containerPath + fsx.PartialSuffix)
+			removeFdsecPartials(fsx.PartialName(dest.containerPath))
 		}
 	}
 
@@ -1518,8 +1590,14 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 			return verifyWrittenFile(context.Background(), partialPath, sum, size)
 		}
 	}
+	packWalk := w
+	if o.mtime != nil {
+		packWalk = reproducibleWalk(w, *o.mtime)
+		// The parallel writer lays an entry out differently from the streaming one.
+		packOpts.Workers = 1
+	}
 
-	res, err := backupzip.Pack(dest.zipPath, w, packOpts)
+	res, err := backupzip.Pack(dest.zipPath, packWalk, packOpts)
 	if err != nil {
 		if errors.Is(err, backupzip.ErrStopped) {
 			addStep("pack", "stopped", tPack, err.Error())
@@ -1644,7 +1722,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		meta.Name = filepath.Base(dest.zipPath)
 		sealPath := dest.containerPath
 		if dest.gen != nil || dest.keep != nil {
-			sealPath = dest.containerPath + fsx.PartialSuffix
+			sealPath = fsx.PartialName(dest.containerPath)
 		}
 		sealUnregister := globalInterruptHandler.AddCleanup(func() {
 			if globalInterruptHandler.IsForceExit() {
@@ -1657,6 +1735,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		})
 		defer sealUnregister()
 
+		removeOldFdsecPartials(sealPath)
 		info, serr := fdsec.PackFile(sealPath, partialPath, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt())
 		if fdsecStopped(serr) {
 			partialUnregister()
@@ -1698,6 +1777,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 				addStep("seal", "failed", tSeal, cerr.Error())
 				return cerr
 			}
+			dest.finalPath, dest.containerPath = dest.keep.finalPath, dest.keep.finalPath
 			keepRetired, keepKept, keepMonthlyKept, retireErr = backupKeepRetire(dest.keep)
 		} else {
 			sealUnregister()
@@ -1717,6 +1797,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 			if cerr := backupKeepCommit(partialPath, dest.keep, partialUnregister); cerr != nil {
 				return cerr
 			}
+			dest.finalPath, dest.zipPath = dest.keep.finalPath, dest.keep.zipPath
 			keepRetired, keepKept, keepMonthlyKept, retireErr = backupKeepRetire(dest.keep)
 		} else if packOpts.Keep {
 			if guardBudgetStop()() {
@@ -1761,6 +1842,8 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		}
 		hl.SetResult("secrecy", secrecy)
 	}
+
+	journalChainArchive(o, sources, dest.finalPath, keptZipPath)
 
 	var delRes archiveDeleteResult
 	if o.del || o.wipe {

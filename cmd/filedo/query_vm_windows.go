@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"filedo/servwire"
 )
 
 // queryVM lists the Hyper-V guests of this computer, or the one named by
@@ -16,6 +19,9 @@ func queryVM(ctx context.Context, args []string) (map[string]any, []string, erro
 		return nil, nil, err
 	}
 	guests, err := vmReadGuests(ctx, name, name != "")
+	if jsonRefusalReason(err) == reasonPermission {
+		guests, err = askGuests(name, err)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -35,4 +41,27 @@ func queryVM(ctx context.Context, args []string) (map[string]any, []string, erro
 		lines = append(lines, strings.TrimRight(line, " "))
 	}
 	return map[string]any{"guests": guests}, lines, nil
+}
+
+// askGuests asks filedoserv for the list Hyper-V refused to this caller
+// (FILEDO-1107). Without an answer the refusal stands. The service is sent no
+// name: it lists every guest and the choice is made here.
+func askGuests(name string, refusal error) ([]vmGuest, error) {
+	a, err := askServiceWithin(vmReadTimeout, servwire.Request{Op: servwire.OpVMs})
+	if errors.Is(err, errRunStopped) {
+		return nil, err
+	}
+	if err != nil || a.VMs == nil {
+		return nil, refusal
+	}
+	found := make([]vmGuest, 0, len(a.VMs.Guests))
+	for _, g := range a.VMs.Guests {
+		if name == "" || strings.EqualFold(g.Name, name) {
+			found = append(found, g)
+		}
+	}
+	if name != "" && len(found) == 0 {
+		return nil, &jsonRefusalError{code: 11, reason: "target-missing", err: errors.New("no Hyper-V guest has that name")}
+	}
+	return found, nil
 }

@@ -1,0 +1,16 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "Explorer Dark",
+  "dark": true,
+  "cursor": "bar",
+  "font": { "panel": "Segoe UI", "commandLine": "Consolas" },
+  "colors": {
+    "surface": "#191919", "text": "#FFFFFF", "folder": "#FFFFFF", "hidden": "#A0A0A0", "frame": "#2B2B2B",
+    "header.surface": "#202020", "header.text": "#C8C8C8",
+    "cursor.bar": "#4A4A4A", "cursor.text": "#FFFFFF", "cursor.frame": "#99D1FF",
+    "mark.text": "#60CDFF", "mark.cursor": "#60CDFF",
+    "keybar.surface": "#2B2B2B", "keybar.text": "#FFFFFF",
+    "cmdline.surface": "#191919", "cmdline.text": "#FFFFFF",
+    "jobs.surface": "#202020", "jobs.text": "#FFFFFF"
+  }
+}

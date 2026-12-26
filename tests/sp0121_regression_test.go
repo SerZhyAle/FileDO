@@ -10,15 +10,28 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"filedo/fmsworker"
 	"filedo/vdisk"
+)
+
+const (
+	// Observed TestSP0121_Complete runs against the live FMS service took 68-122 s
+	// (the Drain re-open alone took up to 76 s). Because go test -timeout exits
+	// without running defers or t.Cleanup, refuse to start without enough headroom
+	// to finish and clean up.
+	sp0121MinCompleteBudget = 3 * time.Minute
+	sp0121MinDrainBudget    = 2 * time.Minute
 )
 
 // SP0121Regression contains the state for the SP-0121 regression test.
@@ -41,8 +54,9 @@ type SP0121Regression struct {
 	encryptedMountPath string
 	
 	// Cleanup
-	createdFiles []string
-	cleanupFuncs []func() error
+	createdFiles      []string
+	cleanupFuncs      []func() error
+	cleanupRegistered map[string]bool
 	
 	// Results
 	passedTests int
@@ -52,8 +66,9 @@ type SP0121Regression struct {
 // NewSP0121Regression creates a new SP-0121 regression test.
 func NewSP0121Regression(t *testing.T) *SP0121Regression {
 	return &SP0121Regression{
-		t:      t,
-		cleanupFuncs: make([]func() error, 0),
+		t:                 t,
+		cleanupFuncs:      make([]func() error, 0),
+		cleanupRegistered: make(map[string]bool),
 	}
 }
 
@@ -65,6 +80,8 @@ func (r *SP0121Regression) Cleanup() {
 			r.t.Errorf("Cleanup failed: %v", err)
 		}
 	}
+	r.cleanupFuncs = nil // Fatal runs the cleanup before the deferred one
+	r.cleanupRegistered = nil
 	
 	// Remove created files
 	for _, f := range r.createdFiles {
@@ -72,6 +89,73 @@ func (r *SP0121Regression) Cleanup() {
 			r.t.Errorf("Failed to remove %s: %v", f, err)
 		}
 	}
+	r.createdFiles = nil
+}
+
+func sp0121HasBudget(deadline time.Time, hasDeadline bool, now time.Time, needed time.Duration) (time.Duration, bool) {
+	if !hasDeadline {
+		return 0, true
+	}
+	remaining := deadline.Sub(now)
+	return remaining, remaining >= needed
+}
+
+func sp0121IsDiskNotShared(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, fmsworker.ErrDiskNotShared) {
+		return true
+	}
+	var we *fmsworker.WorkerError
+	return errors.As(err, &we) && strings.Contains(strings.ToLower(we.Message), strings.ToLower(fmsworker.ErrDiskNotShared.Error()))
+}
+
+func (r *SP0121Regression) ensureDiskCleanup(path string) {
+	if path == "" {
+		return
+	}
+	if r.cleanupRegistered == nil {
+		r.cleanupRegistered = make(map[string]bool)
+	}
+	if r.cleanupRegistered[path] {
+		return
+	}
+	r.cleanupRegistered[path] = true
+	r.AddCleanup(func() error {
+		return r.cleanupDisk(path)
+	})
+}
+
+func (r *SP0121Regression) cleanupDisk(path string) error {
+	if r.fmsClient == nil || path == "" {
+		return nil
+	}
+	status, statusErr := r.fmsClient.GetDiskStatus(path)
+	if sp0121IsDiskNotShared(statusErr) {
+		return nil
+	}
+	if statusErr == nil && status.State == fmsworker.DiskStateUnshared && status.ContainerID == "" && status.RootName == "" {
+		return nil
+	}
+	if statusErr != nil {
+		r.t.Logf("Cleanup status check failed for %s: %v (attempting close and unshare)", path, statusErr)
+	}
+	var errs []error
+	if status != nil && status.Autostart {
+		if err := r.fmsClient.SetAutostart(path, false, nil); err != nil && !sp0121IsDiskNotShared(err) {
+			errs = append(errs, fmt.Errorf("clear autostart %s: %w", path, err))
+		}
+	}
+	if status == nil || status.State != fmsworker.DiskStateClosed {
+		if err := r.fmsClient.CloseDisk(path, true); err != nil && !sp0121IsDiskNotShared(err) {
+			errs = append(errs, fmt.Errorf("close %s: %w", path, err))
+		}
+	}
+	if err := r.fmsClient.UnshareDisk(path); err != nil && !sp0121IsDiskNotShared(err) {
+		errs = append(errs, fmt.Errorf("unshare %s: %w", path, err))
+	}
+	return errors.Join(errs...)
 }
 
 // AddCleanup adds a cleanup function to be called at the end of the test.
@@ -156,6 +240,10 @@ func (r *SP0121Regression) TestSP0121_ContainerCreation() {
 func (r *SP0121Regression) TestSP0121_Sharing() {
 	r.RequireFMSWorker()
 	
+	// A test that ends early leaves nothing open in the worker (FILEDO-1234, FILEDO-1415).
+	r.ensureDiskCleanup(r.plainContainer)
+	r.ensureDiskCleanup(r.encryptedContainer)
+	
 	// Share plain container
 	if err := r.fmsClient.ShareDisk(r.plainContainer, "", false); err != nil {
 		r.Fatal("Share Plain Container", err)
@@ -200,6 +288,10 @@ func (r *SP0121Regression) TestSP0121_Opening() {
 	
 	// Open encrypted container with password
 	if err := r.fmsClient.OpenDisk(r.encryptedContainer, "test-password-1234567890abcdef"); err != nil {
+		if errors.Is(err, fmsworker.ErrUntrustedServer) {
+			// DISK-SHARE-66: no password goes to a service whose program an ordinary account could replace.
+			r.t.Skipf("the rest needs a worker FileDO may send a password to: %v", err)
+		}
 		r.Fatal("Open Encrypted Container", err)
 	}
 	r.Pass("Open Encrypted Container")
@@ -269,6 +361,13 @@ func (r *SP0121Regression) TestSP0121_Unsharing() {
 // TestSP0121_Drain tests drain behavior.
 func (r *SP0121Regression) TestSP0121_Drain() {
 	r.RequireFMSWorker()
+	if deadline, ok := r.t.Deadline(); ok {
+		if remaining, enough := sp0121HasBudget(deadline, ok, time.Now(), sp0121MinDrainBudget); !enough {
+			r.t.Skipf("skipping drain test: %v left before test timeout, need at least %v so cleanup can run", remaining.Round(time.Second), sp0121MinDrainBudget)
+			return
+		}
+	}
+	r.ensureDiskCleanup(r.plainContainer)
 	
 	// Share plain container
 	if err := r.fmsClient.ShareDisk(r.plainContainer, "", false); err != nil {
@@ -359,6 +458,11 @@ func TestSP0121_Complete(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipping SP-0121 regression in short mode")
 	}
+	if deadline, ok := t.Deadline(); ok {
+		if remaining, enough := sp0121HasBudget(deadline, ok, time.Now(), sp0121MinCompleteBudget); !enough {
+			t.Skipf("skipping SP-0121 live FMS regression: %v left before test timeout, need at least %v so cleanup can run (pass -timeout 5m or longer)", remaining.Round(time.Second), sp0121MinCompleteBudget)
+		}
+	}
 	
 	regression := NewSP0121Regression(t)
 	defer regression.Cleanup()
@@ -434,4 +538,209 @@ func TestSP0121_Transparency(t *testing.T) {
 	// 4. No disk-specific information is exposed
 	
 	t.Skip("Skipping transparency test - requires full FMS setup and SFTP client")
+}
+
+func newSP0121MockWorker(t *testing.T, respond func(req map[string]any) map[string]any) (*fmsworker.FMSWorkerClient, func() []string) {
+	t.Helper()
+	var mu sync.Mutex
+	var calls []string
+	var wg sync.WaitGroup
+	t.Cleanup(wg.Wait)
+	client := fmsworker.NewClient(`\\.\pipe\sp0121-mock`, func(_ context.Context, _ string) (net.Conn, error) {
+		cli, srv := net.Pipe()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer srv.Close()
+			var req map[string]any
+			if err := json.NewDecoder(srv).Decode(&req); err != nil {
+				return
+			}
+			typ, _ := req["type"].(string)
+			action, _ := req["action"].(string)
+			call := typ
+			if action != "" {
+				call = typ + ":" + action
+			}
+			mu.Lock()
+			calls = append(calls, call)
+			mu.Unlock()
+			var resp map[string]any
+			if typ == "GetStatus" {
+				resp = map[string]any{
+					"schemaVersion": 1,
+					"ok":            true,
+					"status": map[string]any{
+						"mode":         "service",
+						"capabilities": map[string]bool{"disk-sharing": true},
+					},
+				}
+			} else {
+				resp = respond(req)
+			}
+			_ = json.NewEncoder(srv).Encode(resp)
+		}()
+		return cli, nil
+	})
+	return client, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
+}
+
+func TestSP0121_CheckBudget(t *testing.T) {
+	now := time.Unix(1000, 0)
+	if _, ok := sp0121HasBudget(time.Time{}, false, now, 3*time.Minute); !ok {
+		t.Fatal("expected no deadline to pass budget check")
+	}
+	if rem, ok := sp0121HasBudget(now.Add(60*time.Second), true, now, 3*time.Minute); ok || rem != 60*time.Second {
+		t.Fatalf("expected 60s < 3m to fail, got rem=%v ok=%v", rem, ok)
+	}
+	if rem, ok := sp0121HasBudget(now.Add(3*time.Minute), true, now, 3*time.Minute); !ok || rem != 3*time.Minute {
+		t.Fatalf("expected exact budget to pass, got rem=%v ok=%v", rem, ok)
+	}
+	if rem, ok := sp0121HasBudget(now.Add(8*time.Minute), true, now, 3*time.Minute); !ok || rem != 8*time.Minute {
+		t.Fatalf("expected 8m > 3m to pass, got rem=%v ok=%v", rem, ok)
+	}
+}
+
+func TestSP0121_CleanupDiskPaths(t *testing.T) {
+	cases := []struct {
+		name      string
+		respond   func(req map[string]any) map[string]any
+		wantCalls []string
+		wantErr   []string
+	}{
+		{
+			name: "already unshared",
+			respond: func(req map[string]any) map[string]any {
+				return map[string]any{"schemaVersion": 2, "ok": false, "error": "disk is not shared"}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status"},
+		},
+		{
+			name: "shared open with autostart",
+			respond: func(req map[string]any) map[string]any {
+				switch req["type"] {
+				case "disk-status":
+					return map[string]any{"schemaVersion": 2, "ok": true, "disk": map[string]any{"state": "open", "autostart": true, "containerId": "id-1"}}
+				case "disk-autostart":
+					if req["enable"] != false || req["consent"] != false {
+						t.Errorf("expected autostart disable, got enable=%v consent=%v", req["enable"], req["consent"])
+					}
+				case "disk-close":
+					if req["force"] != true {
+						t.Errorf("expected force close, got force=%v", req["force"])
+					}
+				}
+				return map[string]any{"schemaVersion": 2, "ok": true}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status", "disk-autostart:set-autostart", "disk-close:close", "disk-share:unshare"},
+		},
+		{
+			name: "shared closed",
+			respond: func(req map[string]any) map[string]any {
+				if req["type"] == "disk-status" {
+					return map[string]any{"schemaVersion": 2, "ok": true, "disk": map[string]any{"state": "closed", "containerId": "id-2"}}
+				}
+				return map[string]any{"schemaVersion": 2, "ok": true}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status", "disk-share:unshare"},
+		},
+		{
+			name: "unknown state with container id still closes and unshares",
+			respond: func(req map[string]any) map[string]any {
+				if req["type"] == "disk-status" {
+					return map[string]any{"schemaVersion": 2, "ok": true, "disk": map[string]any{"state": "future-state", "containerId": "id-3"}}
+				}
+				return map[string]any{"schemaVersion": 2, "ok": true}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status", "disk-close:close", "disk-share:unshare"},
+		},
+		{
+			name: "close failure still attempts unshare and reports both",
+			respond: func(req map[string]any) map[string]any {
+				switch req["type"] {
+				case "disk-status":
+					return map[string]any{"schemaVersion": 2, "ok": true, "disk": map[string]any{"state": "open", "containerId": "id-4"}}
+				case "disk-close":
+					return map[string]any{"schemaVersion": 2, "ok": false, "error": "drain busy"}
+				case "disk-share":
+					if req["action"] == "unshare" {
+						return map[string]any{"schemaVersion": 2, "ok": false, "error": "still open"}
+					}
+				}
+				return map[string]any{"schemaVersion": 2, "ok": true}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status", "disk-close:close", "disk-share:unshare"},
+			wantErr:   []string{"drain busy", "still open"},
+		},
+		{
+			name: "status error still closes and unshares",
+			respond: func(req map[string]any) map[string]any {
+				if req["type"] == "disk-status" {
+					return map[string]any{"schemaVersion": 2, "ok": false, "error": "transient error"}
+				}
+				return map[string]any{"schemaVersion": 2, "ok": true}
+			},
+			wantCalls: []string{"GetStatus", "disk-status:status", "disk-close:close", "disk-share:unshare"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := NewSP0121Regression(t)
+			var callsFn func() []string
+			r.fmsClient, callsFn = newSP0121MockWorker(t, tc.respond)
+			err := r.cleanupDisk(`P:\temp\plain.fdd`)
+			gotCalls := callsFn()
+			if len(gotCalls) != len(tc.wantCalls) {
+				t.Fatalf("calls mismatch: got %v, want %v (err=%v)", gotCalls, tc.wantCalls, err)
+			}
+			for i := range gotCalls {
+				if gotCalls[i] != tc.wantCalls[i] {
+					t.Fatalf("call[%d] mismatch: got %v, want %v", i, gotCalls, tc.wantCalls)
+				}
+			}
+			if len(tc.wantErr) == 0 {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("expected error containing %v, got nil", tc.wantErr)
+			}
+			for _, sub := range tc.wantErr {
+				if !strings.Contains(err.Error(), sub) {
+					t.Fatalf("expected error %q to contain %q", err.Error(), sub)
+				}
+			}
+		})
+	}
+}
+
+func TestSP0121_EnsureDiskCleanupIdempotent(t *testing.T) {
+	r := NewSP0121Regression(t)
+	r.ensureDiskCleanup(`P:\temp\plain.fdd`)
+	r.ensureDiskCleanup(`P:\temp\plain.fdd`)
+	if len(r.cleanupFuncs) != 1 {
+		t.Fatalf("expected 1 registered cleanup, got %d", len(r.cleanupFuncs))
+	}
+	runs := 0
+	r.AddCleanup(func() error {
+		runs++
+		return nil
+	})
+	missing := filepath.Join(t.TempDir(), "gone.fdd")
+	r.AddCreatedFile(missing)
+	r.Cleanup()
+	r.Cleanup()
+	if runs != 1 {
+		t.Fatalf("expected cleanup to run once, ran %d times", runs)
+	}
+	if len(r.createdFiles) != 0 || len(r.cleanupFuncs) != 0 || len(r.cleanupRegistered) != 0 {
+		t.Fatalf("expected cleanup state cleared after Cleanup()")
+	}
 }

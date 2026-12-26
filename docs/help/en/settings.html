@@ -41,23 +41,25 @@
       <a class="pin" style="--x:15.5%;--y:2.2%" href="#e-group-appearance" aria-label="1, Appearance">1</a>
       <a class="pin" style="--x:16.6%;--y:4.5%" href="#e-setting-theme" aria-label="2, Theme">2</a>
       <a class="pin" style="--x:16.6%;--y:6.8%" href="#e-setting-language" aria-label="3, Language">3</a>
-      <a class="pin" style="--x:15.5%;--y:10.1%" href="#e-group-history" aria-label="4, Run history">4</a>
-      <a class="pin" style="--x:15.5%;--y:12.5%" href="#e-setting-history" aria-label="5, Write a report for every run">5</a>
-      <a class="pin" style="--x:15.5%;--y:14.8%" href="#e-group-startup" aria-label="6, Startup and notifications">6</a>
-      <a class="pin" style="--x:15.5%;--y:17.1%" href="#e-setting-startup" aria-label="7, Run at Windows startup">7</a>
-      <a class="pin" style="--x:16.6%;--y:19.4%" href="#e-setting-minimize" aria-label="9, Minimize to the tray icon">9</a>
-      <a class="pin" style="--x:16.6%;--y:22.2%" href="#e-setting-notification" aria-label="10, Notify when a job finishes">10</a>
-      <a class="pin" style="--x:15.5%;--y:25.2%" href="#e-group-windows" aria-label="11, Windows and window positions">11</a>
-      <a class="pin" style="--x:16.6%;--y:27.5%" href="#e-setting-autoplay" aria-label="12, Windows AutoPlay">12</a>
-      <a class="pin" style="--x:16.6%;--y:30.9%" href="#e-setting-commands" aria-label="14, Let other programs ask FileDO to work with my files, screen, clipboard or the network">14</a>
-      <a class="pin" style="--x:16.6%;--y:33.7%" href="#e-setting-reset" aria-label="15, Window positions">15</a>
-      <a class="pin" style="--x:15.5%;--y:37.0%" href="#e-group-context-menu" aria-label="16, Windows Explorer context menu">16</a>
+      <a class="pin" style="--x:15.5%;--y:10.0%" href="#e-group-history" aria-label="4, Run history">4</a>
+      <a class="pin" style="--x:15.5%;--y:12.3%" href="#e-setting-history" aria-label="5, Write a report for every run">5</a>
+      <a class="pin" style="--x:15.5%;--y:27.4%" href="#e-group-startup" aria-label="6, Startup and notifications">6</a>
+      <a class="pin" style="--x:15.5%;--y:29.7%" href="#e-setting-startup" aria-label="7, Run at Windows startup">7</a>
+      <a class="pin" style="--x:16.6%;--y:32.0%" href="#e-setting-minimize" aria-label="9, Minimize to the tray icon">9</a>
+      <a class="pin" style="--x:16.6%;--y:34.8%" href="#e-setting-notification" aria-label="10, Notify when a job finishes">10</a>
+      <a class="pin" style="--x:15.5%;--y:37.7%" href="#e-group-windows" aria-label="11, Windows integration">11</a>
+      <a class="pin" style="--x:16.6%;--y:40.0%" href="#e-setting-autoplay" aria-label="12, Windows AutoPlay">12</a>
+      <a class="pin" style="--x:15.5%;--y:43.7%" href="#e-group-external-control" aria-label="14, External control">14</a>
+      <a class="pin" style="--x:16.6%;--y:46.0%" href="#e-setting-commands" aria-label="15, Let other programs ask FileDO to work with my files, screen, clipboard or the network">15</a>
+      <a class="pin" style="--x:15.5%;--y:55.6%" href="#e-group-window-positions" aria-label="16, Window positions">16</a>
+      <a class="pin" style="--x:16.6%;--y:57.9%" href="#e-setting-reset" aria-label="17, Saved positions and sizes">17</a>
+      <a class="pin" style="--x:15.5%;--y:60.4%" href="#e-group-context-menu" aria-label="18, Windows Explorer context menu">18</a>
     </div>
     <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
   </figure>
 
   <h2>In this order</h2>
-  <p>Settings have no order: change any of them at any time. They are grouped as on the page - Appearance, Run history, Startup and Windows - and each group folds by its header.</p>
+  <p>Settings have no order: change any of them at any time. They are grouped as on the page - Appearance, Run history, Progress display, Startup and notifications, Windows integration, External control, Window positions, and Windows Explorer context menu - and each group folds by its header.</p>
 
   <h2>The elements</h2>
   <div class="elements">
@@ -145,9 +147,9 @@
       </div>
     </details>
     <details class="el" id="e-group-windows">
-      <summary><span class="mk">11</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Windows and window positions</span><span class="one">Windows options and window positions.</span></span></summary>
+      <summary><span class="mk">11</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Windows integration</span><span class="one">Windows integration options.</span></span></summary>
       <div class="full">
-        <p>Two things that live in Windows rather than in FileDO, and the way to put the windows back where they started.</p>
+        <p>Windows AutoPlay settings that live in Windows rather than in FileDO.</p>
       </div>
     </details>
     <details class="el" id="e-setting-autoplay">
@@ -170,8 +172,14 @@
         <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
       </div>
     </details>
+    <details class="el" id="e-group-external-control">
+      <summary><span class="mk">14</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>External control</span><span class="one">Whether other programs can ask FileDO to run commands on your files, screen, clipboard or network.</span></span></summary>
+      <div class="full">
+        <p>Controls whether scripts, scheduled tasks and other programs may request restricted commands from a running FileDO window. Only you can turn this on.</p>
+      </div>
+    </details>
     <details class="el" id="e-setting-commands">
-      <summary><span class="mk">14</span><span><span class="name">Let other programs ask FileDO to work with my files, screen, clipboard or the network</span><span class="one">Scripts and other programs can always open, ask about and close FileDO. Turn this on to let them ask for commands that read or change your files too.</span></span></summary>
+      <summary><span class="mk">15</span><span><span class="name">Let other programs ask FileDO to work with my files, screen, clipboard or the network</span><span class="one">Scripts and other programs can always open, ask about and close FileDO. Turn this on to let them ask for commands that read or change your files too.</span></span></summary>
       <div class="full">
         <p>Lets scripts, scheduled tasks and development tools ask the running FileDO for more than opening, reporting and closing. While this is off, FileDO answers only commands that change nothing of yours: showing a window, telling its state, stopping its own runs and closing. Turn it on to let them ask for commands that read or change your files, screen, clipboard or the network. Only you can turn it on - no command can change it.</p>
         <dl class="facts">
@@ -179,8 +187,14 @@
         </dl>
       </div>
     </details>
+    <details class="el" id="e-group-window-positions">
+      <summary><span class="mk">16</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Window positions</span><span class="one">Resets where FileDO windows open and how big they are.</span></span></summary>
+      <div class="full">
+        <p>Forgets saved positions and sizes so every FileDO window opens in its default place next time.</p>
+      </div>
+    </details>
     <details class="el" id="e-setting-reset">
-      <summary><span class="mk">15</span><span><span class="name">Window positions</span><span class="one">Default positions apply the next time each window opens.</span></span></summary>
+      <summary><span class="mk">17</span><span><span class="name">Saved positions and sizes</span><span class="one">Default positions apply the next time each window opens.</span></span></summary>
       <div class="full">
         <p>Forgets where you moved and resized the FileDO windows. Use it when a window has ended up off the screen or somewhere inconvenient.</p>
         <dl class="facts">
@@ -190,7 +204,7 @@
       </div>
     </details>
     <details class="el" id="e-group-context-menu">
-      <summary><span class="mk">16</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Windows Explorer context menu</span><span class="one">Adds chosen FileDO operations to the Windows Explorer right-click menu.</span></span></summary>
+      <summary><span class="mk">18</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Windows Explorer context menu</span><span class="one">Adds chosen FileDO operations to the Windows Explorer right-click menu.</span></span></summary>
       <div class="full">
         <p>Turns on a configurable FileDO.. submenu for files and folders in Windows Explorer (under Show more options on Windows 11). Choose which implemented operations appear for files and for folders, then click Apply context menu. Choosing a parameterized operation opens the FileDO window pre-filled with that path so you can pick options before running.</p>
         <dl class="facts">
@@ -200,7 +214,7 @@
       </div>
     </details>
     <details class="el" id="e-help">
-      <summary><span class="mk">17</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Opens the page you are reading.</span></span></summary>
+      <summary><span class="mk">19</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Opens the page you are reading.</span></span></summary>
       <div class="full">
         <p>Every FileDO window has this button in its top-right corner. It opens the help page of the window you are in, with a picture and every part explained, in your language.</p>
         <dl class="facts">
@@ -221,7 +235,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Captured against FileDO 2612161400, 2026-12-16.</span>
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Help index</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

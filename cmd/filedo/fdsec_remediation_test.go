@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/blake2b"
 
 	"filedo/fdsec"
+	"filedo/inspectrule"
 	"filedo/statedir"
 )
 
@@ -319,6 +320,37 @@ func TestOneCharacterFileIsSecured(t *testing.T) {
 	}
 }
 
+// TestOneCharacterFolderIsFolder is FILEDO-1146.
+func TestOneCharacterFolderIsFolder(t *testing.T) {
+	dir := t.TempDir()
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	if err := os.Mkdir(filepath.Join(dir, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "b"), []byte("one letter"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ in, want string }{
+		{"a", "folder"},
+		{"a:", "device"},
+		{"b", "file"},
+		{"b:", "device"},
+		{"z", "device"},
+	} {
+		if got := fdsecTargetKind(tc.in); got != tc.want {
+			t.Errorf("fdsecTargetKind(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
 // TestRevealRwWithoutDash is FDSEC-13.
 func TestRevealRwWithoutDash(t *testing.T) {
 	dir, payload := workdir(t)
@@ -398,15 +430,15 @@ func TestKeyfileDigestIsStreamedAndUnchanged(t *testing.T) {
 
 // TestReparseTagClassification is FDSEC-11.
 func TestReparseTagClassification(t *testing.T) {
-	data := []uint32{0x9000001A, 0x9000101A, 0x9000F01A, reparseTagDedup, reparseTagWOF, reparseTagOneDrive}
+	data := []uint32{0x9000001A, 0x9000101A, 0x9000F01A, 0x80000013, 0x80000017, 0x80000021}
 	links := []uint32{reparseTagSymlink, reparseTagMountPoint, reparseTagAppExecLink, 0x12345678}
 	for _, tag := range data {
-		if !fdsecDataReparseTag(tag) {
+		if !inspectrule.DataReparseTag(tag) {
 			t.Errorf("tag %#x is data and must be allowed", tag)
 		}
 	}
 	for _, tag := range links {
-		if fdsecDataReparseTag(tag) {
+		if inspectrule.DataReparseTag(tag) {
 			t.Errorf("tag %#x must be refused", tag)
 		}
 	}
@@ -475,5 +507,31 @@ func TestHistoryErrorIsScreened(t *testing.T) {
 		// format holds and no file system here can create is a destination
 		// failure (exit 5), not a damaged container. It used to be ErrDamaged.
 		t.Fatalf("a valid sealed name the destination cannot create was reported as damage: %v", nerr)
+	}
+}
+
+func TestFdsecOpenPromptNamesFileWithoutCreationJargon(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{`C:\dir\notes.fd-sec`, "Enter password to open notes.fd-sec (input is hidden): "},
+		{"notes.fd-sec", "Enter password to open notes.fd-sec (input is hidden): "},
+		{"", "Enter password to open container (input is hidden): "},
+		{".", "Enter password to open container (input is hidden): "},
+		{"..", "Enter password to open container (input is hidden): "},
+		{"/", "Enter password to open container (input is hidden): "},
+		{`\`, "Enter password to open container (input is hidden): "},
+		{`C:\`, "Enter password to open container (input is hidden): "},
+	}
+	for _, tc := range cases {
+		got := fdsecOpenPrompt(tc.in)
+		if got != tc.want {
+			t.Errorf("fdsecOpenPrompt(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+		low := strings.ToLower(got)
+		if strings.Contains(low, "no echo") || strings.Contains(low, "obfuscation") {
+			t.Errorf("fdsecOpenPrompt(%q) contains creation jargon: %q", tc.in, got)
+		}
 	}
 }

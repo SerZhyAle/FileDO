@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="de" data-lang="de" data-page-lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0f0a" />
+    <link rel="canonical" href="https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="x-default" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="en" href="https://serzhyale.github.io/FileDO/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="de" href="https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html" />
+    <link rel="alternate" hreflang="fr" href="https://serzhyale.github.io/FileDO/fr/commander/sort-and-rename.html" />
+    <link rel="icon" type="image/png" href="../../assets/filedo.png" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html" />
+    <meta property="og:image" content="https://serzhyale.github.io/FileDO/assets/commander-card.png" />
+    <meta property="og:image:width" content="1164" />
+    <meta property="og:image:height" content="752" />
+    <meta property="og:image:alt" content="FileDO-Commander-Fenster mit zwei Dateifeldern" />
+    <meta property="og:title" content="Sortieren, synchronisieren, umbenennen - FileDO Commander" />
+    <meta property="og:description" content="Dateien per Ziffer sortieren, mit Vorlagen und CyrFlip mehrfach umbenennen, zwei Ordner vergleichen und synchronisieren sowie Duplikate prüfen." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "name": "Sortieren, synchronisieren, umbenennen - FileDO Commander",
+        "headline": "Sortieren, synchronisieren, umbenennen - FileDO Commander",
+        "description": "Dateien per Ziffer sortieren, mit Vorlagen und CyrFlip mehrfach umbenennen, zwei Ordner vergleichen und synchronisieren sowie Duplikate prüfen.",
+        "url": "https://serzhyale.github.io/FileDO/de/commander/sort-and-rename.html",
+        "inLanguage": ["de"],
+        "image": "https://serzhyale.github.io/FileDO/assets/commander-card.png",
+        "isPartOf": { "@type": "WebSite", "name": "FileDO", "url": "https://serzhyale.github.io/FileDO/" },
+        "about": { "@type": "SoftwareApplication", "name": "FileDO Commander", "operatingSystem": "Windows 10, Windows 11", "applicationCategory": "UtilitiesApplication" },
+        "author": { "@type": "Person", "name": "Serhii Zhyhunenko" }
+      }
+    </script>
+    <title>Sortieren, synchronisieren, umbenennen - FileDO Commander</title>
+    <meta name="description" content="Dateien per Ziffer sortieren, mit Vorlagen und CyrFlip mehrfach umbenennen, zwei Ordner vergleichen und synchronisieren sowie Duplikate prüfen." />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("sza-theme");
+          if (t !== "dark" && t !== "light") t = (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+          document.documentElement.dataset.theme = t;
+          document.documentElement.dataset.lang = "de";
+          document.documentElement.lang = "de";
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="../../kit/sza-kit.css" />
+    <link rel="stylesheet" href="../../kit/uikit/tokens.css" />
+    <link rel="stylesheet" href="../../kit/uikit/glyphs.css" />
+    <link rel="stylesheet" href="../../kit/uikit/sza-uikit.css" />
+    <link rel="stylesheet" href="../../guides/guide.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main"><span data-l="de">Zum Inhalt</span></a>
+    <div class="bg-blobs"><div class="blob blob-1"></div><div class="blob blob-2"></div><div class="blob blob-3"></div></div>
+    <header class="site-header">
+      <a class="brand" href="../"><span class="mark" aria-hidden="true"></span>FileDO<span class="dot">.</span></a>
+      <nav class="nav" aria-label="Primary">
+        <a href="index.html"><span data-l="de">Commander</span></a>
+        <a href="first-steps.html"><span data-l="de">Erste Schritte</span></a>
+        <a href="keys.html"><span data-l="de">Tasten</span></a>
+        <a href="settings.html"><span data-l="de">Einstellungen</span></a>
+      </nav>
+      <div class="hdr-controls">
+        <button type="button" class="theme-btn" id="themeBtn" aria-label="Zum hellen Design wechseln" title="Zum hellen Design wechseln"><span class="gi gi-theme" aria-hidden="true"></span></button>
+      </div>
+    </header>
+    <main id="main" class="guide-main">
+      <div class="guide-hero">
+        <p class="eyebrow"><a href="index.html">FileDO Commander</a></p>
+        <h1><span data-l="de">Sortieren, synchronisieren und umbenennen</span></h1>
+        <p class="lead"><span data-l="de">Dateien per Ziffer in zehn Zielordner sortieren, viele Dateien mit Live-Vorschau umbenennen, zwei Ordner vergleichen und synchronisieren sowie Duplikate prüfen - jede Änderung läuft als ein FileDO-Auftrag mit einem Rückgängig.</span></p>
+      </div>
+
+      <section class="section" id="destinations">
+        <h2><span data-l="de">Ihre zehn Zielordner</span></h2>
+        <p><span data-l="de">Die Leiste <strong>Sortieren nach</strong> über den Dateifeldern zeigt die Ziffern 1 bis 9 und 0 mit ihren Ordnern. Diese Ordner legen Sie in FastMediaSorter fest; Commander liest sie nur und ändert sie nie.</span></p>
+        <p><span data-l="de">Eine Ziffer ohne Ordner ist als <em>nicht festgelegt</em> markiert, ein nicht erreichbarer Ordner als <em>nicht verfügbar</em>. Beide erhalten nichts.</span></p>
+      </section>
+
+      <section class="section" id="by-digit">
+        <h2><span data-l="de">Mit einer Taste verschieben oder kopieren</span></h2>
+        <p><span data-l="de">Drücken Sie <kbd>Strg+Umschalt+D</kbd> oder klicken Sie auf die Leiste, um das Sortieren zu beginnen. Eine Ziffer verschiebt die markierten Dateien oder, ohne Markierung, die Datei unter dem Cursor. <kbd>Umschalt</kbd> mit Ziffer kopiert sie. <kbd>Esc</kbd> beendet das Sortieren.</span></p>
+        <p><span data-l="de">Nach dem Verschieben springt der Cursor zur nächsten Datei, sodass Sie gleich die nächste Ziffer drücken können; das lässt sich auf der <a href="settings.html#sort-to">Einstellungsseite „Sortieren nach“</a> abschalten. Außerhalb des Sortierens arbeiten die Ziffern wie gewohnt.</span></p>
+      </section>
+
+      <section class="section" id="safety">
+        <h2><span data-l="de">Nichts wird überschrieben</span></h2>
+        <p><span data-l="de">Eine Datei, die im Zielordner schon vorhanden ist, bleibt unverändert, und Commander nennt sie. Das Sortieren in den Ordner, in dem die Datei bereits liegt, wird abgelehnt. Sortiert werden nur Dateien und Ordner auf dem Datenträger.</span></p>
+        <p><span data-l="de">Jedes Verschieben und Kopieren ist ein <a href="jobs.html">Auftrag</a> von FileDO, wie die mit den Kopier- und Verschiebetasten gestarteten.</span></p>
+      </section>
+
+      <section class="section" id="folder-tree">
+        <h2><span data-l="de">Der Ordnerbaum</span></h2>
+        <p><span data-l="de"><kbd>Alt+F10</kbd> öffnet einen Baum Ihrer Laufwerke und Ordner; im Tastenschema von Total Commander öffnet ihn auch <kbd>Strg+F8</kbd>. Wählen Sie einen Ordner und drücken Sie <kbd>Eingabe</kbd>, und das aktive Feld wechselt dorthin.</span></p>
+        <p><span data-l="de">Sie können auch Dateien und Ordner aus einem Dateifeld auf einen Ordner im Baum ziehen. Der Baum bleibt neben den Dateifeldern offen, und ganz oben stehen die erreichbaren Ordner aus <strong>Sortieren nach</strong>. Ablegen verschiebt immer und kopiert nie: Commander fragt vorher (außer Sie haben diese Frage abgeschaltet), nichts wird überschrieben, das Verschieben läuft als <a href="jobs.html">Auftrag</a> von FileDO, und <kbd>Strg+Z</kbd> im Hauptfenster nimmt es zurück.</span></p>
+      </section>
+
+      <section class="section" id="multi-rename">
+        <h2><span data-l="de">Viele Dateien auf einmal umbenennen</span></h2>
+        <p><span data-l="de">Markieren Sie Dateien oder Ordner und drücken Sie <kbd>Strg+M</kbd> (<strong>Mehrfach umbenennen..</strong>). Neue Namen entstehen aus Text und Platzhaltern: <code>[N]</code> Name, <code>[E]</code> Erweiterung, <code>[C]</code> Zähler, <code>[Y] [M] [D] [h] [m] [s]</code> Dateidatum, <code>[T]</code> Aufnahmedatum, <code>[A]</code> Interpret, <code>[I]</code> Titel, <code>[P]</code> übergeordneter Ordner, <code>[PN]</code> Produktname und <code>[V]</code> Version, dazu Suchen und Ersetzen (optional mit regulären Ausdrücken), Groß- und Kleinschreibung sowie Zähler mit Startwert, Schritt und Stellen.</span></p>
+        <p><span data-l="de">Sechs fertige Vorlagen füllen die Felder für häufige Aufgaben: Interpret und Titel aus Musik-Tags, Name und Aufnahmedatum, Unterstriche zu Leerzeichen, Kleinbuchstaben, Name des übergeordneten Ordners sowie Produktname und Version. Ist CyrFlip installiert, korrigiert ein optionaler Schritt im falschen Tastaturlayout oder mit Feststelltaste getippte Namen direkt in der Vorschau; dieser Schritt lässt sich auf der <a href="settings.html#rename-presets">Einstellungsseite „Umbenennungsvorlagen“</a> ausblenden.</span></p>
+        <p><span data-l="de">Jede Eingabe aktualisiert die Tabelle aus alten und neuen Namen, bevor etwas auf dem Datenträger passiert. Konflikte, ungültige Namen und fehlende Metadaten werden markiert und sperren den Start bis zur Korrektur; Namenswechsel über Kreuz und reine Groß-/Kleinschreibungsänderungen laufen sauber durch. Start führt einen FileDO-<a href="jobs.html">Auftrag</a> aus, rollt bei Fehlern zurück, und ein <kbd>Strg+Z</kbd> stellt alle Namen wieder her. <a href="../../help/de/commander-multi-rename.html">Hilfe: Mehrfach umbenennen</a>.</span></p>
+      </section>
+
+      <section class="section" id="compare-sync">
+        <h2><span data-l="de">Zwei Ordner vergleichen und synchronisieren</span></h2>
+        <p><span data-l="de">Öffnen Sie in jedem Feld einen Ordner und wählen Sie <strong>Ordner vergleichen</strong> unter den FileDO-Werkzeugen (oder <kbd>Strg+F8</kbd> im Schema Norton Commander / DOS Navigator; im Total-Commander-Schema markiert <kbd>Umschalt+F2</kbd> Unterschiede zwischen beiden Feldern). Standardmäßig vergleicht FileDO Dateiinhalte per Prüfsumme; für eine schnellere Prüfung gibt es <strong>Schnell: nur Größe und Datum</strong> sowie optional <strong>Unterordner einbeziehen</strong>. Beide Vorgaben stehen auf der <a href="settings.html#compare-sync">Einstellungsseite „Vergleichen und synchronisieren“</a>.</span></p>
+        <p><span data-l="de">Die Liste zeigt beide Seiten mit Filtern (<strong>Alle</strong>, <strong>Unterschiede</strong>, <strong>Nicht gewählt</strong>, <strong>Löschungen</strong>) und einer Richtungsschaltfläche pro Zeile. Einseitige Dateien stehen zunächst auf Kopieren zur anderen Seite; unterschiedliche Dateien beginnen als <strong>Nicht gewählt</strong>, bis Sie eine Seite festlegen, und Löschen wird nie automatisch gewählt.</span></p>
+        <p><span data-l="de"><strong>Synchronisieren</strong> führt alle gewählten Kopien in beide Richtungen und Löschungen als einen atomaren FileDO-<a href="jobs.html">Auftrag</a> aus. Ersetzte und gelöschte Dateien wandern in den Papierkorb, ein nach dem Vergleich geänderter Ordner bricht den Lauf vor jedem Schreibvorgang ab, Fehler oder Stopp machen begonnene Schritte rückgängig, und ein <kbd>Strg+Z</kbd> stellt beide Seiten wieder her. <a href="../../help/de/commander-compare-folders.html">Hilfe: Ordner vergleichen</a>.</span></p>
+      </section>
+
+      <section class="section" id="duplicates">
+        <h2><span data-l="de">Doppelte Dateien prüfen</span></h2>
+        <p><span data-l="de">Wählen Sie <strong>Duplikate finden</strong> unter den FileDO-Werkzeugen, um die markierten Ordner im Hintergrund zu durchsuchen, während Sie weiterarbeiten. FileDO gruppiert Dateien nach dem tatsächlichen Inhalt, nie allein nach der Größe; Sie können die Suche jederzeit anhalten, und wenn Einträge nicht lesbar waren, werden die Gruppen gezeigt, das Entfernen bleibt aber gesperrt.</span></p>
+        <p><span data-l="de">Die Ergebnisse erscheinen seitenweise mit bis zu 100 Gruppen samt vollständigem Pfad und Datum, ohne Vorauswahl. Wählen Sie pro Gruppe mit <strong>Neueste behalten</strong>, <strong>Älteste behalten</strong>, <strong>Aus diesem Ordner behalten</strong> oder von Hand aus, welche Kopie bleibt.</span></p>
+        <p><span data-l="de"><strong>Übrige Kopien in den Papierkorb</strong> wird aktiv, sobald jede Gruppe auf allen Seiten eine zu behaltende Kopie hat, und läuft als ein FileDO-<a href="jobs.html">Auftrag</a>. Wurde eine Datei nach der Suche geändert, wird nichts entfernt; andernfalls stellt ein <kbd>Strg+Z</kbd> alle entfernten Kopien wieder her, solange sie im Papierkorb liegen. <a href="../../help/de/commander-duplicates.html">Hilfe: Doppelte Dateien</a>.</span></p>
+      </section>
+    </main>
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-bottom">
+          <span>© 2026 Serhii Zhyhunenko</span>
+          <nav aria-labelledby="footerLinksTitle">
+            <span class="sr-only" id="footerLinksTitle"><span data-l="de">Website-Links</span></span>
+            <a href="../guides/index.html"><span data-l="de">Anleitungen</span></a> · <a href="../">FileDO</a> · <a href="../../guides/support.html"><span data-l="de">Support</span></a> · <a href="https://sza.od.ua">sza.od.ua</a> · <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a> · <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+          </nav>
+        </div>
+      </div>
+    </footer>
+    <script src="../../kit/uikit/sza-uikit.js"></script>
+    <script src="../../guides/guide.js"></script>
+  </body>
+</html>

@@ -73,6 +73,18 @@ func TestNoHist_StripQueryNoHist(t *testing.T) {
 			wantArgs: []string{"git", "--", "nohist"},
 			wantSaw:  true,
 		},
+		{
+			name:     "past literal text value nohist preserved",
+			in:       []string{"past", "processes", "--text", "nohist"},
+			wantArgs: []string{"past", "processes", "--text", "nohist"},
+			wantSaw:  false,
+		},
+		{
+			name:     "past with trailing nohist stripped",
+			in:       []string{"past", "processes", "--last", "30m", "nohist"},
+			wantArgs: []string{"past", "processes", "--last", "30m"},
+			wantSaw:  true,
+		},
 	}
 	for _, tc := range cases {
 		got, saw := stripQueryNoHist(tc.in)

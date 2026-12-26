@@ -13,7 +13,7 @@ Imports Sza.UiKit.Theme
 ' and LayoutProbe-safe sizing/automation attributes.
 Friend Module WpfControlKit
 
-    ' FileDO's own two control templates (ControlStyles.xaml). Every other control takes a Kit.* style: a stock
+    ' FileDO's own three control templates (ControlStyles.xaml). Every other control takes a Kit.* style: a stock
     ' WPF template paints its own light-theme colours, so its text is lost on the dark theme.
     Private ReadOnly OwnStyles As New Lazy(Of ResourceDictionary)(
         Function() New ResourceDictionary() With {
@@ -22,6 +22,24 @@ Friend Module WpfControlKit
 
     Public Sub ApplyKitStyle(ctrl As FrameworkElement, styleKey As String)
         ctrl.SetResourceReference(FrameworkElement.StyleProperty, styleKey)
+    End Sub
+
+    Public Sub ApplyOwnStyle(ctrl As FrameworkElement, styleKey As String)
+        ctrl.Style = OwnStyle(styleKey)
+    End Sub
+
+    ' For a style handed to a list or a view rather than set on one element.
+    Public Function OwnStyle(styleKey As String) As Style
+        Return DirectCast(OwnStyles.Value(styleKey), Style)
+    End Function
+
+    ' Merges ControlStyles.xaml after KitApp's Generic.xaml so Dialog.* answer button overrides win
+    ' (fixes FocusRect hugging/clipping label text in Sza.UiKit 0.15.0; tracked in fms-lite:FMSWIN-1089).
+    Friend Sub ApplyDialogStyleOverrides(resources As ResourceDictionary)
+        If resources Is Nothing Then Return
+        Dim dict = OwnStyles.Value
+        Dim merged = resources.MergedDictionaries
+        If Not merged.Contains(dict) Then merged.Add(dict)
     End Sub
 
     ' The role a status text is written in. Success, Info, Warning and Danger are mark and fill tones; as text
@@ -57,6 +75,15 @@ Friend Module WpfControlKit
             card.SetResourceReference(Border.BorderBrushProperty, ThemeResources.Key("Border"))
         End If
     End Sub
+
+    ' The stock bar keeps its template and takes the palette's fill and track: left alone it paints Windows' green.
+    Public Function MakeProgressBar() As ProgressBar
+        Dim bar As New ProgressBar() With {.Height = 14, .Minimum = 0, .Maximum = 100}
+        bar.SetResourceReference(Control.ForegroundProperty, ThemeResources.Key("Accent"))
+        bar.SetResourceReference(Control.BackgroundProperty, ThemeResources.Key("Control"))
+        bar.SetResourceReference(Control.BorderBrushProperty, ThemeResources.Key("Border"))
+        Return bar
+    End Function
 
     Public Function MakeStepHeader(text As String) As TextBlock
         Dim tb As New TextBlock() With {
@@ -104,6 +131,35 @@ Friend Module WpfControlKit
         If Not Double.IsNaN(width) Then tb.Width = width
         AutomationProperties.SetName(tb, accessibleName)
         Return tb
+    End Function
+
+    ' Wraps a TextBox with a non-interactive muted placeholder overlay shown while the box is empty.
+    Public Function WrapWithPlaceholder(box As TextBox, placeholderText As String, ByRef placeholderLabel As TextBlock) As Grid
+        Dim host As New Grid() With {
+            .VerticalAlignment = VerticalAlignment.Center
+        }
+        If Not Double.IsNaN(box.Width) Then
+            host.Width = box.Width
+            box.Width = Double.NaN
+        End If
+        Dim lbl As New TextBlock() With {
+            .Text = If(placeholderText, ""),
+            .IsHitTestVisible = False,
+            .VerticalAlignment = VerticalAlignment.Center,
+            .Margin = New Thickness(10, 0, 8, 0),
+            .Visibility = If(String.IsNullOrEmpty(box.Text) AndAlso Not String.IsNullOrEmpty(placeholderText),
+                             Visibility.Visible, Visibility.Collapsed)
+        }
+        lbl.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key("TextMuted"))
+        AddHandler box.TextChanged,
+            Sub()
+                lbl.Visibility = If(String.IsNullOrEmpty(box.Text) AndAlso Not String.IsNullOrEmpty(lbl.Text),
+                                    Visibility.Visible, Visibility.Collapsed)
+            End Sub
+        host.Children.Add(box)
+        host.Children.Add(lbl)
+        placeholderLabel = lbl
+        Return host
     End Function
 
     Public Function MakeCheckBox(caption As String, Optional margin As Thickness = Nothing) As CheckBox
@@ -297,7 +353,7 @@ Friend NotInheritable Class SecretPairControl
     Public Event TextChanged()
 
     Public Sub New(accessibleName As String, Optional width As Double = Double.NaN)
-        WpfControlKit.ApplyKitStyle(PasswordBox, "Kit.PasswordBox")
+        WpfControlKit.ApplyOwnStyle(PasswordBox, "FileDo.PasswordBox")
         WpfControlKit.ApplyKitStyle(RevealBox, "Kit.TextBox")
         PasswordBox.MinHeight = 28
         PasswordBox.Padding = New Thickness(8, 4, 8, 4)
@@ -385,6 +441,9 @@ Public NotInheritable Class WpfCheckOptionsPanel
         Number
         Text
         Choice
+        OpenFile
+        SaveFile
+        ExclusivePair
     End Enum
 
     Private NotInheritable Class FlagControl
@@ -393,6 +452,11 @@ Public NotInheritable Class WpfCheckOptionsPanel
         Public Property CheckEditor As CheckBox
         Public Property ComboEditor As ComboBox
         Public Property TextEditor As TextBox
+        Public Property PairNames As String()
+        Public Property PairDefaultRadio As RadioButton
+        Public Property PairRadios As RadioButton()
+        Public Property ChoiceValues As String()
+        Public Property IsAdvanced As Boolean
     End Class
 
     Private Shared ReadOnly DecimalOptions As String() = {
@@ -405,17 +469,33 @@ Public NotInheritable Class WpfCheckOptionsPanel
         Return WpfUiHelpers.IsWholeNumber(value)
     End Function
 
+    Private Shared _nextInstanceId As Integer = 0
+    Private ReadOnly _instanceId As Integer
+    Private ReadOnly _ownerProvider As Func(Of IntPtr)
     Private ReadOnly _dict As Dictionary(Of String, String)
     Private ReadOnly _flags As New List(Of FlagControl)()
     Private _suspendEvents As Boolean = False
+    Private _reportFlag As FlagControl
+    Private _reportFileFlag As FlagControl
+    Private _reportFileRow As UIElement
+    Private _advancedToggleBtn As Button
+    Private _advancedPanel As StackPanel
+    Private _advancedExpanded As Boolean = False
 
-    Public Sub New()
+    Public Sub New(Optional ownerProvider As Func(Of IntPtr) = Nothing)
+        _instanceId = System.Threading.Interlocked.Increment(_nextInstanceId)
+        _ownerProvider = ownerProvider
         _dict = Localization.GetDict(ShellSettings.Language())
         Orientation = Orientation.Vertical
         Margin = New Thickness(0, 6, 0, 0)
         UseLayoutRounding = True
         BuildContent()
     End Sub
+
+    Private Function OwnerHandle() As IntPtr
+        If _ownerProvider Is Nothing Then Return IntPtr.Zero
+        Return _ownerProvider.Invoke()
+    End Function
 
     Private Function L(key As String) As String
         Dim v As String = Nothing
@@ -424,122 +504,377 @@ Public NotInheritable Class WpfCheckOptionsPanel
     End Function
 
     Private Sub BuildContent()
-        Dim notice = WpfControlKit.MakeLabel(L("chk_panel_hint"), "TextMuted")
-        notice.Margin = New Thickness(0, 0, 0, 6)
-        Children.Add(notice)
+        Dim commonHint = WpfControlKit.MakeLabel(L("chk_common_hint"), "TextMuted")
+        commonHint.Margin = New Thickness(0, 0, 0, 6)
+        Children.Add(commonHint)
 
-        BuildGroup("chk_group_scope", New String() {
+        Dim commonFlow As New WrapPanel() With {
+            .Orientation = Orientation.Horizontal,
+            .Margin = New Thickness(0, 0, 0, 2)
+        }
+        commonFlow.Children.Add(MakeChoice(
+            "mode",
+            New String() {"quick", "balanced", "deep", "full"},
+            L("chk_lbl_mode"),
+            L("chk_default"),
+            New String() {L("chk_mode_quick"), L("chk_mode_balanced"), L("chk_mode_deep"), L("chk_mode_full")},
+            isAdvanced:=False))
+        commonFlow.Children.Add(MakeField("threshold", FlagKind.Number, displayLabel:=L("chk_lbl_threshold"), isAdvanced:=False))
+        commonFlow.Children.Add(MakeChoice(
+            "single-reader",
+            New String() {"auto", "on", "off"},
+            L("chk_lbl_single_reader"),
+            L("chk_default"),
+            New String() {L("chk_sr_auto"), L("chk_sr_on"), L("chk_sr_off")},
+            isAdvanced:=False))
+        commonFlow.Children.Add(MakeChoice(
+            "report",
+            New String() {"csv", "json"},
+            L("chk_lbl_report"),
+            L("chk_report_none"),
+            New String() {L("chk_report_csv"), L("chk_report_json")},
+            isAdvanced:=False))
+        _reportFlag = _flags(_flags.Count - 1)
+        Children.Add(commonFlow)
+
+        _reportFileRow = MakePathField("report-file", isSave:=True, displayLabel:=L("chk_lbl_report_file"), isAdvanced:=False)
+        _reportFileFlag = _flags(_flags.Count - 1)
+        _reportFileRow.Visibility = Visibility.Collapsed
+        Children.Add(_reportFileRow)
+
+        _advancedToggleBtn = WpfControlKit.MakeGlyphButton(L("chk_advanced_show"), "nav.expand", Nothing, New Thickness(0, 4, 0, 2))
+        _advancedToggleBtn.HorizontalAlignment = HorizontalAlignment.Left
+        AutomationProperties.SetAutomationId(_advancedToggleBtn, "check:advanced-toggle")
+        AddHandler _advancedToggleBtn.Click, Sub() ToggleAdvanced()
+        Children.Add(_advancedToggleBtn)
+
+        _advancedPanel = New StackPanel() With {
+            .Orientation = Orientation.Vertical,
+            .Visibility = Visibility.Collapsed,
+            .Margin = New Thickness(0, 4, 0, 0)
+        }
+        Dim advNotice = WpfControlKit.MakeLabel(L("chk_panel_hint"), "TextMuted")
+        advNotice.Margin = New Thickness(0, 2, 0, 4)
+        _advancedPanel.Children.Add(advNotice)
+
+        BuildGroup(_advancedPanel, "chk_group_scope", New String() {
             "min-mb|number", "max-mb|number", "include-ext|text", "exclude-ext|text",
-            "max-files|number", "max-seconds|number", "good-list|text"
-        })
+            "max-files|number", "max-seconds|number", "good-list|open-file"
+        }, isAdvanced:=True)
 
-        BuildGroup("chk_group_reading", New String() {
-            "mode|choice|quick,balanced,deep", "threshold|number", "warmup|number",
-            "warmup-idle|number", "workers|number", "buf-kb|number",
-            "balanced-min-mb|number", "single-reader|choice|auto,on,off"
-        })
+        BuildGroup(_advancedPanel, "chk_group_reading", New String() {
+            "warmup|number", "warmup-idle|number", "workers|number", "buf-kb|number",
+            "balanced-min-mb|number"
+        }, isAdvanced:=True)
 
-        BuildGroup("chk_group_pacing", New String() {
+        BuildGroup(_advancedPanel, "chk_group_pacing", New String() {
             "hdd-sleep-ms|number", "max-sleep-ms|number", "sleep-step-ms|number",
             "ewma-alpha|number", "ewma-high-frac|number", "ewma-low-frac|number"
-        })
+        }, isAdvanced:=True)
 
-        BuildGroup("chk_group_run", New String() {
-            "precount|bool", "no-precount|bool", "dry-run|bool", "resume|bool",
-            "verbose|bool", "quiet|bool", "report|choice|csv,json", "report-file|text"
-        })
+        BuildGroup(_advancedPanel, "chk_group_run", New String() {
+            "dry-run|bool", "resume|bool",
+            "precount,no-precount|exclusive", "verbose,quiet|exclusive"
+        }, isAdvanced:=True)
+
+        Children.Add(_advancedPanel)
     End Sub
 
-    Private Sub BuildGroup(titleKey As String, specs As String())
+    Private Sub BuildGroup(container As Panel, titleKey As String, specs As String(), isAdvanced As Boolean)
         Dim head = WpfControlKit.MakeLabel(L(titleKey), "TextPrimary", bold:=True)
         head.Margin = New Thickness(0, 8, 0, 4)
-        Children.Add(head)
+        container.Children.Add(head)
 
         Dim flow As New WrapPanel() With {
             .Orientation = Orientation.Horizontal,
             .Margin = New Thickness(0, 0, 0, 4)
         }
+        Dim extraRows As New List(Of UIElement)()
 
         For Each spec In specs
             Dim parts = spec.Split("|"c)
             Dim name = parts(0)
             Select Case parts(1)
-                Case "bool" : flow.Children.Add(MakeBool(name))
-                Case "choice" : flow.Children.Add(MakeChoice(name, parts(2).Split(","c)))
-                Case "number" : flow.Children.Add(MakeField(name, FlagKind.Number))
-                Case Else : flow.Children.Add(MakeField(name, FlagKind.Text))
+                Case "bool" : flow.Children.Add(MakeBool(name, isAdvanced))
+                Case "choice"
+                    Dim vals = parts(2).Split(","c)
+                    flow.Children.Add(MakeChoice(name, vals, Nothing, L("chk_default"), vals, isAdvanced))
+                Case "number" : flow.Children.Add(MakeField(name, FlagKind.Number, isAdvanced:=isAdvanced))
+                Case "exclusive" : extraRows.Add(MakeExclusivePair(name.Split(","c), isAdvanced))
+                Case "open-file" : extraRows.Add(MakePathField(name, isSave:=False, isAdvanced:=isAdvanced))
+                Case "save-file" : extraRows.Add(MakePathField(name, isSave:=True, isAdvanced:=isAdvanced))
+                Case Else : flow.Children.Add(MakeField(name, FlagKind.Text, isAdvanced:=isAdvanced))
             End Select
         Next
 
-        Children.Add(flow)
+        If flow.Children.Count > 0 Then container.Children.Add(flow)
+        For Each row In extraRows
+            container.Children.Add(row)
+        Next
     End Sub
 
-    Private Function MakeBool(name As String) As UIElement
+    Private Function MakeExclusivePair(names As String(), Optional isAdvanced As Boolean = False) As UIElement
+        Dim groupName = "chk_" & _instanceId.ToString(System.Globalization.CultureInfo.InvariantCulture) & "_" & String.Join("_", names)
+        Dim row As New WrapPanel() With {
+            .Orientation = Orientation.Horizontal,
+            .Margin = New Thickness(0, 2, 0, 4)
+        }
+        Dim defRb = WpfControlKit.MakeRadioButton(L("chk_default"), groupName, New Thickness(0, 2, 16, 2))
+        AutomationProperties.SetName(defRb, "--" & String.Join(" / --", names) & ": " & L("chk_default"))
+        defRb.IsChecked = True
+        AddHandler defRb.Checked,
+            Sub()
+                If Not _suspendEvents Then UpdateAdvancedToggleCaption()
+                Raise()
+            End Sub
+        row.Children.Add(defRb)
+
+        Dim radios(names.Length - 1) As RadioButton
+        For i = 0 To names.Length - 1
+            Dim optName = names(i)
+            Dim rb = WpfControlKit.MakeRadioButton("--" & optName, groupName, New Thickness(0, 2, 16, 2))
+            rb.FontFamily = New FontFamily("Consolas")
+            rb.ToolTip = L("chk_" & optName)
+            AddHandler rb.Checked,
+                Sub()
+                    If Not _suspendEvents Then UpdateAdvancedToggleCaption()
+                    Raise()
+                End Sub
+            radios(i) = rb
+            row.Children.Add(rb)
+        Next
+
+        _flags.Add(New FlagControl With {
+            .Name = String.Join(",", names),
+            .Kind = FlagKind.ExclusivePair,
+            .PairNames = names,
+            .PairDefaultRadio = defRb,
+            .PairRadios = radios,
+            .IsAdvanced = isAdvanced
+        })
+        Return row
+    End Function
+
+    Private Function MakePathField(name As String, isSave As Boolean, Optional displayLabel As String = Nothing, Optional isAdvanced As Boolean = False) As UIElement
+        Dim hasPlain = Not String.IsNullOrEmpty(displayLabel)
+        Dim labelText = If(hasPlain, displayLabel, "--" & name)
+        Dim row As New Grid() With {.Margin = New Thickness(0, 2, 0, 6)}
+        row.ColumnDefinitions.Add(New ColumnDefinition() With {.Width = GridLength.Auto})
+        row.ColumnDefinitions.Add(New ColumnDefinition() With {.Width = New GridLength(1, GridUnitType.Star)})
+        row.ColumnDefinitions.Add(New ColumnDefinition() With {.Width = GridLength.Auto})
+
+        Dim caption As New TextBlock() With {
+            .Text = labelText,
+            .VerticalAlignment = VerticalAlignment.Center,
+            .Margin = New Thickness(0, 0, 8, 0),
+            .ToolTip = L("chk_" & name)
+        }
+        If Not hasPlain Then caption.FontFamily = New FontFamily("Consolas")
+        caption.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(If(hasPlain, "TextPrimary", "TextMuted")))
+
+        Dim box = WpfControlKit.MakeTextBox(labelText)
+        box.MinWidth = 260
+        box.Margin = New Thickness(0, 0, 8, 0)
+        box.ToolTip = L("chk_" & name)
+        AddHandler box.TextChanged,
+            Sub()
+                If Not _suspendEvents Then
+                    UpdateReportFileVisibility()
+                    UpdateAdvancedToggleCaption()
+                End If
+                Raise()
+            End Sub
+
+        Dim btnText = If(isSave, L("shell_btn_browse"), L("shell_btn_browse_file"))
+        Dim btnGlyph = If(isSave, "action.save", "action.choose-file")
+        Dim btn = WpfControlKit.MakeGlyphButton(btnText, btnGlyph, Nothing, New Thickness(0))
+        btn.ToolTip = L("chk_" & name)
+        AutomationProperties.SetName(btn, labelText & " " & btnText)
+        AddHandler btn.Click,
+            Sub()
+                Dim picked = ""
+                If isSave Then
+                    Dim filter = DiskCommands.FileFilter("CSV / JSON", "*.csv;*.json", L("vd_filter_all"))
+                    If WpfUiHelpers.SaveFile(OwnerHandle(), L("chk_" & name), filter, box.Text, picked) Then
+                        box.Text = picked
+                    End If
+                Else
+                    If WpfUiHelpers.ChooseFile(OwnerHandle(), L("chk_" & name), "", ShellSettings.TargetRole, box.Text, picked) Then
+                        box.Text = picked
+                    End If
+                End If
+            End Sub
+
+        Grid.SetColumn(caption, 0)
+        Grid.SetColumn(box, 1)
+        Grid.SetColumn(btn, 2)
+        row.Children.Add(caption)
+        row.Children.Add(box)
+        row.Children.Add(btn)
+
+        _flags.Add(New FlagControl With {
+            .Name = name,
+            .Kind = If(isSave, FlagKind.SaveFile, FlagKind.OpenFile),
+            .TextEditor = box,
+            .IsAdvanced = isAdvanced
+        })
+        Return row
+    End Function
+
+    Private Function MakeBool(name As String, Optional isAdvanced As Boolean = False) As UIElement
         Dim c = WpfControlKit.MakeCheckBox("--" & name, New Thickness(0, 2, 18, 4))
         c.FontFamily = New FontFamily("Consolas")
         c.ToolTip = L("chk_" & name)
-        AddHandler c.Checked, Sub() Raise()
-        AddHandler c.Unchecked, Sub() Raise()
-        _flags.Add(New FlagControl With {.Name = name, .Kind = FlagKind.Bool, .CheckEditor = c})
+        AddHandler c.Checked,
+            Sub()
+                If Not _suspendEvents Then UpdateAdvancedToggleCaption()
+                Raise()
+            End Sub
+        AddHandler c.Unchecked,
+            Sub()
+                If Not _suspendEvents Then UpdateAdvancedToggleCaption()
+                Raise()
+            End Sub
+        _flags.Add(New FlagControl With {.Name = name, .Kind = FlagKind.Bool, .CheckEditor = c, .IsAdvanced = isAdvanced})
         Return c
     End Function
 
-    Private Function MakeChoice(name As String, choices As String()) As UIElement
+    Private Function MakeChoice(name As String,
+                                choices As String(),
+                                displayLabel As String,
+                                defaultCaption As String,
+                                choiceLabels As String(),
+                                Optional isAdvanced As Boolean = False) As UIElement
+        Dim hasPlain = Not String.IsNullOrEmpty(displayLabel)
+        Dim labelText = If(hasPlain, displayLabel, "--" & name)
         Dim host As New StackPanel() With {
             .Orientation = Orientation.Horizontal,
             .Margin = New Thickness(0, 2, 18, 4)
         }
         Dim caption As New TextBlock() With {
-            .Text = "--" & name,
-            .FontFamily = New FontFamily("Consolas"),
+            .Text = labelText,
             .VerticalAlignment = VerticalAlignment.Center,
             .Margin = New Thickness(0, 0, 6, 0),
             .ToolTip = L("chk_" & name)
         }
-        caption.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key("TextMuted"))
+        If Not hasPlain Then caption.FontFamily = New FontFamily("Consolas")
+        caption.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(If(hasPlain, "TextPrimary", "TextMuted")))
 
-        Dim c = WpfControlKit.MakeComboBox("--" & name, editable:=False)
-        c.MinWidth = 136
-        c.Items.Add(L("chk_default"))
-        For Each ch In choices
-            c.Items.Add(ch)
+        Dim c = WpfControlKit.MakeComboBox(labelText, editable:=False)
+        c.MinWidth = If(hasPlain, 150, 136)
+        c.Items.Add(If(defaultCaption, L("chk_default")))
+        For i = 0 To choices.Length - 1
+            Dim itemText = If(choiceLabels IsNot Nothing AndAlso i < choiceLabels.Length, choiceLabels(i), choices(i))
+            c.Items.Add(itemText)
         Next
         c.SelectedIndex = 0
         c.ToolTip = L("chk_" & name)
-        AddHandler c.SelectionChanged, Sub() Raise()
+        AddHandler c.SelectionChanged,
+            Sub()
+                If Not _suspendEvents Then
+                    UpdateReportFileVisibility()
+                    UpdateAdvancedToggleCaption()
+                End If
+                Raise()
+            End Sub
 
         host.Children.Add(caption)
         host.Children.Add(c)
-        _flags.Add(New FlagControl With {.Name = name, .Kind = FlagKind.Choice, .ComboEditor = c})
+        _flags.Add(New FlagControl With {
+            .Name = name,
+            .Kind = FlagKind.Choice,
+            .ComboEditor = c,
+            .ChoiceValues = choices,
+            .IsAdvanced = isAdvanced
+        })
         Return host
     End Function
 
-    Private Function MakeField(name As String, kind As FlagKind) As UIElement
+    Private Function MakeField(name As String, kind As FlagKind, Optional displayLabel As String = Nothing, Optional isAdvanced As Boolean = False) As UIElement
+        Dim hasPlain = Not String.IsNullOrEmpty(displayLabel)
+        Dim labelText = If(hasPlain, displayLabel, "--" & name)
         Dim host As New StackPanel() With {
             .Orientation = Orientation.Horizontal,
             .Margin = New Thickness(0, 2, 18, 4)
         }
         Dim caption As New TextBlock() With {
-            .Text = "--" & name,
-            .FontFamily = New FontFamily("Consolas"),
+            .Text = labelText,
             .VerticalAlignment = VerticalAlignment.Center,
             .Margin = New Thickness(0, 0, 6, 0),
             .ToolTip = L("chk_" & name)
         }
-        caption.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key("TextMuted"))
+        If Not hasPlain Then caption.FontFamily = New FontFamily("Consolas")
+        caption.SetResourceReference(TextBlock.ForegroundProperty, ThemeResources.Key(If(hasPlain, "TextPrimary", "TextMuted")))
 
-        Dim box = WpfControlKit.MakeTextBox("--" & name, If(kind = FlagKind.Number, 76.0, 134.0))
+        Dim box = WpfControlKit.MakeTextBox(labelText, If(kind = FlagKind.Number, 76.0, 134.0))
         box.ToolTip = L("chk_" & name)
         AddHandler box.TextChanged,
             Sub()
                 UpdateNumberHighlight(name, kind, box)
+                If Not _suspendEvents Then UpdateAdvancedToggleCaption()
                 Raise()
             End Sub
 
         host.Children.Add(caption)
         host.Children.Add(box)
-        _flags.Add(New FlagControl With {.Name = name, .Kind = kind, .TextEditor = box})
+        _flags.Add(New FlagControl With {.Name = name, .Kind = kind, .TextEditor = box, .IsAdvanced = isAdvanced})
         Return host
+    End Function
+
+    Private Sub UpdateReportFileVisibility()
+        If _reportFileRow Is Nothing Then Return
+        Dim hasFormat = (_reportFlag IsNot Nothing AndAlso _reportFlag.ComboEditor IsNot Nothing AndAlso _reportFlag.ComboEditor.SelectedIndex > 0)
+        Dim hasPath = (_reportFileFlag IsNot Nothing AndAlso _reportFileFlag.TextEditor IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(_reportFileFlag.TextEditor.Text))
+        _reportFileRow.Visibility = If(hasFormat OrElse hasPath, Visibility.Visible, Visibility.Collapsed)
+    End Sub
+
+    Private Function CountActiveAdvancedFlags() As Integer
+        Dim count = 0
+        For Each f In _flags
+            If Not f.IsAdvanced Then Continue For
+            Select Case f.Kind
+                Case FlagKind.Bool
+                    If f.CheckEditor.IsChecked.GetValueOrDefault() Then count += 1
+                Case FlagKind.ExclusivePair
+                    For i = 0 To f.PairNames.Length - 1
+                        If f.PairRadios(i).IsChecked.GetValueOrDefault() Then
+                            count += 1
+                            Exit For
+                        End If
+                    Next
+                Case FlagKind.Choice
+                    If f.ComboEditor.SelectedIndex > 0 Then count += 1
+                Case Else
+                    If Not String.IsNullOrWhiteSpace(f.TextEditor.Text) Then count += 1
+            End Select
+        Next
+        Return count
+    End Function
+
+    Private Sub UpdateAdvancedToggleCaption()
+        If _advancedToggleBtn Is Nothing Then Return
+        If _advancedExpanded Then
+            WpfControlKit.UpdateGlyphButtonText(_advancedToggleBtn, L("chk_advanced_hide"), "nav.collapse")
+        Else
+            Dim n = CountActiveAdvancedFlags()
+            Dim caption = If(n > 0, Localization.Format(L("chk_advanced_show_fmt"), n), L("chk_advanced_show"))
+            WpfControlKit.UpdateGlyphButtonText(_advancedToggleBtn, caption, "nav.expand")
+        End If
+    End Sub
+
+    Private Sub ToggleAdvanced()
+        _advancedExpanded = Not _advancedExpanded
+        _advancedPanel.Visibility = If(_advancedExpanded, Visibility.Visible, Visibility.Collapsed)
+        UpdateAdvancedToggleCaption()
+    End Sub
+
+    Private Function HasInvalidAdvancedNumber() As Boolean
+        For Each f In _flags
+            If Not f.IsAdvanced OrElse f.Kind <> FlagKind.Number Then Continue For
+            Dim v = f.TextEditor.Text.Trim()
+            If v <> "" AndAlso Not IsValidNumber(f.Name, v) Then Return True
+        Next
+        Return False
     End Function
 
     Private Sub UpdateNumberHighlight(name As String, kind As FlagKind, box As TextBox)
@@ -563,10 +898,18 @@ Public NotInheritable Class WpfCheckOptionsPanel
             Select Case f.Kind
                 Case FlagKind.Bool
                     If f.CheckEditor.IsChecked.GetValueOrDefault() Then args.Add("--" & f.Name)
+                Case FlagKind.ExclusivePair
+                    For i = 0 To f.PairNames.Length - 1
+                        If f.PairRadios(i).IsChecked.GetValueOrDefault() Then
+                            args.Add("--" & f.PairNames(i))
+                            Exit For
+                        End If
+                    Next
                 Case FlagKind.Choice
-                    If f.ComboEditor.SelectedIndex > 0 AndAlso f.ComboEditor.SelectedItem IsNot Nothing Then
+                    Dim idx = f.ComboEditor.SelectedIndex
+                    If idx > 0 AndAlso f.ChoiceValues IsNot Nothing AndAlso idx - 1 < f.ChoiceValues.Length Then
                         args.Add("--" & f.Name)
-                        args.Add(f.ComboEditor.SelectedItem.ToString())
+                        args.Add(f.ChoiceValues(idx - 1))
                     End If
                 Case Else
                     Dim v = f.TextEditor.Text.Trim()
@@ -593,13 +936,18 @@ Public NotInheritable Class WpfCheckOptionsPanel
         For Each f In _flags
             Select Case f.Kind
                 Case FlagKind.Bool : f.CheckEditor.IsChecked = False
+                Case FlagKind.ExclusivePair : f.PairDefaultRadio.IsChecked = True
                 Case FlagKind.Choice : f.ComboEditor.SelectedIndex = 0
                 Case Else
                     f.TextEditor.Text = ""
                     UpdateNumberHighlight(f.Name, f.Kind, f.TextEditor)
             End Select
         Next
+        _advancedExpanded = False
+        If _advancedPanel IsNot Nothing Then _advancedPanel.Visibility = Visibility.Collapsed
         _suspendEvents = False
+        UpdateReportFileVisibility()
+        UpdateAdvancedToggleCaption()
         Raise()
     End Sub
 
@@ -609,6 +957,13 @@ Public NotInheritable Class WpfCheckOptionsPanel
             Select Case f.Kind
                 Case FlagKind.Bool
                     If f.CheckEditor.IsChecked.GetValueOrDefault() Then out(f.Name) = "1"
+                Case FlagKind.ExclusivePair
+                    For i = 0 To f.PairNames.Length - 1
+                        If f.PairRadios(i).IsChecked.GetValueOrDefault() Then
+                            out(f.PairNames(i)) = "1"
+                            Exit For
+                        End If
+                    Next
                 Case FlagKind.Choice
                     If f.ComboEditor.SelectedIndex > 0 Then out(f.Name) = f.ComboEditor.SelectedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 Case Else
@@ -622,6 +977,21 @@ Public NotInheritable Class WpfCheckOptionsPanel
         If values Is Nothing Then Return
         _suspendEvents = True
         For Each f In _flags
+            If f.Kind = FlagKind.ExclusivePair Then
+                Dim selectedIdx = -1
+                For i = 0 To f.PairNames.Length - 1
+                    Dim rawPair As String = Nothing
+                    If values.TryGetValue(f.PairNames(i), rawPair) AndAlso rawPair = "1" Then
+                        selectedIdx = i
+                    End If
+                Next
+                If selectedIdx >= 0 Then
+                    f.PairRadios(selectedIdx).IsChecked = True
+                Else
+                    f.PairDefaultRadio.IsChecked = True
+                End If
+                Continue For
+            End If
             Dim raw As String = Nothing
             If Not values.TryGetValue(f.Name, raw) Then Continue For
             Select Case f.Kind
@@ -638,23 +1008,74 @@ Public NotInheritable Class WpfCheckOptionsPanel
             End Select
         Next
         _suspendEvents = False
+        UpdateReportFileVisibility()
+        If HasInvalidAdvancedNumber() Then
+            _advancedExpanded = True
+            If _advancedPanel IsNot Nothing Then _advancedPanel.Visibility = Visibility.Visible
+        End If
+        UpdateAdvancedToggleCaption()
         Raise()
     End Sub
 
     Public Sub SetFlagForTest(name As String, value As String)
         For Each f In _flags
+            If f.Kind = FlagKind.ExclusivePair Then
+                Dim idx = Array.IndexOf(f.PairNames, name)
+                If idx < 0 Then Continue For
+                Dim onVal = (value = "1" OrElse String.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+                If onVal Then
+                    f.PairRadios(idx).IsChecked = True
+                ElseIf f.PairRadios(idx).IsChecked.GetValueOrDefault() Then
+                    f.PairDefaultRadio.IsChecked = True
+                End If
+                Exit For
+            End If
             If Not String.Equals(f.Name, name, StringComparison.Ordinal) Then Continue For
             Select Case f.Kind
                 Case FlagKind.Bool
                     f.CheckEditor.IsChecked = (value = "1" OrElse String.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
                 Case FlagKind.Choice
-                    Dim idx = f.ComboEditor.Items.IndexOf(value)
-                    If idx >= 0 Then f.ComboEditor.SelectedIndex = idx
+                    Dim matched = -1
+                    If f.ChoiceValues IsNot Nothing Then
+                        For i = 0 To f.ChoiceValues.Length - 1
+                            If String.Equals(f.ChoiceValues(i), value, StringComparison.OrdinalIgnoreCase) Then
+                                matched = i + 1
+                                Exit For
+                            End If
+                        Next
+                    End If
+                    If matched < 0 Then matched = f.ComboEditor.Items.IndexOf(value)
+                    If matched >= 0 Then f.ComboEditor.SelectedIndex = matched
                 Case Else
                     f.TextEditor.Text = If(value, "")
             End Select
             Exit For
         Next
+        UpdateReportFileVisibility()
+        UpdateAdvancedToggleCaption()
     End Sub
+
+    Friend ReadOnly Property IsAdvancedExpandedForTest As Boolean
+        Get
+            Return _advancedExpanded
+        End Get
+    End Property
+
+    Friend Sub ToggleAdvancedForTest()
+        ToggleAdvanced()
+    End Sub
+
+    Friend ReadOnly Property IsReportFileVisibleForTest As Boolean
+        Get
+            Return _reportFileRow IsNot Nothing AndAlso _reportFileRow.Visibility = Visibility.Visible
+        End Get
+    End Property
+
+    Friend ReadOnly Property AdvancedToggleTextForTest As String
+        Get
+            If _advancedToggleBtn Is Nothing Then Return ""
+            Return AutomationProperties.GetName(_advancedToggleBtn)
+        End Get
+    End Property
 
 End Class

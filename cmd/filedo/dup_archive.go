@@ -14,6 +14,7 @@ import (
 	"filedo/backupzip"
 	"filedo/fdsec"
 	"filedo/fileduplicates"
+	"filedo/fsx"
 )
 
 // Test seam (nil in shipped code): called on the uncommitted partial zip right
@@ -31,7 +32,7 @@ type dupArchiveDest struct {
 func dupArchiveDefaultDir(roots []string) (string, error) {
 	if len(roots) > 0 && strings.TrimSpace(roots[0]) != "" {
 		clean := filepath.Clean(roots[0])
-		if abs, err := filepath.Abs(clean); err == nil {
+		if abs, err := fsx.Abs(clean); err == nil {
 			clean = abs
 		}
 		parent := filepath.Dir(clean)
@@ -81,7 +82,7 @@ func resolveDupArchiveDestination(options fileduplicates.DuplicateOptions, roots
 		}
 		zipPath = dupArchiveAutoZipPath(defaultDir, defaultStem, options.ArchiveSealed, options.ArchiveKeepZip)
 	} else {
-		to, err := filepath.Abs(rawDest)
+		to, err := fsx.Abs(rawDest)
 		if err != nil {
 			return nil, err
 		}
@@ -165,7 +166,7 @@ func buildDupArchiveWalked(victims []fileduplicates.DuplicateFileInfo, roots []s
 		if strings.TrimSpace(r) == "" {
 			continue
 		}
-		if a, err := filepath.Abs(r); err == nil {
+		if a, err := fsx.Abs(r); err == nil {
 			absRoots = append(absRoots, filepath.Clean(a))
 		} else {
 			absRoots = append(absRoots, filepath.Clean(r))
@@ -188,7 +189,7 @@ func buildDupArchiveWalked(victims []fileduplicates.DuplicateFileInfo, roots []s
 	used := make(map[string]bool, len(victims))
 	for _, v := range victims {
 		absPath := filepath.Clean(v.Path)
-		if a, err := filepath.Abs(absPath); err == nil {
+		if a, err := fsx.Abs(absPath); err == nil {
 			absPath = a
 		}
 		fi, err := os.Lstat(absPath)
@@ -234,6 +235,7 @@ func buildDupArchiveWalked(victims []fileduplicates.DuplicateFileInfo, roots []s
 			Dir:     false,
 			Size:    fi.Size(),
 			ModTime: fi.ModTime(),
+			Attrs:   fsx.AttrsOf(fi),
 		})
 		w.Files++
 		w.Bytes += fi.Size()
@@ -413,6 +415,7 @@ func runDupArchivePackAndVerify(options fileduplicates.DuplicateOptions, victims
 			defer sealUnregister()
 		}
 
+		removeOldFdsecPartials(dest.containerPath)
 		info, serr := fdsec.PackFile(dest.containerPath, partialPath, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt())
 		if fdsecStopped(serr) {
 			partialUnregister()

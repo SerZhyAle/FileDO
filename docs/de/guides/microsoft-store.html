@@ -17,14 +17,14 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="FileDO-Logo und Name auf dunklem Grund" />
     <meta property="og:title" content="FileDO aus dem Microsoft Store: Möglichkeiten und Grenzen" />
-    <meta property="og:description" content="Die Microsoft-Store-Version von FileDO auf einen Blick: was sie kann, was fehlt (Einbinden, Explorer-Einträge), wie sie signiert ist und wo Sie sie bekommen." />
+    <meta property="og:description" content="Die Microsoft-Store-Version von FileDO: was sie kann (inkl. Explorer-Menü in Windows 11), was fehlt (Einbinden), Signatur und Download." />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebPage",
         "name": "FileDO aus dem Microsoft Store: Möglichkeiten und Grenzen",
-        "description": "Die Microsoft-Store-Version von FileDO auf einen Blick: was sie kann, was fehlt (Einbinden, Explorer-Einträge), wie sie signiert ist und wo Sie sie bekommen.",
+        "description": "Die Microsoft-Store-Version von FileDO: was sie kann (inkl. Explorer-Menü in Windows 11), was fehlt (Einbinden), Signatur und Download.",
         "url": "https://serzhyale.github.io/FileDO/de/guides/microsoft-store.html",
         "inLanguage": ["de"],
         "image": "https://serzhyale.github.io/FileDO/assets/social-card.png",
@@ -48,7 +48,7 @@
     <title>FileDO aus dem Microsoft Store: Möglichkeiten und Grenzen</title>
     <meta
       name="description"
-      content="Die Microsoft-Store-Version von FileDO auf einen Blick: was sie kann, was fehlt (Einbinden, Explorer-Einträge), wie sie signiert ist und wo Sie sie bekommen."
+      content="Die Microsoft-Store-Version von FileDO: was sie kann (inkl. Explorer-Menü in Windows 11), was fehlt (Einbinden), Signatur und Download."
     />
     <script>
       (function () {
@@ -106,7 +106,7 @@
           <span data-l="de">Nutzen Sie FileDO aus dem Microsoft Store und wissen Sie, was diese Version nicht kann.</span>
         </h1>
         <p class="lead">
-          <span data-l="de">Die Microsoft-Store-Version ist dasselbe FileDO, vom Store installiert und aktualisiert: das FileDO-Fenster und der Befehl <code>filedo</code>. Sie ist eine paketierte App, und eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; deshalb kann sie keine virtuellen Datenträger einbinden. Die meisten Einschränkungen stehen auch in der Anleitung zu der Funktion, die sie betreffen; diese Seite fasst sie an einer Stelle zusammen.</span>
+          <span data-l="de">Die Microsoft-Store-Version ist dasselbe FileDO, vom Store installiert und aktualisiert: das FileDO-Fenster, FileDO Commander und der Befehl <code>filedo</code>. Sie ist eine paketierte App, und eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; deshalb kann sie keine virtuellen Datenträger einbinden. Die meisten Einschränkungen stehen auch in der Anleitung zu der Funktion, die sie betreffen; diese Seite fasst sie an einer Stelle zusammen.</span>
         </p>
       </section>
 
@@ -123,7 +123,7 @@
               <span data-l="de">Microsoft Store</span>
             </h3>
             <p>
-              <span data-l="de">Vom Store installiert und aktualisiert und bei der Zertifizierung von Microsoft signiert. Diese Version kann keine virtuellen Datenträger einbinden und hat keine Einträge im Explorer-Menü; welche weiteren Funktionen fehlen, steht in Abschnitt 3.</span>
+              <span data-l="de">Vom Store installiert und aktualisiert und bei der Zertifizierung von Microsoft signiert. Unter Windows 11 enthält sie das Explorer-Menü auf oberster Ebene mit übersetzten Einträgen (Container-gefilterte Wiederherstellungseinträge und Open in FileDO Commander). Sie kann keine virtuellen Datenträger einbinden; welche weiteren Funktionen fehlen, steht in Abschnitt 3.</span>
             </p>
             <p class="actions">
               <a class="btn btn-primary btn-sm" href="https://apps.microsoft.com/detail/9PH1LPCMRG83" target="_blank" rel="noopener"
@@ -154,7 +154,7 @@
           <span data-l="de">2. Was Sie bekommen</span>
         </h2>
         <p class="intro">
-          <span data-l="de">Ein Paket, zwei Zugänge: das FileDO-Fenster und der Befehl <code>filedo</code>.</span>
+          <span data-l="de">Ein Paket, drei Zugänge: das FileDO-Fenster, FileDO Commander und der Befehl <code>filedo</code>.</span>
         </p>
         <div class="grid guide-grid">
           <article class="card">
@@ -168,6 +168,14 @@
               <a class="btn btn-ghost btn-sm" href="gui-command-builder.html"
                 ><span data-l="de">Über ein Fenster arbeiten</span></a
               >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">FileDO Commander</span>
+            </h3>
+            <p>
+              <span data-l="de">Der Dateimanager mit zwei Listen, mit eigenem Startmenü-Eintrag und dem Befehl <code>filedo_commander</code>. Die Schaltfläche „Öffnen“ im Store startet das FileDO-Fenster; Commander starten Sie über das Startmenü oder mit der Schaltfläche FileDO Commander links im FileDO-Fenster; das FileDO-Fenster sagt das einmal, beim ersten Öffnen mit installiertem Commander. Archive, <code>.fd-sec</code>-Container, Netzwerkorte, die Erweiterung für ein per Kabel verbundenes Telefon sowie der Geräteaustausch (einschließlich Google Drive und Ordnerfreigabe) funktionieren in dieser Version; es fehlen nur das Einbinden virtueller Datenträger und „Als Administrator neu starten“.</span>
             </p>
           </article>
           <article class="card">
@@ -192,6 +200,7 @@
             </p>
           </article>
         </div>
+        <p><span data-l="de">Die <a href="../commander/">Anleitung zu FileDO Commander</a> erklärt die Listen, Tasten und alltäglichen Dateioperationen.</span></p>
       </section>
 
       <section class="section" id="limits">
@@ -207,7 +216,7 @@
               <span data-l="de">Kein Einbinden virtueller Datenträger</span>
             </h3>
             <p>
-              <span data-l="de">Eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; diese Version kann deshalb keinen virtuellen Datenträger als Laufwerk einbinden. Befehle, die ein Einbinden brauchen, enden mit Exit-Code 22 (nicht unterstützt).</span>
+              <span data-l="de">Eine paketierte App kann weder den iSCSI-Initiator von Windows konfigurieren noch Administratorrechte anfordern; diese Version kann deshalb keinen virtuellen Datenträger als Laufwerk einbinden. Befehle, die ein Einbinden brauchen, enden mit Exit-Code 22 (nicht unterstützt). Das Einbinden virtueller Datenträger (verfügbar in Setup-EXE, MSI, winget und ZIP) ist die Commander-Funktion, die hier fehlt; Archive, <code>.fd-sec</code>-Container, Netzwerkorte, die Erweiterung für ein per Kabel verbundenes Telefon sowie Geräteaustausch und Ordnerfreigabe funktionieren in der Store-Version (die Windows-Firewall fragt beim ersten Freigeben eines Ordners gegebenenfalls nach).</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#platform"
@@ -243,15 +252,23 @@
           </article>
           <article class="card">
             <h3>
-              <span data-l="de">Keine Einträge im Explorer-Menü</span>
+              <span data-l="de">Explorer-Menü unter Windows 11 enthalten</span>
             </h3>
             <p>
-              <span data-l="de">Die Gruppe „File DO..“ im Rechtsklickmenü gehört nicht zu dieser Version: Eine paketierte Version kann sie nur über einen signierten Shell-Handler erhalten, und diese Version enthält keinen. Die Setup-EXE und die MSI fügen sie hinzu.</span>
+              <span data-l="de">Diese Version enthält einen paketierten Explorer-Befehl in einem COM-Surrogat. Unter Windows 11 legt sie das übersetzte Menü „File DO..“ auf oberster Ebene für Dateien und Ordner an (Einträge zum Wiederherstellen erscheinen nur bei <code>.fd-sec</code>-Containern) sowie „Open in FileDO Commander“ für Ordner, Ordnerhintergrund und Laufwerke; bei Ordnern fasst Windows 11 beide Einträge unter <code>FileDO</code> zusammen. Klassische <code>.fdd</code>-Einbindeverben fehlen weiterhin.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="install-and-explorer.html"
                 ><span data-l="de">Installation und das Explorer-Menü</span></a
               >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">Keine Installationsauswahl für Commander</span>
+            </h3>
+            <p>
+              <span data-l="de">FileDO Commander gehört immer zum Paket. Er lässt sich nicht abwählen und hat keinen selbst gewählten Ordner und kein Desktopsymbol (unter Windows 11 ist „Open in FileDO Commander“ im Rechtsklickmenü von Ordnern, Ordnerhintergrund und Laufwerken enthalten). Setup-EXE und MSI bieten zusätzlich die Auswahloptionen und das Desktopsymbol.</span>
             </p>
           </article>
           <article class="card">
@@ -330,10 +347,10 @@
           </article>
           <article class="card">
             <h3>
-              <span data-l="de">Eine Berechtigung, kein Netzwerk</span>
+              <span data-l="de">Eine Berechtigung, standardmäßig lokal</span>
             </h3>
             <p>
-              <span data-l="de">Das Paket deklariert eine einzige Berechtigung, <code>runFullTrust</code>, die den direkten Zugriff auf den Datenträger erlaubt, und keine Internet-Berechtigung. FileDO sammelt nichts: keine Telemetrie, keine Analyse, keine Werbung, keine Konten.</span>
+              <span data-l="de">Das Paket deklariert eine einzige Berechtigung, <code>runFullTrust</code>, die den direkten Zugriff auf den Datenträger erlaubt, und keine separate Internet-Berechtigung. FileDO CLI und GUI selbst senden von sich aus nichts: keine Telemetrie, kein Analysedienst, keine Werbung, keine Konten. FileDO Commander stellt eine Netzwerkverbindung nur für optionale Funktionen her, die Sie selbst einschalten (Netzwerkorte, Anmeldung bei Ihren Geräten oder Google Drive, Freigabe von Ordnern). FileDO Commander zählt Ihre Nutzung, nur auf Ihrem Computer, und Sie können das abschalten.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="../privacy.html"
@@ -373,7 +390,7 @@
         de: {
           title: "FileDO aus dem Microsoft Store: Möglichkeiten und Grenzen",
           description:
-            "Die Microsoft-Store-Version von FileDO auf einen Blick: was sie kann, was fehlt (Einbinden, Explorer-Einträge), wie sie signiert ist und wo Sie sie bekommen.",
+            "Die Microsoft-Store-Version von FileDO: was sie kann (inkl. Explorer-Menü in Windows 11), was fehlt (Einbinden), Signatur und Download.",
         },
       };
     </script>

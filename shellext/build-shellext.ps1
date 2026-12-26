@@ -8,9 +8,9 @@
   The CRT is linked statically (/MT) so the DLL needs nothing Explorer or its COM
   surrogate does not already have; the import table is then checked to say so.
 
-  Called by msix\build-msix.ps1, which stages the DLL into the package. Only the
-  packaged build ships it (SP-0020 D2): the MSI, the zip and winget keep the classic
-  registration and never carry this file.
+  Called by msix\build-msix.ps1 (packaged Explorer command) and by build.ps1 /
+  .github/workflows/release.yml (staged beside filedo.exe in dist\bin and the MSI
+  so classic MUI indirect strings can load the 5-locale RT_STRING table).
 
 .PARAMETER OutDir
   Where FileDOShell.dll is written. Default: shellext\out.
@@ -33,24 +33,27 @@ $ErrorActionPreference = "Stop"
 $src = $PSScriptRoot
 if (-not $OutDir) { $OutDir = Join-Path $src "out" }
 function Fail([string]$m) { throw "build-shellext: $m" }
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 
 $vsw = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-if (-not (Test-Path $vsw)) { Fail "vswhere not found. Install Visual Studio (or Build Tools) with the C++ x64 tools." }
+if (-not (Test-FileDoPath -Path $vsw)) { Fail "vswhere not found. Install Visual Studio (or Build Tools) with the C++ x64 tools." }
 $vs = & $vsw -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
 if (-not $vs) { Fail "no Visual Studio with the MSVC x64 tools. Add the component: Visual Studio Installer > Modify > 'MSVC ... x64/x86 build tools' (Microsoft.VisualStudio.Component.VC.Tools.x86.x64)." }
 $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
-if (-not (Test-Path $vcvars)) { Fail "vcvars64.bat not found under $vs." }
+if (-not (Test-FileDoPath -Path $vcvars)) { Fail "vcvars64.bat not found under $vs." }
 
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+New-FileDoDirectory -Path $OutDir
 $obj = Join-Path $OutDir "obj"
-New-Item -ItemType Directory -Path $obj -Force | Out-Null
+New-FileDoDirectory -Path $obj
 $dll = Join-Path $OutDir "FileDOShell.dll"
 
-# The version resource, written fresh so the stamp is the build's and not a committed file's.
+# The version resource is written fresh so the stamp is the build's and not a committed file's;
+# menu_strings.rc supplies the 5-locale RT_STRING table (en, ru, uk, de, fr) in UTF-8.
 $v = $FileVersion.Split('.')
 $rc = Join-Path $obj "FileDOShell.rc"
 @"
-#include <winver.h>
+#include <winresrc.h>
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION $($v -join ',')
  PRODUCTVERSION $($v -join ',')
@@ -75,6 +78,8 @@ BEGIN
     VALUE "Translation", 0x409, 1200
   END
 END
+
+#include "menu_strings.rc"
 "@ | Set-Content -Path $rc -Encoding ASCII
 
 $res = Join-Path $obj "FileDOShell.res"
@@ -92,8 +97,9 @@ function Invoke-Vc([string[]]$lines) {
 }
 
 # /MT static CRT, /GS and /guard:cf on, /W4 /WX so a warning is a failed build.
+# rc /c 65001 decodes the UTF-8 STRINGTABLE literals in menu_strings.rc into UTF-16 RT_STRING blocks.
 $r = Invoke-Vc @(
-    "rc /nologo /fo `"$res`" `"$rc`" || exit /b 1",
+    "rc /nologo /c 65001 /I `"$src`" /fo `"$res`" `"$rc`" || exit /b 1",
     "cl /nologo /c /O2 /MT /W4 /WX /EHsc /GS /guard:cf /permissive- /std:c++17 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN /Fo`"$objFile`" `"$cpp`" || exit /b 1",
     "link /nologo /DLL /DEF:`"$def`" /OUT:`"$dll`" /MACHINE:X64 /GUARD:CF /DYNAMICBASE /NXCOMPAT /OPT:REF /OPT:ICF `"$objFile`" `"$res`" kernel32.lib ole32.lib uuid.lib || exit /b 1")
 if ($r.Code -ne 0) { Write-Host $r.Out; Fail "compile/link failed ($($r.Code))" }

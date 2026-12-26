@@ -17,7 +17,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-if (-not (Test-Path $Registry)) {
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
+if (-not (Test-FileDoPath -Path $Registry)) {
     Write-Host "check-placement: COULD NOT VERIFY (registry is missing: $Registry)" -ForegroundColor Yellow
     exit 2
 }
@@ -33,6 +34,9 @@ try {
 $failures = [System.Collections.Generic.List[string]]::new()
 $requiredFields = 'check', 'class', 'date', 'ticket', 'state', 'reason', 'runnerFile', 'runnerToken'
 $seen = @{}
+# One `filedo exists` call for every runner the registry names (FILEDO-1445).
+$runnerPaths = [string[]]@($records | ForEach-Object { if ($_.PSObject.Properties['runnerFile'] -and $_.runnerFile) { Join-Path $root $_.runnerFile } } | Sort-Object -Unique)
+$absentRunners = if ($runnerPaths.Count) { @(Get-FileDoMissingPath -Path $runnerPaths) } else { @() }
 foreach ($record in $records) {
     $names = @($record.PSObject.Properties.Name)
     $missing = @($requiredFields | Where-Object { $_ -notin $names -or -not [string]$record.$_ })
@@ -41,17 +45,22 @@ foreach ($record in $records) {
     $seen[$record.check] = $true
     if ($record.state -ne 'judged') { $failures.Add("$($record.check) is $($record.state), not judged") }
     $runnerPath = Join-Path $root $record.runnerFile
-    if (-not (Test-Path $runnerPath)) { $failures.Add("$($record.check) runner is missing: $($record.runnerFile)"); continue }
+    if ($runnerPath -in $absentRunners) { $failures.Add("$($record.check) runner is missing: $($record.runnerFile)"); continue }
     $runnerText = Get-Content $runnerPath -Raw
     if (-not $runnerText.Contains([string]$record.runnerToken)) {
         $failures.Add("$($record.check) is not invoked by $($record.runnerFile) (token '$($record.runnerToken)')")
     }
 }
 
+$scriptLists = Get-FileDoListingSet -Query @(
+    @{ Path = $PSScriptRoot; Name = '*.ps1' }
+    @{ Path = (Join-Path $root 'tests'); Name = '*.ps1' }
+    @{ Path = (Join-Path $root 'msix'); Name = 'test-*.ps1' }
+)
 $declaredScripts = @(
-    Get-ChildItem $PSScriptRoot -Filter '*.ps1' -File | ForEach-Object { "packaging/$($_.Name)" }
-    Get-ChildItem (Join-Path $root 'tests') -Filter '*.ps1' -File | ForEach-Object { "tests/$($_.Name)" }
-    Get-ChildItem (Join-Path $root 'msix') -Filter 'test-*.ps1' -File | ForEach-Object { "msix/$($_.Name)" }
+    $scriptLists[0] | ForEach-Object { "packaging/$([IO.Path]::GetFileName($_))" }
+    $scriptLists[1] | ForEach-Object { "tests/$([IO.Path]::GetFileName($_))" }
+    $scriptLists[2] | ForEach-Object { "msix/$([IO.Path]::GetFileName($_))" }
 )
 foreach ($scriptPath in $declaredScripts) {
     if (-not $seen[$scriptPath]) { $failures.Add("unrecorded check script: $scriptPath") }

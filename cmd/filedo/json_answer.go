@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"filedo/statedir"
 )
 
 // Machine-readable one-line JSON answer for every FileDO console operation
@@ -46,6 +48,7 @@ const (
 	reasonEmptyResultRefused = "empty-result-refused"
 	reasonEmptySourceRefused = "empty-source-refused"
 	reasonEncodingRefused    = "encoding-refused"
+	reasonLineEndingsRefused = "line-endings-refused"
 	reasonFileTooLarge       = "file-too-large"
 	reasonTimeout            = "timeout"
 	reasonConflict           = "conflict"
@@ -53,6 +56,8 @@ const (
 	reasonSourceChanged      = "source-changed"
 	reasonGateNotMet         = "gate-not-met"
 	reasonMissingBinding     = "missing-binding"
+	reasonNameMismatch       = "name-mismatch"
+	reasonStartTimeMismatch  = "start-time-mismatch"
 )
 
 var (
@@ -225,7 +230,7 @@ func refuseUnsupportedJSON(command string, args []string, message string) error 
 		err:    fmt.Errorf("%s", message),
 	}
 	runFailure(err)
-	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
 	return err
 }
 
@@ -289,12 +294,15 @@ func isRefusalReason(reason string) bool {
 		reasonEmptyResultRefused,
 		reasonEmptySourceRefused,
 		reasonEncodingRefused,
+		reasonLineEndingsRefused,
 		reasonFileTooLarge,
 		reasonConflict,
 		reasonSkippedLinks,
 		reasonSourceChanged,
 		reasonGateNotMet,
 		reasonMissingBinding,
+		reasonNameMismatch,
+		reasonStartTimeMismatch,
 		reasonBackupSourceRefused,
 		reasonBackupDestinationRefused,
 		fdsecReasonDestinationName,
@@ -455,6 +463,10 @@ func deriveDefaultNext(v Verdict, exitCode int, reason, message string, existing
 		if out.AllowOption == "" && out.SuggestedCommand == "" && out.Hint == "" {
 			out.SuggestedCommand = "filedo commands --json"
 		}
+	case reason == "target-missing":
+		if out.Hint == "" {
+			out.Hint = targetMissingHint
+		}
 	}
 	if out.isEmpty() {
 		return nil
@@ -560,6 +572,18 @@ func resetRunOutcome() {
 
 func recordDeviceInfoOutcome(di DeviceInfo) {
 	doc := di.ToJSONDoc()
+	if doc.VolumeName != "" {
+		runNumber("volumeName", doc.VolumeName)
+	}
+	if doc.FileSystem != "" {
+		runNumber("fileSystem", doc.FileSystem)
+	}
+	if doc.DiskModel != "" {
+		runNumber("diskModel", doc.DiskModel)
+	}
+	if doc.SubstTarget != "" {
+		runNumber("substTarget", doc.SubstTarget)
+	}
 	runNumber("totalBytes", doc.TotalBytes)
 	runNumber("freeBytes", doc.FreeBytes)
 	runNumber("availableBytes", doc.AvailableBytes)
@@ -583,6 +607,9 @@ func recordDeviceInfoOutcome(di DeviceInfo) {
 		"readOnlyVolume": doc.ReadOnlyVolume,
 		"health":         doc.Health,
 	}
+	if doc.SubstTarget != "" {
+		data["substTarget"] = doc.SubstTarget
+	}
 	if doc.DiskModel != "" {
 		data["diskModel"] = doc.DiskModel
 	}
@@ -595,7 +622,27 @@ func recordDeviceInfoOutcome(di DeviceInfo) {
 	runSetData(data)
 }
 
+func recordDriveHealthOutcome(d DriveHealthJSON) {
+	runSetData(map[string]interface{}{"type": "device", "path": d.Path, "health": d.Health})
+}
+
 func recordFolderInfoOutcome(fi FolderInfo) {
+	if fi.VolumeName != "" {
+		runNumber("volumeName", fi.VolumeName)
+	}
+	if fi.FileSystem != "" {
+		runNumber("fileSystem", fi.FileSystem)
+	}
+	if fi.SubstTarget != "" {
+		runNumber("substTarget", fi.SubstTarget)
+	}
+	if fi.TotalBytes > 0 {
+		usage := fi.usage()
+		runNumber("totalBytes", fi.TotalBytes)
+		runNumber("freeBytes", fi.FreeBytes)
+		runNumber("availableBytes", fi.AvailableBytes)
+		runNumber("usagePercent", usage)
+	}
 	runNumber("sizeBytes", fi.Size)
 	runNumber("fileCount", fi.FileCount)
 	runNumber("folderCount", fi.FolderCount)
@@ -610,11 +657,27 @@ func recordFolderInfoOutcome(fi FolderInfo) {
 		"canRead":      fi.CanRead,
 		"canWrite":     fi.CanWrite,
 	}
+	if fi.VolumeName != "" {
+		data["volumeName"] = fi.VolumeName
+	}
+	if fi.FileSystem != "" {
+		data["fileSystem"] = fi.FileSystem
+	}
+	if fi.SubstTarget != "" {
+		data["substTarget"] = fi.SubstTarget
+	}
+	if fi.TotalBytes > 0 {
+		data["totalBytes"] = fi.TotalBytes
+		data["freeBytes"] = fi.FreeBytes
+		data["availableBytes"] = fi.AvailableBytes
+		data["usagePercent"] = fi.usage()
+	}
+	// The fraction is kept, as in the list answer: callers compare within a second.
 	if !fi.ModTime.IsZero() {
-		data["modTime"] = fi.ModTime.Format(time.RFC3339)
+		data["modTime"] = fi.ModTime.Format(time.RFC3339Nano)
 	}
 	if !fi.CreationTime.IsZero() {
-		data["creationTime"] = fi.CreationTime.Format(time.RFC3339)
+		data["creationTime"] = fi.CreationTime.Format(time.RFC3339Nano)
 	}
 	if fi.IsLink {
 		data["isLink"] = true
@@ -644,11 +707,12 @@ func recordFileInfoOutcome(fi FileInfo) {
 	if fi.MimeType != "" {
 		data["mimeType"] = fi.MimeType
 	}
+	// The fraction is kept, as in the list answer: callers compare within a second.
 	if !fi.ModTime.IsZero() {
-		data["modTime"] = fi.ModTime.Format(time.RFC3339)
+		data["modTime"] = fi.ModTime.Format(time.RFC3339Nano)
 	}
 	if !fi.CreationTime.IsZero() {
-		data["creationTime"] = fi.CreationTime.Format(time.RFC3339)
+		data["creationTime"] = fi.CreationTime.Format(time.RFC3339Nano)
 	}
 	if fi.IsLink {
 		data["isLink"] = true
@@ -662,6 +726,21 @@ func recordFileInfoOutcome(fi FileInfo) {
 	}
 	if fi.Text != nil {
 		data["text"] = fi.Text
+	}
+	if fi.Image != nil {
+		data["image"] = fi.Image
+	}
+	if fi.Binary != nil {
+		data["binary"] = fi.Binary
+	}
+	if fi.Signature != nil {
+		data["signature"] = fi.Signature
+	}
+	if fi.DownloadMark != nil {
+		data["downloadMark"] = fi.DownloadMark
+	}
+	if fi.Access != nil {
+		data["access"] = fi.Access
 	}
 	runSetData(data)
 }
@@ -703,7 +782,7 @@ func handleHistoryCommandJSON(args []string) error {
 		return err
 	}
 	var history []HistoryEntry
-	if raw, rerr := os.ReadFile(historyFile); rerr == nil && len(bytes.TrimSpace(raw)) > 0 {
+	if raw, rerr := statedir.ReadFile(historyFile); rerr == nil && len(bytes.TrimSpace(raw)) > 0 {
 		if uerr := json.Unmarshal(raw, &history); uerr != nil {
 			return fmt.Errorf("history.json does not parse: %w", uerr)
 		}

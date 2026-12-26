@@ -17,14 +17,14 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="FileDO logo and name on a dark background" />
     <meta property="og:title" content="FileDO Microsoft Store build: what it can and cannot do" />
-    <meta property="og:description" content="The Microsoft Store build of FileDO in one place: what it does, what it leaves out (mounting, Explorer entries), how it is signed and where to get it." />
+    <meta property="og:description" content="The Microsoft Store build of FileDO: what it does (including the Windows 11 Explorer menu), what it leaves out (mounting), signing, and where to get it." />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "WebPage",
         "name": "FileDO Microsoft Store build: what it can and cannot do",
-        "description": "The Microsoft Store build of FileDO in one place: what it does, what it leaves out (mounting, Explorer entries), how it is signed and where to get it.",
+        "description": "The Microsoft Store build of FileDO: what it does (including the Windows 11 Explorer menu), what it leaves out (mounting), signing, and where to get it.",
         "url": "https://serzhyale.github.io/FileDO/guides/microsoft-store.html",
         "inLanguage": ["en"],
         "image": "https://serzhyale.github.io/FileDO/assets/social-card.png",
@@ -48,7 +48,7 @@
     <title>FileDO Microsoft Store build: what it can and cannot do</title>
     <meta
       name="description"
-      content="The Microsoft Store build of FileDO in one place: what it does, what it leaves out (mounting, Explorer entries), how it is signed and where to get it."
+      content="The Microsoft Store build of FileDO: what it does (including the Windows 11 Explorer menu), what it leaves out (mounting), signing, and where to get it."
     />
     <script>
       (function () {
@@ -125,7 +125,7 @@
           <span data-l="en">Use FileDO from the Microsoft Store, and know what that build cannot do.</span><span data-l="ru">Пользуйтесь FileDO из Microsoft Store и знайте, чего в этой сборке нет.</span><span data-l="ua">Користуйтеся FileDO з Microsoft Store і знайте, чого в цій збірці немає.</span>
         </h1>
         <p class="lead">
-          <span data-l="en">The Microsoft Store build is the same FileDO, installed and updated by the Store: the FileDO window and the <code>filedo</code> command. It is a packaged app, and a packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so it cannot mount virtual disks. Most of the limits are also stated in the guide of the function they touch; this page gathers them in one place.</span><span data-l="ru">Сборка из Microsoft Store - тот же FileDO, который устанавливает и обновляет Store: окно FileDO и команда <code>filedo</code>. Это упакованное приложение, а упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому подключать виртуальные диски оно не умеет. Большинство ограничений описано и в руководстве по той возможности, которой они касаются; здесь они собраны в одном месте.</span><span data-l="ua">Збірка з Microsoft Store - це той самий FileDO, який встановлює й оновлює Store: вікно FileDO і команда <code>filedo</code>. Це запакований застосунок, а запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому підключати віртуальні диски він не вміє. Більшість обмежень описано й у посібнику з тієї можливості, якої вони стосуються; тут їх зібрано в одному місці.</span>
+          <span data-l="en">The Microsoft Store build is the same FileDO, installed and updated by the Store: the FileDO window, FileDO Commander and the <code>filedo</code> command. It is a packaged app, and a packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so it cannot mount virtual disks. Most of the limits are also stated in the guide of the function they touch; this page gathers them in one place.</span><span data-l="ru">Сборка из Microsoft Store - тот же FileDO, который устанавливает и обновляет Store: окно FileDO, FileDO Commander и команда <code>filedo</code>. Это упакованное приложение, а упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому подключать виртуальные диски оно не умеет. Большинство ограничений описано и в руководстве по той возможности, которой они касаются; здесь они собраны в одном месте.</span><span data-l="ua">Збірка з Microsoft Store - це той самий FileDO, який встановлює й оновлює Store: вікно FileDO, FileDO Commander і команда <code>filedo</code>. Це запакований застосунок, а запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому підключати віртуальні диски він не вміє. Більшість обмежень описано й у посібнику з тієї можливості, якої вони стосуються; тут їх зібрано в одному місці.</span>
         </p>
       </section>
 
@@ -142,7 +142,7 @@
               <span data-l="en">Microsoft Store</span><span data-l="ru">Microsoft Store</span><span data-l="ua">Microsoft Store</span>
             </h3>
             <p>
-              <span data-l="en">Installed and updated by the Store, and signed by Microsoft at certification. This build cannot mount virtual disks and has no Explorer menu entries; section 3 lists what else it leaves out.</span><span data-l="ru">Устанавливается и обновляется через Store, при сертификации подписывается Microsoft. Эта сборка не подключает виртуальные диски и не добавляет пунктов в меню Проводника; что ещё в ней отсутствует, перечислено в разделе 3.</span><span data-l="ua">Встановлюється й оновлюється через Store, під час сертифікації підписується Microsoft. Ця збірка не підключає віртуальні диски й не додає пунктів до меню Провідника; що ще в ній відсутнє, перелічено в розділі 3.</span>
+              <span data-l="en">Installed and updated by the Store, and signed by Microsoft at certification. On Windows 11 it includes the top-level Explorer menu with localized labels (container-filtered Unsecure items and Open in FileDO Commander). It cannot mount virtual disks; section 3 lists what else it leaves out.</span><span data-l="ru">Устанавливается и обновляется через Store, при сертификации подписывается Microsoft. В Windows 11 включает меню верхнего уровня в Проводнике с локализованными пунктами (пункты возврата оригинала только для контейнеров и Open in FileDO Commander). Эта сборка не подключает виртуальные диски; что ещё в ней отсутствует, перечислено в разделе 3.</span><span data-l="ua">Встановлюється й оновлюється через Store, під час сертифікації підписується Microsoft. У Windows 11 містить меню верхнього рівня в Провіднику з локалізованими пунктами (пункти повернення оригіналу лише для контейнерів і Open in FileDO Commander). Ця збірка не підключає віртуальні диски; що ще в ній відсутнє, перелічено в розділі 3.</span>
             </p>
             <p class="actions">
               <a class="btn btn-primary btn-sm" href="https://apps.microsoft.com/detail/9PH1LPCMRG83" target="_blank" rel="noopener"
@@ -173,7 +173,7 @@
           <span data-l="en">2. What you get</span><span data-l="ru">2. Что вы получаете</span><span data-l="ua">2. Що ви отримуєте</span>
         </h2>
         <p class="intro">
-          <span data-l="en">One package, two entries: the FileDO window and the <code>filedo</code> command.</span><span data-l="ru">Один пакет, две точки входа: окно FileDO и команда <code>filedo</code>.</span><span data-l="ua">Один пакет, дві точки входу: вікно FileDO і команда <code>filedo</code>.</span>
+          <span data-l="en">One package, three entries: the FileDO window, FileDO Commander and the <code>filedo</code> command.</span><span data-l="ru">Один пакет, три точки входа: окно FileDO, FileDO Commander и команда <code>filedo</code>.</span><span data-l="ua">Один пакет, три точки входу: вікно FileDO, FileDO Commander і команда <code>filedo</code>.</span>
         </p>
         <div class="grid guide-grid">
           <article class="card">
@@ -187,6 +187,18 @@
               <a class="btn btn-ghost btn-sm" href="gui-command-builder.html"
                 ><span data-l="en">Work through a window</span><span data-l="ru">Работать через окно</span><span data-l="ua">Працювати через вікно</span></a
               >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">FileDO Commander</span>
+              <span data-l="ru">FileDO Commander</span>
+              <span data-l="ua">FileDO Commander</span>
+            </h3>
+            <p>
+              <span data-l="en">The two-panel file manager, with its own Start menu entry and the <code>filedo_commander</code> command. The Store's Open button starts the FileDO window, so start Commander from the Start menu or with the FileDO Commander button on the left of the FileDO window; the FileDO window says this once, the first time it opens with Commander installed. Archives, <code>.fd-sec</code> containers, network places, the cabled phone add-on, and device exchange (including Google Drive and folder publishing) work in this build; only virtual disk mounting and &ldquo;Restart as administrator&rdquo; are absent.</span>
+              <span data-l="ru">Двухпанельный файловый менеджер со своим пунктом в меню «Пуск» и командой <code>filedo_commander</code>. Кнопка «Открыть» в Store запускает окно FileDO, поэтому Commander запускайте из меню «Пуск» или кнопкой FileDO Commander слева в окне FileDO; окно FileDO говорит об этом один раз, при первом открытии с установленным Commander. Архивы, контейнеры <code>.fd-sec</code>, сетевые места, дополнение для телефона по кабелю и обмен с устройствами (включая Google Drive и публикацию папок) работают в этой сборке; отсутствуют только подключение виртуальных дисков и «Перезапустить от имени администратора».</span>
+              <span data-l="ua">Двопанельний файловий менеджер із власним пунктом у меню «Пуск» і командою <code>filedo_commander</code>. Кнопка «Відкрити» у Store запускає вікно FileDO, тому Commander запускайте з меню «Пуск» або кнопкою FileDO Commander ліворуч у вікні FileDO; вікно FileDO каже про це один раз, під час першого відкриття зі встановленим Commander. Архіви, контейнери <code>.fd-sec</code>, мережеві місця, доповнення для телефона через кабель і обмін із пристроями (включно з Google Drive і публікацією тек) працюють у цій збірці; відсутні лише підключення віртуальних дисків і «Перезапустити від імені адміністратора».</span>
             </p>
           </article>
           <article class="card">
@@ -211,6 +223,7 @@
             </p>
           </article>
         </div>
+        <p><span data-l="en">The <a href="../commander/">FileDO Commander guide</a> explains the panels, keys and everyday file operations.</span><span data-l="ru">Панели, клавиши и повседневные операции с файлами описаны в <a href="../commander/">руководстве FileDO Commander</a>.</span><span data-l="ua">Панелі, клавіші й щоденні операції з файлами описано в <a href="../commander/">посібнику FileDO Commander</a>.</span></p>
       </section>
 
       <section class="section" id="limits">
@@ -226,7 +239,7 @@
               <span data-l="en">No mounting of virtual disks</span><span data-l="ru">Нет подключения виртуальных дисков</span><span data-l="ua">Немає підключення віртуальних дисків</span>
             </h3>
             <p>
-              <span data-l="en">A packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so this build cannot mount a virtual disk as a drive. The commands that need a mount end with exit code 22 (unsupported).</span><span data-l="ru">Упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому эта сборка не может подключить виртуальный диск буквой диска. Команды, которым нужно подключение, заканчиваются кодом 22 (не поддерживается).</span><span data-l="ua">Запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому ця збірка не може підключити віртуальний диск літерою диска. Команди, яким потрібне підключення, закінчуються кодом 22 (не підтримується).</span>
+              <span data-l="en">A packaged app can neither configure the iSCSI initiator of Windows nor ask for administrator rights, so this build cannot mount a virtual disk as a drive. The commands that need a mount end with exit code 22 (unsupported). Virtual disk mounting (available in the setup EXE, MSI, winget and ZIP builds) is the Commander feature absent here; archives, <code>.fd-sec</code> containers, network places, the cabled phone add-on, and device exchange / folder publishing work in the Store build (Windows Firewall may ask the first time you publish a folder).</span><span data-l="ru">Упакованное приложение не может ни настроить инициатор iSCSI в Windows, ни запросить права администратора, поэтому эта сборка не может подключить виртуальный диск буквой диска. Команды, которым нужно подключение, заканчиваются кодом 22 (не поддерживается). Подключение виртуальных дисков (доступное в сборках Setup EXE, MSI, winget и ZIP) - это единственная возможность Commander, которой здесь нет; архивы, контейнеры <code>.fd-sec</code>, сетевые места, дополнение для телефона по кабелю и обмен с устройствами / публикация папок работают в сборке из Store (брандмауэр Windows может спросить разрешение при первой публикации папки).</span><span data-l="ua">Запакований застосунок не може ні налаштувати ініціатор iSCSI у Windows, ні попросити права адміністратора, тому ця збірка не може підключити віртуальний диск літерою диска. Команди, яким потрібне підключення, закінчуються кодом 22 (не підтримується). Підключення віртуальних дисків (доступне у збірках Setup EXE, MSI, winget і ZIP) - це єдина можливість Commander, якої тут немає; архіви, контейнери <code>.fd-sec</code>, мережеві місця, доповнення для телефона через кабель і обмін із пристроями / публікація тек працюють у збірці зі Store (брандмауер Windows може запитати дозвіл під час першої публікації теки).</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="virtual-disks.html#platform"
@@ -262,15 +275,27 @@
           </article>
           <article class="card">
             <h3>
-              <span data-l="en">No Explorer menu entries</span><span data-l="ru">Нет пунктов в меню Проводника</span><span data-l="ua">Немає пунктів у меню Провідника</span>
+              <span data-l="en">Windows 11 Explorer menu included</span><span data-l="ru">Меню Проводника Windows 11 включено</span><span data-l="ua">Меню Провідника Windows 11 включено</span>
             </h3>
             <p>
-              <span data-l="en">The &ldquo;File DO..&rdquo; group of the right-click menu is not part of this build: a packaged build can only get it through a signed shell handler, and this build does not include one. The setup EXE and the MSI add it.</span><span data-l="ru">Группы «File DO..» в контекстном меню в этой сборке нет: упакованная сборка может получить её только через подписанный обработчик оболочки, а в этой сборке его нет. Группу добавляют Setup EXE и MSI.</span><span data-l="ua">Групи «File DO..» у контекстному меню в цій збірці немає: запакована збірка може отримати її лише через підписаний обробник оболонки, а в цій збірці його немає. Групу додають Setup EXE і MSI.</span>
+              <span data-l="en">This build carries a packaged Explorer command hosted in a COM surrogate. On Windows 11 it puts localized &ldquo;File DO..&rdquo; at the top level on files and folders (showing Unsecure entries only for <code>.fd-sec</code> containers) and &ldquo;Open in FileDO Commander&rdquo; on folders, folder backgrounds and drives; on folders Windows 11 groups both under <code>FileDO</code>. Classic <code>.fdd</code> mount verbs are still absent.</span><span data-l="ru">Эта сборка несёт упакованную команду Проводника в COM-суррогате. В Windows 11 она добавляет локализованное меню «File DO..» на верхний уровень для файлов и папок (пункты возврата оригинала видны только для контейнеров <code>.fd-sec</code>) и «Open in FileDO Commander» для папок, фона папки и дисков; для папок Windows 11 объединяет оба пункта в <code>FileDO</code>. Классических пунктов подключения <code>.fdd</code> по-прежнему нет.</span><span data-l="ua">Ця збірка містить запаковану команду Провідника в COM-сурогаті. У Windows 11 вона додає локалізоване меню «File DO..» на верхній рівень для файлів і тек (пункти повернення оригіналу показуються лише для контейнерів <code>.fd-sec</code>) та «Open in FileDO Commander» для тек, фону теки й дисків; для тек Windows 11 об'єднує обидва пункти в <code>FileDO</code>. Класичних пунктів підключення <code>.fdd</code>, як і раніше, немає.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="install-and-explorer.html"
                 ><span data-l="en">Installation and the Explorer menu</span><span data-l="ru">Установка и пункты Проводника</span><span data-l="ua">Встановлення і пункти Провідника</span></a
               >
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="en">No setup choices for Commander</span>
+              <span data-l="ru">Нет выбора при установке Commander</span>
+              <span data-l="ua">Немає вибору під час встановлення Commander</span>
+            </h3>
+            <p>
+              <span data-l="en">The package always carries FileDO Commander. It cannot be left out, and it has no folder of your own and no desktop icon (on Windows 11 it does include &ldquo;Open in FileDO Commander&rdquo; in the right-click menu of folders, folder backgrounds and drives). The setup EXE and the MSI offer the optional choices and desktop icon too.</span>
+              <span data-l="ru">FileDO Commander всегда входит в пакет. Его нельзя исключить, у него нет папки по вашему выбору и значка на рабочем столе (в Windows 11 пункт «Open in FileDO Commander» в контекстном меню папок, фона папки и дисков есть). Setup EXE и MSI дополнительно дают выбор компонентов и значок на рабочем столе.</span>
+              <span data-l="ua">FileDO Commander завжди входить до пакета. Його не можна виключити, він не має теки на ваш вибір і піктограми на робочому столі (у Windows 11 пункт «Open in FileDO Commander» у контекстному меню тек, фону теки й дисків є). Setup EXE та MSI додатково дають вибір компонентів і піктограму на робочому столі.</span>
             </p>
           </article>
           <article class="card">
@@ -349,10 +374,10 @@
           </article>
           <article class="card">
             <h3>
-              <span data-l="en">One permission, no network</span><span data-l="ru">Одно разрешение, никакой сети</span><span data-l="ua">Один дозвіл, жодної мережі</span>
+              <span data-l="en">One permission, local by default</span><span data-l="ru">Одно разрешение, локально по умолчанию</span><span data-l="ua">Один дозвіл, локально за замовчуванням</span>
             </h3>
             <p>
-              <span data-l="en">The package declares one capability, <code>runFullTrust</code>, which allows direct access to the disk, and no internet capability. FileDO collects nothing: no telemetry, no analytics, no ads, no accounts.</span><span data-l="ru">Пакет объявляет одну возможность, <code>runFullTrust</code>, которая даёт прямой доступ к диску, и не объявляет доступа в интернет. FileDO ничего не собирает: ни телеметрии, ни аналитики, ни рекламы, ни учётных записей.</span><span data-l="ua">Пакет оголошує одну можливість, <code>runFullTrust</code>, яка дає прямий доступ до диска, і не оголошує доступу до інтернету. FileDO нічого не збирає: ні телеметрії, ні аналітики, ні реклами, ні облікових записів.</span>
+              <span data-l="en">The package declares one capability, <code>runFullTrust</code>, which allows direct access to the disk, and no separate internet capability. Core FileDO CLI and GUI send nothing on their own: no telemetry, no analytics service, no ads, no accounts. FileDO Commander connects over the network only for optional features you enable yourself (network places, signing in to your devices or Google Drive, or publishing folders). FileDO Commander counts how you use it, on your computer only, and you can switch that off.</span><span data-l="ru">Пакет объявляет одну возможность, <code>runFullTrust</code>, которая даёт прямой доступ к диску, и не объявляет отдельного разрешения на доступ в интернет. Основные FileDO CLI и GUI сами никуда ничего не отправляют: ни телеметрии, ни сервисов аналитики, ни рекламы, ни учётных записей. FileDO Commander выходит в сеть только ради необязательных возможностей, которые вы сами включите (сетевые места, вход в ваши устройства или Google Drive, публикация папок). FileDO Commander считает, как вы им пользуетесь, только на вашем компьютере, и это можно выключить.</span><span data-l="ua">Пакет оголошує одну можливість, <code>runFullTrust</code>, яка дає прямий доступ до диска, і не оголошує окремого дозволу на доступ до інтернету. Основні FileDO CLI та GUI самі нікуди нічого не надсилають: ні телеметрії, ні сервісів аналітики, ні реклами, ні облікових записів. FileDO Commander виходить у мережу лише для необов'язкових можливостей, які ви самі ввімкнете (мережеві місця, вхід до ваших пристроїв або Google Drive, публікація тек). FileDO Commander рахує, як ви ним користуєтеся, лише на вашому комп'ютері, і це можна вимкнути.</span>
             </p>
             <p class="actions">
               <a class="btn btn-ghost btn-sm" href="../privacy.html"
@@ -392,17 +417,17 @@
         ru: {
           title: "FileDO из Microsoft Store: возможности и ограничения",
           description:
-            "Сборка FileDO из Microsoft Store в одном месте: что она делает, чего в ней нет (подключение дисков, пункты Проводника), как подписана и где её взять.",
+            "Сборка FileDO из Microsoft Store: что есть (включая меню Проводника Windows 11), чего нет (подключение дисков), подпись и где её получить.",
         },
         en: {
           title: "FileDO Microsoft Store build: what it can and cannot do",
           description:
-            "The Microsoft Store build of FileDO in one place: what it does, what it leaves out (mounting, Explorer entries), how it is signed and where to get it.",
+            "The Microsoft Store build of FileDO: what it does (including the Windows 11 Explorer menu), what it leaves out (mounting), signing, and where to get it.",
         },
         ua: {
           title: "FileDO з Microsoft Store: можливості та обмеження",
           description:
-            "Збірка FileDO з Microsoft Store в одному місці: що вона робить, чого в ній немає (підключення дисків, пункти Провідника), як підписана і де її взяти.",
+            "Збірка FileDO з Microsoft Store: що є (включно з меню Провідника Windows 11), чого немає (підключення дисків), підпис і де її отримати.",
         },
       };
     </script>

@@ -7,10 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"filedo/fsx"
 )
 
 // infoWalkStarted is a test seam: it is called once per full `info` walk.
@@ -68,7 +69,7 @@ func walkInfoTreeProgress(root string, withSizes bool, onProgress func(t infoTre
 			}
 			if de.IsDir() {
 				dirFolders++
-				subs = append(subs, walkDirTask{dir: filepath.Join(task.dir, de.Name())})
+				subs = append(subs, walkDirTask{dir: fsx.Child(task.dir, de.Name())})
 			} else {
 				dirFiles++
 				if withSizes {
@@ -166,20 +167,17 @@ func getFolderInfo(path string, fullScan bool) (FolderInfo, error) {
 		canRead = true
 	}
 
-	// Test write access
-	canWrite := false
-	testFileName := fmt.Sprintf("__filedo_access_test_%d.tmp", time.Now().UnixNano())
-	testFilePath := filepath.Join(path, testFileName)
-	if testFile, writeErr := os.Create(testFilePath); writeErr == nil {
-		testFile.Close()
-		os.Remove(testFilePath) // Clean up test file
-		canWrite = true
-	}
+	// Write access, asked without writing: info leaves the folder as it was.
+	canWrite := dirAcceptsNewFile(path)
 
 	isLink, linkKind, linkTarget := inspectPathLink(path)
+	volInfo := queryVolumeInfoForPath(path)
 
 	return FolderInfo{
-		Path: path, Size: size, FileCount: fileCount, FolderCount: folderCount, ModTime: stat.ModTime(),
+		Path: path, SubstTarget: volInfo.substTarget,
+		VolumeName: volInfo.volumeName, FileSystem: volInfo.fileSystem,
+		TotalBytes: volInfo.totalBytes, FreeBytes: volInfo.freeBytes, AvailableBytes: volInfo.availableBytes,
+		Size: size, FileCount: fileCount, FolderCount: folderCount, ModTime: stat.ModTime(),
 		CreationTime: creationTime, Mode: stat.Mode(), FullScan: fullScan, AccessErrors: accessErrors,
 		CanRead: canRead, CanWrite: canWrite,
 		IsLink: isLink, LinkKind: linkKind, LinkTarget: linkTarget,
@@ -187,7 +185,8 @@ func getFolderInfo(path string, fullScan bool) (FolderInfo, error) {
 }
 
 func runFolderSpeedTest(folderPath, sizeMBStr string, noDelete, shortFormat bool) error {
-	return runSpeedTest("Folder", folderPath, sizeMBStr, noDelete, shortFormat, nil)
+	_, err := runSpeedTest("Folder", folderPath, sizeMBStr, noDelete, shortFormat, nil)
+	return err
 }
 
 // runFolderFill fills the folder's volume through the folder, with the same

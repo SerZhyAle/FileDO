@@ -142,7 +142,7 @@ func copyFrom(ctx context.Context, s *Container, o SealOptions, seal bool) (err 
 		cred = o.Credential
 	}
 	// The repo's partial name, which every copy verb recognises (AUD-36-F3).
-	tmp := dst + fsx.PartialSuffix
+	tmp := fsx.PartialName(dst)
 	var d *Container
 	startCl := int64(0)
 	copied := false

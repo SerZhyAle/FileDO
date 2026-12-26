@@ -36,9 +36,13 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-my-programs.uk.dark.png" width="984" height="861" alt="Мої програми: вікно з пронумерованими частинами">
-      <img class="on-light" src="../img/commander-settings-my-programs.uk.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:28.5%;--y:6.4%" href="#e-programs-again" aria-label="1, Знайти мої програми знову">1</a>
+      <img class="on-dark" src="../img/commander-settings-my-programs.uk.dark.png" width="984" height="1161" alt="Мої програми: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-settings-my-programs.uk.light.png" width="984" height="1161" alt="">
+      <a class="pin" style="--x:28.5%;--y:24.9%" href="#e-programs-again" aria-label="1, Знайти мої програми знову">1</a>
+      <a class="pin" style="--x:28.5%;--y:9.2%" href="#e-program-show" aria-label="2, Показувати в меню й на панелях">2</a>
+      <a class="pin" style="--x:28.5%;--y:15.0%" href="#e-twin-picture-sheet" aria-label="3, Контакт-аркуш зображень">3</a>
+      <a class="pin" style="--x:28.5%;--y:18.8%" href="#e-twin-picture-compare" aria-label="4, Порівняти два зображення">4</a>
+      <a class="pin" style="--x:96.5%;--y:0.7%" href="#e-help" aria-label="7, Довідка">7</a>
     </div>
     <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
   </figure>
@@ -54,14 +58,45 @@
         <p>Перевірте знайдені копії, виберіть потрібний виконуваний файл або вкажіть його вручну. За наявності звідси можна відкрити налаштування самої програми.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+    <details class="el" id="e-program-show">
+      <summary><span class="mk">2</span><span><span class="name">Показувати в меню й на панелях</span><span class="one">Сховати або повернути дії окремої програми в усьому Commander.</span></span></summary>
+      <div class="full">
+        <p>Вимкніть, щоб сховати команди цієї програми з меню, списку команд і стартових панелей без її видалення. У будь-який момент можна увімкнути знову.</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-sheet">
+      <summary><span class="mk">3</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Контакт-аркуш зображень</span><span class="one">Яка програма робить контакт-аркуш, коли встановлені обидві.</span></span></summary>
+      <div class="full">
+        <p>Коли на ПК є і Fast Media Sorter, і CyrFlip, виберіть, яка з них виконує команду «Контакт-аркуш зображень».</p>
+      </div>
+    </details>
+    <details class="el" id="e-twin-picture-compare">
+      <summary><span class="mk">4</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7,10l5,5 5,-5z" fill="currentColor"/></svg>Порівняти два зображення</span><span class="one">Яка програма порівнює два зображення, коли встановлені обидві.</span></span></summary>
+      <div class="full">
+        <p>Коли на ПК є і Fast Media Sorter, і CyrFlip, виберіть, яка з них виконує команду «Порівняти два зображення».</p>
+      </div>
+    </details>
+    <details class="el" id="e-program-says-no">
+      <summary><span class="mk">5</span><span><span class="name">Коли програма відмовила або потребує оновлення</span><span class="one">Commander ніколи сам не змінює дозволи та перемикачі інших програм.</span></span></summary>
+      <div class="full">
+        <p>Якщо сусідня програма відмовляє в запиті через вимкнений перемикач, Commander називає цей перемикач і пропонує відкрити налаштування тієї програми, щоб ви вирішили самі. Якщо старіша копія не підтримує закріплену чи призначену на клавішу команду, Commander показує повідомлення з пропозицією оновити програму.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-declared-actions">
+      <summary><span class="mk">6</span><span><span class="name">Дії, оголошені програмами</span><span class="one">Ваша програма може додати в Commander власні дії з файлами.</span></span></summary>
+      <div class="full">
+        <p>Коли встановлена програма повідомляє, з якими файлами й теками вона працює, її дії з'являються в розділі «Програми» контекстного меню, у рядку меню та у списку команд. Перед дією, де це потрібно, Commander запитує, перебіг показує в смузі завдань, якщо програма його повідомляє, а в разі відмови називає перемикач, який треба ввімкнути.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
       <div class="full">
         <p>Натисніть F1 або кнопку «Довідка».</p>
         <dl class="facts">
           <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612171739, 2026-12-17.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

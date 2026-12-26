@@ -1,9 +1,20 @@
 SZA.UIKIT VENDORED PACKAGE PROVENANCE
 PackageId: Sza.UiKit
-Version: 0.13.0
+Version: 0.19.1
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.13.0.nupkg
-RepositoryCommit: 088dcb7d6104f0140326127f90e14c034f41ce90 plus the uncommitted kit changes of FMSWIN-0873 , the draggable details-pane border and the rail-first Tab order (packed from the files on disk)
-Taken: 2026-12-15
-SHA-256: fba9af80552efd79a50abd23b00e8c97d2182a6a3f8f429453d716ee9c21fcab
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.19.1.nupkg
+RepositoryCommit: FMS_Win kit 0.19.1 (FMSWIN-1217 Settings reset command state re-evaluation and page search hit focus)
+Taken: 2026-12-24 (FILEDO-1409)
+SHA-256: 12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba
+
+SZA.EXCHANGEKIT VENDORED PACKAGE PROVENANCE (FILEDO-0451, used by filedo_commander only)
+PackageId: Sza.ExchangeKit
+Version: 0.8.0
+TargetFramework: net10.0-windows7.0
+License: MIT
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.0.8.0.nupkg
+RepositoryCommit: FMS_Win kit 0.8.0 (FMSWIN-1211 public connection state, over FMSWIN-0981 session-replaced), packed 2026-12-24
+Dependencies: ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
+Taken: 2026-12-24 (FILEDO-1283)
+SHA-256: 55b49e90f12b047295d7a4e8506c9e7e5535280b1f6fc101f4bb36c1d601cc41

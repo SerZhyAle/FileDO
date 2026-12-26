@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/sys/windows"
 )
 
 type fakeVerifyReader struct {
@@ -192,7 +194,43 @@ func TestRunModeConflictAndRefusals(t *testing.T) {
 	}
 }
 
+// pinPriorityClass gives the test a known starting class and puts the inherited
+// one back afterwards: a hosted runner may start the process below normal
+// (FILEDO-0516).
+func pinPriorityClass(t *testing.T, class uint32) {
+	t.Helper()
+	inherited := queryProcessPriorityInfo().PriorityClass
+	h := uintptr(windows.CurrentProcess())
+	if r, _, err := procRMSetPriorityClass.Call(h, uintptr(class)); r == 0 {
+		t.Fatalf("cannot set starting priority class 0x%x: %v", class, err)
+	}
+	t.Logf("priority class: inherited=0x%x pinned=0x%x", inherited, class)
+	t.Cleanup(func() {
+		if inherited != 0 {
+			_, _, _ = procRMSetPriorityClass.Call(h, uintptr(inherited))
+		}
+	})
+}
+
+// Background mode reports NORMAL through GetPriorityClass, so the background
+// test below cannot see a lost class restore. Turbo changes the class itself.
+func TestApplyRunModeProcessTurbo(t *testing.T) {
+	pinPriorityClass(t, winPriorityNormal)
+	restore := applyRunModeProcess(RunModes{Turbo: true})
+	during := queryProcessPriorityInfo()
+	restore()
+	after := queryProcessPriorityInfo()
+
+	if during.PriorityClass != winPriorityAboveNormal {
+		t.Fatalf("turbo priority class = 0x%x, want 0x%x", during.PriorityClass, winPriorityAboveNormal)
+	}
+	if after.PriorityClass != winPriorityNormal {
+		t.Fatalf("priority class not restored: before=0x%x after=0x%x", winPriorityNormal, after.PriorityClass)
+	}
+}
+
 func TestApplyRunModeProcessBackground(t *testing.T) {
+	pinPriorityClass(t, winPriorityNormal)
 	before := queryProcessPriorityInfo()
 	restore := applyRunModeProcess(RunModes{Background: true})
 	during := queryProcessPriorityInfo()

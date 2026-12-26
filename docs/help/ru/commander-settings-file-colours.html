@@ -39,6 +39,8 @@
       <img class="on-dark" src="../img/commander-settings-file-colours.ru.dark.png" width="984" height="861" alt="Цвета файлов: окно с пронумерованными частями">
       <img class="on-light" src="../img/commander-settings-file-colours.ru.light.png" width="984" height="861" alt="">
       <a class="pin" style="--x:28.6%;--y:8.2%" href="#e-colours-age" aria-label="1, Цвета в этой схеме">1</a>
+      <a class="pin" style="--x:27.3%;--y:61.7%" href="#e-rules-list" aria-label="2, Ваш список правил">2</a>
+      <a class="pin" style="--x:96.5%;--y:0.9%" href="#e-help" aria-label="5, Справка">5</a>
     </div>
     <figcaption>Демонстрационные данные. Выберите номер, чтобы прочитать об этой части окна.</figcaption>
   </figure>
@@ -54,14 +56,33 @@
         <p>Правила можно включать и выключать. Цвет файла задаёт первое включённое правило, которому он соответствует.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
+    <details class="el" id="e-rules-list">
+      <summary><span class="mk">2</span><span><span class="name">Ваш список правил</span><span class="one">Правила читаются сверху вниз; файл красит первое подходящее.</span></span></summary>
+      <div class="full">
+        <p>Правила можно добавлять, изменять, поднимать и опускать, выключать и удалять. Правила, перенесённые из Total Commander, стоят вверху: их можно переключать, двигать и удалять, но не изменять.</p>
+      </div>
+    </details>
+    <details class="el" id="e-conditions">
+      <summary><span class="mk">3</span><span><span class="name">На что смотрит правило</span><span class="one">Имена, вид, атрибуты, возраст или значение столбца.</span></span></summary>
+      <div class="full">
+        <p>Дайте правилу имя и хотя бы одно условие: имена или маски файлов (например *.log) с необязательными исключениями, файл или папка, атрибуты, изменён за столько-то минут или значение столбца, например ширина картинки. Пока значение неизвестно или не читается, файл переходит к следующему правилу.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-rule-colours">
+      <summary><span class="mk">4</span><span><span class="name">Цвета ваших правил</span><span class="one">Каждая схема красит ваши правила по-своему.</span></span></summary>
+      <div class="full">
+        <p>Цвет вашего правила задаётся на странице «Цвета». Встроенную схему изменить нельзя, поэтому сначала сохраните её копию.</p>
+        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">5</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Справка</span><span class="one">Откройте справку для этого окна.</span></span></summary>
       <div class="full">
         <p>Нажмите F1 или кнопку «Справка».</p>
         <dl class="facts">
           <dt>Сочетание клавиш</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Нет на картинке: показывается только тогда, когда окну это нужно.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +94,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Снято с FileDO 2612171739, 2026-12-17.</span>
+    <span>Снято с FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Оглавление справки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Задать вопрос или сообщить о проблеме</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

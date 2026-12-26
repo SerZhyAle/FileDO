@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"filedo/fsx"
 )
 
 // CopyStrategy represents different copy strategies
@@ -44,7 +46,7 @@ type CopyAnalysis struct {
 func AnalyzeCopyStrategy(sourcePath, targetPath string) (*CopyAnalysis, error) {
 	start := time.Now()
 
-	fmt.Printf("🔍 Analyzing copy strategy (max 15 seconds)...\n")
+	notef("🔍 Analyzing copy strategy (max 15 seconds)...\n")
 
 	type result struct {
 		sourceType, targetType string
@@ -82,19 +84,19 @@ func AnalyzeCopyStrategy(sourcePath, targetPath string) (*CopyAnalysis, error) {
 		analysis.EstimatedSize, analysis.EstimatedFileCount = r.size, r.files
 		analysis.Strategy, analysis.StrategyName, analysis.Reason = r.strategy, r.name, r.reason
 		analysis.AnalysisDuration = time.Since(start)
-		fmt.Printf("Source: %s (%s)\n", sourcePath, r.sourceType)
-		fmt.Printf("Target: %s (%s)\n", targetPath, r.targetType)
-		fmt.Printf("✅ Analysis completed in %v\n", analysis.AnalysisDuration)
+		notef("Source: %s (%s)\n", sourcePath, r.sourceType)
+		notef("Target: %s (%s)\n", targetPath, r.targetType)
+		notef("✅ Analysis completed in %v\n", analysis.AnalysisDuration)
 	case <-time.After(15 * time.Second):
 		analysis.AnalysisDuration = 15 * time.Second
 		// Default strategy if analysis times out
 		analysis.Strategy = StrategyFast
 		analysis.StrategyName = "fastcopy"
 		analysis.Reason = "Analysis timed out, using default fast strategy"
-		fmt.Printf("⏰ Analysis timed out after 15s, using default fast strategy\n")
+		notef("⏰ Analysis timed out after 15s, using default fast strategy\n")
 	}
 
-	fmt.Printf("📋 Selected strategy: %s (%s)\n", analysis.StrategyName, analysis.Reason)
+	notef("📋 Selected strategy: %s (%s)\n", analysis.StrategyName, analysis.Reason)
 	return analysis, nil
 }
 
@@ -120,7 +122,7 @@ func analyzeLocation(path string) (os.FileInfo, string) {
 	}
 
 	// Determine drive from absolute path
-	absPath, _ := filepath.Abs(path)
+	absPath, _ := fsx.Abs(path)
 	if len(absPath) >= 2 && absPath[1] == ':' {
 		driveLetter := strings.ToUpper(string(absPath[0]))
 		driveType := analyzeDriveType(driveLetter)
@@ -152,7 +154,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	startTime := time.Now()
 
 	if verbose {
-		fmt.Printf("🔍 Performing advanced drive analysis...\n")
+		notef("🔍 Performing advanced drive analysis...\n")
 	}
 
 	// Extract drive letters
@@ -162,7 +164,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	if sourceDrive == "" || targetDrive == "" {
 		// Fallback to basic analysis if drive letters can't be extracted
 		if verbose {
-			fmt.Printf("⚠️ Could not extract drive letters, using basic analysis\n")
+			notef("⚠️ Could not extract drive letters, using basic analysis\n")
 		}
 		return AnalyzeCopyStrategy(sourcePath, targetPath)
 	}
@@ -171,7 +173,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	sourceInfo, err := AnalyzeDrive(sourceDrive)
 	if err != nil {
 		if verbose {
-			fmt.Printf("⚠️ Failed to analyze source drive %s: %v, using basic analysis\n", sourceDrive, err)
+			notef("⚠️ Failed to analyze source drive %s: %v, using basic analysis\n", sourceDrive, err)
 		}
 		return AnalyzeCopyStrategy(sourcePath, targetPath)
 	}
@@ -180,7 +182,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	targetInfo, err := AnalyzeDrive(targetDrive)
 	if err != nil {
 		if verbose {
-			fmt.Printf("⚠️ Failed to analyze target drive %s: %v, using basic analysis\n", targetDrive, err)
+			notef("⚠️ Failed to analyze target drive %s: %v, using basic analysis\n", targetDrive, err)
 		}
 		return AnalyzeCopyStrategy(sourcePath, targetPath)
 	}
@@ -218,12 +220,12 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	}
 
 	if verbose {
-		fmt.Printf("🎯 Selected strategy: %s\n", strategyName)
-		fmt.Printf("📊 Optimal threads: %d, Buffer: %s, Small file threshold: %s\n",
+		notef("🎯 Selected strategy: %s\n", strategyName)
+		notef("📊 Optimal threads: %d, Buffer: %s, Small file threshold: %s\n",
 			optimalConfig.OptimalThreadCount,
 			formatSize(uint64(optimalConfig.OptimalBufferSize)),
 			formatSize(uint64(optimalConfig.SmallFileThreshold)))
-		fmt.Printf("⏱️  Analysis completed in %v\n\n", analysis.AnalysisDuration)
+		notef("⏱️  Analysis completed in %v\n\n", analysis.AnalysisDuration)
 	}
 
 	return analysis, nil
@@ -231,7 +233,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 
 // displayDriveAnalysis shows detailed drive information
 func displayDriveAnalysis(source, target *DriveInfo) {
-	fmt.Printf("📁 Source Drive %s: %s | %s | Cluster: %s | %s / %s\n",
+	notef("📁 Source Drive %s: %s | %s | Cluster: %s | %s / %s\n",
 		source.DriveLetter,
 		source.DriveType,
 		source.FileSystem,
@@ -239,7 +241,7 @@ func displayDriveAnalysis(source, target *DriveInfo) {
 		formatSize(source.FreeSize),
 		formatSize(source.TotalSize))
 
-	fmt.Printf("📁 Target Drive %s: %s | %s | Cluster: %s | %s / %s\n",
+	notef("📁 Target Drive %s: %s | %s | Cluster: %s | %s / %s\n",
 		target.DriveLetter,
 		target.DriveType,
 		target.FileSystem,
@@ -489,7 +491,7 @@ func selectOptimalStrategy(sourceType, targetType string, estimatedSize, estimat
 
 // ExecuteSelectedStrategy runs the appropriate copy command based on strategy
 func ExecuteSelectedStrategy(analysis *CopyAnalysis, sourcePath, targetPath string) error {
-	fmt.Printf("\n🚀 Executing %s strategy...\n", analysis.StrategyName)
+	notef("\n🚀 Executing %s strategy...\n", analysis.StrategyName)
 
 	// Use advanced execution if optimal configuration is available
 	if analysis.OptimalConfig != nil {

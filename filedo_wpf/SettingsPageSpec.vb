@@ -78,7 +78,11 @@ Public Module SettingsPageSpec
                                End Function,
                     .Read = Function() ShellSettings.Language(),
                     .Write = Sub(v)
+                                 Dim prevLang = ShellSettings.Language()
                                  ShellSettings.SetLanguage(v)
+                                 If Not String.Equals(prevLang, ShellSettings.Language(), StringComparison.Ordinal) Then
+                                     ExplorerContextMenu.ResyncForLanguageChange()
+                                 End If
                                  host.NotifyLanguageChanged()
                              End Sub,
                     .DefaultValue = Function() "en"
@@ -95,6 +99,43 @@ Public Module SettingsPageSpec
                     .Key = "ShellHistory",
                     .Read = Function() ShellSettings.HistoryEnabled(),
                     .Write = Sub(v) ShellSettings.SetHistoryEnabled(v),
+                    .DefaultValue = Function() True
+                }
+            }
+        }
+
+        ' FILEDO-0605: one switch per run-strip element; every Write raises
+        ' ValuesChanged, so the visible strip follows on touch.
+        Dim progressGroup As New SettingGroup("progress", Localization.T("settings_group_progress")) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
+                New BoolSetting("progress-remaining", Localization.T("settings_progress_remaining")) With {
+                    .Description = Localization.T("settings_progress_remaining_hint"),
+                    .Key = "ShellProgressRemaining",
+                    .Read = Function() ShellSettings.ProgressShowRemaining(),
+                    .Write = Sub(v) ShellSettings.SetProgressShowRemaining(v),
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("progress-speed", Localization.T("settings_progress_speed")) With {
+                    .Description = Localization.T("settings_progress_speed_hint"),
+                    .Key = "ShellProgressSpeed",
+                    .Read = Function() ShellSettings.ProgressShowSpeed(),
+                    .Write = Sub(v) ShellSettings.SetProgressShowSpeed(v),
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("progress-totals", Localization.T("settings_progress_totals")) With {
+                    .Description = Localization.T("settings_progress_totals_hint"),
+                    .Key = "ShellProgressTotals",
+                    .Read = Function() ShellSettings.ProgressShowTotals(),
+                    .Write = Sub(v) ShellSettings.SetProgressShowTotals(v),
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("progress-target", Localization.T("settings_progress_target")) With {
+                    .Description = Localization.T("settings_progress_target_hint"),
+                    .Key = "ShellProgressTarget",
+                    .Read = Function() ShellSettings.ProgressShowTarget(),
+                    .Write = Sub(v) ShellSettings.SetProgressShowTarget(v),
                     .DefaultValue = Function() True
                 }
             }
@@ -188,15 +229,52 @@ Public Module SettingsPageSpec
                                            Return Task.CompletedTask
                                        End Function) With {.Glyph = "nav.open-external"}
                     }
-                },
+                }
+            }
+        }
+
+        Dim externalControlGroup As New SettingGroup("external-control", Localization.T("settings_group_external_control")) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
                 New BoolSetting("commands", Localization.T("settings_commands_restricted")) With {
                     .Description = Localization.T("settings_commands_restricted_hint"),
                     .Key = "ShellCommandsRestricted",
                     .Read = Function() ShellSettings.AcceptsRestrictedCommands(),
                     .Write = Sub(v) ShellSettings.SetAcceptsRestrictedCommands(v),
                     .DefaultValue = Function() False
+                }
+            }
+        }
+
+        ' FILEDO-1428: both values live in FileDO's state folder, shared with filedo.exe.
+        Dim vdRepairGroup As New SettingGroup("vdisk-repair", Localization.T("settings_group_vd_repair")) With {
+            .InitiallyOpen = True,
+            .Part = "unpackaged",
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
+                New BoolSetting("vd-repair-mount", Localization.T("settings_vd_repair_mount")) With {
+                    .Description = Localization.T("settings_vd_repair_mount_hint"),
+                    .Key = "VdRepairOnMount",
+                    .Read = Function() VdAutoRepair.Load().RepairOnMount,
+                    .Write = Sub(v) VdAutoRepair.SetRepairOnMount(v),
+                    .DefaultValue = Function() True
                 },
-                New ActionSetting("reset", Localization.T("settings_window_positions")) With {
+                New BoolSetting("vd-repair-sight", Localization.T("settings_vd_repair_sight")) With {
+                    .Description = Localization.T("settings_vd_repair_sight_hint"),
+                    .Key = "VdRepairOnSight",
+                    .Read = Function() VdAutoRepair.Load().RepairOnSight,
+                    .Write = Sub(v) VdAutoRepair.SetRepairOnSight(v),
+                    .DefaultValue = Function() False
+                }
+            }
+        }
+
+        Dim windowPositionsGroup As New SettingGroup("window-positions", Localization.T("settings_window_positions")) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = {
+                New ActionSetting("reset", Localization.T("settings_window_positions_saved")) With {
                     .Description = Localization.T("settings_reset_hint"),
                     .Commands = {
                         New KitCommand("reset-placements", Localization.T("settings_btn_reset"),
@@ -276,7 +354,7 @@ Public Module SettingsPageSpec
 
         Return New SettingsPage With {
             .DraftSets = {startupSet, ctxSet},
-            .Groups = {appearanceGroup, historyGroup, startupGroup, windowsGroup, ctxFilesGroup, ctxFoldersGroup}
+            .Groups = {appearanceGroup, historyGroup, progressGroup, startupGroup, windowsGroup, externalControlGroup, vdRepairGroup, windowPositionsGroup, ctxFilesGroup, ctxFoldersGroup}
         }
     End Function
 

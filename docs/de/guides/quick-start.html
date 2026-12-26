@@ -107,7 +107,7 @@
           <span data-l="de">Ordnen Sie Ihre Aufgabe der passenden Fensterseite oder der Befehlszeile zu.</span>
         </h1>
         <p class="lead">
-          <span data-l="de">FileDO liefert eine gemeinsame Engine mit zwei Oberflächen: dem Windows-Fenster (<code>filedo_win.exe</code>) und der Befehlszeile (<code>filedo.exe</code>). Diese drei Tabellen gruppieren typische Aufgaben danach, was sie mit Ihren Daten tun: zuerst reine Leseprüfungen, danach Operationen, die Testdateien oder Kopien schreiben, und zuletzt zerstörerische Operationen.</span>
+          <span data-l="de">FileDO nutzt eine gemeinsame Engine im Windows-Fenster (<code>filedo_win.exe</code>), in der Befehlszeile (<code>filedo.exe</code>) und in <a href="../commander/">FileDO Commander</a> (<code>filedo_commander.exe</code>) für die tägliche Dateiarbeit. Die drei Tabellen gruppieren typische Aufgaben nach ihren Auswirkungen auf Daten: reine Leseprüfungen, Schreiben von Testdateien oder Kopien und zerstörerische Operationen.</span>
         </p>
       </section>
 
@@ -123,7 +123,7 @@
             <thead>
               <tr>
                 <th><span data-l="de">Was ich tun möchte</span></th>
-                <th><span data-l="de">Im Fenster (filedo_win.exe)</span></th>
+                <th><span data-l="de">Im FileDO-Fenster</span></th>
                 <th><span data-l="de">Befehlszeile (filedo.exe)</span></th>
                 <th><span data-l="de">Wirkung auf Daten &amp; Anleitung</span></th>
               </tr>
@@ -200,7 +200,7 @@
             <thead>
               <tr>
                 <th><span data-l="de">Was ich tun möchte</span></th>
-                <th><span data-l="de">Im Fenster (filedo_win.exe)</span></th>
+                <th><span data-l="de">Im FileDO-Fenster</span></th>
                 <th><span data-l="de">Befehlszeile (filedo.exe)</span></th>
                 <th><span data-l="de">Wirkung auf Daten &amp; Anleitung</span></th>
               </tr>
@@ -220,7 +220,7 @@
               </tr>
               <tr>
                 <td><span data-l="de">Einen Ordner kopieren oder lesbare Dateien von einem fehlerhaften Laufwerk retten</span></td>
-                <td><span data-l="de">Verschieben - Dateien kopieren</span></td>
+                <td><span data-l="de">Verschieben - Dateien kopieren<br /><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - Dateien markieren und mit <kbd>F5</kbd> kopieren. Ziel prüfen (standardmäßig die andere Dateiliste). Eine abweichende Zieldatei bleibt erhalten.</span></td>
                 <td><code>filedo D:\Src copy E:\Dst</code></td>
                 <td><span data-l="de">Schreibt ins Ziel; die Quelle bleibt unverändert. Nutzen Sie <code>safecopy</code>, um unlesbare Dateien zu überspringen und zu protokollieren. <a href="files-and-copies.html">Dubletten &amp; Kopien</a></span></td>
               </tr>
@@ -256,7 +256,7 @@
             <thead>
               <tr>
                 <th><span data-l="de">Was ich tun möchte</span></th>
-                <th><span data-l="de">Im Fenster (filedo_win.exe)</span></th>
+                <th><span data-l="de">Im FileDO-Fenster</span></th>
                 <th><span data-l="de">Befehlszeile (filedo.exe)</span></th>
                 <th><span data-l="de">Schutz &amp; Anleitung</span></th>
               </tr>
@@ -294,7 +294,7 @@
               </tr>
               <tr>
                 <td><span data-l="de">Dateien mit Papierkorb-Undo löschen, verschieben oder ersetzen</span></td>
-                <td><span data-l="de"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Befehl</span></td>
+                <td><span data-l="de"><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - Dateien markieren, mit <kbd>F6</kbd> verschieben (Ziel prüfen) oder mit <kbd>F8</kbd> in den Papierkorb löschen, wenn er eingeschaltet ist. <kbd>Ctrl</kbd>+<kbd>Z</kbd> nimmt den letzten Lauf zurück, wenn Rückgängig verfügbar ist.</span></td>
                 <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
                 <td><span data-l="de">Verschiebt verdrängte Dateien mit nummerierter Undo-ID in den Windows-Papierkorb; bricht ohne Papierkorb ab, außer bei <code>--permanent</code>. <a href="files-and-copies.html#undoable">Dubletten &amp; Kopien</a></span></td>
               </tr>

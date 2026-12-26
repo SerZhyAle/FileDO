@@ -61,6 +61,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $msixDir = $PSScriptRoot
+. (Join-Path (Split-Path $msixDir -Parent) 'scripts\filedo-cli.ps1')
 $root    = Split-Path $msixDir -Parent
 . (Join-Path $msixDir 'wack-verdict.ps1')
 $outDir  = Join-Path $msixDir "out"
@@ -108,7 +109,7 @@ if ($SkipWack) {
         # appcert does NOT live in the SDK's bin\<version>\x64 (where makeappx and signtool are);
         # it has its own kit directory, so build-msix.ps1's Find-SdkTool does not find it.
         $ack = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\App Certification Kit\appcert.exe"
-        if (-not (Test-Path $ack)) {
+        if (-not (Test-FileDoPath $ack)) {
             CannotVerify "$ack not found. Install: winget install Microsoft.WindowsSDK.10.0.26100"
         } else {
             if ($Build) {
@@ -120,10 +121,9 @@ if ($SkipWack) {
                 }
             }
             if (-not $Msix) {
-                $Msix = (Get-ChildItem (Join-Path $outDir "FileDO_*_LOCALTEST.msix") -ErrorAction SilentlyContinue |
-                         Sort-Object LastWriteTime | Select-Object -Last 1).FullName
+                $Msix = if (Test-FileDoPath $outDir) { Get-FileDoListing -Path $outDir -Name 'FileDO_*_LOCALTEST.msix' -Newest | Select-Object -First 1 }
             }
-            if (-not $Msix -or -not (Test-Path $Msix)) {
+            if (-not $Msix -or -not (Test-FileDoPath $Msix)) {
                 CannotVerify "no local-test package - run with -Build, or .\msix\build-msix.ps1 -SelfSign"
             } else {
                 $Msix = (Resolve-Path $Msix).Path
@@ -139,7 +139,7 @@ if ($SkipWack) {
                     # package and prints the same import command.
                     $cer = Join-Path $outDir "filedo-localtest.cer"
                     $trusted = $false
-                    if (Test-Path $cer) {
+                    if (Test-FileDoPath $cer) {
                         $thumb = (Get-PfxCertificate -FilePath $cer).Thumbprint
                         $trusted = [bool](Get-ChildItem Cert:\LocalMachine\TrustedPeople -ErrorAction SilentlyContinue | Where-Object { $_.Thumbprint -eq $thumb })
                         if (-not $trusted -and $TrustTestCert) {
@@ -151,8 +151,8 @@ if ($SkipWack) {
                     if (-not $trusted) {
                         CannotVerify "the local-test certificate is not trusted. Re-run with -TrustTestCert, or import $cer"
                     } else {
-                        New-Item -ItemType Directory -Force -Path (Split-Path $ReportPath -Parent) | Out-Null
-                        Remove-Item $ReportPath -ErrorAction SilentlyContinue
+                        New-FileDoDirectory -Path (Split-Path $ReportPath -Parent)
+                        Remove-FileDoItem -Path $ReportPath -Permanent -IgnoreErrors
 
                         # appcert's own instruction: reset before a new validation session.
                         & $ack reset | Out-Null
@@ -165,7 +165,7 @@ if ($SkipWack) {
                         Check "appcert test ran (exit $wCode)" ($wCode -eq 0 -or $wCode -eq 1) ($wOut.Trim())
                         if ($wCode -eq 1) { Write-Host "  the report needs finalizing: $ack finalizereport -reportfilepath `"$ReportPath`"" -ForegroundColor Yellow }
 
-                        if (Test-Path $ReportPath) {
+                        if (Test-FileDoPath $ReportPath) {
                             $rep     = [xml](Get-Content $ReportPath -Raw)
                             $verdict = Get-WackVerdict $rep
                             $overall = $verdict.Overall

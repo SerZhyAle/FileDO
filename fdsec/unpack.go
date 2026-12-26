@@ -114,48 +114,13 @@ func (c *Container) Unpack(dst io.Writer, opts ...StreamOption) (Metadata, error
 		return meta, err
 	}
 	h, fileKey, fileAEAD, src := c.h, c.fileKey, c.aead, c.src
-
-	// Sealed metadata.
-	if _, err := src.Seek(preMeta, io.SeekStart); err != nil {
-		return meta, fmt.Errorf("fdsec: seek metadata: %w", err)
-	}
-	sealedMeta := make([]byte, metaSize)
-	if _, err := io.ReadFull(src, sealedMeta); err != nil {
-		return meta, containerReadErr("metadata unreadable", "metadata", err)
-	}
-	metaNonce, err := deriveNonce(fileKey, metaCtx())
+	meta, digest, err := c.readFileMeta()
 	if err != nil {
 		return meta, err
-	}
-	metaPlain, fail := fileAEAD.Open(nil, metaNonce, sealedMeta, adMeta(h.HeaderDigest))
-	if fail != nil {
-		return meta, fmt.Errorf("%w: metadata does not authenticate", ErrCredentialOrTamper)
-	}
-	meta, digest, err := parseMetadataBlock(metaPlain)
-	if err != nil {
-		return meta, err
-	}
-
-	// Length arithmetic: the file must be the unique multiple of the cluster
-	// alignment in [L_min, L_min + A) (FDSEC-FORMAT.md sections 9, 11 step 7).
-	if meta.Size < 0 {
-		return meta, fmt.Errorf("%w: negative size %d", ErrDamaged, meta.Size)
-	}
-	total, err := src.Seek(0, io.SeekEnd)
-	if err != nil {
-		return meta, fmt.Errorf("fdsec: size container: %w", err)
 	}
 	preLen := h.preLen()
 	k := h.chunkCount(meta.Size)
 	last := h.lastLen(meta.Size)
-	chunkSize := int64(h.ChunkSize)
-	if k > 1 && (math.MaxInt64-preLen-last-tagSize-int64(h.ClusterAlignment))/chunkSize < (k-1) {
-		return meta, fmt.Errorf("%w: sealed size %d causes length overflow", ErrDamaged, meta.Size)
-	}
-	lMin := preLen + (k-1)*chunkSize + last + tagSize
-	if total < lMin || total >= lMin+int64(h.ClusterAlignment) || total%int64(h.ClusterAlignment) != 0 {
-		return meta, fmt.Errorf("%w: file length %d is impossible for size %d (want %d..%d, cluster-aligned)", ErrDamaged, total, meta.Size, lMin, lMin+int64(h.ClusterAlignment)-1)
-	}
 
 	// The caller's say on the name, before any output exists: a name the
 	// format accepts and its destination cannot create is not damage
@@ -218,4 +183,69 @@ func (c *Container) Unpack(dst io.Writer, opts ...StreamOption) (Metadata, error
 		return meta, fmt.Errorf("%w: recovered bytes do not hash to the packed digest", ErrDamaged)
 	}
 	return meta, nil
+}
+
+// FileMetadata reads a file container's sealed name, size and timestamps and
+// checks that the file length can hold that size, without reading a payload
+// byte. Suite 2 carries no timestamps of the original (section 18).
+func (c *Container) FileMetadata() (Metadata, error) {
+	if c.IsTree() {
+		return Metadata{}, ErrTreeContainer
+	}
+	if c.s2 != nil {
+		return Metadata{Name: c.s2.body.Name, Size: c.s2.body.Size, EncodedAt: c.s2.body.EncodedAt}, nil
+	}
+	meta, _, err := c.readFileMeta()
+	return meta, err
+}
+
+// readFileMeta is suite 1's sealed metadata block and length arithmetic.
+func (c *Container) readFileMeta() (Metadata, [digestSize]byte, error) {
+	var meta Metadata
+	var digest [digestSize]byte
+	h, fileKey, fileAEAD, src := c.h, c.fileKey, c.aead, c.src
+
+	// Sealed metadata.
+	if _, err := src.Seek(preMeta, io.SeekStart); err != nil {
+		return meta, digest, fmt.Errorf("fdsec: seek metadata: %w", err)
+	}
+	sealedMeta := make([]byte, metaSize)
+	if _, err := io.ReadFull(src, sealedMeta); err != nil {
+		return meta, digest, containerReadErr("metadata unreadable", "metadata", err)
+	}
+	metaNonce, err := deriveNonce(fileKey, metaCtx())
+	if err != nil {
+		return meta, digest, err
+	}
+	metaPlain, fail := fileAEAD.Open(nil, metaNonce, sealedMeta, adMeta(h.HeaderDigest))
+	if fail != nil {
+		return meta, digest, fmt.Errorf("%w: metadata does not authenticate", ErrCredentialOrTamper)
+	}
+	meta, digest, err = parseMetadataBlock(metaPlain)
+	if err != nil {
+		return meta, digest, err
+	}
+
+	// Length arithmetic: the file must be the unique multiple of the cluster
+	// alignment in [L_min, L_min + A) (FDSEC-FORMAT.md sections 9, 11 step 7).
+	if meta.Size < 0 {
+		return meta, digest, fmt.Errorf("%w: negative size %d", ErrDamaged, meta.Size)
+	}
+	total, err := src.Seek(0, io.SeekEnd)
+	if err != nil {
+		return meta, digest, fmt.Errorf("fdsec: size container: %w", err)
+	}
+	preLen := h.preLen()
+	k := h.chunkCount(meta.Size)
+	last := h.lastLen(meta.Size)
+	chunkSize := int64(h.ChunkSize)
+	if k > 1 && (math.MaxInt64-preLen-last-tagSize-int64(h.ClusterAlignment))/chunkSize < (k-1) {
+		return meta, digest, fmt.Errorf("%w: sealed size %d causes length overflow", ErrDamaged, meta.Size)
+	}
+	lMin := preLen + (k-1)*chunkSize + last + tagSize
+	if total < lMin || total >= lMin+int64(h.ClusterAlignment) || total%int64(h.ClusterAlignment) != 0 {
+		return meta, digest, fmt.Errorf("%w: file length %d is impossible for size %d (want %d..%d, cluster-aligned)", ErrDamaged, total, meta.Size, lMin, lMin+int64(h.ClusterAlignment)-1)
+	}
+
+	return meta, digest, nil
 }

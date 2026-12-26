@@ -121,7 +121,7 @@
               <span data-l="de">Installationsprogramm (Setup-EXE)</span>
             </h3>
             <p>
-              <span data-l="de">Die vollständige Variante: Dateien in <code>Program Files</code>, <code>filedo</code> im <code>PATH</code>, Verknüpfungen und - wenn Sie das Häkchen lassen - die Explorer-Integration. Das Deinstallieren nimmt alles zurück.</span>
+              <span data-l="de">Die vollständige Variante: Dateien in <code>Program Files</code>, <code>filedo</code> im <code>PATH</code>, Verknüpfungen, FileDO Commander (abwählbar) und - wenn Sie das Häkchen lassen - die Explorer-Integration (unter Windows 11 als übersetztes Menü auf oberster Ebene, mit klassischem Rückfall unter „Weitere Optionen anzeigen“). Das Deinstallieren nimmt alles zurück.</span>
             </p>
             <p>
               <a
@@ -139,7 +139,7 @@
               <span data-l="de">winget, Scoop oder ZIP</span>
             </h3>
             <p>
-              <span data-l="de">Schnell, und es läuft kein Installationsprogramm. Die Befehle funktionieren sofort; die Explorer-Einträge sind ein eigener Befehl - siehe unten. Scoop stellt dieselben Werkzeuge aus dem eigenen Bucket des Autors bereit, nimmt sie in seinen <code>PATH</code> auf und legt einen Startmenü-Eintrag für das Fenster an; <code>scoop update filedo</code> aktualisiert.</span>
+              <span data-l="de">Schnell, und es läuft kein Installationsprogramm. Die Befehle funktionieren sofort; die Explorer-Einträge sind ein eigener Befehl - siehe unten. Scoop stellt dieselben Werkzeuge aus dem eigenen Bucket des Autors bereit, nimmt sie in seinen <code>PATH</code> auf und legt Startmenü-Einträge für das Fenster und FileDO Commander an; <code>scoop update filedo</code> aktualisiert.</span>
             </p>
             <div class="copybox">
               winget install SerZhyAle.FileDO<button
@@ -163,7 +163,7 @@
               <span data-l="de">Microsoft Store</span>
             </h3>
             <p>
-              <span data-l="de">Die Kachel FileDO und der Befehl <code>filedo</code> in jedem Terminal. Diese Version hat keine Explorer-Einträge: Ein Paket bekommt sie nur über einen signierten Shell-Handler. Was sonst anders ist, steht auf der <a href="microsoft-store.html">Seite zur Microsoft-Store-Version</a>.</span>
+              <span data-l="de">Die Kacheln FileDO und FileDO Commander und der Befehl <code>filedo</code> in jedem Terminal. Unter Windows 11 enthält diese Version das übersetzte Explorer-Menü auf oberster Ebene (<code>File DO..</code> mit Container-gefilterten Wiederherstellungseinträgen und <b>Open in FileDO Commander</b> für Ordner, Ordnerhintergrund und Laufwerke; bei Ordnern fasst Windows 11 beide Ordner-Einträge unter <code>FileDO</code> zusammen). Was sonst anders ist, steht auf der <a href="microsoft-store.html">Seite zur Microsoft-Store-Version</a>.</span>
             </p>
           </article>
         </div>
@@ -206,7 +206,7 @@
                 <td><span data-l="de">Ja, abwählbar</span></td>
                 <td><span data-l="de">Mit <code>filedo fdsec register</code></span></td>
                 <td><span data-l="de">Mit <code>filedo fdsec register</code></span></td>
-                <td><span data-l="de">Nein</span></td>
+                <td><span data-l="de">Ja</span></td>
               </tr>
               <tr>
                 <td><span data-l="de">Dateityp <code>.fd-sec</code></span></td>
@@ -248,6 +248,30 @@
                 <td><span data-l="de">Ja</span></td>
                 <td><span data-l="de">Nein</span></td>
               </tr>
+              <tr>
+                <td><span data-l="de">FileDO Commander (Dateimanager mit zwei Listen)</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Ja</span></td>
+                <td><span data-l="de">Ja</span></td>
+                <td><span data-l="de">Ja</span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">Desktopsymbol von FileDO Commander</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Nein</span></td>
+                <td><span data-l="de">Nein</span></td>
+                <td><span data-l="de">Nein</span></td>
+              </tr>
+              <tr>
+                <td><span data-l="de">„Open in FileDO Commander“ für Ordner und Laufwerke</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Ja, abwählbar</span></td>
+                <td><span data-l="de">Nein</span></td>
+                <td><span data-l="de">Nein</span></td>
+                <td><span data-l="de">Ja</span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -276,7 +300,7 @@
           certutil -hashfile FileDO-2612161400-setup.exe SHA256
         </div>
         <p class="intro">
-          <span data-l="de">Zum Aktualisieren führen Sie die neuere Setup-EXE aus: Sie ersetzt die installierte Kopie, statt eine zweite anzulegen.</span>
+          <span data-l="de">Zum Aktualisieren führen Sie die neuere Setup-EXE aus: Sie ersetzt die installierte Kopie, statt eine zweite anzulegen. Laufende Aufträge halten vorher an einer sicheren Stelle an und laufen nach dem Update weiter. winget und Scoop ersetzen die Dateien nicht, solange FileDO läuft: Wählen Sie zuerst im Tray-Menü <b>An einer sicheren Stelle anhalten und beenden</b>.</span>
         </p>
       </section>
 
@@ -285,14 +309,14 @@
           <span data-l="de">Was das Installationsprogramm tut</span>
         </h2>
         <p class="intro">
-          <span data-l="de">Die Seite „Choose what to install“ bietet vier Features an. Das erste ist erforderlich; die anderen drei können Sie jetzt abwählen oder später über Ändern in Apps &amp; Features umschalten.</span>
+          <span data-l="de">Auf der Seite „Choose what to install“ ist nur FileDO program erforderlich. Darunter stehen vier Teile - Explorer right-click menu, Disk container files, Desktop icon und FileDO Commander, der zwei eigene hat. Jeden können Sie jetzt abwählen oder später über Ändern in Apps &amp; Features umschalten.</span>
         </p>
         <ol class="steps">
           <li>
             <span data-l="de"><b>FileDO program</b> - die Programme in <code>C:\Program Files\FileDO</code>, <code>filedo</code> im System-<code>PATH</code> und zwei Startmenü-Einträge: FileDO und <b>FileDO Disk Manager</b>, der die <a href="virtual-disks.html#manager">Datenträgerverwaltung</a> direkt öffnet.</span>
           </li>
           <li>
-            <span data-l="de"><b>Explorer right-click menu</b> - die Gruppe <code>File DO..</code> im Menü jeder Datei und der Dokumenttyp <code>.fd-sec</code> mit eigenem Symbol.</span>
+            <span data-l="de"><b>Explorer right-click menu</b> - die Gruppe <code>File DO..</code> im Menü von Dateien und Ordnern (unter Windows 11 auf oberster Ebene mit übersetzten Einträgen und Container-gefilterten Wiederherstellungseinträgen, plus klassischem Rückfall unter „Weitere Optionen anzeigen“) und der Dokumenttyp <code>.fd-sec</code> mit eigenem Symbol.</span>
           </li>
           <li>
             <span data-l="de"><b>Disk container files (.fdd)</b> - der Dateityp <code>.fdd</code> der virtuellen Datenträger mit eigenem Symbol: Ein Doppelklick öffnet das FileDO-Fenster und bindet den Container ein, und das Kontextmenü ergänzt Mount read-only und Unmount. <a href="virtual-disks.html#explorer">Virtuelle Datenträger</a>.</span>
@@ -300,14 +324,17 @@
           <li>
             <span data-l="de"><b>Desktop icon</b> - ein Desktop-Symbol, das dasselbe Fenster öffnet wie der Startmenü-Eintrag FileDO.</span>
           </li>
+          <li>
+            <span data-l="de"><b>FileDO Commander</b> - der Dateimanager mit zwei Listen in einem eigenen Ordner, mit eigenem Startmenü-Eintrag und dem Befehl <code>filedo_commander</code>; darunter <b>Commander desktop icon</b> und <b>Open in FileDO Commander</b>. <a href="#commander">Mehr dazu unten</a>.</span>
+          </li>
         </ol>
         <figure class="shot">
           <img
             src="../../assets/guides/msi-customize.png"
-            width="807"
-            height="631"
+            width="499"
+            height="389"
             loading="lazy"
-            alt="FileDO Setup, page Choose what to install: the feature tree FileDO program with Explorer right-click menu and Desktop icon under it"
+            alt="FileDO Setup, page Choose what to install: the feature tree FileDO program with, under it, Explorer right-click menu, Disk container files, Desktop icon and FileDO Commander with its desktop icon and folder item"
           />
           <figcaption>
             <span data-l="de">Das Installationsprogramm ist unter jeder Windows-Sprache englisch, ein Bild gilt also für alle.</span>
@@ -323,9 +350,15 @@
           ><span data-l="de">Kopieren</span></button>
         </div>
         <div class="copybox">
-          msiexec /i FileDO-2612161400-windows-x64.msi /qn ADDLOCAL=Main,ExplorerIntegration,DiskContainerIntegration,DesktopShortcut<button
+          FileDO-2612161400-setup.exe /quiet COMMANDER=0<button
             class="copy"
-            data-copy="msiexec /i FileDO-2612161400-windows-x64.msi /qn ADDLOCAL=Main,ExplorerIntegration,DiskContainerIntegration,DesktopShortcut"
+            data-copy="FileDO-2612161400-setup.exe /quiet COMMANDER=0"
+          ><span data-l="de">Kopieren</span></button>
+        </div>
+        <div class="copybox">
+          msiexec /i FileDO-2612161400-windows-x64.msi /qn ADDLOCAL=Main,ExplorerIntegration,DiskContainerIntegration,DesktopShortcut,Commander,CommanderDesktopShortcut,CommanderFolderMenu<button
+            class="copy"
+            data-copy="msiexec /i FileDO-2612161400-windows-x64.msi /qn ADDLOCAL=Main,ExplorerIntegration,DiskContainerIntegration,DesktopShortcut,Commander,CommanderDesktopShortcut,CommanderFolderMenu"
           ><span data-l="de">Kopieren</span></button>
         </div>
         <div class="copybox">
@@ -335,8 +368,52 @@
           ><span data-l="de">Kopieren</span></button>
         </div>
         <p class="intro">
-          <span data-l="de"><code>/quiet</code> installiert alles ohne Rückfrage, <code>/uninstall</code> nimmt es zurück. Die blanke <code>.msi</code> wird daneben veröffentlicht - genau die Datei, die die Setup-EXE enthält - und ist die richtige, wenn ein Verteilwerkzeug die Feature-Namen braucht.</span>
+          <span data-l="de"><code>/quiet</code> installiert alles ohne Rückfrage, <code>/uninstall</code> nimmt es zurück. Die blanke <code>.msi</code> wird daneben veröffentlicht - genau die Datei, die die Setup-EXE enthält - und ist die richtige, wenn ein Verteilwerkzeug die Feature-Namen braucht. <code>ADDLOCAL=Main</code> installiert nur das Programm; <code>COMMANDER=0</code>, für die Setup-EXE oder <code>msiexec</code>, installiert alles außer FileDO Commander.</span>
         </p>
+      </section>
+
+      <section class="section" id="commander">
+        <h2>
+          <span data-l="de">FileDO Commander</span>
+        </h2>
+        <p class="intro">
+          <span data-l="de">FileDO Commander ist der Dateimanager von FileDO mit zwei Listen nebeneinander: Sie wählen Dateien und Ordner, und FileDO kopiert, verschiebt und löscht sie - mit Rückgängig. Jede Installationsart von FileDO bringt ihn mit; was sie jeweils ergänzt, zeigt die Tabelle oben.</span>
+        </p>
+        <div class="grid guide-grid">
+          <article class="card">
+            <h3>
+              <span data-l="de">Mit der Setup-EXE oder der MSI</span>
+            </h3>
+            <p>
+              <span data-l="de">Er ist ein eigener Teil, standardmäßig ausgewählt, mit eigenem Ordner (Browse; ohne Änderung <code>C:\Program Files\FileDO Commander</code>), einem Startmenü-Eintrag und dem Befehl <code>filedo_commander</code>. Darunter stehen ein Desktopsymbol und <b>Open in FileDO Commander</b> für Ordner, Ordnerhintergrund und Laufwerke (unter Windows 11 auf oberster Ebene, bei Ordnern zusammen mit <code>File DO..</code> unter <code>FileDO</code>, mit klassischem Rückfall unter „Weitere Optionen anzeigen“). Wählen Sie den Teil ab, jetzt oder später über Ändern, bleibt keine Datei, keine Verknüpfung und kein Menüeintrag von Commander.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">Am Ende der Installation</span>
+            </h3>
+            <p>
+              <span data-l="de">Die letzte Seite zeigt <b>Start FileDO Commander now</b>, schon angehakt. Commander startet dann mit Ihren eigenen Rechten, nicht als Administrator. Eine stille Installation startet nichts.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">winget, Scoop, ZIP und Store</span>
+            </h3>
+            <p>
+              <span data-l="de">Sie bringen ihn immer mit. winget ergänzt den Befehl <code>filedo_commander</code> und zeigt an, wie man ihn startet; Scoop ergänzt den Befehl und einen Startmenü-Eintrag; aus dem ZIP starten Sie <code>filedo_commander.exe</code> oder öffnen ihn aus dem FileDO-Fenster; die Store-Version hat einen eigenen Startmenü-Eintrag.</span>
+            </p>
+          </article>
+          <article class="card">
+            <h3>
+              <span data-l="de">Entfernen</span>
+            </h3>
+            <p>
+              <span data-l="de">Das Deinstallieren entfernt alles, was das Setup für Commander angelegt hat. Ihre Einstellungen der Listen bleiben.</span>
+            </p>
+          </article>
+        </div>
+        <p><span data-l="de">Die Listen, Tasten und ersten Schritte erklärt die <a href="../commander/">Anleitung zu FileDO Commander</a>.</span></p>
       </section>
 
       <section class="section">
@@ -428,7 +505,7 @@
             ><span data-l="de">Windows 11</span></span
           >
           <p>
-            <span data-l="de">Unter Windows 11 stehen die FileDO-Einträge unter „Weitere Optionen anzeigen“ - dort legt das System jeden klassischen Menüeintrag ab; das ist kein Zeichen einer unvollständigen Installation.</span>
+            <span data-l="de">Unter Windows 11 zeigen sowohl das Installationsprogramm (Setup-EXE / MSI) als auch die Microsoft-Store-Version das übersetzte Explorer-Menü auf oberster Ebene (<code>File DO..</code> mit Container-gefilterten Wiederherstellungseinträgen und <b>Open in FileDO Commander</b> für Ordner, Ordnerhintergrund und Laufwerke; bei Ordnern fasst Windows 11 beide Einträge unter <code>FileDO</code> zusammen). Das Desktop-Installationsprogramm benötigt keinen Entwicklermodus und installiert kein benutzerdefiniertes Stammzertifikat; bei installierter Store-Version überspringt es die Registrierung, um Duplikate zu vermeiden, und behält bei eingeschränkten, nicht erhöhten oder <code>SYSTEM</code>-Installationen den klassischen Rückfall unter „Weitere Optionen anzeigen“ bei. Klassische Einträge von <code>fdsec register</code> (winget, Scoop, ZIP) und die <code>.fdd</code>-Einbindeverben stehen weiterhin unter „Weitere Optionen anzeigen“.</span>
           </p>
         </div>
         <div class="note">

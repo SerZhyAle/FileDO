@@ -44,11 +44,10 @@
       <a class="pin" style="--x:21.7%;--y:5.4%" href="#e-unmount" aria-label="4, Відключити">4</a>
       <a class="pin" style="--x:28.8%;--y:5.4%" href="#e-open" aria-label="5, Відкрити">5</a>
       <a class="pin" style="--x:34.8%;--y:5.4%" href="#e-save" aria-label="6, Зберегти">6</a>
-      <a class="pin" style="--x:55.6%;--y:5.4%" href="#e-more" aria-label="7, Ще">7</a>
-      <a class="pin" style="--x:40.8%;--y:5.4%" href="#e-refresh" aria-label="8, Оновити">8</a>
-      <a class="pin" style="--x:42.8%;--y:10.6%" href="#e-settings" aria-label="9, Налаштування">9</a>
-      <a class="pin" style="--x:44.9%;--y:5.4%" href="#e-main" aria-label="10, Операції FileDO">10</a>
-      <a class="pin" style="--x:53.5%;--y:10.6%" href="#e-help" aria-label="11, Довідка">11</a>
+      <a class="pin" style="--x:51.5%;--y:5.4%" href="#e-more" aria-label="7, Ще">7</a>
+      <a class="pin" style="--x:97.1%;--y:5.4%" href="#e-refresh" aria-label="8, Оновити">8</a>
+      <a class="pin" style="--x:40.8%;--y:5.4%" href="#e-settings" aria-label="9, Налаштування">9</a>
+      <a class="pin" style="--x:42.8%;--y:10.6%" href="#e-main" aria-label="10, Операції FileDO">10</a>
       <a class="pin" style="--x:63.7%;--y:9.8%" href="#e-filter" aria-label="12, Фільтр дисків">12</a>
       <a class="pin" style="--x:0.1%;--y:10.6%" href="#e-list" aria-label="13, Список дисків">13</a>
       <a class="pin" style="--x:77.0%;--y:9.8%" href="#e-detail" aria-label="14, Відомості">14</a>
@@ -174,6 +173,7 @@
           <dt>Що далі</dt><dd>Сторінка відкривається в браузері. FileDO залишається відкритим, і в ньому нічого не змінюється.</dd>
           <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
         </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
       </div>
     </details>
     <details class="el" id="e-filter">
@@ -193,9 +193,9 @@
           <dt>Чи можна скасувати</dt><dd>Видалення імені зі списку не зачіпає жодного файла.</dd>
         </dl>
         <dl class="facts states">
-          <dt>Підключений</dt><dd>Диск підключено, його блоковий сервер працює. Подвійний клік відкриває його в Провіднику.</dd>
+          <dt>Підключений</dt><dd>Диск підключено, він готовий до роботи. Подвійний клік відкриває його в Провіднику.</dd>
           <dt>Підключено, є незбережене</dt><dd>ram-диск тримає записи в пам'яті; показаного обсягу ще немає у файлі. «Зберегти зараз» записує його, а під час відключення збереження виконується першим.</dd>
-          <dt>Сервер зник - том недоступний</dt><dd>Блоковий сервер, що обслуговував диск, зник, тож том недоступний. Відключіть диск, щоб прибрати за ним.</dd>
+          <dt>Сервер зник - том недоступний</dt><dd>Фонова служба диска зупинилася, тож том недоступний. Відключіть диск, щоб завершити роботу.</dd>
           <dt>Образ підключено</dt><dd>Образ диска (VHD, VHDX або ISO), підключений FileDO. Відключіть його тут, коли закінчите.</dd>
           <dt>Не підключений</dt><dd>Готовий. Подвійний клік підключає його.</dd>
           <dt>Закритий некоректно</dt><dd>Минулого разу закритий некоректно. Наступне підключення повідомить про це, а Windows перевірить том, як після вимкнення живлення.</dd>
@@ -266,7 +266,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Знято з FileDO 2612161400, 2026-12-16.</span>
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Зміст довідки</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

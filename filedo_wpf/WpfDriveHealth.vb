@@ -224,6 +224,8 @@ Public NotInheritable Class WpfDriveHealthPanel
     Private ReadOnly _noteLabel As TextBlock
     Private _hasReport As Boolean = False
     Private _currentStatus As String = ""
+    ' FILEDO-1067: "Safely remove" for a drive that can be taken out.
+    Private ReadOnly _eject As New SafeRemovePanel()
 
     Public Sub New(dict As Dictionary(Of String, String))
         _dict = dict
@@ -264,6 +266,7 @@ Public NotInheritable Class WpfDriveHealthPanel
         stack.Children.Add(_statusLabel)
         stack.Children.Add(_rowsGrid)
         stack.Children.Add(_noteLabel)
+        stack.Children.Add(_eject)
         Child = stack
     End Sub
 
@@ -289,12 +292,14 @@ Public NotInheritable Class WpfDriveHealthPanel
         _rowsGrid.Children.Clear()
         _rowsGrid.RowDefinitions.Clear()
         _rowsGrid.Visibility = Visibility.Collapsed
+        _eject.ShowFor("")
         Visibility = Visibility.Collapsed
     End Sub
 
     Public Sub SetLoading(driveToken As String)
         _hasReport = False
         _currentStatus = "loading"
+        _eject.ShowFor(driveToken)
         _modelLabel.Text = ""
         _modelLabel.Visibility = Visibility.Collapsed
         _rowsGrid.Children.Clear()

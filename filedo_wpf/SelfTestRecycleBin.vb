@@ -219,9 +219,14 @@ Friend Module SelfTestRecycleBin
                 Dim scene As New ProbeScene With {
                     .Language = lang, .Theme = "light", .Profile = KitProfile.Compact,
                     .ScalePercent = 100, .SetId = "unpackaged", .State = "default"}
-                Dim faults = dialogs.SelectMany(Function(d) LayoutProbe.CheckDialog(d, scene, host)).ToList()
+                Dim faults As New List(Of ProbeFault)()
+                For Each d In dialogs
+                    faults.AddRange(LayoutProbe.CheckDialog(d, scene, host))
+                    SelfTest.DrainIdleForProbe()
+                Next
                 check("recyclebin:dialogs:" & lang, faults.Count = 0, String.Join(" | ", faults.Select(Function(f) f.ToString())))
             Next
+            SelfTest.DrainIdleForProbe(collect:=True)
         Finally
             ShellSettings.LanguageOverride = savedLang
             Localization.ResetShellDict()

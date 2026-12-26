@@ -2,6 +2,9 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Diagnostics
+Imports System.IO
+Imports System.Text.Json
 Imports System.Windows
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
@@ -14,7 +17,190 @@ Public Module HelpCapture
     Private Const DesignWidth As Integer = 1180
     Private Const DesignHeight As Integer = 760
 
+    ' Names the Commander program that draws Commander's pages (FILEDO-0500).
+    Friend Const CommanderExeVariable As String = "FILEDO_COMMANDER_EXE"
+    Private Const CommanderName As String = "filedo_commander.exe"
+    Private Const CommanderWaitMs As Integer = 120000
+
+    Friend Function IsCommanderPage(page As HelpPageDef) As Boolean
+        Return CommanderHelpContent.Pages.Any(Function(p) String.Equals(p.Id, page.Id, StringComparison.Ordinal))
+    End Function
+
+    ' The variable's file, else filedo_commander.exe beside this program, else (in a repository's
+    ' dist\bin) the one build.ps1 puts in dist\commander; "" when there is none.
+    Friend Function CommanderExe() As String
+        Dim chosen = Environment.GetEnvironmentVariable(CommanderExeVariable)
+        If Not String.IsNullOrWhiteSpace(chosen) Then
+            Return If(File.Exists(chosen), Path.GetFullPath(chosen), "")
+        End If
+        Dim own = AppContext.BaseDirectory.TrimEnd("\"c)
+        Dim beside = Path.Combine(own, CommanderName)
+        If File.Exists(beside) Then Return beside
+        If String.Equals(Path.GetFileName(own), "bin", StringComparison.OrdinalIgnoreCase) Then
+            Dim built = Path.GetFullPath(Path.Combine(own, "..", "commander", CommanderName))
+            If File.Exists(built) Then Return built
+        End If
+        Return ""
+    End Function
+
+    ' FILEDO-0489: names a folder of reviewed captures (<page>.<lang>.<theme>.png and .png.json, as
+    ' scripts\check-commander-help-capture.ps1 writes them). With it "--build-help" writes Commander's
+    ' pages from those pictures and captures nothing.
+    Friend Const StageVariable As String = "FILEDO_HELP_STAGE"
+
+    Friend Function StageFolder() As String
+        Dim chosen = Environment.GetEnvironmentVariable(StageVariable)
+        Return If(String.IsNullOrWhiteSpace(chosen), "", Path.GetFullPath(chosen))
+    End Function
+
+    ' Every staged picture the Commander pages need that is missing or is not what its name says.
+    Friend Function StageProblems(stage As String) As List(Of String)
+        Dim problems As New List(Of String)()
+        For Each lang In HelpPages.HelpLanguages
+            For Each page In CommanderHelpContent.Pages
+                For Each theme In HelpPages.HelpThemes
+                    Dim problem As String = Nothing
+                    If TryStaged(stage, page.Id, lang, theme, problem) Is Nothing Then
+                        problems.Add(StageName(page.Id, lang, theme) & ": " & problem)
+                    End If
+                Next
+            Next
+        Next
+        Return problems
+    End Function
+
+    Private Function StageName(pageId As String, lang As String, theme As String) As String
+        Return pageId & "." & lang & "." & theme & ".png"
+    End Function
+
+    ' The data of one staged picture; returns Nothing with a short problem description when missing,
+    ' unreadable, or belonging to another page, language, theme or size.
+    Private Function TryStaged(stage As String, pageId As String, lang As String, theme As String,
+                               ByRef problem As String) As HelpShot
+        problem = Nothing
+        Dim png = Path.Combine(stage, StageName(pageId, lang, theme))
+        If Not IO.File.Exists(png) Then
+            problem = "no staged picture"
+            Return Nothing
+        End If
+        If Not IO.File.Exists(png & ".json") Then
+            problem = "no staged data"
+            Return Nothing
+        End If
+        Try
+            Using doc = JsonDocument.Parse(IO.File.ReadAllText(png & ".json"))
+                Dim top = doc.RootElement
+                Dim errProp As JsonElement
+                If top.TryGetProperty("error", errProp) Then
+                    problem = If(errProp.GetString(), "staged capture reported an error")
+                    Return Nothing
+                End If
+                Dim said = top.GetProperty("page").GetString() & " " & top.GetProperty("lang").GetString() & " " & top.GetProperty("theme").GetString()
+                If said <> pageId & " " & lang & " " & theme Then
+                    problem = "the data is of " & said
+                    Return Nothing
+                End If
+                Dim shot = ShotOf(top)
+                Dim drawn = PngSize(png)
+                If drawn.Width <> shot.Width OrElse drawn.Height <> shot.Height Then
+                    problem = "the data says " & shot.Width.ToString() & "x" & shot.Height.ToString() &
+                              ", the picture is " & drawn.Width.ToString() & "x" & drawn.Height.ToString()
+                    Return Nothing
+                End If
+                Return shot
+            End Using
+        Catch ex As Exception
+            ShellLog.Write("read staged help picture", ex)
+            problem = "could not read staged data (" & ex.GetType().Name & ")"
+            Return Nothing
+        End Try
+    End Function
+
+    ' The data of one staged picture; throws when the picture or its data is missing or invalid.
+    Private Function Staged(stage As String, pageId As String, lang As String, theme As String) As HelpShot
+        Dim problem As String = Nothing
+        Dim shot = TryStaged(stage, pageId, lang, theme, problem)
+        If shot Is Nothing Then Throw New InvalidDataException(problem)
+        Return shot
+    End Function
+
+    Private Function PngSize(file As String) As Size
+        Dim head(23) As Byte
+        Using stream = IO.File.OpenRead(file)
+            stream.ReadExactly(head, 0, head.Length)
+        End Using
+        Return New Size(Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(head.AsSpan(16, 4)),
+                        Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(head.AsSpan(20, 4)))
+    End Function
+
+    ' The staged picture, byte for byte, under the name the help pages use.
+    Private Function TakeStaged(stage As String, page As HelpPageDef, dark As Boolean, file As String) As HelpShot
+        Dim lang = ShellSettings.Language()
+        Dim theme = If(dark, "dark", "light")
+        Dim shot = Staged(stage, page.Id, lang, theme)
+        Dim source = Path.Combine(stage, StageName(page.Id, lang, theme))
+        If Not String.Equals(source, Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase) Then IO.File.Copy(source, file, True)
+        Return shot
+    End Function
+
+    ' One Commander page: the program's --help-capture switch writes the picture and its data.
+    Private Function TakeCommander(page As HelpPageDef, dark As Boolean, file As String) As HelpShot
+        Dim exe = CommanderExe()
+        If exe = "" Then Throw New FileNotFoundException(CommanderName & " not found")
+        Dim target = Path.GetFullPath(file)
+        Dim data = target & ".json"
+        IO.File.Delete(data)
+        Dim start As New ProcessStartInfo(exe) With {.UseShellExecute = False, .CreateNoWindow = True}
+        For Each arg In New String() {"--help-capture", page.Id, "--out", target,
+                                      "--lang", ShellSettings.Language(), "--theme", If(dark, "dark", "light")}
+            start.ArgumentList.Add(arg)
+        Next
+        Try
+            Using run = Process.Start(start)
+                If Not run.WaitForExit(CommanderWaitMs) Then
+                    run.Kill(True)
+                    Throw New TimeoutException(CommanderName & " did not end")
+                End If
+                If Not IO.File.Exists(data) Then Throw New InvalidOperationException(CommanderName & " wrote no data, exit " & run.ExitCode.ToString())
+                Using doc = JsonDocument.Parse(IO.File.ReadAllText(data))
+                    Dim top = doc.RootElement
+                    Dim problem As JsonElement
+                    If top.TryGetProperty("error", problem) Then Throw New InvalidOperationException(problem.GetString())
+                    If run.ExitCode <> 0 Then Throw New InvalidOperationException(CommanderName & " exit " & run.ExitCode.ToString())
+                    Return ShotOf(top)
+                End Using
+            End Using
+        Finally
+            IO.File.Delete(data)
+        End Try
+    End Function
+
+    Private Function ShotOf(data As JsonElement) As HelpShot
+        Dim shot As New HelpShot() With {
+            .Width = data.GetProperty("width").GetInt32(),
+            .Height = data.GetProperty("height").GetInt32()
+        }
+        For Each p In data.GetProperty("pins").EnumerateArray()
+            shot.Pins.Add(New HelpPin() With {
+                .ElementId = p.GetProperty("id").GetString(),
+                .X = p.GetProperty("x").GetDouble(),
+                .Y = p.GetProperty("y").GetDouble()
+            })
+        Next
+        For Each id In data.GetProperty("absent").EnumerateArray()
+            shot.Absent.Add(id.GetString())
+        Next
+        For Each g In data.GetProperty("glyphs").EnumerateObject()
+            If GlyphProvenance.HasGlyph(g.Value.GetString()) Then shot.Glyphs(g.Name) = g.Value.GetString()
+        Next
+        Return shot
+    End Function
+
     Public Function Take(page As HelpPageDef, dark As Boolean, file As String) As HelpShot
+        If IsCommanderPage(page) Then
+            Dim stage = StageFolder()
+            Return If(stage = "", TakeCommander(page, dark, file), TakeStaged(stage, page, dark, file))
+        End If
         Dim parts = page.Capture.Split("|"c)
         Dim savedValues = ShellSettings.ValuesForTest
         Dim savedDemo = HistoryPageSpec.DemoRowsForCapture
@@ -108,9 +294,7 @@ Public Module HelpCapture
             .Width = rendered.PixelWidth,
             .Height = rendered.PixelHeight
         }
-        Dim whole As New Rect(0.0, 0.0, clientW, clientH)
         Dim taken As New List(Of Point)()
-        Const apart As Double = 34.0
 
         For Each e In page.Elements
             If e.Locator = "" Then Continue For
@@ -119,33 +303,7 @@ Public Module HelpCapture
             If glyph <> "" Then shot.Glyphs(e.Id) = glyph
             If el Is Nothing Then Continue For
 
-            Dim r = Rect.Intersect(el.Bounds, whole)
-            If r.IsEmpty OrElse r.Width < 6.0 OrElse r.Height < 6.0 Then
-                shot.Absent.Add(e.Id)
-                Continue For
-            End If
-
-            Dim x = r.Left + 2.0
-            Dim y = Math.Max(r.Top, 8.0)
-            Dim moved = True
-            Dim guard = 0
-            While moved AndAlso guard < 12
-                moved = False
-                guard += 1
-                For Each q In taken
-                    If Math.Abs(q.X - x) < apart AndAlso Math.Abs(q.Y - y) < apart Then
-                        y = q.Y + apart
-                        moved = True
-                    End If
-                Next
-            End While
-            y = Math.Min(y, clientH - 8.0)
-            taken.Add(New Point(x, y))
-            shot.Pins.Add(New HelpPin() With {
-                .ElementId = e.Id,
-                .X = 100.0 * x / clientW,
-                .Y = 100.0 * y / clientH
-            })
+            If Not HelpPins.TryPlace(shot, e.Id, el.Bounds, clientW, clientH, taken) Then shot.Absent.Add(e.Id)
         Next
         Return shot
     End Function
@@ -194,7 +352,7 @@ Public Module HelpCapture
                     Case "details" : Return ById(rendered, "details-pane")
                     Case "open" : Return ById(rendered, "open-report")
                     Case "folder" : Return ById(rendered, "show-folder")
-                    Case "refresh" : Return ById(rendered, "refresh-reports")
+                    Case "refresh" : Return ById(rendered, "list-refresh")
                 End Select
             Case "disk-manager"
                 Select Case e.Id
@@ -205,7 +363,7 @@ Public Module HelpCapture
                     Case "open" : Return ById(rendered, "act-opendrive")
                     Case "save" : Return ById(rendered, "act-savenow")
                     Case "more" : Return ById(rendered, "@more")
-                    Case "refresh" : Return ById(rendered, "refresh-disks")
+                    Case "refresh" : Return ById(rendered, "list-refresh")
                     Case "settings" : Return ById(rendered, "open-settings")
                     Case "main" : Return ById(rendered, "open-main-window")
                     Case "filter" : Return ById(rendered, "list-filter")

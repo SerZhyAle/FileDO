@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Ordner vergleichen</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Ordner vergleichen</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Ordner vergleichen</h1></div>
+    <p class="lead">Sehen, wie sich zwei Ordner unterscheiden, und sie angleichen.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-compare-folders.de.dark.png" width="988" height="525" alt="Ordner vergleichen: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-compare-folders.de.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:9.2%" href="#e-quick" aria-label="1, Schnell: nur Größe und Datum">1</a>
+      <a class="pin" style="--x:20.4%;--y:9.2%" href="#e-recurse" aria-label="2, Unterordner einbeziehen">2</a>
+      <a class="pin" style="--x:37.0%;--y:8.4%" href="#e-compare" aria-label="3, Vergleichen">3</a>
+      <a class="pin" style="--x:1.0%;--y:15.7%" href="#e-show" aria-label="4, Welche Zeilen gezeigt werden">4</a>
+      <a class="pin" style="--x:57.5%;--y:30.0%" href="#e-direction" aria-label="5, Was mit jeder Datei geschieht">5</a>
+      <a class="pin" style="--x:53.8%;--y:8.4%" href="#e-run" aria-label="6, Synchronisieren">6</a>
+      <a class="pin" style="--x:65.0%;--y:8.4%" href="#e-help" aria-label="8, Hilfe">8</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Öffnen Sie einen Ordner im linken und den anderen im rechten Fenster und wählen Sie im Menü bei den FileDO-Werkzeugen »Ordner vergleichen«. Der Vergleich startet von selbst und ändert nichts.</li>
+    <li>Gehen Sie die Zeilen durch und legen Sie mit der Schaltfläche in der Mitte fest, was mit jeder Datei geschieht <a class="ref" href="#e-direction">5</a>.</li>
+    <li>Klicken Sie auf »Synchronisieren« <a class="ref" href="#e-run">6</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-quick">
+      <summary><span class="mk">1</span><span><span class="name">Schnell: nur Größe und Datum</span><span class="one">Schneller vergleichen, ohne die Dateien zu lesen.</span></span></summary>
+      <div class="full">
+        <p>Normalerweise liest FileDO beide Dateien und vergleicht den Inhalt; das ist sicher, dauert bei großen Dateien aber länger. Schnell prüft nur Größe und Datum und kann daher eine Änderung übersehen, bei der beides gleich blieb. Klicken Sie nach dem Ändern dieses Kästchens auf »Vergleichen«.</p>
+      </div>
+    </details>
+    <details class="el" id="e-recurse">
+      <summary><span class="mk">2</span><span><span class="name">Unterordner einbeziehen</span><span class="one">Auch die Ordner darin vergleichen.</span></span></summary>
+      <div class="full">
+        <p>Ist das Kästchen aus, werden nur die Dateien direkt in den beiden Ordnern verglichen. Klicken Sie nach dem Ändern auf »Vergleichen«. Die Startwerte beider Kästchen stehen in den Einstellungen unter »Vergleichen und synchronisieren«.</p>
+      </div>
+    </details>
+    <details class="el" id="e-compare">
+      <summary><span class="mk">3</span><span><span class="name">Vergleichen</span><span class="one">Die beiden Ordner erneut vergleichen.</span></span></summary>
+      <div class="full">
+        <p>Ein neuer Vergleich ersetzt die Liste und Ihre Auswahl darin. »Anhalten« beendet einen Vergleich, der zu lange dauert; geändert wird nichts.</p>
+      </div>
+    </details>
+    <details class="el" id="e-show">
+      <summary><span class="mk">4</span><span><span class="name">Welche Zeilen gezeigt werden</span><span class="one">Alles, nur Unterschiede, Dateien ohne Wahl oder Löschungen zeigen.</span></span></summary>
+      <div class="full">
+        <p>Das ändert nur die Ansicht: »Synchronisieren« gilt auch für ausgeblendete Zeilen. Sehen Sie sich vorher »Löschungen« an, um jede Datei zu sehen, die entfernt wird. Die Zeile über der Liste zählt die gewählten Aktionen aller Zeilen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-direction">
+      <summary><span class="mk">5</span><span><span class="name">Was mit jeder Datei geschieht</span><span class="one">Klicken Sie auf die Schaltfläche in der Zeile, um zur nächsten Wahl zu gehen.</span></span></summary>
+      <div class="full">
+        <p>Eine Datei, die es nur auf einer Seite gibt, ist gleich zum Kopieren auf die andere vorgemerkt. Zwei verschiedene Dateien stehen auf »Nicht gewählt«, und mit ihnen geschieht nichts, bis Sie die Seite wählen, von der kopiert wird. Löschen wird nie für Sie gewählt. Eine nicht lesbare Datei bleibt auf »Nicht gewählt«; zeigen Sie auf ihren Namen, um den Grund zu sehen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run">
+      <summary><span class="mk">6</span><span><span class="name">Synchronisieren</span><span class="one">Alle gewählten Aktionen als einen Auftrag ausführen.</span></span></summary>
+      <div class="full">
+        <p>Ersetzte und gelöschte Dateien kommen in den Papierkorb. Der Fortschritt steht im Hauptfenster. Hat sich ein Ordner nach dem Vergleich geändert, wird nichts synchronisiert: Klicken Sie auf »Vergleichen« und wählen Sie neu. Scheitert der Auftrag oder halten Sie ihn an, werden die schon erledigten Schritte zurückgenommen.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Synchronisierung rückgängig machen</span><span class="one">Beide Ordner in einem Schritt zurücksetzen.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie im Hauptfenster Strg+Z. Ein Rückgängig stellt die Dateien auf beiden Seiten wieder her.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander-settings-compare-sync.html"><b>Vergleichen und synchronisieren</b><span class="pill">Fenster</span><small>Wie der Ordnervergleich startet</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Auftragsleiste</b><span class="pill">Fenster</span><small>Was läuft und wartet, unter den Fensterhälften</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

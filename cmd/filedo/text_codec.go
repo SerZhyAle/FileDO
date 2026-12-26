@@ -23,6 +23,7 @@ const (
 	maxTextInfoFileBytes    = 128 * 1024 * 1024
 	binaryHeadProbeBytes    = 8192
 	maxBrokenLineSamples    = 10
+	binaryReasonNUL         = "contains NUL byte"
 )
 
 type textEncoding struct {
@@ -42,6 +43,13 @@ type textBrokenSummary struct {
 	LoneSurrogateCnt int   `json:"loneSurrogateCount,omitempty"`
 	LoneSurrogateLns []int `json:"loneSurrogateLines,omitempty"`
 	OddUTF16Bytes    bool  `json:"oddUtf16Bytes,omitempty"`
+	C1Count          int   `json:"c1Count,omitempty"`
+	C1Lines          []int `json:"c1Lines,omitempty"`
+	// NUL characters are also control characters in decoded text, so Total
+	// leaves them out. A file refused as binary for its NUL bytes carries
+	// only this pair and keeps hasBroken false.
+	NulCount int   `json:"nulCount,omitempty"`
+	NulLines []int `json:"nulLines,omitempty"`
 }
 
 func (b textBrokenSummary) Total() int {
@@ -49,7 +57,7 @@ func (b textBrokenSummary) Total() int {
 	if b.OddUTF16Bytes {
 		extra = 1
 	}
-	return b.InvalidUTF8Count + b.ReplacementCount + b.StrayBOMCount + b.ControlCharCount + b.LoneSurrogateCnt + extra
+	return b.InvalidUTF8Count + b.ReplacementCount + b.StrayBOMCount + b.ControlCharCount + b.LoneSurrogateCnt + b.C1Count + extra
 }
 
 func (b textBrokenSummary) Describe() string {
@@ -71,6 +79,12 @@ func (b textBrokenSummary) Describe() string {
 	}
 	if b.OddUTF16Bytes {
 		parts = append(parts, "odd trailing byte in UTF-16 stream")
+	}
+	if b.C1Count > 0 {
+		parts = append(parts, fmt.Sprintf("C1 control chars (%d, lines %s)", b.C1Count, formatIntSlice(b.C1Lines)))
+	}
+	if b.NulCount > 0 {
+		parts = append(parts, fmt.Sprintf("NUL (%d, lines %s)", b.NulCount, formatIntSlice(b.NulLines)))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -266,7 +280,7 @@ func detectBinaryReason(path string, head []byte, full []byte) (bool, string) {
 	}
 
 	if bytes.IndexByte(sample, 0) >= 0 {
-		return true, "contains NUL byte"
+		return true, binaryReasonNUL
 	}
 
 	limit := len(sample)
@@ -466,6 +480,72 @@ func decodeTextBytes(raw []byte, explicitEnc string) (text string, enc textEncod
 }
 
 func scanDecodedBrokenChars(text string, skipLoneUTF8 bool, broken *textBrokenSummary) {
+	if !utf8.ValidString(text) {
+		scanBrokenCharsByRune(text, skipLoneUTF8, broken)
+		return
+	}
+	// Nearly every byte of a text is harmless, so only those that can begin a
+	// finding are decoded, and the line is counted only for a finding.
+	line, counted := 1, 0
+	at := func(i int) int {
+		line += lineBreaksBefore(text, counted, i)
+		counted = i
+		return line
+	}
+	for i := 0; i < len(text); i++ {
+		if !brokenCharStart[text[i]] {
+			continue
+		}
+		r, _ := utf8.DecodeRuneInString(text[i:])
+		switch {
+		case r == '\uFFFD' && broken.LoneSurrogateCnt == 0:
+			broken.ReplacementCount++
+			broken.ReplacementLines = appendUniqueLimited(broken.ReplacementLines, at(i), maxBrokenLineSamples)
+		case r == '\uFEFF':
+			broken.StrayBOMCount++
+			broken.StrayBOMLines = appendUniqueLimited(broken.StrayBOMLines, at(i), maxBrokenLineSamples)
+		case r < 0x20 || r == 0x7F:
+			broken.ControlCharCount++
+			broken.ControlCharLines = appendUniqueLimited(broken.ControlCharLines, at(i), maxBrokenLineSamples)
+			if r == 0 {
+				broken.NulCount++
+				broken.NulLines = appendUniqueLimited(broken.NulLines, at(i), maxBrokenLineSamples)
+			}
+		case r >= 0x80 && r <= 0x9F:
+			broken.C1Count++
+			broken.C1Lines = appendUniqueLimited(broken.C1Lines, at(i), maxBrokenLineSamples)
+		}
+	}
+}
+
+// brokenCharStart marks the bytes that can begin a character scanDecodedBrokenChars
+// reports: control characters, and the first byte of C1 controls (C2) and of
+// U+FFFD and U+FEFF (EF). Neither of the two is ever inside another character.
+var brokenCharStart = func() (t [256]bool) {
+	for b := range 0x20 {
+		t[b] = b != '\t' && b != '\n' && b != '\r'
+	}
+	t[0x7F], t[0xC2], t[0xEF] = true, true, true
+	return t
+}()
+
+// lineBreaksBefore counts the line ends (CRLF, LF or CR) that are complete in
+// text[from:to]; a CR whose LF follows at to belongs to the next stretch.
+func lineBreaksBefore(text string, from, to int) int {
+	n := strings.Count(text[from:to], "\n")
+	for i := from; ; i++ {
+		j := strings.IndexByte(text[i:to], '\r')
+		if j < 0 {
+			return n
+		}
+		if i += j; i+1 >= len(text) || text[i+1] != '\n' {
+			n++
+		}
+	}
+}
+
+// scanBrokenCharsByRune is the scan of a text that is not valid UTF-8.
+func scanBrokenCharsByRune(text string, skipLoneUTF8 bool, broken *textBrokenSummary) {
 	line := 1
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRuneInString(text[i:])
@@ -482,6 +562,13 @@ func scanDecodedBrokenChars(text string, skipLoneUTF8 bool, broken *textBrokenSu
 		} else if (r >= 0 && r < 0x20 && r != '\t' && r != '\n' && r != '\r') || r == 0x7F {
 			broken.ControlCharCount++
 			broken.ControlCharLines = appendUniqueLimited(broken.ControlCharLines, line, maxBrokenLineSamples)
+			if r == 0 {
+				broken.NulCount++
+				broken.NulLines = appendUniqueLimited(broken.NulLines, line, maxBrokenLineSamples)
+			}
+		} else if r >= 0x80 && r <= 0x9F {
+			broken.C1Count++
+			broken.C1Lines = appendUniqueLimited(broken.C1Lines, line, maxBrokenLineSamples)
 		}
 		if r == '\n' || (r == '\r' && (i+size >= len(text) || text[i+size] != '\n')) {
 			line++
@@ -586,26 +673,18 @@ func decodeInputTextFile(path string, explicitEnc string) (string, error) {
 }
 
 func countLineEndings(text string) (crlf, lf, cr int, lineEndings string, mixed bool, trailing string, lineCount int) {
-	for i := 0; i < len(text); {
-		switch text[i] {
-		case '\r':
-			if i+1 < len(text) && text[i+1] == '\n' {
-				crlf++
-				trailing = "crlf"
-				i += 2
-			} else {
-				cr++
-				trailing = "cr"
-				i++
-			}
-		case '\n':
-			lf++
-			trailing = "lf"
-			i++
-		default:
-			trailing = "none"
-			i++
-		}
+	crlf = strings.Count(text, "\r\n")
+	lf = strings.Count(text, "\n") - crlf
+	cr = strings.Count(text, "\r") - crlf
+	switch {
+	case strings.HasSuffix(text, "\r\n"):
+		trailing = "crlf"
+	case strings.HasSuffix(text, "\n"):
+		trailing = "lf"
+	case strings.HasSuffix(text, "\r"):
+		trailing = "cr"
+	default:
+		trailing = "none"
 	}
 	if len(text) == 0 {
 		trailing = "none"
@@ -645,6 +724,22 @@ func countLineEndings(text string) (crlf, lf, cr int, lineEndings string, mixed 
 	return crlf, lf, cr, lineEndings, mixed, trailing, lineCount
 }
 
+// countNULBytes counts the NUL bytes of a file refused as binary, with the
+// lines (CRLF, LF or lone CR) they sit on.
+func countNULBytes(raw []byte) (count int, lines []int) {
+	line := 1
+	for i, c := range raw {
+		switch {
+		case c == 0:
+			count++
+			lines = appendUniqueLimited(lines, line, maxBrokenLineSamples)
+		case c == '\n' || (c == '\r' && (i+1 >= len(raw) || raw[i+1] != '\n')):
+			line++
+		}
+	}
+	return count, lines
+}
+
 func analyzeTextBytes(path string, raw []byte, explicitEnc string) (textFileAnalysis, string, error) {
 	res := textFileAnalysis{
 		Path:            path,
@@ -657,6 +752,9 @@ func analyzeTextBytes(path string, raw []byte, explicitEnc string) (textFileAnal
 		res.BinaryReason = reason
 		res.Encoding = textEncoding{Name: "binary"}
 		res.LineEndings = "binary"
+		if reason == binaryReasonNUL {
+			res.Broken.NulCount, res.Broken.NulLines = countNULBytes(raw)
+		}
 		return res, "", nil
 	}
 	text, enc, broken, err := decodeTextBytes(raw, explicitEnc)
@@ -779,20 +877,34 @@ func findExactMatches(text, oldText string) []textMatch {
 	return matches
 }
 
-func applyTextReplacement(origText string, matches []textMatch, newText string, fileDominantEOL string) string {
+func applyTextReplacement(origText string, matches []textMatch, oldText, newText string, fileDominantEOL string) (string, error) {
 	if len(matches) == 0 {
-		return origText
+		return origText, nil
 	}
 	var b strings.Builder
 	b.Grow(len(origText))
 	cursor := 0
 	for _, m := range matches {
 		b.WriteString(origText[cursor:m.OrigStart])
-		eol := spanEOL(origText[m.OrigStart:m.OrigEnd])
-		if eol == "" {
-			eol = fileDominantEOL
+		written, err := renderReplacement(origText[m.OrigStart:m.OrigEnd], oldText, newText, fileDominantEOL)
+		if err != nil {
+			return "", err
 		}
-		b.WriteString(convertEOL(newText, eol))
+		b.WriteString(written)
+		cursor = m.OrigEnd
+	}
+	b.WriteString(origText[cursor:])
+	return b.String(), nil
+}
+
+// spliceTextMatches puts newText, byte for byte, in place of every match.
+func spliceTextMatches(origText string, matches []textMatch, newText string) string {
+	var b strings.Builder
+	b.Grow(len(origText))
+	cursor := 0
+	for _, m := range matches {
+		b.WriteString(origText[cursor:m.OrigStart])
+		b.WriteString(newText)
 		cursor = m.OrigEnd
 	}
 	b.WriteString(origText[cursor:])

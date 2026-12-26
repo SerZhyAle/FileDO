@@ -154,6 +154,11 @@ $siteBase = 'https://serzhyale.github.io/FileDO/'
 $siteLangs = @('ru', 'en', 'ua')
 $allLangs = @('ru', 'en', 'ua', 'de', 'fr')
 $readmeLangs = [ordered]@{ 'README.ru.md' = 'ru'; 'README.ua.md' = 'ua'; 'README.de.md' = 'de'; 'README.fr.md' = 'fr' }
+# Reference pages declared single-language with their reason (SITE-STRUCTURE rule 10): English text only, no
+# de/fr mirror and no per-locale title. A page is added here only by name; nothing is implied by what exists.
+$englishOnly = @{
+    'docs/commander/add-on-reference.html' = 'the protocol and manifest reference for add-on authors, written in English like the protocol itself (FILEDO-0387)'
+}
 $registryPath = Join-Path $root 'dev\DOCUMENT_REGISTRY.jsonl'
 $sitemapPath = Join-Path $root 'docs\sitemap.xml'
 $termbasePath = Join-Path $root 'docs\termbase.json'
@@ -163,6 +168,32 @@ $positioningPath = Join-Path $root 'packaging\positioning-source.json'
 $manifestPath = Join-Path $root 'packaging\release-manifest.json'
 $identityPath = Join-Path $root 'assets\identity\identity-manifest.json'
 
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
+
+# Names in a folder as the disk spells them (GitHub Pages is case-sensitive), listed once per folder.
+$script:folderNames = @{}
+function Get-FolderNames([string]$dir) {
+    if (-not $script:folderNames.ContainsKey($dir)) {
+        $script:folderNames[$dir] = @((Get-FileDoListingSet -Query @{ Path = $dir }, @{ Path = $dir; Type = 'dir' }) | ForEach-Object { $_ } | ForEach-Object { [IO.Path]::GetFileName($_) })
+    }
+    return $script:folderNames[$dir]
+}
+
+# File-existence answers, asked from FileDO in batches and remembered: one `filedo exists` for many paths.
+$script:isFile = @{}
+function Resolve-IsFile([string[]]$Path) {
+    $new = @($Path | Where-Object { $_ -and -not $script:isFile.ContainsKey($_) } | Sort-Object -Unique)
+    for ($i = 0; $i -lt $new.Count; $i += 100) {   # 100 paths stay well inside the command-line limit
+        $part = @($new[$i..([Math]::Min($i + 99, $new.Count - 1))])
+        $gone = @(Get-FileDoMissingPath -Path $part -PathType Leaf)
+        foreach ($p in $part) { $script:isFile[$p] = $gone -notcontains $p }
+    }
+}
+function Test-IsFile([string]$Path) {
+    Resolve-IsFile $Path
+    return $script:isFile[$Path]
+}
+
 function Stop-Unverified([string]$why) {
     Write-Host "external-docs: COULD NOT VERIFY ($why)" -ForegroundColor Yellow
     exit 2
@@ -170,7 +201,7 @@ function Stop-Unverified([string]$why) {
 
 function Read-Text([string]$rel) {
     $full = Join-Path $root $rel
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+    if (-not (Test-IsFile $full)) { Stop-Unverified "$rel is missing" }
     $t = [IO.File]::ReadAllText($full)
     if ($null -eq $t) { return '' }
     return $t
@@ -199,7 +230,7 @@ try {
 # drafts of a package channel live wherever the caller keeps them, and this script names no such place.
 function Read-NamedFile([string]$given, [string]$what) {
     $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($given)
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$what '$given' is not a file" }
+    if (-not (Test-FileDoPath -Path $full -PathType Leaf)) { Stop-Unverified "$what '$given' is not a file" }
     try { return @{ Given = ($given -replace '\\', '/'); Text = [IO.File]::ReadAllText($full) } }
     catch { Stop-Unverified "$what '$given' cannot be read: $($_.Exception.Message)" }
 }
@@ -220,7 +251,7 @@ $chocoDocs = @(foreach ($g in $ChocoNuspec) {
 })
 $prints = $null
 if (-not $Record) {
-    if (-not (Test-Path -LiteralPath $printsPath)) { Stop-Unverified 'docs/translation-fingerprints.json is missing (run with -Record once)' }
+    if (-not (Test-FileDoPath -Path $printsPath)) { Stop-Unverified 'docs/translation-fingerprints.json is missing (run with -Record once)' }
     try { $prints = [IO.File]::ReadAllText($printsPath) | ConvertFrom-Json -AsHashtable } catch { Stop-Unverified "docs/translation-fingerprints.json cannot be read: $($_.Exception.Message)" }
 }
 
@@ -228,6 +259,7 @@ $external = @($registry | Where-Object { $_.PSObject.Properties.Name -contains '
 $pages = [ordered]@{}   # public site pages: rel path -> raw text
 $stubs = [System.Collections.Generic.List[string]]::new()
 $unlisted = [System.Collections.Generic.HashSet[string]]::new()   # served pages that carry robots noindex (the not-found page): kept out of the sitemap
+Resolve-IsFile @($external | Where-Object { ([string]$_.path) -match '^docs[\\/].+\.html$' } | ForEach-Object { Join-Path $root ([string]$_.path -replace '\\', '/') })
 foreach ($r in $external) {
     $rel = ([string]$r.path) -replace '\\', '/'
     if ($rel -notmatch '^docs/.+\.html$') { continue }
@@ -373,6 +405,7 @@ $groupsByPage[$guideJs] = Get-SpanGroups (Read-Text $guideJs)
 function Get-RequiredLangs([string]$rel) {
     $loc = Get-PageLocale $rel
     if ($loc) { return @($loc) }
+    if ($englishOnly.ContainsKey($rel)) { return @('en') }
     if ($rel -eq $guideJs) { return $allLangs }
     if ($rel -eq 'docs/index.html') { return @('en') }
     return $siteLangs
@@ -446,9 +479,10 @@ Add-Section 'structure' {
     foreach ($rel in @($pages.Keys)) {
         $loc = Get-PageLocale $rel
         if ($loc -and -not $pages.Contains((Get-SourceRel $rel))) { $failures.Add("$rel mirrors no runtime page ($(Get-SourceRel $rel) is not a public page)") }
-        if (-not $loc -and -not $unlisted.Contains($rel)) {
+        if (-not $loc -and -not $unlisted.Contains($rel) -and -not $englishOnly.ContainsKey($rel)) {
             foreach ($l in 'de', 'fr') { $m = $rel -replace '^docs/', "docs/$l/"; if (-not $pages.Contains($m)) { $failures.Add("$rel has no $l page at $m (the declared locale set is ru, en, ua, de, fr)") } }
         }
+        if ($loc -and $englishOnly.ContainsKey((Get-SourceRel $rel))) { $failures.Add("$rel mirrors $(Get-SourceRel $rel), which is declared English only") }
     }
 }
 
@@ -581,10 +615,10 @@ Add-Section 'seo' {
                 } else {
                     $assetRel = 'docs/assets/' + $ogImage.Substring($assetsBase.Length)
                     $png = Join-Path $root ($assetRel -replace '/', '\')
-                    if (-not (Test-Path -LiteralPath $png -PathType Leaf)) { $failures.Add("$rel og:image maps to $assetRel, which does not exist") }
+                    if (-not (Test-IsFile $png)) { $failures.Add("$rel og:image maps to $assetRel, which does not exist") }
                     else {
                         # GitHub Pages is case-sensitive, Windows is not: the name in the URL must be the file's own spelling.
-                        if (@(Get-ChildItem -LiteralPath (Split-Path $png -Parent) -Name) -cnotcontains (Split-Path $png -Leaf)) { $failures.Add("$rel og:image maps to $assetRel, but the file name differs in case (GitHub Pages is case-sensitive)") }
+                        if ((Get-FolderNames (Split-Path $png -Parent)) -cnotcontains (Split-Path $png -Leaf)) { $failures.Add("$rel og:image maps to $assetRel, but the file name differs in case (GitHub Pages is case-sensitive)") }
                         if (-not $pngSizes.ContainsKey($png)) { $pngSizes[$png] = Get-PngSize $png }
                         $size = $pngSizes[$png]
                         if (-not $size) { $failures.Add("$rel og:image maps to $assetRel, which is not a PNG (no IHDR chunk)") }
@@ -604,7 +638,10 @@ Add-Section 'seo' {
             $enAlt = Get-LinkHref $head '(?i)hreflang\s*=\s*"en"'
             if ($enAlt -ne $xdWant) { $failures.Add("$rel hreflang en is '$enAlt', want the runtime page '$xdWant'") }
             $srcForAlt = if ($loc) { Get-SourceRel $rel } else { $rel }
-            $altLangs = if ((Get-SourceRel $srcForAlt) -eq 'docs/index.html') { @('de', 'fr', 'ru', 'uk') } else { @('de', 'fr') }
+            $altLangs = if ((Get-SourceRel $srcForAlt) -eq 'docs/index.html') { @('de', 'fr', 'ru', 'uk') } elseif ($englishOnly.ContainsKey($srcForAlt)) { @() } else { @('de', 'fr') }
+            if ($englishOnly.ContainsKey($srcForAlt)) {
+                foreach ($l in 'de', 'fr') { if (Get-LinkHref $head "(?i)hreflang\s*=\s*""$l""") { $failures.Add("$rel declares hreflang $l but is declared English only") } }
+            }
             foreach ($l in $altLangs) {
                 $wantAlt = (Get-UrlFor $srcForAlt) -replace [regex]::Escape($siteBase), "$siteBase$l/"
                 $alt = Get-LinkHref $head "(?i)hreflang\s*=\s*""$l"""
@@ -652,7 +689,7 @@ Add-Section 'seo' {
         $loc = Get-PageLocale $rel
         $rt = [regex]::Match($text, '(?s)(?:window\.guideMeta|var meta)\s*=\s*\{(.*?)\n\s*\};')
         # The landing root is the static English page of the per-locale split (SP-0199): it swaps nothing.
-        if (-not $rt.Success) { if (-not $loc -and $rel -ne 'docs/index.html') { $failures.Add("$rel has no runtime per-locale title and description") }; continue }
+        if (-not $rt.Success) { if (-not $loc -and $rel -ne 'docs/index.html' -and -not $englishOnly.ContainsKey($rel)) { $failures.Add("$rel has no runtime per-locale title and description") }; continue }
         # Share-card tags (og:* / twitter:*) must stay static per URL so crawlers and visitors see the same card.
         if ($text -match 'meta\[(?:property=["'']og:|name=["'']twitter:)[^\]]+\]\s*\)\s*\.content\s*=') { $failures.Add("$rel rewrites og:/twitter: share-card meta tags in JavaScript") }
         foreach ($l in $(if ($loc) { @($loc) } else { $siteLangs })) {
@@ -799,6 +836,13 @@ function Test-IdentityBesideName([string]$rel, [string]$text, [System.Text.Regul
 # ---- screens (rule 6) ------------------------------------------------------------------------
 $imgTotal = 0
 Add-Section 'screens' {
+    # Every local picture the pages name is asked in one batch ahead of the per-picture checks below.
+    Resolve-IsFile @(foreach ($rel in $pages.Keys) {
+        foreach ($m in [regex]::Matches($pages[$rel], '(?is)<img\b[^>]*?\bsrc\s*=\s*"([^"]+)"')) {
+            $src = $m.Groups[1].Value
+            if ($src -notmatch '^[a-z]+:|^//') { Join-Path $root ([IO.Path]::GetRelativePath($root, [IO.Path]::GetFullPath((Join-Path $root (Join-Path (Split-Path $rel) $src)))) -replace '\\', '/') }
+        }
+    })
     foreach ($rel in $pages.Keys) {
         $text = $pages[$rel]
         $imgs = [regex]::Matches($text, '(?is)<img\b[^>]*>')
@@ -815,7 +859,7 @@ Add-Section 'screens' {
             if ($src -match '^[a-z]+:|^//') { $failures.Add("${rel}:$line <img> '$src' is remote - vendor it under docs/assets/"); continue }
             $target = [IO.Path]::GetRelativePath($root, [IO.Path]::GetFullPath((Join-Path $root (Join-Path (Split-Path $rel) $src)))) -replace '\\', '/'
             if ($target -notmatch '^docs/assets/') { $failures.Add("${rel}:$line <img> '$src' is not under docs/assets/") }
-            elseif (-not (Test-Path -LiteralPath (Join-Path $root $target) -PathType Leaf)) { $failures.Add("${rel}:$line <img> '$src' -> $target does not exist") }
+            elseif (-not (Test-IsFile (Join-Path $root $target))) { $failures.Add("${rel}:$line <img> '$src' -> $target does not exist") }
             elseif ($target -match '\.png$' -and $m.Value -match '(?is)\bwidth\s*=\s*"(\d+)"' -and ($w = [int]$Matches[1]) -and $m.Value -match '(?is)\bheight\s*=\s*"(\d+)"') {
                 # A re-taken capture at another size would otherwise be stretched silently: IHDR holds the truth.
                 $hgt = [int]$Matches[1]
@@ -839,8 +883,17 @@ Add-Section 'addresses' {
     # What each listed surface holds: address (relative to the base) -> line of its first mention.
     $addrRe = [regex]::new('https://serzhyale\.github\.io/FileDO(?:/[^\s)"''<>\]`\\|]*)?')
     $surfaces = [ordered]@{}
+    $surfaceDirs = @(@($held.surfaces) | ForEach-Object { Split-Path (Join-Path $root $_) -Parent } | Sort-Object -Unique)
+    $goneDirs = @(if ($surfaceDirs.Count) { Get-FileDoMissingPath -Path $surfaceDirs })
+    $surfaceQueries = @(foreach ($g in @($held.surfaces)) {
+        $dir = Split-Path (Join-Path $root $g) -Parent
+        if ($goneDirs -notcontains $dir) { @{ Path = $dir; Name = (Split-Path $g -Leaf) } }
+    })
+    $surfaceLists = if ($surfaceQueries.Count) { Get-FileDoListingSet -Query $surfaceQueries } else { , @() }
+    $next = 0
     foreach ($g in @($held.surfaces)) {
-        $files = @(Get-ChildItem -Path (Join-Path $root $g) -File -ErrorAction SilentlyContinue)
+        $dir = Split-Path (Join-Path $root $g) -Parent
+        $files = @(if ($goneDirs -notcontains $dir) { $surfaceLists[$next++] | ForEach-Object { [IO.FileInfo]$_ } })
         if (-not $files.Count) { $failures.Add("packaging/site-held-addresses.json surface '$g' matches no file"); continue }
         foreach ($f in $files) {
             $rel = [IO.Path]::GetRelativePath($root, $f.FullName) -replace '\\', '/'
@@ -896,7 +949,7 @@ Add-Section 'positioning' {
     foreach ($s in @($positioning.surfaces)) {
         $file = [string]$s.file
         $full = Join-Path $root $file
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $failures.Add("$src surface $file is not a file"); continue }
+        if (-not (Test-IsFile $full)) { $failures.Add("$src surface $file is not a file"); continue }
         $text = [IO.File]::ReadAllText($full)
         $anchors = $s.anchors
         $allowed = if ($s.PSObject.Properties.Name -contains 'allowMissing') { @($s.allowMissing | ForEach-Object { [string]$_ }) } else { @() }
@@ -1005,8 +1058,8 @@ function Read-WingetLocale([string]$rel) {
     return $r
 }
 $wingetDir = Join-Path $root 'winget'
-if (-not (Test-Path -LiteralPath $wingetDir -PathType Container)) { Stop-Unverified 'winget/ is missing' }
-$wingetLocales = @(foreach ($f in (Get-ChildItem -LiteralPath $wingetDir -File -Filter '*.locale.*.yaml' | Sort-Object Name)) {
+if (-not (Test-FileDoPath -Path $wingetDir -PathType Container)) { Stop-Unverified 'winget/ is missing' }
+$wingetLocales = @(foreach ($f in (@(Get-FileDoListing -Path $wingetDir -Name '*.locale.*.yaml' | ForEach-Object { [IO.FileInfo]$_ }) | Sort-Object Name)) {
     $w = Read-WingetLocale "winget/$($f.Name)"
     $w.Loc = Get-LocaleKey ([regex]::Match($f.Name, '\.locale\.([A-Za-z]+)').Groups[1].Value)
     $w
@@ -1036,10 +1089,10 @@ function Read-ListingFields([string]$rel) {
     return $fields
 }
 $listingDir = Join-Path $root 'msix\listing'
-if (-not (Test-Path -LiteralPath $listingDir -PathType Container)) { Stop-Unverified 'msix/listing/ is missing' }
-$sharedFields = if (Test-Path -LiteralPath (Join-Path $listingDir 'shared.txt')) { Read-ListingFields 'msix/listing/shared.txt' } else { [ordered]@{} }
+if (-not (Test-FileDoPath -Path $listingDir -PathType Container)) { Stop-Unverified 'msix/listing/ is missing' }
+$sharedFields = if (Test-FileDoPath -Path (Join-Path $listingDir 'shared.txt')) { Read-ListingFields 'msix/listing/shared.txt' } else { [ordered]@{} }
 $listings = [ordered]@{}
-foreach ($f in (Get-ChildItem -LiteralPath $listingDir -File -Filter '*.txt' | Where-Object { $_.Name -ne 'shared.txt' } | Sort-Object Name)) {
+foreach ($f in (@(Get-FileDoListing -Path $listingDir -Name '*.txt' | ForEach-Object { [IO.FileInfo]$_ }) | Where-Object { $_.Name -ne 'shared.txt' } | Sort-Object Name)) {
     $eff = [ordered]@{}
     foreach ($k in $sharedFields.Keys) { $eff[$k] = $sharedFields[$k] }
     $mine = Read-ListingFields "msix/listing/$($f.Name)"
@@ -1133,11 +1186,9 @@ function Test-ClaimText([string]$text, [string]$loc, [string]$file, [int]$line, 
 Add-Section 'tags' {
     $deny = Get-Prop $positioning 'tagDenyList'
     if ($null -eq (Get-Prop $deny 'words')) { $failures.Add("$tagsSrc has no tagDenyList.words (SP-0166 P4)"); return }
-    # The entries SP-0166 criterion 12 names are pinned here, so that emptying or editing the data file cannot switch the gate off.
+    # Keep the encryption pin from SP-0166 criterion 12. FILEDO-0381 ships a two-panel file manager.
     $denyForms = @((Get-Prop $deny 'words').PSObject.Properties | ForEach-Object { ConvertTo-TagForm $_.Name })
-    foreach ($must in 'encryption', 'file manager') {
-        if ($denyForms -notcontains (ConvertTo-TagForm $must)) { $failures.Add("$tagsSrc tagDenyList.words lacks '$must', which SP-0166 criterion 12 names") }
-    }
+    if ($denyForms -notcontains 'encryption') { $failures.Add("$tagsSrc tagDenyList.words lacks 'encryption', which SP-0166 criterion 12 names") }
     foreach ($pin in @(@('ru', 'шифр'), @('ua', 'шифр'), @('de', 'verschlüssel'), @('fr', 'chiffr'))) {
         $own = Get-Prop (Get-Prop $deny 'locale') $pin[0]
         $ownForms = if ($null -eq $own) { @() } else { @($own.PSObject.Properties | ForEach-Object { ConvertTo-TagForm $_.Name }) }
@@ -1294,7 +1345,7 @@ Add-Section 'releasenotes' {
     # release being cut (newer than every GitHub release) or history from before the first GitHub release, which the
     # page's lead names; anything between two GitHub releases is an entry no release carries.
     $ledgerPath = Join-Path $root 'dev\releases\history.jsonl'
-    if (-not (Test-Path -LiteralPath $ledgerPath -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $ledgerPath -PathType Leaf)) {
         Write-Host '  [note] dev/releases/history.jsonl absent (local-only); skipping release-notes vs ledger check.' -ForegroundColor Yellow
         return
     }
@@ -1323,7 +1374,7 @@ Add-Section 'releasenotes' {
 $manifestChecked = 0
 $manifestTag = '(none)'
 Add-Section 'releasemanifest' {
-    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $manifestPath -PathType Leaf)) {
         $failures.Add('packaging/release-manifest.json is missing (run packaging/set-release-manifest.ps1)')
         return
     }
@@ -1437,7 +1488,7 @@ $analyticsFiles = 0
 Add-Section 'analytics' {
     $trackerRe = [regex]::new('googletagmanager\.com|google-analytics\.com|gtag\(|/gtag/|plausible\.io|umami\.is|[?&;]utm_[a-z]+=', 'IgnoreCase')
     $embedRe = [regex]::new('(?is)<(script|iframe)\b[^>]*?\bsrc\s*=\s*["'']?((?:https?:)?//[^"''\s>]+)')
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $root 'docs') -Recurse -File -Include '*.html', '*.js')
+    $files = @(Get-FileDoListing -Path (Join-Path $root 'docs') -Recurse | ForEach-Object { [IO.FileInfo]$_ } | Where-Object { $_.Extension -in '.html', '.js' })
     foreach ($f in $files) {
         $script:analyticsFiles++
         $rel = [IO.Path]::GetRelativePath($root, $f.FullName) -replace '\\', '/'

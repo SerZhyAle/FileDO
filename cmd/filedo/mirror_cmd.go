@@ -287,12 +287,13 @@ func scanMirrorTree(rootAbs string, isDest bool) mirrorTreeScan {
 			runItem("failed", dirAbs, err.Error())
 			return
 		}
+		entries = userEntries(rootAbs, dirAbs, entries)
 		sort.Slice(entries, func(i, j int) bool {
 			return entries[i].Name() < entries[j].Name()
 		})
 		for _, entry := range entries {
 			name := entry.Name()
-			p := filepath.Join(dirAbs, name)
+			p := fsx.Child(dirAbs, name)
 			rel := name
 			if relPrefix != "" {
 				rel = filepath.ToSlash(filepath.Join(relPrefix, name))
@@ -346,7 +347,7 @@ func scanMirrorTree(rootAbs string, isDest bool) mirrorTreeScan {
 				Rel:        rel,
 				Abs:        p,
 				Size:       fi.Size(),
-				ModTime:    fi.ModTime(),
+				ModTime:    fsx.ModTimeOf(fi),
 				Mode:       uint32(fi.Mode().Perm()),
 				VolumeRoot: volRoot,
 			}
@@ -394,6 +395,8 @@ type mirrorUndoSession struct {
 	journal     *undoJournalWriter
 	seq         int
 	seenDirs    map[string]bool
+	srcRoot     string // a new folder below dstRoot takes the look of its source folder
+	dstRoot     string
 }
 
 func newMirrorUndoSession(summary string, permanent bool, storage string, plannedFiles, plannedBytes int64) *mirrorUndoSession {
@@ -430,12 +433,14 @@ func (s *mirrorUndoSession) ensureDir(dir string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var missing []string
-	if !s.permanent {
-		missing = missingDirsTopDown(dir)
-	}
+	missing := missingDirsTopDown(dir)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
+	}
+	if len(missing) > 0 {
+		if rel, err := fsx.Rel(s.dstRoot, dir); err == nil {
+			takeFolderLooks(missing, fsx.Under(s.srcRoot, rel), s.srcRoot)
+		}
 	}
 	if s.permanent || len(missing) == 0 {
 		return nil
@@ -467,6 +472,22 @@ func (s *mirrorUndoSession) ensureDir(dir string) error {
 	return j.recordEntries(lines)
 }
 
+// recordRemovedFolders puts the empty folders that the mirror removed into its undo run.
+func (s *mirrorUndoSession) recordRemovedFolders(removed []removedFolder) error {
+	if s.permanent || len(removed) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	j, err := s.ensureJournalLocked()
+	if err != nil {
+		return err
+	}
+	lines := removedFolderLines(removed, s.seq)
+	s.seq += len(lines)
+	return j.recordEntries(lines)
+}
+
 func (s *mirrorUndoSession) nextSeqLocked() int {
 	s.seq++
 	return s.seq
@@ -490,6 +511,7 @@ func mirrorStageFileRaw(ctx context.Context, srcAbs string, srcInfo os.FileInfo,
 	if err != nil {
 		return nil, "", fmt.Errorf("cannot create staged partial for %q: %w", dstAbs, err)
 	}
+	partial.KeepFrom(srcAbs)
 
 	h := sha256.New()
 	var written int64
@@ -526,14 +548,14 @@ func mirrorStageFileRaw(ctx context.Context, srcAbs string, srcInfo os.FileInfo,
 	}
 	if written != srcInfo.Size() {
 		partial.Abort()
-		return nil, "", fmt.Errorf("short stage write for %q: wrote %d of %d bytes", dstAbs, written, srcInfo.Size())
+		return nil, "", fmt.Errorf("%w: %q (read %d bytes, expected %d)", errSourceChanged, srcAbs, written, srcInfo.Size())
 	}
 
 	var expected [sha256.Size]byte
 	copy(expected[:], h.Sum(nil))
 	shaHex := hex.EncodeToString(expected[:])
 	if verify {
-		if err := partial.SyncAndClose(srcInfo.ModTime()); err != nil {
+		if err := partial.SyncAndClose(fsx.ModTimeOf(srcInfo)); err != nil {
 			partial.Abort()
 			return nil, "", err
 		}
@@ -548,11 +570,32 @@ func mirrorStageFileRaw(ctx context.Context, srcAbs string, srcInfo os.FileInfo,
 	return partial, shaHex, nil
 }
 
-func mirrorStageFile(ctx context.Context, pl mirrorCopyPlan, bufSize int, verify bool, damagedHandler *DamagedDiskHandler) (*fsx.PartialFile, string, error) {
-	srcInfo, err := os.Lstat(pl.srcAbs)
-	if err != nil {
-		return nil, "", err
+// mirrorStageFile stages one file; a file that another program saved while it was
+// read is read again, a few times (FILEDO-1173). pl gets the size and the time of
+// the version staged.
+func mirrorStageFile(ctx context.Context, pl *mirrorCopyPlan, bufSize int, verify bool, damagedHandler *DamagedDiskHandler) (*fsx.PartialFile, string, error) {
+	for attempt := 1; ; attempt++ {
+		srcInfo, err := os.Lstat(pl.srcAbs)
+		if err != nil {
+			return nil, "", err
+		}
+		partial, shaHex, err := mirrorStageVersion(ctx, *pl, srcInfo, bufSize, verify, damagedHandler)
+		if err == nil {
+			pl.srcSize, pl.srcModTime = srcInfo.Size(), fsx.ModTimeOf(srcInfo)
+			return partial, shaHex, nil
+		}
+		if !errors.Is(err, errSourceChanged) || attempt == 5 {
+			return nil, "", err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, "", errRunStopped
+		case <-time.After(time.Duration(attempt) * 40 * time.Millisecond):
+		}
 	}
+}
+
+func mirrorStageVersion(ctx context.Context, pl mirrorCopyPlan, srcInfo os.FileInfo, bufSize int, verify bool, damagedHandler *DamagedDiskHandler) (*fsx.PartialFile, string, error) {
 	if damagedHandler != nil && damagedHandler.ShouldSkip(pl.srcAbs, srcInfo) {
 		return nil, "", fmt.Errorf("source %q is recorded in damaged-disk skip list", pl.srcAbs)
 	}
@@ -648,13 +691,13 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 		return err
 	}
 
-	srcAbsRaw, err := filepath.Abs(normSrc)
+	srcAbsRaw, err := fsx.Abs(normSrc)
 	if err != nil {
 		srcAbsRaw = normSrc
 	}
 	srcAbs := trimTrailingSeparators(filepath.Clean(srcAbsRaw))
 
-	dstAbsRaw, err := filepath.Abs(normDst)
+	dstAbsRaw, err := fsx.Abs(normDst)
 	if err != nil {
 		dstAbsRaw = normDst
 	}
@@ -844,13 +887,13 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 			continue
 		}
 		if _, exists := dstScan.dirs[dk]; !exists {
-			missingSrcDirs = append(missingSrcDirs, filepath.Join(dstAbs, filepath.FromSlash(sd.Rel)))
+			missingSrcDirs = append(missingSrcDirs, fsx.Under(dstAbs, filepath.FromSlash(sd.Rel)))
 		}
 	}
 
 	for _, fk := range srcScan.fileOrder {
 		sf := srcScan.files[fk]
-		dstPath := filepath.Join(dstAbs, filepath.FromSlash(sf.Rel))
+		dstPath := fsx.Under(dstAbs, filepath.FromSlash(sf.Rel))
 		if dd, isDir := dstScan.dirs[fk]; isDir {
 			conflictFiles++
 			protectedDstKeys[fk] = true
@@ -1018,6 +1061,9 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 	addStep("scan", "done", tScan, fmt.Sprintf("copy %d, update %d, unchanged %d, prune %d", plannedCopied, plannedUpdated, unchangedFiles, plannedPruned))
 
 	skippedCnt := int64(len(srcScan.reparse) + len(srcScan.skippedPartials))
+	if line := mirrorSkippedLine(len(srcScan.reparse), len(srcScan.skippedPartials)); line != "" {
+		fmt.Println(line)
+	}
 	needsConfirm := plannedUpdated > 0 || plannedPruned > 0 || len(pruneDirs) > 0
 
 	if isDryRun() {
@@ -1081,6 +1127,7 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 			if err := os.MkdirAll(dstAbs, 0o755); err != nil {
 				return err
 			}
+			fsx.SetFolderLook(dstAbs, fsx.FolderLook(srcAbs))
 		}
 		runNumber("copiedFiles", int64(0))
 		runNumber("updatedFiles", int64(0))
@@ -1146,6 +1193,7 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 		totalPlannedActions,
 		totalPlannedBytes,
 	)
+	undoSess.srcRoot, undoSess.dstRoot = srcAbs, dstAbs
 
 	cfg := resolveOffloadTransferConfig(o.strategy, srcAbs, dstAbs)
 	var damagedHandler *DamagedDiskHandler
@@ -1176,6 +1224,13 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 
 	runStep("transfer", "Copying new and updated files to destination")
 	tXfer := time.Now()
+	// The `progress` event over the copy plan (FILEDO-0412): files and bytes
+	// of the waves finished so far.
+	var jpTotalBytes, jpBytes int64
+	for _, pl := range copyPlans {
+		jpTotalBytes += pl.srcSize
+	}
+	jp := startJobProgress("mirror", int64(len(copyPlans)), jpTotalBytes)
 
 	if !stopped {
 		if err := undoSess.ensureDir(dstAbs); err != nil {
@@ -1238,12 +1293,12 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 
 			stagedWave := make([]stagedMirror, len(wave))
 			if stageWorkers > 1 && len(wave) > 1 {
-				parallelForEach(stageWorkers, wave, guardBudgetStop(), func(wi int, pl mirrorCopyPlan) {
-					p, hx, err := mirrorStageFile(ctx, pl, cfg.BufferSize, verifyEnabled, damagedHandler)
+				parallelForEach(stageWorkers, wave, guardBudgetStop(), func(wi int, _ mirrorCopyPlan) {
+					p, hx, err := mirrorStageFile(ctx, &wave[wi], cfg.BufferSize, verifyEnabled, damagedHandler)
 					stagedWave[wi] = stagedMirror{partial: p, shaHex: hx, err: err}
 				})
 			} else {
-				p, hx, err := mirrorStageFile(ctx, wave[0], cfg.BufferSize, verifyEnabled, damagedHandler)
+				p, hx, err := mirrorStageFile(ctx, &wave[0], cfg.BufferSize, verifyEnabled, damagedHandler)
 				stagedWave[0] = stagedMirror{partial: p, shaHex: hx, err: err}
 			}
 
@@ -1344,8 +1399,12 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 						})
 						displacedBytes += pl.dstSize
 					} else {
-						clearReadOnlyIfNeeded(pl.oldDstAbs)
-						if rerr := removeWithLockRetry(ctx, pl.oldDstAbs); rerr != nil {
+						rerr := fsx.BeforeDisplaced(pl.oldDstAbs)
+						if rerr == nil {
+							clearReadOnlyIfNeeded(pl.oldDstAbs)
+							rerr = removeWithLockRetry(ctx, pl.oldDstAbs)
+						}
+						if rerr != nil {
 							partial.Abort()
 							abortRemaining(wi + 1)
 							failedFiles++
@@ -1456,9 +1515,14 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 			if stopped || transferHadFailure {
 				break
 			}
+			for _, pl := range wave {
+				jpBytes += pl.srcSize
+			}
+			jp.Step(int64(waveEnd), jpBytes)
 			waveStart = waveEnd
 		}
 	}
+	jp.Done()
 	addStep("transfer", "done", tXfer, fmt.Sprintf("copied %d, updated %d, unchanged %d", copiedFiles, updatedFiles, unchangedFiles))
 
 	runStep("prune", "Checking transfer verdict before pruning extra destination entries")
@@ -1637,6 +1701,7 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 			}
 		}
 		if !o.keepEmptyDirs && !stopped && pruneFailed == 0 {
+			var removedDirs []removedFolder
 			for _, d := range pruneDirs {
 				if strings.EqualFold(filepath.Clean(d), filepath.Clean(dstAbs)) {
 					continue
@@ -1645,9 +1710,17 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 				if derr != nil || !di.IsDir() || isInspectReparseLink(d, di) {
 					continue
 				}
-				if rerr := os.Remove(d); rerr == nil {
+				look := fsx.FolderLook(d)
+				if rerr := fsx.Remove(d); rerr == nil {
 					prunedDirs++
+					removedDirs = append(removedDirs, removedFolder{path: d, look: look})
 				}
+			}
+			if werr := undoSess.recordRemovedFolders(removedDirs); werr != nil {
+				failedFiles++
+				pruneFailed++
+				causes.keep(werr)
+				runItem("failed", dstAbs, "the removed empty folders are not in the undo journal: "+werr.Error())
 			}
 		}
 		pruneStatus := "done"
@@ -1769,4 +1842,20 @@ func runMirror(o *mirrorOpts, hl *HistoryLogger) error {
 	}
 	return fmt.Errorf("mirror completed partially: copied %d, updated %d, pruned %d, failed %d",
 		copiedFiles, updatedFiles, prunedFiles, failedFiles)
+}
+
+// mirrorSkippedLine says what of the source the mirror leaves out, so that an
+// "OK" is not read as "everything is there". Empty when nothing is left out.
+func mirrorSkippedLine(links, partials int) string {
+	var parts []string
+	if links > 0 {
+		parts = append(parts, fmt.Sprintf("%s link(s) or special file(s) (links are not followed)", formatCount(int64(links))))
+	}
+	if partials > 0 {
+		parts = append(parts, fmt.Sprintf("%s unfinished FileDO file(s)", formatCount(int64(partials))))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Not mirrored: " + strings.Join(parts, ", ")
 }

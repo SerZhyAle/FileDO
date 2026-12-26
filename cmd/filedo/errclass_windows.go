@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"syscall"
 )
 
@@ -52,6 +53,7 @@ const (
 	errFileNotFound          syscall.Errno = 2
 	errPathNotFound          syscall.Errno = 3
 	errAccessDenied          syscall.Errno = 5
+	errInvalidHandle         syscall.Errno = 6
 	errInvalidDrive          syscall.Errno = 15
 	errWriteProtect          syscall.Errno = 19
 	errNotReady              syscall.Errno = 21
@@ -129,6 +131,11 @@ func classifyIOError(err error) ioErrorClass {
 			return ioErrDevice
 		case environmentErrnos[errno]:
 			return ioErrEnvironment
+		case errno == errInvalidHandle:
+			if isInvalidHandleOnNetwork(err) {
+				return ioErrEnvironment
+			}
+			return ioErrOther
 		case errno == errOperationAborted:
 			// A handle closed under a pending call - which is what a stop's
 			// cleanup does. Without a stop it is just an aborted operation.
@@ -142,6 +149,29 @@ func classifyIOError(err error) ioErrorClass {
 		return ioErrStopped
 	}
 	return ioErrOther
+}
+
+// isInvalidHandleOnNetwork reports Windows ERROR_INVALID_HANDLE (6) when the
+// error names a path on a UNC share or mapped network drive. A dropped share
+// can surface as ERROR_INVALID_HANDLE instead of a dedicated network errno;
+// on a local drive the same errno keeps its existing classification.
+func isInvalidHandleOnNetwork(err error) bool {
+	if err == nil {
+		return false
+	}
+	var errno syscall.Errno
+	if !errors.As(err, &errno) || errno != errInvalidHandle {
+		return false
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) && waitIsNetworkPath(pe.Path) {
+		return true
+	}
+	var le *os.LinkError
+	if errors.As(err, &le) && (waitIsNetworkPath(le.Old) || waitIsNetworkPath(le.New)) {
+		return true
+	}
+	return false
 }
 
 // isDeviceIOError: the only class that may ever be judged a defect.

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileDO desktop sparse MSIX manifest (TEMPLATE).
+  packaging/wix/build-sparse-msix.ps1 replaces {{VERSION}} with the installer's
+  mechanical 4-part version (ProductVersion.0) and packs FileDOShellSparse.msix
+  via `makeappx pack /o /nv`.
+
+  This package identity (SZA.FileDO.DesktopShell) is intentionally distinct from
+  the frozen Microsoft Store identity (SZA.FileDO in msix/identity.json) and the
+  local sideload test identity (SZA.FileDO.LocalTest).
+
+  Publisher OID.2.25.311729368913984317654407730594956997722=1 is Microsoft's
+  unsigned sparse-package marker, empirically proven on clean non-Developer-Mode
+  Windows 11 Pro 26300 in FILEDO-0874 (elevated Add-AppxPackage -AllowUnsigned
+  registers cleanly with SigKind=None and zero custom Root CA).
+
+  FileDOShell.dll is loaded from the external install directory (INSTALLFOLDER),
+  so all three COM classes and all five Explorer verbs stay synchronized with
+  msix/AppxManifest.xml and shellext/FileDOShell.cpp (enforced by
+  build-sparse-msix.ps1 and cmd/filedo/shellext_contract_test.go).
+  Classic .fd-sec and .fdd file-type associations remain owned by FileDO.wxs.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+  xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 desktop4 desktop5 desktop10 com rescap">
+
+  <Identity
+    Name="SZA.FileDO.DesktopShell"
+    Publisher="CN=Serhii Zhyhunenko, OID.2.25.311729368913984317654407730594956997722=1"
+    Version="{{VERSION}}"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>FileDO</DisplayName>
+    <PublisherDisplayName>Serhii Zhyhunenko</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="ru" />
+    <Resource Language="uk" />
+    <Resource Language="de" />
+    <Resource Language="fr" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+
+  <Applications>
+    <Application Id="FileDODesktopShell" Executable="filedo.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="FileDO"
+        Description="FileDO Windows 11 Explorer context menu"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        AppListEntry="none" />
+      <Extensions>
+        <desktop4:Extension Category="windows.fileExplorerContextMenus">
+          <desktop4:FileExplorerContextMenus>
+            <desktop5:ItemType Type="*">
+              <desktop5:Verb Id="FileDO" Clsid="7B369FE8-B2BC-41EA-AA71-5427ACAD6E8E" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory">
+              <desktop5:Verb Id="FileDOFolder" Clsid="727B2D6B-0BEE-422E-BAF8-8085577CE853" />
+              <desktop5:Verb Id="FileDOCommander" Clsid="13E9F19E-AC2A-45F0-BBA6-96020B46920B" />
+            </desktop5:ItemType>
+            <desktop5:ItemType Type="Directory\Background">
+              <desktop5:Verb Id="FileDOCommanderBackground" Clsid="13E9F19E-AC2A-45F0-BBA6-96020B46920B" />
+            </desktop5:ItemType>
+            <desktop10:ItemType Type="Drive">
+              <desktop10:Verb Id="FileDOCommanderDrive" Clsid="13E9F19E-AC2A-45F0-BBA6-96020B46920B" />
+            </desktop10:ItemType>
+          </desktop4:FileExplorerContextMenus>
+        </desktop4:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:SurrogateServer DisplayName="FileDO Explorer command">
+              <com:Class Id="7B369FE8-B2BC-41EA-AA71-5427ACAD6E8E" Path="FileDOShell.dll" ThreadingModel="STA" />
+              <com:Class Id="727B2D6B-0BEE-422E-BAF8-8085577CE853" Path="FileDOShell.dll" ThreadingModel="STA" />
+              <com:Class Id="13E9F19E-AC2A-45F0-BBA6-96020B46920B" Path="FileDOShell.dll" ThreadingModel="STA" />
+            </com:SurrogateServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

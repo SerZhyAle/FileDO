@@ -58,7 +58,7 @@ func VerifyParallel(path string, files, bytes int64, workers int, stop func() bo
 	verifyOne := func(f *zip.File, buf []byte, checkStop func() bool) error {
 		rc, err := f.Open()
 		if err != nil {
-			if isZipOpenCorrupt(err) {
+			if IsCorruptZip(err) {
 				return fmt.Errorf("%w: %v", ErrVerify, err)
 			}
 			return err
@@ -176,7 +176,7 @@ type VerifyArchiveResult struct {
 func VerifyArchive(path string, o VerifyArchiveOptions) (VerifyArchiveResult, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil && !errors.Is(err, zip.ErrInsecurePath) {
-		if isZipOpenCorrupt(err) {
+		if IsCorruptZip(err) {
 			return VerifyArchiveResult{}, fmt.Errorf("%w: %v", ErrVerify, err)
 		}
 		return VerifyArchiveResult{}, err
@@ -206,7 +206,7 @@ func VerifyArchive(path string, o VerifyArchiveOptions) (VerifyArchiveResult, er
 			if errors.Is(err, zip.ErrAlgorithm) {
 				return fmt.Errorf("the entry %q uses a compression method other than deflate or store: %w", e.Rel, ErrHostileEntry)
 			}
-			if isZipOpenCorrupt(err) {
+			if IsCorruptZip(err) {
 				return fmt.Errorf("%w: the entry %q header is damaged (%v)", ErrChecksum, e.Rel, err)
 			}
 			return err
@@ -333,7 +333,9 @@ func VerifyArchive(path string, o VerifyArchiveOptions) (VerifyArchiveResult, er
 	}, nil
 }
 
-func isZipOpenCorrupt(err error) bool {
+// IsCorruptZip reports an error of opening a zip that speaks of its bytes: they
+// are not a zip, or not a whole one.
+func IsCorruptZip(err error) bool {
 	return errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrChecksum) || errors.Is(err, zip.ErrAlgorithm) ||
 		errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)
 }

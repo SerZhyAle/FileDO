@@ -270,13 +270,13 @@ func TestAppendRefusesNamesThatWouldNotRestore(t *testing.T) {
 }
 
 func TestEntryName(t *testing.T) {
-	for in, want := range map[string]string{"a.txt": "a.txt", `dir\sub\a.txt`: "dir/sub/a.txt", " x/y.bin ": "x/y.bin"} {
+	for in, want := range map[string]string{"a.txt": "a.txt", `dir\sub\a.txt`: "dir/sub/a.txt", " x/y.bin ": "x/y.bin", "con.txt": "con.txt"} {
 		got, err := EntryName(in)
 		if err != nil || got != want {
 			t.Errorf("EntryName(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, in := range []string{"", "/abs", `C:\x`, "../up", "a/../b", "dir/", "con.txt", "a:b"} {
+	for _, in := range []string{"", "/abs", `C:\x`, "../up", "a/../b", "dir/", "a:b"} {
 		if got, err := EntryName(in); err == nil {
 			t.Errorf("EntryName(%q) = %q, want a refusal", in, got)
 		}
@@ -410,6 +410,110 @@ func TestZipExtensions(t *testing.T) {
 	for _, bad := range []string{"a.txt", "a", "a.fd-sec", "a.zip.bak", "a.7z", "a.tar"} {
 		if HasZipExtension(bad) {
 			t.Errorf("%q is accepted", bad)
+		}
+	}
+}
+
+func TestAppendFromZipPreservesDataAndTime(t *testing.T) {
+	dir := t.TempDir()
+	srcPath := filepath.Join(dir, "src.zip")
+	wantTime := time.Date(2024, 7, 15, 10, 20, 30, 0, time.UTC)
+	wantBytes := []byte{0x00, 0x01, 0x02, 'p', 'a', 'y', 'l', 'o', 'a', 'd', 0xfe, 0xff}
+
+	// Build source zip with explicit modification time and both stored and deflated entries.
+	sf, err := os.Create(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sw := zip.NewWriter(sf)
+	for _, spec := range []struct {
+		name   string
+		data   []byte
+		method uint16
+	}{
+		{"dir/keep.bin", wantBytes, zip.Deflate},
+		{"meta/stamp.txt", []byte("stamped"), zip.Store},
+		{"skip.txt", []byte("ignored"), zip.Deflate},
+	} {
+		h := &zip.FileHeader{Name: spec.name, Method: spec.method, Modified: wantTime}
+		w, werr := sw.CreateHeader(h)
+		if werr != nil {
+			t.Fatal(werr)
+		}
+		if _, werr := w.Write(spec.data); werr != nil {
+			t.Fatal(werr)
+		}
+	}
+	if err := sw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	zr, err := zip.OpenReader(srcPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+
+	dstPath := filepath.Join(dir, "dst.zip")
+	items := []AppendItem{
+		{Name: "dir/keep.bin", From: zr.File[0]},
+		{Name: "renamed/stamp.txt", From: zr.File[1]},
+	}
+	plan, err := PlanAppend(dstPath, items, AppendOptions{Create: true})
+	if err != nil {
+		t.Fatalf("PlanAppend: %v", err)
+	}
+	if len(plan.Added) != 2 || plan.AddedBytes != int64(len(wantBytes)+len("stamped")) {
+		t.Fatalf("unexpected plan: %+v", plan)
+	}
+	res, err := Append(dstPath, items, AppendOptions{Create: true})
+	if err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if res.Total != 2 || res.AddedBytes != plan.AddedBytes {
+		t.Fatalf("unexpected res: %+v", res)
+	}
+
+	got, err := zip.OpenReader(dstPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Close()
+	if len(got.File) != 2 {
+		t.Fatalf("got %d entries, want 2", len(got.File))
+	}
+	for i, want := range []struct {
+		name   string
+		data   []byte
+		method uint16
+	}{
+		{"dir/keep.bin", wantBytes, zip.Deflate},
+		{"renamed/stamp.txt", []byte("stamped"), zip.Store},
+	} {
+		f := got.File[i]
+		if f.Name != want.name {
+			t.Errorf("entry %d name = %q, want %q", i, f.Name, want.name)
+		}
+		if f.Method != want.method {
+			t.Errorf("entry %d method = %d, want %d", i, f.Method, want.method)
+		}
+		if !f.Modified.Equal(wantTime) {
+			t.Errorf("entry %d modified = %v, want %v", i, f.Modified, wantTime)
+		}
+		rc, oerr := f.Open()
+		if oerr != nil {
+			t.Fatal(oerr)
+		}
+		b, rerr := io.ReadAll(rc)
+		rc.Close()
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		if !bytes.Equal(b, want.data) {
+			t.Errorf("entry %d bytes = %x, want %x", i, b, want.data)
 		}
 	}
 }

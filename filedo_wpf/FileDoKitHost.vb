@@ -139,14 +139,17 @@ Public NotInheritable Class FileDoKitHost
         ownsHost = True
         Dim cat = ShellWindowSpec.CreateCatalog(hostOut, jobCtrl, dmCtrl)
         KitApp.Ensure(hostOut, cat)
+        WpfControlKit.ApplyDialogStyleOverrides(Application.Current?.Resources)
         Return cat
     End Function
 
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
         If String.IsNullOrWhiteSpace(surfaceId) Then Return False
-        Dim target = Help.Resolve(surfaceId, NormalizeAnchor(anchor))
-        If target Is Nothing Then Return False
-        Return Help.PageExists(target.HelpId, LanguageCode) OrElse Not String.IsNullOrEmpty(target.HelpId)
+        Dim element = NormalizeAnchor(anchor)
+        Dim target = Help.Resolve(surfaceId, element)
+        If target Is Nothing OrElse String.IsNullOrEmpty(target.HelpId) Then Return False
+        Return Not String.Equals(target.HelpId, Help.IndexId, StringComparison.OrdinalIgnoreCase) AndAlso
+               (String.IsNullOrEmpty(element) OrElse target.Anchor <> "")
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp

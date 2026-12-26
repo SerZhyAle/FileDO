@@ -107,7 +107,7 @@
           <span data-l="fr">Associez votre tâche à la page de la fenêtre ou à la ligne de commande.</span>
         </h1>
         <p class="lead">
-          <span data-l="fr">FileDO fournit un même moteur sous deux interfaces : la fenêtre Windows (<code>filedo_win.exe</code>) et la ligne de commande (<code>filedo.exe</code>). Ces trois tableaux regroupent les tâches courantes selon leur effet sur vos données : d’abord les vérifications en lecture seule, ensuite les opérations qui écrivent des fichiers de test ou des copies, et enfin les opérations destructrices.</span>
+          <span data-l="fr">FileDO utilise un même moteur dans la fenêtre Windows (<code>filedo_win.exe</code>), la ligne de commande (<code>filedo.exe</code>) et <a href="../commander/">FileDO Commander</a> (<code>filedo_commander.exe</code>) pour la gestion quotidienne des fichiers. Les trois tableaux regroupent les tâches courantes selon leur effet sur les données : vérifications en lecture seule, écriture de fichiers de test ou de copies, et opérations destructrices.</span>
         </p>
       </section>
 
@@ -123,7 +123,7 @@
             <thead>
               <tr>
                 <th><span data-l="fr">Ce que je veux faire</span></th>
-                <th><span data-l="fr">Dans la fenêtre (filedo_win.exe)</span></th>
+                <th><span data-l="fr">Dans une fenêtre FileDO</span></th>
                 <th><span data-l="fr">Ligne de commande (filedo.exe)</span></th>
                 <th><span data-l="fr">Effet sur les données et guide</span></th>
               </tr>
@@ -200,7 +200,7 @@
             <thead>
               <tr>
                 <th><span data-l="fr">Ce que je veux faire</span></th>
-                <th><span data-l="fr">Dans la fenêtre (filedo_win.exe)</span></th>
+                <th><span data-l="fr">Dans une fenêtre FileDO</span></th>
                 <th><span data-l="fr">Ligne de commande (filedo.exe)</span></th>
                 <th><span data-l="fr">Effet sur les données et guide</span></th>
               </tr>
@@ -220,7 +220,7 @@
               </tr>
               <tr>
                 <td><span data-l="fr">Copier un dossier ou récupérer les fichiers lisibles d’un disque défaillant</span></td>
-                <td><span data-l="fr">Déplacer - Copier des fichiers</span></td>
+                <td><span data-l="fr">Déplacer - Copier des fichiers<br /><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - marquez les fichiers et copiez-les avec <kbd>F5</kbd>. Vérifiez la destination (l’autre volet par défaut). Un fichier différent à la destination est conservé.</span></td>
                 <td><code>filedo D:\Src copy E:\Dst</code></td>
                 <td><span data-l="fr">Écrit vers la destination ; la source reste intacte. Utilisez <code>safecopy</code> pour ignorer les fichiers illisibles et les journaliser. <a href="files-and-copies.html">Doublons et copies</a></span></td>
               </tr>
@@ -256,7 +256,7 @@
             <thead>
               <tr>
                 <th><span data-l="fr">Ce que je veux faire</span></th>
-                <th><span data-l="fr">Dans la fenêtre (filedo_win.exe)</span></th>
+                <th><span data-l="fr">Dans une fenêtre FileDO</span></th>
                 <th><span data-l="fr">Ligne de commande (filedo.exe)</span></th>
                 <th><span data-l="fr">Garde-fou et guide</span></th>
               </tr>
@@ -294,7 +294,7 @@
               </tr>
               <tr>
                 <td><span data-l="fr">Supprimer, déplacer ou remplacer des fichiers avec annulation Corbeille</span></td>
-                <td><span data-l="fr"><svg class="cg" aria-hidden="true" focusable="false"><use href="#g-app.command-line"/></svg>Commande</span></td>
+                <td><span data-l="fr"><a href="../commander/first-steps.html#copy-move-delete">Commander</a> - marquez les fichiers et utilisez <kbd>F6</kbd> pour déplacer (vérifiez la destination) ou <kbd>F8</kbd> pour supprimer vers la Corbeille si elle est activée. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annule la dernière opération si l’annulation est disponible.</span></td>
                 <td><code>filedo delete D:\Temp\old.log --yes</code> / <code>filedo undo 14</code></td>
                 <td><span data-l="fr">Envoie les fichiers remplacés ou supprimés à la Corbeille Windows avec un numéro d’annulation ; s’arrête sans Corbeille sauf <code>--permanent</code>. <a href="files-and-copies.html#undoable">Doublons et copies</a></span></td>
               </tr>

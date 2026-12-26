@@ -193,7 +193,7 @@ func (h *DamagedDiskHandler) CopyFileWithDamageHandlingHash(ctx context.Context,
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+	if err := makeFolder(filepath.Dir(targetPath)); err != nil {
 		return fmt.Errorf("cannot create the target folder: %w", err)
 	}
 	attempts := h.config.RetryCount

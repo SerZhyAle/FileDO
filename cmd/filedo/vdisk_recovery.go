@@ -10,9 +10,10 @@ import (
 const (
 	vdRecoveryExt = ".recovery.json"
 
-	vdRecoveryKindUncleanRO = "unclean_ro"
-	vdRecoveryKindRemount   = "remount"
-	vdRecoveryKindReconnect = "reconnect"
+	vdRecoveryKindUncleanRO  = "unclean_ro"
+	vdRecoveryKindRemount    = "remount"
+	vdRecoveryKindReconnect  = "reconnect"
+	vdRecoveryKindAutoRepair = "auto_repair"
 
 	vdRecoveryStateRetrying  = "retrying"
 	vdRecoveryStateMountedRO = "mounted_ro"
@@ -29,12 +30,13 @@ const (
 // in statedir (`vd-<id>.recovery.json`) and surfaces through `vd status json`
 // as an additive `recovery` field on the container row.
 type vdSnapRecovery struct {
-	Kind     string  `json:"kind"`
-	State    string  `json:"state"`
-	Check    string  `json:"check,omitempty"`
-	At       vdStamp `json:"at"`
-	Attempts int     `json:"attempts,omitempty"`
-	Reason   string  `json:"reason,omitempty"`
+	Kind       string  `json:"kind"`
+	State      string  `json:"state"`
+	Check      string  `json:"check,omitempty"`
+	At         vdStamp `json:"at"`
+	Attempts   int     `json:"attempts,omitempty"`
+	Reason     string  `json:"reason,omitempty"`
+	ReportTail string  `json:"report_tail,omitempty"`
 }
 
 func vdReadRecovery(containerID string) (*vdSnapRecovery, bool) {
@@ -58,6 +60,11 @@ func vdReadRecovery(containerID string) (*vdSnapRecovery, bool) {
 
 func vdWriteRecovery(containerID string, rec vdSnapRecovery) error {
 	if containerID == "" {
+		return nil
+	}
+	// A failed automatic check stays on record until a manual repair clears it:
+	// no other recovery kind overwrites it.
+	if rec.Kind != vdRecoveryKindAutoRepair && vdFailedAutoRepair(containerID) {
 		return nil
 	}
 	p, err := vdSidePath(containerID, vdRecoveryExt)
@@ -105,6 +112,10 @@ func vdFilterRecovery(row *vdSnapContainer, rec *vdSnapRecovery) *vdSnapRecovery
 		if rec.State == vdRecoveryStateRecovered && row.File != "ok" {
 			return nil
 		}
+	case vdRecoveryKindAutoRepair:
+		// Failed auto-repair stays visible until manual repair succeeds and clears
+		// the sidecar (FDD-BEHAVIOUR section 13.A.5); a successful auto-repair also
+		// stays visible until cleared or superseded on the next clean cycle.
 	}
 	cp := *rec
 	return &cp

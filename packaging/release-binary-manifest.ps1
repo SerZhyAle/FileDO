@@ -7,24 +7,25 @@
   FileDO keeps compiled executables in dist\bin\ local-only (.gitignore) instead of
   committing ~24 MB of binaries to the public git tree on every release (FILEDO-0271). To keep
   AUD-68-F1 intact - binding a pushed v<stamp> tag to a passing local release.ps1 gate - step 3
-  of release.ps1 writes a small SHA-256 manifest of the five freshly built and gated outputs:
+  of release.ps1 writes a small SHA-256 manifest of the six freshly built and gated outputs:
 
     filedo.exe
     filedo_check.exe
     filedo_fill.exe
     filedo_test.exe
     filedo_win.exe
+    filedo_commander.exe   (FILEDO-0508)
 
   and commits that manifest as "Build v<stamp>". The GitHub Actions release workflow then calls
   this script in -Mode Verify on the tagged checkout before building or publishing anything.
 
   Modes:
-    Write   Hash the five files in -BinDir, assert every .exe carries the stamp's PE version, and
+    Write   Hash the six files in -BinDir, assert every .exe carries the stamp's PE version, and
             write -ManifestPath (UTF-8 without BOM, LF).
     Format  Same validation and hashing as Write, printing the manifest to stdout without writing.
             Used by release.ps1 -DryRun.
     Verify  Read -ManifestPath and assert it binds -Version and its PE version and lists valid
-            64-hex SHA-256 hashes for the exact five files.
+            64-hex SHA-256 hashes for the exact six files.
 
   Exit codes (CHECK-VERDICT):
     0 = pass
@@ -58,6 +59,7 @@ $requiredFiles = @(
     'filedo_fill.exe'
     'filedo_test.exe'
     'filedo_win.exe'
+    'filedo_commander.exe'
 )
 
 if ($Version -cnotmatch '^\d{10}$') {
@@ -78,12 +80,12 @@ if ($PeVersion -and $PeVersion -cne $expectedPe) {
 }
 
 if ($Mode -eq 'Write' -or $Mode -eq 'Format') {
-    if (-not (Test-Path -LiteralPath $BinDir -PathType Container)) {
+    if (-not (Test-FileDoPath -Path $BinDir -PathType Container)) {
         Write-Host "release-binary-manifest ${Version}: COULD NOT VERIFY (binary folder '$BinDir' does not exist)" -ForegroundColor Yellow
         exit 2
     }
 
-    $missing = @($requiredFiles | Where-Object { -not (Test-Path -LiteralPath (Join-Path $BinDir $_) -PathType Leaf) })
+    $missing = @(Get-FileDoMissingPath -Path @($requiredFiles | ForEach-Object { Join-Path $BinDir $_ }) -PathType Leaf | ForEach-Object { Split-Path $_ -Leaf })
     if ($missing.Count -gt 0) {
         Write-Host "release-binary-manifest ${Version}: COULD NOT VERIFY (missing built file(s) in '${BinDir}': $($missing -join ', '))" -ForegroundColor Yellow
         exit 2
@@ -93,7 +95,7 @@ if ($Mode -eq 'Write' -or $Mode -eq 'Format') {
     foreach ($name in $requiredFiles) {
         if ($name -notlike '*.exe') { continue }
         $fullPath = Join-Path $BinDir $name
-        $actualPe = (Get-Item -LiteralPath $fullPath).VersionInfo.FileVersion
+        $actualPe = Get-FileDoFileVersion -Path $fullPath
         if ($actualPe -cne $expectedPe) {
             $verProblems.Add("$name PE FileVersion is '$actualPe', want '$expectedPe'")
         }
@@ -122,8 +124,8 @@ if ($Mode -eq 'Write' -or $Mode -eq 'Format') {
     }
 
     $manifestParent = Split-Path -Parent $ManifestPath
-    if ($manifestParent -and -not (Test-Path -LiteralPath $manifestParent -PathType Container)) {
-        New-Item -ItemType Directory -Force -Path $manifestParent | Out-Null
+    if ($manifestParent -and -not (Test-FileDoPath -Path $manifestParent -PathType Container)) {
+        New-FileDoDirectory -Path $manifestParent
     }
     $resolvedPath = [System.IO.Path]::GetFullPath($ManifestPath, (Get-Location).Path)
     $content = ($lines -join "`n") + "`n"
@@ -133,7 +135,7 @@ if ($Mode -eq 'Write' -or $Mode -eq 'Format') {
 }
 
 # Mode -eq 'Verify'
-if (-not (Test-Path -LiteralPath $ManifestPath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $ManifestPath -PathType Leaf)) {
     Write-Host "  FAIL  $ManifestPath is missing from the tagged tree - no release gate committed this stamp" -ForegroundColor Red
     Write-Host "release-binary-manifest ${Version}: FAIL (1 problem(s))" -ForegroundColor Red
     exit 1

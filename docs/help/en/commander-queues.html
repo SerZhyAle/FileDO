@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Jobs and queues</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Jobs and queues</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Jobs and queues</h1></div>
+    <p class="lead">Lines of the disks and named queues</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-queues.en.dark.png" width="888" height="565" alt="Jobs and queues: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-queues.en.light.png" width="888" height="565" alt="">
+      <a class="pin" style="--x:1.4%;--y:3.2%" href="#e-lines" aria-label="2, Lines of the disks">2</a>
+      <a class="pin" style="--x:1.4%;--y:14.0%" href="#e-named" aria-label="3, Named queues">3</a>
+      <a class="pin" style="--x:78.1%;--y:13.4%" href="#e-hold" aria-label="4, Hold and Start">4</a>
+      <a class="pin" style="--x:85.1%;--y:94.3%" href="#e-help" aria-label="6, Help">6</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Look at the lines of the disks <a class="ref" href="#e-lines">2</a> and at the named queues <a class="ref" href="#e-named">3</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-place">
+      <summary><span class="mk">1</span><span><span class="name">Start, Background and Queue</span><span class="one">Choose when a job runs.</span></span></summary>
+      <div class="full">
+        <p>Start runs the job at once. Background waits for the line of the disk or share the job writes to: one writing job at a time, while reading jobs run beside it. Queue puts it into a named queue that runs its jobs one by one; F2 in the F5 and F6 dialog opens the queue choice. A new folder, an undo, a deletion to the Recycle Bin and a move inside one drive never wait.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F2</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-lines">
+      <summary><span class="mk">2</span><span><span class="name">Lines of the disks</span><span class="one">Jobs that run now or wait for their disk.</span></span></summary>
+      <div class="full">
+        <p>This group holds the jobs that are in no named queue. When Background jobs wait for their disk is off in Settings, a background job from Commander starts at once.</p>
+      </div>
+    </details>
+    <details class="el" id="e-named">
+      <summary><span class="mk">3</span><span><span class="name">Named queues</span><span class="one">Each queue has its own group.</span></span></summary>
+      <div class="full">
+        <p>A queue shows its jobs in order. Right-click a job for the same menu as on the jobs strip, or click it for its details. A held queue says so in its title.</p>
+      </div>
+    </details>
+    <details class="el" id="e-hold">
+      <summary><span class="mk">4</span><span><span class="name">Hold and Start</span><span class="one">Keep a queue waiting, or let it go.</span></span></summary>
+      <div class="full">
+        <p>Hold keeps the queue's waiting jobs from starting; Start releases it. The hold is remembered. A queue can also be held, and given its own rule for files already there, on the Jobs and queues page of Settings.</p>
+      </div>
+    </details>
+    <details class="el" id="e-queue-pick">
+      <summary><span class="mk">5</span><span><span class="name">Choosing a queue</span><span class="one">Pick a queue or type a new name.</span></span></summary>
+      <div class="full">
+        <p>The queue choice offers the queues used before; a new name makes a new queue. A name has 1 to 32 letters, digits, spaces, - or _, and starts with a letter or digit.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F2</kbd></dd>
+        </dl>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">6</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander-jobs-strip.html"><b>Jobs strip</b><span class="pill">Window</span><small>What runs and waits, under the panels</small></a></li>
+    <li><a href="commander-copy-move.html"><b>Copy and move</b><span class="pill">Window</span><small>Check where the selected files will go and choose when to start.</small></a></li>
+    <li><a href="commander-settings-jobs-queues.html"><b>Jobs and queues - settings</b><span class="pill">Window</span><small>Lines of the disks, named queues and files already there</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

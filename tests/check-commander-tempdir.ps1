@@ -1,0 +1,60 @@
+#Requires -Version 7.0
+<#
+.SYNOPSIS
+    Runs the TEMP folder window's model rows (filedo_commander/SelfTestTempDir.vb) in seconds, without a build.
+
+.DESCRIPTION
+    Compiles the model, its texts and the rows with the SDK's vbc into temp/check-commander-tempdir and calls the
+    rows by reflection (FILEDO-1298). No window opens, nothing is run and no value is written.
+
+.OUTPUTS
+    Exit 0 - every row passed; 1 - a row or the compile failed; 2 - the .NET SDK is missing.
+#>
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$work = Join-Path $root 'temp\check-commander-tempdir'
+New-Item -ItemType Directory -Force $work | Out-Null
+
+$dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
+if (-not $dotnet) { Write-Host 'check-commander-tempdir: the .NET SDK is not installed'; exit 2 }
+$home_ = Split-Path $dotnet
+$vbc = Get-ChildItem "$home_\sdk\*\Roslyn\bincore\vbc.dll" | Sort-Object { $_.FullName } | Select-Object -Last 1
+$refs = Get-Item "$home_\packs\Microsoft.NETCore.App.Ref\10.*\ref\net10.0" | Sort-Object { $_.FullName } | Select-Object -Last 1
+if (-not $vbc -or -not $refs) { Write-Host 'check-commander-tempdir: vbc or the .NET 10 reference pack is missing'; exit 2 }
+
+# The rows report through SelfTest.Check; this stands in for the program's one.
+Set-Content -LiteralPath "$work\Stub.vb" -Encoding utf8 -Value @'
+Public Module SelfTest
+    Public Failed As Integer
+    Public Passed As Integer
+    Public Sub Check(name As String, ok As Boolean, Optional detail As String = Nothing)
+        If ok Then
+            Passed += 1
+        Else
+            Failed += 1
+            System.Console.WriteLine("FAIL " & name & " " & detail)
+        End If
+    End Sub
+    Public Sub RunRows()
+        SelfTestTempDir.Run()
+    End Sub
+End Module
+'@
+
+$out = "$work\rows-$PID.dll"
+$lines = @('/nologo', '/target:library', '/nostdlib', '/vbruntime*', '/optionstrict+', '/optioninfer+',
+    '/imports:Microsoft.VisualBasic,System,System.Collections.Generic,System.Linq,System.Threading.Tasks', "/out:`"$out`"")
+$lines += Get-ChildItem "$($refs.FullName)\*.dll" | Where-Object Name -ne 'WindowsBase.dll' | ForEach-Object { "/r:`"$($_.FullName)`"" }
+$lines += 'TempDirModel.vb', 'TempDirTexts.vb', 'SelfTestTempDir.vb' | ForEach-Object { "`"$root\filedo_commander\$_`"" }
+$lines += "`"$work\Stub.vb`""
+Set-Content -LiteralPath "$work\rows.rsp" -Value $lines -Encoding utf8
+
+& $dotnet $vbc.FullName "@$work\rows.rsp"
+if ($LASTEXITCODE -ne 0) { Write-Host 'check-commander-tempdir: FAIL (does not compile)'; exit 1 }
+
+$module = [Reflection.Assembly]::LoadFile($out).GetType('SelfTest')
+$module.GetMethod('RunRows').Invoke($null, $null)
+$failed = $module.GetField('Failed').GetValue($null)
+$passed = $module.GetField('Passed').GetValue($null)
+Write-Host "check-commander-tempdir: $(if ($failed -or -not $passed) { 'FAIL' } else { 'PASS' }) ($passed passed, $failed failed)"
+exit [int]($failed -gt 0 -or -not $passed)

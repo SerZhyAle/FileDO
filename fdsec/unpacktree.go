@@ -1,7 +1,6 @@
 package fdsec
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"hash"
@@ -126,49 +125,10 @@ func (c *Container) openStream(dst io.Writer, id streamID, off, n int64, so stre
 func (c *Container) UnpackTree(sink TreeSink, opts ...StreamOption) (TreeMetadata, []TreeEntry, error) {
 	c.verifiedChunks = 0
 	so := newStreamOpts(opts)
-	tm, mlen, mdigest, err := c.readDirBlock()
+	ix, err := c.ReadTreeIndex(opts...)
+	tm, entries := ix.Meta, ix.Entries
 	if err != nil {
 		return tm, nil, err
-	}
-	h := c.h
-	total, err := c.src.Seek(0, io.SeekEnd)
-	if err != nil {
-		return tm, nil, fmt.Errorf("fdsec: size container: %w", err)
-	}
-
-	// The manifest stream must fit in the file before a byte of it is read,
-	// which also bounds the memory the manifest can claim.
-	end, ok := h.streamEnd(h.preLen(), mlen)
-	if !ok || end > total {
-		return tm, nil, fmt.Errorf("%w: file length %d cannot hold a %d-byte manifest", ErrDamaged, total, mlen)
-	}
-	var mbuf bytes.Buffer
-	got, err := c.openStream(&mbuf, streamID{manifest: true}, h.preLen(), mlen, so, 0, 0)
-	if err != nil {
-		return tm, nil, err
-	}
-	if got != mdigest {
-		return tm, nil, fmt.Errorf("%w: the manifest does not hash to its sealed digest", ErrDamaged)
-	}
-	entries, err := parseManifest(mbuf.Bytes(), tm.Entries, tm.TotalSize)
-	if err != nil {
-		return tm, nil, err
-	}
-
-	// Stream offsets are derived, never stored; the file length must equal
-	// the end of the last stream rounded to a cluster (section 17.6).
-	offs := make([]int64, len(entries))
-	for i, e := range entries {
-		if e.Kind != KindFile {
-			continue
-		}
-		offs[i] = end
-		if end, ok = h.streamEnd(end, e.Size); !ok {
-			return tm, nil, fmt.Errorf("%w: sealed sizes cause length overflow", ErrDamaged)
-		}
-	}
-	if total != end {
-		return tm, nil, fmt.Errorf("%w: file length %d is impossible for this tree (want %d)", ErrDamaged, total, end)
 	}
 
 	// The caller's say on every name the sink is about to create, before the
@@ -197,15 +157,12 @@ func (c *Container) UnpackTree(sink TreeSink, opts ...StreamOption) (TreeMetadat
 		if err != nil {
 			return tm, entries, err
 		}
-		sum, err := c.openStream(w, streamID{entry: int64(i)}, offs[i], e.Size, so, done, tm.TotalSize)
+		err = c.UnpackEntry(ix, i, w, done, tm.TotalSize, opts...)
 		if cerr := w.Close(); err == nil && cerr != nil {
 			err = cerr
 		}
 		if err != nil {
 			return tm, entries, err
-		}
-		if sum != e.digest {
-			return tm, entries, fmt.Errorf("%w: entry %d does not hash to its sealed digest", ErrDamaged, i)
 		}
 		done += e.Size
 	}
@@ -285,43 +242,10 @@ func (c *Container) UnpackTreeIntoResumable(root string, opts ...StreamOption) (
 	}
 	c.verifiedChunks = 0
 	so := newStreamOpts(opts)
-	tm, mlen, mdigest, err := c.readDirBlock()
+	ix, err := c.ReadTreeIndex(opts...)
+	tm, entries := ix.Meta, ix.Entries
 	if err != nil {
 		return tm, nil, 0, err
-	}
-	h := c.h
-	total, err := c.src.Seek(0, io.SeekEnd)
-	if err != nil {
-		return tm, nil, 0, fmt.Errorf("fdsec: size container: %w", err)
-	}
-	end, ok := h.streamEnd(h.preLen(), mlen)
-	if !ok || end > total {
-		return tm, nil, 0, fmt.Errorf("%w: file length %d cannot hold a %d-byte manifest", ErrDamaged, total, mlen)
-	}
-	var mbuf bytes.Buffer
-	got, err := c.openStream(&mbuf, streamID{manifest: true}, h.preLen(), mlen, so, 0, 0)
-	if err != nil {
-		return tm, nil, 0, err
-	}
-	if got != mdigest {
-		return tm, nil, 0, fmt.Errorf("%w: the manifest does not hash to its sealed digest", ErrDamaged)
-	}
-	entries, err := parseManifest(mbuf.Bytes(), tm.Entries, tm.TotalSize)
-	if err != nil {
-		return tm, nil, 0, err
-	}
-	offs := make([]int64, len(entries))
-	for i, e := range entries {
-		if e.Kind != KindFile {
-			continue
-		}
-		offs[i] = end
-		if end, ok = h.streamEnd(end, e.Size); !ok {
-			return tm, nil, 0, fmt.Errorf("%w: sealed sizes cause length overflow", ErrDamaged)
-		}
-	}
-	if total != end {
-		return tm, nil, 0, fmt.Errorf("%w: file length %d is impossible for this tree (want %d)", ErrDamaged, total, end)
 	}
 	if so.nameCheck != nil {
 		for _, e := range entries {
@@ -367,17 +291,13 @@ func (c *Container) UnpackTreeIntoResumable(root string, opts ...StreamOption) (
 		if ferr != nil {
 			return tm, entries, resumedFiles, ferr
 		}
-		sum, serr := c.openStream(w, streamID{entry: int64(i)}, offs[i], e.Size, so, done, tm.TotalSize)
+		serr := c.UnpackEntry(ix, i, w, done, tm.TotalSize, opts...)
 		if cerr := w.Close(); serr == nil && cerr != nil {
 			serr = cerr
 		}
 		if serr != nil {
 			_ = os.Remove(p)
 			return tm, entries, resumedFiles, serr
-		}
-		if sum != e.digest {
-			_ = os.Remove(p)
-			return tm, entries, resumedFiles, fmt.Errorf("%w: entry %d does not hash to its sealed digest", ErrDamaged, i)
 		}
 		done += e.Size
 	}

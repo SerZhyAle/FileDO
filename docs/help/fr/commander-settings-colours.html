@@ -36,9 +36,14 @@
 
   <figure class="shot">
     <div class="frame">
-      <img class="on-dark" src="../img/commander-settings-colours.fr.dark.png" width="984" height="861" alt="Couleurs : la fenêtre avec ses parties numérotées">
-      <img class="on-light" src="../img/commander-settings-colours.fr.light.png" width="984" height="861" alt="">
-      <a class="pin" style="--x:21.8%;--y:31.9%" href="#e-scheme-mode" aria-label="1, Modes clair et sombre">1</a>
+      <img class="on-dark" src="../img/commander-settings-colours.fr.dark.png" width="984" height="1561" alt="Couleurs : la fenêtre avec ses parties numérotées">
+      <img class="on-light" src="../img/commander-settings-colours.fr.light.png" width="984" height="1561" alt="">
+      <a class="pin" style="--x:22.3%;--y:18.9%" href="#e-scheme-mode" aria-label="1, Modes clair et sombre">1</a>
+      <a class="pin" style="--x:22.3%;--y:21.7%" href="#e-classic-dialogs" aria-label="2, Dialogues et menus classiques">2</a>
+      <a class="pin" style="--x:22.3%;--y:27.1%" href="#e-export-scheme" aria-label="3, Exporter ce jeu">3</a>
+      <a class="pin" style="--x:22.3%;--y:29.9%" href="#e-import-scheme" aria-label="4, Importer un fichier de jeu">4</a>
+      <a class="pin" style="--x:22.3%;--y:32.7%" href="#e-read-far-file" aria-label="5, Fichier de couleurs Far Manager">5</a>
+      <a class="pin" style="--x:96.5%;--y:0.5%" href="#e-help" aria-label="7, Aide">7</a>
     </div>
     <figcaption>Contenu de démonstration. Choisissez un numéro pour lire ce qui concerne cette partie de la fenêtre.</figcaption>
   </figure>
@@ -54,14 +59,44 @@
         <p>Utilisez un jeu clair et un jeu sombre ou un seul jeu. Regardez le résultat dans les panneaux et enregistrez vos modifications dans un nouveau jeu.</p>
       </div>
     </details>
-    <details class="el" id="e-help" data-absent="1">
-      <summary><span class="mk">2</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
+    <details class="el" id="e-classic-dialogs">
+      <summary><span class="mk">2</span><span><span class="name">Dialogues et menus classiques</span><span class="one">Peindre les menus et dialogues de fichiers de Commander avec le jeu des panneaux.</span></span></summary>
+      <div class="full">
+        <p>Désactivé au départ. Activé, les menus et les dialogues de copie, déplacement, suppression, file d'attente, fermeture, saisie, confirmation, attributs et dates prennent les couleurs du jeu actif des panneaux. Le contraste élevé de Windows reste prioritaire et rétablit les couleurs du système.</p>
+      </div>
+    </details>
+    <details class="el" id="e-export-scheme">
+      <summary><span class="mk">3</span><span><span class="name">Exporter ce jeu</span><span class="one">Enregistrer le jeu actuel dans un fichier.</span></span></summary>
+      <div class="full">
+        <p>Écrit le jeu dans un fichier JSON portable que vous pouvez conserver ou copier sur un autre PC.</p>
+      </div>
+    </details>
+    <details class="el" id="e-import-scheme">
+      <summary><span class="mk">4</span><span><span class="name">Importer un fichier de jeu</span><span class="one">Ajouter un jeu à partir d'un fichier JSON.</span></span></summary>
+      <div class="full">
+        <p>Le fichier est d'abord contrôlé puis ajouté à vos jeux. Le fichier choisi est seulement lu.</p>
+      </div>
+    </details>
+    <details class="el" id="e-read-far-file">
+      <summary><span class="mk">5</span><span><span class="name">Fichier de couleurs Far Manager</span><span class="one">Reprendre les couleurs de Far Manager.</span></span></summary>
+      <div class="full">
+        <p>Lit un fichier de couleurs .farconfig ou .reg et en fait un jeu à vous. Le fichier est seulement lu ; les entrées inconnues de Commander sont ignorées.</p>
+      </div>
+    </details>
+    <details class="el" id="e-contrast">
+      <summary><span class="mk">6</span><span><span class="name">Lisibilité et couleurs supplémentaires</span><span class="one">Chaque couleur de texte indique sa lisibilité sur son fond.</span></span></summary>
+      <div class="full">
+        <p>Le nombre près d'une couleur est le rapport de contraste. Sous 4.5:1 il est signalé comme faible, mais rien n'est interdit, si bien qu'une palette classique reste exacte. Les barres de titre et les onglets du panneau actif et du panneau inactif ont leurs propres couleurs.</p>
+        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">7</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Aide</span><span class="one">Ouvrez l’aide de cette vue.</span></span></summary>
       <div class="full">
         <p>Appuyez sur F1 ou choisissez le bouton Aide.</p>
         <dl class="facts">
           <dt>Raccourci</dt><dd><kbd>F1</kbd></dd>
         </dl>
-        <p class="one"><small>Absent de l'image : il n'apparaît que lorsque la fenêtre en a besoin.</small></p>
       </div>
     </details>
   </div>
@@ -73,7 +108,7 @@
   </ul>
 
   <footer class="help-foot">
-    <span>Capturé avec FileDO 2612171739, 2026-12-17.</span>
+    <span>Capturé avec FileDO 2612260100, 2026-12-26.</span>
     <a href="index.html">Index de l'aide</a>
     <a href="https://serzhyale.github.io/FileDO/guides/support.html">Poser une question ou signaler un problème</a>
     <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>

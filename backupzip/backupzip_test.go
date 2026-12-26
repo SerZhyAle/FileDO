@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"filedo/fsx"
 )
 
 func writeTree(t *testing.T, root string, files map[string][]byte) {
@@ -353,8 +355,7 @@ func TestProbeDeadline(t *testing.T) {
 func TestScreenEntriesRefusesHostileNames(t *testing.T) {
 	hostile := []string{
 		"../x", "a/../../x", `..\x`, `a\..\..\x`, "/abs", `\abs`, "C:/x", `C:\x`, "c:x",
-		"//server/share/x", `\\server\share\x`, "a/./b", "a//b", "CON", "con.txt", "a/NUL", "LPT1.log",
-		"com9", "aux.tar.gz", "trail.", "trail ", "a:stream", "a\x01b", "q?", "a*b", `a"b`, "a|b", "a<b", "a>b",
+		"//server/share/x", `\\server\share\x`, "a/./b", "a//b", "trail.", "trail ", "a:stream", "a\x01b", "q?", "a*b", `a"b`, "a|b", "a<b", "a>b",
 	}
 	for _, name := range hostile {
 		zr := zipOf(t, []string{"ok.txt", name})
@@ -368,7 +369,9 @@ func TestScreenEntriesRefusesHostileNames(t *testing.T) {
 			t.Errorf("%q was not refused as one name: %v", pair, err)
 		}
 	}
-	zr := zipOf(t, []string{"dir/", "dir/a.txt", "DIR/b.txt", "con-not-reserved.txt", "nul2.txt"})
+	zr := zipOf(t, []string{"dir/", "dir/a.txt", "DIR/b.txt", "con-not-reserved.txt", "nul2.txt",
+		// written as ordinary files (FILEDO-1177)
+		"CON", "con.txt", "a/NUL", "LPT1.log", "aux.tar.gz"})
 	if _, err := ScreenEntries(zr.File); err != nil {
 		t.Errorf("an ordinary archive was refused: %v", err)
 	}
@@ -619,5 +622,108 @@ func TestStripRootPrefixFallbackAndParseComment(t *testing.T) {
 	}
 	if name, inc := ParseComment("FileDO backup of: Photos"); name != "Photos" || inc {
 		t.Fatalf("ParseComment ordinary comment = (%q, %v), want (Photos, false)", name, inc)
+	}
+}
+
+func TestPackUnpack_KeepsOutOfRangeTimesAndAttributes(t *testing.T) {
+	wantOld := time.Date(1601, 1, 2, 0, 0, 0, 0, time.UTC)
+	wantFuture := time.Date(2150, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	src := t.TempDir()
+	oldFile := filepath.Join(src, "old.txt")
+	futureFile := filepath.Join(src, "future.txt")
+	if err := os.WriteFile(oldFile, []byte("ancient"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(futureFile, []byte("future"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsx.SetFileTimes(oldFile, wantOld, wantOld); err != nil {
+		t.Fatalf("SetFileTimes(old): %v", err)
+	}
+	if err := fsx.SetFileTimes(futureFile, wantFuture, wantFuture); err != nil {
+		t.Fatalf("SetFileTimes(future): %v", err)
+	}
+
+	if err := fsx.AddAttrs(oldFile, fsx.KeptAttrs); err != nil {
+		t.Fatal(err)
+	}
+	hidden := filepath.Join(src, "hidden")
+	if err := os.Mkdir(hidden, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsx.AddAttrs(hidden, 2); err != nil {
+		t.Fatal(err)
+	}
+
+	w, err := Walk(src, WalkOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		level   int
+		workers int
+	}{
+		{"store-seq", 0, 1},
+		{"deflate-par", 6, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			arc := filepath.Join(t.TempDir(), "edge.zip")
+			if _, err := Pack(arc, w, PackOptions{Level: tc.level, Workers: tc.workers, Name: "Edge"}); err != nil {
+				t.Fatalf("Pack: %v", err)
+			}
+			zr, err := zip.OpenReader(arc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			entries, err := ScreenEntries(zr.File)
+			if err != nil {
+				zr.Close()
+				t.Fatal(err)
+			}
+			for _, f := range zr.File {
+				got := f.Modified.UTC()
+				switch f.Name {
+				case "old.txt":
+					if !got.Equal(wantOld) {
+						t.Errorf("zip %s Modified = %s, want %s", f.Name, got.Format(time.RFC3339), wantOld.Format(time.RFC3339))
+					}
+				case "future.txt":
+					if !got.Equal(wantFuture) {
+						t.Errorf("zip %s Modified = %s, want %s", f.Name, got.Format(time.RFC3339), wantFuture.Format(time.RFC3339))
+					}
+				}
+			}
+			out := t.TempDir()
+			if _, _, err := Unpack(out, entries, UnpackOptions{}); err != nil {
+				zr.Close()
+				t.Fatalf("Unpack: %v", err)
+			}
+			zr.Close()
+			oi, err := os.Stat(filepath.Join(out, "old.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fsx.ModTimeOf(oi).UTC(); !got.Equal(wantOld) {
+				t.Errorf("restored old.txt = %s, want %s", got.Format(time.RFC3339), wantOld.Format(time.RFC3339))
+			}
+			for name, want := range map[string]uint32{"old.txt": fsx.KeptAttrs, "hidden": 2, "future.txt": 0} {
+				ai, err := os.Stat(filepath.Join(out, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := fsx.AttrsOf(ai); got != want {
+					t.Errorf("restored %s attributes = %#x, want %#x", name, got, want)
+				}
+			}
+			fi, err := os.Stat(filepath.Join(out, "future.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := fsx.ModTimeOf(fi).UTC(); !got.Equal(wantFuture) {
+				t.Errorf("restored future.txt = %s, want %s", got.Format(time.RFC3339), wantFuture.Format(time.RFC3339))
+			}
+		})
 	}
 }

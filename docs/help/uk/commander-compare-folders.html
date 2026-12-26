@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Порівняння тек</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Порівняння тек</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Порівняння тек</h1></div>
+    <p class="lead">Подивіться, чим відрізняються дві теки, і зробіть їх однаковими.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-compare-folders.uk.dark.png" width="988" height="525" alt="Порівняння тек: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-compare-folders.uk.light.png" width="988" height="525" alt="">
+      <a class="pin" style="--x:1.0%;--y:9.2%" href="#e-quick" aria-label="1, Швидко: лише розмір і дата">1</a>
+      <a class="pin" style="--x:19.8%;--y:9.2%" href="#e-recurse" aria-label="2, З підтеками">2</a>
+      <a class="pin" style="--x:29.6%;--y:8.4%" href="#e-compare" aria-label="3, Порівняти">3</a>
+      <a class="pin" style="--x:1.0%;--y:15.7%" href="#e-show" aria-label="4, Які рядки показувати">4</a>
+      <a class="pin" style="--x:57.5%;--y:30.0%" href="#e-direction" aria-label="5, Що зробити з кожним файлом">5</a>
+      <a class="pin" style="--x:46.3%;--y:8.4%" href="#e-run" aria-label="6, Синхронізувати">6</a>
+      <a class="pin" style="--x:57.9%;--y:8.4%" href="#e-help" aria-label="8, Довідка">8</a>
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <ol class="order">
+    <li>Відкрийте одну теку на лівій панелі, іншу на правій і виберіть у меню «Інструменти FileDO», «Порівняти теки». Порівняння почнеться саме й нічого не змінить.</li>
+    <li>Перегляньте рядки й кнопкою посередині вкажіть, що зробити з кожним файлом <a class="ref" href="#e-direction">5</a>.</li>
+    <li>Натисніть «Синхронізувати» <a class="ref" href="#e-run">6</a>.</li>
+  </ol>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-quick">
+      <summary><span class="mk">1</span><span><span class="name">Швидко: лише розмір і дата</span><span class="one">Порівнюйте швидше, не читаючи самі файли.</span></span></summary>
+      <div class="full">
+        <p>Зазвичай FileDO читає обидва файли й порівнює вміст: це надійно, але з великими файлами довго. Швидкий режим дивиться лише на розмір і дату та може не помітити правку, за якої вони не змінилися. Змінивши цей прапорець, натисніть «Порівняти».</p>
+      </div>
+    </details>
+    <details class="el" id="e-recurse">
+      <summary><span class="mk">2</span><span><span class="name">З підтеками</span><span class="one">Порівнюйте й вкладені теки.</span></span></summary>
+      <div class="full">
+        <p>Якщо вимкнено, порівнюються лише файли, що лежать прямо у двох теках. Змінивши цей прапорець, натисніть «Порівняти». Початкові значення обох прапорців задаються в налаштуваннях, «Порівняння і синхронізація».</p>
+      </div>
+    </details>
+    <details class="el" id="e-compare">
+      <summary><span class="mk">3</span><span><span class="name">Порівняти</span><span class="one">Порівняйте дві теки ще раз.</span></span></summary>
+      <div class="full">
+        <p>Нове порівняння замінює список і зроблений у ньому вибір. «Зупинити» перериває надто довге порівняння; нічого не змінюється.</p>
+      </div>
+    </details>
+    <details class="el" id="e-show">
+      <summary><span class="mk">4</span><span><span class="name">Які рядки показувати</span><span class="one">Покажіть усе, лише відмінності, файли без вибору або видалення.</span></span></summary>
+      <div class="full">
+        <p>Змінюється лише те, що ви бачите: синхронізація охоплює й приховані рядки. Перед синхронізацією відкрийте «Видалення», щоб побачити кожен файл, який буде видалено. Рядок над списком рахує вибрані дії в усіх рядках.</p>
+      </div>
+    </details>
+    <details class="el" id="e-direction">
+      <summary><span class="mk">5</span><span><span class="name">Що зробити з кожним файлом</span><span class="one">Натискайте кнопку в рядку, щоб перейти до наступного варіанта.</span></span></summary>
+      <div class="full">
+        <p>Файл, який є лише з одного боку, одразу позначено для копіювання на інший. Два різні файли позначено «Не вибрано», і з ними нічого не відбувається, доки ви не вкажете, з якого боку копіювати. Видалення ніколи не вибирається за вас. Файл, який не вдалося прочитати, залишається «Не вибрано»; наведіть вказівник на його назву, щоб дізнатися причину.</p>
+      </div>
+    </details>
+    <details class="el" id="e-run">
+      <summary><span class="mk">6</span><span><span class="name">Синхронізувати</span><span class="one">Виконайте всі вибрані дії одним завданням.</span></span></summary>
+      <div class="full">
+        <p>Замінені й видалені файли потрапляють до Кошика. Перебіг видно в головному вікні. Якщо тека змінилася після порівняння, нічого не синхронізується: натисніть «Порівняти» й виберіть заново. Якщо завдання не вдалося або ви його зупинили, уже зроблені кроки скасовуються.</p>
+      </div>
+    </details>
+    <details class="el" id="e-undo">
+      <summary><span class="mk">7</span><span><span class="name">Скасувати синхронізацію</span><span class="one">Поверніть обидві теки до попереднього стану однією дією.</span></span></summary>
+      <div class="full">
+        <p>Натисніть Ctrl+Z у головному вікні. Одне скасування поверне файли з обох боків.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Ctrl</kbd> + <kbd>Z</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">8</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-settings-compare-sync.html"><b>Порівняння і синхронізація</b><span class="pill">Вікно</span><small>З чого починається порівняння тек</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Смуга завдань</b><span class="pill">Вікно</span><small>Що виконується й чекає - під панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

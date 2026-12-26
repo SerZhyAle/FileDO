@@ -1,0 +1,635 @@
+Option Strict On
+Option Explicit On
+Option Infer On
+
+Imports System.Globalization
+Imports System.IO
+Imports System.Windows.Automation
+Imports System.Windows.Controls.Primitives
+Imports System.Windows.Threading
+
+' The jobs strip (FILEDO-0418, FILEDO-0382 section 3 items 2, 7, 9 and 14): a thin strip under the panels, one
+' line per job - never per file - with what it does, from where to where, its percent, speed and time left, or the
+' time since its start when its program reports no progress, coloured by its state. It reads FileDO's run cards
+' and events files each second (JobStrip.vb), so jobs of another Commander window and of scripts show too. It
+' never takes the focus by itself and hides when empty; Ctrl+J (jobs.focus) moves the focus in and back.
+Partial Public NotInheritable Class CommanderWindow
+
+    Public Const StripMaxLines As Integer = 6
+
+    Private _feed As JobFeed
+    Private _strip As Border
+    Private _stripRows As StackPanel
+    Private _stripClear As Button
+    Private _stripLines As New List(Of StripJob)()
+    Private _stripIndex As Integer = -1
+    Private _stripTimer As DispatcherTimer
+    Private _stripMenuOpen As Boolean
+
+    ' The run cards the strip reads; the self-test points it at a scratch folder.
+    Friend Property Feed As JobFeed
+        Get
+            If _feed Is Nothing Then _feed = New JobFeed()
+            Return _feed
+        End Get
+        Set(value As JobFeed)
+            _feed = value
+        End Set
+    End Property
+
+    Friend ReadOnly Property Strip As Border
+        Get
+            Return _strip
+        End Get
+    End Property
+
+    Friend ReadOnly Property StripRows As StackPanel
+        Get
+            Return _stripRows
+        End Get
+    End Property
+
+    Friend ReadOnly Property StripClearButton As Button
+        Get
+            Return _stripClear
+        End Get
+    End Property
+
+    Friend ReadOnly Property StripLines As List(Of StripJob)
+        Get
+            Return _stripLines
+        End Get
+    End Property
+
+    Friend ReadOnly Property StripFocused As Boolean
+        Get
+            Return _stripIndex >= 0
+        End Get
+    End Property
+
+    ' The self-test runs the menu's host calls in place instead of off the window's thread.
+    Friend Property StripActionsInline As Boolean
+
+    Private Function BuildStrip() As UIElement
+        _stripRows = New StackPanel()
+        _stripClear = RunButton("strip.clearDone")
+        _stripClear.VerticalAlignment = VerticalAlignment.Top
+        _stripClear.Visibility = Visibility.Collapsed
+        AddHandler _stripClear.Click, Sub()
+                                          Feed.ClearDone()
+                                          RefreshStrip()
+                                      End Sub
+        Dim stripLayout As New DockPanel() With {.LastChildFill = True}
+        DockPanel.SetDock(_stripClear, Dock.Right)
+        stripLayout.Children.Add(_stripClear)
+        stripLayout.Children.Add(_stripRows)
+        _strip = New Border() With {.Child = stripLayout, .Visibility = Visibility.Collapsed, .Focusable = False,
+                                    .BorderThickness = New Thickness(0, 1, 0, 0), .BorderBrush = Role("Border")}
+        AutomationProperties.SetName(_strip, TT("strip.name"))
+        AddHandler _strip.LostKeyboardFocus, Sub()
+                                                 If Not _strip.IsKeyboardFocusWithin AndAlso Not _stripMenuOpen AndAlso _stripIndex >= 0 Then LeaveStrip(False)
+                                             End Sub
+        DockPanel.SetDock(_strip, Dock.Bottom)
+        ' Clicking Commander's own end notice of a job (its result on the run line) opens the job's details.
+        AddHandler _runText.MouseLeftButtonUp, Sub()
+                                                   Dim id = If(_run Is Nothing, _lastRecord?.HostRunId, Nothing)
+                                                   If Not String.IsNullOrEmpty(id) Then ShowJobDetails(id)
+                                               End Sub
+        _stripTimer = New DispatcherTimer(DispatcherPriority.Background, Dispatcher) With {.Interval = TimeSpan.FromSeconds(1)}
+        AddHandler _stripTimer.Tick, Sub() RefreshStripInBackground()
+        AddHandler Loaded, Sub() _stripTimer.Start()
+        AddHandler Closed, Sub() _stripTimer.Stop()
+        Attach("jobs.focus", Sub(c) ToggleStripFocus())
+        Attach("jobs.queues", Sub(c) ShowQueues())
+        Return _strip
+    End Function
+
+    ' One beat: the cards and events read on, Commander's own words put on its own jobs, the lines painted.
+    Friend Sub RefreshStrip()
+        If _stripMenuOpen Then Return
+        _stripReads += 1
+        ShowStripLines(Feed.Read())
+    End Sub
+
+    ' The timer's beat reads the files off the window's thread (a long history of cards is parsed once, at the
+    ' first beat) and paints on it; a beat still reading skips the next.
+    Private _stripReading As Boolean
+    ' Counts the direct reads: a beat that began before one of them read older cards and is not painted.
+    Private _stripReads As Integer
+
+    Friend ReadOnly Property StripReads As Integer
+        Get
+            Return _stripReads
+        End Get
+    End Property
+
+    Private Sub RefreshStripInBackground()
+        If _stripReading OrElse _stripMenuOpen Then Return
+        _stripReading = True
+        Dim feed0 = Feed
+        Dim began = _stripReads
+        Task.Run(Function() feed0.Read()).ContinueWith(
+            Sub(t) Dispatcher.BeginInvoke(Sub()
+                                              _stripReading = False
+                                              If Not t.IsFaulted Then PaintStripBeat(t.Result, began)
+                                          End Sub))
+    End Sub
+
+    Friend Sub PaintStripBeat(lines As List(Of StripJob), began As Integer)
+        If began <> _stripReads OrElse _stripMenuOpen Then Return
+        ShowStripLines(lines)
+    End Sub
+
+    ' Direct RunProcess runs (F7, Shift+F6, CopyAs, Attributes, Dates, ..) run filedo.exe outside the job
+    ' host with their events file under Commander's run store and an empty host place; they already show on
+    ' the run line, so showing their run card on the jobs strip duplicates it and leaks .chain.json.
+    Friend Function IsOwnDirectRun(job As StripJob) As Boolean
+        If job Is Nothing OrElse Not String.IsNullOrEmpty(job.Place) Then Return False
+        If String.IsNullOrEmpty(job.EventsPath) Then Return False
+        If _run IsNot Nothing Then
+            Try
+                Dim activeEvents = Path.GetFullPath(_run.Store.PathOf(_run.Record.Id, ".events.jsonl"))
+                If String.Equals(Path.GetFullPath(job.EventsPath), activeEvents, StringComparison.OrdinalIgnoreCase) Then Return True
+            Catch
+            End Try
+        End If
+        If _runStore Is Nothing OrElse String.IsNullOrEmpty(_runStore.Folder) Then Return False
+        If Not job.EventsPath.EndsWith(".events.jsonl", StringComparison.OrdinalIgnoreCase) Then Return False
+        Try
+            Dim runsRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_runStore.Folder)) & Path.DirectorySeparatorChar
+            Dim ev = Path.GetFullPath(job.EventsPath)
+            Return ev.StartsWith(runsRoot, StringComparison.OrdinalIgnoreCase)
+        Catch
+            Return False
+        End Try
+    End Function
+
+    Private Function IsShownOnRunLine(job As StripJob) As Boolean
+        Return job IsNot Nothing AndAlso job.State = StripState.Done AndAlso
+               _run Is Nothing AndAlso _runLine IsNot Nothing AndAlso _runLine.Visibility = Visibility.Visible AndAlso
+               _lastRecord IsNot Nothing AndAlso Not String.IsNullOrEmpty(_lastRecord.HostRunId) AndAlso
+               String.Equals(_lastRecord.HostRunId, job.RunId, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ' Jobs outlive the window: a job an earlier Commander started keeps the words of its run record. Read once
+    ' per store - the runs this window starts itself are in _jobs and _recentJobDescribes.
+    Private _storedWords As Dictionary(Of String, String)
+    Private _storedWordsOf As RunStore
+
+    Private Function StoredWords(runId As String) As String
+        If _runStore Is Nothing OrElse String.IsNullOrEmpty(runId) Then Return ""
+        If _storedWords Is Nothing OrElse _storedWordsOf IsNot _runStore Then
+            _storedWords = New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            _storedWordsOf = _runStore
+            For Each r In _runStore.All()
+                If String.IsNullOrEmpty(r.HostRunId) OrElse r.Kind = RunKind.Undo Then Continue For
+                ' The line of a running job names the item without its folder; so does this one.
+                Dim name = Path.GetFileName(If(r.FirstItem, ""))
+                If name <> "" Then r.FirstItem = name
+                _storedWords(r.HostRunId) = DescribeRecord(r)
+            Next
+        End If
+        Dim words As String = Nothing
+        Return If(_storedWords.TryGetValue(runId, words), words, "")
+    End Function
+
+    Friend Sub ShowStripLines(lines As List(Of StripJob))
+        Dim kept As New List(Of StripJob)()
+        For Each line In lines
+            If IsOwnDirectRun(line) Then Continue For
+            Dim own = _jobs.FirstOrDefault(Function(t) String.Equals(t.Record.HostRunId, line.RunId, StringComparison.OrdinalIgnoreCase))
+            ' FILEDO-0836: the settled words win over the running ones the line still carries from an earlier beat.
+            Dim recent As String = Nothing
+            If own IsNot Nothing Then
+                line.Describe = own.Describe
+            ElseIf Not String.IsNullOrEmpty(line.RunId) AndAlso _recentJobDescribes.TryGetValue(line.RunId, recent) Then
+                line.Describe = recent
+            Else
+                ' A job of Commander's own (protecting, unpacking, 7-Zip, a phone) has no run record: it keeps the
+                ' words it started with instead of a verb and a path.
+                Dim stored = StoredWords(line.RunId)
+                If stored <> "" Then line.Describe = stored
+            End If
+            If IsShownOnRunLine(line) Then Continue For
+            kept.Add(line)
+        Next
+        _stripLines = kept
+        PaintStrip()
+    End Sub
+
+    Private Function StripBrush(roleName As String, fallback As String) As Brush
+        If _look IsNot Nothing Then Return _look.Brush(roleName)
+        Return Role(fallback)
+    End Function
+
+    Friend Function StripInk(state As StripState) As Brush
+        If _look Is Nothing Then Return Role("TextPrimary")
+        Return ThemePalette.FrozenBrush(JobFeed.StateInk(_look, state))
+    End Function
+
+    Private Sub PaintStrip()
+        If _stripLines.Count = 0 Then
+            _strip.Visibility = Visibility.Collapsed
+            _stripClear.Visibility = Visibility.Collapsed
+            _stripRows.Children.Clear()
+            If _stripIndex >= 0 Then LeaveStrip(True)
+            Return
+        End If
+        _strip.Visibility = Visibility.Visible
+        _strip.Background = StripBrush("jobs.surface", "SurfaceRaised")
+        _stripClear.Content = TT("strip.clearDone")
+        _stripClear.Background = Role("Control")
+        _stripClear.Foreground = Role("TextPrimary")
+        _stripClear.BorderBrush = Role("Border")
+        _stripClear.Visibility = If(_stripLines.Any(Function(j) j.State = StripState.Done), Visibility.Visible, Visibility.Collapsed)
+        Dim shown = _stripLines.Take(StripMaxLines).ToList()
+        Dim more = _stripLines.Count - shown.Count
+        Dim want = shown.Count + If(more > 0, 1, 0)
+        While _stripRows.Children.Count > want
+            _stripRows.Children.RemoveAt(_stripRows.Children.Count - 1)
+        End While
+        While _stripRows.Children.Count < want
+            Dim row As New TextBlock() With {.Padding = New Thickness(6, 1, 6, 1), .TextTrimming = TextTrimming.CharacterEllipsis}
+            Dim index = _stripRows.Children.Count
+            AddHandler row.MouseLeftButtonUp, Sub(s, e)
+                                                  e.Handled = True
+                                                  If index < Math.Min(_stripLines.Count, StripMaxLines) Then ShowJobDetails(_stripLines(index).RunId) Else ShowQueues()
+                                              End Sub
+            AddHandler row.MouseRightButtonUp, Sub(s, e)
+                                                   e.Handled = True
+                                                   If index < Math.Min(_stripLines.Count, StripMaxLines) Then OpenStripMenu(_stripLines(index), DirectCast(s, UIElement))
+                                               End Sub
+            _stripRows.Children.Add(row)
+        End While
+        If _stripIndex >= shown.Count Then _stripIndex = shown.Count - 1
+        For i = 0 To shown.Count - 1
+            Dim row = DirectCast(_stripRows.Children(i), TextBlock)
+            row.Text = StripLineText(shown(i))
+            AutomationProperties.SetName(row, row.Text)
+            If i = 0 Then AutomationProperties.SetAutomationId(row, "help:jobs-line")
+            If i = _stripIndex Then
+                row.Background = StripBrush("cursor.bar", "Accent")
+                row.Foreground = StripBrush("cursor.text", "TextOnAccent")
+            Else
+                row.Background = Brushes.Transparent
+                row.Foreground = StripInk(shown(i).State)
+            End If
+        Next
+        If more > 0 Then
+            Dim last = DirectCast(_stripRows.Children(shown.Count), TextBlock)
+            last.Text = TF("strip.more", more)
+            last.Background = Brushes.Transparent
+            last.Foreground = StripBrush("jobs.text", "TextPrimary")
+        End If
+    End Sub
+
+    ' ---- the words of a line ----------------------------------------------------------------------
+
+    Friend Shared Function ClockText(span As TimeSpan) As String
+        If span < TimeSpan.Zero Then span = TimeSpan.Zero
+        Return If(span.TotalHours >= 1, span.ToString("h\:mm\:ss", CultureInfo.InvariantCulture), span.ToString("m\:ss", CultureInfo.InvariantCulture))
+    End Function
+
+    Friend Shared Function CultureFor(code As String) As CultureInfo
+        Try
+            Return CultureInfo.GetCultureInfo(code)
+        Catch
+            Return CultureInfo.InvariantCulture
+        End Try
+    End Function
+
+    Friend Shared Function SpeedText(bytesPerSecond As Double, Optional culture As CultureInfo = Nothing) As String
+        Dim units = {"B/s", "KB/s", "MB/s", "GB/s"}
+        Dim v = bytesPerSecond
+        Dim u = 0
+        While v >= 1024 AndAlso u < units.Length - 1
+            v /= 1024
+            u += 1
+        End While
+        Return v.ToString(If(u = 0, "0", "0.0"), If(culture, CultureInfo.CurrentCulture)) & " " & units(u)
+    End Function
+
+    ' What a job does: Commander's own words for its own job, else the verb with from and to.
+    Friend Function StripWhat(job As StripJob) As String
+        If job.Describe <> "" Then Return job.Describe
+        If String.Equals(job.Verb, "undo", StringComparison.OrdinalIgnoreCase) Then
+            Dim undoNum As Long
+            If job.Args.Count >= 2 AndAlso Long.TryParse(job.Args(1), NumberStyles.Integer, CultureInfo.InvariantCulture, undoNum) AndAlso
+               undoNum > 0 AndAlso _runStore IsNot Nothing Then
+                Dim orig = _runStore.All().LastOrDefault(Function(x) x.FileDoRun = undoNum AndAlso x.Kind <> RunKind.Undo)
+                If orig IsNot Nothing Then
+                    Dim target = UndoTargetText(orig)
+                    If target <> "" Then Return If(job.State = StripState.Done, TF("run.undo.done", target), TF("run.undo.doing", target))
+                End If
+            End If
+            Return If(job.State = StripState.Done, TT("run.undo.doneGeneric"), TT("run.undo"))
+        End If
+        Dim from As String
+        If job.ItemsFrom <> "" Then
+            If job.TotalItems > 0 Then
+                from = TF("strip.items." & CommanderText.PluralForm(job.TotalItems, LanguageCode), job.TotalItems)
+            Else
+                from = Path.GetFileName(job.ItemsFrom)
+            End If
+        Else
+            from = job.PathArgs().FirstOrDefault()
+        End If
+        If String.Equals(job.Verb, "chain", StringComparison.OrdinalIgnoreCase) Then
+            Dim chainDest = job.Destination
+            Dim label = TT("chain.title")
+            If Not String.IsNullOrEmpty(from) AndAlso from.EndsWith(ChainFiles.Ending, StringComparison.OrdinalIgnoreCase) Then
+                Return If(chainDest <> "", label & " -> " & chainDest, label)
+            End If
+            If Not String.IsNullOrEmpty(from) Then label &= " " & from
+            Return If(chainDest <> "" AndAlso Not String.Equals(chainDest, from, StringComparison.OrdinalIgnoreCase), label & " -> " & chainDest, label)
+        End If
+        Dim text = If(job.Verb = "", job.RunId, job.Verb)
+        If Not String.IsNullOrEmpty(from) Then text &= " " & from
+        Dim dest = job.Destination
+        If dest <> "" AndAlso Not String.Equals(dest, from, StringComparison.OrdinalIgnoreCase) Then text &= " -> " & dest
+        Return text
+    End Function
+
+    ' FileDO's "Step i of N: verb" in the window's language.
+    Private Function ChainStepWords(text As String) As String
+        Dim m = System.Text.RegularExpressions.Regex.Match(text, "^Step (\d+) of (\d+): (.+)$")
+        Return If(m.Success, TF("chain.stepNow", m.Groups(1).Value, m.Groups(2).Value, m.Groups(3).Value), text)
+    End Function
+
+    Friend Function StateWord(job As StripJob) As String
+        ' The tray marks a cut-off job that cannot continue (FILEDO-0423): it waits for the owner to run it again.
+        If job.Interrupted OrElse job.Reason = "interrupted" Then Return TT("strip.state.interrupted")
+        Select Case job.State
+            Case StripState.Running : Return TT("strip.state.running")
+            Case StripState.Waiting : Return TT("strip.state.waiting")
+            Case StripState.Done
+                If String.Equals(job.Reason, "stored", StringComparison.OrdinalIgnoreCase) Then Return TT("prog.share.stored")
+                If String.Equals(job.Reason, "delivered", StringComparison.OrdinalIgnoreCase) Then Return TT("prog.share.delivered")
+                Return TT("strip.state.done")
+            Case StripState.Stopped : Return TT("strip.state.stopped")
+            Case Else : Return TT("strip.state.problems")
+        End Select
+    End Function
+
+    ' One line: what, the state word (colour is never the only cue), then percent, speed and time left - or the
+    ' time since the start when the job reports no progress - or where a waiting job waits.
+    Friend Function StripLineText(job As StripJob) As String
+        If job.State = StripState.Problems AndAlso job.ClashCount > 0 AndAlso job.FailedList = "" Then
+            Return TF("run.kept", StripWhat(job), job.ClashCount.ToString(CultureFor(LanguageCode)))
+        End If
+        Dim parts As New List(Of String) From {StripWhat(job), StateWord(job)}
+        If job.State = StripState.Running AndAlso job.ChainStep <> "" Then parts.Add(ChainStepWords(job.ChainStep))
+        Select Case job.State
+            Case StripState.Waiting
+                If job.Reason = "waiting-for-disk" Then
+                    parts.Add(TT("strip.forDisk"))
+                ElseIf String.Equals(job.Place, "queue", StringComparison.OrdinalIgnoreCase) AndAlso job.QueueName <> "" Then
+                    parts.Add(TF("strip.inQueue", job.QueueName))
+                ElseIf String.Equals(job.Place, "line", StringComparison.OrdinalIgnoreCase) Then
+                    parts.Add(TT("strip.onLine"))
+                End If
+            Case StripState.Running
+                Dim culture = CultureFor(LanguageCode)
+                If job.Percent >= 0 Then parts.Add(job.Percent.ToString(culture) & "%")
+                If job.TotalBytes > 0 Then parts.Add((job.DoneBytes / 1048576.0).ToString("0.#", culture) & "/" & (job.TotalBytes / 1048576.0).ToString("0.#", culture) & " MB")
+                If job.SpeedBps > 0 Then parts.Add(SpeedText(job.SpeedBps, culture))
+                If job.SecondsLeft >= 0 Then
+                    parts.Add(TF("strip.left", ClockText(TimeSpan.FromSeconds(job.SecondsLeft))))
+                ElseIf job.Percent < 0 AndAlso job.StartedAt.HasValue Then
+                    parts.Add(TF("strip.since", ClockText(Feed.Clock.Invoke() - job.StartedAt.Value)))
+                End If
+            Case StripState.Problems
+                ' FILEDO-0581: an ended job with problems says why; a 0% that never moved says nothing.
+                If job.Percent > 0 Then parts.Add(job.Percent.ToString(CultureFor(LanguageCode)) & "%")
+                Dim why = job.Problems.LastOrDefault(Function(p) Not String.IsNullOrWhiteSpace(p))
+                If why IsNot Nothing Then parts.Add(why)
+            Case Else
+                If job.Percent >= 0 Then parts.Add(job.Percent.ToString(CultureFor(LanguageCode)) & "%")
+        End Select
+        Return String.Join("  -  ", parts)
+    End Function
+
+    ' ---- the focus key ----------------------------------------------------------------------------
+
+    Friend Sub ToggleStripFocus()
+        If _stripIndex >= 0 Then
+            LeaveStrip(True)
+            Return
+        End If
+        If _stripLines.Count = 0 Then RefreshStrip()
+        If _stripLines.Count = 0 Then Return
+        _stripIndex = 0
+        _strip.Focusable = True
+        PaintStrip()
+        Keyboard.Focus(_strip)
+    End Sub
+
+    Private Sub LeaveStrip(toPanel As Boolean)
+        _stripIndex = -1
+        _strip.Focusable = False
+        If _stripLines.Count > 0 Then PaintStrip()
+        If toPanel Then ReturnToPanel()
+    End Sub
+
+    ' The keys while the strip has the focus: Up and Down pick a line, Enter its details, the menu key or
+    ' Shift+F10 its menu, Delete stops it, Esc and Tab go back; chords still reach the window (Ctrl+J returns).
+    Friend Function StripKey(key As Key, modifiers As ModifierKeys) As Boolean
+        Dim count = Math.Min(_stripLines.Count, StripMaxLines)
+        If count = 0 Then
+            LeaveStrip(True)
+            Return True
+        End If
+        Dim current = _stripLines(Math.Min(Math.Max(_stripIndex, 0), count - 1))
+        If modifiers = ModifierKeys.Shift AndAlso key = Key.F10 Then
+            OpenStripMenu(current, _stripRows.Children(_stripIndex))
+            Return True
+        End If
+        If modifiers <> ModifierKeys.None Then Return HandleWindowKey(key, modifiers)
+        Select Case key
+            Case Key.Up
+                _stripIndex = Math.Max(0, _stripIndex - 1)
+                PaintStrip()
+            Case Key.Down
+                _stripIndex = Math.Min(count - 1, _stripIndex + 1)
+                PaintStrip()
+            Case Key.Home
+                _stripIndex = 0
+                PaintStrip()
+            Case Key.End
+                _stripIndex = count - 1
+                PaintStrip()
+            Case Key.Enter
+                ShowJobDetails(current.RunId)
+            Case Key.Apps
+                OpenStripMenu(current, _stripRows.Children(_stripIndex))
+            Case Key.Delete
+                StopStripJob(current)
+            Case Key.Escape, Key.Tab
+                LeaveStrip(True)
+        End Select
+        Return True
+    End Function
+
+    ' ---- the line menu ----------------------------------------------------------------------------
+
+    Private Sub OpenStripMenu(job As StripJob, target As UIElement)
+        Dim menu = StripMenu(job)
+        menu.PlacementTarget = target
+        menu.Placement = PlacementMode.Top
+        _stripMenuOpen = True
+        AddHandler menu.Closed, Sub()
+                                    _stripMenuOpen = False
+                                    If _stripIndex >= 0 Then Keyboard.Focus(_strip)
+                                End Sub
+        menu.IsOpen = True
+    End Sub
+
+    ' The menu of one line; only what fits the job's state is offered.
+    Friend Function StripMenu(job As StripJob) As ContextMenu
+        Dim menu As New ContextMenu()
+        AutomationProperties.SetName(menu, StripWhat(job))
+        Dim add = Sub(key As String, run As Action)
+                      Dim item As New MenuItem() With {.Header = TT(key), .Tag = key}
+                      AddHandler item.Click, Sub() run()
+                      menu.Items.Add(item)
+                  End Sub
+        Dim state = job.State
+        If state = StripState.Running OrElse state = StripState.Waiting Then add("strip.menu.stop", Sub() StopStripJob(job))
+        If job.Cancel Is Nothing AndAlso (state = StripState.Stopped OrElse (job.Interrupted AndAlso job.StopPath <> "")) Then
+            add("strip.menu.continue", Sub() HostChange(Function(s) s.ContinueJob(job.RunId),
+                                                        Sub(a) ShowNote(ActiveHost, TF("strip.continued", a.RunId))))
+        End If
+        If state = StripState.Waiting Then
+            add("strip.menu.startNow", Sub() HostChange(Function(s) s.StartNow(job.RunId), Nothing))
+            add("strip.menu.move", Sub()
+                                       Dim choice = AskQueue()
+                                       If choice Is Nothing Then Return
+                                       HostChange(Function(s) s.MoveJob(job.RunId, choice.QueueName), Nothing)
+                                   End Sub)
+        End If
+        If state = StripState.Problems Then add("strip.menu.problems", Sub() ShowJobDetails(job.RunId))
+        If job.Ended AndAlso job.FailedList <> "" Then add("details.retryFailed", Sub() RetryFailed(job.Args, job.FailedList))
+        If job.Ended AndAlso job.ClashList <> "" Then
+            add("details.clashes", Sub() RedoClashes(job.ClashList, ClashPlanner.DestinationOf(job.Args), ClashPlanner.IsMove(job.Args),
+                                                      sourceArgs:=job.Args))
+        End If
+        add("strip.menu.details", Sub() ShowJobDetails(job.RunId))
+        Dim dest = job.Destination
+        If dest <> "" Then
+            add("strip.menu.destination", Sub()
+                                              Dim folder = If(Directory.Exists(dest), dest, Path.GetDirectoryName(dest))
+                                              If Not String.IsNullOrEmpty(folder) AndAlso Directory.Exists(folder) Then ActiveHost.NavigateTo(folder)
+                                          End Sub)
+        End If
+        If job.Ended Then
+            add("strip.menu.remove", Sub()
+                                         Feed.Remove(job.RunId)
+                                         RefreshStrip()
+                                     End Sub)
+        End If
+        menu.Items.Add(New Separator())
+        add("strip.menu.queues", Sub() ShowQueues())
+        Return menu
+    End Function
+
+    ' Stop through the host; a job the host does not hold (a script's own run) gets its stop file directly
+    ' (CLI-EVENT-STREAM rules 14 and 15), as `filedo job stop --id` does.
+    Friend Sub StopStripJob(job As StripJob)
+        If job.Cancel IsNot Nothing Then
+            job.Cancel.Cancel()
+            Return
+        End If
+        HostChange(Function(s) s.StopJob(job.RunId), Nothing,
+                   Function(a)
+                       If a IsNot Nothing AndAlso (a.NoHost OrElse a.Reason = "unknown-run") AndAlso job.StopPath <> "" Then
+                           Try
+                               File.WriteAllText(job.StopPath, "stop")
+                               Return True
+                           Catch
+                           End Try
+                       End If
+                       Return False
+                   End Function)
+    End Sub
+
+    ' One call to the host off the window's thread; a refusal is said in the panel's info line.
+    Private Sub HostChange(call0 As Func(Of IJobSink, JobAnswer), done As Action(Of JobAnswer),
+                           Optional fallback As Func(Of JobAnswer, Boolean) = Nothing)
+        Dim sink = JobSink
+        Dim finish = Sub(a As JobAnswer)
+                         If a IsNot Nothing AndAlso a.Accepted Then
+                             done?.Invoke(a)
+                         ElseIf fallback Is Nothing OrElse Not fallback(a) Then
+                             ShowNote(ActiveHost, TF("strip.hostSaid", If(a?.Message, If(a?.Reason, ""))))
+                         End If
+                         RefreshStrip()
+                     End Sub
+        If StripActionsInline Then
+            finish(call0(sink))
+            Return
+        End If
+        Task.Run(Function() call0(sink)).ContinueWith(Sub(t) Dispatcher.BeginInvoke(Sub() finish(If(t.IsFaulted, Nothing, t.Result))))
+    End Sub
+
+    Friend Sub ShowJobDetails(runId As String)
+        Dim job = Feed.Find(runId)
+        If job Is Nothing Then
+            RefreshStrip()
+            job = Feed.Find(runId)
+        End If
+        If job Is Nothing Then Return
+        JobDetailsWindow.Show(Me, job)
+    End Sub
+
+    Friend Sub ShowQueues()
+        Feed.Read()
+        QueueWindow.Show(Me)
+    End Sub
+
+    ' Every job the feed knows, for the queue window: running, waiting and the ended lines still shown.
+    Friend Function AllStripJobs() As List(Of StripJob)
+        Return Feed.Read()
+    End Function
+
+    Friend Sub HoldQueue(name As String, held As Boolean)
+        ' FILEDO-0421: the hold is the owner's setting; releasing with no host running has nothing to release.
+        StoreQueueHeld(name, held)
+        HostChange(Function(s) s.HoldQueue(name, held), Sub(a) ReadHostQueues(Nothing),
+                   Function(a) Not held AndAlso a IsNot Nothing AndAlso a.NoHost)
+    End Sub
+
+    ' The host's named queues as last read (`data.queues` of `job list`, FILEDO-0486); empty until read.
+    Private _hostQueues As New List(Of HostQueue)()
+
+    Friend ReadOnly Property HostQueuesShown As List(Of HostQueue)
+        Get
+            Return _hostQueues
+        End Get
+    End Property
+
+    ' Reads the host's queues off the window's thread, then calls done on it; a host that does not answer keeps the
+    ' last list.
+    Friend Sub ReadHostQueues(done As Action)
+        Dim sink = JobSink
+        Dim store = Sub(list As List(Of HostQueue))
+                        If list IsNot Nothing Then _hostQueues = list
+                        done?.Invoke()
+                    End Sub
+        If StripActionsInline Then
+            store(sink.Queues())
+            Return
+        End If
+        Task.Run(Function() sink.Queues()).ContinueWith(Sub(t) Dispatcher.BeginInvoke(Sub() store(If(t.IsFaulted, Nothing, t.Result))))
+    End Sub
+
+    Friend Function QueueHeld(name As String) As Boolean
+        Return _hostQueues.Any(Function(q) q.Held AndAlso String.Equals(q.Name, name, StringComparison.OrdinalIgnoreCase))
+    End Function
+
+    Friend Function QueueNamesForWindow() As List(Of String)
+        Dim names = _stripLines.Where(Function(j) j.QueueName <> "").Select(Function(j) j.QueueName).ToList()
+        names.AddRange(_hostQueues.Select(Function(q) q.Name))
+        names.AddRange(UsedQueues())
+        Return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+    End Function
+End Class

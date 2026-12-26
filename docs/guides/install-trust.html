@@ -690,41 +690,53 @@
         <ul class="steps">
           <li>
             <span data-l="en"
-              ><b>It never goes online.</b> FileDO connects neither to the
-              internet nor to any other computer. The one socket it opens serves
-              a mounted virtual disk to Windows' own iSCSI initiator and listens
-              on 127.0.0.1 only: nothing leaves this computer. The Microsoft
-              Store package declares no internet capability, so Windows would not
-              grant one anyway.</span
+              ><b>Local by default.</b> Core FileDO CLI and GUI connect to the internet or to another computer only when you name the address in a command (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) or point them at a network folder. The one listening socket they open serves a mounted virtual disk to Windows' own iSCSI initiator
+              and listens on 127.0.0.1 only: nothing leaves this computer on
+              FileDO's own initiative. FileDO Commander uses the network only
+              for optional features you enable yourself (network places, device
+              exchange, Google Drive, folder publishing, or remote commands).
+              The Microsoft Store package declares <code>runFullTrust</code>
+              with no separate internet capability.</span
             ><span data-l="ru"
-              ><b>Не выходит в сеть.</b> FileDO не подключается ни к интернету,
-              ни к другим компьютерам. Единственный сокет, который он открывает,
-              отдаёт подключённый виртуальный диск инициатору iSCSI самой Windows
-              и слушает только адрес 127.0.0.1: ничего не уходит с этого
-              компьютера. Пакет для Microsoft Store не объявляет разрешения на
-              доступ в интернет, поэтому Windows его и не даст.</span
+              ><b>Локально по умолчанию.</b> Основные FileDO CLI и GUI подключаются к интернету или к другому компьютеру, только когда вы сами называете адрес в команде (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) или указываете сетевую папку. Единственный слушающий сокет, который они открывают, отдаёт подключённый виртуальный
+              диск инициатору iSCSI самой Windows и слушает только адрес
+              127.0.0.1: ничего не уходит с этого компьютера по инициативе
+              FileDO. FileDO Commander использует сеть только для необязательных
+              возможностей, которые вы сами включите (сетевые места, обмен с
+              устройствами, Google Drive, публикация папок или удалённые
+              команды). Пакет для Microsoft Store объявляет
+              <code>runFullTrust</code> без отдельного разрешения на доступ в
+              интернет.</span
             ><span data-l="ua"
-              ><b>Не виходить у мережу.</b> FileDO не під'єднується ні до
-              інтернету, ні до інших комп'ютерів. Єдиний сокет, який він
-              відкриває, віддає підключений віртуальний диск ініціатору iSCSI
-              самої Windows і слухає лише адресу 127.0.0.1: ніщо не залишає цей
-              комп'ютер. Пакет для Microsoft Store не оголошує дозволу на доступ
-              до інтернету, тож Windows його й не надасть.</span
+              ><b>Локально за замовчуванням.</b> Основні FileDO CLI та GUI під'єднуються до інтернету чи до іншого комп'ютера, лише коли ви самі називаєте адресу в команді (<code>fetch</code>, <code>probe-port</code>, <code>query dns</code>, <code>wait</code>) або вказуєте мережеву теку. Єдиний сокет для прослуховування, який вони відкривають, віддає підключений віртуальний
+              диск ініціатору iSCSI самої Windows і слухає лише адресу
+              127.0.0.1: ніщо не залишає цей комп'ютер з ініціативи FileDO.
+              FileDO Commander використовує мережу лише для необов'язкових
+              можливостей, які ви самі ввімкнете (мережеві місця, обмін із
+              пристроями, Google Drive, публікація тек або віддалені команди).
+              Пакет для Microsoft Store оголошує <code>runFullTrust</code> без
+              окремого дозволу на доступ до інтернету.</span
             >
           </li>
           <li>
             <span data-l="en"
-              ><b>It collects nothing.</b> The author runs no servers, keeps no
+              ><b>It sends nothing.</b> The author runs no servers, keeps no
               database and has no way of learning what you do in the app. No
-              telemetry, no analytics, no ads, no accounts.</span
+              telemetry, no analytics service, no ads, no accounts. FileDO
+              Commander counts how you use it, on your computer only, and you
+              can switch that off.</span
             ><span data-l="ru"
-              ><b>Не собирает ничего.</b> У автора нет серверов, нет базы
+              ><b>Ничего не отправляет.</b> У автора нет серверов, нет базы
               данных и нет способа узнать, что вы делаете в программе. Ни
-              телеметрии, ни аналитики, ни рекламы, ни учётных записей.</span
+              телеметрии, ни сервисов аналитики, ни рекламы, ни учётных
+              записей. FileDO Commander считает, как вы им пользуетесь, только
+              на вашем компьютере, и это можно выключить.</span
             ><span data-l="ua"
-              ><b>Не збирає нічого.</b> Автор не має серверів, бази даних і
+              ><b>Нічого не надсилає.</b> Автор не має серверів, бази даних і
               жодного способу дізнатися, що ви робите в програмі. Ні
-              телеметрії, ні аналітики, ні реклами, ні облікових записів.</span
+              телеметрії, ні сервісів аналітики, ні реклами, ні облікових
+              записів. FileDO Commander рахує, як ви ним користуєтеся, лише на
+              вашому комп’ютері, і це можна вимкнути.</span
             >
           </li>
           <li>

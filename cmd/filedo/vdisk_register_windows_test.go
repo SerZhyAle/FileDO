@@ -64,6 +64,12 @@ func runRegExe(t *testing.T, exe, wd, seam string, args ...string) (string, int)
 	if os.Getenv(fdsecPackagedMenuEnv) == "" {
 		cmd.Env = append(cmd.Env, fdsecPackagedMenuEnv+"=0")
 	}
+	if os.Getenv(shellSettingsKeyEnv) == "" {
+		cmd.Env = append(cmd.Env, shellSettingsKeyEnv+"="+seam+`\settings`)
+	}
+	if os.Getenv(shellUILangEnv) == "" {
+		cmd.Env = append(cmd.Env, shellUILangEnv+"=en")
+	}
 	cmd.Stdin = strings.NewReader("")
 	out, err := cmd.CombinedOutput()
 	code := 0
@@ -100,13 +106,25 @@ func TestVdRegister_WritesTheDiskContainerTable(t *testing.T) {
 		{`FileDO.DiskContainer`, "", "FileDO disk container"},
 		{`FileDO.DiskContainer`, "FriendlyTypeName", "FileDO disk container"},
 		{`FileDO.DiskContainer\DefaultIcon`, "", filepath.Join(dir, "icons", "content.disk-container.ico")},
-		{`FileDO.DiskContainer\shell`, "", "mount"},
+		{`FileDO.DiskContainer\shell`, "", "mount,mountro,unmount,info,verify,compact,password,seal,export"},
 		{`FileDO.DiskContainer\shell\mount`, "MUIVerb", "Mount with FileDO"},
 		{`FileDO.DiskContainer\shell\mount\command`, "", `"` + gui + `" "%1"`},
 		{`FileDO.DiskContainer\shell\mountro`, "MUIVerb", "Mount read-only"},
 		{`FileDO.DiskContainer\shell\mountro\command`, "", `"` + gui + `" --mount-ro "%1"`},
 		{`FileDO.DiskContainer\shell\unmount`, "MUIVerb", "Unmount"},
 		{`FileDO.DiskContainer\shell\unmount\command`, "", `"` + gui + `" --unmount "%1"`},
+		{`FileDO.DiskContainer\shell\info`, "MUIVerb", "Information"},
+		{`FileDO.DiskContainer\shell\info\command`, "", `"` + gui + `" --info "%1"`},
+		{`FileDO.DiskContainer\shell\verify`, "MUIVerb", "Verify"},
+		{`FileDO.DiskContainer\shell\verify\command`, "", `"` + gui + `" --verify "%1"`},
+		{`FileDO.DiskContainer\shell\compact`, "MUIVerb", "Compact"},
+		{`FileDO.DiskContainer\shell\compact\command`, "", `"` + gui + `" --compact "%1"`},
+		{`FileDO.DiskContainer\shell\password`, "MUIVerb", "Change password"},
+		{`FileDO.DiskContainer\shell\password\command`, "", `"` + gui + `" --password "%1"`},
+		{`FileDO.DiskContainer\shell\seal`, "MUIVerb", "Seal"},
+		{`FileDO.DiskContainer\shell\seal\command`, "", `"` + gui + `" --seal "%1"`},
+		{`FileDO.DiskContainer\shell\export`, "MUIVerb", "Export"},
+		{`FileDO.DiskContainer\shell\export\command`, "", `"` + gui + `" --export "%1"`},
 	} {
 		if got := mustRegString(t, user+`\`+want.key, want.name); got != want.value {
 			t.Errorf("%s [%s] = %q, want %q", want.key, want.name, got, want.value)
@@ -384,5 +402,89 @@ func TestMenuIcons_TheDiskContainerIconIsInTheRepository(t *testing.T) {
 	}
 	if wxs := readSurface(t, root, filepath.Join("packaging", "wix", "FileDO.wxs")); !strings.Contains(wxs, `$(var.StageDir)\icons\`+vdContainerIcon+`.ico`) {
 		t.Errorf("the MSI does not install icons\\%s.ico, which its DefaultIcon names", vdContainerIcon)
+	}
+}
+
+// When FileDOShell.dll sits beside filedo.exe, vd register emits unquoted MUI
+// indirect strings for .fdd FriendlyTypeName and all three verbs while keeping
+// the English (Default) fallback on FileDO.DiskContainer.
+func TestVdRegister_UsesMuiIndirectStringsWhenDllPresent(t *testing.T) {
+	inst := vdTestInstallDir(t, true)
+	if err := os.WriteFile(filepath.Join(inst, shellMuiDLLName), []byte("dll"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seam, user, _ := regSeam(t)
+	t.Setenv(shellUILangEnv, "ru")
+
+	if out, code := runRegExe(t, filepath.Join(inst, "filedo.exe"), t.TempDir(), seam, "vd", "register"); code != 0 {
+		t.Fatalf("vd register exit %d\n%s", code, out)
+	}
+	dll := filepath.Join(vdRegisteredDir(t, user), shellMuiDLLName)
+	if got := mustRegString(t, user+`\`+vdProgID, ""); got != vdTypeLabel {
+		t.Errorf("FileDO.DiskContainer (Default) = %q, want English fallback %q", got, vdTypeLabel)
+	}
+	if got := mustRegString(t, user+`\`+vdProgID, "FriendlyTypeName"); got != shellMuiRef(dll, idsFddType) {
+		t.Errorf("FriendlyTypeName = %q, want %q", got, shellMuiRef(dll, idsFddType))
+	}
+	for _, v := range vdShellVerbs {
+		want := shellMuiRef(dll, v.resID)
+		if got := mustRegString(t, user+`\`+vdProgID+`\shell\`+v.key, "MUIVerb"); got != want {
+			t.Errorf("%s MUIVerb = %q, want %q", v.key, got, want)
+		}
+	}
+}
+
+// Without FileDOShell.dll, vd register localizes .fdd FriendlyTypeName,
+// (Default), and all three verbs from HKCU GuiLang else Windows UI language.
+func TestVdRegister_BareExeLocalizesFromGuiLangAndUILanguage(t *testing.T) {
+	inst := vdTestInstallDir(t, true)
+	exe := filepath.Join(inst, "filedo.exe")
+
+	seam1, user1, _ := regSeam(t)
+	settingsKey1 := seam1 + `\settings`
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, settingsKey1, registry.SET_VALUE)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SetStringValue(shellGuiLangValue, "ru"); err != nil {
+		k.Close()
+		t.Fatal(err)
+	}
+	k.Close()
+	t.Setenv(shellSettingsKeyEnv, settingsKey1)
+	t.Setenv(shellUILangEnv, "de")
+	if out, code := runRegExe(t, exe, t.TempDir(), seam1, "vd", "register"); code != 0 {
+		t.Fatalf("vd register (ru) exit %d\n%s", code, out)
+	}
+	ru := shellLocalizedStrings["ru"]
+	for _, chk := range []struct{ key, name, want string }{
+		{vdProgID, "", ru[idsFddType]},
+		{vdProgID, "FriendlyTypeName", ru[idsFddType]},
+		{vdProgID + `\shell\mount`, "MUIVerb", ru[idsFddMount]},
+		{vdProgID + `\shell\mountro`, "MUIVerb", ru[idsFddMountRO]},
+		{vdProgID + `\shell\unmount`, "MUIVerb", ru[idsFddUnmount]},
+	} {
+		if got := mustRegString(t, user1+`\`+chk.key, chk.name); got != chk.want {
+			t.Errorf("ru %s [%s] = %q, want %q", chk.key, chk.name, got, chk.want)
+		}
+	}
+
+	seam2, user2, _ := regSeam(t)
+	t.Setenv(shellSettingsKeyEnv, seam2+`\settings`)
+	t.Setenv(shellUILangEnv, "fr")
+	if out, code := runRegExe(t, exe, t.TempDir(), seam2, "vd", "register"); code != 0 {
+		t.Fatalf("vd register (fr) exit %d\n%s", code, out)
+	}
+	fr := shellLocalizedStrings["fr"]
+	for _, chk := range []struct{ key, name, want string }{
+		{vdProgID, "", fr[idsFddType]},
+		{vdProgID, "FriendlyTypeName", fr[idsFddType]},
+		{vdProgID + `\shell\mount`, "MUIVerb", fr[idsFddMount]},
+		{vdProgID + `\shell\mountro`, "MUIVerb", fr[idsFddMountRO]},
+		{vdProgID + `\shell\unmount`, "MUIVerb", fr[idsFddUnmount]},
+	} {
+		if got := mustRegString(t, user2+`\`+chk.key, chk.name); got != chk.want {
+			t.Errorf("fr %s [%s] = %q, want %q", chk.key, chk.name, got, chk.want)
+		}
 	}
 }

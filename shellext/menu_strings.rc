@@ -1,0 +1,159 @@
+// Five-language Win32 STRINGTABLE resources for FileDOShell.dll (FILEDO-0868).
+// Encoded as UTF-8; compile with rc.exe /c 65001 (code_page(65001) below sets literal decoding).
+// English strings match fdsec_register.go, vdisk_register_windows.go, and FileDO.wxs;
+// translated terms follow filedo_wpf/Localization.vb and filedo_commander/ActionTexts.vb.
+// "File DO.." stays untranslated as the product brand label.
+
+#pragma code_page(65001)
+#include <winresrc.h>
+#include "menu_strings.h"
+
+// en-US (0x0409)
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+STRINGTABLE
+BEGIN
+    IDS_MENU_SECURE          "Secure"
+    IDS_MENU_SECURE_DEL      "Secure and delete original"
+    IDS_MENU_SECURE_WIPE     "Secure and wipe original"
+    IDS_MENU_SECURE_RENAME   "Secure with a random name"
+    IDS_MENU_UNSECURE        "Unsecure"
+    IDS_MENU_UNSECURE_DEL    "Unsecure and delete container"
+    IDS_MENU_UNSECURE_START  "Unsecure and start"
+    IDS_MENU_WIPE            "Wipe this file"
+    IDS_MENU_CHECK           "Check this file"
+    IDS_MENU_INFO            "Info"
+    IDS_MENU_OPEN_ASSISTANT  "Open in AI assistant"
+    IDS_FDSEC_TYPE           "FileDO secure container"
+    IDS_FDSEC_OPEN_VERB      "Unsecure and start with FileDO"
+    IDS_FDD_TYPE             "FileDO disk container"
+    IDS_FDD_MOUNT            "Mount with FileDO"
+    IDS_FDD_MOUNT_RO         "Mount read-only"
+    IDS_FDD_UNMOUNT          "Unmount"
+    IDS_FDD_INFO             "Information"
+    IDS_FDD_VERIFY           "Verify"
+    IDS_FDD_COMPACT          "Compact"
+    IDS_FDD_PASSWORD         "Change password"
+    IDS_FDD_SEAL             "Seal"
+    IDS_FDD_EXPORT           "Export"
+    IDS_COMMANDER_OPEN       "Open in FileDO Commander"
+END
+
+// ru-RU (0x0419)
+LANGUAGE LANG_RUSSIAN, SUBLANG_RUSSIAN_RUSSIA
+STRINGTABLE
+BEGIN
+    IDS_MENU_SECURE          "Защитить"
+    IDS_MENU_SECURE_DEL      "Защитить и удалить оригинал"
+    IDS_MENU_SECURE_WIPE     "Защитить и затереть оригинал"
+    IDS_MENU_SECURE_RENAME   "Защитить со случайным именем"
+    IDS_MENU_UNSECURE        "Вернуть оригинал"
+    IDS_MENU_UNSECURE_DEL    "Вернуть оригинал и удалить контейнер"
+    IDS_MENU_UNSECURE_START  "Вернуть оригинал и открыть"
+    IDS_MENU_WIPE            "Затереть этот файл"
+    IDS_MENU_CHECK           "Проверить этот файл"
+    IDS_MENU_INFO            "Информация"
+    IDS_MENU_OPEN_ASSISTANT  "Открыть в ИИ-ассистенте"
+    IDS_FDSEC_TYPE           "Защищённый контейнер FileDO"
+    IDS_FDSEC_OPEN_VERB      "Вернуть оригинал и открыть в FileDO"
+    IDS_FDD_TYPE             "Контейнер диска FileDO"
+    IDS_FDD_MOUNT            "Подключить в FileDO"
+    IDS_FDD_MOUNT_RO         "Подключить только для чтения"
+    IDS_FDD_UNMOUNT          "Отключить"
+    IDS_FDD_INFO             "Сведения"
+    IDS_FDD_VERIFY           "Проверить"
+    IDS_FDD_COMPACT          "Сжать"
+    IDS_FDD_PASSWORD         "Сменить пароль"
+    IDS_FDD_SEAL             "Запечатать копию"
+    IDS_FDD_EXPORT           "Экспорт"
+    IDS_COMMANDER_OPEN       "Открыть в FileDO Commander"
+END
+
+// uk-UA (0x0422)
+LANGUAGE LANG_UKRAINIAN, SUBLANG_UKRAINIAN_UKRAINE
+STRINGTABLE
+BEGIN
+    IDS_MENU_SECURE          "Захистити"
+    IDS_MENU_SECURE_DEL      "Захистити та видалити оригінал"
+    IDS_MENU_SECURE_WIPE     "Захистити та затерти оригінал"
+    IDS_MENU_SECURE_RENAME   "Захистити з випадковим ім'ям"
+    IDS_MENU_UNSECURE        "Повернути оригінал"
+    IDS_MENU_UNSECURE_DEL    "Повернути оригінал та видалити контейнер"
+    IDS_MENU_UNSECURE_START  "Повернути оригінал та відкрити"
+    IDS_MENU_WIPE            "Затерти цей файл"
+    IDS_MENU_CHECK           "Перевірити цей файл"
+    IDS_MENU_INFO            "Інформація"
+    IDS_MENU_OPEN_ASSISTANT  "Відкрити в ШІ-асистенті"
+    IDS_FDSEC_TYPE           "Захищений контейнер FileDO"
+    IDS_FDSEC_OPEN_VERB      "Повернути оригінал та відкрити у FileDO"
+    IDS_FDD_TYPE             "Контейнер диска FileDO"
+    IDS_FDD_MOUNT            "Підключити у FileDO"
+    IDS_FDD_MOUNT_RO         "Підключити лише для читання"
+    IDS_FDD_UNMOUNT          "Відключити"
+    IDS_FDD_INFO             "Відомості"
+    IDS_FDD_VERIFY           "Перевірити"
+    IDS_FDD_COMPACT          "Стиснути"
+    IDS_FDD_PASSWORD         "Змінити пароль"
+    IDS_FDD_SEAL             "Запечатати копію"
+    IDS_FDD_EXPORT           "Експорт"
+    IDS_COMMANDER_OPEN       "Відкрити у FileDO Commander"
+END
+
+// de-DE (0x0407)
+LANGUAGE LANG_GERMAN, SUBLANG_GERMAN
+STRINGTABLE
+BEGIN
+    IDS_MENU_SECURE          "Schützen"
+    IDS_MENU_SECURE_DEL      "Schützen und Original löschen"
+    IDS_MENU_SECURE_WIPE     "Schützen und Original sicher löschen"
+    IDS_MENU_SECURE_RENAME   "Mit zufälligem Namen schützen"
+    IDS_MENU_UNSECURE        "Original zurückholen"
+    IDS_MENU_UNSECURE_DEL    "Original zurückholen und Container löschen"
+    IDS_MENU_UNSECURE_START  "Original zurückholen und öffnen"
+    IDS_MENU_WIPE            "Diese Datei sicher löschen"
+    IDS_MENU_CHECK           "Diese Datei prüfen"
+    IDS_MENU_INFO            "Info"
+    IDS_MENU_OPEN_ASSISTANT  "In KI-Assistent öffnen"
+    IDS_FDSEC_TYPE           "Sicherer FileDO-Container"
+    IDS_FDSEC_OPEN_VERB      "Original mit FileDO zurückholen und öffnen"
+    IDS_FDD_TYPE             "FileDO-Datenträgercontainer"
+    IDS_FDD_MOUNT            "Mit FileDO einbinden"
+    IDS_FDD_MOUNT_RO         "Schreibgeschützt einbinden"
+    IDS_FDD_UNMOUNT          "Trennen"
+    IDS_FDD_INFO             "Informationen"
+    IDS_FDD_VERIFY           "Prüfen"
+    IDS_FDD_COMPACT          "Verkleinern"
+    IDS_FDD_PASSWORD         "Passwort ändern"
+    IDS_FDD_SEAL             "Versiegeln"
+    IDS_FDD_EXPORT           "Exportieren"
+    IDS_COMMANDER_OPEN       "In FileDO Commander öffnen"
+END
+
+// fr-FR (0x040C)
+LANGUAGE LANG_FRENCH, SUBLANG_FRENCH
+STRINGTABLE
+BEGIN
+    IDS_MENU_SECURE          "Protéger"
+    IDS_MENU_SECURE_DEL      "Protéger et supprimer l'original"
+    IDS_MENU_SECURE_WIPE     "Protéger et effacer l'original définitivement"
+    IDS_MENU_SECURE_RENAME   "Protéger sous un nom aléatoire"
+    IDS_MENU_UNSECURE        "Récupérer l'original"
+    IDS_MENU_UNSECURE_DEL    "Récupérer l'original et supprimer le conteneur"
+    IDS_MENU_UNSECURE_START  "Récupérer l'original et ouvrir"
+    IDS_MENU_WIPE            "Effacer ce fichier définitivement"
+    IDS_MENU_CHECK           "Vérifier ce fichier"
+    IDS_MENU_INFO            "Infos"
+    IDS_MENU_OPEN_ASSISTANT  "Ouvrir dans l'assistant IA"
+    IDS_FDSEC_TYPE           "Conteneur sécurisé FileDO"
+    IDS_FDSEC_OPEN_VERB      "Récupérer l'original et ouvrir avec FileDO"
+    IDS_FDD_TYPE             "Conteneur de disque FileDO"
+    IDS_FDD_MOUNT            "Monter avec FileDO"
+    IDS_FDD_MOUNT_RO         "Monter en lecture seule"
+    IDS_FDD_UNMOUNT          "Démonter"
+    IDS_FDD_INFO             "Informations"
+    IDS_FDD_VERIFY           "Vérifier"
+    IDS_FDD_COMPACT          "Compacter"
+    IDS_FDD_PASSWORD         "Changer le mot de passe"
+    IDS_FDD_SEAL             "Sceller"
+    IDS_FDD_EXPORT           "Exporter"
+    IDS_COMMANDER_OPEN       "Ouvrir dans FileDO Commander"
+END

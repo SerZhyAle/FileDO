@@ -1,0 +1,7 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "Follow Windows",
+  "follow": "windows",
+  "cursor": "bar",
+  "font": { "panel": "Segoe UI", "commandLine": "Consolas" }
+}

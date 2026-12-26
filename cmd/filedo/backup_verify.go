@@ -117,7 +117,10 @@ func runBackupVerify(o *backupOpts, hl *HistoryLogger) error {
 	if strings.ContainsAny(filepath.Base(o.src), "*?") {
 		return exitClassf(10, "backup verify takes one archive, never a mask")
 	}
-	path, err := filepath.Abs(o.src)
+	if err := refuseOptionAsPath("backup verify", o.src); err != nil {
+		return err
+	}
+	path, err := fsx.Abs(o.src)
 	if err != nil {
 		return err
 	}

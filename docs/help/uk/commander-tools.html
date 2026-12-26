@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="uk" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Довідка - Інструменти FileDO для виділеного</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Зміст довідки</a><span class="sep" aria-hidden="true">/</span><span>Інструменти FileDO для виділеного</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Довідка про вікно</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt=""><h1>Інструменти FileDO для виділеного</h1></div>
+    <p class="lead">Контрольні суми, дублікати, захист, стирання та інше</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-tools.uk.dark.png" width="1167" height="754" alt="Інструменти FileDO для виділеного: вікно з пронумерованими частинами">
+      <img class="on-light" src="../img/commander-tools.uk.light.png" width="1167" height="754" alt="">
+    </div>
+    <figcaption>Демонстраційні дані. Виберіть номер, щоб прочитати про цю частину вікна.</figcaption>
+  </figure>
+
+  <h2>У якому порядку</h2>
+  <ol class="order">
+    <li>Зробіть виділення <a class="ref" href="#e-selection">1</a>, потім виберіть інструмент у меню правої кнопки.</li>
+  </ol>
+
+  <h2>Елементи вікна</h2>
+  <div class="elements">
+    <details class="el" id="e-selection">
+      <summary><span class="mk">1</span><span><span class="name">Виділення</span><span class="one">Інструменти працюють із виділеним.</span></span></summary>
+      <div class="full">
+        <p>Виділіть об'єкти або станьте на один і клацніть правою кнопкою: відповідні інструменти є в меню та в списку команд. Усередині архіву й відкритого захищеного файла вони не пропонуються. Довгі виконуються у фоні як завдання на смузі завдань.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-sizes">
+      <summary><span class="mk">2</span><span><span class="name">Розміри всіх тек</span><span class="one">Рахує всі теки на панелі.</span></span></summary>
+      <div class="full">
+        <p>Розміри з'являються в рядку під списком. Нічого не записується.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>Enter</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-checksums">
+      <summary><span class="mk">3</span><span><span class="name">Контрольні суми</span><span class="one">Обчислює контрольні суми виділеного.</span></span></summary>
+      <div class="full">
+        <p>Фонове завдання читає виділені файли й теки та обчислює їхні контрольні суми.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-duplicates">
+      <summary><span class="mk">4</span><span><span class="name">Знайти дублікати</span><span class="one">Шукає файли з однаковим вмістом.</span></span></summary>
+      <div class="full">
+        <p>Відкривається вікно «Дублікати файлів»: пошук іде у фоні, а видаляється лише те, що ви виберете. Натисніть у ньому F1, щоб відкрити його довідку.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-backup">
+      <summary><span class="mk">5</span><span><span class="name">Резервна копія теки</span><span class="one">Створює перевірений zip теки.</span></span></summary>
+      <div class="full">
+        <p>Zip-архів потрапляє в теку іншої панелі або поряд із самою текою, якщо це те саме місце.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-offload">
+      <summary><span class="mk">6</span><span><span class="name">Перемістити з перевіркою</span><span class="one">Скопіювати, перечитати, оригінал - до кошика.</span></span></summary>
+      <div class="full">
+        <p>Кожен об'єкт копіюється в теку іншої панелі, копія перечитується й порівнюється за SHA-256, і лише тоді оригінал потрапляє до кошика. На кожен об'єкт - своє завдання.</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>F6</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-secure">
+      <summary><span class="mk">7</span><span><span class="name">Захист паролем (.fd-sec)</span><span class="one">Захистити, відновити або відкрити на час.</span></span></summary>
+      <div class="full">
+        <p>«Захистити паролем», «Відновити з .fd-sec» і «Відкрити .fd-sec на час» відкривають FileDO в окремому консольному вікні, де він питає пароль. Пароль ніколи не потрапляє в командний рядок, історію чи журнал завдання.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-wipe">
+      <summary><span class="mk">8</span><span><span class="name">Стерти без відновлення</span><span class="one">Для підтвердження введіть WIPE.</span></span></summary>
+      <div class="full">
+        <p>Стерте повернути не можна. Нічого не відбувається, доки ви не введете слово WIPE. Для кореня системного диска й теки Windows інструмент відмовляється працювати.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-drive">
+      <summary><span class="mk">9</span><span><span class="name">Інструменти диска</span><span class="one">Лише для флешок і USB-дисків.</span></span></summary>
+      <div class="full">
+        <p>Клацніть правою кнопкою по знімному диску. «Перевірити справжній обсяг диска» перевіряє, чи вміщує він стільки, скільки заявлено. «Видалити тестові файли FileDO з диска» видаляє лише залишені FileDO тестові файли FILL_ і speedtest_, попередньо запитавши; типово вибрано скасування. На системному диску ці інструменти не працюють.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-vdisks">
+      <summary><span class="mk">10</span><span><span class="name">Віртуальні диски</span><span class="one">Диски FileDO на панелі дисків.</span></span></summary>
+      <div class="full">
+        <p>У меню дисків є «Віртуальні диски»: усі диски, зареєстровані у FileDO, підключені й ні. Одне клацання підключає диск (із запитом Windows, де він потрібен) і відкриває його в панелі. Клацання по підключеному диску відключає його. У збірці з Microsoft Store цього пункту немає: Windows не дозволяє програмі зі Store підключати такі диски.</p>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">11</span><span><span class="name">Довідка</span><span class="one">Відкрийте довідку для цього вікна.</span></span></summary>
+      <div class="full">
+        <p>Натисніть F1 або кнопку «Довідка».</p>
+        <dl class="facts">
+          <dt>Поєднання клавіш</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+        <p class="one"><small>Немає на картинці: показується лише тоді, коли вікну це потрібно.</small></p>
+      </div>
+    </details>
+  </div>
+
+  <h2>Дивіться також</h2>
+  <ul class="related">
+    <li><a href="commander-duplicates.html"><b>Дублікати файлів</b><span class="pill">Вікно</span><small>Знайдіть файли з однаковим вмістом і залиште по одній копії.</small></a></li>
+    <li><a href="commander-compare-folders.html"><b>Порівняння тек</b><span class="pill">Вікно</span><small>Подивіться, чим відрізняються дві теки, і зробіть їх однаковими.</small></a></li>
+    <li><a href="commander-jobs-strip.html"><b>Смуга завдань</b><span class="pill">Вікно</span><small>Що виконується й чекає - під панелями</small></a></li>
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Вікно</span><small>Працюйте з файлами й теками у двох панелях.</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Знято з FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Зміст довідки</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Поставити запитання або повідомити про проблему</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

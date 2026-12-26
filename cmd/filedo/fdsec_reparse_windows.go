@@ -1,6 +1,8 @@
 package main
 
 import (
+	"filedo/inspectrule"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -9,11 +11,6 @@ const (
 	reparseTagMountPoint  = 0xA0000003
 	reparseTagSymlink     = 0xA000000C
 	reparseTagAppExecLink = 0x8000001B
-	reparseTagDedup       = 0x80000013
-	reparseTagWOF         = 0x80000017
-	reparseTagOneDrive    = 0x80000021
-	reparseTagCloudMask   = 0xFFFF0FFF
-	reparseTagCloud       = 0x9000001A
 )
 
 // fdsecRefusedReparse reports whether path is a reparse point the container
@@ -43,17 +40,30 @@ func fdsecRefusedReparse(path string) bool {
 		return true
 	}
 	windows.FindClose(h)
-	return !fdsecDataReparseTag(fd.Reserved0)
+	return !inspectrule.DataReparseTag(fd.Reserved0)
 }
 
-// fdsecDataReparseTag reports whether a reparse tag marks storage of the
-// file's own data rather than a link to somewhere else.
-func fdsecDataReparseTag(tag uint32) bool {
-	switch {
-	case tag&reparseTagCloudMask == reparseTagCloud:
-		return true
-	case tag == reparseTagDedup, tag == reparseTagWOF, tag == reparseTagOneDrive:
-		return true
+// fdsecDataReparseFile reports whether path is a non-directory reparse point
+// whose tag marks storage of the file's own data (cloud placeholder, OneDrive,
+// deduplicated or WOF file). Go's os.Lstat marks every reparse file except a
+// deduplicated one as fs.ModeIrregular; callers check this only after seeing
+// ModeIrregular so plain and disguised files make no extra Windows call.
+func fdsecDataReparseFile(path string) bool {
+	name, err := windows.UTF16PtrFromString(longPathForAPI(path))
+	if err != nil {
+		return false
 	}
-	return false
+	var fd windows.Win32finddata
+	h, err := windows.FindFirstFile(name, &fd)
+	if err != nil {
+		return false
+	}
+	windows.FindClose(h)
+	if fd.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
+		return false
+	}
+	if fd.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT == 0 {
+		return false
+	}
+	return inspectrule.DataReparseTag(fd.Reserved0)
 }

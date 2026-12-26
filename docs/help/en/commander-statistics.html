@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Help - Statistics and logs</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Help index</a><span class="sep" aria-hidden="true">/</span><span>Statistics and logs</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Window help</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Statistics and logs</h1></div>
+    <p class="lead">See how you use FileDO Commander, keep a log of what it did, and switch off or delete either one.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-statistics.en.dark.png" width="608" height="621" alt="Statistics and logs: the window with its numbered parts">
+      <img class="on-light" src="../img/commander-statistics.en.light.png" width="608" height="621" alt="">
+      <a class="pin" style="--x:2.3%;--y:1.9%" href="#e-collect" aria-label="1, Collect statistics">1</a>
+      <a class="pin" style="--x:2.3%;--y:11.8%" href="#e-view" aria-label="2, Main and Detailed views">2</a>
+      <a class="pin" style="--x:51.8%;--y:50.2%" href="#e-trim" aria-label="3, Trim to date..">3</a>
+      <a class="pin" style="--x:67.7%;--y:50.2%" href="#e-reset" aria-label="4, Reset..">4</a>
+      <a class="pin" style="--x:83.5%;--y:50.2%" href="#e-save" aria-label="5, Save as text..">5</a>
+      <a class="pin" style="--x:77.9%;--y:94.5%" href="#e-help" aria-label="12, Help">12</a>
+    </div>
+    <figcaption>Demo content. Select a number to read about that part of the window.</figcaption>
+  </figure>
+
+  <h2>In this order</h2>
+  <ol class="order">
+    <li>Open Commands &gt; FileDO tools &gt; Statistics and logs.. and read the figures, or choose another view <a class="ref" href="#e-view">2</a>.</li>
+    <li>Choose whether use is counted, and how much of it <a class="ref" href="#e-collect">1</a>.</li>
+    <li>To have a record of what was done, tick Keep a log <a class="ref" href="#e-log">6</a>.</li>
+  </ol>
+
+  <h2>The elements</h2>
+  <div class="elements">
+    <details class="el" id="e-collect">
+      <summary><span class="mk">1</span><span><span class="name">Collect statistics</span><span class="one">Count how Commander is used. On by default.</span></span></summary>
+      <div class="full">
+        <p>Full counts starts, time in front, operations and their results, items, and also each action and each launch from the panels. Main figures only counts no single actions and launches. Clearing the tick stops the counting; what was counted stays until you reset it. Statistics hold no names of files or folders, stay on this computer and are sent nowhere.</p>
+      </div>
+    </details>
+    <details class="el" id="e-view">
+      <summary><span class="mk">2</span><span><span class="name">Main and Detailed views</span><span class="one">Totals, or the same figures day by day, by action and by launch.</span></span></summary>
+      <div class="full">
+        <p>Main shows the totals. Detailed lists By day, By action and Started from the panels.</p>
+      </div>
+    </details>
+    <details class="el" id="e-trim">
+      <summary><span class="mk">3</span><span><span class="name">Trim to date..</span><span class="one">Remove the statistics of the days before a date.</span></span></summary>
+      <div class="full">
+        <p>Pick one of the counted days: everything before it is removed and that day is kept. Commander asks first, and Cancel is the default.</p>
+      </div>
+    </details>
+    <details class="el" id="e-reset">
+      <summary><span class="mk">4</span><span><span class="name">Reset..</span><span class="one">Delete everything counted.</span></span></summary>
+      <div class="full">
+        <p>The date of the first start is kept. This cannot be undone; Commander asks first, and Cancel is the default.</p>
+      </div>
+    </details>
+    <details class="el" id="e-save">
+      <summary><span class="mk">5</span><span><span class="name">Save as text..</span><span class="one">Write the figures to a text file.</span></span></summary>
+      <div class="full">
+        <p>You choose where the file goes. It holds the figures shown in both views, the Commander build and the Windows version.</p>
+      </div>
+    </details>
+    <details class="el" id="e-log">
+      <summary><span class="mk">6</span><span><span class="name">Keep a log</span><span class="one">Record what Commander did. Off by default.</span></span></summary>
+      <div class="full">
+        <p>While the box is ticked, Commander writes one file for each day. Clearing the tick stops the writing; the files stay until you delete them.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-mode">
+      <summary><span class="mk">7</span><span><span class="name">Full or Main data only</span><span class="one">Choose whether names are written.</span></span></summary>
+      <div class="full">
+        <p>Main data only records times, actions, kinds of operation, counts, results and durations, and writes no names of files and folders. Full also records the names of files and folders, the commands run and error texts. Passwords are written in neither mode. Switched on for the first time, the log writes no names.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-files">
+      <summary><span class="mk">8</span><span><span class="name">Log files</span><span class="one">Each file with its date and size. Open shows one.</span></span></summary>
+      <div class="full">
+        <p>Press Open, double-click a file or press Enter to read it in Commander's viewer. One day holds at most 32 MB; after that the log of that day is closed.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-delete">
+      <summary><span class="mk">9</span><span><span class="name">Trim to date.. and Clear..</span><span class="one">Delete old log files, or all of them.</span></span></summary>
+      <div class="full">
+        <p>Trim to date.. deletes the files before the chosen day. Clear.. deletes all log files and the crash record. Both ask first, Cancel is the default, and deleted files cannot be brought back.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-auto">
+      <summary><span class="mk">10</span><span><span class="name">Delete logs older than .. days</span><span class="one">Let old log files be deleted by themselves. Off by default.</span></span></summary>
+      <div class="full">
+        <p>30 days are suggested; 1 to 3650 are accepted. Old files are deleted when Commander starts and when the day changes, not at the moment you set the number.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-files">
+      <summary><span class="mk">11</span><span><span class="name">Where the files are</span><span class="one">In your user folder, under %LOCALAPPDATA%\FileDO\Commander.</span></span></summary>
+      <div class="full">
+        <p>The statistics file is in that folder and the log files are in its logs folder. They belong to this PC and this Windows user. The crash record filedo_commander_errors.log is written there even when the log is off.</p>
+        <p class="one"><small>Not in the picture: it appears only when the window needs it.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">12</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Help</span><span class="one">Open help for this surface.</span></span></summary>
+      <div class="full">
+        <p>Press F1 or choose the Help button.</p>
+        <dl class="facts">
+          <dt>Shortcut</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Related</h2>
+  <ul class="related">
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Window</span><small>Work with files and folders in two panels.</small></a></li>
+    <li><a href="commander-settings-history-undo.html"><b>History and undo</b><span class="pill">Window</span><small>How much FileDO remembers and whose runs the undo list shows</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Captured against FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Help index</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Ask a question or report a problem</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

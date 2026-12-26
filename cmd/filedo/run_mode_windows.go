@@ -132,6 +132,9 @@ func scaledByteLimit(defaultBytes, turboBytes, bgBytes int64) int64 {
 }
 
 func scaledBufferSize(defaultBytes, turboBytes, bgBytes int) int {
+	if k := activeBenchKnobs(); k != nil && k.BufferBytes > 0 {
+		return clampBenchBuffer(k.BufferBytes, 4096)
+	}
 	if isBackgroundMode() {
 		return bgBytes
 	}
@@ -228,7 +231,7 @@ func runModeNoVerifiedWhy(key, op string) string {
 		return "compare reads existing files rather than writing data; use --by-hash to compare contents by SHA-256"
 	case "check":
 		return "check is a read sweep, not a write operation; use --mode deep for thorough read verification"
-	case "check-duplicates", "list", "sizes", "text-info", "read-text", "info":
+	case "check-duplicates", "list", "sizes", "text-info", "read-text", "find-text", "info":
 		return fmt.Sprintf("%s is a read-only operation and writes no target data to verify", op)
 	case "delete":
 		return "delete moves entries to the Recycle Bin or removes directory entries without writing file payloads"
@@ -410,6 +413,7 @@ func applyRunModeProcess(m RunModes) func() {
 	}
 	h := windows.CurrentProcess()
 	prevProcs := runtime.GOMAXPROCS(0)
+	endDeferredGC()
 	prevGC := debug.SetGCPercent(-1)
 	debug.SetGCPercent(prevGC)
 
@@ -485,7 +489,7 @@ func enterRunModes(op string, m RunModes) (func(), error) {
 	restoreProc := applyRunModeProcess(m)
 	runData("runModes", m.Names())
 	if !jsonOutputMode && prev != m {
-		fmt.Printf("Run mode: %s\n", m.Label())
+		notef("Run mode: %s\n", m.Label())
 	}
 	return func() {
 		restoreProc()

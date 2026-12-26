@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Hilfe - Statistik und Protokolle</title>
+<link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+  try {
+    var q = new URLSearchParams(location.search).get('theme');
+    var t = (q === 'light' || q === 'dark') ? q : (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* no script: help.css follows the system */ }
+})();
+</script>
+<link rel="stylesheet" href="../sza-kit.css">
+<link rel="stylesheet" href="../uikit/tokens.css">
+<link rel="stylesheet" href="../uikit/glyphs.css">
+<link rel="stylesheet" href="../uikit/sza-uikit.css">
+<link rel="stylesheet" href="../help.css">
+</head>
+<body class="help">
+<main class="container">
+
+  <nav class="help-crumbs" aria-label="Breadcrumb">
+    <a href="index.html">Hilfe-Übersicht</a><span class="sep" aria-hidden="true">/</span><span>Statistik und Protokolle</span>
+  </nav>
+  <header class="hero">
+    <p class="kicker">Hilfe zum Fenster</p>
+    <div class="title-row"><img class="product-mark" src="../filedo-mark.svg" width="48" height="48" alt="FileDO"><h1>Statistik und Protokolle</h1></div>
+    <p class="lead">Sehen Sie, wie Sie FileDO Commander nutzen, protokollieren Sie seine Vorgänge und schalten Sie beides ab oder löschen Sie es.</p>
+  </header>
+
+  <figure class="shot">
+    <div class="frame">
+      <img class="on-dark" src="../img/commander-statistics.de.dark.png" width="608" height="637" alt="Statistik und Protokolle: das Fenster mit seinen nummerierten Teilen">
+      <img class="on-light" src="../img/commander-statistics.de.light.png" width="608" height="637" alt="">
+      <a class="pin" style="--x:2.3%;--y:1.9%" href="#e-collect" aria-label="1, Statistik erfassen">1</a>
+      <a class="pin" style="--x:2.3%;--y:11.5%" href="#e-view" aria-label="2, Ansichten Übersicht und Details">2</a>
+      <a class="pin" style="--x:40.7%;--y:51.5%" href="#e-trim" aria-label="3, Bis Datum kürzen..">3</a>
+      <a class="pin" style="--x:61.4%;--y:51.5%" href="#e-reset" aria-label="4, Zurücksetzen..">4</a>
+      <a class="pin" style="--x:78.4%;--y:51.5%" href="#e-save" aria-label="5, Als Text speichern..">5</a>
+      <a class="pin" style="--x:77.9%;--y:94.7%" href="#e-help" aria-label="12, Hilfe">12</a>
+    </div>
+    <figcaption>Beispieldaten. Wählen Sie eine Nummer, um mehr über diesen Teil des Fensters zu lesen.</figcaption>
+  </figure>
+
+  <h2>In dieser Reihenfolge</h2>
+  <ol class="order">
+    <li>Öffnen Sie Befehle &gt; FileDO-Werkzeuge &gt; Statistik und Protokolle.. und lesen Sie die Werte, oder wählen Sie eine andere Ansicht <a class="ref" href="#e-view">2</a>.</li>
+    <li>Legen Sie fest, ob und wie genau die Nutzung gezählt wird <a class="ref" href="#e-collect">1</a>.</li>
+    <li>Um festzuhalten, was getan wurde, aktivieren Sie Protokoll führen <a class="ref" href="#e-log">6</a>.</li>
+  </ol>
+
+  <h2>Die Elemente</h2>
+  <div class="elements">
+    <details class="el" id="e-collect">
+      <summary><span class="mk">1</span><span><span class="name">Statistik erfassen</span><span class="one">Zählen, wie Commander genutzt wird. Standardmäßig an.</span></span></summary>
+      <div class="full">
+        <p>Vollständig zählt Starts, Zeit im Vordergrund, Vorgänge und ihre Ergebnisse, Elemente sowie jede Aktion und jeden Aufruf aus den Fenstern. Nur Hauptwerte zählt keine einzelnen Aktionen und Aufrufe. Ohne das Häkchen wird nicht mehr gezählt; das Gezählte bleibt, bis Sie es zurücksetzen. Die Statistik enthält keine Datei- oder Ordnernamen, bleibt auf diesem Computer und wird nirgendwohin gesendet.</p>
+      </div>
+    </details>
+    <details class="el" id="e-view">
+      <summary><span class="mk">2</span><span><span class="name">Ansichten Übersicht und Details</span><span class="one">Summen oder dieselben Werte nach Tagen, Aktionen und Aufrufen.</span></span></summary>
+      <div class="full">
+        <p>Übersicht zeigt die Summen. Details listet nach Tagen, nach Aktionen und die aus den Fenstern gestarteten Programme.</p>
+      </div>
+    </details>
+    <details class="el" id="e-trim">
+      <summary><span class="mk">3</span><span><span class="name">Bis Datum kürzen..</span><span class="one">Die Statistik der Tage vor einem Datum entfernen.</span></span></summary>
+      <div class="full">
+        <p>Wählen Sie einen gezählten Tag: Alles davor wird entfernt, der Tag selbst bleibt. Commander fragt vorher, Abbrechen ist vorgewählt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-reset">
+      <summary><span class="mk">4</span><span><span class="name">Zurücksetzen..</span><span class="one">Alles Gezählte löschen.</span></span></summary>
+      <div class="full">
+        <p>Das Datum des ersten Starts bleibt erhalten. Das lässt sich nicht rückgängig machen; Commander fragt vorher, Abbrechen ist vorgewählt.</p>
+      </div>
+    </details>
+    <details class="el" id="e-save">
+      <summary><span class="mk">5</span><span><span class="name">Als Text speichern..</span><span class="one">Die Werte in eine Textdatei schreiben.</span></span></summary>
+      <div class="full">
+        <p>Den Speicherort wählen Sie. Die Datei enthält die Werte beider Ansichten, den Commander-Build und die Windows-Version.</p>
+      </div>
+    </details>
+    <details class="el" id="e-log">
+      <summary><span class="mk">6</span><span><span class="name">Protokoll führen</span><span class="one">Festhalten, was Commander getan hat. Standardmäßig aus.</span></span></summary>
+      <div class="full">
+        <p>Solange das Häkchen gesetzt ist, schreibt Commander für jeden Tag eine Datei. Ohne das Häkchen wird nicht mehr geschrieben; die Dateien bleiben, bis Sie sie löschen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-mode">
+      <summary><span class="mk">7</span><span><span class="name">Vollständig oder Nur Hauptdaten</span><span class="one">Festlegen, ob Namen geschrieben werden.</span></span></summary>
+      <div class="full">
+        <p>Nur Hauptdaten hält Zeiten, Aktionen, Arten von Vorgängen, Anzahlen, Ergebnisse und Dauer fest und schreibt keine Datei- oder Ordnernamen. Vollständig hält zusätzlich Datei- und Ordnernamen, ausgeführte Befehle und Fehlertexte fest. Kennwörter werden in keinem Modus geschrieben. Beim ersten Einschalten schreibt das Protokoll keine Namen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-files">
+      <summary><span class="mk">8</span><span><span class="name">Protokolldateien</span><span class="one">Jede Datei mit Datum und Größe. Öffnen zeigt sie an.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie Öffnen, doppelklicken Sie eine Datei oder drücken Sie Enter, um sie im Betrachter von Commander zu lesen. Ein Tag fasst höchstens 32 MB; danach wird das Protokoll dieses Tages geschlossen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-delete">
+      <summary><span class="mk">9</span><span><span class="name">Bis Datum kürzen.. und Leeren..</span><span class="one">Alte oder alle Protokolldateien löschen.</span></span></summary>
+      <div class="full">
+        <p>Bis Datum kürzen.. löscht die Dateien vor dem gewählten Tag. Leeren.. löscht alle Protokolldateien und die Absturzaufzeichnung. Beide fragen vorher, Abbrechen ist vorgewählt, gelöschte Dateien lassen sich nicht zurückholen.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-log-auto">
+      <summary><span class="mk">10</span><span><span class="name">Protokolle löschen, die älter sind als .. Tage</span><span class="one">Alte Protokolldateien von selbst löschen lassen. Standardmäßig aus.</span></span></summary>
+      <div class="full">
+        <p>Vorgeschlagen sind 30 Tage; möglich sind 1 bis 3650. Alte Dateien werden beim Start von Commander und beim Tageswechsel gelöscht, nicht schon beim Eintragen der Zahl.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-files">
+      <summary><span class="mk">11</span><span><span class="name">Wo die Dateien liegen</span><span class="one">In Ihrem Benutzerordner unter %LOCALAPPDATA%\FileDO\Commander.</span></span></summary>
+      <div class="full">
+        <p>Die Statistikdatei liegt in diesem Ordner, die Protokolldateien in seinem Unterordner logs. Sie gehören zu diesem PC und diesem Windows-Benutzer. Die Absturzaufzeichnung filedo_commander_errors.log wird dort auch bei ausgeschaltetem Protokoll geschrieben.</p>
+        <p class="one"><small>Nicht im Bild: erscheint nur, wenn das Fenster es braucht.</small></p>
+      </div>
+    </details>
+    <details class="el" id="e-help">
+      <summary><span class="mk">12</span><span><span class="name"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11,18h2v-2h-2v2zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8zM12,6c-2.21,0 -4,1.79 -4,4h2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2c0,2 -3,1.75 -3,5h2c0,-2.25 3,-2.5 3,-5 0,-2.21 -1.79,-4 -4,-4z" fill="currentColor"/></svg>Hilfe</span><span class="one">Öffnen Sie die Hilfe für diese Ansicht.</span></span></summary>
+      <div class="full">
+        <p>Drücken Sie F1 oder wählen Sie die Schaltfläche Hilfe.</p>
+        <dl class="facts">
+          <dt>Tastenkürzel</dt><dd><kbd>F1</kbd></dd>
+        </dl>
+      </div>
+    </details>
+  </div>
+
+  <h2>Siehe auch</h2>
+  <ul class="related">
+    <li><a href="commander.html"><b>FileDO Commander</b><span class="pill">Fenster</span><small>Arbeiten Sie mit Dateien und Ordnern in zwei Feldern.</small></a></li>
+    <li><a href="commander-settings-history-undo.html"><b>Verlauf und Rückgängig</b><span class="pill">Fenster</span><small>Wie viel FileDO behält und wessen Läufe die Liste zeigt</small></a></li>
+  </ul>
+
+  <footer class="help-foot">
+    <span>Aufgenommen mit FileDO 2612260100, 2026-12-26.</span>
+    <a href="index.html">Hilfe-Übersicht</a>
+    <a href="https://serzhyale.github.io/FileDO/guides/support.html">Eine Frage stellen oder ein Problem melden</a>
+    <a href="https://github.com/SerZhyAle/FileDO/issues">GitHub issues</a>
+    <a href="mailto:sza@ukr.net">sza@ukr.net</a>
+  </footer>
+
+</main>
+<script src="../uikit/sza-uikit.js"></script>
+<script>
+/* Progressive enhancement only: the page is complete without it. */
+(function () {
+  function openHash() {
+    var id = location.hash.slice(1);
+    var el = id && document.getElementById(id);
+    if (el && el.tagName === 'DETAILS') { el.open = true; }
+  }
+  addEventListener('hashchange', openHash);
+  openHash();
+  document.querySelectorAll('details.el').forEach(function (d) {
+    var pin = document.querySelector('.pin[href="#' + d.id + '"]');
+    if (!pin) { return; }
+    function on() { pin.classList.add('on'); d.classList.add('on'); }
+    function off() { pin.classList.remove('on'); d.classList.remove('on'); }
+    d.addEventListener('mouseenter', on); d.addEventListener('mouseleave', off);
+    d.addEventListener('focusin', on); d.addEventListener('focusout', off);
+    pin.addEventListener('mouseenter', on); pin.addEventListener('mouseleave', off);
+    pin.addEventListener('focus', on); pin.addEventListener('blur', off);
+  });
+})();
+</script>
+</body>
+</html>

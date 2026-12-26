@@ -1,0 +1,24 @@
+ok   sig: run number and free space left out
+ok   sig: a changed count still differs
+ok   sig: a changed exit code still differs
+ok   startup 45 vs 10 is hard
+ok   startup 25 vs 10 is not hard (+15 only)
+ok   startup 31 vs 10.5 is hard (2.9x, +20)
+ok   short load 900 vs 402 is hard
+ok   short load 790 vs 402 warns only (1.97x)
+ok   short load 600 vs 402 is quiet (+198)
+ok   long load 4800 vs 3012 is hard (1.6x)
+ok   long load 4400 vs 3012 warns only (1.46x)
+ok   long load 3600 vs 3012 is quiet (1.2x)
+ok   a faster load step is never slow
+ok   tier 1 at 4x is advisory only
+ok   tier 1 at 2.2x but +120 ms is quiet
+ok   tier 2 at 4x is advisory only
+ok   tier 2 at 1.8x is quiet
+ok   a step with no baseline is never slow
+ok   two samples are not a baseline yet
+ok   median ratio 1.6 over 25 steps warns only
+ok   median ratio 1.2 is quiet
+ok   a 2000 ms step is long at the default line
+ok   the same step is short when the line is 2500
+operations-selftest: PASS (run=23 skipped=0)

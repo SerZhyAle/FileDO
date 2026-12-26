@@ -12,12 +12,17 @@ Public Module ExplorerContextMenu
     Public Const GroupKeyName As String = "FileDO.ContextMenu"
     Public Const FileGroupRelPath As String = "*\shell\" & GroupKeyName
     Public Const FolderGroupRelPath As String = "Directory\shell\" & GroupKeyName
+    Public Const MachineGroupKeyName As String = "FileDO"
+    Public Const MachineFileGroupRelPath As String = "*\shell\" & MachineGroupKeyName
+    Public Const MachineFolderGroupRelPath As String = "Directory\shell\" & MachineGroupKeyName
     Public Const OwnerValueName As String = "FileDO.RegisteredBy"
-    Public Const DefaultGroupLabel As String = "FileDO.."
+    Public Const DefaultGroupLabel As String = "File DO.."
+    Public Const ContainerAppliesTo As String = "System.FileExtension:="".fd-sec"""
     Private Const EcfSeparatorBefore As Integer = &H20
     Private Const ShcneAssocChanged As Integer = &H8000000
 
     Friend RegRootForTest As String = Nothing
+    Friend MachineRegRootForTest As String = Nothing
 
     <DllImport("shell32.dll")>
     Private Sub SHChangeNotify(wEventId As Integer, uFlags As UInteger, dwItem1 As IntPtr, dwItem2 As IntPtr)
@@ -37,11 +42,13 @@ Public Module ExplorerContextMenu
         Public ReadOnly Section As Integer
         Public ReadOnly IconId As String
         Public ReadOnly DefaultSelected As Boolean
+        Public ReadOnly AppliesTo As String
 
         Friend Sub New(id As String, targetKind As String, keyName As String, labelKey As String, hintKey As String,
                        launchOp As String, guiJobKey As String, section As Integer, iconId As String,
                        defaultSelected As Boolean, Optional autoRun As Boolean = False,
-                       Optional usesCli As Boolean = False, Optional cliArgsTemplate As String = "")
+                       Optional usesCli As Boolean = False, Optional cliArgsTemplate As String = "",
+                       Optional appliesTo As String = "")
             Me.Id = id
             Me.TargetKind = targetKind
             Me.KeyName = keyName
@@ -55,6 +62,7 @@ Public Module ExplorerContextMenu
             Me.AutoRun = autoRun
             Me.UsesCli = usesCli
             Me.CliArgsTemplate = cliArgsTemplate
+            Me.AppliesTo = appliesTo
         End Sub
     End Class
 
@@ -81,9 +89,9 @@ Public Module ExplorerContextMenu
         New ContextMenuOp("file_secure", "file", "10Secure", "rail_job_secure", "ctx_op_file_secure_hint",
                           "secure", "rail_job_secure", 1, "action.secure", True),
         New ContextMenuOp("file_unsecure", "file", "20Unsecure", "rail_job_unsecure", "ctx_op_file_unsecure_hint",
-                          "unsecure", "rail_job_unsecure", 1, "action.unsecure", True),
+                          "unsecure", "rail_job_unsecure", 1, "action.unsecure", True, appliesTo:=ContainerAppliesTo),
         New ContextMenuOp("file_reveal", "file", "30Reveal", "rail_job_reveal", "ctx_op_file_reveal_hint",
-                          "reveal", "rail_job_reveal", 1, "nav.open-external", True),
+                          "reveal", "rail_job_reveal", 1, "nav.open-external", True, appliesTo:=ContainerAppliesTo),
         New ContextMenuOp("file_restore", "file", "40Restore", "rail_job_restore", "ctx_op_file_restore_hint",
                           "restore", "rail_job_restore", 1, "action.unarchive", True),
         New ContextMenuOp("file_copy", "file", "50Copy", "rail_job_copy", "ctx_op_file_copy_hint",
@@ -282,6 +290,34 @@ Public Module ExplorerContextMenu
         Return s
     End Function
 
+    Public Function IsMachineFileMenuRegistered() As Boolean
+        Return IsMachineGroupRegistered(MachineFileGroupRelPath)
+    End Function
+
+    Public Function IsMachineFolderMenuRegistered() As Boolean
+        Return IsMachineGroupRegistered(MachineFolderGroupRelPath)
+    End Function
+
+    Public Function IsMachineMenuRegistered() As Boolean
+        Return IsMachineFileMenuRegistered() OrElse IsMachineFolderMenuRegistered()
+    End Function
+
+    Private Function IsMachineGroupRegistered(relPath As String) As Boolean
+        Using classesKey = OpenMachineClassesKey()
+            If classesKey Is Nothing Then Return False
+            Using k = classesKey.OpenSubKey(relPath, False)
+                Return k IsNot Nothing
+            End Using
+        End Using
+    End Function
+
+    Private Function OpenMachineClassesKey() As RegistryKey
+        If Not String.IsNullOrEmpty(MachineRegRootForTest) Then
+            Return Registry.CurrentUser.OpenSubKey(MachineRegRootForTest & "\Classes", False)
+        End If
+        Return Registry.LocalMachine.OpenSubKey("Software\Classes", False)
+    End Function
+
     Public Function Apply(enabled As Boolean, selectedIds As IEnumerable(Of String), ByRef statusMessage As String) As Boolean
         statusMessage = Nothing
         If PackagingInfo.IsPackaged() Then
@@ -293,6 +329,8 @@ Public Module ExplorerContextMenu
             Dim guiExe = If(Environment.ProcessPath, "filedo_wpf.exe")
             Dim cliExe = ResolveCliExe(guiExe)
             Dim dict = Localization.GetDict(ShellSettings.Language())
+            Dim machineFile = IsMachineFileMenuRegistered()
+            Dim machineFolder = IsMachineFolderMenuRegistered()
             SyncRegistry(enabled, normalized, guiExe, cliExe, dict)
             ShellSettings.SetContextMenuEnabled(enabled)
             ShellSettings.SetContextMenuOps(normalized)
@@ -301,7 +339,17 @@ Public Module ExplorerContextMenu
             ElseIf normalized.Count = 0 Then
                 statusMessage = Localization.T("settings_ctx_empty")
             Else
-                statusMessage = Localization.T("settings_ctx_applied")
+                Dim wantFiles = normalized.Any(Function(id) FindById(id)?.TargetKind = "file")
+                Dim wantFolders = normalized.Any(Function(id) FindById(id)?.TargetKind = "folder")
+                Dim suppressedAny = (wantFiles AndAlso machineFile) OrElse (wantFolders AndAlso machineFolder)
+                Dim wroteAny = (wantFiles AndAlso Not machineFile) OrElse (wantFolders AndAlso Not machineFolder)
+                If suppressedAny AndAlso Not wroteAny Then
+                    statusMessage = Localization.T("settings_ctx_hklm_wins")
+                ElseIf suppressedAny Then
+                    statusMessage = Localization.T("settings_ctx_hklm_wins_partial")
+                Else
+                    statusMessage = Localization.T("settings_ctx_applied")
+                End If
             End If
             Return True
         Catch ex As Exception
@@ -311,25 +359,66 @@ Public Module ExplorerContextMenu
         End Try
     End Function
 
+    ' Re-syncs per-user FileDO.ContextMenu labels immediately after the UI language changes in Settings
+    ' when ContextMenuEnabled is active and not suppressed by HKLM (FILEDO-0869).
+    Public Sub ResyncForLanguageChange()
+        If PackagingInfo.IsPackaged() Then Return
+        If Not ShellSettings.ContextMenuEnabled() Then Return
+        If IsMachineFileMenuRegistered() AndAlso IsMachineFolderMenuRegistered() Then
+            RemoveDoubledMenus()
+            Return
+        End If
+        Dim normalized = NormalizeSelectedIds(ShellSettings.ContextMenuOps())
+        If normalized.Count = 0 Then Return
+        Try
+            Dim guiExe = If(Environment.ProcessPath, "filedo_wpf.exe")
+            Dim cliExe = ResolveCliExe(guiExe)
+            Dim dict = Localization.GetDict(ShellSettings.Language())
+            SyncRegistry(True, normalized, guiExe, cliExe, dict)
+        Catch ex As Exception
+            ShellLog.Write("resync Windows context menu language", ex)
+        End Try
+    End Sub
+
     Public Sub SyncRegistry(enabled As Boolean, selectedIds As IEnumerable(Of String),
                             guiExe As String, cliExe As String, dict As Dictionary(Of String, String))
         Dim selected As New HashSet(Of String)(NormalizeSelectedIds(selectedIds), StringComparer.Ordinal)
         Dim fileList = AllOps.Where(Function(o) o.TargetKind = "file" AndAlso selected.Contains(o.Id)).ToList()
         Dim folderList = AllOps.Where(Function(o) o.TargetKind = "folder" AndAlso selected.Contains(o.Id)).ToList()
+        Dim machineFile = IsMachineFileMenuRegistered()
+        Dim machineFolder = IsMachineFolderMenuRegistered()
+        Dim effFileList = If(enabled AndAlso Not machineFile, fileList, New List(Of ContextMenuOp)())
+        Dim effFolderList = If(enabled AndAlso Not machineFolder, folderList, New List(Of ContextMenuOp)())
 
         Dim basePath = If(String.IsNullOrEmpty(RegRootForTest), "Software\Classes", RegRootForTest & "\Classes")
-        Dim writesAnything = enabled AndAlso (fileList.Count > 0 OrElse folderList.Count > 0)
+        Dim writesAnything = effFileList.Count > 0 OrElse effFolderList.Count > 0
         If writesAnything Then
             Using classesKey = Registry.CurrentUser.CreateSubKey(basePath)
                 If classesKey Is Nothing Then Throw New IOException("Could not open " & basePath)
-                WriteGroup(classesKey, FileGroupRelPath, If(enabled, fileList, New List(Of ContextMenuOp)()), guiExe, cliExe, dict)
-                WriteGroup(classesKey, FolderGroupRelPath, If(enabled, folderList, New List(Of ContextMenuOp)()), guiExe, cliExe, dict)
+                If enabled AndAlso machineFile Then
+                    TryRemoveOwnedGroup(classesKey, FileGroupRelPath)
+                Else
+                    WriteGroup(classesKey, FileGroupRelPath, effFileList, guiExe, cliExe, dict)
+                End If
+                If enabled AndAlso machineFolder Then
+                    TryRemoveOwnedGroup(classesKey, FolderGroupRelPath)
+                Else
+                    WriteGroup(classesKey, FolderGroupRelPath, effFolderList, guiExe, cliExe, dict)
+                End If
             End Using
         Else
             Using classesKey = Registry.CurrentUser.OpenSubKey(basePath, True)
                 If classesKey IsNot Nothing Then
-                    WriteGroup(classesKey, FileGroupRelPath, New List(Of ContextMenuOp)(), guiExe, cliExe, dict)
-                    WriteGroup(classesKey, FolderGroupRelPath, New List(Of ContextMenuOp)(), guiExe, cliExe, dict)
+                    If enabled AndAlso machineFile Then
+                        TryRemoveOwnedGroup(classesKey, FileGroupRelPath)
+                    Else
+                        WriteGroup(classesKey, FileGroupRelPath, effFileList, guiExe, cliExe, dict)
+                    End If
+                    If enabled AndAlso machineFolder Then
+                        TryRemoveOwnedGroup(classesKey, FolderGroupRelPath)
+                    Else
+                        WriteGroup(classesKey, FolderGroupRelPath, effFolderList, guiExe, cliExe, dict)
+                    End If
                 End If
             End Using
         End If
@@ -338,6 +427,38 @@ Public Module ExplorerContextMenu
             SHChangeNotify(ShcneAssocChanged, 0UI, IntPtr.Zero, IntPtr.Zero)
         End If
     End Sub
+
+    ' The menu of the installer and the per-user one of an earlier start show twice in Explorer. The
+    ' per-user one goes when the program starts, not only when Settings are applied (FILEDO-0990).
+    Public Function RemoveDoubledMenus() As Boolean
+        If PackagingInfo.IsPackaged() Then Return False
+        Try
+            Dim removed = False
+            Dim basePath = If(String.IsNullOrEmpty(RegRootForTest), "Software\Classes", RegRootForTest & "\Classes")
+            Using classesKey = Registry.CurrentUser.OpenSubKey(basePath, True)
+                If classesKey Is Nothing Then Return False
+                If IsMachineFileMenuRegistered() Then removed = TryRemoveOwnedGroup(classesKey, FileGroupRelPath)
+                If IsMachineFolderMenuRegistered() Then removed = TryRemoveOwnedGroup(classesKey, FolderGroupRelPath) OrElse removed
+            End Using
+            If removed AndAlso String.IsNullOrEmpty(RegRootForTest) Then
+                SHChangeNotify(ShcneAssocChanged, 0UI, IntPtr.Zero, IntPtr.Zero)
+            End If
+            Return removed
+        Catch ex As Exception
+            ShellLog.Write("remove the doubled Explorer menu", ex)
+            Return False
+        End Try
+    End Function
+
+    Private Function TryRemoveOwnedGroup(classesKey As RegistryKey, relPath As String) As Boolean
+        Using existing = classesKey.OpenSubKey(relPath, False)
+            If existing Is Nothing Then Return False
+            Dim owner = TryCast(existing.GetValue(OwnerValueName), String)
+            If String.IsNullOrWhiteSpace(owner) Then Return False
+        End Using
+        classesKey.DeleteSubKeyTree(relPath, False)
+        Return True
+    End Function
 
     Private Sub RequireOwnedOrAbsent(classesKey As RegistryKey, relPath As String)
         Using existing = classesKey.OpenSubKey(relPath, False)
@@ -371,6 +492,9 @@ Public Module ExplorerContextMenu
                     itemKey.SetValue("", label, RegistryValueKind.String)
                     itemKey.SetValue("MUIVerb", label, RegistryValueKind.String)
                     itemKey.SetValue("MultiSelectModel", "Player", RegistryValueKind.String)
+                    If Not String.IsNullOrEmpty(op.AppliesTo) Then
+                        itemKey.SetValue("AppliesTo", op.AppliesTo, RegistryValueKind.String)
+                    End If
                     Dim iconPath = MeaningIconValue(guiExe, op.IconId)
                     If iconPath <> "" Then itemKey.SetValue("Icon", iconPath, RegistryValueKind.String)
                     If prevSection >= 0 AndAlso op.Section <> prevSection Then

@@ -1,0 +1,20 @@
+{
+  "format": "filedo-commander-scheme/1",
+  "name": "DOS Navigator Light",
+  "dark": true,
+  "cursor": "bar",
+  "folderCapitals": true,
+  "font": { "panel": "Consolas", "commandLine": "Consolas" },
+  "colors": {
+    "surface": "#3C3C3C", "text": "#AAAAAA", "folder": "#FFFFFF", "hidden": "#AAAAAA", "frame": "#FFFFFF",
+    "header.surface": "#3C3C3C", "header.text": "#FFFF55",
+    "cursor.bar": "#00AAAA", "cursor.text": "#000000", "cursor.frame": "#FFFFFF",
+    "mark.text": "#FFFF55", "mark.cursor": "#000000",
+    "keybar.surface": "#AAAAAA", "keybar.text": "#000000",
+    "cmdline.surface": "#000000", "cmdline.text": "#FFFFFF",
+    "jobs.surface": "#000000", "jobs.text": "#55FFFF",
+    "kind.archive": "#55FF55",
+    "kind.document": "#2EC02E", "kind.book": "#2EC02E", "kind.picture": "#A8A8FF"
+  },
+  "lifted": { "surface": "#555555", "kind.document": "#00AA00", "kind.book": "#00AA00", "kind.picture": "#5555FF" }
+}

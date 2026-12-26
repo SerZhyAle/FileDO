@@ -44,6 +44,9 @@ func handleCheckDuplicatesCommand(args []string) error {
 	// Everything after "cd": "from list file.lst [options]"
 	options := fileduplicates.ParseArguments(args[4:])
 	configureDuplicateRun(&options)
+	if options.RequireUnchanged {
+		return &fileduplicates.UsageError{Msg: "--require-unchanged applies to 'cd from plan' only"}
+	}
 	if gerr := checkDuplicateScopeGuardrails(options.Action); gerr != nil {
 		return gerr
 	}
@@ -234,7 +237,7 @@ func splitVerbFirstDupArgs(rest []string) (roots []string, optArgs []string, err
 			"to", "--to", "sec", "--sec", "keep-zip", "--keep-zip", "level", "--level",
 			"--prefer-dir", "-prefer-dir", "--prune-empty-dirs", "-prune-empty-dirs",
 			"--root", "-root", "--dir", "-dir",
-			"-y", "--yes", "--permanent", "--no-undo",
+			"-y", "--yes", "--permanent", "--no-undo", "--require-unchanged",
 			"old", "new", "abc", "xyz", "nohist", "no_history":
 			return true
 		}

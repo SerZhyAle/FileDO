@@ -24,6 +24,8 @@ param([switch]$Check)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
+$global:LASTEXITCODE = 0
 
 function Get-SiteCmdProp($obj, [string]$name) {
     if ($null -eq $obj) { return $null }
@@ -174,15 +176,17 @@ function Get-SiteCommandStrings {
 function Get-SiteCommandCatalog([string]$RepoRoot) {
     $utf8 = [Text.UTF8Encoding]::new($false)
     $dbPath = Join-Path $RepoRoot 'catalog\commands.json'
-    if (-not (Test-Path -LiteralPath $dbPath -PathType Leaf)) {
+    $localeFiles = [ordered]@{ en = 'en'; ru = 'ru'; ua = 'uk'; de = 'de'; fr = 'fr' }
+    $localePaths = @($localeFiles.Values | ForEach-Object { Join-Path $RepoRoot "catalog\i18n\$_.json" })
+    $missing = @(Get-FileDoMissingPath -Path (@($dbPath) + $localePaths) -PathType Leaf)
+    if ($missing -contains $dbPath) {
         throw 'catalog/commands.json is missing'
     }
     $db = [IO.File]::ReadAllText($dbPath, $utf8) | ConvertFrom-Json
-    $localeFiles = [ordered]@{ en = 'en'; ru = 'ru'; ua = 'uk'; de = 'de'; fr = 'fr' }
     $i18n = @{}
     foreach ($k in $localeFiles.Keys) {
         $lp = Join-Path $RepoRoot "catalog\i18n\$($localeFiles[$k]).json"
-        if (-not (Test-Path -LiteralPath $lp -PathType Leaf)) {
+        if ($missing -contains $lp) {
             throw "catalog/i18n/$($localeFiles[$k]).json is missing"
         }
         $i18n[$k] = [IO.File]::ReadAllText($lp, $utf8) | ConvertFrom-Json
@@ -468,9 +472,10 @@ if ($MyInvocation.InvocationName -ne '.') {
 
     $problems = [System.Collections.Generic.List[string]]::new()
     $written = 0
+    $missing = @(Get-FileDoMissingPath -Path @($pages.Keys | ForEach-Object { Join-Path $root ($_ -replace '/', '\') }) -PathType Leaf)
     foreach ($rel in $pages.Keys) {
         $full = Join-Path $root ($rel -replace '/', '\')
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { Stop-Unverified "$rel is missing" }
+        if ($missing -contains $full) { Stop-Unverified "$rel is missing" }
         $bytes = [IO.File]::ReadAllBytes($full)
         $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
         $orig = ([IO.File]::ReadAllText($full)) -replace "`r`n", "`n"

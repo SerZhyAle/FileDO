@@ -422,6 +422,28 @@ func probeWritable(dir string) error {
 	return nil
 }
 
+// capacityProgressKey holds the per-run byte counter passed through context
+// so writeCapacityFile reports live write progress without widening
+// FakeCapacityTester.
+type capacityProgressKey struct{}
+
+// withCapacityProgress returns ctx carrying progress when non-nil.
+func withCapacityProgress(ctx context.Context, progress *atomic.Int64) context.Context {
+	if progress == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, capacityProgressKey{}, progress)
+}
+
+// capacityProgressFromContext returns the byte counter attached to ctx, or nil.
+func capacityProgressFromContext(ctx context.Context) *atomic.Int64 {
+	if ctx == nil {
+		return nil
+	}
+	p, _ := ctx.Value(capacityProgressKey{}).(*atomic.Int64)
+	return p
+}
+
 // capacityContext is the stop model's context, or a background one where no
 // handler exists (unit tests).
 func capacityContext() context.Context {

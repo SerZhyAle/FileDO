@@ -98,7 +98,8 @@ if (-not $Exe) {
         (Join-Path $repo 'dist\bin\filedo_win.exe'),
         (Join-Path $repo 'msix\stage\filedo_win.exe')
     )
-    $Exe = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $absent = @(Get-FileDoMissingPath -Path $candidates)
+    $Exe = $candidates | Where-Object { $absent -notcontains $_ } | Select-Object -First 1
     if (-not $Exe) { $Exe = $candidates[0] }
 } else {
     $Exe = Resolve-CallerPath $Exe $basePwd
@@ -111,19 +112,19 @@ function Stop-Demo([int]$code, [string]$msg) {
     if ($code -eq 2) { Write-Host "make-demo: COULD NOT START ($msg)" -ForegroundColor Yellow } else { Write-Host "make-demo: FAIL ($msg)" -ForegroundColor Red }
     exit $code
 }
-if (-not (Test-Path -LiteralPath $Exe)) { Stop-Demo 2 "$Exe not found (pass -Exe)" }
-foreach ($need in @('filedo.exe')) {
-    if (-not (Test-Path (Join-Path (Split-Path $Exe -Parent) $need))) { Stop-Demo 2 "$need is not beside $Exe" }
-}
+$cliBeside = Join-Path (Split-Path $Exe -Parent) 'filedo.exe'
+$absent = @(Get-FileDoMissingPath -Path @($Exe, $cliBeside))
+if ($absent -contains $Exe) { Stop-Demo 2 "$Exe not found (pass -Exe)" }
+if ($absent -contains $cliBeside) { Stop-Demo 2 "filedo.exe is not beside $Exe" }
 if (Test-FileDoProcessRunning -Name 'filedo_win.exe') { Stop-Demo 2 'a filedo_win window is already open; a second launch hands over to it (single instance)' }
 $ffmpeg = (Get-Command ffmpeg -ErrorAction SilentlyContinue).Source
 if (-not $ffmpeg) {
     $wingetFfmpeg = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\ffmpeg.exe'
-    if (Test-Path -LiteralPath $wingetFfmpeg) { $ffmpeg = $wingetFfmpeg }
+    if (Test-FileDoPath $wingetFfmpeg) { $ffmpeg = $wingetFfmpeg }
 }
 if (-not $ffmpeg) { Stop-Demo 2 'ffmpeg is not on PATH (on the stage run: windows-stage.ps1 setup -Package Gyan.FFmpeg)' }
 if ($Drive -notmatch '^[A-Za-z]:$') { Stop-Demo 2 "-Drive '$Drive' is not a drive letter like T:" }
-if (Test-Path "$Drive\") { Stop-Demo 2 "$Drive is in use; pass a free letter with -Drive" }
+if (Test-FileDoPath "$Drive\") { Stop-Demo 2 "$Drive is in use; pass a free letter with -Drive" }
 $version = (& (Join-Path (Split-Path $Exe -Parent) 'filedo.exe') version 2>&1 | Select-Object -First 1)
 Write-Host "make-demo: recording $Exe ($version)"
 
@@ -321,9 +322,9 @@ $grabber = {
 }
 
 # ---- demo data ----------------------------------------------------------------------------------------------
-if (Test-Path -LiteralPath $WorkDir) { Remove-FileDoItem -Path $WorkDir -Permanent }
+if (Test-FileDoPath $WorkDir) { Remove-FileDoItem -Path $WorkDir -Permanent }
 $driveDir = Join-Path $WorkDir 'drive'; $frames = Join-Path $WorkDir 'frames'; $stateDir = Join-Path $WorkDir 'state'
-foreach ($d in (Join-Path $driveDir 'Photos\2025'), (Join-Path $driveDir 'Photos\Phone backup'), (Join-Path $driveDir 'Photos\Holiday'), $frames, $stateDir) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
+foreach ($d in (Join-Path $driveDir 'Photos\2025'), (Join-Path $driveDir 'Photos\Phone backup'), (Join-Path $driveDir 'Photos\Holiday'), $frames, $stateDir) { New-FileDoDirectory -Path $d }
 $rnd = New-Object System.Random 2611
 $photos = @(foreach ($i in 0..23) {
     $p = Join-Path $driveDir ('Photos\2025\IMG_{0}.jpg' -f (2041 + $i * 3))
@@ -334,7 +335,7 @@ foreach ($i in 2, 5, 9, 13, 17) { Copy-FileDoItem -Source $photos[$i] -Destinati
 $names = @{ 4 = 'beach.jpg'; 9 = 'harbour.jpg'; 20 = 'sunset.jpg' }
 foreach ($i in $names.Keys) { Copy-FileDoItem -Source $photos[$i] -Destination (Join-Path $driveDir ('Photos\Holiday\' + $names[$i])) -Replace -Permanent }
 foreach ($n in 'family.jpg', 'old town.jpg') { $bytes = New-Object byte[] ($rnd.Next(1800000, 4600000)); $rnd.NextBytes($bytes); [IO.File]::WriteAllBytes((Join-Path $driveDir "Photos\Holiday\$n"), $bytes) }
-Write-Host "  demo files: $((Get-ChildItem $driveDir -Recurse -File).Count) under $Drive\Photos (7 groups of copies, 8 duplicates)"
+Write-Host "  demo files: $(@(Get-FileDoListing -Path $driveDir -Recurse).Count) under $Drive\Photos (7 groups of copies, 8 duplicates)"
 
 # ---- the run ------------------------------------------------------------------------------------------------
 $snapshot = Get-Snapshot
@@ -344,7 +345,7 @@ $script:proc = $null
 $sync = [hashtable]::Synchronized(@{ Stop = $false; Times = (New-Object System.Collections.ArrayList); Clock = [Diagnostics.Stopwatch]::StartNew() })
 $ps = $null; $handle = $null
 subst $Drive $driveDir
-if (-not (Test-Path "$Drive\")) { Restore-Snapshot $snapshot; Stop-Demo 2 "subst $Drive failed" }
+if (-not (Test-FileDoPath "$Drive\")) { Restore-Snapshot $snapshot; Stop-Demo 2 "subst $Drive failed" }
 try {
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen
     if ($Monitor) { $screen = [System.Windows.Forms.Screen]::AllScreens | Where-Object { $_.DeviceName -eq $Monitor } | Select-Object -First 1; if (-not $screen) { throw "no display named '$Monitor'" } }
@@ -415,13 +416,18 @@ try {
 } finally {
     $sync.Stop = $true
     if ($ps) { try { [void]$ps.EndInvoke($handle) } catch { if (-not $failure) { $failure = "frame grabber: $($_.Exception.Message)" } }; $ps.Dispose() }
-    if ($script:proc -and -not $script:proc.HasExited) { Stop-Process -Id $script:proc.Id -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Milliseconds 600
+    if ($script:proc -and -not $script:proc.HasExited) { Stop-FileDoProcess -ProcessId $script:proc.Id -Name ([IO.Path]::GetFileName($Exe)) }
+    if ($script:proc) { [void](Wait-FileDoPid -ProcessId $script:proc.Id) }
     Restore-Snapshot $snapshot
     subst $Drive /d
     $la = Join-Path $env:LOCALAPPDATA 'FileDO'
-    Get-ChildItem $la -File -Filter 'filedo_win.session-*.log' -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $t0 } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
-    foreach ($d in 'runs', 'reports') { Get-ChildItem (Join-Path $la $d) -File -ErrorAction SilentlyContinue | Where-Object { $_.CreationTime -ge $t0 } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force } }
+    $subs = @('runs', 'reports' | ForEach-Object { Join-Path $la $_ })
+    $absent = @(Get-FileDoMissingPath -Path (@($la) + $subs))
+    $made = @(
+        if ($absent -notcontains $la) { Get-FileDoListing -Path $la -Name 'filedo_win.session-*.log' }
+        foreach ($sub in $subs) { if ($absent -notcontains $sub) { Get-FileDoListing -Path $sub } }
+    )
+    foreach ($f in $made | Where-Object { [IO.File]::GetCreationTime($_) -ge $t0 }) { Remove-FileDoItem -Path $f -Permanent }
     Write-Host '  settings restored, demo drive removed, the run''s session log and event files deleted'
 }
 if ($failure) { Stop-Demo 1 $failure }
@@ -494,9 +500,9 @@ $jq = New-Object System.Drawing.Imaging.EncoderParameters(1)
 $jq.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]90)
 $src.Save($poster, ($sync.Jpeg), $jq); $src.Dispose()
 
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir
 foreach ($f in $mp4, $gif, $poster) { Copy-FileDoItem -Source $f -Destination $OutDir -Replace -Permanent }
-foreach ($f in 'demo.mp4', 'demo.gif', 'demo-poster.jpg') { $fi = Get-Item (Join-Path $OutDir $f); Write-Host ("  {0,-16} {1,10:N0} bytes" -f $fi.Name, $fi.Length) }
+foreach ($f in 'demo.mp4', 'demo.gif', 'demo-poster.jpg') { Write-Host ("  {0,-16} {1,10:N0} bytes" -f $f, (Get-FileDoFileSize -Path (Join-Path $OutDir $f))) }
 if (-not $KeepWork) { Remove-FileDoItem -Path $WorkDir -Permanent -IgnoreErrors }
 Write-Host ("make-demo: PASS ({0:N1} s recorded with {1}; written to {2})" -f ($times[-1] / 1000.0), $version, $OutDir) -ForegroundColor Green
 exit 0
