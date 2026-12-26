@@ -12,7 +12,10 @@ $packageArgs = @{
 }
 Install-ChocolateyZipPackage @packageArgs
 
-# filedo_win is the window app: its shim must not hold a console open.
-Get-ChildItem -Path $toolsDir -Recurse -Filter 'filedo_win.exe' | ForEach-Object {
-  New-Item -ItemType File -Path "$($_.FullName).gui" -Force | Out-Null
+# The window apps: their shims must not hold a console open. A helper the programs start themselves gets no shim.
+$commands = 'filedo.exe', 'filedo_check.exe', 'filedo_fill.exe', 'filedo_test.exe'
+$windows = 'filedo_win.exe', 'filedo_commander.exe'
+Get-ChildItem -Path $toolsDir -Recurse -Filter '*.exe' | ForEach-Object {
+  if ($windows -contains $_.Name) { New-Item -ItemType File -Path "$($_.FullName).gui" -Force | Out-Null }
+  elseif ($commands -notcontains $_.Name) { New-Item -ItemType File -Path "$($_.FullName).ignore" -Force | Out-Null }
 }
