@@ -74,7 +74,7 @@ A window for every task and the filedo command for any terminal - one engine beh
 Interface in English, Russian, Ukrainian, German and French
 
 @@Feature10
-Open source, no network access, no telemetry, no ads, no accounts
+Open source, no telemetry, no ads, no account needed; it uses the network only when you ask
 
 @@SearchTerm1
 fake usb test

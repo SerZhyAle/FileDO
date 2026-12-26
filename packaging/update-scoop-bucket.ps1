@@ -124,7 +124,8 @@ function Add-CommanderParts([string]$text) {
         # FILEDO-0424: Scoop replaces files with the programs running and would cut a job mid-file; the update
         # refuses instead and names the tray command that stops the jobs at a safe point.
         @{ Name = 'pre_install safe-exit refusal'; Has = '"pre_install"\s*:\s*\[[^\]]*Stop at a safe point and exit'
-           Re = '(\r?\n)([ \t]*)("architecture"\s*:)'
+           # The autoupdate block has an "architecture" of its own; only the top-level one stands before it.
+           Re = '(\r?\n)([ \t]*)("architecture"\s*:)(?=[\s\S]*"autoupdate"\s*:)'
            New = '${1}${2}"pre_install": [${1}${2}    "if (Get-Process -Name filedo_win, filedo_commander -ErrorAction SilentlyContinue) { error ''FileDO is running. Choose Stop at a safe point and exit in the FileDO tray menu, then run the update again.''; break }"${1}${2}],${1}${2}${3}' }
     )
     foreach ($p in $parts) {

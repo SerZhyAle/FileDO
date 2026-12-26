@@ -72,7 +72,7 @@ Ein Fenster für jede Aufgabe und der Befehl filedo für jedes Terminal - eine E
 Oberfläche auf Englisch, Russisch, Ukrainisch, Deutsch und Französisch
 
 @@Feature10
-Open Source, kein Netzwerkzugriff, keine Telemetrie, keine Werbung, keine Konten
+Open Source, keine Telemetrie, keine Werbung, kein Konto nötig; Netzwerk nur auf Ihren Wunsch
 
 @@SearchTerm1
 fake usb stick erkennen

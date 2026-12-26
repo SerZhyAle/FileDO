@@ -72,7 +72,7 @@ Une fenêtre pour chaque tâche et la commande filedo pour n'importe quel termin
 Interface en anglais, russe, ukrainien, allemand et français
 
 @@Feature10
-Code source ouvert, sans accès au réseau, sans télémétrie, sans publicité, sans compte
+Code source ouvert, sans télémétrie, sans publicité, sans compte obligatoire ; réseau utilisé seulement à votre demande
 
 @@SearchTerm1
 fausse clé usb
