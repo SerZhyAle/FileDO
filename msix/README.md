@@ -221,16 +221,14 @@ deck file: fix the deck, never the console.
    (ours ends with the GitHub link in all five languages - the designated place is the support website
    field on Properties), and product features are capped at 200 characters and 20 items.
 
-**Where the listing stands (2026-12-16).** Submission 11 (`26.1216.1400`, WPF window release) was sent to
-certification on 2026-12-16 with updated copy for `en-us`, `ru` and `uk` (patched into the 3-language export
-by hand because `de` and `fr` are still marked Removed in Partner Center), while `en-us`, `ru` and `uk` still
-show the five 2026-10-01 WinForms screenshots. Do not cancel or edit Submission 11. Local repository assets are
-now ready for the next submission once Submission 11 reaches `Published`: all 25 WPF screenshots in
-`msix/screenshots/` were captured on the stage machine (`en-us`, `ru`, `uk`, `de`, `fr`, 1600x1000, dark),
-`msix/listing/*.txt` carries current copy within the 21-word search-term cap in all five locales, and
-`msix/store-logos/{en-us,ru,uk,de,fr}/` holds the rendered Store logo sets.
+**Where the listing stands (2026-12-26).** Submission 12 (`26.1226.100`, the first package with FileDO Commander)
+was sent to certification on 2026-12-26. Its listing has five languages (`en-us`, `ru`, `uk`, `de`, `fr`), each with
+the current copy, six screenshots (Commander first) and the five Store logos; the export after the upload shows
+every cell filled. How it was done: `de` and `fr` are added on the languages page and kept only by its **Save**;
+the CSV import carries the texts; on each language page an upload into a screenshot's own card replaces that
+picture in place, and the empty card adds one.
 
-**Replacing existing screenshots and re-adding `de` and `fr` (next submission after Submission 11 is Published).**
+**Replacing existing screenshots and adding a language by CSV (the route Submission 12 did not need).**
 `build-store-listing-csv.ps1` never overwrites an existing screenshot asset URL cell (`WINDOWS-STORE` 0.3 item A)
 and refuses an export that lacks a shipped language column (`WINDOWS-STORE` rule 7). Run these steps in order:
 
