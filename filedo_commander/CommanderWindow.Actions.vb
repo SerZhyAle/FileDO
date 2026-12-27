@@ -215,7 +215,7 @@ Partial Public NotInheritable Class CommanderWindow
             Return False
         End If
         If OnDeviceFolder(action, c) Then
-            LogAction(If(OnDeviceDeletes.Contains(action.Id) OrElse action.Id = "folder.new", "action", "refused"), action.Id, c)
+            LogAction(If(IsAllowedOnDevice(action.Id), "action", "refused"), action.Id, c)
             Return True
         End If
         If RefusedInContainer(action, c) Then Return LogRefused(action.Id, c)
@@ -466,7 +466,10 @@ Partial Public NotInheritable Class CommanderWindow
 
     Private Sub GoToHotlistEntry(n As Integer)
         Dim folders = Hotlist.Lines.Where(Function(l) l.Kind = HotlistKind.Entry).ToList()
-        If n >= 1 AndAlso n <= folders.Count Then ActiveHost.NavigateTo(folders(n - 1).ExpandedFolder())
+        If n >= 1 AndAlso n <= folders.Count Then
+            ActiveHost.NavigateTo(folders(n - 1).ExpandedFolder())
+            FocusPanel(ActiveHost)
+        End If
     End Sub
 
     ' ---- FILEDO-0621: long-press right-button tree context menu ------------------------------------
@@ -496,58 +499,84 @@ Partial Public NotInheritable Class CommanderWindow
         menu.IsOpen = True
     End Sub
 
+    Friend Shared ReadOnly SelectionFileActionIds As String() = {
+        "file.open", "file.view", "file.edit", "files.copy", "files.move",
+        "file.rename", "folder.new", "files.delete", "tool.wipe",
+        "files.attributes", "panel.size"
+    }
+
+    Friend Shared ReadOnly SelectionSelectActionIds As String() = {
+        "mark.all", "mark.none", "mark.invert", "mark.mask"
+    }
+
+    Friend Shared Function SelectionContextActionIds() As IReadOnlyList(Of String)
+        Return SelectionFileActionIds.Concat(SelectionSelectActionIds).ToList()
+    End Function
+
     Friend Function BuildSelectionContextMenu(host As PanelHost, screenPoint As Point) As ContextMenu
         Dim menu As New ContextMenu()
+        Dim budget = MenuItemBudget()
         Dim folder = host.View.Folder
         Dim context = ActionContext.ForSelection(folder, host.View.List.Items, host.View.List.CursorItem)
         context.Host = host
         context.OtherHost = If(host Is LeftHost, RightHost, LeftHost)
 
-        Dim addActionBranch = Sub(branchTitle As String, ids As String())
-                                  Dim branch As New MenuItem() With {.Header = branchTitle}
+        Dim addActionBranch = Sub(branchTitle As String, branchGlyph As String, branchTag As String, ids As String())
+                                  Dim branch As New MenuItem() With {.Header = branchTitle, .Tag = branchTag}
+                                  SetMenuIcon(branch, branchGlyph)
                                   For Each id In ids
                                       Dim a = Actions.Find(id)
                                       If a Is Nothing OrElse Not a.CanRun OrElse Not context.Fits(a) Then Continue For
                                       Dim act = a
-                                      Dim mi As New MenuItem() With {.Header = act.Name(LanguageCode)}
+                                      Dim mi As New MenuItem() With {
+                                          .Header = act.Name(LanguageCode).Replace("_", "__"),
+                                          .InputGestureText = Bindings.KeyText(act.Id),
+                                          .IsEnabled = act.IsEnabled Is Nothing OrElse act.IsEnabled.Invoke(),
+                                          .Tag = act.Id
+                                      }
+                                      SetMenuIcon(mi, If(MenuGlyphs.ForAction(act.Id), branchGlyph))
                                       AddHandler mi.Click, Sub() RunAction(act)
                                       branch.Items.Add(mi)
                                   Next
                                   If branch.Items.Count > 0 Then
-                                      MenuGrouping.EnsureSubmenuLimit(branch, LanguageCode, branchTitle)
+                                      MenuGrouping.EnsureSubmenuLimit(branch, LanguageCode, branchTitle, budget, MenuIconFactory(branchGlyph))
                                       menu.Items.Add(branch)
                                   End If
                               End Sub
 
-        addActionBranch(CommanderText.T("cmd_menu_file", LanguageCode), {
-            "file.open", "file.view", "file.edit", "file.copy", "file.move",
-            "file.rename", "file.newFolder", "file.delete", "file.wipe",
-            "file.attributes", "file.folderSize"
-        })
+        addActionBranch(CommanderText.T("cmd_menu_file", LanguageCode), MenuGlyphs.ForRole("ctx.file"), "ctx.file", SelectionFileActionIds)
 
-        addActionBranch(CommanderText.T("cmd_menu_select", LanguageCode), {
-            "select.all", "select.none", "select.invert", "select.pattern"
-        })
+        addActionBranch(CommanderText.T("cmd_menu_select", LanguageCode), MenuGlyphs.ForRole("ctx.select"), "ctx.select", SelectionSelectActionIds)
 
-        Dim tools = ToolMenuExtras(context).ToList()
+        Dim tools = ToolMenuActionExtras(context).ToList()
         If tools.Count > 0 Then
             Dim toolsTitle = CommanderText.T("cmd_menu_tools", LanguageCode)
+            Dim toolsGlyph = MenuGlyphs.ForRole("ctx.tools")
             Dim toolsBranch As New MenuItem() With {.Header = toolsTitle}
-            For Each pair In tools
-                Dim run = pair.Item2
-                Dim mi As New MenuItem() With {.Header = pair.Item1.Replace("_", "__")}
+            SetMenuIcon(toolsBranch, toolsGlyph)
+            For Each entry In tools
+                Dim run = entry.Item3
+                Dim mi As New MenuItem() With {
+                    .Header = entry.Item2.Replace("_", "__"),
+                    .InputGestureText = Bindings.KeyText(entry.Item1),
+                    .Tag = entry.Item1
+                }
+                SetMenuIcon(mi, If(MenuGlyphs.ForAction(entry.Item1), toolsGlyph))
                 AddHandler mi.Click, Sub() run()
                 toolsBranch.Items.Add(mi)
             Next
-            MenuGrouping.EnsureSubmenuLimit(toolsBranch, LanguageCode, toolsTitle)
+            MenuGrouping.EnsureSubmenuLimit(toolsBranch, LanguageCode, toolsTitle, budget, MenuIconFactory(toolsGlyph))
             menu.Items.Add(toolsBranch)
         End If
 
         Dim programs = ProgramMenuItems(context).ToList()
         If programs.Count > 0 Then
             Dim progTitle = CommanderText.T("cmd_menu_programs", LanguageCode)
+            Dim progGlyph = MenuGlyphs.ForRole("ctx.programs")
+            Dim progIconFactory = MenuIconFactory(progGlyph)
             Dim progBranch As New MenuItem() With {.Header = progTitle}
-            If programs.Count <= MenuGrouping.MaxFlatItems Then
+            SetMenuIcon(progBranch, progGlyph)
+            If programs.Count <= budget Then
                 For Each extra In programs
                     If extra.SeparatorBefore AndAlso progBranch.Items.Count > 0 Then
                         progBranch.Items.Add(New Separator())
@@ -579,46 +608,61 @@ Partial Public NotInheritable Class CommanderWindow
                         For Each extra In bucket
                             subItems.Add(MakeProgramContextMenuItem(extra))
                         Next
-                        grouped.Add(MenuGrouping.MakeGroup(groupName, MenuGrouping.PartitionItems(subItems, LanguageCode, groupName).Cast(Of Control)()))
+                        grouped.Add(MenuGrouping.MakeGroup(groupName, MenuGrouping.PartitionItems(subItems, LanguageCode, groupName, budget, progIconFactory).Cast(Of Control)(), iconFactory:=progIconFactory))
                     End If
                 Next
-                MenuGrouping.AddPartitioned(progBranch.Items, grouped, LanguageCode, progTitle)
+                MenuGrouping.AddPartitioned(progBranch.Items, grouped, LanguageCode, progTitle, budget, progIconFactory)
             End If
             menu.Items.Add(progBranch)
         End If
 
+        Dim assistGlyph = MenuGlyphs.ForRole("ctx.assistant")
         Dim assistants = AssistantContextMenuItems(context)
         If assistants.Count = 1 Then
             Dim singleAssistant = assistants(0)
             Dim run = singleAssistant.Run
             Dim caption = String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("assistant.openSingle", LanguageCode), singleAssistant.Text)
             Dim mi As New MenuItem() With {.Header = caption.Replace("_", "__"), .Tag = singleAssistant.ActionId}
+            If Not String.IsNullOrWhiteSpace(singleAssistant.IconPath) AndAlso File.Exists(singleAssistant.IconPath) Then
+                Dim img = ShellIcons.Load(singleAssistant.IconPath, 0, False)
+                If img IsNot Nothing Then mi.Icon = New Image() With {.Source = img, .Width = MenuIconSize, .Height = MenuIconSize}
+            End If
+            If mi.Icon Is Nothing Then SetMenuIcon(mi, assistGlyph)
             If run IsNot Nothing Then AddHandler mi.Click, Sub() run()
             menu.Items.Add(mi)
         ElseIf assistants.Count > 1 Then
             Dim assistTitle = CommanderText.T("cmd_menu_assistant", LanguageCode)
             Dim assistBranch As New MenuItem() With {.Header = assistTitle, .Tag = "menu.assistant"}
+            SetMenuIcon(assistBranch, assistGlyph)
             For Each extra In assistants
                 Dim run = extra.Run
                 Dim mi As New MenuItem() With {.Header = extra.Text.Replace("_", "__"), .Tag = extra.ActionId}
+                If Not String.IsNullOrWhiteSpace(extra.IconPath) AndAlso File.Exists(extra.IconPath) Then
+                    Dim img = ShellIcons.Load(extra.IconPath, 0, False)
+                    If img IsNot Nothing Then mi.Icon = New Image() With {.Source = img, .Width = MenuIconSize, .Height = MenuIconSize}
+                End If
+                If mi.Icon Is Nothing Then SetMenuIcon(mi, assistGlyph)
                 If run IsNot Nothing Then AddHandler mi.Click, Sub() run()
                 assistBranch.Items.Add(mi)
             Next
-            MenuGrouping.EnsureSubmenuLimit(assistBranch, LanguageCode, assistTitle)
+            MenuGrouping.EnsureSubmenuLimit(assistBranch, LanguageCode, assistTitle, budget, MenuIconFactory(assistGlyph))
             menu.Items.Add(assistBranch)
         End If
 
         Dim sends = SendMenuExtras(context).ToList()
         If sends.Count > 0 Then
             Dim sendTitle = CommanderText.T("cmd_menu_send", LanguageCode)
+            Dim sendGlyph = MenuGlyphs.ForRole("ctx.send")
             Dim sendBranch As New MenuItem() With {.Header = sendTitle}
+            SetMenuIcon(sendBranch, sendGlyph)
             For Each pair In sends
                 Dim run = pair.Item2
                 Dim mi As New MenuItem() With {.Header = pair.Item1.Replace("_", "__")}
+                SetMenuIcon(mi, sendGlyph)
                 AddHandler mi.Click, Sub() run()
                 sendBranch.Items.Add(mi)
             Next
-            MenuGrouping.EnsureSubmenuLimit(sendBranch, LanguageCode, sendTitle)
+            MenuGrouping.EnsureSubmenuLimit(sendBranch, LanguageCode, sendTitle, budget, MenuIconFactory(sendGlyph))
             menu.Items.Add(sendBranch)
         End If
 
@@ -626,7 +670,12 @@ Partial Public NotInheritable Class CommanderWindow
         Dim publish = PublishMenuExtra(context)
         If publish IsNot Nothing Then
             Dim publishRun = publish.Item2
-            Dim publishItem As New MenuItem() With {.Header = publish.Item1.Replace("_", "__"), .Tag = "devices.publishFolder"}
+            Dim publishItem As New MenuItem() With {
+                .Header = publish.Item1.Replace("_", "__"),
+                .InputGestureText = Bindings.KeyText("devices.publishFolder"),
+                .Tag = "devices.publishFolder"
+            }
+            SetMenuIcon(publishItem, MenuGlyphs.ForRole("ctx.publish"))
             AddHandler publishItem.Click, Sub() publishRun()
             menu.Items.Add(publishItem)
         End If
@@ -635,14 +684,17 @@ Partial Public NotInheritable Class CommanderWindow
         Dim addonActions = AddonMenuItems(context)
         If addonActions.Count > 0 Then
             Dim addonTitle = AddonTexts.T("addon.menu", LanguageCode)
+            Dim addonGlyph = MenuGlyphs.ForRole("ctx.addons")
             Dim addonBranch As New MenuItem() With {.Header = addonTitle, .Tag = "menu.addons"}
+            SetMenuIcon(addonBranch, addonGlyph)
             For Each extra In addonActions
                 Dim run = extra.Run
                 Dim mi As New MenuItem() With {.Header = extra.Text.Replace("_", "__"), .Tag = extra.ActionId}
+                SetMenuIcon(mi, addonGlyph)
                 If run IsNot Nothing Then AddHandler mi.Click, Sub() run()
                 addonBranch.Items.Add(mi)
             Next
-            MenuGrouping.EnsureSubmenuLimit(addonBranch, LanguageCode, addonTitle)
+            MenuGrouping.EnsureSubmenuLimit(addonBranch, LanguageCode, addonTitle, budget, MenuIconFactory(addonGlyph))
             menu.Items.Add(addonBranch)
         End If
 
@@ -650,29 +702,37 @@ Partial Public NotInheritable Class CommanderWindow
             Dim wlItems As New List(Of MenuItem)()
             If context.CursorItem IsNot Nothing AndAlso Not context.CursorItem.IsParent AndAlso Not String.IsNullOrEmpty(WorkingList.ParentFolderOf(context.CursorItem)) Then
                 Dim openFolderItem As New MenuItem() With {.Header = CommanderText.T("wl.openFolder", LanguageCode)}
+                SetMenuIcon(openFolderItem, MenuGlyphs.ForRole("wl.openFolder"))
                 AddHandler openFolderItem.Click, Sub() OpenWorkingListItemFolder(host)
                 wlItems.Add(openFolderItem)
             End If
             If context.Items.Count > 0 Then
                 Dim removeItem As New MenuItem() With {.Header = CommanderText.T("wl.remove", LanguageCode)}
+                SetMenuIcon(removeItem, MenuGlyphs.ForRole("wl.remove"))
                 AddHandler removeItem.Click, Sub() RemoveSelectedFromWorkingList(host)
                 wlItems.Add(removeItem)
             End If
             Dim saveItem As New MenuItem() With {.Header = CommanderText.T("wl.save", LanguageCode)}
+            SetMenuIcon(saveItem, MenuGlyphs.ForRole("wl.save"))
             AddHandler saveItem.Click, Sub() SaveActiveWorkingList(host)
             wlItems.Add(saveItem)
             Dim saveAsItem As New MenuItem() With {.Header = CommanderText.T("wl.saveAs", LanguageCode)}
+            SetMenuIcon(saveAsItem, MenuGlyphs.ForRole("wl.saveAs"))
             AddHandler saveAsItem.Click, Sub() SaveActiveWorkingListToFile(host)
             wlItems.Add(saveAsItem)
             Dim loadItem As New MenuItem() With {.Header = CommanderText.T("wl.load", LanguageCode)}
+            SetMenuIcon(loadItem, MenuGlyphs.ForRole("wl.load"))
             AddHandler loadItem.Click, Sub() ShowSavedWorkingListsMenu(host)
             wlItems.Add(loadItem)
             Dim clearItem As New MenuItem() With {.Header = CommanderText.T("wl.clear", LanguageCode)}
+            SetMenuIcon(clearItem, MenuGlyphs.ForRole("wl.clear"))
             AddHandler clearItem.Click, Sub() ClearWorkingList(host)
             wlItems.Add(clearItem)
             If menu.Items.Count > 0 Then menu.Items.Add(New Separator())
-            If MenuGrouping.CountSelectable(menu.Items) + wlItems.Count + 1 > MenuGrouping.MaxFlatItems Then
-                menu.Items.Add(MenuGrouping.MakeGroup(CommanderText.T("wl.defaultName", LanguageCode), wlItems.Cast(Of Control)()))
+            Dim wlTitle = CommanderText.T("wl.defaultName", LanguageCode)
+            Dim wlIconFactory = MenuIconFactory(MenuGlyphs.ForRole("ctx.workingList"))
+            If MenuGrouping.CountSelectable(menu.Items) + wlItems.Count + 1 > budget Then
+                menu.Items.Add(MenuGrouping.MakeGroup(wlTitle, MenuGrouping.PartitionItems(wlItems, LanguageCode, wlTitle, budget, wlIconFactory).Cast(Of Control)(), iconFactory:=wlIconFactory))
             Else
                 For Each mi In wlItems
                     menu.Items.Add(mi)
@@ -681,22 +741,29 @@ Partial Public NotInheritable Class CommanderWindow
         End If
         If menu.Items.Count > 0 Then menu.Items.Add(New Separator())
         If Not WorkingListStore.IsWorkingListPath(folder) AndAlso
-           MenuGrouping.CountSelectable(menu.Items) + 2 <= MenuGrouping.MaxFlatItems AndAlso WorkingLists.HasSaved() Then
+           MenuGrouping.CountSelectable(menu.Items) + 2 <= budget AndAlso WorkingLists.HasSaved() Then
             menu.Items.Add(OpenSavedListItem(host))
         End If
         If CanOpenInTotalCommander() AndAlso Not WorkingListStore.IsWorkingListPath(folder) AndAlso
            Not Places.IsInsideArchive(folder) AndAlso Not AddonPlace.IsAddonPath(folder) AndAlso Directory.Exists(folder) AndAlso
-           MenuGrouping.CountSelectable(menu.Items) + 2 <= MenuGrouping.MaxFlatItems Then
+           MenuGrouping.CountSelectable(menu.Items) + 2 <= budget Then
             Dim tcAction = Actions.Find("app.openTotalCommander")
             If tcAction IsNot Nothing Then
                 Dim tcItem As New MenuItem() With {
                     .Header = ActionTexts.ActionName("app.openTotalCommander", LanguageCode).Replace("_", "__"),
+                    .InputGestureText = Bindings.KeyText("app.openTotalCommander"),
                     .Tag = "app.openTotalCommander"}
+                SetMenuIcon(tcItem, MenuGlyphs.ForAction("app.openTotalCommander"))
                 AddHandler tcItem.Click, Sub() RunAction(tcAction)
                 menu.Items.Add(tcItem)
             End If
         End If
-        Dim explorerItem As New MenuItem() With {.Header = CommanderText.T("cmd_menu_explorer", LanguageCode)}
+        Dim explorerItem As New MenuItem() With {
+            .Header = CommanderText.T("cmd_menu_explorer", LanguageCode),
+            .InputGestureText = Bindings.KeyText("panel.explorer"),
+            .Tag = "panel.explorer"
+        }
+        SetMenuIcon(explorerItem, MenuGlyphs.ForRole("ctx.explorer"))
         AddHandler explorerItem.Click, Sub() ShowExplorerMenu(host, screenPoint)
         menu.Items.Add(explorerItem)
 
@@ -711,6 +778,26 @@ Partial Public NotInheritable Class CommanderWindow
         menu.IsOpen = True
     End Sub
 
+    ' Immediate letter jump and Esc focus return for the Alt+F1 / Alt+F2 drive menu (works in flat and grouped modes).
+    Friend Function TryDriveMenuLetterJump(menu As ContextMenu, host As PanelHost, key As Key, modifiers As ModifierKeys,
+                                             drives As IReadOnlyList(Of DriveEntry)) As Boolean
+        If modifiers <> ModifierKeys.None Then Return False
+        If key = Key.Escape Then
+            If menu IsNot Nothing Then menu.IsOpen = False
+            ReturnToPanel()
+            Return True
+        End If
+        If key < Key.A OrElse key > Key.Z OrElse drives Is Nothing Then Return False
+        Dim letter = ChrW(AscW("A"c) + (CInt(key) - CInt(Key.A))) & ":"
+        Dim entry = drives.FirstOrDefault(Function(d) String.Equals(d.Letter, letter, StringComparison.OrdinalIgnoreCase))
+        If entry Is Nothing Then Return False
+        If menu IsNot Nothing Then menu.IsOpen = False
+        SetActive(host Is RightHost)
+        host.GoToDrive(entry.Root)
+        FocusPanel(host)
+        Return True
+    End Function
+
     ' drives: the list to show; Nothing = the host's current drives (the self-test passes its own, so the row does not depend on the machine).
     Friend Function BuildDriveMenu(host As PanelHost, Optional drives As IReadOnlyList(Of DriveEntry) = Nothing) As ContextMenu
         Dim menu As New ContextMenu()
@@ -718,13 +805,28 @@ Partial Public NotInheritable Class CommanderWindow
         Dim shownDrives = If(drives, host.Drives)
         For Each d In shownDrives
             Dim entry = d
-            Dim mi As New MenuItem() With {.Header = "_" & entry.Letter.TrimEnd(":"c) & "  " & entry.Describe(LanguageCode, CultureFor(LanguageCode))}
+            Dim mi As New MenuItem() With {.Header = "_" & entry.Letter.TrimEnd(":"c) & "  " & entry.Describe(LanguageCode, CultureFor(LanguageCode)).Replace("_", "__")}
+            SetMenuIcon(mi, MenuGlyphs.ForDriveType(entry.Kind))
             AddHandler mi.Click, Sub()
                                      SetActive(host Is RightHost)
                                      host.GoToDrive(entry.Root)
+                                     FocusPanel(host)
                                  End Sub
             driveItems.Add(mi)
         Next
+        ' FILEDO-1652: the linked devices stand with the drives.
+        driveItems.AddRange(LinkedDeviceMenuItems(host))
+        AddHandler menu.PreviewKeyDown,
+            Sub(s, e)
+                Dim k = If(e.Key = Key.System, e.SystemKey, e.Key)
+                If TryDriveMenuLetterJump(menu, host, k, Keyboard.Modifiers, shownDrives) Then e.Handled = True
+            End Sub
+        AddHandler menu.Closed,
+            Sub()
+                Dispatcher.BeginInvoke(Sub()
+                                           If Not IsTextFieldFocused() Then FocusPanel(ActiveHost)
+                                       End Sub, System.Windows.Threading.DispatcherPriority.Input)
+            End Sub
         ' FILEDO-0420: the real-size test and clean of each removable drive.
         Dim tools = shownDrives.SelectMany(Function(d) DriveToolItems(d)).ToList()
         ' FILEDO-0447: FileDO's registered virtual disks; not in the Store build.
@@ -734,9 +836,10 @@ Partial Public NotInheritable Class CommanderWindow
         ' FILEDO-0451: the account's devices, or the sign-in; none when they are off the drive bar (FILEDO-0457).
         Dim exchangeControls = If(DriveBarShows(PanelOptions.DriveBarDevicesSetting), ExchangeMenuItems(host), New List(Of Control)())
 
+        Dim budget = MenuItemBudget()
         Dim totalSelectable = driveItems.Count + tools.Count + If(disks IsNot Nothing, 1, 0) +
                               placeItems.Count + MenuGrouping.CountSelectable(exchangeControls)
-        If totalSelectable <= MenuGrouping.MaxFlatItems Then
+        If totalSelectable <= budget Then
             For Each mi In driveItems
                 menu.Items.Add(mi)
             Next
@@ -759,31 +862,40 @@ Partial Public NotInheritable Class CommanderWindow
             Return menu
         End If
 
+        Dim grouped As New List(Of MenuItem)()
         If driveItems.Count > 0 Then
             Dim drivesTitle = CommanderText.T("drive.bar", LanguageCode)
-            menu.Items.Add(MenuGrouping.MakeGroup(drivesTitle, MenuGrouping.PartitionItems(driveItems, LanguageCode, drivesTitle).Cast(Of Control)()))
+            Dim drivesIcon = MenuIconFactory(MenuGlyphs.ForRole("drive.bar"))
+            grouped.Add(MenuGrouping.MakeGroup(drivesTitle, MenuGrouping.PartitionItems(driveItems, LanguageCode, drivesTitle, budget, drivesIcon).Cast(Of Control)(), iconFactory:=drivesIcon))
         End If
         If tools.Count > 0 Then
             Dim toolsTitle = CommanderText.T("menu.group.driveTools", LanguageCode)
-            menu.Items.Add(MenuGrouping.MakeGroup(toolsTitle, MenuGrouping.PartitionItems(tools, LanguageCode, toolsTitle).Cast(Of Control)()))
+            Dim toolsIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.driveTools"))
+            grouped.Add(MenuGrouping.MakeGroup(toolsTitle, MenuGrouping.PartitionItems(tools, LanguageCode, toolsTitle, budget, toolsIcon).Cast(Of Control)(), iconFactory:=toolsIcon))
         End If
         If disks IsNot Nothing Then
-            menu.Items.Add(disks)
+            grouped.Add(disks)
         End If
         If placeItems.Count > 0 Then
             Dim placesTitle = CommanderText.T("menu.group.places", LanguageCode)
-            menu.Items.Add(MenuGrouping.MakeGroup(placesTitle, MenuGrouping.PartitionItems(placeItems, LanguageCode, placesTitle).Cast(Of Control)()))
+            Dim placesIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.places"))
+            grouped.Add(MenuGrouping.MakeGroup(placesTitle, MenuGrouping.PartitionItems(placeItems, LanguageCode, placesTitle, budget, placesIcon).Cast(Of Control)(), iconFactory:=placesIcon))
         End If
         If exchangeControls.Count > 0 Then
-            Dim devicesGroup = MenuGrouping.MakeGroup(ExchangeTexts.T("exch.devices", LanguageCode), Nothing)
-            PopulateExchangeSubmenu(devicesGroup.Items, host)
-            menu.Items.Add(devicesGroup)
+            Dim devicesGroup = MenuGrouping.MakeGroup(ExchangeTexts.T("exch.devices", LanguageCode), Nothing, iconFactory:=MenuIconFactory(MenuGlyphs.ForRole("exch.devices")))
+            PopulateExchangeSubmenu(devicesGroup.Items, host, budget)
+            grouped.Add(devicesGroup)
         End If
+        MenuGrouping.AddPartitioned(menu.Items, grouped, LanguageCode, CommanderText.T("drive.bar", LanguageCode), budget, MenuIconFactory(MenuGlyphs.DefaultRangeGlyph))
         Return menu
     End Function
 
     Private Sub ShowDriveMenu(host As PanelHost)
-        ShowAt(BuildDriveMenu(host), host.DriveButtons, PlacementMode.Bottom)
+        If host.DriveButtons.Visibility = Visibility.Visible Then
+            ShowAt(BuildDriveMenu(host), host.DriveButtons, PlacementMode.Bottom)
+        Else
+            ShowAt(BuildDriveMenu(host), host.View.List, PlacementMode.Relative)
+        End If
     End Sub
 
     Friend Function BuildTabMenu(host As PanelHost) As ContextMenu
@@ -793,19 +905,24 @@ Partial Public NotInheritable Class CommanderWindow
             Dim index = i
             Dim mi As New MenuItem() With {.Header = host.State.Tabs(i).Caption().Replace("_", "__"), .IsChecked = i = host.State.ActiveTab,
                                            .ToolTip = host.State.Tabs(i).Folder}
+            SetMenuIcon(mi, MenuGlyphs.ForRole("tab.item"))
             AddHandler mi.Click, Sub() host.SwitchTab(index)
             tabItems.Add(mi)
         Next
-        MenuGrouping.AddPartitioned(menu.Items, tabItems, LanguageCode, CommanderText.T("menu.group.tabs", LanguageCode))
+        Dim budget = MenuItemBudget()
+        Dim tabIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.tabs"))
         If WorkingLists.HasSaved() Then
-            menu.Items.Add(New Separator())
-            menu.Items.Add(OpenSavedListItem(host))
+            Dim tail As New List(Of Control) From {New Separator(), OpenSavedListItem(host)}
+            MenuGrouping.AppendWithTail(menu.Items, tabItems, tail, LanguageCode, CommanderText.T("menu.group.tabs", LanguageCode), maxItems:=budget, groupIconFactory:=tabIcon)
+        Else
+            MenuGrouping.AddPartitioned(menu.Items, tabItems, LanguageCode, CommanderText.T("menu.group.tabs", LanguageCode), budget, tabIcon)
         End If
         Return menu
     End Function
 
     Private Function OpenSavedListItem(host As PanelHost) As MenuItem
         Dim item As New MenuItem() With {.Header = CommanderText.T("wl.load", LanguageCode)}
+        SetMenuIcon(item, MenuGlyphs.ForRole("wl.load"))
         AddHandler item.Click, Sub() ShowSavedWorkingListsMenu(host)
         Return item
     End Function
@@ -814,12 +931,16 @@ Partial Public NotInheritable Class CommanderWindow
         ShowAt(BuildTabMenu(ActiveHost), ActiveHost.TabStrip, PlacementMode.Bottom)
     End Sub
 
-    Private Sub ShowSortMenu()
+    Friend Function BuildSortMenu() As ContextMenu
         Dim menu As New ContextMenu()
         For Each id In {"sort.name", "sort.ext", "sort.date", "sort.size"}
             menu.Items.Add(ActionItem(Actions.Find(id), Nothing))
         Next
-        ShowAt(menu, ActiveHost.View.List, PlacementMode.Relative)
+        Return menu
+    End Function
+
+    Private Sub ShowSortMenu()
+        ShowAt(BuildSortMenu(), ActiveHost.View.List, PlacementMode.Relative)
     End Sub
 
     Private Function MakeProgramContextMenuItem(extra As ShellMenuExtra) As MenuItem
@@ -836,6 +957,7 @@ Partial Public NotInheritable Class CommanderWindow
             Dim fallback = BarGlyphs.Find(_store, "content.apps")
             If fallback IsNot Nothing Then mi.Icon = DrawGlyph(mi, fallback, MenuIconSize)
         End If
+        If mi.Icon Is Nothing Then SetMenuIcon(mi, If(MenuGlyphs.ForAction(extra.ActionId), MenuGlyphs.ForRole("ctx.programs")))
         If run IsNot Nothing Then AddHandler mi.Click, Sub() run()
         Return mi
     End Function
@@ -862,6 +984,65 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' ---- menus ------------------------------------------------------------------------------------
 
+    Friend Const MinMenuItemBudget As Integer = 4
+    Friend Property PanelHeightOverrideForTest As Double?
+
+    Private NotInheritable Class MenuTopState
+        Public ReadOnly Property Entry As Tuple(Of String, String(), Boolean?)
+        Public ReadOnly Property RawTitle As String
+        Public ReadOnly Property HasSchemes As Boolean
+        Public Property BuiltBudget As Integer
+        Public Property BuiltVisibleCount As Integer
+
+        Public Sub New(entry As Tuple(Of String, String(), Boolean?), rawTitle As String, hasSchemes As Boolean)
+            Me.Entry = entry
+            Me.RawTitle = rawTitle
+            Me.HasSchemes = hasSchemes
+        End Sub
+    End Class
+
+    Private ReadOnly _menuTopMeta As New Dictionary(Of MenuItem, MenuTopState)()
+
+    Friend Function MenuItemRowHeight() As Double
+        Dim fontSize = If(MenuBar IsNot Nothing AndAlso Not Double.IsNaN(MenuBar.FontSize) AndAlso MenuBar.FontSize > 0,
+                          MenuBar.FontSize, SystemFonts.MessageFontSize)
+        Dim lineSpacing = If(MenuBar IsNot Nothing AndAlso MenuBar.FontFamily IsNot Nothing AndAlso MenuBar.FontFamily.LineSpacing > 0,
+                             MenuBar.FontFamily.LineSpacing, 1.35)
+        Return Math.Ceiling(Math.Max(MenuIconSize, fontSize * lineSpacing) + 8.0)
+    End Function
+
+    Friend Function MenuPanelHeight() As Double
+        Dim h = If(ActiveHost?.View?.List?.ActualHeight, 0.0)
+        If h > 0 AndAlso Not Double.IsNaN(h) AndAlso Not Double.IsInfinity(h) Then Return h
+        h = If(LeftHost?.View?.List?.ActualHeight, 0.0)
+        If h > 0 AndAlso Not Double.IsNaN(h) AndAlso Not Double.IsInfinity(h) Then Return h
+        h = If(PanelsGrid?.ActualHeight, 0.0)
+        If h > 0 AndAlso Not Double.IsNaN(h) AndAlso Not Double.IsInfinity(h) Then Return h
+        Return 0.0
+    End Function
+
+    ' How many dropdown items fit in the current file panel height (FILEDO-1594).
+    ' Falls back to MenuGrouping.MaxFlatItems when unlaid out (<= 0) and enforces MinMenuItemBudget.
+    Friend Function MenuItemBudget(Optional panelHeight As Double? = Nothing) As Integer
+        Dim resolved = If(panelHeight.HasValue, panelHeight.Value,
+                          If(PanelHeightOverrideForTest.HasValue, PanelHeightOverrideForTest.Value, MenuPanelHeight()))
+        If Double.IsNaN(resolved) OrElse Double.IsInfinity(resolved) OrElse resolved <= 0 Then
+            Return MenuGrouping.MaxFlatItems
+        End If
+        Dim rowHeight = Math.Max(1.0, MenuItemRowHeight())
+        Return Math.Max(MinMenuItemBudget, CInt(Math.Floor(Math.Max(0.0, resolved - 6.0) / rowHeight)))
+    End Function
+
+    Private Function CountVisibleFlat(ids As String(), hasSchemes As Boolean) As Integer
+        Dim n = If(hasSchemes, 1, 0)
+        For Each id In ids
+            If id = "-" Then Continue For
+            Dim a = Actions.Find(id)
+            If a IsNot Nothing AndAlso a.CanRun AndAlso Not a.Hidden Then n += 1
+        Next
+        Return n
+    End Function
+
     ' The menu bars: "-" is a separator. Both hold the same actions; Norton's Left and Right menus act
     ' on that panel.
     Private Shared ReadOnly FileItems As String() = {
@@ -876,7 +1057,7 @@ Partial Public NotInheritable Class CommanderWindow
         "mark.mask", "mark.unmask", "mark.all", "mark.none", "mark.invert", "mark.restore", "mark.toCursor", "-",
         "mark.sameExt", "mark.sameExtOff", "mark.sameColour", "mark.sameColourOff", "-", "clip.copy", "clip.cut", "clip.paste"}
     Private Shared ReadOnly CommandItems As String() = {
-        "nav.hotlist", "nav.history", "panel.size", "panel.explorer", "nav.first", "-", "panel.swap", "panel.swapTabs", "nav.root",
+        "find.files", "nav.hotlist", "nav.history", "panel.size", "panel.explorer", "nav.first", "-", "panel.swap", "panel.swapTabs", "nav.root",
         "nav.back", "nav.forward", "nav.leftToCursor", "nav.rightToCursor", "nav.driveLeft", "nav.driveRight", "view.tree", "-",
         "panel.matchOther", "panel.matchThis", "nav.cursorToOther", "compare.lists", "compare.content",
         "sync.folders", "tool.duplicates","tool.secure", "tool.unsecure", "tool.reveal", "tool.wipe", "tool.backup", "tool.sizes", "tool.spaceMap", "tool.tempdir", "tool.statistics", "tool.hash", "tool.hashCreate", "tool.hashVerify", "tool.hashCompare", "tool.split", "tool.combine", "tool.holders", "tool.unblock", "drive.test", "drive.clean", "find.everything", "-",
@@ -891,7 +1072,7 @@ Partial Public NotInheritable Class CommanderWindow
         "prog.cyrflip.fixLayout", "prog.cyrflip.flipCase", "prog.cyrflip.sheet", "prog.cyrflip.compare", "prog.cyrflip.shrink", "prog.cyrflip.crop", "prog.cyrflip.findText", "prog.cyrflip.sendFile",
         "prog.sharemanager.send", "prog.sharemanager.shareFolder", "prog.sharemanager.nightlyBackup", "prog.sharemanager.broadcast"}
     Private Shared ReadOnly PanelItems As String() = {
-        "view.brief", "view.full", "view.toggle", "view.columnMenu", "view.comments", "-", "sort.name", "sort.ext", "sort.date", "sort.size", "-",
+        "view.brief", "view.full", "view.thumbnails", "view.quick", "view.branch", "view.toggle", "view.columnMenu", "view.comments", "-", "sort.name", "sort.ext", "sort.date", "sort.size", "-",
         "show.all", "show.programs", "show.mask", "view.selectedOnly", "filter.quick", "filter.last", "-", "panel.reread"}
     Private Shared ReadOnly LookItems As String() = {
         "view.hidden", "view.stacked", "view.centerBar", "view.barLargeIcons", "view.corners", "window.nextLanguage", "panel.leftOnOff", "panel.rightOnOff", "panel.inactiveOnOff", "-",
@@ -920,6 +1101,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     Private Function ActionItem(action As CommanderAction, side As Boolean?) As MenuItem
         Dim mi As New MenuItem() With {.Header = action.Name(LanguageCode).Replace("_", "__"), .Tag = action}
+        SetMenuIcon(mi, MenuGlyphs.ForAction(action.Id))
         Select Case action.Id
             Case "app.help" : System.Windows.Automation.AutomationProperties.SetAutomationId(mi, "help:help")
             Case "folder.new" : System.Windows.Automation.AutomationProperties.SetAutomationId(mi, "help:new-folder-action")
@@ -1003,7 +1185,7 @@ Partial Public NotInheritable Class CommanderWindow
                 }
             Case "menu.commands"
                 Dim nodes As New List(Of MenuNode) From {
-                    MenuNode.Group("menu.group.placesInfo", "nav.hotlist", "nav.history", "panel.size", "panel.explorer", "nav.first"),
+                    MenuNode.Group("menu.group.placesInfo", "find.files", "nav.hotlist", "nav.history", "panel.size", "panel.explorer", "nav.first"),
                     MenuNode.Nest("menu.group.navigation",
                         MenuNode.Group("menu.group.betweenPanels", "panel.swap", "panel.swapTabs", "panel.matchOther", "panel.matchThis", "nav.cursorToOther", "-",
                                        "compare.lists", "compare.content", "sync.folders"),
@@ -1027,7 +1209,7 @@ Partial Public NotInheritable Class CommanderWindow
                 Return nodes
             Case "menu.show"
                 Return New List(Of MenuNode) From {
-                    MenuNode.Group("menu.group.viewMode", "view.brief", "view.full", "view.toggle", "view.columnMenu", "view.comments"),
+                    MenuNode.Group("menu.group.viewMode", "view.brief", "view.full", "view.thumbnails", "view.quick", "view.branch", "view.toggle", "view.columnMenu", "view.comments"),
                     MenuNode.Group("menu.group.sort", "sort.name", "sort.ext", "sort.date", "sort.size"),
                     MenuNode.Group("menu.group.filterShow", "show.all", "show.programs", "show.mask", "view.selectedOnly", "filter.quick", "filter.last"),
                     MenuNode.Sep(),
@@ -1040,7 +1222,7 @@ Partial Public NotInheritable Class CommanderWindow
                 }
             Case "menu.left", "menu.right"
                 Return New List(Of MenuNode) From {
-                    MenuNode.Group("menu.group.viewMode", "view.brief", "view.full", "view.toggle", "view.columnMenu", "view.comments"),
+                    MenuNode.Group("menu.group.viewMode", "view.brief", "view.full", "view.thumbnails", "view.quick", "view.branch", "view.toggle", "view.columnMenu", "view.comments"),
                     MenuNode.Group("menu.group.sort", "sort.name", "sort.ext", "sort.date", "sort.size"),
                     MenuNode.Group("menu.group.filterShow", "show.all", "show.programs", "show.mask", "view.selectedOnly", "filter.quick", "filter.last"),
                     MenuNode.Sep(),
@@ -1077,7 +1259,7 @@ Partial Public NotInheritable Class CommanderWindow
         End Select
     End Function
 
-    Private Function GroupMenu(node As MenuNode, side As Boolean?, placed As HashSet(Of String)) As MenuItem
+    Private Function GroupMenu(node As MenuNode, side As Boolean?, placed As HashSet(Of String), budget As Integer) As MenuItem
         Dim controls As New List(Of Control)()
         If node.Nodes IsNot Nothing Then
             For Each child In node.Nodes
@@ -1085,7 +1267,7 @@ Partial Public NotInheritable Class CommanderWindow
                     controls.Add(ActionItem(Actions.Find(child.ActionId), side))
                     placed.Add(child.ActionId)
                 Else
-                    controls.Add(GroupMenu(child, side, placed))
+                    controls.Add(GroupMenu(child, side, placed, budget))
                 End If
             Next
         Else
@@ -1099,59 +1281,89 @@ Partial Public NotInheritable Class CommanderWindow
             Next
         End If
         Dim title = CommanderText.T(node.CaptionKey, LanguageCode)
-        Dim groupItem = MenuGrouping.MakeGroup(title, controls)
-        MenuGrouping.EnsureSubmenuLimit(groupItem, LanguageCode, title)
+        Dim groupItem = MenuGrouping.MakeGroup(title, controls, iconFactory:=MenuIconFactory(MenuGlyphs.ForGroup(node.CaptionKey)))
+        RefreshMenu(groupItem)
+        If MenuGrouping.CountSelectable(groupItem.Items) > budget Then
+            MenuGrouping.EnsureSubmenuLimit(groupItem, LanguageCode, title, budget, MenuIconFactory(MenuGlyphs.DefaultRangeGlyph))
+        End If
         Return groupItem
+    End Function
+
+    Private Sub PopulateTopMenu(top As MenuItem, state As MenuTopState, budget As Integer, visibleFlatCount As Integer)
+        state.BuiltBudget = budget
+        state.BuiltVisibleCount = visibleFlatCount
+        top.Items.Clear()
+        Dim entry = state.Entry
+        Dim side = entry.Item3
+        Dim groups = If(visibleFlatCount > budget, MenuGroupsFor(entry.Item1, Bindings.Scheme), Nothing)
+        If groups IsNot Nothing Then
+            Dim placed As New HashSet(Of String)(StringComparer.Ordinal)
+            For Each node In groups
+                If node.IsSeparator Then
+                    top.Items.Add(New Separator())
+                ElseIf node.IsSchemes Then
+                    top.Items.Add(SchemeMenu())
+                ElseIf node.ActionId IsNot Nothing Then
+                    top.Items.Add(ActionItem(Actions.Find(node.ActionId), side))
+                    placed.Add(node.ActionId)
+                Else
+                    top.Items.Add(GroupMenu(node, side, placed, budget))
+                End If
+            Next
+            For Each id In entry.Item2
+                If id <> "-" AndAlso Not placed.Contains(id) Then
+                    top.Items.Add(ActionItem(Actions.Find(id), side))
+                End If
+            Next
+            RefreshMenu(top)
+            If MenuGrouping.CountSelectable(top.Items) > budget Then
+                MenuGrouping.EnsureSubmenuLimit(top, LanguageCode, state.RawTitle, budget, MenuIconFactory(MenuGlyphs.DefaultRangeGlyph))
+                RefreshMenu(top)
+            End If
+        Else
+            For Each id In entry.Item2
+                If id = "-" Then
+                    top.Items.Add(New Separator())
+                Else
+                    top.Items.Add(ActionItem(Actions.Find(id), side))
+                End If
+            Next
+            If state.HasSchemes Then
+                top.Items.Add(New Separator())
+                top.Items.Add(SchemeMenu())
+            End If
+            RefreshMenu(top)
+        End If
+    End Sub
+
+    Private Function EnsureMenuBudget(top As MenuItem) As Boolean
+        Dim state As MenuTopState = Nothing
+        If Not _menuTopMeta.TryGetValue(top, state) Then Return False
+        Dim budget = MenuItemBudget()
+        Dim visibleCount = CountVisibleFlat(state.Entry.Item2, state.HasSchemes)
+        If state.BuiltBudget <> budget OrElse state.BuiltVisibleCount <> visibleCount Then
+            PopulateTopMenu(top, state, budget, visibleCount)
+            Return True
+        End If
+        Return False
     End Function
 
     Friend Sub BuildMenus()
         MenuBar.Items.Clear()
+        _menuTopMeta.Clear()
+        Dim budget = MenuItemBudget()
         For Each entry In MenuLayout()
             Dim rawHeader = CommanderText.T(entry.Item1, LanguageCode)
             Dim top As New MenuItem() With {.Header = If(rawHeader.Contains("_"c), rawHeader, "_" & rawHeader), .Tag = entry.Item1}
-            Dim side = entry.Item3
-            Dim glyphId As String = Nothing
-            If MenuGlyphs.TryGetValue(entry.Item1, glyphId) Then SetMenuIcon(top, glyphId)
+            SetMenuIcon(top, MenuGlyphs.ForTopMenu(entry.Item1))
             Dim hasSchemes = entry.Item1 = "menu.configuration" OrElse entry.Item1 = "menu.options"
-            Dim flatCount = entry.Item2.Count(Function(id) id <> "-") + If(hasSchemes, 1, 0)
-            Dim groups = If(flatCount > MenuGrouping.MaxFlatItems, MenuGroupsFor(entry.Item1, Bindings.Scheme), Nothing)
-            If groups IsNot Nothing Then
-                Dim placed As New HashSet(Of String)(StringComparer.Ordinal)
-                For Each node In groups
-                    If node.IsSeparator Then
-                        top.Items.Add(New Separator())
-                    ElseIf node.IsSchemes Then
-                        top.Items.Add(SchemeMenu())
-                    ElseIf node.ActionId IsNot Nothing Then
-                        top.Items.Add(ActionItem(Actions.Find(node.ActionId), side))
-                        placed.Add(node.ActionId)
-                    Else
-                        top.Items.Add(GroupMenu(node, side, placed))
-                    End If
-                Next
-                For Each id In entry.Item2
-                    If id <> "-" AndAlso Not placed.Contains(id) Then
-                        top.Items.Add(ActionItem(Actions.Find(id), side))
-                    End If
-                Next
-            Else
-                For Each id In entry.Item2
-                    If id = "-" Then
-                        top.Items.Add(New Separator())
-                    Else
-                        top.Items.Add(ActionItem(Actions.Find(id), side))
-                    End If
-                Next
-                If hasSchemes Then
-                    top.Items.Add(New Separator())
-                    top.Items.Add(SchemeMenu())
-                End If
-            End If
+            Dim state As New MenuTopState(entry, rawHeader.Replace("_", ""), hasSchemes)
+            _menuTopMeta(top) = state
+            PopulateTopMenu(top, state, budget, CountVisibleFlat(entry.Item2, hasSchemes))
             AddHandler top.SubmenuOpened, Sub(s, e)
                                                If e.OriginalSource Is top Then RefreshMenu(top)
                                            End Sub
             MenuBar.Items.Add(top)
-            RefreshMenu(top)
         Next
         ' The button bars come after the drop-downs (RefreshBars adds them and fits the captions).
         RefreshBars()
@@ -1161,6 +1373,7 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Sub RefreshMenu(top As MenuItem)
         ' A button-bar entry has no drop-down; the rule below would hide it as an empty menu.
         If IsBarMenuItem(top) Then Return
+        If EnsureMenuBudget(top) Then Return
         Dim lastVisibleWasSeparator = True
         Dim lastSeparator As Separator = Nothing
         For Each child In top.Items.OfType(Of Control)()

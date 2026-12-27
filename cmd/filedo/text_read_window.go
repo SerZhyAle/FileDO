@@ -76,6 +76,11 @@ func loadReadTextWindow(o *readTextOpts, norm string) (*readTextFile, error) {
 		return nil, preRunError(err)
 	}
 	defer in.Close()
+	return readTextWindowOf(o, norm, in)
+}
+
+// readTextWindowOf reads the window of an open file.
+func readTextWindowOf(o *readTextOpts, norm string, in *os.File) (*readTextFile, error) {
 	info, err := in.Stat()
 	if err != nil {
 		return nil, err
@@ -106,7 +111,7 @@ func loadReadTextWindow(o *readTextOpts, norm string) (*readTextFile, error) {
 	}
 	raw = raw[:n]
 
-	f := &readTextFile{path: norm, size: size, window: &readTextWindow{Offset: from, Next: from + int64(n)}}
+	f := &readTextFile{path: norm, size: size, modTime: info.ModTime(), window: &readTextWindow{Offset: from, Next: from + int64(n)}}
 	if o.base64 {
 		f.window.isBase64 = true
 		f.window.Base64 = base64.StdEncoding.EncodeToString(raw)
@@ -159,7 +164,6 @@ func (f *readTextFile) decode(raw []byte, encoding string) error {
 	}
 	f.enc, f.detected, f.broken, f.decoded = enc, detected, broken, decoded
 	f.crlf, f.lf, f.cr, f.lineEndings, f.mixed, f.trailing, f.lineCount = countLineEndings(decoded)
-	f.lines = splitTextLines(decoded)
 	return nil
 }
 

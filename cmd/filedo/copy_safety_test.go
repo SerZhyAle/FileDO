@@ -1001,6 +1001,45 @@ func TestQuickEstimateDoesNotLeakOnTimeout(t *testing.T) {
 	}
 }
 
+// FILEDO-1703: the advanced strategy path skips the unused size-estimate walk.
+func TestAnalyzeCopyStrategyAdvancedSkipsEstimateWalk(t *testing.T) {
+	dir := t.TempDir()
+	drive := extractDriveLetter(dir)
+	if drive == "" {
+		t.Skip("temp dir has no drive letter")
+	}
+	if _, err := AnalyzeDrive(drive); err != nil {
+		t.Skipf("AnalyzeDrive(%s) failed: %v", drive, err)
+	}
+
+	var calls atomic.Int32
+	prev := estimateWalk
+	estimateWalk = func(root string, fn filepath.WalkFunc) error {
+		calls.Add(1)
+		return nil
+	}
+	defer func() { estimateWalk = prev }()
+
+	analysis, err := analyzeCopyStrategyAdvancedWithOutput(dir, dir, false)
+	if err != nil {
+		t.Fatalf("analyzeCopyStrategyAdvancedWithOutput returned error: %v", err)
+	}
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("estimateWalk called %d time(s), want 0", n)
+	}
+	if analysis.EstimatedFileCount != 0 || analysis.EstimatedSize != 0 {
+		t.Fatalf("advanced analysis populated unused estimate fields: files=%d size=%d",
+			analysis.EstimatedFileCount, analysis.EstimatedSize)
+	}
+	wantStrategy, wantName, wantReason := determineAdvancedStrategy(
+		analysis.OptimalConfig, analysis.SourceDriveInfo, analysis.TargetDriveInfo)
+	if analysis.Strategy != wantStrategy || analysis.StrategyName != wantName || analysis.Reason != wantReason {
+		t.Fatalf("got (%v, %q, %q), want (%v, %q, %q)",
+			analysis.Strategy, analysis.StrategyName, analysis.Reason,
+			wantStrategy, wantName, wantReason)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // B3 and COPY-19: what "already copied" means, and a stat that times out.
 // ---------------------------------------------------------------------------

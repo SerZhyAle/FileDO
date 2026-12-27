@@ -284,6 +284,38 @@ func (ce *waitCancelEvent) Close() {
 	}
 }
 
+// Windows MAXIMUM_WAIT_OBJECTS limit for WaitForMultipleObjects.
+const waitMaximumObjects = 64
+
+// waitHandleBatch returns up to maxCount handles starting at start (wrapping
+// around) so WaitForMultipleObjects never exceeds waitMaximumObjects (64).
+func waitHandleBatch(handles []windows.Handle, start, maxCount int) (batch []windows.Handle, indices []int, nextStart int) {
+	if maxCount <= 0 || len(handles) == 0 {
+		return nil, nil, 0
+	}
+	if len(handles) <= maxCount {
+		batch = make([]windows.Handle, len(handles))
+		indices = make([]int, len(handles))
+		for i, h := range handles {
+			batch[i] = h
+			indices[i] = i
+		}
+		return batch, indices, 0
+	}
+	start %= len(handles)
+	if start < 0 {
+		start += len(handles)
+	}
+	batch = make([]windows.Handle, maxCount)
+	indices = make([]int, maxCount)
+	for i := 0; i < maxCount; i++ {
+		idx := (start + i) % len(handles)
+		batch[i] = handles[idx]
+		indices[i] = idx
+	}
+	return batch, indices, (start + maxCount) % len(handles)
+}
+
 // waitSleepOrSignal waits until any handle in handles is signaled, ctx is canceled, or
 // maxWait elapses. Returns signaledIdx >= 0 if handles[signaledIdx] fired, -1 on timeout,
 // or canceled=true if ctx was canceled.
@@ -305,13 +337,17 @@ func waitSleepOrSignal(ctx context.Context, ce *waitCancelEvent, handles []windo
 		}
 	}
 
-	waitHandles := make([]windows.Handle, 0, len(handles)+1)
+	waitHandles := make([]windows.Handle, 0, min(len(handles)+1, waitMaximumObjects))
 	cancelIdx := -1
 	if ce != nil && ce.handle != 0 {
 		cancelIdx = 0
 		waitHandles = append(waitHandles, ce.handle)
 	}
 	offset := len(waitHandles)
+	limit := waitMaximumObjects - offset
+	if len(handles) > limit {
+		handles = handles[:limit]
+	}
 	waitHandles = append(waitHandles, handles...)
 
 	ms := uint32(maxWait.Milliseconds())

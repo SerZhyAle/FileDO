@@ -29,7 +29,8 @@ import (
 //	                 [--depth <N>] [--min-size <size>] [--max-size <size>]
 //	                 [--newer <dur|date>] [--older <dur|date>] [--encoding <name>]
 //	                 [--max-matches <N>] [--max-file-bytes <size>] [--files-only]
-//	                 [--include-git] [--list-out <path>] [--overwrite] [--binary] [--json] [nohist]
+//	                 [--include-git] [--list-out <path>] [--overwrite] [--binary] [--skip-online-only]
+//	                 [--json] [nohist]
 
 const (
 	defaultFindTextMaxFileBytes int64 = maxTextReplaceFileBytes // 64 MiB
@@ -63,6 +64,7 @@ type findTextOpts struct {
 	filesOnly    bool
 	binary       bool
 	includeGit   bool
+	skipOnline   bool // --skip-online-only
 	listOut      string
 	overwrite    bool
 }
@@ -334,6 +336,14 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 				o.binary = b
 				continue
 
+			case skipOnlineOnlyFlag, "-skip-online-only":
+				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.skipOnline = b
+				continue
+
 			case "--include-git", "-include-git":
 				b, err := parseBoolFlagValue(key, inlineVal, hasEq)
 				if err != nil {
@@ -372,6 +382,23 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 	if len(o.targets) == 0 {
 		return nil, exitClassf(10, "find-text requires a folder, file or share path and --pattern <text>: filedo find-text <path>... --pattern <text> [options]")
 	}
+	if len(o.patterns) == 0 && len(o.targets) >= 2 {
+		candidate := o.targets[len(o.targets)-1]
+		prefix := o.targets[:len(o.targets)-1]
+		if candidate != "" && refuseRawDevicePath(fsx.Typed(candidate)) == nil && !findTextTargetExists(candidate) {
+			allPrefixExist := true
+			for _, p := range prefix {
+				if !findTextTargetExists(p) {
+					allPrefixExist = false
+					break
+				}
+			}
+			if allPrefixExist {
+				o.patterns = []string{candidate}
+				o.targets = prefix
+			}
+		}
+	}
 	if len(o.patterns) == 0 {
 		return nil, exitClassf(10, "find-text requires --pattern <text> (add --regex for .NET regular expressions)")
 	}
@@ -390,6 +417,15 @@ func parseFindTextArgs(args []string, now time.Time) (*findTextOpts, error) {
 		}
 	}
 	return o, nil
+}
+
+func findTextTargetExists(raw string) bool {
+	norm, err := normalizeInspectTarget(raw)
+	if err != nil {
+		return false
+	}
+	_, serr := inspectStat(norm)
+	return serr == nil
 }
 
 func handleFindTextCommand(args []string, hl *HistoryLogger) error {
@@ -812,6 +848,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		limitHit        atomic.Bool
 		emittedMatches  = make([]atomic.Int64, len(o.patterns))
 		fullPatterns    int
+		onlineTally     onlineOnlyTally
 	)
 	for i := range found {
 		found[i].fileSet = make(map[string]bool)
@@ -887,18 +924,16 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		mu.Unlock()
 	}
 
-	targetPaths := make([]string, len(targets))
-	for i, t := range targets {
-		targetPaths[i] = t.path
-	}
-	walkWorkers := workersForPaths(WorkloadMetadataWalk, targetPaths...)
-	readWorkers := workersForPaths(WorkloadCPURead, targetPaths...)
-	if len(targets) == 1 && !targets[0].isDir {
-		walkWorkers = 1
-		readWorkers = 1
+	walkWorkers, readWorkers := 1, 1
+	if !(len(targets) == 1 && !targets[0].isDir) {
+		targetPaths := make([]string, len(targets))
+		for i, t := range targets {
+			targetPaths[i] = t.path
+		}
+		walkWorkers, readWorkers = workersPairForPaths(WorkloadMetadataWalk, WorkloadCPURead, targetPaths...)
 	}
 
-	searchOneFile := func(fullPath, relPath string, size int64, workerRes []*regexp2.Regexp) {
+	searchOneFile := func(fullPath, relPath string, size int64, online bool, workerRes []*regexp2.Regexp) {
 		if shouldStop() {
 			return
 		}
@@ -945,6 +980,9 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 			recordUnreadable(fullPath, rerr)
 			jp.Advance(1, 0)
 			return
+		}
+		if online {
+			onlineTally.addRead()
 		}
 		if isBinary && !o.binary {
 			mu.Lock()
@@ -1053,6 +1091,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		fullPath string
 		relPath  string
 		size     int64
+		online   bool // found by the walk, data not on this disk
 	}
 	var (
 		jobs   chan findTextJob
@@ -1086,7 +1125,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 					if !memSem.acquire(budget, shouldStop) {
 						continue
 					}
-					searchOneFile(job.fullPath, job.relPath, job.size, wRes)
+					searchOneFile(job.fullPath, job.relPath, job.size, job.online, wRes)
 					memSem.release(budget)
 				}
 			}(workerRes)
@@ -1105,7 +1144,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 			if jobs != nil {
 				jobs <- findTextJob{fullPath: t.path, relPath: filepath.Base(t.path), size: t.size}
 			} else {
-				searchOneFile(t.path, filepath.Base(t.path), t.size, res)
+				searchOneFile(t.path, filepath.Base(t.path), t.size, false, res)
 			}
 			continue
 		}
@@ -1144,7 +1183,8 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				if leaveOutPagingFile(t.path, full) {
 					continue
 				}
-				fi, lerr := inspectLstat(full)
+				// The folder entry filters; only a file that passed is asked.
+				fi, lerr := inspectEntryInfo(de)
 				if lerr != nil {
 					recordUnreadable(full, lerr)
 					continue
@@ -1174,11 +1214,25 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				if !inspectrule.MatchName(o.names, name, relS) {
 					continue
 				}
+				// The entry's size and time can be stale (open file, hard link).
+				if fi, lerr = inspectLstat(full); lerr != nil {
+					recordUnreadable(full, lerr)
+					continue
+				}
+				if !isInspectRegularFile(full, fi) {
+					continue
+				}
 				sz := fi.Size()
 				if b := o.bounds(); !b.SizeFits(sz) || !b.TimeFits(fi.ModTime()) {
 					continue
 				}
-				localJobs = append(localJobs, findTextJob{fullPath: full, relPath: relS, size: sz})
+				online := isOnlineOnly(fi)
+				// A file over --max-file-bytes is not opened either way.
+				if online && o.skipOnline && !(o.maxFileBytes > 0 && sz > o.maxFileBytes) {
+					onlineTally.addSkipped(full)
+					continue
+				}
+				localJobs = append(localJobs, findTextJob{fullPath: full, relPath: relS, size: sz, online: online})
 			}
 
 			for _, job := range localJobs {
@@ -1191,7 +1245,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 				if jobs != nil {
 					jobs <- job
 				} else {
-					searchOneFile(job.fullPath, job.relPath, job.size, res)
+					searchOneFile(job.fullPath, job.relPath, job.size, job.online, res)
 				}
 			}
 			return subs, nil
@@ -1289,7 +1343,8 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		}
 	}
 
-	incomplete := len(unreadable) > 0
+	onlineSkipped, onlineEntries := onlineTally.report()
+	incomplete := len(unreadable) > 0 || onlineSkipped > 0
 
 	runNumber("scannedFiles", scannedFiles)
 	runNumber("searchedFiles", searchedFiles)
@@ -1332,6 +1387,9 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	}
 	if len(unreadable) > 0 {
 		runData("unreadable", unreadable)
+	}
+	if onlineSkipped > 0 {
+		runData("onlineOnly", onlineEntries)
 	}
 
 	fmt.Printf("Find text in %s: %d match(es) in %d file(s) (%d searched, %d scanned)\n",
@@ -1378,7 +1436,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	if o.listOut != "" && listOutErr == nil {
 		fmt.Printf("  Found files list: %s (%d file(s))\n", o.listOut, len(foundFiles))
 	}
-	if incomplete {
+	if len(unreadable) > 0 {
 		fmt.Printf("\nINCOMPLETE: %d path(s) could not be opened or read:\n", len(unreadable))
 		for _, u := range unreadable {
 			fmt.Printf("  %s: %s\n", u.Path, u.Reason)
@@ -1389,8 +1447,11 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 	if truncated {
 		summary += " (truncated)"
 	}
-	if incomplete {
+	if len(unreadable) > 0 {
 		summary += fmt.Sprintf(" (incomplete: %d unreadable)", len(unreadable))
+	}
+	if onlineSkipped > 0 {
+		summary += fmt.Sprintf(" (incomplete: %d online-only not read)", onlineSkipped)
 	}
 	runSummary(summary)
 
@@ -1404,7 +1465,7 @@ func runFindText(o *findTextOpts, hl *HistoryLogger) error {
 		return walkErr
 	}
 	if incomplete {
-		return causes.classify(fmt.Errorf("find-text incomplete: %d path(s) could not be read", len(unreadable)))
+		return causes.classify(fmt.Errorf("find-text incomplete: %d path(s) could not be read", len(unreadable)+onlineSkipped))
 	}
 	return nil
 }

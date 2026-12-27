@@ -56,14 +56,14 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'filedo-cli.ps1')
 if (-not $Exe) { $Exe = Join-Path $repoRoot 'dist\bin\filedo_commander.exe' }
-if (-not (Test-Path -LiteralPath $Exe)) {
+if (-not (Test-FileDoPath -Path $Exe)) {
     Write-Host "measure-commander-list: could not start - program not found: $Exe (build.ps1 builds it)"
     exit 2
 }
-$Exe = (Resolve-Path -LiteralPath $Exe).Path
+$Exe = Resolve-FileDoPath -Path $Exe
 if (-not $OutDir) { $OutDir = Join-Path $repoRoot ('temp\measure-commander-list\' + (Get-Date -Format 'yyyyMMdd-HHmmss')) }
 foreach ($sub in 'runs', 'start') { New-FileDoDirectory -Path (Join-Path $OutDir $sub) }
-$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
+$OutDir = Resolve-FileDoPath -Path $OutDir
 
 $Targets = [ordered]@{ frameP95Ms = 16.7; pageDownP95Ms = 50.0; folderShowMedianMs = 1000.0 }
 
@@ -172,7 +172,7 @@ function Get-Median([double[]]$Values) {
 # ---- the 100,000-file folder ---------------------------------------------------------------------
 if (-not $Folder) {
     $Folder = Join-Path $OutDir "folder-$Items"
-    $have = if (Test-Path -LiteralPath $Folder) { @(Get-FileDoListing -Path $Folder).Count } else { 0 }
+    $have = if (Test-FileDoPath -Path $Folder) { @(Get-FileDoListing -Path $Folder).Count } else { 0 }
     if ($have -ne $Items) {
         Write-Host "Creating $Items empty files in $Folder .."
         New-FileDoDirectory -Path $Folder
@@ -198,7 +198,7 @@ try {
             Remove-FileDoItem -Path $json -Permanent -IgnoreErrors
             $code = Invoke-Commander @('--measure', "`"$json`"", '--items', "$Items", '--lang', $lang, '--folder', "`"$Folder`"")
             $row = [ordered]@{ scale = $scale; language = $lang; exitCode = $code; verdict = 'ok'; file = $json }
-            if (-not (Test-Path -LiteralPath $json)) {
+            if (-not (Test-FileDoPath -Path $json)) {
                 $row.verdict = 'no-result'
             } else {
                 $r = Get-Content -LiteralPath $json -Raw | ConvertFrom-Json
@@ -240,7 +240,7 @@ function Measure-Start([string]$ExePath, [string]$Label) {
     for ($i = 1; $i -le $StartRuns; $i++) {
         $json = Join-Path $OutDir "start\$Label-$i.json"
         $code = Invoke-Commander @('--measure-start', "`"$json`"") $ExePath
-        if ($code -eq 0 -and (Test-Path -LiteralPath $json)) {
+        if ($code -eq 0 -and (Test-FileDoPath -Path $json)) {
             $samples += [double](Get-Content -LiteralPath $json -Raw | ConvertFrom-Json).startToFirstFrameMs
         }
     }

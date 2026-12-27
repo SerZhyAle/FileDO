@@ -517,7 +517,7 @@ Public NotInheritable Class ShareDevicePrompt
         Dim offlineWord = CommanderText.T("prog.share.offline", lang)
         For Each d In devices
             Dim state = If(d.Online, onlineWord, offlineWord)
-            Dim caption = d.Name & If(d.Product.Length > 0, " (" & d.Product & ")", "") & " - " & state
+            Dim caption = CommanderExchange.NameWithProgram(d.Name, d.Product, lang) & "  -  " & state
             listBox.Items.Add(New ListBoxItem() With {.Content = caption, .Tag = d})
         Next
         listBox.SelectedIndex = 0

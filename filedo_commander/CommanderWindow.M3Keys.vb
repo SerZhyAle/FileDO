@@ -112,14 +112,16 @@ Partial Public NotInheritable Class CommanderWindow
         Dim menu As New ContextMenu()
         AutomationProperties.SetName(menu, ActionTexts.ActionName("bar.menu", LanguageCode))
         If BarSet IsNot Nothing Then
+            Dim barGlyph = MenuGlyphs.ForRole("bar.entry")
             Dim barEntries As New List(Of MenuItem)()
             For Each bar In BarSet.Bars.OrderBy(Function(b) b.Place).ThenBy(Function(b) b.Slot)
                 Dim title = bar.DisplayName(LanguageCode)
                 Dim entry As New MenuItem() With {.Header = title.Replace("_", "__"), .Tag = bar}
+                SetMenuIcon(entry, barGlyph)
                 AddSubBarItems(entry.Items, bar.Items, title)
                 barEntries.Add(entry)
             Next
-            MenuGrouping.AddPartitioned(menu.Items, barEntries, LanguageCode, CommanderText.T("menu.group.bars", LanguageCode))
+            MenuGrouping.AddPartitioned(menu.Items, barEntries, LanguageCode, CommanderText.T("menu.group.bars", LanguageCode), MenuItemBudget(), MenuIconFactory(MenuGlyphs.ForGroup("menu.group.bars")))
         End If
         Return menu
     End Function
@@ -256,12 +258,26 @@ End Class
 ' A Windows shortcut file, written and read with the wide-character shell interface.
 Friend Module ShellShortcut
 
-    Friend Sub Create(linkFile As String, target As String)
+    Friend NotInheritable Class ShortcutInfo
+        Public Property Target As String = ""
+        Public Property Arguments As String = ""
+        Public Property WorkingFolder As String = ""
+        Public Property IconLocation As String = ""
+        Public Property IconIndex As Integer
+    End Class
+
+    Private Const SLGP_RAWPATH As UInteger = 4UI
+
+    Friend Sub Create(linkFile As String, target As String, Optional arguments As String = "",
+                      Optional workingDir As String = "", Optional iconLocation As String = "",
+                      Optional iconIndex As Integer = 0)
         Dim made As Object = New ShellLinkObject()
         Try
             Dim link = DirectCast(made, IShellLinkW)
             link.SetPath(target)
-            link.SetWorkingDirectory(Path.GetDirectoryName(target))
+            link.SetWorkingDirectory(If(String.IsNullOrWhiteSpace(workingDir), If(Path.GetDirectoryName(target), ""), workingDir))
+            If Not String.IsNullOrEmpty(arguments) Then link.SetArguments(arguments)
+            If Not String.IsNullOrEmpty(iconLocation) Then link.SetIconLocation(iconLocation, iconIndex)
             DirectCast(made, IPersistFile).Save(linkFile, True)
         Finally
             Marshal.FinalReleaseComObject(made)
@@ -277,6 +293,40 @@ Friend Module ShellShortcut
             Return buffer.ToString()
         Finally
             Marshal.FinalReleaseComObject(made)
+        End Try
+    End Function
+
+    Friend Function ReadDetails(linkFile As String) As ShortcutInfo
+        Dim made As Object = Nothing
+        Try
+            made = New ShellLinkObject()
+            DirectCast(made, IPersistFile).Load(linkFile, 0)
+            Dim link = DirectCast(made, IShellLinkW)
+            Dim pathBuf As New StringBuilder(1024)
+            link.GetPath(pathBuf, pathBuf.Capacity, IntPtr.Zero, 0UI)
+            If pathBuf.Length = 0 Then link.GetPath(pathBuf, pathBuf.Capacity, IntPtr.Zero, SLGP_RAWPATH)
+            Dim argBuf As New StringBuilder(1024)
+            link.GetArguments(argBuf, argBuf.Capacity)
+            Dim dirBuf As New StringBuilder(1024)
+            link.GetWorkingDirectory(dirBuf, dirBuf.Capacity)
+            Dim iconBuf As New StringBuilder(1024)
+            Dim iconIndex = 0
+            link.GetIconLocation(iconBuf, iconBuf.Capacity, iconIndex)
+            Return New ShortcutInfo() With {
+                .Target = pathBuf.ToString(),
+                .Arguments = argBuf.ToString(),
+                .WorkingFolder = dirBuf.ToString(),
+                .IconLocation = iconBuf.ToString(),
+                .IconIndex = iconIndex}
+        Catch
+            Return Nothing
+        Finally
+            If made IsNot Nothing Then
+                Try
+                    Marshal.FinalReleaseComObject(made)
+                Catch
+                End Try
+            End If
         End Try
     End Function
 

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -50,8 +51,9 @@ import (
 var backupOptionWords = map[string]bool{
 	"sec": true, "keep-zip": true, "keep-monthly": true, "root": true, "--include-root": true, "skip-links": true,
 	"suffix": true, "del": true, "delete": true, "into-existing": true, "--into-existing": true,
-	"y": true, "-y": true, "--force": true, "force": true,
+	"y": true, "-y": true, "--yes": true, "-yes": true, "--force": true, "force": true,
 	"--permanent": true, "--no-undo": true,
+	"--hash": true, "-hash": true,
 	// Read by the history logger, not by the verb (NewHistoryLogger).
 	"nohist": true, "no_history": true,
 }
@@ -78,6 +80,7 @@ type backupOpts struct {
 	del          bool
 	yes          bool
 	permanent    bool
+	hash         bool
 	cred         credArg
 	// excludes are the --exclude-dir and --exclude-file rules, matched as
 	// copy matches them (CLI-EVENT-STREAM 0.21 item O); nil: none.
@@ -219,6 +222,8 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 				o.del = true
 			case "--permanent", "--no-undo":
 				o.permanent = true
+			case "--hash", "-hash":
+				o.hash = true
 			case "nohist", "no_history":
 			default:
 				o.yes = true
@@ -262,8 +267,8 @@ func parseBackupArgs(verb string, args []string) (*backupOpts, error) {
 		case o.cred.given() && !o.sec:
 			return nil, exitClassf(10, "a password seals the backup, which needs sec: filedo backup <source> sec pe:<VAR>")
 		}
-	} else if o.sec || o.keepZip || o.keepMonthly || o.root || o.includeRoot || o.skipLinks {
-		return nil, exitClassf(10, "sec, keep-zip, keep-monthly, root, --include-root and skip-links are backup words; restore finds out by itself whether the archive is sealed")
+	} else if o.sec || o.keepZip || o.keepMonthly || o.root || o.includeRoot || o.skipLinks || o.hash {
+		return nil, exitClassf(10, "sec, keep-zip, keep-monthly, root, --include-root, skip-links and --hash are backup words; restore finds out by itself whether the archive is sealed")
 	}
 	return o, nil
 }
@@ -348,6 +353,37 @@ func handleRestoreCommand(args []string, hl *HistoryLogger) error {
 func backupStopped(what string) error {
 	fmt.Printf("\nStopped: %s\n", what)
 	return fmt.Errorf("%w: %s", errRunStopped, what)
+}
+
+// producedHash carries a SHA-256 digest and byte size already computed during
+// a verified write so callers do not re-read the output file just to report it.
+type producedHash struct {
+	sum  [sha256.Size]byte
+	size int64
+	ok   bool
+}
+
+// recordProducedArchiveHash emits data.sha256, data.algorithm and data.sizeBytes
+// for a single produced archive file. Multi-file runs (such as sec + keep-zip)
+// omit these fields so one digest never reads as the hash of the whole set.
+func recordProducedArchiveHash(path string, cached producedHash, multiFile bool) error {
+	if multiFile {
+		return nil
+	}
+	sum, size := cached.sum, cached.size
+	if !cached.ok {
+		var err error
+		sum, size, err = hashFileBufferedSHA256(context.Background(), path)
+		if err != nil {
+			return fmt.Errorf("could not compute sha256 of %s: %w", path, err)
+		}
+	}
+	runSetData(map[string]interface{}{
+		"sha256":    hex.EncodeToString(sum[:]),
+		"algorithm": "sha256",
+		"sizeBytes": size,
+	})
+	return nil
 }
 
 // backupIsRoot reports whether a folder is the root of a volume or a share,
@@ -845,6 +881,7 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 		packOpts.Workers = 1
 		packOpts.ReadWorkers = 1
 	}
+	var zipHash producedHash
 	if isVerifiedMode() {
 		packOpts.OnFlushed = func(partialPath string, sum [sha256.Size]byte, size int64) error {
 			if err := verifyWrittenFile(context.Background(), partialPath, sum, size); err != nil {
@@ -857,6 +894,7 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 				}
 				return verr
 			}
+			zipHash = producedHash{sum: sum, size: size, ok: true}
 			return nil
 		}
 	}
@@ -904,14 +942,15 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 		runNumber("resumedFiles", res.ResumedFiles)
 		runData("resumed", true)
 	}
+	wantHash := o.hash || isVerifiedMode()
 	if !o.sec && (gen != nil || keep != nil) && len(res.LeftOut) > 0 {
-		return backupFinishIncompletePlain(res, abs, level, gen, keep, hl)
+		return backupFinishIncompletePlainWithHash(res, abs, level, gen, keep, wantHash, zipHash, hl)
 	}
 	if !o.sec && gen != nil {
-		return backupGenFinishPlain(res, abs, level, gen, hl)
+		return backupGenFinishPlainWithHash(res, abs, level, gen, wantHash, zipHash, hl)
 	}
 	if !o.sec && keep != nil {
-		return backupKeepFinishPlain(res, abs, level, keep, hl)
+		return backupKeepFinishPlainWithHash(res, abs, level, keep, wantHash, zipHash, hl)
 	}
 	if !o.sec {
 		if auto != nil {
@@ -927,10 +966,20 @@ func runBackup(o *backupOpts, hl *HistoryLogger) error {
 		runNumber("archiveBytes", res.Size)
 		runArtifact("archive", res.Path)
 		runData("format", "zip")
+		var hashErr error
+		if wantHash {
+			hashErr = recordProducedArchiveHash(res.Path, zipHash, false)
+		}
 		recordReceiptFileFromDisk("archived", abs, res.Path, isVerifiedMode())
 		fmt.Printf("%s %s -> %s (level %d, %s files, %s -> %s%s)\n", backupOKWord(res), abs, res.Path, level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)), zipFormatNote(res.Path))
 		hl.SetResult("archive", res.Path)
-		return backupIncompleteErr(res, res.Path)
+		if ierr := backupIncompleteErr(res, res.Path); ierr != nil {
+			if hashErr != nil {
+				EmitFindingEvent("warning", hashErr.Error(), map[string]interface{}{"path": res.Path})
+			}
+			return ierr
+		}
+		return hashErr
 	}
 	return backupSeal(res, zipPath, containerPath, cred, o, gen, keep, auto, hl)
 }
@@ -1005,7 +1054,18 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 	})
 	defer removeCleanup()
 	removeOldFdsecPartials(sealPath)
-	info, err := fdsec.PackFile(sealPath, res.Path, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt())
+	var sealHash producedHash
+	rbOpt := fdsecReadBackVerifyOpt()
+	if isVerifiedMode() {
+		rbOpt = fdsec.WithReadBackVerify(func(tmpPath string, sum [sha256.Size]byte, size int64) error {
+			if err := verifyWrittenFile(context.Background(), tmpPath, sum, size); err != nil {
+				return err
+			}
+			sealHash = producedHash{sum: sum, size: size, ok: true}
+			return nil
+		})
+	}
+	info, err := fdsec.PackFile(sealPath, res.Path, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), rbOpt)
 	if fdsecStopped(err) {
 		dropZip()
 		return backupStopped(fdsecEndProgress() + "no container was written, and the unsealed zip was removed")
@@ -1072,6 +1132,10 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 	}
 	runNumber("archiveBytes", info.TotalLen)
 	runArtifact("archive", containerPath)
+	var hashErr error
+	if o.hash || isVerifiedMode() {
+		hashErr = recordProducedArchiveHash(containerPath, sealHash, o.keepZip)
+	}
 	recordReceiptFileFromDisk("archived", o.src, containerPath, true)
 	if gen != nil && !incompleteSet {
 		backupGenReport(gen, retired)
@@ -1099,9 +1163,18 @@ func backupSeal(res backupzip.PackResult, zipPath, containerPath string, cred fd
 	hl.SetResult("archive", containerPath)
 	hl.SetResult("secrecy", secrecy)
 	if ierr := backupIncompleteErr(res, containerPath); ierr != nil {
+		if hashErr != nil {
+			EmitFindingEvent("warning", hashErr.Error(), map[string]interface{}{"path": containerPath})
+		}
 		return ierr
 	}
-	return retireErr
+	if retireErr != nil {
+		if hashErr != nil {
+			EmitFindingEvent("warning", hashErr.Error(), map[string]interface{}{"path": containerPath})
+		}
+		return retireErr
+	}
+	return hashErr
 }
 
 // errNotBackupZip is a container that opened and holds something other than a
@@ -1150,8 +1223,12 @@ func runRestore(o *backupOpts, hl *HistoryLogger) error {
 		if aerr := refuseAtomicWithPermanent("restore"); aerr != nil {
 			return aerr
 		}
+	} else if !o.intoExisting && envNoRecycle() {
+		// into-existing replaces and deletes nothing, and refuses an explicit
+		// --permanent, so the agent default must not set it there (FILEDO-1749).
+		o.permanent = true
 	}
-	if o.del && !o.permanent && !isDryRun() {
+	if o.del && !o.intoExisting && !o.permanent && !isDryRun() {
 		volRoot, _ := volumeRootForUndoPath(path)
 		ok, reason, perr := checkRecyclePreflight(map[string]int64{volRoot: fi.Size()})
 		if perr != nil {

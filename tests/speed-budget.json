@@ -1,0 +1,26 @@
+{
+  "cmdRefMs": 9,
+  "oneShotRatio": 2,
+  "sessionMs": {
+    "mcp exists": 1,
+    "engine exists": 1,
+    "mcp small read": 1,
+    "engine small read": 1,
+    "mcp exact read": 1,
+    "engine exact read": 1,
+    "mcp 350 KB read": 10,
+    "engine 350 KB read": 10,
+    "mcp list": 3,
+    "engine list": 3,
+    "mcp list with junction": 3,
+    "engine list with junction": 3,
+    "mcp file facts": 2,
+    "engine file facts": 2,
+    "mcp small hash": 1,
+    "engine small hash": 1,
+    "mcp processes": 25,
+    "engine processes": 25,
+    "mcp small write": 30,
+    "engine small write": 30
+  }
+}

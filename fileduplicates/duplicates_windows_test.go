@@ -14,6 +14,7 @@ import (
 
 	"filedo/fsx"
 	"filedo/statedir"
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 )
@@ -717,5 +718,24 @@ func TestScanExclusions_SkipSystemFolders(t *testing.T) {
 	res, err = FindDuplicates(pf, opts())
 	if err != nil || res.DuplicateGroups != 1 {
 		t.Fatalf("a scan started inside it must include it: %v, %d groups", err, res.DuplicateGroups)
+	}
+}
+
+func TestClassifyProtectedStrippedEnv(t *testing.T) {
+	realWin := sysfolders.AuthoritativeWindowsDir()
+	realPF := sysfolders.AuthoritativeProgramFiles()
+	if realWin == "" || len(realPF) == 0 {
+		t.Fatalf("authoritative discovery failed: win=%q pf=%v", realWin, realPF)
+	}
+	for _, k := range []string{"SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"} {
+		t.Setenv(k, "")
+	}
+	if ok, reason := classifyProtected(filepath.Join(realWin, "System32")); !ok || reason != "the Windows folder" {
+		t.Errorf("System32 with stripped env: ok=%v reason=%q", ok, reason)
+	}
+	for _, pf := range realPF {
+		if ok, reason := classifyProtected(pf); !ok || reason != "a Program Files folder" {
+			t.Errorf("%s with stripped env: ok=%v reason=%q", pf, ok, reason)
+		}
 	}
 }

@@ -3,6 +3,8 @@ Option Explicit On
 Option Infer On
 
 Imports System.IO
+Imports System.Security.Cryptography
+Imports System.Text
 Imports System.Threading
 
 ' FileDO Commander as a device of its own on the device exchange (FILEDO-0451, DEVICE-EXCHANGE 1.37 section 61).
@@ -76,6 +78,9 @@ Public NotInheritable Class CommanderExchange
     ' Raised (on any thread) when the device list or the sign-in changed.
     Public Shared Event Changed As EventHandler
 
+    ' Raised (off the UI thread) when the server announces arriving files on the live connection.
+    Public Shared Event FilesArriving As EventHandler(Of ExchangeKitFilesArrivingEventArgs)
+
     ' The kit's protected per-PC folder for the device key and the token.
     Public Shared Function SecretsDirectory() As String
         If PlacesForTest IsNot Nothing Then Return PlacesForTest.Item2
@@ -88,8 +93,20 @@ Public NotInheritable Class CommanderExchange
         Return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FileDO", "Commander", "exchange")
     End Function
 
+    Private Const AppDataRegistryKeyPrefix As String = "Software\FileDO\Commander\ExchangeAppData-"
+
     Public Shared Function RegistryKey() As String
-        Return If(PlacesForTest Is Nothing, RegistryKeyPath, PlacesForTest.Item1)
+        If PlacesForTest IsNot Nothing Then Return PlacesForTest.Item1
+        Dim appData = CommanderAppData.OverrideDir()
+        If appData IsNot Nothing Then Return AppDataRegistryKey(appData)
+        Return RegistryKeyPath
+    End Function
+
+    ' Deterministic sibling HKCU subkey (never under Exchange\) so redirected runs never create or mutate the live key.
+    Private Shared Function AppDataRegistryKey(appDataDir As String) As String
+        Dim normalized = appDataDir.TrimEnd("\"c, "/"c).ToUpperInvariant()
+        Dim digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).Substring(0, 16)
+        Return AppDataRegistryKeyPrefix & digest
     End Function
 
     ' The host values handed to the kit (pure: the self-test reads them). DriveConfig is the build's Google Drive
@@ -114,6 +131,7 @@ Public NotInheritable Class CommanderExchange
                 _host = HostValues()
                 _client = New ExchangeKitClient(_host)
                 AddHandler _client.ConnectionStateChanged, AddressOf OnConnectionState
+                AddHandler _client.FilesArriving, AddressOf OnFilesArriving
             End If
             Return _client
         End SyncLock
@@ -149,8 +167,25 @@ Public NotInheritable Class CommanderExchange
         RaiseEvent Changed(Nothing, EventArgs.Empty)
     End Sub
 
+    Private Shared Sub OnFilesArriving(sender As Object, e As ExchangeKitFilesArrivingEventArgs)
+        RaiseEvent FilesArriving(Nothing, e)
+    End Sub
+
+    Friend Shared Sub RaiseFilesArrivingForTest(entryId As String)
+        Dim args = CType(Activator.CreateInstance(
+            GetType(ExchangeKitFilesArrivingEventArgs),
+            Reflection.BindingFlags.Instance Or Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Public,
+            Nothing,
+            New Object() {If(entryId, "")},
+            Nothing), ExchangeKitFilesArrivingEventArgs)
+        RaiseEvent FilesArriving(Nothing, args)
+    End Sub
+
     ' Forgets the client and the cached list (the self-test, between its scratch places).
     Friend Shared Sub ResetForTest()
+        ExchangeLocalHandover.ResetForTest()
+        ExchangeCircle.ResetForTest()
+        ExchangeConnection.ResetForTest()
         SyncLock _gate
             _client = Nothing
             _host = Nothing
@@ -206,11 +241,21 @@ Public NotInheritable Class CommanderExchange
                                            .Presence = If(d.Presence, ""), .IsThisDevice = d.IsThisDevice, .CanReceiveFiles = d.CanReceiveFiles}
     End Function
 
-    ' Signs in with what the person gave (item IC); the device is named after this PC.
+    ' True when the kept entry is this login at this server.
+    Public Shared Function IsAccount(e As ExchangeKitEntry, server As String, login As String) As Boolean
+        Return e IsNot Nothing AndAlso String.Equals(If(e.Server, "").Trim(), server, StringComparison.OrdinalIgnoreCase) AndAlso
+               String.Equals(If(e.Login, "").Trim(), login, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    ' Signs in with what the person gave (item IC). The device's name: the typed one, else the one this account already
+    ' has for this PC, else "<PC> (FileDO)" (item JA).
     Public Shared Async Function SignInAsync(input As ExchangeKitSignInInput, login As String, password As String,
                                       confirmTrust As Func(Of String, String, Boolean),
-                                      Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitSignInResult)
-        Dim result = Await Client().SignInAsync(input, login, password, Environment.MachineName, confirmTrust, ct).ConfigureAwait(False)
+                                      Optional ct As CancellationToken = Nothing,
+                                      Optional deviceName As String = "") As Task(Of ExchangeKitSignInResult)
+        Dim kept = Entry()
+        Dim name = ExchangeDeviceName.ForSignIn(deviceName, If(IsAccount(kept, input.Server, login), kept.DeviceName, ""))
+        Dim result = Await Client().SignInAsync(input, login, password, name, confirmTrust, ct).ConfigureAwait(False)
         If result.Outcome = ExchangeKitSignInOutcome.Added Then
             DeviceSessions.CloseAll()
             SyncLock _gate
@@ -312,9 +357,15 @@ Public NotInheritable Class CommanderExchange
         End Select
     End Function
 
-    ' One device's menu line: its name, whether it is on, and the mark of this PC.
+    ' A device as every list names it: its name and its program (item JA, DN-3).
+    Public Shared Function NameWithProgram(name As String, productValue As String, lang As String) As String
+        Dim program = ProgramName(productValue, lang)
+        Return If(program.Length = 0, name, name & "  -  " & program)
+    End Function
+
+    ' One device's menu line: its name and program, whether it is on, and the mark of this PC.
     Public Shared Function DeviceLine(row As ExchangeDeviceRow, lang As String) As String
-        Dim line = row.Name & "  -  " & ExchangeTexts.T(If(row.IsOnline, "exch.online", "exch.offline"), lang)
+        Dim line = NameWithProgram(row.Name, row.Product, lang) & "  -  " & ExchangeTexts.T(If(row.IsOnline, "exch.online", "exch.offline"), lang)
         If row.IsThisDevice Then line &= "  (" & ExchangeTexts.T("exch.thisPc", lang) & ")"
         Return line
     End Function

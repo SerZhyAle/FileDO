@@ -83,10 +83,17 @@ func queryGit(ctx context.Context, args []string) (map[string]any, []string, err
 		}
 	}
 
-	dirty := false
-	if stOut, serr := runQueryGit(ctx, git, dir, "status", "--porcelain=v1", "--", filepath.Base(path)); serr == nil {
-		dirty = strings.TrimSpace(stOut) != ""
-	} else if ctx.Err() != nil {
+	var dirty bool
+	reason := queryGitStatusGuard(ctx, git, dir)
+	if reason == "" {
+		stOut, serr := runQueryGit(ctx, git, dir, "status", "--porcelain=v1", "--", filepath.Base(path))
+		if serr != nil {
+			reason = "status-failed"
+		} else {
+			dirty = strings.TrimSpace(stOut) != ""
+		}
+	}
+	if ctx.Err() != nil {
 		return nil, nil, ctx.Err()
 	}
 
@@ -123,7 +130,9 @@ func queryGit(ctx context.Context, args []string) (map[string]any, []string, err
 	if branch != "" {
 		meta = append(meta, "branch "+branch)
 	}
-	if dirty {
+	if reason != "" {
+		meta = append(meta, "working tree status unknown")
+	} else if dirty {
 		meta = append(meta, "uncommitted changes")
 	} else {
 		meta = append(meta, "clean")
@@ -138,8 +147,12 @@ func queryGit(ctx context.Context, args []string) (map[string]any, []string, err
 	data := map[string]any{
 		"gitStatus": status,
 		"path":      path,
-		"dirty":     dirty,
 		"commits":   commits,
+	}
+	if reason == "" {
+		data["dirty"] = dirty
+	} else {
+		data["dirtyReason"] = reason
 	}
 	if repoRoot != "" {
 		data["repoRoot"] = repoRoot
@@ -172,8 +185,35 @@ func queryGitArgs(args []string) (string, int, error) {
 	return args[0], limit, nil
 }
 
+// Status can run filters even with optional locks disabled. List names only:
+// no match is a successful list, and values cannot forge scope records.
+func queryGitStatusGuard(ctx context.Context, git, dir string) string {
+	keys, err := runQueryGit(ctx, git, dir, "config", "--includes", "--show-scope", "--null", "--name-only", "--list")
+	if err != nil || keys == "" {
+		return "config-unavailable"
+	}
+	for keys != "" {
+		scope, rest, ok := strings.Cut(keys, "\x00")
+		key, tail, complete := strings.Cut(rest, "\x00")
+		if !ok || !complete || key == "" {
+			return "config-unavailable"
+		}
+		switch scope {
+		case "local", "worktree":
+			if strings.HasPrefix(key, "filter.") {
+				return "repository-filter"
+			}
+		case "global", "system", "command":
+		default:
+			return "config-unavailable"
+		}
+		keys = tail
+	}
+	return ""
+}
+
 func runQueryGit(ctx context.Context, git, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, git, append([]string{"--no-optional-locks", "--no-pager", "--literal-pathspecs", "-c", "log.showSignature=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, git, append([]string{"--no-optional-locks", "--no-pager", "--literal-pathspecs", "-c", "log.showSignature=false", "-c", "core.fsmonitor=false"}, args...)...)
 	cmd.Dir = dir
 	cmd.WaitDelay = 200 * time.Millisecond
 	// Honor the path argument even when the caller runs inside a different Git worktree.

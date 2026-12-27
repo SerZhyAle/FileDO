@@ -33,6 +33,10 @@ func handleCheckDuplicatesCommand(args []string) error {
 		return &fileduplicates.UsageError{Msg: "invalid command format. Usage: cd from list <file_path> [options]"}
 	}
 
+	if fileduplicates.ParseArguments(args[4:]).SkipOnlineOnly {
+		return &fileduplicates.UsageError{Msg: "--skip-online-only applies to a folder scan only: a listed file is named directly and is read"}
+	}
+
 	if strings.EqualFold(args[2], "plan") {
 		return applyDuplicatePlan(args[3], args[4:])
 	}
@@ -64,12 +68,16 @@ func handleCheckDuplicatesCommand(args []string) error {
 			return refuseAtomicWithPermanent("check-duplicates")
 		}
 		options.StopOnError = true
+	} else if !options.Permanent && envNoRecycle() {
+		options.Permanent = true
 	}
 	var session *dupUndoSession
 	configure := func(o *fileduplicates.DuplicateOptions) {
 		configureDuplicateRun(o)
 		if isAtomicMode() {
 			o.StopOnError = true
+		} else if !o.Permanent && envNoRecycle() {
+			o.Permanent = true
 		}
 		if !o.DryRun && o.Action != fileduplicates.NoAction {
 			session = newDupUndoSession(*o, fmt.Sprintf("cd from list %s", args[3]))
@@ -131,6 +139,8 @@ func applyDuplicatePlan(planPath string, optArgs []string) error {
 			return refuseAtomicWithPermanent("check-duplicates")
 		}
 		options.StopOnError = true
+	} else if !options.Permanent && envNoRecycle() {
+		options.Permanent = true
 	}
 
 	var (
@@ -237,7 +247,7 @@ func splitVerbFirstDupArgs(rest []string) (roots []string, optArgs []string, err
 			"to", "--to", "sec", "--sec", "keep-zip", "--keep-zip", "level", "--level",
 			"--prefer-dir", "-prefer-dir", "--prune-empty-dirs", "-prune-empty-dirs",
 			"--root", "-root", "--dir", "-dir",
-			"-y", "--yes", "--permanent", "--no-undo", "--require-unchanged",
+			"-y", "--yes", "--permanent", "--no-undo", "--require-unchanged", "--skip-online-only", "-skip-online-only",
 			"old", "new", "abc", "xyz", "nohist", "no_history":
 			return true
 		}

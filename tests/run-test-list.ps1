@@ -79,7 +79,7 @@ if ($target -match '^([A-Za-z]):\\?$') {
     if (-not ($full + '\').StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -or ($full + '\') -ieq $tempRoot) {
         Refuse "'$full' is neither a virtual-disk drive letter nor a folder below $tempRoot."
     }
-    if ((Test-Path $full) -and ((Get-Item $full -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    if ((Test-FileDoPath -Path $full) -and ((Get-Item $full -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         Refuse "'$full' is a link; it may lead anywhere."
     }
     $workDir = $full

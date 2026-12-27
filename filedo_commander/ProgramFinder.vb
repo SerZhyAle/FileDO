@@ -8,6 +8,7 @@ Imports System.Text
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
 Imports Microsoft.Win32
+Imports Sza.FileEngineKit
 
 ' The finder of the owner's programs (FILEDO-0405, SIBLING-INVOCATION in FILEDO-0567). When Commander starts it
 ' quietly looks for FMS_Win, Share Manager, CyrFlip, doc2html, OneClickRunner, StreamsPlayer and IP Manager. One
@@ -237,7 +238,7 @@ End Class
 
 ' What the finder reads from this PC; the self-test hands in fake sources.
 Public Class FinderSources
-    Public Const DefaultProgramsRegistryPath As String = "Software\SZA\Programs"
+    Public Const DefaultProgramsRegistryPath As String = WindowsSiblingRecordStore.RecordRoot
     Public Property ProgramsRegistryPath As String = DefaultProgramsRegistryPath
     Public Property Pinned As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
     Public Overridable Function RunningPaths(exeName As String) As IEnumerable(Of String)
@@ -274,9 +275,8 @@ Public Class FinderSources
     Public Overridable Function InstallRecordExe(productId As String) As String
         If String.IsNullOrWhiteSpace(productId) Then Return Nothing
         Try
-            Using k = Registry.CurrentUser.OpenSubKey(ProgramsRegistryPath & "\" & productId)
-                Return TryCast(k?.GetValue("Exe"), String)
-            End Using
+            Dim rec = New WindowsSiblingRecordStore(ProgramsRegistryPath).Read(productId.Trim())
+            Return If(rec Is Nothing OrElse String.IsNullOrEmpty(rec.Exe), Nothing, rec.Exe)
         Catch
             Return Nothing
         End Try
@@ -286,36 +286,25 @@ Public Class FinderSources
     Public Overridable Function RegisteredProgramRecords() As IEnumerable(Of RegisteredProgramRecord)
         Dim found As New List(Of RegisteredProgramRecord)()
         Try
-            Using rootKey = Registry.CurrentUser.OpenSubKey(ProgramsRegistryPath)
-                If rootKey Is Nothing Then Return found
-                For Each subName In rootKey.GetSubKeyNames().OrderBy(Function(n) n, StringComparer.OrdinalIgnoreCase)
-                    If String.IsNullOrWhiteSpace(subName) Then Continue For
-                    Try
-                        Using sk = rootKey.OpenSubKey(subName)
-                            If sk Is Nothing Then Continue For
-                            Dim exeRaw = TryCast(sk.GetValue("Exe"), String)
-                            If String.IsNullOrWhiteSpace(exeRaw) Then Continue For
-                            Dim exePath = exeRaw.Trim().Trim(""""c)
-                            If Not IO.Path.IsPathFullyQualified(exePath) Then Continue For
-                            Dim fullExe As String
-                            Try
-                                fullExe = IO.Path.GetFullPath(exePath)
-                            Catch
-                                Continue For
-                            End Try
-                            If Not File.Exists(fullExe) OrElse ProgramFinder.IsCarried(fullExe) Then Continue For
-                            found.Add(New RegisteredProgramRecord With {
-                                .ProductId = subName.Trim(),
-                                .Exe = fullExe,
-                                .Channel = If(TryCast(sk.GetValue("Channel"), String), "").Trim(),
-                                .Version = If(TryCast(sk.GetValue("Version"), String), "").Trim(),
-                                .ManifestVersion = If(TryCast(sk.GetValue("ManifestVersion"), String), "").Trim()
-                            })
-                        End Using
-                    Catch
-                    End Try
-                Next
-            End Using
+            For Each rec In New WindowsSiblingRecordStore(ProgramsRegistryPath).ReadAll()
+                If rec Is Nothing OrElse String.IsNullOrWhiteSpace(rec.ProductId) OrElse String.IsNullOrWhiteSpace(rec.Exe) Then Continue For
+                Dim exePath = rec.Exe.Trim().Trim(""""c)
+                If Not IO.Path.IsPathFullyQualified(exePath) Then Continue For
+                Dim fullExe As String
+                Try
+                    fullExe = IO.Path.GetFullPath(exePath)
+                Catch
+                    Continue For
+                End Try
+                If Not File.Exists(fullExe) OrElse ProgramFinder.IsCarried(fullExe) Then Continue For
+                found.Add(New RegisteredProgramRecord With {
+                    .ProductId = rec.ProductId.Trim(),
+                    .Exe = fullExe,
+                    .Channel = If(rec.Channel, "").Trim(),
+                    .Version = If(rec.Version, "").Trim(),
+                    .ManifestVersion = If(rec.ManifestVersion, "").Trim()
+                })
+            Next
         Catch
         End Try
         Return found
@@ -526,16 +515,9 @@ Public NotInheritable Class ProgramFinder
         Prober = Function(p) Probe(p, ProbeMs, Language)
     End Sub
 
-    ' A carried copy (SIBLING-INVOCATION rule 7): <name>.carried beside the exe marks a private copy.
+    ' A carried copy (SIBLING-INVOCATION rule 7): <name>.carried beside the exe or its resolved target marks a private copy.
     Public Shared Function IsCarried(exePath As String) As Boolean
-        If String.IsNullOrWhiteSpace(exePath) Then Return False
-        Try
-            Dim dir = IO.Path.GetDirectoryName(exePath)
-            If String.IsNullOrEmpty(dir) Then Return False
-            Return File.Exists(IO.Path.Combine(dir, IO.Path.GetFileNameWithoutExtension(exePath) & ".carried"))
-        Catch
-            Return False
-        End Try
+        Return SiblingRecordWriter.IsCarried(exePath)
     End Function
 
     Public Function FindAll(Optional programs As IEnumerable(Of KnownProgram) = Nothing) As List(Of FoundProgram)
@@ -550,23 +532,8 @@ Public NotInheritable Class ProgramFinder
                     If Not String.IsNullOrWhiteSpace(pid) Then knownProductIds.Add(pid.Trim())
                 Next
             End If
-            Dim found As New FoundProgram With {.Program = program}
             If entries Is Nothing Then entries = Safe(Function() Sources.UninstallEntries().ToList(), New List(Of String())())
-            found.Copies = CopiesOf(program, entries)
-            ' An explicitly pinned path that no longer exists on disk leaves InUse empty (no silent fallback to
-            ' another installed copy on this PC, FILEDO-0434).
-            Dim pinned As String = Nothing
-            Dim missingPin = Sources.Pinned.TryGetValue(program.Key, pinned) AndAlso Not String.IsNullOrWhiteSpace(pinned) AndAlso
-                             Not found.Copies.Any(Function(c) c.Source = CopySource.Pinned)
-            If missingPin Then
-                found.InUse = Nothing
-            ElseIf program.HasVerbFunctions() Then
-                Dim answer As ProbeResult = Nothing
-                found.InUse = ChooseInUse(found.Copies, answer)
-                If found.InUse IsNot Nothing Then found.Probe = If(answer, ProbeCached(found.InUse.Path))
-            Else
-                found.InUse = found.Copies.FirstOrDefault(Function(c) c.Callable)
-            End If
+            Dim found = SearchProgram(program, entries, probeCopies:=program.HasVerbFunctions())
             If found.InUse IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(found.InUse.Path) Then
                 knownInUsePaths.Add(SafeFull(found.InUse.Path))
             End If
@@ -660,35 +627,6 @@ Public NotInheritable Class ProgramFinder
         Return clean
     End Function
 
-    ' The copy to use among the callable ones: a pinned copy, or the only one, as it is; else every copy is asked
-    ' and the highest answering cliVersion wins, the earlier one on a tie. When none answers, the first is used.
-    ' answer is what the chosen copy said, so it is not asked a second time.
-    Private Function ChooseInUse(copies As List(Of ProgramCopy), ByRef answer As ProbeResult) As ProgramCopy
-        answer = Nothing
-        Dim callable = copies.Where(Function(c) c.Callable).ToList()
-        If callable.Count = 0 Then Return Nothing
-        Dim first = callable(0)
-        If first.Source = CopySource.Pinned OrElse callable.Count = 1 Then Return first
-        Dim best As ProgramCopy = Nothing
-        Dim bestAnswer As ProbeResult = Nothing
-        Dim firstAnswer As ProbeResult = Nothing
-        For Each c In callable
-            Dim a = ProbeCached(c.Path)
-            If c Is first Then firstAnswer = a
-            If Not a.Answered Then Continue For
-            If best Is Nothing OrElse CompareCommandSet(a.CommandSet, bestAnswer.CommandSet) > 0 Then
-                best = c
-                bestAnswer = a
-            End If
-        Next
-        If best Is Nothing Then
-            answer = firstAnswer
-            Return first
-        End If
-        answer = bestAnswer
-        Return best
-    End Function
-
     ' Dotted numbers compared part by part (1.10 is above 1.4); a missing or non-numeric part counts as 0.
     Public Shared Function CompareCommandSet(a As String, b As String) As Integer
         Dim pa = If(a, "").Trim().Split("."c)
@@ -703,85 +641,204 @@ Public NotInheritable Class ProgramFinder
         Return 0
     End Function
 
-    ' The exe in front of the arguments of an Applications\<exe>\shell\open\command value, or Nothing:
-    ' "C:\Program Files\x\a.exe" "%1"  and  C:\x y\a.exe %1  both give the path up to and with the .exe.
+    ' The exe in front of the arguments of an Applications\<exe>\shell\open\command value, or Nothing.
     Public Shared Function ExeOfCommand(command As String) As String
-        If String.IsNullOrWhiteSpace(command) Then Return Nothing
-        Dim text = command.Trim()
-        Dim exe As String
-        If text.StartsWith("""", StringComparison.Ordinal) Then
-            Dim closing = text.IndexOf(""""c, 1)
-            If closing < 2 Then Return Nothing
-            exe = text.Substring(1, closing - 1)
-        Else
-            Dim dot = text.IndexOf(".exe", StringComparison.OrdinalIgnoreCase)
-            If dot < 1 Then Return Nothing
-            exe = text.Substring(0, dot + 4)
-        End If
-        exe = Environment.ExpandEnvironmentVariables(exe.Trim())
+        Dim exe = FileEnginePaths.ExtractExecutableFromShellCommand(command)
         Return If(exe.Length > 0, exe, Nothing)
     End Function
 
     ' Every copy of one program in finder order, at most four, no path twice.
     Public Function CopiesOf(program As KnownProgram, entries As IEnumerable(Of String())) As List(Of ProgramCopy)
-        Dim copies As New List(Of ProgramCopy)()
-        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        Dim add = Sub(path As String, source As CopySource, callable As Boolean)
-                      If copies.Count >= MaxCopies OrElse String.IsNullOrWhiteSpace(path) Then Return
-                      Dim full As String
-                      Try
-                          full = IO.Path.GetFullPath(path)
-                      Catch
-                          Return
-                      End Try
-                      If Not File.Exists(full) OrElse IsCarried(full) OrElse Not seen.Add(full) Then Return
-                      copies.Add(New ProgramCopy With {.Path = full, .Source = source, .Callable = callable, .Version = VersionOf(full)})
-                  End Sub
+        Return SearchProgram(program, entries, probeCopies:=False).Copies
+    End Function
+
+    ' Runs Sza.FileEngineKit's SiblingFinder.FindAll with Commander's source order, cap, cache, and pin policy.
+    Private Function SearchProgram(program As KnownProgram, entries As IEnumerable(Of String()), probeCopies As Boolean) As FoundProgram
+        Dim found As New FoundProgram With {.Program = program}
+        If program Is Nothing OrElse program.ExeNames Is Nothing OrElse program.ExeNames.Length = 0 Then Return found
         Dim exe = program.ExeNames(0)
-        Dim pinned As String = Nothing
-        If Sources.Pinned.TryGetValue(program.Key, pinned) Then add(pinned, CopySource.Pinned, True)
-        ' The per-user install record: only an absolute path counts, and one whose file is gone is stale (add
-        ' drops it), so the finder goes on to the later sources (SIBLING-INVOCATION 0.2 rule 1 and 2).
-        For Each id In program.ProductIds
-            Dim recorded = Safe(Function() Sources.InstallRecordExe(id), CStr(Nothing))
-            If Not String.IsNullOrWhiteSpace(recorded) Then
-                Dim recordedPath = recorded.Trim().Trim(""""c)
-                If Safe(Function() IO.Path.IsPathFullyQualified(recordedPath), False) Then add(recordedPath, CopySource.Record, True)
-            End If
-        Next
-        add(Safe(Function() Sources.ApplicationsOpen(exe), CStr(Nothing)), CopySource.Applications, True)
         Dim running = Safe(Function() Sources.RunningPaths(exe).ToList(), New List(Of String)())
+        Dim beforePath As New List(Of SiblingCandidate)()
         For Each p In running
-            add(p, CopySource.Running, True)
+            beforePath.Add(New SiblingCandidate With {.ExePath = p, .Source = SiblingSourceKind.RunningProcess, .Callable = True})
         Next
-        For Each d In Safe(Function() Sources.PathDirs().ToList(), New List(Of String)())
-            add(SafeCombine(d, exe), CopySource.PathDir, True)
-        Next
-        add(Safe(Function() Sources.AppPath(exe), Nothing), CopySource.AppPaths, True)
+        Dim afterPath As New List(Of SiblingCandidate)()
+        Dim appPath = Safe(Function() Sources.AppPath(exe), Nothing)
+        If Not String.IsNullOrWhiteSpace(appPath) Then
+            afterPath.Add(New SiblingCandidate With {.ExePath = appPath, .Source = SiblingSourceKind.AppPaths, .Callable = True})
+        End If
         For Each name In program.PackageNames
             For Each s In Safe(Function() Sources.StoreCopies(name, exe).ToList(), New List(Of Tuple(Of String, String))())
-                If s.Item2 IsNot Nothing Then add(s.Item2, CopySource.Store, True) Else add(s.Item1, CopySource.Store, False)
+                If s.Item2 IsNot Nothing Then
+                    afterPath.Add(New SiblingCandidate With {.ExePath = s.Item2, .Source = SiblingSourceKind.StorePackage, .Callable = True})
+                Else
+                    afterPath.Add(New SiblingCandidate With {.ExePath = s.Item1, .Source = SiblingSourceKind.StorePackage, .Callable = False})
+                End If
             Next
         Next
-        For Each e In entries
+        For Each e In If(entries, Enumerable.Empty(Of String())())
+            If e Is Nothing OrElse e.Length < 4 Then Continue For
             Dim byKey = program.UninstallPrefixes.Any(Function(p) e(0).StartsWith(p, StringComparison.OrdinalIgnoreCase))
             Dim byName = program.DisplayNamePrefixes.Any(Function(p) e(1).StartsWith(p, StringComparison.OrdinalIgnoreCase))
             If Not byKey AndAlso Not byName Then Continue For
-            If e(2).Length > 0 Then add(SafeCombine(e(2).Trim().Trim(""""c), exe), CopySource.Uninstall, True)
+            If e(2).Length > 0 Then
+                afterPath.Add(New SiblingCandidate With {.ExePath = SafeCombine(e(2).Trim().Trim(""""c), exe), .Source = SiblingSourceKind.UninstallEntry, .Callable = True})
+            End If
             Dim icon = e(3).Split(","c)(0).Trim().Trim(""""c)
-            If icon.Length > 0 AndAlso String.Equals(IO.Path.GetFileName(icon), exe, StringComparison.OrdinalIgnoreCase) Then add(icon, CopySource.Uninstall, True)
+            If icon.Length > 0 AndAlso String.Equals(IO.Path.GetFileName(icon), exe, StringComparison.OrdinalIgnoreCase) Then
+                afterPath.Add(New SiblingCandidate With {.ExePath = icon, .Source = SiblingSourceKind.UninstallEntry, .Callable = True})
+            End If
         Next
         For Each k In program.FolderKeys
             For Each folder In Safe(Function() Sources.ExtraFolders(k).ToList(), New List(Of String)())
-                add(SafeCombine(folder, exe), CopySource.Folder, True)
+                afterPath.Add(New SiblingCandidate With {.ExePath = SafeCombine(folder, exe), .Source = SiblingSourceKind.ExtraFolder, .Callable = True})
             Next
         Next
+
+        Dim pinned As String = Nothing
+        Sources.Pinned.TryGetValue(program.Key, pinned)
+        Dim probedResults As New Dictionary(Of String, ProbeResult)(StringComparer.OrdinalIgnoreCase)
+        Dim query As New SiblingQuery With {
+            .ProductId = If(program.ProductIds IsNot Nothing AndAlso program.ProductIds.Length > 0, program.ProductIds(0), ""),
+            .ProductIds = program.ProductIds,
+            .ExeName = exe,
+            .PinnedPath = If(pinned, ""),
+            .BeforePathCandidates = beforePath,
+            .AfterPathCandidates = afterPath,
+            .MaxCopies = MaxCopies,
+            .ProbeCopies = probeCopies,
+            .ProbeTimeoutMs = ProbeMs
+        }
+        If probeCopies Then
+            query.ManifestProbe = Function(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput
+                                      Dim answer = ProbeCached(exePath)
+                                      probedResults(exePath) = answer
+                                      If Not answer.Answered Then
+                                          Return New FileEngineProbeOutput With {.Started = False, .ExitCode = 1}
+                                      End If
+                                      Return New FileEngineProbeOutput With {
+                                          .Started = True,
+                                          .ExitCode = 0,
+                                          .StandardOutput = "{""cliVersion"":" & JsonSerializer.Serialize(If(answer.CommandSet, "")) & "}"
+                                      }
+                                  End Function
+        End If
+
+        Dim finder As New SiblingFinder(New FinderSourcesEnvironment(Sources), New FinderSourcesRecordStore(Sources))
+        Dim sibResult = finder.FindAll(query)
         Dim runningSet As New HashSet(Of String)(running.Select(Function(r) SafeFull(r)), StringComparer.OrdinalIgnoreCase)
-        For Each c In copies
-            c.Running = runningSet.Contains(c.Path)
+        Dim selectedIndex = -1
+        For i = 0 To sibResult.Copies.Count - 1
+            Dim sc = sibResult.Copies(i)
+            Dim copy As New ProgramCopy With {
+                .Path = sc.ExePath,
+                .Source = MapSource(sc.Source),
+                .Callable = sc.Callable,
+                .Version = VersionOf(sc.ExePath),
+                .Running = runningSet.Contains(SafeFull(sc.ExePath))
+            }
+            found.Copies.Add(copy)
+            If sibResult.Selected Is sc Then selectedIndex = i
         Next
-        Return copies
+        ' An explicitly pinned path that no longer exists on disk leaves InUse empty (no silent fallback to
+        ' another installed copy on this PC, FILEDO-0434).
+        If Not sibResult.StalePin AndAlso selectedIndex >= 0 Then
+            found.InUse = found.Copies(selectedIndex)
+            If probeCopies Then
+                Dim answer As ProbeResult = Nothing
+                found.Probe = If(probedResults.TryGetValue(found.InUse.Path, answer), answer, ProbeCached(found.InUse.Path))
+            End If
+        End If
+        Return found
     End Function
+
+    Private Shared Function MapSource(kind As SiblingSourceKind) As CopySource
+        Select Case kind
+            Case SiblingSourceKind.Pinned : Return CopySource.Pinned
+            Case SiblingSourceKind.InstallRecord : Return CopySource.Record
+            Case SiblingSourceKind.RegisteredApplication : Return CopySource.Applications
+            Case SiblingSourceKind.RunningProcess : Return CopySource.Running
+            Case SiblingSourceKind.PathOrWingetLink : Return CopySource.PathDir
+            Case SiblingSourceKind.AppPaths : Return CopySource.AppPaths
+            Case SiblingSourceKind.StorePackage : Return CopySource.Store
+            Case SiblingSourceKind.UninstallEntry : Return CopySource.Uninstall
+            Case Else : Return CopySource.Folder
+        End Select
+    End Function
+
+    Private NotInheritable Class FinderSourcesRecordStore
+        Implements ISiblingRecordStore
+
+        Private ReadOnly _sources As FinderSources
+
+        Public Sub New(sources As FinderSources)
+            _sources = sources
+        End Sub
+
+        Public Function Read(productId As String) As FileEngineInstallRecord Implements ISiblingRecordStore.Read
+            Dim exe = Safe(Function() _sources.InstallRecordExe(productId), CStr(Nothing))
+            If String.IsNullOrWhiteSpace(exe) Then Return Nothing
+            Return New FileEngineInstallRecord With {.ProductId = productId, .Exe = exe}
+        End Function
+
+        Public Sub Write(productId As String, record As FileEngineInstallRecord) Implements ISiblingRecordStore.Write
+            Throw New NotSupportedException("ProgramFinder is read-only.")
+        End Sub
+    End Class
+
+    Private NotInheritable Class FinderSourcesEnvironment
+        Implements IFileEngineDiscoveryEnvironment
+
+        Private ReadOnly _sources As FinderSources
+
+        Public Sub New(sources As FinderSources)
+            _sources = sources
+        End Sub
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            Return Environment.GetEnvironmentVariable(name)
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return File.Exists(path)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return Safe(Function() File.GetLastWriteTimeUtc(path), DateTime.MinValue)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return FileEnginePaths.ResolveFinalFilePath(path)
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            Return New List(Of FileEngineInstallRecord)().AsReadOnly()
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Dim exe = Safe(Function() _sources.ApplicationsOpen(exeName), CStr(Nothing))
+            If String.IsNullOrWhiteSpace(exe) Then Return ""
+            Dim trimmed = exe.Trim().Trim(""""c)
+            Return If(trimmed.Length > 0, """" & trimmed & """", "")
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Dim dirs As New List(Of String)()
+            For Each d In Safe(Function() _sources.PathDirs().ToList(), New List(Of String)())
+                If String.IsNullOrWhiteSpace(d) Then Continue For
+                dirs.Add(Environment.ExpandEnvironmentVariables(d.Trim().Trim(""""c)))
+            Next
+            Return dirs.AsReadOnly()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Return ""
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Return New FileEngineProbeOutput With {.Started = False, .ExitCode = 1}
+        End Function
+    End Class
 
     Private Function ProbeCached(path As String) As ProbeResult
         Dim ticks = Safe(Function() File.GetLastWriteTimeUtc(path).Ticks.ToString(Globalization.CultureInfo.InvariantCulture), "0")

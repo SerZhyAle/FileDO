@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"filedo/sysfolders"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -308,5 +310,23 @@ func TestSplitUNCShareAndAdminDriveShare(t *testing.T) {
 		if ok && isAdminDriveShare(share) != c.wantAdmin {
 			t.Errorf("isAdminDriveShare(%q) = %v, want %v", share, isAdminDriveShare(share), c.wantAdmin)
 		}
+	}
+}
+
+func TestLookupLocalSharePathAdminDollarStrippedEnv(t *testing.T) {
+	want := sysfolders.AuthoritativeWindowsDir()
+	if want == "" {
+		t.Fatal("AuthoritativeWindowsDir returned empty")
+	}
+	t.Setenv("SystemRoot", "")
+	t.Setenv("windir", "")
+	got, ok := lookupLocalSharePath("ADMIN$")
+	if !ok || !strings.EqualFold(got, want) {
+		t.Fatalf("stripped env: lookupLocalSharePath(ADMIN$) = (%q, %v), want (%q, true)", got, ok, want)
+	}
+	t.Setenv("SystemRoot", t.TempDir())
+	got, ok = lookupLocalSharePath("ADMIN$")
+	if !ok || !strings.EqualFold(got, want) {
+		t.Fatalf("false env: lookupLocalSharePath(ADMIN$) = (%q, %v), want (%q, true)", got, ok, want)
 	}
 }

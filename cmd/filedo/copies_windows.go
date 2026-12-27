@@ -335,20 +335,41 @@ func copiesText(copies []filedoCopy) string {
 }
 
 // copiesMain answers `filedo copies` and returns its exit code.
-func copiesMain(args []string) int {
-	jsonOut := wantsJSON(args)
+func copiesMain(args []string, jsonOut bool) int {
+	var badJSON string
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if isFlag, enabled, invalid, badVal := parseOptionalJSONFlag(a); isFlag {
+			jsonOut = enabled
+			if invalid && badJSON == "" {
+				badJSON = badVal
+			}
+		}
+	}
 	respond := func(status string, code int, reason, message string, data map[string]interface{}) int {
 		return printAppCmdResponse(appCmdResponse{SchemaVersion: appCmdSchemaVersion, RequestID: newRequestID(), Command: copiesWord,
 			Status: status, Verdict: appCmdVerdict(status, code), ExitCode: code, Reason: reason, Message: message, Data: data}, jsonOut)
 	}
+	if badJSON != "" {
+		jsonOut = true
+		return respond("refused", 10, reasonBadArgument, fmt.Sprintf("--json takes true or false, not %q", badJSON), nil)
+	}
 	for _, a := range args {
+		lower := strings.ToLower(a)
+		isJSON, _, _, _ := parseOptionalJSONFlag(a)
 		switch {
 		case isCommandHelpFlag(a):
 			text, _ := renderHelpForQuery([]string{copiesWord})
 			fmt.Fprintln(appCmdOut, text)
 			return 0
-		case !strings.EqualFold(a, "--json"):
-			return respond("refused", 10, "bad-argument", fmt.Sprintf("copies takes no %q; only --json", a), nil)
+		case isJSON || isIdleAppSwitch(a):
+			continue
+		case lower == "--events" || strings.HasPrefix(lower, "--events="):
+			return respond("refused", 10, reasonBadArgument, "copies does not write an event stream; remove --events", nil)
+		default:
+			return respond("refused", 10, reasonBadArgument, fmt.Sprintf("copies takes no %q; only --json", a), nil)
 		}
 	}
 	self, _ := os.Executable()

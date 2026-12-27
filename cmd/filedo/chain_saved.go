@@ -64,6 +64,10 @@ func bindChainItems(opts *chainOptions) error {
 		return nil
 	}
 
+	if opts.itemsFile == itemsFromStdin {
+		return exitClassf(10, "chain %s takes a list file: {items} is its path; a single step may read standard input with %s -", itemsFromFlag, itemsFromFlag)
+	}
+
 	abs, err := filepath.Abs(opts.itemsFile)
 	if err != nil {
 		abs = opts.itemsFile
@@ -118,6 +122,11 @@ func expandChainStepItems(stepIdx int, orig, synth []string, isPlaceholder []boo
 	}
 	unknown := at < len(isPlaceholder) && isPlaceholder[at+width-1]
 	var items []string
+	// Standard input is read once, by the step itself: the preflight takes it
+	// for a list not known yet, under a name no verb mistakes for an option.
+	if !unknown && value == itemsFromStdin {
+		unknown, value = true, chainPlaceholderArg
+	}
 	if !unknown {
 		list, err := readItemsFile(value)
 		switch {
@@ -311,7 +320,7 @@ func chainStepUndoGap(args []string) string {
 			return ""
 		}
 		return noRecord("lock")
-	case "list", "sizes", "holders", "exists", "wait", "watch", "tail", "query","text-info", "read-text", "find-text", "check", "hist", "receipt":
+	case "list", "sizes", "holders", "exists", "wait", "watch", "tail", "query", "text-info", "read-text", "find-text", "check", "hist", "receipt":
 		return ""
 	case "compare", "delete", "move", "copy", "fastcopy", "synccopy", "balanced", "maxcopy", "smartcopy", "safecopy",
 		"mkdir", "replace-text", "rehash", "mirror", "offload", "apply", "attrib", "touch", "unblock", "split", "combine":
@@ -366,6 +375,8 @@ func chainStepUndoGap(args []string) string {
 		switch so.action {
 		case "hash":
 			return chainStepUndoGap(append([]string{"hash"}, rest...))
+		case "read-text", "text-info":
+			return ""
 		case "copy", "move", "delete", "replace-text":
 			return journaled()
 		}

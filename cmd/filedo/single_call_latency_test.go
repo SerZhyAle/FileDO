@@ -215,6 +215,43 @@ func TestSingleCall_ProtectedFoldersKeepTheirIdentity(t *testing.T) {
 	}
 }
 
+func TestSingleCall_ProtectedFolderOpensDeduplicatedAndTimed(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	t.Setenv("FILEDO_CALL_STATISTICS_DIR", t.TempDir())
+
+	list := wipeProtectedPaths()
+	seen := make(map[string]string, len(list))
+	for _, pp := range list {
+		key := strings.ToLower(filepath.Clean(pp.path))
+		if prev, dup := seen[key]; dup {
+			t.Errorf("wipeProtectedPaths returned duplicate path %q and %q", prev, pp.path)
+		}
+		seen[key] = pp.path
+	}
+
+	plain := filepath.Join(t.TempDir(), "plain")
+	if err := os.MkdirAll(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var protection wipeProtection
+	start := time.Now()
+	if dangerous, reason := protection.classify(plain, false); dangerous {
+		t.Fatalf("ordinary folder refused: %s", reason)
+	}
+	firstElapsed := time.Since(start)
+	protection.loadAncestors()
+
+	seenIDs := make(map[string]struct{}, len(protection.identities))
+	for k := range protection.identities {
+		lower := strings.ToLower(filepath.Clean(k))
+		if _, dup := seenIDs[lower]; dup {
+			t.Errorf("protection.identities contains case-duplicate key %q", k)
+		}
+		seenIDs[lower] = struct{}{}
+	}
+	t.Logf("protected count=%d unique identities=%d first classify=%s", len(protection.paths), len(protection.identities), firstElapsed)
+}
+
 func directRecycleTestDir(t *testing.T) (string, recycleVolumeInfo) {
 	t.Helper()
 	// Without a short 8.3 name in it, which this path leaves to the shell.

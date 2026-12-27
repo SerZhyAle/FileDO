@@ -59,6 +59,7 @@ Friend Class ExternalControlTargetView
     Private _confirmedClasses As New HashSet(Of String)(StringComparer.Ordinal)
     Private _building As Boolean
     Private _lastSwitchOn As Boolean?
+    Private _lastPersonal As Boolean?
     Private _lastEntryId As String
     Private _lastSettingsStamp As String
     Private _lastLogStamp As String
@@ -72,6 +73,10 @@ Friend Class ExternalControlTargetView
 
     ' The T1 state-* word shown now; the window repeats it under the view switch (WINDOW.md 0.27).
     Friend Property StateKey As String = "state-off"
+    ' The words of that line: in the personal mode they name the mode too (FILEDO-1653).
+    Friend Property StateText As String = ""
+    ' T3, hidden while this PC is linked.
+    Private _t3Section As Expander
     Friend Event StateShown As EventHandler
 
     Public Sub New(lang As String, role As Func(Of String, Brush), store As SettingsStore, version As String,
@@ -92,12 +97,14 @@ Friend Class ExternalControlTargetView
         _settings = ExternalControlStore.EnsureLoaded(_catalogue, _entryId)
 
         _panel.Children.Add(BuildT1())
-        _panel.Children.Add(BuildT3())
+        _t3Section = BuildT3()
+        _panel.Children.Add(_t3Section)
         _panel.Children.Add(BuildT4())
         _panel.Children.Add(BuildT5())
         UpdateT1()
         RefreshRecent()
         _lastSwitchOn = SafeTakesCommands()
+        _lastPersonal = ExchangeCommands.IsPersonalNow()
         _lastEntryId = _entryId
         _lastSettingsStamp = FileStamp(ExternalControlStore.SettingsPath(_entryId))
         _lastLogStamp = FileStamp(ExternalControlModel.RecentLogPath())
@@ -143,7 +150,7 @@ Friend Class ExternalControlTargetView
     Private Function DeviceLine(row As ExchangeDeviceRow) As String
         Dim parts As New List(Of String) From {row.Name}
         Dim program = CommanderExchange.ProgramName(row.Product, _lang)
-        If Not String.IsNullOrEmpty(program) AndAlso Not String.Equals(program, row.Name, StringComparison.Ordinal) Then
+        If Not String.IsNullOrEmpty(program) Then
             parts.Add(program)
         End If
         parts.Add(PresenceWord(row))
@@ -274,9 +281,12 @@ Friend Class ExternalControlTargetView
     Friend Sub UpdateT1()
         Dim isOn = SafeTakesCommands()
         If CBool(_switch.IsChecked) <> isOn Then _switch.IsChecked = isOn
+        ' A link listens whatever the switch says; the checkbox keeps showing the stored switch.
+        Dim personal = ExchangeCommands.IsPersonalNow()
+        If _t3Section IsNot Nothing Then _t3Section.Visibility = If(personal, Visibility.Collapsed, Visibility.Visible)
         Dim shown = "state-off"
         Dim action As String = Nothing
-        If isOn Then
+        If isOn OrElse personal Then
             Dim entry = CommanderExchange.Entry()
             If entry Is Nothing Then
                 shown = "state-no-server"
@@ -297,6 +307,11 @@ Friend Class ExternalControlTargetView
             pair.Value.Visibility = If(String.Equals(pair.Key, action, StringComparison.Ordinal), Visibility.Visible, Visibility.Collapsed)
         Next
         StateKey = shown
+        StateText = T(shown)
+        If personal Then StateText &= " " & CommanderText.T("access-mode", _lang) & ": " & CommanderText.T("access-mode.personal", _lang) & "."
+        Dim line = _stateLines(shown)
+        line.Text = StateText
+        AutomationProperties.SetName(line, StateText)
         RaiseEvent StateShown(Me, EventArgs.Empty)
     End Sub
 
@@ -441,6 +456,7 @@ Friend Class ExternalControlTargetView
         RebuildTable()
         RefreshRecent()
         _lastSwitchOn = isOn
+        _lastPersonal = ExchangeCommands.IsPersonalNow()
         _lastEntryId = _entryId
         _lastSettingsStamp = FileStamp(ExternalControlStore.SettingsPath(_entryId))
     End Sub
@@ -450,17 +466,20 @@ Friend Class ExternalControlTargetView
     Friend Sub RefreshIfChanged()
         Dim entryId = If(CommanderExchange.Entry()?.EntryId, "")
         Dim isOn = SafeTakesCommands()
+        Dim isPersonal = ExchangeCommands.IsPersonalNow()
         Dim settingsStamp = FileStamp(ExternalControlStore.SettingsPath(entryId))
         Dim logStamp = FileStamp(ExternalControlModel.RecentLogPath())
         UpdateT1()
         Dim switchOrEntryChanged = (Not _lastSwitchOn.HasValue) OrElse _lastSwitchOn.Value <> isOn OrElse
+            (Not _lastPersonal.HasValue) OrElse _lastPersonal.Value <> isPersonal OrElse
             Not String.Equals(_lastEntryId, entryId, StringComparison.Ordinal)
         Dim settingsChanged = Not String.Equals(_lastSettingsStamp, settingsStamp, StringComparison.Ordinal)
         If switchOrEntryChanged OrElse settingsChanged Then
             _entryId = entryId
             _lastSwitchOn = isOn
+            _lastPersonal = isPersonal
             _lastEntryId = entryId
-            If settingsChanged AndAlso SaveForTest Is Nothing Then
+            If (settingsChanged OrElse Not isPersonal) AndAlso SaveForTest Is Nothing Then
                 _settings = ExternalControlStore.LoadSettings(entryId).MigrateForCatalogue(_catalogue).WithListening(isOn)
             End If
             _lastSettingsStamp = settingsStamp

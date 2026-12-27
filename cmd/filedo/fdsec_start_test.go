@@ -193,13 +193,13 @@ func TestUnsecureStart_HistoryCarriesTheDirectoryNeverTheName(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Everything logged so far is setup; the assertion is about this run.
-	os.Remove(filepath.Join(dir, "history.json"))
+	clearTestHistory(t, dir)
 
 	out, code := run(t, dir, "box.bin", "unsecure", "start", "p:"+secret)
 	if code != 0 {
 		t.Fatalf("unsecure start exited %d, want 0\n%s", code, out)
 	}
-	history := string(mustRead(t, filepath.Join(dir, "history.json")))
+	history := string(rawTestHistory(t, dir))
 	if strings.Contains(history, "plain.txt") {
 		t.Errorf("history.json carries the sealed true name:\n%s", history)
 	}

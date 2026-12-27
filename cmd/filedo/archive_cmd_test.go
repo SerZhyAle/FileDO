@@ -4,6 +4,8 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -561,8 +563,8 @@ func TestArchiveExtractMissingEntryIsTargetMissing(t *testing.T) {
 		code   int
 		reason string
 	}{
-		{"missing entry", []string{"archive", "extract", apks, "--entry", "nope.xml", "--out", out, "--json"}, 11, "target-missing"},
-		{"entry name is case-sensitive", []string{"archive", "extract", apks, "--entry", "Base.apk", "--out", out, "--json"}, 11, "target-missing"},
+		{"missing entry", []string{"archive", "extract", apks, "--entry", "nope.xml", "--out", out, "--json"}, 11, "entry-missing"},
+		{"entry name is case-sensitive", []string{"archive", "extract", apks, "--entry", "Base.apk", "--out", out, "--json"}, 11, "entry-missing"},
 		{"no --entry", []string{"archive", "extract", apks, "--out", out, "--json"}, 10, "bad-argument"},
 		{"no --out", []string{"archive", "extract", apks, "--entry", "base.apk", "--json"}, 10, "bad-argument"},
 		{"unknown option", []string{"archive", "extract", apks, "--entry", "base.apk", "--out", out, "--bogus", "--json"}, 10, "bad-argument"},
@@ -581,5 +583,87 @@ func TestArchiveExtractMissingEntryIsTargetMissing(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(out); string(b) != "base-apk-bytes" {
 		t.Errorf("control: extracted bytes = %q, want %q", b, "base-apk-bytes")
+	}
+}
+
+func TestArchiveHashAndVerifiedData(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	root := t.TempDir()
+	src := filepath.Join(root, "file.txt")
+	writeArchiveFixtureFile(t, src, "hello archive hash")
+
+	// Without --hash or --verified, sha256/algorithm/sizeBytes are omitted.
+	plainDst := filepath.Join(root, "plain.zip")
+	ans, raw, code := runJSONDispatch(t, "archive", src, "to", plainDst, "level", "0", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("plain archive failed: code=%d raw=%s", code, raw)
+	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := ans.Data[k]; ok {
+			t.Fatalf("plain archive unexpectedly emitted data.%s: %v", k, ans.Data)
+		}
+	}
+
+	// With --hash, data.sha256, data.algorithm and data.sizeBytes match filedo hash.
+	hashDst := filepath.Join(root, "hashed.zip")
+	ans, raw, code = runJSONDispatch(t, "archive", src, "to", hashDst, "level", "0", "--hash", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("hashed archive failed: code=%d raw=%s", code, raw)
+	}
+	hashAns, hashRaw, hashCode := runJSONDispatch(t, "hash", hashDst, "--json")
+	if hashCode != 0 {
+		t.Fatalf("filedo hash failed: code=%d raw=%s", hashCode, hashRaw)
+	}
+	wantHex, _ := hashAns.Data["hash"].(string)
+	wantSizeFloat, _ := hashAns.Data["sizeBytes"].(float64)
+	if got, _ := ans.Data["sha256"].(string); got != wantHex || wantHex == "" {
+		t.Fatalf("data.sha256=%q, want %q", got, wantHex)
+	}
+	if got, _ := ans.Data["algorithm"].(string); got != "sha256" {
+		t.Fatalf("data.algorithm=%q, want sha256", got)
+	}
+	if got, _ := ans.Data["sizeBytes"].(float64); got != wantSizeFloat || wantSizeFloat <= 0 {
+		t.Fatalf("data.sizeBytes=%v, want %v", got, wantSizeFloat)
+	}
+
+	// With --verified (stripped before dispatch by extractRunModeFlags), data.sha256,
+	// data.algorithm and data.sizeBytes match the archive bytes.
+	filtered, modes, ferr := extractRunModeFlags([]string{"archive", src, "to", filepath.Join(root, "verified.zip"), "level", "0", "--verified", "--json"})
+	if ferr != nil || !modes.Verified {
+		t.Fatalf("extractRunModeFlags(--verified) failed: modes=%+v err=%v", modes, ferr)
+	}
+	verDst := filepath.Join(root, "verified.zip")
+	savedPending := pendingRunModes
+	pendingRunModes = modes
+	ans, raw, code = runJSONDispatch(t, filtered...)
+	pendingRunModes = savedPending
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("verified archive failed: code=%d raw=%s", code, raw)
+	}
+	verBytes, err := os.ReadFile(verDst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verSum := sha256.Sum256(verBytes)
+	if got, _ := ans.Data["sha256"].(string); got != hex.EncodeToString(verSum[:]) {
+		t.Fatalf("verified data.sha256=%q, want %q", got, hex.EncodeToString(verSum[:]))
+	}
+	if got, _ := ans.Data["algorithm"].(string); got != "sha256" {
+		t.Fatalf("verified data.algorithm=%q, want sha256", got)
+	}
+	if got, _ := ans.Data["sizeBytes"].(float64); got != float64(len(verBytes)) {
+		t.Fatalf("verified data.sizeBytes=%v, want %d", got, len(verBytes))
+	}
+
+	// With sec + keep-zip (two produced files), sha256/algorithm/sizeBytes are omitted.
+	keepDst := filepath.Join(root, "keep.fd-sec")
+	ans, raw, code = runJSONDispatch(t, "archive", src, "to", keepDst, "level", "0", "sec", "keep-zip", "p:test", "--hash", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("sec+keep-zip archive failed: code=%d raw=%s", code, raw)
+	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := ans.Data[k]; ok {
+			t.Fatalf("multi-file sec+keep-zip archive unexpectedly emitted data.%s: %v", k, ans.Data)
+		}
 	}
 }

@@ -4,12 +4,60 @@ package netdiag
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"golang.org/x/sys/windows"
 )
+
+// fixedExeEnv marks the copy of the test binary started from the fixed path.
+const fixedExeEnv = "FILEDO_NETDIAG_FIXED_EXE"
+
+// ranAtFixedPath re-runs the calling test from one path under the user's cache
+// and reports that it did. The test listens on the wildcard address, Windows
+// Firewall asks about every new executable that does, and go test builds a new
+// one at a new path on every run.
+func ranAtFixedPath(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(fixedExeEnv) != "" {
+		return false
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatalf("executable: %v", err)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatalf("cache folder: %v", err)
+	}
+	image, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatalf("read %s: %v", self, err)
+	}
+	fixed := filepath.Join(cache, "FileDO-test", "netdiag.test.exe")
+	if err := os.MkdirAll(filepath.Dir(fixed), 0o755); err != nil {
+		t.Fatalf("fixed folder: %v", err)
+	}
+	// A running image can be renamed but not overwritten.
+	stale, _ := filepath.Glob(fixed + ".*.old")
+	for _, old := range stale {
+		_ = os.Remove(old)
+	}
+	_ = os.Rename(fixed, fmt.Sprintf("%s.%d.old", fixed, os.Getpid()))
+	if err := os.WriteFile(fixed, image, 0o755); err != nil {
+		t.Fatalf("copy to %s: %v", fixed, err)
+	}
+	cmd := exec.Command(fixed, "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.timeout=1m")
+	cmd.Env = append(os.Environ(), fixedExeEnv+"=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s: %v\n%s", fixed, err, out)
+	}
+	return true
+}
 
 // paritySocket binds a raw socket, so the test controls IPV6_V6ONLY and can
 // leave a TCP socket bound without listening.
@@ -73,6 +121,9 @@ func parityRows(t *testing.T, proto string, port uint16, listenOnly bool) []stri
 }
 
 func TestPortsParityWithWindows(t *testing.T) {
+	if ranAtFixedPath(t) {
+		return
+	}
 	var data windows.WSAData
 	if err := windows.WSAStartup(0x202, &data); err != nil {
 		t.Fatalf("WSAStartup: %v", err)

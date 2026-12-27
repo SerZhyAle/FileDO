@@ -115,6 +115,16 @@ func TestFormatCLIError_ReplacesRawSyscallWrappers(t *testing.T) {
 	if got := humanizeOSError(localInvalid); got == "network path is not reachable" {
 		t.Errorf("local invalid handle must not humanize as network error: %q", got)
 	}
+
+	// ERROR_INVALID_NAME and ERROR_BAD_PATHNAME report invalid path syntax.
+	for _, pe := range []*os.PathError{
+		{Op: "CreateFile", Path: `C:\bad|name`, Err: errInvalidName},
+		{Op: "CreateFile", Path: `\\bad`, Err: errBadPathname},
+	} {
+		if got := humanizeOSError(pe); got != "path syntax is not valid" {
+			t.Errorf("humanizeOSError(%v) = %q, want %q", pe, got, "path syntax is not valid")
+		}
+	}
 }
 
 func TestPlainTextErrorHint(t *testing.T) {

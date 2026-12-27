@@ -22,7 +22,7 @@ Public Module NetworkPlaces
         If NetworkDevices.IsDevicesPath(folder) Then Return NetworkDevices.AsksDevice(folder)
         If AddonPlace.IsAddonPath(folder) Then Return False
         ' Another device's folder: its connection may first have to find a sleeping device (FILEDO-0452).
-        If DevicePlace.IsDevicePath(folder) Then Return True
+        If DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) Then Return True
         If folder.StartsWith("\\?\UNC\", StringComparison.OrdinalIgnoreCase) Then Return True
         If folder.StartsWith("\\?\", StringComparison.Ordinal) OrElse folder.StartsWith("\\.\", StringComparison.Ordinal) Then Return False
         If folder.StartsWith("\\", StringComparison.Ordinal) Then Return True

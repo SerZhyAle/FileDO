@@ -93,8 +93,12 @@ if (-not $SkipGui) {
 
 if (-not $SkipMsi) {
     if ($Msi) { $Msi = Resolve-CallerPath $Msi $basePwd }
-    elseif ($useFileDo -and (Test-FileDoPath (Join-Path $root 'dist'))) { $Msi = Get-FileDoListing -Path (Join-Path $root 'dist') -Name '*-windows-x64.msi' -Newest | Select-Object -First 1 }
-    else { $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter '*-windows-x64.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName }
+    elseif ($useFileDo) {
+        $distDir = Join-Path $root 'dist'
+        if (Test-FileDoPath -Path $distDir -PathType Container) { $Msi = Get-FileDoListing -Path $distDir -Name '*-windows-x64.msi' -Newest | Select-Object -First 1 }
+    } else {
+        $Msi = Get-ChildItem (Join-Path $root 'dist') -Filter '*-windows-x64.msi' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1 -ExpandProperty FullName
+    }
     if (-not $Msi) { Write-Host "capture: COULD NOT VERIFY (no MSI in dist\ - build.ps1 without -SkipInstaller, or pass -Msi)" -ForegroundColor Yellow; exit 2 }
 
     Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing

@@ -388,7 +388,7 @@ func TestArchiveExtractText_PartialFailuresAndEncoding(t *testing.T) {
 	if r := files[0].(map[string]interface{}); r["entry"] != "ok.txt" || r["text"] != "good" {
 		t.Fatalf("good entry lost: %+v", r)
 	}
-	for i, wantReason := range map[int]string{1: "target-missing", 2: reasonBadArgument, 3: reasonBinaryFile, 4: "corrupt-entry"} {
+	for i, wantReason := range map[int]string{1: reasonEntryMissing, 2: reasonBadArgument, 3: reasonBinaryFile, 4: "corrupt-entry"} {
 		r := files[i].(map[string]interface{})
 		if r["error"] == "" || r["error"] == nil || r["reason"] != wantReason {
 			t.Fatalf("row %d: got %+v, want reason %q and non-empty error", i, r, wantReason)
@@ -535,7 +535,7 @@ func TestArchiveExtractBase64_FailuresLimitsAndRefusals(t *testing.T) {
 		t.Fatalf("expected exit 1 with broken entry, got code=%d raw=%s", code, raw)
 	}
 	files := ans.Data["files"].([]interface{})
-	for i, wantReason := range map[int]string{1: "target-missing", 2: reasonBadArgument, 3: "corrupt-entry"} {
+	for i, wantReason := range map[int]string{1: reasonEntryMissing, 2: reasonBadArgument, 3: "corrupt-entry"} {
 		r := files[i].(map[string]interface{})
 		if r["reason"] != wantReason {
 			t.Fatalf("row %d: got %+v, want reason %q", i, r, wantReason)

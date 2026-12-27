@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -1240,5 +1242,31 @@ func TestJsonAnswer_HelpCommandsFamiliesOverviewAndErrors(t *testing.T) {
 	aDry, rDry, cDry := runJSONDispatch(t, "help", "replace-text", "--dry-run", "--json")
 	if cDry != 10 || aDry.Status != "refused" {
 		t.Fatalf("help --dry-run --json: code=%d status=%s raw=%s", cDry, aDry.Status, rDry)
+	}
+}
+
+func TestErrorReasonToken(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"nil", nil, ""},
+		{"exit class 10", exitClassf(10, "invalid argument"), reasonBadArgument},
+		{"invalid name wrapped", preRunError(&os.PathError{Op: "CreateFile", Path: `T:\bad|name`, Err: syscall.Errno(123)}), reasonBadArgument},
+		{"missing wrapped", preRunError(os.ErrNotExist), "target-missing"},
+		{"access denied", syscall.ERROR_ACCESS_DENIED, "permission"},
+		{"sharing violation raw", syscall.Errno(32), reasonFileInUse},
+		{"sharing violation wrapped", preRunError(syscall.Errno(32)), reasonFileInUse},
+		{"disk full", errDiskFull, reasonVolumeFull},
+		{"crc hardware io", errCRC, "io-error"},
+		{"bad net path", errBadNetPath, "network"},
+		{"json refusal protected target", &jsonRefusalError{code: 12, reason: reasonProtectedTarget, err: errors.New("protected")}, reasonProtectedTarget},
+		{"generic error", errors.New("something failed"), "not-proven"},
+	}
+	for _, tc := range cases {
+		if got := errorReasonToken(tc.err); got != tc.want {
+			t.Errorf("%s: errorReasonToken() = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

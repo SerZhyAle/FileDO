@@ -102,6 +102,9 @@ func handleApplyCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
+	if !permanentFlag && (isDupPlan || !strings.EqualFold(plan.Operation, syncPlanOperation)) && envNoRecycle() {
+		permanentFlag = true
+	}
 
 	if isDupPlan {
 		action := dupAction
@@ -760,8 +763,30 @@ func applyCopyPlanWithDeletes(plan *OperationPlan, deletes []syncDeletion, planP
 		if j != nil && !(it.Replace && it.Destination.Exists) {
 			createdDirs = missingDirsTopDown(filepath.Dir(it.Destination.Path))
 		}
-		partial, shaHex, sterr := copyFileStageVerified(it.Source.Path, it.Destination.Path, vc.info)
+		isReplace := it.Replace && it.Destination.Exists
+		var entrySeq int
+		stageOp := undoOpCreate
+		if isReplace {
+			stageOp = undoOpReplace
+		}
+		stageLogged := false
+		var onPartial func(string)
+		if j != nil {
+			undoSeq++
+			entrySeq = undoSeq
+			onPartial = func(partialPath string) {
+				stageLogged = true
+				_ = j.recordCompletions([]undoJournalLine{{
+					Seq: entrySeq, Op: stageOp, Phase: undoPhaseIntent,
+					Src: it.Source.Path, Dst: it.Destination.Path, PartialPath: partialPath, FileCount: 1,
+				}})
+			}
+		}
+		partial, shaHex, sterr := copyFileStageOwned(it.Source.Path, it.Destination.Path, vc.info, onPartial)
 		if sterr != nil {
+			if stageLogged && j != nil {
+				_ = j.recordCompletions([]undoJournalLine{{Seq: entrySeq, Op: stageOp, Phase: undoPhaseAborted}})
+			}
 			failed++
 			if firstFail == nil {
 				firstFail = sterr
@@ -772,22 +797,19 @@ func applyCopyPlanWithDeletes(plan *OperationPlan, deletes []syncDeletion, planP
 			}
 			continue
 		}
-		isReplace := it.Replace && it.Destination.Exists
-		var entrySeq int
 		if isReplace {
 			if j != nil {
-				undoSeq++
-				entrySeq = undoSeq
 				volRoot, _ := volumeRootForUndoPath(it.Destination.Path)
 				_ = j.recordEntry(undoJournalLine{
-					Seq:        entrySeq,
-					Op:         undoOpReplace,
-					Phase:      undoPhaseIntent,
-					Src:        it.Source.Path,
-					Dst:        it.Destination.Path,
-					Size:       it.Destination.Size,
-					FileCount:  1,
-					VolumeRoot: volRoot,
+					Seq:         entrySeq,
+					Op:          undoOpReplace,
+					Phase:       undoPhaseIntent,
+					Src:         it.Source.Path,
+					Dst:         it.Destination.Path,
+					Size:        it.Destination.Size,
+					FileCount:   1,
+					VolumeRoot:  volRoot,
+					PartialPath: partial.PartialPath(),
 				})
 			}
 			if canUndo {
@@ -842,6 +864,9 @@ func applyCopyPlanWithDeletes(plan *OperationPlan, deletes []syncDeletion, planP
 			}
 		}
 		if cerr := partial.Commit(fsx.ModTimeOf(vc.info), fillsEmpty); cerr != nil {
+			if !isReplace && stageLogged && j != nil {
+				_ = j.recordCompletions([]undoJournalLine{{Seq: entrySeq, Op: undoOpCreate, Phase: undoPhaseAborted}})
+			}
 			failed++
 			if firstFail == nil {
 				firstFail = cerr
@@ -886,14 +911,13 @@ func applyCopyPlanWithDeletes(plan *OperationPlan, deletes []syncDeletion, planP
 						IsDir: true,
 					})
 				}
-				undoSeq++
 				createSha := ""
 				if vc.info.Size() <= undoCreateHashLimit {
 					createSha = shaHex
 				}
 				lines = append(lines, undoJournalLine{
 					Kind:       undoJournalEntry,
-					Seq:        undoSeq,
+					Seq:        entrySeq,
 					Op:         undoOpCreate,
 					Phase:      undoPhaseDone,
 					Src:        it.Source.Path,
@@ -1385,7 +1409,9 @@ func applyMovePlan(plan *OperationPlan, planPath string, yesFlag, permanentFlag,
 					}
 					continue
 				}
-				partial, shaHex, sterr := copyFileStageVerified(pl.src.Path, pl.dst, info)
+				partial, shaHex, sterr := copyFileStageOwned(pl.src.Path, pl.dst, info, func(partialPath string) {
+					_ = j.recordCompletions([]undoJournalLine{{Seq: idx + 1, Op: op, PartialPath: partialPath}})
+				})
 				if sterr != nil {
 					giveUp()
 					failed++

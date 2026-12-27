@@ -21,8 +21,10 @@
     <AssemblyVersion Condition="'$(AssemblyVersion)' == ''">0.0.0.0</AssemblyVersion>
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
-    <UiKitPackageFile>packages\Sza.UiKit.0.19.1.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba</UiKitPackageSha256>
+    <UiKitPackageFile>packages\uikit\Sza.UiKit.0.19.2.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c</UiKitPackageSha256>
+    <ActivationKitPackageFile>packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg</ActivationKitPackageFile>
+    <ActivationKitPackageSha256>33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8</ActivationKitPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -39,7 +41,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.19.1" />
+    <PackageReference Include="Sza.UiKit" Version="0.19.2" />
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
   </ItemGroup>
 
   <ItemGroup>
@@ -118,5 +121,11 @@
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualUiKitPackageSha256)', '$(UiKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(UiKitPackageFile): expected $(UiKitPackageSha256), actual $(ActualUiKitPackageSha256)." />
+    <Error Condition="!Exists('$(ActivationKitPackageFile)')" Text="Vendored Sza.ActivationKit package is missing: $(ActivationKitPackageFile)" />
+    <GetFileHash Files="$(ActivationKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualActivationKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualActivationKitPackageSha256)', '$(ActivationKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(ActivationKitPackageFile): expected $(ActivationKitPackageSha256), actual $(ActualActivationKitPackageSha256)." />
   </Target>
 </Project>

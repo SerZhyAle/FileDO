@@ -303,7 +303,7 @@ func TestFdsecEntriesTemporaryFolder(t *testing.T) {
 		t.Fatalf("left in the sandbox root: %v", left)
 	}
 	// No entry name in the event file or the history.
-	for _, f := range []string{events, filepath.Join(dir, "history.json")} {
+	for _, f := range []string{events, filepath.Join(dir, "history.json"), filepath.Join(dir, historyPendingName)} {
 		if b, err := os.ReadFile(f); err == nil && (strings.Contains(string(b), "inner-secret") || strings.Contains(string(b), entriesPw)) {
 			t.Errorf("%s carries a sealed name or the password:\n%s", f, b)
 		}

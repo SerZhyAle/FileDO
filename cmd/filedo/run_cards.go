@@ -104,10 +104,8 @@ func defaultRunOrigin() string {
 	if logonTaskFlag {
 		return "schedule"
 	}
-	for _, v := range []string{"CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CURSOR_AGENT", "GEMINI_CLI"} {
-		if os.Getenv(v) != "" {
-			return "agent"
-		}
+	if isAgentEnvironment() {
+		return "agent"
 	}
 	return "script"
 }

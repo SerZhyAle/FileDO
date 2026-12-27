@@ -31,12 +31,30 @@ const (
 type Request struct {
 	PID                 uint32
 	ExpectedName        string
+	ExpectedNames       []string
 	ExpectedStartedAt   time.Time
 	StartedHasSubsecond bool
 	Tree                bool
 	Force               bool
 	Wait                time.Duration
 	DryRun              bool
+	// PathUnder and CmdlineContains narrow the target; a process outside them
+	// is left running with ErrOutsidePath or ErrCmdlineMismatch.
+	PathUnder       []string
+	CmdlineContains string
+}
+
+func (r Request) expectedNames() []string {
+	var out []string
+	if trimmed := strings.TrimSpace(r.ExpectedName); trimmed != "" {
+		out = append(out, trimmed)
+	}
+	for _, n := range r.ExpectedNames {
+		if trimmed := strings.TrimSpace(n); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 // Entry reports one process planned, stopped, vanished, still running, or refused.
@@ -299,8 +317,18 @@ func Stop(ctx context.Context, req Request) (*Result, error) {
 	if req.PID == 0 {
 		return res, fmt.Errorf("%w: PID must be greater than 0", ErrInvalidRequest)
 	}
-	if strings.TrimSpace(req.ExpectedName) == "" && req.ExpectedStartedAt.IsZero() {
+	wantNames := req.expectedNames()
+	if len(wantNames) == 0 && req.ExpectedStartedAt.IsZero() {
 		return res, fmt.Errorf("%w: ExpectedName or ExpectedStartedAt is required", ErrInvalidRequest)
+	}
+
+	var scopeDirs []string
+	for _, dir := range req.PathUnder {
+		norm, err := NormalizeScopeDir(dir)
+		if err != nil {
+			return res, err
+		}
+		scopeDirs = append(scopeDirs, norm)
 	}
 
 	currentPID := windows.GetCurrentProcessId()
@@ -323,6 +351,12 @@ func Stop(ctx context.Context, req Request) (*Result, error) {
 		if errors.Is(openErr, windows.ERROR_ACCESS_DENIED) {
 			id, classErr := classifyAccessDenied(req.PID, currentPID, currentUserSID)
 			res.Target = id
+			if scopeErr := checkPathScope(id, scopeDirs); scopeErr != nil {
+				return res, scopeErr
+			}
+			if scopeErr := checkCmdlineScope(req.PID, req.CmdlineContains); scopeErr != nil {
+				return res, scopeErr
+			}
 			res.Refused = append(res.Refused, entryFromIdentity(id, "", classErr.Error()))
 			return res, classErr
 		}
@@ -353,11 +387,20 @@ func Stop(ctx context.Context, req Request) (*Result, error) {
 	rootTarget := &pinnedTarget{handle: rootHandle, id: rootID}
 	pinned = append(pinned, rootTarget)
 
+	// The scope is read first: a process outside it is spared whatever it is.
+	// It only ever narrows, the safety and identity guards still follow.
+	if scopeErr := checkPathScope(rootID, scopeDirs); scopeErr != nil {
+		return res, scopeErr
+	}
+	if scopeErr := checkCmdlineScope(req.PID, req.CmdlineContains); scopeErr != nil {
+		return res, scopeErr
+	}
+
 	if safetyErr := CheckSafety(req.PID, rootHandle, rootID, currentPID, currentUserSID); safetyErr != nil {
 		res.Refused = append(res.Refused, entryFromIdentity(rootID, "", safetyErr.Error()))
 		return res, safetyErr
 	}
-	if idErr := CheckIdentity(rootID, req.ExpectedName, req.ExpectedStartedAt, req.StartedHasSubsecond); idErr != nil {
+	if idErr := CheckIdentityAny(rootID, wantNames, req.ExpectedStartedAt, req.StartedHasSubsecond); idErr != nil {
 		return res, idErr
 	}
 

@@ -21,19 +21,32 @@ const (
 // the layout FileDO writes; the caller then takes the whole read-and-rewrite
 // path, which also sets a damaged file aside (CLI-16).
 func appendToHistoryBytes(data []byte, entry HistoryEntry, limit int) (out []byte, ok bool, err error) {
+	return appendManyToHistoryBytes(data, []HistoryEntry{entry}, limit)
+}
+
+// appendManyToHistoryBytes is appendToHistoryBytes for several entries in one
+// pass, oldest first.
+func appendManyToHistoryBytes(data []byte, entries []HistoryEntry, limit int) (out []byte, ok bool, err error) {
 	data = bytes.TrimSpace(data)
 	if limit < 1 || !bytes.HasPrefix(data, []byte(historyHead)) || !bytes.HasSuffix(data, []byte(historyTail)) || !json.Valid(data) {
 		return nil, false, nil
 	}
-	item, err := json.MarshalIndent(entry, "  ", "  ")
-	if err != nil {
-		return nil, false, err
+	if len(entries) > limit {
+		entries = entries[len(entries)-limit:]
+	}
+	items := make([][]byte, len(entries))
+	size := 0
+	for i, entry := range entries {
+		if items[i], err = json.MarshalIndent(entry, "  ", "  "); err != nil {
+			return nil, false, err
+		}
+		size += len(items[i]) + 4
 	}
 
 	// old runs from the '{' of the oldest entry to the '}' of the newest one.
 	old := data[len(historyHead)-1 : len(data)-len("\n]")]
-	// There is one entry more than boundaries, and one more is about to be added.
-	for drop := bytes.Count(old, []byte(historyBoundary)) + 2 - limit; drop > 0 && old != nil; drop-- {
+	// There is one entry more than boundaries, and the new ones are about to be added.
+	for drop := bytes.Count(old, []byte(historyBoundary)) + 1 + len(items) - limit; drop > 0 && old != nil; drop-- {
 		if i := bytes.Index(old, []byte(historyBoundary)); i >= 0 {
 			old = old[i+len(historyBoundary)-1:]
 		} else {
@@ -41,13 +54,15 @@ func appendToHistoryBytes(data []byte, entry HistoryEntry, limit int) (out []byt
 		}
 	}
 
-	out = make([]byte, 0, len(old)+len(item)+16)
+	out = make([]byte, 0, len(old)+size+16)
 	out = append(out, "[\n  "...)
-	if old != nil {
-		out = append(out, old...)
-		out = append(out, ",\n  "...)
+	out = append(out, old...)
+	for i, item := range items {
+		if old != nil || i > 0 {
+			out = append(out, ",\n  "...)
+		}
+		out = append(out, item...)
 	}
-	out = append(out, item...)
 	out = append(out, "\n]"...)
 	return out, true, nil
 }

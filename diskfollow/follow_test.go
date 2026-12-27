@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -645,4 +646,188 @@ func TestPollSkipsUnchangedOpenAndRedundantFiles(t *testing.T) {
 		t.Error("Poll did not call File for hard-linked write")
 	}
 	same(t, f, v.fake, "after hard-linked write")
+}
+
+func TestAnswerAndPollDuringSave(t *testing.T) {
+	v := newFake()
+	s := sample(v)
+	path := filepath.Join(t.TempDir(), "index")
+	f := filled(t, v, Options{Path: path})
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	writeErr := errors.New("disk full")
+	f.saveWrite = func(p string, img []byte) error {
+		once.Do(func() { close(entered) })
+		<-release
+		return writeErr
+	}
+
+	saveDone := make(chan error, 1)
+	go func() { saveDone <- f.Save() }()
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Save did not reach disk write")
+	}
+
+	// While Save writes to disk, both Answer and Poll (write lock) proceed.
+	done := make(chan error, 1)
+	go func() {
+		done <- f.Answer(func(Snapshot) error { return nil })
+	}()
+	select {
+	case err := <-done:
+		must(t, err)
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("Answer blocked while Save wrote to disk")
+	}
+
+	v.mu.Lock()
+	v.create(s.b, "during-save", 9)
+	v.mu.Unlock()
+	go func() { done <- f.Poll() }()
+	select {
+	case err := <-done:
+		must(t, err)
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("Poll blocked while Save wrote to disk")
+	}
+
+	close(release)
+	if err := <-saveDone; !errors.Is(err, writeErr) {
+		t.Fatalf("Save err=%v, want %v", err, writeErr)
+	}
+	f.mu.Lock()
+	changed := f.changed
+	f.mu.Unlock()
+	if !changed {
+		t.Fatal("failed Save did not restore changed=true")
+	}
+
+	f.saveWrite = nil
+	must(t, f.Save())
+	again := open(t, v, Options{Path: path})
+	same(t, again, v, "reloaded after save")
+}
+
+type blockingListVol struct {
+	*fake
+	block   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (v *blockingListVol) List(dir diskindex.ID, table *diskvolume.Table) (diskvolume.Listing, error) {
+	if v.block.CompareAndSwap(true, false) {
+		close(v.entered)
+		<-v.release
+	}
+	v.fake.mu.Lock()
+	defer v.fake.mu.Unlock()
+	return v.fake.List(dir, table)
+}
+
+func (v *blockingListVol) Walk(ctx context.Context, start []diskindex.ID, table *diskvolume.Table, visit diskvolume.Visit) error {
+	v.fake.mu.Lock()
+	defer v.fake.mu.Unlock()
+	return v.fake.Walk(ctx, start, table, visit)
+}
+
+func (v *blockingListVol) File(id diskindex.ID) (diskvolume.FileInfo, error) {
+	v.fake.mu.Lock()
+	defer v.fake.mu.Unlock()
+	return v.fake.File(id)
+}
+
+func TestAnswerAndPollDuringSelfCheck(t *testing.T) {
+	base := newFake()
+	s := sample(base)
+	vol := &blockingListVol{
+		fake:    base,
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	f := Open(context.Background(), vol, Options{Log: t.Logf})
+	must(t, f.Poll())
+	walks := base.walks
+
+	vol.block.Store(true)
+
+	checkDone := make(chan error, 1)
+	go func() { checkDone <- f.SelfCheck() }()
+	select {
+	case <-vol.entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("SelfCheck did not call List")
+	}
+
+	// While SelfCheck lists from disk, both Answer and Poll proceed.
+	done := make(chan error, 1)
+	go func() { done <- f.Answer(func(Snapshot) error { return nil }) }()
+	select {
+	case err := <-done:
+		must(t, err)
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("Answer blocked while SelfCheck listed from disk")
+	}
+
+	base.mu.Lock()
+	base.create(s.a, "during-check", 13)
+	base.create(s.deep, "during-check-deep", 17)
+	base.create(s.b, "during-check-b", 19)
+	base.create(base.root, "during-check-root", 23)
+	base.mu.Unlock()
+	go func() { done <- f.Poll() }()
+	select {
+	case err := <-done:
+		must(t, err)
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("Poll blocked while SelfCheck listed from disk")
+	}
+
+	close(vol.release)
+	must(t, <-checkDone)
+	if f.State() != Ready {
+		t.Fatalf("SelfCheck triggered state=%v instead of discarding", f.State())
+	}
+	if base.walks != walks {
+		t.Fatalf("SelfCheck walked again: got %d walks, want %d", base.walks, walks)
+	}
+	if !f.Stats().CheckedAt.IsZero() {
+		t.Fatal("discarded SelfCheck updated CheckedAt")
+	}
+}
+
+func TestSelfCheckComparesDescriptorBytesAndFindsRightsDrift(t *testing.T) {
+	v := newFake()
+	s := sample(v)
+	v.rights(s.a, "alpha")
+	v.rights(s.b, "beta")
+	f := filled(t, v, Options{})
+	walks := v.walks
+
+	// Checking b directly puts "beta" at number 1 in the local table while the
+	// shared table assigns it a higher number.
+	f.mu.Lock()
+	checked, err := f.check(s.b.id)
+	f.mu.Unlock()
+	must(t, err)
+	if !checked {
+		t.Fatal("clean check was unexpectedly discarded")
+	}
+	if f.State() != Ready || v.walks != walks {
+		t.Fatalf("descriptor numbering mismatch caused state=%v walks=%d (want Ready, %d)", f.State(), v.walks, walks)
+	}
+
+	// An unrecorded rights change must still be detected by byte comparison.
+	s.b.sd = "secret"
+	f.mu.Lock()
+	checked, err = f.check(s.b.id)
+	f.mu.Unlock()
+	must(t, err)
+	if !checked || f.State() != Filling {
+		t.Fatalf("rights drift not detected: checked=%v state=%v", checked, f.State())
+	}
+	must(t, f.Poll())
+	same(t, f, v, "after rights drift walk")
 }

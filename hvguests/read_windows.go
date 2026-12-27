@@ -19,8 +19,24 @@ const readLimit = 55 * time.Second
 const allScript = "$ErrorActionPreference = 'Stop'\n$ProgressPreference = 'SilentlyContinue'\n" +
 	"[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n$n = $null\n" + Prelude + ListBody
 
-// Read lists every guest of this computer with the rights of this process.
+// ReadDirect lists every guest of this computer through WMI without running
+// PowerShell. It returns an error wrapping ErrPermission when the caller may
+// not read Hyper-V guests, and another error when WMI cannot answer or its
+// answer could differ from the script's.
+func ReadDirect(ctx context.Context) ([]Guest, error) {
+	return readDirect(ctx)
+}
+
+// Read lists every guest of this computer with the rights of this process. The
+// script answers when WMI does not, and when the answer of WMI could differ.
 func Read(ctx context.Context) ([]Guest, error) {
+	if guests, err := readDirect(ctx); err == nil {
+		return guests, nil
+	}
+	return readScript(ctx)
+}
+
+func readScript(ctx context.Context) ([]Guest, error) {
 	sys, err := windows.GetSystemDirectory()
 	if err != nil {
 		return nil, err

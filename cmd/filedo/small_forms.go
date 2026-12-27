@@ -21,7 +21,7 @@ import (
 // deleteEmptyFolders removes folders only when they are empty (FILEDO-1195).
 // Windows itself decides that at the moment of the removal, so a file another
 // program puts there first is never lost.
-func deleteEmptyFolders(rawTargets []string, yes, permanent bool) error {
+func deleteEmptyFolders(rawTargets []string, yes, permanent, allowMissing bool) error {
 	if isAtomicMode() {
 		return refuseAtomicIrreversible("delete --empty-only", "each folder is removed only when it is empty")
 	}
@@ -29,6 +29,7 @@ func deleteEmptyFolders(rawTargets []string, yes, permanent bool) error {
 		return perr
 	}
 	var dirs []string
+	skippedMissing := make([]string, 0)
 	seen := map[string]bool{}
 	for _, raw := range rawTargets {
 		if fsx.HasMask(raw) {
@@ -39,6 +40,19 @@ func deleteEmptyFolders(rawTargets []string, yes, permanent bool) error {
 			return err
 		}
 		dir = trimTrailingSeparators(dir)
+		if allowMissing {
+			if err := checkUndoProtectedPath(dir); err != nil {
+				return err
+			}
+			if _, serr := os.Lstat(dir); errors.Is(serr, os.ErrNotExist) {
+				if key := strings.ToLower(dir); !seen[key] {
+					seen[key] = true
+					skippedMissing = append(skippedMissing, dir)
+					runItem("skippedMissing", dir, "target not found")
+				}
+				continue
+			}
+		}
 		if err := metaCheckTop(dir); err != nil {
 			return err
 		}
@@ -52,6 +66,24 @@ func deleteEmptyFolders(rawTargets []string, yes, permanent bool) error {
 			dirs = append(dirs, dir)
 		}
 	}
+	if allowMissing || len(skippedMissing) > 0 {
+		runNumber("skippedMissing", len(skippedMissing))
+		runData("skippedMissing", skippedMissing)
+	}
+	if len(dirs) == 0 {
+		runNumber("plannedItems", 0)
+		runNumber("deletedFolders", 0)
+		runNumber("keptFolders", 0)
+		if isDryRun() {
+			runSetData(map[string]any{"dryRun": true, "emptyFolders": []string{}, "skippedMissing": skippedMissing, "undoFeasible": !permanent, "requiresConfirmation": false})
+			fmt.Printf("Dry run (delete): 0 of 0 folder(s) to remove (%d skipped missing); nothing deleted.\n", len(skippedMissing))
+			return nil
+		}
+		runData("undoable", false)
+		runData("storage", "none")
+		fmt.Printf("Deleted 0 empty folder(s), kept 0, skipped %d missing\n", len(skippedMissing))
+		return nil
+	}
 	if gerr := refuseGuardrailPreflight("delete", int64(len(dirs)), 0, activeGuardrails()); gerr != nil {
 		return gerr
 	}
@@ -63,7 +95,11 @@ func deleteEmptyFolders(rawTargets []string, yes, permanent bool) error {
 				empty = append(empty, dir)
 			}
 		}
-		runSetData(map[string]any{"dryRun": true, "emptyFolders": empty, "undoFeasible": !permanent, "requiresConfirmation": !yes})
+		data := map[string]any{"dryRun": true, "emptyFolders": empty, "undoFeasible": !permanent, "requiresConfirmation": !yes}
+		if allowMissing || len(skippedMissing) > 0 {
+			data["skippedMissing"] = skippedMissing
+		}
+		runSetData(data)
 		fmt.Printf("Dry run (delete): %d of %d folder(s) are empty and would be removed; nothing deleted.\n", len(empty), len(dirs))
 		return nil
 	}

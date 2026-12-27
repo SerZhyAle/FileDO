@@ -24,9 +24,9 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $repoRoot
 try {
     New-FileDoDirectory -Path $OutDir
-    $OutDir = (Resolve-Path -LiteralPath $OutDir).Path
-    $BuildAPath = (Resolve-Path -LiteralPath $BuildA).Path
-    $BuildBPath = (Resolve-Path -LiteralPath $BuildB).Path
+    $OutDir = Resolve-FileDoPath -Path $OutDir
+    $BuildAPath = Resolve-FileDoPath -Path $BuildA
+    $BuildBPath = Resolve-FileDoPath -Path $BuildB
 
     $probeSource = @'
 using System;
@@ -317,7 +317,7 @@ internal static class CliBenchProbe
         $probeCs = Join-Path $Dir 'CliBenchProbe.cs'
         Set-Content -Path $probeCs -Value $probeSource -Encoding UTF8
         $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-        if (-not (Test-Path -LiteralPath $csc)) { throw "csc.exe not found at $csc" }
+        if (-not (Test-FileDoPath -Path $csc)) { throw "csc.exe not found at $csc" }
         $out = & $csc /nologo /optimize+ /out:$probeExe $probeCs 2>&1
         if ($LASTEXITCODE -ne 0) {
             throw "csc failed ($LASTEXITCODE): $($out | Out-String)"
@@ -409,7 +409,7 @@ internal static class CliBenchProbe
         Remove-FileDoItem -Path $DestRoot -Permanent
         New-FileDoDirectory -Path $DestRoot
         foreach ($part in 'state', 'localappdata') {
-            Copy-FileDoItem -Source (Join-Path $TemplateRoot $part) -Destination (Join-Path $DestRoot $part) -Replace
+            Copy-FileDoItem -Source (Join-Path $TemplateRoot $part) -Destination (Join-Path $DestRoot $part) -Replace -Permanent
         }
     }
 
@@ -579,11 +579,11 @@ internal static class CliBenchProbe
 
         try {
             $rRec = Invoke-Captured $BuildBPath @($fixturesHost.Small, 'short') (Join-Path $recRoot 'state') (Join-Path $recRoot 'localappdata')
-            $staleGone = -not (Test-Path -LiteralPath $staleDir)
-            $activeKept = Test-Path -LiteralPath $activeDir
-            $staleUndoGone = -not (Test-Path -LiteralPath (Join-Path $undoDir 'active-1'))
+            $staleGone = -not (Test-FileDoPath -Path $staleDir)
+            $activeKept = Test-FileDoPath -Path $activeDir
+            $staleUndoGone = -not (Test-FileDoPath -Path (Join-Path $undoDir 'active-1'))
             $staleUndoInter = (Get-Content (Join-Path $undoDir 'run-1.jsonl') -Raw) -match '"status":"interrupted"'
-            $activeUndoKept = Test-Path -LiteralPath (Join-Path $undoDir 'active-2')
+            $activeUndoKept = Test-FileDoPath -Path (Join-Path $undoDir 'active-2')
             if ($rRec.Code -eq 0 -and $staleGone -and $activeKept -and $staleUndoGone -and $staleUndoInter -and $activeUndoKept) {
                 $results.Add("PASS recovery/stale-and-active: reveal stale reclaimed, reveal active kept, undo active-1 interrupted, undo active-2 kept")
             } else {
@@ -598,7 +598,7 @@ internal static class CliBenchProbe
         $compatDir = Join-Path $OutDir 'compat'
         $compatCleanTarget = Join-Path $compatDir 'empty-target'
         New-FileDoDirectory -Path $compatCleanTarget
-        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $compatDir 'filedo.exe') -Replace
+        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $compatDir 'filedo.exe') -Replace -Permanent
         $compatCases = @(
             @{ exe = 'filedo_check.exe'; args = @($fixturesHost.Small, '--no-history') },
             @{ exe = 'filedo_fill.exe'; args = @($compatCleanTarget, 'clean', '--yes', '--no-history') },
@@ -608,7 +608,7 @@ internal static class CliBenchProbe
             $comp = $cc.exe
             $srcComp = Join-Path $repoRoot "dist\bin\$comp"
             $dstComp = Join-Path $compatDir $comp
-            Copy-FileDoItem -Source $srcComp -Destination $dstComp -Replace
+            Copy-FileDoItem -Source $srcComp -Destination $dstComp -Replace -Permanent
             $cRes = Invoke-Captured $dstComp $cc.args (Join-Path $compatDir 'state') (Join-Path $compatDir 'localappdata')
             $compCode = $cRes.Code
             $compOut = $cRes.Out
@@ -799,9 +799,9 @@ internal static class CliBenchProbe
         $shareDir = Join-Path $OutDir 'sandbox-share'
         Remove-FileDoItem -Path $shareDir -Permanent
         New-FileDoDirectory -Path $shareDir
-        Copy-FileDoItem -Source $BuildAPath -Destination (Join-Path $shareDir 'filedo-a.exe') -Replace
-        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $shareDir 'filedo-b.exe') -Replace
-        Copy-FileDoItem -Source $probeExe -Destination (Join-Path $shareDir 'CliBenchProbe.exe') -Replace
+        Copy-FileDoItem -Source $BuildAPath -Destination (Join-Path $shareDir 'filedo-a.exe') -Replace -Permanent
+        Copy-FileDoItem -Source $BuildBPath -Destination (Join-Path $shareDir 'filedo-b.exe') -Replace -Permanent
+        Copy-FileDoItem -Source $probeExe -Destination (Join-Path $shareDir 'CliBenchProbe.exe') -Replace -Permanent
         $sbFixtures = Initialize-Fixtures (Join-Path $shareDir 'fixtures') 'C:\bench\fixtures'
 
         if ($Mode -eq 'Diagnostics') {
@@ -887,7 +887,7 @@ $out.ToString() | Set-Content C:\in\sb-diag.txt -Encoding UTF8
                 Set-Content -Path (Join-Path $shareDir 'run-diag.ps1') -Value $innerDiag -Encoding UTF8
                 Invoke-SandboxExec $sbId 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\in\run-diag.ps1'
 
-                if (Test-Path (Join-Path $shareDir 'sb-diag.txt')) {
+                if (Test-FileDoPath -Path (Join-Path $shareDir 'sb-diag.txt')) {
                     [void]$diagSb.AppendLine((Get-Content (Join-Path $shareDir 'sb-diag.txt') -Raw))
                 }
             } finally {
@@ -896,7 +896,7 @@ $out.ToString() | Set-Content C:\in\sb-diag.txt -Encoding UTF8
 
             # Export ETW details on host using xperf if etw-diag.etl exists
             $etlPath = Join-Path $shareDir 'etw-diag.etl'
-            if (Test-Path -LiteralPath $etlPath) {
+            if (Test-FileDoPath -Path $etlPath) {
                 $etwTxt = Join-Path $OutDir 'etw-xperf-summary.txt'
                 $xperf = Get-Command xperf -ErrorAction SilentlyContinue
                 if ($xperf) {
@@ -904,7 +904,7 @@ $out.ToString() | Set-Content C:\in\sb-diag.txt -Encoding UTF8
                     $pids = [regex]::Matches($sbText, '"pid":(\d+)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
                     [void]$diagSb.AppendLine("=== XPERF ETW SUMMARY FOR PIDs: $($pids -join ', ') ===")
                     $xOut = & xperf -i $etlPath -o $etwTxt -a process -withcmdline 2>&1
-                    if ($LASTEXITCODE -eq 0 -and (Test-Path $etwTxt)) {
+                    if ($LASTEXITCODE -eq 0 -and (Test-FileDoPath -Path $etwTxt)) {
                         $procLines = Get-Content $etwTxt | Where-Object { $_ -match 'filedo-[ab]\.exe' }
                         foreach ($pl in $procLines) { [void]$diagSb.AppendLine("proc: $pl") }
                     } else {
@@ -912,13 +912,13 @@ $out.ToString() | Set-Content C:\in\sb-diag.txt -Encoding UTF8
                     }
                     $imgTxt = Join-Path $OutDir 'etw-xperf-images.txt'
                     $xImg = & xperf -i $etlPath -o $imgTxt -a imageload 2>&1
-                    if ($LASTEXITCODE -eq 0 -and (Test-Path $imgTxt)) {
+                    if ($LASTEXITCODE -eq 0 -and (Test-FileDoPath -Path $imgTxt)) {
                         $imgLines = Get-Content $imgTxt | Where-Object { $_ -match 'filedo-[ab]\.exe' } | Select-Object -First 40
                         foreach ($il in $imgLines) { [void]$diagSb.AppendLine("img: $il") }
                     }
                     $dskTxt = Join-Path $OutDir 'etw-xperf-diskio.txt'
                     $xDsk = & xperf -i $etlPath -o $dskTxt -a diskio -detail 2>&1
-                    if ($LASTEXITCODE -eq 0 -and (Test-Path $dskTxt)) {
+                    if ($LASTEXITCODE -eq 0 -and (Test-FileDoPath -Path $dskTxt)) {
                         $dskLines = Get-Content $dskTxt | Where-Object { $_ -match 'filedo-[ab]\.exe' } | Select-Object -First 40
                         foreach ($dl in $dskLines) { [void]$diagSb.AppendLine("diskio: $dl") }
                     }

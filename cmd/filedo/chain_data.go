@@ -21,6 +21,15 @@ const (
 // reports whether anything was cut. A cut step gets data.dataCut=true. The maps
 // of the given steps are replaced, never edited in place.
 func capChainData(steps []batchStepResult) bool {
+	return capChainDataLimit(steps, maxChainDataBytes)
+}
+
+// capChainDataLimit fits the data of the inline steps into limit bytes and
+// reports whether anything was cut. A non-positive limit falls back to maxChainDataBytes.
+func capChainDataLimit(steps []batchStepResult, limit int) bool {
+	if limit <= 0 {
+		limit = maxChainDataBytes
+	}
 	sizes := make([]int, len(steps))
 	order := make([]int, 0, len(steps))
 	total := 0
@@ -32,13 +41,13 @@ func capChainData(steps []batchStepResult) bool {
 		total += sizes[i]
 		order = append(order, i)
 	}
-	if total <= maxChainDataBytes {
+	if total <= limit {
 		return false
 	}
 	sort.SliceStable(order, func(a, b int) bool { return sizes[order[a]] < sizes[order[b]] })
 
 	anyCut := false
-	remaining := maxChainDataBytes
+	remaining := limit
 	for n, i := range order {
 		share := remaining / (len(order) - n)
 		if sizes[i] <= share {

@@ -6,13 +6,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"filedo/fsx"
+	"filedo/lazyre"
 
 	"golang.org/x/sys/windows"
 )
@@ -359,15 +359,15 @@ func relSlash(root, full string) string {
 
 var (
 	// 1. YYYYMMDD_HHMMSS or YYYYMMDD-HHMMSS
-	reCompactDateTime = regexp.MustCompile(`(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})`)
+	reCompactDateTime = lazyre.New(`(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})`)
 	// 2. YYYY-MM-DD_HH-MM-SS, YYYY-MM-DD_HHMMSS, or YYYY-MM-DDTHH-MM-SS (case-insensitive T)
-	reDashDateTime = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})(?:_(\d{2})-(\d{2})-(\d{2})|_(\d{2})(\d{2})(\d{2})|[Tt](\d{2})-(\d{2})-(\d{2}))`)
+	reDashDateTime = lazyre.New(`(\d{4})-(\d{2})-(\d{2})(?:_(\d{2})-(\d{2})-(\d{2})|_(\d{2})(\d{2})(\d{2})|[Tt](\d{2})-(\d{2})-(\d{2}))`)
 	// 3. YYYY-MM-DD
-	reDashDate = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})`)
+	reDashDate = lazyre.New(`(\d{4})-(\d{2})-(\d{2})`)
 	// 4. YYYYMMDD
-	reCompactDate = regexp.MustCompile(`(\d{4})(\d{2})(\d{2})`)
+	reCompactDate = lazyre.New(`(\d{4})(\d{2})(\d{2})`)
 	// 5. YYMMDDHHmm
-	reShortStamp = regexp.MustCompile(`(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})`)
+	reShortStamp = lazyre.New(`(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})`)
 )
 
 // ParseUnitDate extracts a local timestamp from a folder unit name, checking
@@ -409,7 +409,7 @@ func ParseUnitDate(name string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func matchDatePattern(s string, re *regexp.Regexp, extract func([]string) (year, month, day, hour, min, sec int)) (time.Time, bool) {
+func matchDatePattern(s string, re *lazyre.Regexp, extract func([]string) (year, month, day, hour, min, sec int)) (time.Time, bool) {
 	matches := re.FindAllStringSubmatchIndex(s, -1)
 	for _, idx := range matches {
 		start, end := idx[0], idx[1]

@@ -52,6 +52,12 @@ func TestPolicyValidate(t *testing.T) {
 		{"older than negative", Policy{HasOlderThan: true, OlderThan: -time.Hour}, true},
 		{"keep newest negative", Policy{HasKeepNewest: true, KeepNewest: -1}, true},
 		{"keep newest zero allowed", Policy{HasKeepNewest: true, KeepNewest: 0}, false},
+		{"max files negative", Policy{HasMaxFiles: true, MaxFiles: -1}, true},
+		{"max files zero allowed", Policy{HasMaxFiles: true, MaxFiles: 0}, false},
+		{"sort mtime valid", Policy{HasMaxFiles: true, MaxFiles: 2, Sort: SortMTime}, false},
+		{"sort name valid", Policy{HasMaxFiles: true, MaxFiles: 2, Sort: SortName}, false},
+		{"sort invalid", Policy{HasMaxFiles: true, MaxFiles: 2, Sort: "size"}, true},
+		{"sort name alone invalid", Policy{Sort: SortName}, true},
 		{"max size zero", Policy{HasMaxSize: true, MaxSizeBytes: 0}, true},
 		{"max size negative", Policy{HasMaxSize: true, MaxSizeBytes: -10}, true},
 		{"dated only without units", Policy{HasOlderThan: true, OlderThan: time.Hour, DatedOnly: true}, true},
@@ -597,5 +603,148 @@ func TestNestedProjectsAreKept(t *testing.T) {
 		if want := map[string]string{"repo": "project: .git", "sub": "project: app/App.SLN"}[it.Name]; it.Reason != want {
 			t.Errorf("%s kept for %q, want %q", it.Name, it.Reason, want)
 		}
+	}
+}
+
+func TestPlanMaxFilesOnly(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)
+	writeSizedFile(t, filepath.Join(root, "f1.log"), 10, now.Add(-1*time.Hour))
+	writeSizedFile(t, filepath.Join(root, "f2.log"), 10, now.Add(-2*time.Hour))
+	writeSizedFile(t, filepath.Join(root, "f3.log"), 10, now.Add(-3*time.Hour))
+
+	plan, err := BuildPlan(root, Policy{HasMaxFiles: true, MaxFiles: 2}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan: %v", err)
+	}
+	if got := strings.Join(relList(plan.Candidates), ","); got != "f3.log" {
+		t.Fatalf("candidates=%q want f3.log", got)
+	}
+	if c, _ := itemByRel(plan.Candidates, "f3.log"); c.RemoveReason != ReasonOverFileCap {
+		t.Fatalf("f3.log reason=%q want %q", c.RemoveReason, ReasonOverFileCap)
+	}
+	for _, name := range []string{"f1.log", "f2.log"} {
+		if it, ok := itemByRel(plan.Kept, name); !ok || it.KeepReason != ReasonWithinFileCap {
+			t.Fatalf("%s kept=%v reason=%q want %q", name, ok, it.KeepReason, ReasonWithinFileCap)
+		}
+	}
+	if plan.BudgetWarning || len(plan.Kept) != 2 {
+		t.Fatalf("warn=%v kept=%d want false/2", plan.BudgetWarning, len(plan.Kept))
+	}
+
+	// MaxFiles: 0 removes all unprotected items.
+	zeroPlan, err := BuildPlan(root, Policy{HasMaxFiles: true, MaxFiles: 0}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan maxFiles=0: %v", err)
+	}
+	if len(zeroPlan.Candidates) != 3 || len(zeroPlan.Kept) != 0 || zeroPlan.BudgetWarning {
+		t.Fatalf("maxFiles=0 candidates=%d kept=%d warn=%v want 3/0/false", len(zeroPlan.Candidates), len(zeroPlan.Kept), zeroPlan.BudgetWarning)
+	}
+
+	// Protected pinned/excluded items pushing count above MaxFiles raise BudgetWarning.
+	warnPlan, err := BuildPlan(root, Policy{
+		HasMaxFiles:     true,
+		MaxFiles:        1,
+		PinNames:        []string{"f3.log"},
+		ExcludePatterns: []string{"f2.log"},
+	}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan warn: %v", err)
+	}
+	if !warnPlan.BudgetWarning || len(warnPlan.Kept) != 2 || len(warnPlan.Candidates) != 1 {
+		t.Fatalf("warn=%v kept=%d cand=%d want true/2/1", warnPlan.BudgetWarning, len(warnPlan.Kept), len(warnPlan.Candidates))
+	}
+
+	// Locked item pushing kept count above MaxFiles raises BudgetWarning.
+	lockPlan, err := BuildPlan(root, Policy{HasMaxFiles: true, MaxFiles: 1}, PlanOptions{
+		Now: now,
+		LockChecker: func(it Item) (bool, string) {
+			return it.Name == "f3.log", "held"
+		},
+	})
+	if err != nil {
+		t.Fatalf("BuildPlan locked: %v", err)
+	}
+	if !lockPlan.BudgetWarning || len(lockPlan.Kept) != 2 || len(lockPlan.SkippedLocked) != 1 || strings.Join(relList(lockPlan.Candidates), ",") != "f2.log" {
+		t.Fatalf("lock warn=%v kept=%d locked=%d cand=%v want true/2/1/[f2.log]", lockPlan.BudgetWarning, len(lockPlan.Kept), len(lockPlan.SkippedLocked), relList(lockPlan.Candidates))
+	}
+}
+
+func TestPlanDualBoundMaxFilesAndMaxSizeWithSortName(t *testing.T) {
+	root := t.TempDir()
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.Local)
+	// Inverted mtimes: lexicographically oldest filenames have the newest mtimes.
+	names := []string{
+		"run-20261224-100000-1.log",
+		"run-20261224-100000-2.log",
+		"run-20261225-100000-3.log",
+		"run-20261225-100000-4.log",
+		"run-20261226-100000-5.log",
+	}
+	for i, name := range names {
+		writeSizedFile(t, filepath.Join(root, name), 10, now.Add(-time.Duration(i)*time.Hour))
+	}
+
+	// Count cap binds tighter: 5 files / 50 bytes, MaxFiles=3, MaxSize=40 -> remove 1 & 2 (over-file-cap).
+	countTight, err := BuildPlan(root, Policy{
+		HasMaxFiles:  true,
+		MaxFiles:     3,
+		HasMaxSize:   true,
+		MaxSizeBytes: 40,
+		Sort:         SortName,
+	}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan countTight: %v", err)
+	}
+	if got := strings.Join(relList(countTight.Candidates), ","); got != "run-20261224-100000-2.log,run-20261224-100000-1.log" {
+		t.Fatalf("countTight candidates=%q", got)
+	}
+	for _, n := range []string{"run-20261224-100000-1.log", "run-20261224-100000-2.log"} {
+		if it, ok := itemByRel(countTight.Candidates, n); !ok || it.RemoveReason != ReasonOverFileCap {
+			t.Fatalf("%s ok=%v reason=%q want %q", n, ok, it.RemoveReason, ReasonOverFileCap)
+		}
+	}
+	for _, n := range names[2:] {
+		if it, ok := itemByRel(countTight.Kept, n); !ok || it.KeepReason != ReasonWithinRules {
+			t.Fatalf("%s ok=%v reason=%q want %q", n, ok, it.KeepReason, ReasonWithinRules)
+		}
+	}
+
+	// Size cap binds tighter: MaxFiles=4, MaxSize=20 -> 1 removed by over-file-cap, 2 & 3 by over-size-cap.
+	sizeTight, err := BuildPlan(root, Policy{
+		HasMaxFiles:  true,
+		MaxFiles:     4,
+		HasMaxSize:   true,
+		MaxSizeBytes: 20,
+		Sort:         SortName,
+	}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan sizeTight: %v", err)
+	}
+	if c, ok := itemByRel(sizeTight.Candidates, "run-20261224-100000-1.log"); !ok || c.RemoveReason != ReasonOverFileCap {
+		t.Fatalf("file 1 ok=%v reason=%q want %q", ok, c.RemoveReason, ReasonOverFileCap)
+	}
+	for _, n := range []string{"run-20261224-100000-2.log", "run-20261225-100000-3.log"} {
+		if c, ok := itemByRel(sizeTight.Candidates, n); !ok || c.RemoveReason != ReasonOverSizeCap {
+			t.Fatalf("%s ok=%v reason=%q want %q", n, ok, c.RemoveReason, ReasonOverSizeCap)
+		}
+	}
+	if got := strings.Join(relList(sizeTight.Kept), ","); got != "run-20261226-100000-5.log,run-20261225-100000-4.log" {
+		t.Fatalf("sizeTight kept=%q", got)
+	}
+
+	// KeepNewest acts as a minimum-keep protection floor even when KeepNewest > MaxFiles.
+	floorPlan, err := BuildPlan(root, Policy{
+		HasKeepNewest: true,
+		KeepNewest:    4,
+		HasMaxFiles:   true,
+		MaxFiles:      2,
+		Sort:          SortName,
+	}, PlanOptions{Now: now})
+	if err != nil {
+		t.Fatalf("BuildPlan floor: %v", err)
+	}
+	if !floorPlan.BudgetWarning || len(floorPlan.Kept) != 4 || strings.Join(relList(floorPlan.Candidates), ",") != "run-20261224-100000-1.log" {
+		t.Fatalf("floor warn=%v kept=%d cand=%v want true/4/[run-20261224-100000-1.log]", floorPlan.BudgetWarning, len(floorPlan.Kept), relList(floorPlan.Candidates))
 	}
 }

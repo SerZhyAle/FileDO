@@ -209,7 +209,11 @@ func (v *volumeSet) handle(ctx context.Context, req *servwire.Request, caller wi
 		return servwire.Refuse(servwire.RefusalNotIndexed)
 	}
 	var a *servwire.Answer
+	timing := timingOf(ctx)
+	started := time.Now()
+	var handed time.Time
 	err := f.follower.AnswerIn(scopeOf(rest, req), func(s diskfollow.Snapshot) error {
+		handed = time.Now() // the index is handed over: the wait ends here
 		may := func(desc uint32) bool {
 			sd, ok := s.Table.Get(desc)
 			if !ok {
@@ -222,9 +226,17 @@ func (v *volumeSet) handle(ctx context.Context, req *servwire.Request, caller wi
 		a, err = answer(s.Index, rest, req, may)
 		if err == nil {
 			a.AsOf, a.FilledAt = s.AsOf, s.FilledAt
+			if timing != nil && a.List != nil {
+				timing.records = a.List.ScannedFiles + a.List.ScannedFolders
+			}
 		}
 		return err
 	})
+	if timing != nil && !handed.IsZero() {
+		timing.timed = true
+		timing.waitMs = float64(handed.Sub(started).Microseconds()) / 1000
+		timing.queryMs = float64(time.Since(handed).Microseconds()) / 1000
+	}
 	if err != nil {
 		return servwire.Refuse(refusalOf(err))
 	}
@@ -247,6 +259,8 @@ func refusalOf(err error) string {
 		return servwire.RefusalNotFound
 	case errors.Is(err, diskindex.ErrNotListed):
 		return servwire.RefusalUnreadableToService
+	case errors.Is(err, diskindex.ErrTooLarge):
+		return servwire.RefusalTooLarge
 	}
 	return servwire.RefusalNotReady
 }
@@ -258,17 +272,18 @@ func answer(ix *diskindex.Index, rest string, req *servwire.Request, may diskind
 	}
 	a := &servwire.Answer{OK: true}
 	if req.Op == servwire.OpSizes {
-		r, err := ix.Sizes(dir, req.MaxDepth, may)
+		r, err := ix.SizesBounded(dir, req.MaxDepth, servwire.MaxAnswer, true, may)
 		if err != nil {
 			return nil, err
 		}
 		a.Sizes = &servwire.Sizes{Folders: r.Folders, TotalBytes: r.Total.Bytes, TotalFiles: r.Total.Files,
 			TotalFolders: r.Total.Folders, Incomplete: r.Incomplete, RootFiles: r.RootFiles, RootBytes: r.RootBytes,
-			Unreadable: r.Unreadable}
+			SkippedLinks: &r.SkippedLinks, Unreadable: r.Unreadable}
 		return a, nil
 	}
 	r, err := ix.List(dir, diskindex.ListQuery{Names: req.Names, Bounds: req.Bounds(), Kind: req.Kind,
-		SortBy: req.SortBy, Desc: req.Desc, Limit: req.Limit, MaxDepth: req.MaxDepth}, may)
+		SortBy: req.SortBy, Desc: req.Desc, Limit: req.Limit, MaxDepth: req.MaxDepth,
+		MaxWireBytes: servwire.MaxAnswer, WireOnly: true}, may)
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"filedo/sysfolders"
+
 	"golang.org/x/sys/windows"
 )
 
@@ -192,5 +194,42 @@ func TestProbeItemLockHeldFolderInUnit(t *testing.T) {
 	locked, reason := ProbeItemLock(Item{Path: filepath.Join(root, "unit"), IsDir: true})
 	if !locked || !strings.Contains(reason, "contains locked folder: cwd") {
 		t.Fatalf("locked=%v reason=%q", locked, reason)
+	}
+}
+
+func TestCheckSafeTargetStrippedEnv(t *testing.T) {
+	realWin := sysfolders.AuthoritativeWindowsDir()
+	realPF := sysfolders.AuthoritativeProgramFiles()
+	realProfile := sysfolders.AuthoritativeProfileDir()
+	if realWin == "" || len(realPF) == 0 || realProfile == "" {
+		t.Fatalf("authoritative discovery failed: win=%q pf=%v profile=%q", realWin, realPF, realProfile)
+	}
+
+	for _, k := range []string{
+		"SystemRoot", "windir",
+		"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432",
+		"USERPROFILE", "LOCALAPPDATA", "SystemDrive",
+	} {
+		t.Setenv(k, "")
+	}
+
+	seen := make(map[string]string)
+	for _, pf := range protectedFolders() {
+		key := strings.ToLower(filepath.Clean(pf.path))
+		if prev, dup := seen[key]; dup {
+			t.Errorf("protectedFolders contains case-insensitive duplicate %q and %q", prev, pf.path)
+		}
+		seen[key] = pf.path
+	}
+
+	targets := []string{
+		realWin,
+		filepath.Join(realWin, "System32"),
+		realProfile,
+		filepath.Join(realProfile, "AppData", "Local", "FileDO"),
+	}
+	targets = append(targets, realPF...)
+	for _, p := range targets {
+		wantRefused(t, p, KindSystemFolder)
 	}
 }

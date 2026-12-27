@@ -85,6 +85,10 @@ func TestZipThatDoesNotOpenIsJudgedByItsBytes(t *testing.T) {
 		t.Helper()
 		for _, args := range verbs(zip) {
 			out, got := run(t, wd, append(args, "--json", "nohist")...)
+			reason := reason
+			if reason == "target-missing" && len(args) > 1 && args[1] == "extract" {
+				reason = reasonArchiveMissing
+			}
 			if got != code || !strings.Contains(out, `"reason":"`+reason+`"`) || !strings.Contains(out, `"hint"`) {
 				t.Errorf("%s %s of %s: exit %d, want %d, %s and a hint\n%s", args[0], args[1], filepath.Base(zip), got, code, reason, out)
 			}

@@ -27,11 +27,14 @@ Public NotInheritable Class CommanderDriveExchange
 
     Public Const DeviceIdFileName As String = "drive-device-id.txt"
     Public Const HandledFileName As String = "drive-handled.json"
+    Public Const DeviceNameFileName As String = "drive-device-name.txt"
     Public Const Platform As String = "windows"
 
     Private Shared ReadOnly Gate As New Object()
     Private Shared _channel As ExchangeKitDriveChannel
     Private Shared _channelId As String = ""
+    ' The name each channel was opened under: its record carries the same one as its packets.
+    Private Shared ReadOnly ChannelNames As New Runtime.CompilerServices.ConditionalWeakTable(Of ExchangeKitDriveChannel, String)()
     Private Shared _devices As IReadOnlyList(Of ExchangeKitDriveDevice) = Array.Empty(Of ExchangeKitDriveDevice)()
     Private Shared _receiving As Integer
 
@@ -89,17 +92,41 @@ Public NotInheritable Class CommanderDriveExchange
         Return If(CommanderExchange.Entry()?.DeviceId, "")
     End Function
 
+    ' This PC's name on Drive (item JA, DN-5 and DN-6): the server entry's when there is one, else the kept one. A PC
+    ' that had a Drive id before the rule keeps the machine name it wrote then; a new one gets "<PC> (FileDO)".
+    ' Read it before OwnDeviceId, which makes the id file.
+    Public Shared Function OwnDeviceName(folder As String, Optional serverName As String = "") As String
+        Dim file = Path.Combine(folder, DeviceNameFileName)
+        Dim known = ""
+        Try
+            If IO.File.Exists(file) Then known = ExchangeDeviceName.UserName(IO.File.ReadAllText(file))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Dim name = ExchangeDeviceName.UserName(serverName)
+        If name = "" Then name = known
+        If name = "" Then name = If(KeptDeviceId(folder) <> "", Environment.MachineName, ExchangeDeviceName.DefaultName())
+        If name <> known Then
+            Directory.CreateDirectory(folder)
+            IO.File.WriteAllText(file, name)
+        End If
+        Return name
+    End Function
+
     ' The record this PC writes: its name, Commander's product value and roles.
-    Public Shared Function OwnRecord() As ExchangeKitDriveDeviceRecord
+    Public Shared Function OwnRecord(deviceName As String) As ExchangeKitDriveDeviceRecord
         Dim version = GetType(CommanderDriveExchange).Assembly.GetCustomAttribute(Of AssemblyInformationalVersionAttribute)()?.InformationalVersion
         Return New ExchangeKitDriveDeviceRecord() With {
-            .DeviceName = Environment.MachineName, .Product = CommanderExchange.Product, .ProductVersion = If(version, "").Split("+"c)(0),
+            .DeviceName = deviceName, .Product = CommanderExchange.Product, .ProductVersion = If(version, "").Split("+"c)(0),
             .Platform = Platform, .Roles = CommanderExchange.Roles}
     End Function
 
     ' A channel over a store for the device id kept in folder.
-    Public Shared Function Open(store As ExchangeKitDriveStore, folder As String, Optional serverId As String = "") As ExchangeKitDriveChannel
-        Return New ExchangeKitDriveChannel(store, OwnDeviceId(folder, serverId), Environment.MachineName, Path.Combine(folder, HandledFileName))
+    Public Shared Function Open(store As ExchangeKitDriveStore, folder As String, Optional serverId As String = "",
+                                Optional serverName As String = "") As ExchangeKitDriveChannel
+        Dim name = OwnDeviceName(folder, serverName)
+        Dim ch As New ExchangeKitDriveChannel(store, OwnDeviceId(folder, serverId), name, Path.Combine(folder, HandledFileName))
+        ChannelNames.AddOrUpdate(ch, name)
+        Return ch
     End Function
 
     ' The channel of the signed-in Drive, or Nothing when this PC is not signed in to Drive.
@@ -108,7 +135,8 @@ Public NotInheritable Class CommanderDriveExchange
         SyncLock Gate
             If _channel Is Nothing Then
                 Dim folder = CommanderExchange.SecretsDirectory()
-                _channel = Open(CommanderExchange.Client().GetDriveStore(), folder, ServerDeviceId())
+                _channel = Open(CommanderExchange.Client().GetDriveStore(), folder, ServerDeviceId(),
+                                If(CommanderExchange.Entry()?.DeviceName, ""))
                 _channelId = OwnDeviceId(folder)
             End If
             Return _channel
@@ -157,7 +185,9 @@ Public NotInheritable Class CommanderDriveExchange
     ' Start of the channel: stale own files removed, own record written, others read. Returns the stale count.
     Public Shared Async Function StartAsync(ch As ExchangeKitDriveChannel, Optional ct As CancellationToken = Nothing) As Task(Of Integer)
         Dim stale = Await ch.CleanUpOnStartAsync(ct).ConfigureAwait(False)
-        Await ch.PublishOwnDeviceAsync(OwnRecord(), ct).ConfigureAwait(False)
+        Dim name As String = Nothing
+        If Not ChannelNames.TryGetValue(ch, name) Then name = ExchangeDeviceName.DefaultName()
+        Await ch.PublishOwnDeviceAsync(OwnRecord(name), ct).ConfigureAwait(False)
         Await ReadAsync(ch, ct).ConfigureAwait(False)
         CommanderDrive.WriteLog("records: started, stale own " & stale.ToString(Globalization.CultureInfo.InvariantCulture))
         Return stale

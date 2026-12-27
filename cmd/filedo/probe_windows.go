@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"unicode"
@@ -430,12 +431,17 @@ func runDeviceRecoverCheck(devicePath string, assumeYes bool, forceFormat bool) 
 	checkTarget := fmt.Sprintf("%c:", driveLetter)
 	if !forceFormat {
 		fmt.Printf("Running chkdsk %c: /f /x ...\n", driveLetter)
-		chkdskCmd := exec.Command("cmd", "/C", "chkdsk", checkTarget, "/f", "/x")
-		out, err := chkdskCmd.CombinedOutput()
-		if err != nil {
-			decoratedf("⚠ chkdsk returned error: %v\n", err)
-			if s := strings.TrimSpace(string(out)); s != "" {
-				fmt.Printf("%s\n", s)
+		chkdskExe, sysErr := probeSystemExe("chkdsk.exe")
+		if sysErr != nil {
+			decoratedf("⚠ chkdsk returned error: %v\n", sysErr)
+		} else {
+			chkdskCmd := exec.Command(chkdskExe, checkTarget, "/f", "/x")
+			out, err := chkdskCmd.CombinedOutput()
+			if err != nil {
+				decoratedf("⚠ chkdsk returned error: %v\n", err)
+				if s := strings.TrimSpace(string(out)); s != "" {
+					fmt.Printf("%s\n", s)
+				}
 			}
 		}
 		if _, statErr := os.Stat(checkTarget + "\\"); statErr == nil {
@@ -519,32 +525,50 @@ func probeAskConfirmFormat(driveLetter rune) error {
 	return nil
 }
 
+func probeSystemExe(rel string) (string, error) {
+	sys, err := windows.GetSystemDirectory()
+	if err != nil {
+		return "", fmt.Errorf("cannot locate Windows system directory: %w", err)
+	}
+	return filepath.Join(sys, rel), nil
+}
+
 func probeQuickFormat(driveLetter rune) error {
 	formatLabel := "FD_RECOV" // <=11 chars for format.exe compatibility
 
 	// First try to repair filesystem metadata without formatting.
 	checkTarget := fmt.Sprintf("%c:", driveLetter)
-	chkdskCmd := exec.Command("cmd", "/C", "chkdsk", checkTarget, "/f", "/x")
-	_, _ = chkdskCmd.CombinedOutput()
+	if chkdskExe, sysErr := probeSystemExe("chkdsk.exe"); sysErr == nil {
+		chkdskCmd := exec.Command(chkdskExe, checkTarget, "/f", "/x")
+		_, _ = chkdskCmd.CombinedOutput()
+	}
 	if _, statErr := os.Stat(checkTarget + "\\"); statErr == nil {
 		decoratedf("✓ chkdsk repaired the volume. Format not required.\n")
 		return nil
 	}
 
 	// Try PowerShell Format-Volume first (modern Windows).
-	psCmd := fmt.Sprintf("Format-Volume -DriveLetter %c -FileSystem exFAT -NewFileSystemLabel %s -Confirm:$false -Force", driveLetter, formatLabel)
-	cmd := exec.Command("powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psCmd)
-	out, err := cmd.CombinedOutput()
+	psExe, err := probeSystemExe(`WindowsPowerShell\v1.0\powershell.exe`)
+	var out []byte
 	if err == nil {
-		return nil
+		psCmd := fmt.Sprintf("Format-Volume -DriveLetter %c -FileSystem exFAT -NewFileSystemLabel %s -Confirm:$false -Force", driveLetter, formatLabel)
+		cmd := exec.Command(psExe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", psCmd)
+		out, err = cmd.CombinedOutput()
+		if err == nil {
+			return nil
+		}
 	}
 
-	// Fallback to classic format.exe quick mode.
-	formatTarget := fmt.Sprintf("%c:", driveLetter)
-	cmd = exec.Command("cmd", "/C", "format", formatTarget, "/FS:exFAT", "/Q", "/Y", "/V:"+formatLabel)
-	out2, err2 := cmd.CombinedOutput()
+	// Fallback to classic format.com quick mode.
+	formatExe, err2 := probeSystemExe("format.com")
+	var out2 []byte
 	if err2 == nil {
-		return nil
+		formatTarget := fmt.Sprintf("%c:", driveLetter)
+		cmd := exec.Command(formatExe, formatTarget, "/FS:exFAT", "/Q", "/Y", "/V:"+formatLabel)
+		out2, err2 = cmd.CombinedOutput()
+		if err2 == nil {
+			return nil
+		}
 	}
 
 	out1s := strings.TrimSpace(string(out))

@@ -30,10 +30,13 @@ type chainOptions struct {
 	overwrite          bool
 	noUndo             bool
 	withData           bool
+	explicitWithData   bool
+	maxStepDataBytes   int
 	continueOnError    bool
 	explicitErrorMode  bool
 	fromStdin          bool
 	fromFile           string
+	jsonlSource        string
 	itemsFile          string
 	inputMode          string
 	steps              []chainStepSpec
@@ -95,12 +98,23 @@ type chainJSONStep struct {
 	Gate    string          `json:"gate,omitempty"`
 }
 
+type chainJSONLStep struct {
+	ID      string          `json:"id,omitempty"`
+	Name    string          `json:"name,omitempty"`
+	Command string          `json:"command,omitempty"`
+	Args    []string        `json:"args,omitempty"`
+	Require json.RawMessage `json:"require,omitempty"`
+	Gate    string          `json:"gate,omitempty"`
+}
+
 func isChainInputFlag(lt string) bool {
 	key, _, _ := splitFlagToken(lt)
 	switch key {
 	case "--step", "-step", "--as", "-as", "--name", "-name",
 		"--require", "-require", "--gate", "-gate",
-		"--file", "-file", "--detail-file", "-detail-file", itemsFromFlag:
+		"--file", "-file", "--jsonl", "-jsonl",
+		"--max-step-data", "-max-step-data",
+		"--detail-file", "-detail-file", itemsFromFlag:
 		return true
 	}
 	return false
@@ -177,6 +191,7 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 				continue
 			case key == "--with-data" || key == "-with-data":
 				opts.withData = true
+				opts.explicitWithData = true
 				if hasEq {
 					b, berr := parseBoolFlagValue(key, inlineVal, true)
 					if berr != nil {
@@ -184,6 +199,30 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 					}
 					opts.withData = b
 				}
+				continue
+			case key == "--max-step-data" || key == "-max-step-data":
+				val, verr := consumeFlagValue(rest, &i, key, inlineVal, hasEq)
+				if verr != nil || strings.TrimSpace(val) == "" {
+					return opts, exitClassf(10, "%s requires a byte size (for example 16KB or 1MB)", key)
+				}
+				n, serr := parseByteSize(val)
+				if serr != nil {
+					return opts, exitClassf(10, "invalid %s value %q: %v", key, val, serr)
+				}
+				if n <= 0 || n > itemsFileMaxBytes {
+					return opts, exitClassf(10, "%s must be between 1B and %s", key, formatBytesInt64(itemsFileMaxBytes))
+				}
+				opts.maxStepDataBytes = int(n)
+				continue
+			case key == "--jsonl" || key == "-jsonl":
+				val, verr := consumeFlagValue(rest, &i, key, inlineVal, hasEq)
+				if verr != nil || strings.TrimSpace(val) == "" {
+					return opts, exitClassf(10, "%s requires a JSONL file path or '-'", key)
+				}
+				if opts.jsonlSource != "" {
+					return opts, exitClassf(10, "%s may be specified only once", key)
+				}
+				opts.jsonlSource = strings.TrimSpace(val)
 				continue
 			case key == "--stdin" || key == "-stdin":
 				if hasEq {
@@ -268,10 +307,21 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 	if opts.fromStdin && opts.fromFile != "" {
 		return opts, exitClassf(10, "cannot combine stdin (-) with --file")
 	}
-	if (opts.fromStdin || opts.fromFile != "") && len(opts.inlineStepBuilders) > 0 {
-		return opts, exitClassf(10, "cannot combine inline steps with stdin or --file")
+	if opts.jsonlSource != "" && (opts.fromStdin || opts.fromFile != "") {
+		return opts, exitClassf(10, "cannot combine --jsonl with stdin (-) or --file")
+	}
+	if (opts.fromStdin || opts.fromFile != "" || opts.jsonlSource != "") && len(opts.inlineStepBuilders) > 0 {
+		return opts, exitClassf(10, "cannot combine inline steps with stdin, --file or --jsonl")
+	}
+	if opts.maxStepDataBytes > 0 {
+		if opts.explicitWithData && !opts.withData {
+			return opts, exitClassf(10, "--max-step-data requires --with-data")
+		}
+		opts.withData = true
 	}
 	switch {
+	case opts.jsonlSource != "":
+		opts.inputMode = "jsonl"
 	case opts.fromStdin:
 		opts.inputMode = "stdin"
 	case opts.fromFile != "":
@@ -279,7 +329,7 @@ func parseChainArgs(rest []string) (chainOptions, error) {
 	default:
 		opts.inputMode = "inline"
 		if len(opts.inlineStepBuilders) == 0 {
-			return opts, exitClassf(10, "chain requires at least one step (use --step <cmd>, positional steps, '-' for stdin, or --file <path>)")
+			return opts, exitClassf(10, "chain requires at least one step (use --step <cmd>, positional steps, '-' for stdin, --file <path>, or --jsonl <file|->)")
 		}
 	}
 	return opts, nil
@@ -537,12 +587,84 @@ func loadChainSteps(opts *chainOptions) error {
 
 	var raw []byte
 	var err error
-	if opts.inputMode == "stdin" {
+	switch opts.inputMode {
+	case "stdin":
 		raw, err = readBoundedChainInput(chainStdin, "stdin")
 		if err != nil {
 			return err
 		}
-	} else {
+	case "jsonl":
+		if opts.jsonlSource == "-" {
+			if jsonOutputMode && chainStdin == os.Stdin && itemsStdinIsTerminal() {
+				return exitClassf(10, "--jsonl - cannot read standard input from an interactive console in --json mode; pipe JSONL in or pass a file path")
+			}
+			raw, err = readBoundedChainInput(chainStdin, "jsonl stdin")
+			if err != nil {
+				return err
+			}
+		} else {
+			f, oerr := os.Open(opts.jsonlSource)
+			if oerr != nil {
+				return preRunError(fmt.Errorf("cannot open chain JSONL file %q: %w", opts.jsonlSource, oerr))
+			}
+			raw, err = readBoundedChainInput(f, fmt.Sprintf("JSONL file %q", opts.jsonlSource))
+			_ = f.Close()
+			if err != nil {
+				return err
+			}
+		}
+		lines, lerr := batchLines(raw)
+		if lerr != nil {
+			return exitClassf(10, "cannot decode chain JSONL input: %v", lerr)
+		}
+		var rawSteps []chainRawStep
+		for lineNo, ln := range lines {
+			t := strings.TrimSpace(ln)
+			if t == "" || strings.HasPrefix(t, "#") {
+				continue
+			}
+			if !lineIsUTF8(t) {
+				return exitClassf(10, "JSONL line %d: %s", lineNo+1, notUTF8Text)
+			}
+			if t[0] != '{' {
+				return exitClassf(10, "JSONL line %d must be a JSON object", lineNo+1)
+			}
+			var row chainJSONLStep
+			dec := json.NewDecoder(strings.NewReader(t))
+			dec.DisallowUnknownFields()
+			if derr := dec.Decode(&row); derr != nil {
+				return exitClassf(10, "JSONL line %d is invalid: %v", lineNo+1, derr)
+			}
+			if err := dec.Decode(&struct{}{}); err != io.EOF {
+				return exitClassf(10, "JSONL line %d has trailing data after JSON object", lineNo+1)
+			}
+			id := strings.TrimSpace(row.ID)
+			name := strings.TrimSpace(row.Name)
+			if id != "" && name != "" && id != name {
+				return exitClassf(10, "JSONL line %d specifies conflicting 'id' (%q) and 'name' (%q)", lineNo+1, id, name)
+			}
+			if name == "" {
+				name = id
+			}
+			rs, rerr := jsonStepToRaw(len(rawSteps)+1, chainJSONStep{
+				Name:    name,
+				Command: row.Command,
+				Args:    row.Args,
+				Require: row.Require,
+				Gate:    row.Gate,
+			})
+			if rerr != nil {
+				return exitClassf(10, "JSONL line %d: %v", lineNo+1, rerr)
+			}
+			rawSteps = append(rawSteps, rs)
+		}
+		steps, berr := buildChainStepsFromRaw(rawSteps)
+		if berr != nil {
+			return berr
+		}
+		opts.steps = steps
+		return nil
+	default:
 		f, oerr := os.Open(opts.fromFile)
 		if oerr != nil {
 			return preRunError(fmt.Errorf("cannot open chain file %q: %w", opts.fromFile, oerr))
@@ -1681,7 +1803,7 @@ func preflightDeleteTargets(stepIdx int, args []string) ([]string, error) {
 		if !endOpts {
 			low := strings.ToLower(arg)
 			switch low {
-			case "--yes", "-y", "--force", "/y", "--permanent", "--no-undo", "--empty-only", "nohist", "no_history":
+			case "--yes", "-y", "--force", "/y", "--permanent", "--no-undo", "--empty-only", "--allow-missing", "--if-exists", "--ignore-missing", "--contents-only", "nohist", "no_history":
 				continue
 			}
 			if strings.HasPrefix(arg, "-") {
@@ -1880,6 +2002,12 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 		targetLabel = "stdin"
 	case "file":
 		targetLabel = opts.fromFile
+	case "jsonl":
+		if opts.jsonlSource == "-" {
+			targetLabel = "stdin"
+		} else {
+			targetLabel = opts.jsonlSource
+		}
 	}
 	hl.SetCommand("chain", targetLabel, "chain")
 	beginRun(runActs, "chain", targetLabel, append([]string{"chain"}, rest...))
@@ -1915,15 +2043,19 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 	}
 	var fileKey string
 	var absFile string
-	if opts.fromFile != "" {
-		abs, aerr := filepath.Abs(opts.fromFile)
+	sourceFile := opts.fromFile
+	if opts.inputMode == "jsonl" && opts.jsonlSource != "-" {
+		sourceFile = opts.jsonlSource
+	}
+	if sourceFile != "" {
+		abs, aerr := filepath.Abs(sourceFile)
 		if aerr != nil {
-			abs = opts.fromFile
+			abs = sourceFile
 		}
 		absFile = abs
 		fileKey = strings.ToLower(filepath.Clean(abs))
 		if batchOpen[fileKey] {
-			return usagef("%s is already running (it includes itself); refusing to run it again", opts.fromFile)
+			return usagef("%s is already running (it includes itself); refusing to run it again", sourceFile)
 		}
 		batchOpen[fileKey] = true
 	}
@@ -2218,7 +2350,11 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 			inlineSteps[i].Data = steps[i].Data
 		}
 	}
-	dataCut := opts.withData && capChainData(inlineSteps)
+	stepDataLimit := maxChainDataBytes
+	if opts.maxStepDataBytes > 0 {
+		stepDataLimit = opts.maxStepDataBytes
+	}
+	dataCut := opts.withData && capChainDataLimit(inlineSteps, stepDataLimit)
 
 	type chainChildUndo struct {
 		step    int
@@ -2365,7 +2501,7 @@ func handleChainCommand(rest []string, hl *HistoryLogger) error {
 	}
 	if dataCut {
 		data[chainDataCutKey] = true
-		data["dataLimitBytes"] = maxChainDataBytes
+		data["dataLimitBytes"] = stepDataLimit
 	}
 	if absFile != "" {
 		data["chainFile"] = redactCredentialText(absFile)

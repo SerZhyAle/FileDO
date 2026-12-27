@@ -10,6 +10,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Interop
 Imports System.Windows.Threading
+Imports Sza.ActivationKit
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 
@@ -42,7 +43,7 @@ Public Module Program
     Private Const InstanceMutexName As String = "Local\FileDO.Shell"
     Private Const HandOverWaitMs As Integer = 5000
 
-    Private instanceMutex As Mutex
+    Private instanceLock As SingleInstanceLock
 
     Private NotInheritable Class ToolingSpec
         Public ReadOnly Verb As String
@@ -515,9 +516,16 @@ Public Module Program
 
     Private Function ClaimSingleInstance() As Boolean
         Try
-            Dim createdNew As Boolean
-            instanceMutex = New Mutex(False, InstanceMutexName, createdNew)
-            Return createdNew
+            Dim held As SingleInstanceLock = Nothing
+            Dim result = SingleInstanceLock.TryAcquire(InstanceMutexName, TimeSpan.Zero, held)
+            If result = SingleInstanceLockResult.Acquired Then
+                instanceLock = held
+                Return True
+            End If
+            If result = SingleInstanceLockResult.AccessDenied Then
+                ShellLog.Info("single-instance claim: access denied (another copy may be elevated)")
+            End If
+            Return False
         Catch ex As Exception
             ShellLog.Write("single-instance claim", ex)
             Return True
@@ -526,8 +534,8 @@ Public Module Program
 
     Private Sub ReleaseSingleInstanceMutex()
         Try
-            instanceMutex?.Dispose()
-            instanceMutex = Nothing
+            instanceLock?.Dispose()
+            instanceLock = Nothing
         Catch
         End Try
     End Sub

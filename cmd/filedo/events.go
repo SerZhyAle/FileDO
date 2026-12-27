@@ -103,7 +103,29 @@ func (em *EventManager) Emit(kind EventKind, data map[string]interface{}) {
 	}
 
 	_, _ = em.file.Write(append(bytes, '\n'))
-	_ = callstat.Sync("flush.events", em.file)
+	// CLI-EVENT-STREAM rule 3 reads "flushed" as visible to readers (proposal
+	// PROPOSAL-2026-12-27-flush-visible-to-readers): the write above already
+	// is. Only the verdict and an error finding are forced to the disk.
+	if flushesOnEmit(kind, data) {
+		_ = eventFlush("flush.events", em.file)
+	}
+}
+
+// eventFlush is the disk-flush seam of the event file; a test counts its calls.
+var eventFlush = callstat.Sync
+
+// flushesOnEmit says which events are forced to the disk: the result, which
+// carries the verdict, and an error finding. Progress, step, note, run and
+// the other findings are not (FILEDO-1693).
+func flushesOnEmit(kind EventKind, data map[string]interface{}) bool {
+	switch kind {
+	case EventKindResult:
+		return true
+	case EventKindFinding:
+		t, _ := data["type"].(string)
+		return t == "error"
+	}
+	return false
 }
 
 // jsonSafe copies a value tree with every non-finite float replaced by nil.
@@ -148,7 +170,8 @@ func (em *EventManager) Close() {
 	defer em.mu.Unlock()
 
 	if !em.closed && em.file != nil {
-		_ = callstat.Sync("flush.events", em.file)
+		// No flush here: the result event, when the run wrote one, was
+		// already flushed by Emit (FILEDO-1693).
 		_ = em.file.Close()
 		em.closed = true
 	}
@@ -191,14 +214,24 @@ func EmitStepEvent(name, description string) {
 }
 
 func EmitProgressEvent(doneItems, totalItems, doneBytes, totalBytes int64, speedBps float64, message string) {
-	emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes, speedBps, -1, message)
+	emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes, speedBps, -1, message, nil, 0)
+}
+
+// progressFile is one entry of `progress.data.files` (CLI-EVENT-STREAM rule
+// 20). State is copying, done, failed or skipped.
+type progressFile struct {
+	Name       string `json:"name"`
+	DoneBytes  int64  `json:"doneBytes"`
+	TotalBytes int64  `json:"totalBytes"`
+	State      string `json:"state"`
 }
 
 // emitProgressEventLeft is EmitProgressEvent with the time left
 // (CLI-EVENT-STREAM rule 19, FILEDO-0412). A negative secondsLeft means the
 // producer has no grounds for an estimate and the member is left out: absent
-// is "unknown", never zero.
-func emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes int64, speedBps, secondsLeft float64, message string) {
+// is "unknown", never zero. No files and nothing omitted leaves both members of
+// rule 20 out: absent is "not reported".
+func emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes int64, speedBps, secondsLeft float64, message string, files []progressFile, filesOmitted int) {
 	if globalEventManager == nil {
 		return
 	}
@@ -212,6 +245,12 @@ func emitProgressEventLeft(doneItems, totalItems, doneBytes, totalBytes int64, s
 	}
 	if secondsLeft >= 0 {
 		data["secondsLeft"] = secondsLeft
+	}
+	if len(files) > 0 {
+		data["files"] = files
+	}
+	if filesOmitted > 0 {
+		data["filesOmitted"] = filesOmitted
 	}
 	globalEventManager.Emit(EventKindProgress, data)
 }

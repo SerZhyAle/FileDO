@@ -255,16 +255,19 @@ Public NotInheritable Class TextPrompt
 End Class
 
 ' A question before acting: the safe answer (Cancel) is the default and has the focus, so Enter and Esc
-' both leave everything as it was; only a click or Alt+ the underlined letter acts.
+' both leave everything as it was; only a click or Alt+ the underlined letter acts. With confirmIsDefault
+' (the delete questions, FILEDO-1619) the action has both, so Del, Enter deletes; Esc still cancels.
 Public NotInheritable Class ConfirmPrompt
     Public Shared Function Ask(owner As Window, title As String, text As String, yesText As String, lang As String,
-                               role As Func(Of String, Brush), Optional helpSurface As String = "") As Boolean
-        Dim w = Build(owner, title, text, yesText, lang, role, helpSurface)
+                               role As Func(Of String, Brush), Optional helpSurface As String = "",
+                               Optional confirmIsDefault As Boolean = False) As Boolean
+        Dim w = Build(owner, title, text, yesText, lang, role, helpSurface, confirmIsDefault)
         Return w.ShowDialog().GetValueOrDefault()
     End Function
 
     Friend Shared Function Build(owner As Window, title As String, text As String, yesText As String, lang As String,
-                                 role As Func(Of String, Brush), Optional helpSurface As String = "") As Window
+                                 role As Func(Of String, Brush), Optional helpSurface As String = "",
+                                 Optional confirmIsDefault As Boolean = False) As Window
         Dim pal = DialogPalette.Resolve(owner, role)
         Dim w = MakeWindow(title, pal)
         w.Owner = owner
@@ -273,14 +276,15 @@ Public NotInheritable Class ConfirmPrompt
         stack.Children.Add(New TextBlock() With {.Text = text, .MaxWidth = 560, .TextWrapping = TextWrapping.Wrap})
         Dim yes = MakeButton("_" & yesText, pal)
         Dim no = MakeButton(CommanderText.T("hed.cancel", lang), pal)
-        no.IsDefault = True
+        Dim defaultButton = If(confirmIsDefault, yes, no)
+        defaultButton.IsDefault = True
         no.IsCancel = True
         AddHandler yes.Click, Sub() w.DialogResult = True
         Dim buttons = ButtonRow(yes, no)
         If helpSurface <> "" Then buttons.Children.Insert(0, CommanderHelp.DialogHelp(w, helpSurface, lang, pal.HelpRole))
         stack.Children.Add(buttons)
         w.Content = stack
-        AddHandler w.Loaded, Sub() no.Focus()
+        AddHandler w.Loaded, Sub() defaultButton.Focus()
         Return w
     End Function
 End Class

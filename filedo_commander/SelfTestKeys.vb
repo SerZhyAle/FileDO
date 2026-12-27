@@ -24,6 +24,8 @@ Friend Module SelfTestKeys
         CheckAssignAndStore(scratch)
         CheckCommandLine(scratch)
         CheckWindow(scratch)
+        CheckFocusContinuityAndDriveJump(scratch)
+        CheckEnRuCopyAudit()
     End Sub
 
     Private Function Ids(map As KeyMap, chord As String) As String
@@ -670,5 +672,231 @@ Friend Module SelfTestKeys
         Check("panels:swap-with-tabs", w.LeftHost.State.Tabs.Count = 2 AndAlso w.RightHost.State.Tabs(0).Folder = "C:\one" AndAlso
                                        w.LeftHost.TabStrip.Children.Count = 2)
         w.Close()
+    End Sub
+
+    ' FILEDO-1625: Esc returns focus to the active panel from every window part, Alt+F1/Alt+F2 drive
+    ' menus support immediate letter jump (escaping _ in labels), and daily flows leave focus in place.
+    Private Sub CheckFocusContinuityAndDriveJump(scratch As String)
+        Dim savedLang = SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName)
+        SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = "en"
+        Dim dirA = Path.Combine(scratch, "focus-a")
+        Dim dirB = Path.Combine(scratch, "focus-b")
+        Dim subDir = Path.Combine(dirA, "sub")
+        Directory.CreateDirectory(subDir)
+        Directory.CreateDirectory(dirB)
+        Dim sampleFile = Path.Combine(dirA, "sample.txt")
+        File.WriteAllText(sampleFile, "hello")
+        File.WriteAllText(Path.Combine(subDir, "nested.txt"), "nested")
+
+        Dim store As New SettingsStore(Path.Combine(scratch, "focus-continuity"), "SELFTEST-PC")
+        Dim w As New CommanderWindow(store) With {.AltGrDown = Function() False, .QuickSearchLayoutChar = Function(key) Nothing}
+        Dim savedQuery = DriveProbe.QueryForTest
+        DriveProbe.QueryForTest = Function(e) True
+        Try
+            w.LeftHost.View.ReadFunc = Function(p, t) New FolderReader.Result(p, New List(Of PanelItem) From {
+                PanelItem.Parent(),
+                New PanelItem("sample.txt", 5, New DateTime(2026, 1, 1), False) With {.FullPath = sampleFile}
+            }, 0, TimeSpan.Zero)
+            w.RightHost.View.ReadFunc = Function(p, t) New FolderReader.Result(p, New List(Of PanelItem) From {
+                PanelItem.Parent()
+            }, 0, TimeSpan.Zero)
+            w.LeftHost.View.Apply(New TimedReadResult(ReadOutcome.Shown, dirA, New FolderReader.Result(dirA, New List(Of PanelItem) From {
+                PanelItem.Parent(),
+                New PanelItem("sample.txt", 5, New DateTime(2026, 1, 1), False) With {.FullPath = sampleFile}
+            }, 0, TimeSpan.Zero)), "sample.txt")
+            w.RightHost.View.Apply(New TimedReadResult(ReadOutcome.Shown, dirB, New FolderReader.Result(dirB, New List(Of PanelItem) From {
+                PanelItem.Parent()
+            }, 0, TimeSpan.Zero)), Nothing)
+
+            Dim escIssues As New List(Of String)()
+            For Each rightActive In {False, True}
+                w.SetActive(rightActive)
+                Dim target = w.ActiveHost
+                Dim side = If(rightActive, "right", "left")
+
+                ' Command line Esc
+                w.CommandLine.Text = "dir"
+                w.CommandLineWanted = True
+                w.LastFocusedHost = Nothing
+                If Not w.CommandLineKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target OrElse w.CommandLineWanted OrElse w.CommandLine.Text.Length > 0 Then
+                    escIssues.Add(side & ":cmdline")
+                End If
+
+                ' Quick filter Esc
+                w.ArmFilter()
+                w.HandleTyped("s")
+                w.LastFocusedHost = Nothing
+                If Not w.HandleWindowKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target OrElse target.View.NameFilter.Length > 0 Then
+                    escIssues.Add(side & ":filter")
+                End If
+
+                ' Top / centre bar Esc
+                w.LastFocusedHost = Nothing
+                If Not w.BarKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target Then
+                    escIssues.Add(side & ":bar")
+                End If
+
+                ' Tab strip Esc
+                w.LastFocusedHost = Nothing
+                If Not w.TabStripKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target Then
+                    escIssues.Add(side & ":tabs")
+                End If
+
+                ' Corners Esc
+                w.LastFocusedHost = Nothing
+                If Not w.CornerKey(Key.Escape, ModifierKeys.None) OrElse w.LastFocusedHost IsNot target Then
+                    escIssues.Add(side & ":corners")
+                End If
+            Next
+            Check("focus:esc-returns-from-all-parts", escIssues.Count = 0, String.Join(", ", escIssues))
+
+            ' Alt+F1 / Alt+F2 drive menu letter jump (flat and grouped) + underscore escaping + Esc return.
+            Dim drives As New List(Of DriveEntry) From {
+                New DriveEntry("C:\", DriveType.Fixed) With {.Ready = True, .Label = "System"},
+                New DriveEntry("D:\", DriveType.Removable) With {.Ready = True, .Label = "MY_USB"}
+            }
+            Dim driveIssues As New List(Of String)()
+            Dim savedHeight = w.PanelHeightOverrideForTest
+            Try
+                For Each mode In {Tuple.Create("flat", 2000.0), Tuple.Create("grouped", w.MenuItemRowHeight() * 4 + 8)}
+                    w.PanelHeightOverrideForTest = mode.Item2
+                    w.SetActive(True)
+                    Dim dmLeft = w.BuildDriveMenu(w.LeftHost, drives)
+                    Dim allHeaders As New List(Of String)()
+                    Dim collectHeaders As Action(Of System.Collections.IEnumerable) = Nothing
+                    collectHeaders = Sub(col As System.Collections.IEnumerable)
+                                         For Each obj In col
+                                             Dim mi = TryCast(obj, MenuItem)
+                                             If mi Is Nothing Then Continue For
+                                             If mi.HasItems Then
+                                                 collectHeaders(mi.Items)
+                                             ElseIf TypeOf mi.Header Is String Then
+                                                 allHeaders.Add(CStr(mi.Header))
+                                             End If
+                                         Next
+                                     End Sub
+                    collectHeaders(dmLeft.Items)
+                    If Not allHeaders.Any(Function(h) h.Contains("MY__USB")) Then driveIssues.Add(mode.Item1 & ":underscore-not-escaped")
+                    w.LastFocusedHost = Nothing
+                    Dim jumpedLeft = w.TryDriveMenuLetterJump(dmLeft, w.LeftHost, Key.D, ModifierKeys.None, drives)
+                    If Not jumpedLeft OrElse w.LastFocusedHost IsNot w.LeftHost OrElse Not w.LeftHost.IsActivePanel OrElse
+                       Not String.Equals(w.LeftHost.State.Current.Folder, "D:\", StringComparison.OrdinalIgnoreCase) Then
+                        driveIssues.Add(mode.Item1 & ":jump-left")
+                    End If
+
+                    Dim dmRight = w.BuildDriveMenu(w.RightHost, drives)
+                    w.LastFocusedHost = Nothing
+                    Dim jumpedRight = w.TryDriveMenuLetterJump(dmRight, w.RightHost, Key.C, ModifierKeys.None, drives)
+                    If Not jumpedRight OrElse w.LastFocusedHost IsNot w.RightHost OrElse Not w.RightHost.IsActivePanel OrElse
+                       Not String.Equals(w.RightHost.State.Current.Folder, "C:\", StringComparison.OrdinalIgnoreCase) Then
+                        driveIssues.Add(mode.Item1 & ":jump-right")
+                    End If
+
+                    w.LastFocusedHost = Nothing
+                    If Not w.TryDriveMenuLetterJump(dmRight, w.RightHost, Key.Escape, ModifierKeys.None, drives) OrElse
+                       w.LastFocusedHost IsNot w.ActiveHost Then
+                        driveIssues.Add(mode.Item1 & ":esc")
+                    End If
+                Next
+            Finally
+                w.PanelHeightOverrideForTest = savedHeight
+            End Try
+            Check("focus:drive-menu-letter-jump", driveIssues.Count = 0, String.Join(", ", driveIssues))
+
+            ' Daily flows: Ctrl+D hotlist, F3, F4, F5, F6, F7, F8 (deleteNow cancel), Alt+F7 search.
+            w.LeftHost.View.Apply(New TimedReadResult(ReadOutcome.Shown, dirA, New FolderReader.Result(dirA, New List(Of PanelItem) From {
+                PanelItem.Parent(),
+                New PanelItem("sample.txt", 5, New DateTime(2026, 1, 1), False) With {.FullPath = sampleFile}
+            }, 0, TimeSpan.Zero)), "sample.txt")
+            w.SetActive(False)
+            Dim flowIssues As New List(Of String)()
+
+            ' Ctrl+D hotlist click + hotkey entry 1
+            w.AddToHotlist(dirB)
+            Dim hm = w.BuildHotlistMenu(w.LeftHost)
+            Dim firstEntry = hm.Items.OfType(Of MenuItem)().FirstOrDefault(Function(m) m.IsEnabled)
+            w.LastFocusedHost = Nothing
+            firstEntry?.RaiseEvent(New RoutedEventArgs(MenuItem.ClickEvent))
+            If firstEntry Is Nothing OrElse w.LastFocusedHost IsNot w.LeftHost Then flowIssues.Add("hotlist-click")
+            w.SetActive(True)
+            w.LastFocusedHost = Nothing
+            w.RunAction(w.Actions.Find("nav.hotlist.1"))
+            If w.LastFocusedHost IsNot w.RightHost Then flowIssues.Add("hotlist-entry1")
+
+            ' Restore sample.txt on LeftHost for F3/F4/F5/F6/F7/F8/Alt+F7
+            w.LeftHost.View.Apply(New TimedReadResult(ReadOutcome.Shown, dirA, New FolderReader.Result(dirA, New List(Of PanelItem) From {
+                PanelItem.Parent(),
+                New PanelItem("sample.txt", 5, New DateTime(2026, 1, 1), False) With {.FullPath = sampleFile}
+            }, 0, TimeSpan.Zero)), "sample.txt")
+            w.SetActive(False)
+
+            w.ViewerLaunchOverride = Sub(plan) Return
+            w.CopyPromptForTest = Function(t, l, d, sw, iw) Nothing
+            w.NewFolderPromptForTest = Function(initial) Nothing
+            w.DeleteConfirmForTest = Function(msg) False
+            Try
+                For Each actId In {"file.view", "file.edit", "files.copy", "files.move", "folder.new", "files.deleteNow"}
+                    w.LastFocusedHost = Nothing
+                    Dim ran = w.RunAction(w.Actions.Find(actId))
+                    If Not ran OrElse w.LastFocusedHost IsNot w.LeftHost Then flowIssues.Add(actId)
+                Next
+            Finally
+                w.ViewerLaunchOverride = Nothing
+                w.CopyPromptForTest = Nothing
+                w.NewFolderPromptForTest = Nothing
+                w.DeleteConfirmForTest = Nothing
+            End Try
+
+            ' Alt+F7 search: jump to result + close returns focus
+            Dim searchWin = w.OpenSearchWindow(apart:=False, showWindow:=False)
+            w.LastFocusedHost = Nothing
+            Dim jumped = w.JumpToSearchResult(sampleFile)
+            If Not jumped OrElse w.LastFocusedHost IsNot w.LeftHost Then flowIssues.Add("search-jump")
+            w.LastFocusedHost = Nothing
+            searchWin.Close()
+            If w.LastFocusedHost IsNot w.LeftHost Then flowIssues.Add("search-close")
+
+            Check("focus:daily-flows-return", flowIssues.Count = 0, String.Join(", ", flowIssues))
+        Finally
+            DriveProbe.QueryForTest = savedQuery
+            SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = savedLang
+            w.Close()
+        End Try
+    End Sub
+
+    ' FILEDO-1625: all 5 languages complete and EN/RU house-style audit across polished copy keys.
+    Private Sub CheckEnRuCopyAudit()
+        Dim missing = CommanderText.MissingTexts()
+        Dim badStyle As New List(Of String)()
+        Dim keys = {
+            "act.panel.selectionMenu", "mask.mark", "mask.unmark", "workspace.replace", "workspace.deleteAsk",
+            "act.mark.mask", "act.mark.unmask", "act.mark.invert", "act.mark.restore", "act.mark.all", "act.mark.none",
+            "act.bar.focusSide", "act.view.centerBar", "act.filter.quick", "menu.group.panelsBars",
+            "bars.name.center", "bars.diskManager", "bars.betweenPanels", "bars.dlg.resetCenterPrompt", "bars.centerResetDone",
+            "run.cutoff", "run.busy", "run.nothingToUndo", "run.sameFolder",
+            "gd.label.full", "gd.recv.note", "exch.dlg.title", "exch.folder.partial"
+        }
+        For Each k In keys
+            For Each lang In SharedPrefs.Languages
+                Dim txt = CommanderText.T(k, lang)
+                If txt = k OrElse txt.Contains("...") OrElse txt.Contains(ChrW(&H2026)) OrElse
+                   txt.Contains(ChrW(&H2013)) OrElse txt.Contains(ChrW(&H2014)) OrElse
+                   txt.Contains("„„") OrElse txt.Contains(ChrW(&H201C) & ChrW(&H201C)) Then
+                    badStyle.Add($"{lang}:{k}")
+                End If
+            Next
+        Next
+        Dim exactOk = CommanderText.T("act.mark.all", "ru") = "Отметить всё" AndAlso
+                      CommanderText.T("act.filter.quick", "en") = "Quick filter" AndAlso
+                      CommanderText.T("act.filter.quick", "ru") = "Быстрый фильтр" AndAlso
+                      CommanderText.T("bars.diskManager", "en") = "Disk Manager" AndAlso
+                      CommanderText.T("bars.diskManager", "ru") = "Диспетчер дисков" AndAlso
+                      CommanderText.T("exch.dlg.title", "ru") = "Вход в свои устройства" AndAlso
+                      CommanderText.T("workspace.replace", "ru").Contains("«{0}»") AndAlso
+                      CommanderText.T("workspace.deleteAsk", "uk").Contains("«{0}»") AndAlso
+                      CommanderText.T("gd.recv.note", "de").Contains(ChrW(&H201E) & "{2}" & ChrW(&H201C)) AndAlso
+                      CommanderText.T("run.busy", "en").StartsWith("An operation is already running", StringComparison.Ordinal)
+        Check("copy:en-ru-audit-and-five-languages", missing.Count = 0 AndAlso badStyle.Count = 0 AndAlso exactOk,
+              $"missing={missing.Count} badStyle={String.Join(",", badStyle)} exact={exactOk}")
     End Sub
 End Module

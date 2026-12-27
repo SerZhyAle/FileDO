@@ -371,3 +371,74 @@ function Test-TypeNamePri {
         }
     }
 }
+
+# FILEDO-1569: resolve Commander's Google Drive Desktop-app OAuth client pair from the same sources
+# build.ps1 uses (FILEDO-0570): FILEDO_COMMANDER_DRIVE_CLIENT_ID/_SECRET, else the client JSON outside
+# git, else manual CommanderDriveClientId/_Secret env vars. Never puts id or secret into Status, Source
+# or thrown error messages.
+function Resolve-CommanderDriveClient {
+    [CmdletBinding()]
+    param(
+        [string]$EnvClientId        = [string]$env:FILEDO_COMMANDER_DRIVE_CLIENT_ID,
+        [string]$EnvClientSecret    = [string]$env:FILEDO_COMMANDER_DRIVE_CLIENT_SECRET,
+        [string]$JsonPath           = $(if ($env:USERPROFILE) { Join-Path $env:USERPROFILE '.sza\secrets\filedo-commander-drive-client.json' } else { '' }),
+        [string]$LegacyClientId     = [string]$env:CommanderDriveClientId,
+        [string]$LegacyClientSecret = [string]$env:CommanderDriveClientSecret,
+        [switch]$RequireForRelease
+    )
+    $id = ''; $secret = ''; $source = ''
+
+    if (-not [string]::IsNullOrWhiteSpace($EnvClientId) -and -not [string]::IsNullOrWhiteSpace($EnvClientSecret)) {
+        $id = $EnvClientId.Trim()
+        $secret = $EnvClientSecret.Trim()
+        $source = 'env: FILEDO_COMMANDER_DRIVE_CLIENT_ID/_SECRET'
+    } elseif ($JsonPath) {
+        $jsonExists = if (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue) {
+            Test-FileDoPath -Path $JsonPath -PathType Leaf
+        } else {
+            Test-Path -LiteralPath $JsonPath -PathType Leaf
+        }
+        if ($jsonExists) {
+            try {
+                $parsed = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
+                $installed = if ($parsed -and $parsed.PSObject.Properties['installed']) { $parsed.installed } else { $null }
+                $jsonId = if ($installed -and $installed.PSObject.Properties['client_id']) { [string]$installed.client_id } else { '' }
+                $jsonSecret = if ($installed -and $installed.PSObject.Properties['client_secret']) { [string]$installed.client_secret } else { '' }
+                if (-not [string]::IsNullOrWhiteSpace($jsonId) -and -not [string]::IsNullOrWhiteSpace($jsonSecret)) {
+                    $id = $jsonId.Trim()
+                    $secret = $jsonSecret.Trim()
+                    $source = "secrets file: $(Split-Path -Leaf $JsonPath)"
+                }
+            } catch {
+                $id = ''; $secret = ''; $source = ''
+            }
+        }
+    }
+
+    if (-not $id -or -not $secret) {
+        if (-not [string]::IsNullOrWhiteSpace($LegacyClientId) -and -not [string]::IsNullOrWhiteSpace($LegacyClientSecret)) {
+            $id = $LegacyClientId.Trim()
+            $secret = $LegacyClientSecret.Trim()
+            $source = 'env: CommanderDriveClientId/_Secret'
+        } else {
+            $id = ''; $secret = ''; $source = ''
+        }
+    }
+
+    $configured = [bool]($id -and $secret)
+    $missingMessage = 'Google Drive client credentials are missing for a release-stamped Store package (set FILEDO_COMMANDER_DRIVE_CLIENT_ID and FILEDO_COMMANDER_DRIVE_CLIENT_SECRET, or place the Desktop-app client JSON at %USERPROFILE%\.sza\secrets\filedo-commander-drive-client.json). Without them FileDO Commander hides the Google Drive place. For a local test build without them use -SelfSign or -Register.'
+
+    if ($RequireForRelease -and -not $configured) {
+        throw $missingMessage
+    }
+
+    $status = if ($configured) { "set ($source)" } else { 'none (Google Drive place hidden in Commander)' }
+    [pscustomobject]@{
+        Configured     = $configured
+        ClientId       = $id
+        ClientSecret   = $secret
+        Source         = $source
+        Status         = $status
+        MissingMessage = if ($configured) { '' } else { $missingMessage }
+    }
+}

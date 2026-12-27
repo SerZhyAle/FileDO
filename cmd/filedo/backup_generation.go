@@ -295,6 +295,10 @@ func backupGenReport(g *backupGen, retired bool) {
 // its partial name, is read back in full, and only then takes the place of the
 // oldest generation (backupGenCommit).
 func backupGenFinishPlain(res backupzip.PackResult, abs string, level int, g *backupGen, hl *HistoryLogger) error {
+	return backupGenFinishPlainWithHash(res, abs, level, g, false, producedHash{}, hl)
+}
+
+func backupGenFinishPlainWithHash(res backupzip.PackResult, abs string, level int, g *backupGen, wantHash bool, cached producedHash, hl *HistoryLogger) error {
 	partial := res.Path
 	removeCleanup := globalInterruptHandler.AddCleanup(func() {
 		if globalInterruptHandler.IsForceExit() {
@@ -320,11 +324,15 @@ func backupGenFinishPlain(res backupzip.PackResult, abs string, level int, g *ba
 	}
 	runNumber("archiveBytes", res.Size)
 	runArtifact("archive", g.path())
+	var hashErr error
+	if wantHash {
+		hashErr = recordProducedArchiveHash(g.path(), cached, false)
+	}
 	recordReceiptFileFromDisk("archived", abs, g.path(), true)
 	backupGenReport(g, retired)
 	backupDropIncomplete(g, nil)
 	backupClearPartials(g, nil)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, g.path(), backupGenNote(g, retired), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", g.path())
-	return nil
+	return hashErr
 }

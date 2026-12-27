@@ -6,6 +6,55 @@ Imports System.IO
 Imports System.Text.Json
 Imports System.Text.Json.Nodes
 
+' Selective category toggles for Total Commander import (FILEDO-1623).
+Public NotInheritable Class TcImportSelection
+    Public Property BarsAndPrograms As Boolean = True
+    Public Property TabsAndWorkspaces As Boolean = True
+    Public Property Hotlist As Boolean = True
+    Public Property Keys As Boolean = True
+    Public Property ColoursAndLayout As Boolean = True
+
+    Public Shared Function All() As TcImportSelection
+        Return New TcImportSelection()
+    End Function
+
+    Public Shared Function None() As TcImportSelection
+        Return New TcImportSelection() With {
+            .BarsAndPrograms = False,
+            .TabsAndWorkspaces = False,
+            .Hotlist = False,
+            .Keys = False,
+            .ColoursAndLayout = False}
+    End Function
+
+    Public ReadOnly Property AnySelected As Boolean
+        Get
+            Return BarsAndPrograms OrElse TabsAndWorkspaces OrElse Hotlist OrElse Keys OrElse ColoursAndLayout
+        End Get
+    End Property
+
+    Public ReadOnly Property AnyCoreSelected As Boolean
+        Get
+            Return TabsAndWorkspaces OrElse Hotlist OrElse Keys OrElse ColoursAndLayout
+        End Get
+    End Property
+
+    Public ReadOnly Property AllCoreSelected As Boolean
+        Get
+            Return TabsAndWorkspaces AndAlso Hotlist AndAlso Keys AndAlso ColoursAndLayout
+        End Get
+    End Property
+
+    Public Function Clone() As TcImportSelection
+        Return New TcImportSelection() With {
+            .BarsAndPrograms = BarsAndPrograms,
+            .TabsAndWorkspaces = TabsAndWorkspaces,
+            .Hotlist = Hotlist,
+            .Keys = Keys,
+            .ColoursAndLayout = ColoursAndLayout}
+    End Function
+End Class
+
 ' Taking over from Total Commander (FILEDO-0406), the writing half: builds the "My Total Commander"
 ' colour scheme from what was read, sums up a preview (counts and what is not taken, with the reason),
 ' puts everything in place on "Take over", and undoes the last take-over. Only Commander's own settings
@@ -24,16 +73,22 @@ Public NotInheritable Class TcTakeover
     Public Const UndoSetting As String = "tc.undo"
     Public Const SnapshotSetting As String = "tc.snapshot"
 
-    ' The settings a take-over writes, per part. Undo restores each one.
-    Private Shared ReadOnly SharedNames As String() = {
-        KeyMap.MineSetting, MineOfferedSetting, Hotlist.SettingName, SchemeLibrary.SchemeSetting, SchemeLibrary.PanelFontSetting,
-        LookOptions.SchemeModeSetting,
-        RulesSetting, RulesEverywhereSetting, MasksSetting, NewFolderSetting, ReadSetting, SnapshotSetting,
+    ' The settings a take-over writes, grouped per category. Undo restores each captured key.
+    Private Shared ReadOnly KeysSharedNames As String() = {KeyMap.MineSetting, MineOfferedSetting}
+    Private Shared ReadOnly HotlistSharedNames As String() = {Hotlist.SettingName}
+    Private Shared ReadOnly TabsSharedNames As String() = {WorkspaceList.Setting, CommandHistory.Setting}
+    Private Shared ReadOnly ColoursSharedNames As String() = {
+        SchemeLibrary.SchemeSetting, SchemeLibrary.PanelFontSetting, LookOptions.SchemeModeSetting,
+        RulesSetting, RulesEverywhereSetting, MasksSetting, NewFolderSetting,
         PanelOptions.OpenClicksSetting, PanelOptions.SpaceMovesSetting,
         LookOptions.YearSetting, CommanderWindow.RightButtonSetting,
         LookOptions.CommandLineSetting, LookOptions.StatusSetting, LookOptions.FKeysSetting,
         LookOptions.TabsSetting, LookOptions.HeaderSetting, LookOptions.PathLineSetting,
         ColumnViewStore.SettingKey}
+    Private Shared ReadOnly MetaSharedNames As String() = {ReadSetting, SnapshotSetting}
+
+    Private Shared ReadOnly SharedNames As String() = KeysSharedNames.Concat(HotlistSharedNames).
+        Concat(TabsSharedNames).Concat(ColoursSharedNames).Concat(MetaSharedNames).ToArray()
 
     ' ---- the colour scheme ------------------------------------------------------------------------
 
@@ -110,9 +165,14 @@ Public NotInheritable Class TcTakeover
 
     ' Counts only (no names, no paths): safe for logs and evidence.
     Public Shared Function Counts(s As TcSettings) As JsonObject
+        Dim panelViews = If(s.LeftPanel.HasAny, 1, 0) + If(s.RightPanel.HasAny, 1, 0)
         Return New JsonObject From {
             {"hotlistEntries", s.HotlistEntries}, {"hotlistLines", s.Hotlist.Lines.Count},
             {"leftTabs", s.LeftTabs.Count}, {"rightTabs", s.RightTabs.Count},
+            {"lockedTabs", s.LockedTabsCount}, {"captionedTabs", s.CaptionedTabsCount},
+            {"workspaces", s.Workspaces.Count}, {"leftHistory", s.LeftHistory.Count},
+            {"rightHistory", s.RightHistory.Count}, {"commandHistory", s.CommandHistory.Count},
+            {"savedSearches", s.SavedSearches.Count}, {"panelViews", panelViews},
             {"keyLines", s.Keys.Count}, {"keysTaken", s.Count(TcKeyVerdict.Taken)}, {"keysHeld", s.Count(TcKeyVerdict.Held)},
             {"keysOfferedOff", s.Count(TcKeyVerdict.OfferedOff)}, {"keysDropped", s.Count(TcKeyVerdict.Dropped)},
             {"colours", s.Colors.Count}, {"colourRules", s.ColorRules.Count}, {"font", Not String.IsNullOrEmpty(s.FontName)},
@@ -128,146 +188,254 @@ Public NotInheritable Class TcTakeover
     ' The preview the window shows: everything read, proposed settings, then what is not taken and why.
     ' Names appear here only, on screen.
     Public Shared Function PreviewLines(s As TcSettings, Optional language As String = Nothing) As List(Of String)
+        Return PreviewLines(s, TcImportSelection.All(), language, Nothing)
+    End Function
+
+    ' Filtered preview matching the selected import categories (FILEDO-1623).
+    Public Shared Function PreviewLines(s As TcSettings, selection As TcImportSelection,
+                                        Optional language As String = Nothing,
+                                        Optional barSet As TcBarSet = Nothing) As List(Of String)
+        Dim sel = If(selection, TcImportSelection.All())
         Dim t = Function(key As String) CommanderText.T(key, language)
         Dim culture = Globalization.CultureInfo.CurrentCulture
-        Dim lines As New List(Of String) From {
-            String.Format(culture, t("tc.takeover.hotlist"), s.HotlistEntries),
-            String.Format(culture, t("tc.takeover.tabs"), s.LeftTabs.Count, s.RightTabs.Count),
-            String.Format(culture, t("tc.takeover.keys"),
-                          s.Count(TcKeyVerdict.Taken), s.Count(TcKeyVerdict.Held),
-                          s.Count(TcKeyVerdict.OfferedOff), s.Count(TcKeyVerdict.Dropped)),
-            String.Format(culture, t("tc.takeover.colours"), s.Colors.Count, s.ColorRules.Count) &
-                If(String.IsNullOrEmpty(s.FontName), "", String.Format(culture, t("tc.takeover.font"), s.FontName)),
-            String.Format(culture, t("tc.takeover.masks"), s.SelectionMasks.Count, s.NewFolderNames.Count)}
-        If s.OpenClicks IsNot Nothing Then
-            lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.mouse.clicks"), t("mouse.clicks." & s.OpenClicks)))
+        If Not sel.AnySelected Then Return New List(Of String) From {t("tc.takeover.nothingSelected")}
+        Dim lines As New List(Of String)()
+        If sel.BarsAndPrograms AndAlso barSet IsNot Nothing Then
+            lines.Add(String.Format(culture, t("tc.takeover.barsSummary"), barSet.Bars.Count, barSet.Buttons, barSet.UserCommands.Count))
         End If
-        If s.SpaceMovesDown.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.space.moves"), t(If(s.SpaceMovesDown.Value, "tc.takeover.on", "tc.takeover.off"))))
+        If sel.Hotlist Then
+            lines.Add(String.Format(culture, t("tc.takeover.hotlist"), s.HotlistEntries))
         End If
-        If s.YearDigits IsNot Nothing Then
-            lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.list.year"), t("list.year." & s.YearDigits)))
+        If sel.TabsAndWorkspaces Then
+            If s.LockedTabsCount > 0 OrElse s.CaptionedTabsCount > 0 Then
+                lines.Add(String.Format(culture, t("tc.takeover.tabsDetail"), s.LeftTabs.Count, s.RightTabs.Count, s.LockedTabsCount, s.CaptionedTabsCount))
+            Else
+                lines.Add(String.Format(culture, t("tc.takeover.tabs"), s.LeftTabs.Count, s.RightTabs.Count))
+            End If
+            Dim panelViews = If(s.LeftPanel.HasAny, 1, 0) + If(s.RightPanel.HasAny, 1, 0)
+            If panelViews > 0 Then lines.Add(String.Format(culture, t("tc.takeover.panelViews"), panelViews))
+            If s.Workspaces.Count > 0 Then lines.Add(String.Format(culture, t("tc.takeover.workspaces"), s.Workspaces.Count))
+            If s.LeftHistory.Count > 0 OrElse s.RightHistory.Count > 0 OrElse s.CommandHistory.Count > 0 Then
+                lines.Add(String.Format(culture, t("tc.takeover.history"), s.LeftHistory.Count, s.RightHistory.Count, s.CommandHistory.Count))
+            End If
+            If s.SavedSearches.Count > 0 Then lines.Add(String.Format(culture, t("tc.takeover.savedSearches"), s.SavedSearches.Count))
         End If
-        If s.RightButtonSelects.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.mouse.right"), t(If(s.RightButtonSelects.Value, "mouse.right.select", "mouse.right.menu"))))
+        If sel.Keys Then
+            lines.Add(String.Format(culture, t("tc.takeover.keys"),
+                                    s.Count(TcKeyVerdict.Taken), s.Count(TcKeyVerdict.Held),
+                                    s.Count(TcKeyVerdict.OfferedOff), s.Count(TcKeyVerdict.Dropped)))
         End If
-        If s.ShowCommandLine.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.commandLine"), t(If(s.ShowCommandLine.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        If s.ShowStatus.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.status"), t(If(s.ShowStatus.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        If s.ShowFKeys.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.fkeys"), t(If(s.ShowFKeys.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        If s.ShowTabs.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.tabs"), t(If(s.ShowTabs.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        If s.ShowHeader.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.header"), t(If(s.ShowHeader.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        If s.ShowPath.HasValue Then
-            lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.path"), t(If(s.ShowPath.Value, "tc.takeover.show", "tc.takeover.hide"))))
-        End If
-        ' FILEDO-1536: column views, file-kind actions, tab and title colours, and the readouts Total Commander lacks.
-        If s.ColumnViews.Count > 0 Then
-            lines.Add(String.Format(culture, t("tc.takeover.views"), s.ColumnViewsTaken, s.ColumnViews.Count - s.ColumnViewsTaken, s.ColumnsMapped, s.ColumnsSkipped))
-            For Each v In s.ColumnViews
-                If Not v.Taken Then lines.Add(String.Format(culture, t("tc.takeover.notTakenView"), v.Title, t("tc.view.noColumns")))
-                For Each c In v.Skipped
-                    lines.Add(String.Format(culture, t("tc.takeover.notTakenColumn"), c.Source, v.Title, t(c.ReasonKey)))
+        If sel.ColoursAndLayout Then
+            lines.Add(String.Format(culture, t("tc.takeover.colours"), s.Colors.Count, s.ColorRules.Count) &
+                      If(String.IsNullOrEmpty(s.FontName), "", String.Format(culture, t("tc.takeover.font"), s.FontName)))
+            lines.Add(String.Format(culture, t("tc.takeover.masks"), s.SelectionMasks.Count, s.NewFolderNames.Count))
+            If s.OpenClicks IsNot Nothing Then
+                lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.mouse.clicks"), t("mouse.clicks." & s.OpenClicks)))
+            End If
+            If s.SpaceMovesDown.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.space.moves"), t(If(s.SpaceMovesDown.Value, "tc.takeover.on", "tc.takeover.off"))))
+            End If
+            If s.YearDigits IsNot Nothing Then
+                lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.list.year"), t("list.year." & s.YearDigits)))
+            End If
+            If s.RightButtonSelects.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.setting"), t("row.mouse.right"), t(If(s.RightButtonSelects.Value, "mouse.right.select", "mouse.right.menu"))))
+            End If
+            If s.ShowCommandLine.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.commandLine"), t(If(s.ShowCommandLine.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            If s.ShowStatus.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.status"), t(If(s.ShowStatus.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            If s.ShowFKeys.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.fkeys"), t(If(s.ShowFKeys.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            If s.ShowTabs.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.tabs"), t(If(s.ShowTabs.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            If s.ShowHeader.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.header"), t(If(s.ShowHeader.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            If s.ShowPath.HasValue Then
+                lines.Add(String.Format(culture, t("tc.takeover.layout"), t("row.layout.path"), t(If(s.ShowPath.Value, "tc.takeover.show", "tc.takeover.hide"))))
+            End If
+            ' FILEDO-1536: column views, file-kind actions, tab and title colours, and the readouts Total Commander lacks.
+            If s.ColumnViews.Count > 0 Then
+                lines.Add(String.Format(culture, t("tc.takeover.views"), s.ColumnViewsTaken, s.ColumnViews.Count - s.ColumnViewsTaken, s.ColumnsMapped, s.ColumnsSkipped))
+                For Each v In s.ColumnViews
+                    If Not v.Taken Then lines.Add(String.Format(culture, t("tc.takeover.notTakenView"), v.Title, t("tc.view.noColumns")))
+                    For Each c In v.Skipped
+                        lines.Add(String.Format(culture, t("tc.takeover.notTakenColumn"), c.Source, v.Title, t(c.ReasonKey)))
+                    Next
+                    If v.RefusedChord.Length > 0 Then lines.Add(String.Format(culture, t("tc.takeover.notTakenViewKey"), v.RefusedChord, v.Title, t(v.RefusedKey)))
+                    If v.SortNotTakenKey.Length > 0 Then lines.Add(String.Format(culture, t("tc.takeover.notTakenViewSort"), v.Title, t(v.SortNotTakenKey)))
                 Next
-                If v.RefusedChord.Length > 0 Then lines.Add(String.Format(culture, t("tc.takeover.notTakenViewKey"), v.RefusedChord, v.Title, t(v.RefusedKey)))
+            End If
+            If s.Associations.Count > 0 Then
+                lines.Add(String.Format(culture, t("tc.takeover.assoc"), s.AssociationCount(TcAssociationVerdict.Mapped),
+                                        s.AssociationCount(TcAssociationVerdict.OwnHandling), s.AssociationCount(TcAssociationVerdict.Skipped)))
+                For Each a In s.Associations.Where(Function(x) x.Verdict = TcAssociationVerdict.Skipped)
+                    lines.Add(String.Format(culture, t("tc.takeover.notTakenAssoc"), a.Filter, t(a.ReasonKey)))
+                Next
+            End If
+            If s.TabTitleColourCount > 0 Then lines.Add(String.Format(culture, t("tc.takeover.tabTitle"), s.TabTitleColourCount))
+            lines.Add(t("tc.takeover.readouts"))
+        End If
+        If sel.Keys Then
+            For Each k In s.Keys.Where(Function(r) r.Verdict = TcKeyVerdict.Dropped)
+                lines.Add(String.Format(culture, t("tc.takeover.notTakenKey"), If(k.Chord, k.TcKey), k.TcCommand, k.Reason))
+            Next
+            For Each k In s.Keys.Where(Function(r) r.Verdict = TcKeyVerdict.Held AndAlso (r.Chord Is Nothing OrElse KeyChord.Canonical(r.Chord) Is Nothing))
+                lines.Add(String.Format(culture, t("tc.takeover.waitingKey"), If(k.Chord, k.TcKey), k.TcCommand, k.Reason))
             Next
         End If
-        If s.Associations.Count > 0 Then
-            lines.Add(String.Format(culture, t("tc.takeover.assoc"), s.AssociationCount(TcAssociationVerdict.Mapped),
-                                    s.AssociationCount(TcAssociationVerdict.OwnHandling), s.AssociationCount(TcAssociationVerdict.Skipped)))
-            For Each a In s.Associations.Where(Function(x) x.Verdict = TcAssociationVerdict.Skipped)
-                lines.Add(String.Format(culture, t("tc.takeover.notTakenAssoc"), a.Filter, t(a.ReasonKey)))
+        If sel.ColoursAndLayout Then
+            For Each r In s.ColorRules.Where(Function(x) x.NotTaken IsNot Nothing)
+                Dim reason = If(r.NotTakenKey IsNot Nothing, t(r.NotTakenKey), r.NotTaken)
+                lines.Add(String.Format(culture, t("tc.takeover.notTakenRule"), r.Search, reason))
             Next
         End If
-        If s.TabTitleColourCount > 0 Then lines.Add(String.Format(culture, t("tc.takeover.tabTitle"), s.TabTitleColourCount))
-        lines.Add(t("tc.takeover.readouts"))
-        For Each k In s.Keys.Where(Function(r) r.Verdict = TcKeyVerdict.Dropped)
-            lines.Add(String.Format(culture, t("tc.takeover.notTakenKey"), If(k.Chord, k.TcKey), k.TcCommand, k.Reason))
-        Next
-        For Each k In s.Keys.Where(Function(r) r.Verdict = TcKeyVerdict.Held AndAlso (r.Chord Is Nothing OrElse KeyChord.Canonical(r.Chord) Is Nothing))
-            lines.Add(String.Format(culture, t("tc.takeover.waitingKey"), If(k.Chord, k.TcKey), k.TcCommand, k.Reason))
-        Next
-        For Each r In s.ColorRules.Where(Function(x) x.NotTaken IsNot Nothing)
-            Dim reason = If(r.NotTakenKey IsNot Nothing, t(r.NotTakenKey), r.NotTaken)
-            lines.Add(String.Format(culture, t("tc.takeover.notTakenRule"), r.Search, reason))
-        Next
         For Each n In s.NotRead
             lines.Add(String.Format(culture, t("tc.ucmd.notRead"), n))
         Next
-        If s.SkippedConfigItems.Count > 0 Then
-            For Each item In s.SkippedConfigItems
-                Select Case item.Kind
-                    Case TcSkipKind.Malformed01
-                        lines.Add(String.Format(culture, t("tc.takeover.skipMalformed"), item.Key, item.RawValue))
-                    Case TcSkipKind.HiddenSystem
-                        lines.Add(t("tc.takeover.skipHiddenSystem"))
-                    Case TcSkipKind.NoLayoutEquivalent
-                        lines.Add(String.Format(culture, t("tc.takeover.skipLayout"), item.Key))
-                End Select
-            Next
-        Else
-            For Each sk In s.SkippedConfig
-                lines.Add(String.Format(culture, t("tc.ucmd.notTaken"), sk))
-            Next
+        If sel.ColoursAndLayout Then
+            If s.SkippedConfigItems.Count > 0 Then
+                For Each item In s.SkippedConfigItems
+                    Select Case item.Kind
+                        Case TcSkipKind.Malformed01
+                            lines.Add(String.Format(culture, t("tc.takeover.skipMalformed"), item.Key, item.RawValue))
+                        Case TcSkipKind.HiddenSystem
+                            lines.Add(t("tc.takeover.skipHiddenSystem"))
+                        Case TcSkipKind.NoLayoutEquivalent
+                            lines.Add(String.Format(culture, t("tc.takeover.skipLayout"), item.Key))
+                    End Select
+                Next
+            Else
+                For Each sk In s.SkippedConfig
+                    lines.Add(String.Format(culture, t("tc.ucmd.notTaken"), sk))
+                Next
+            End If
         End If
         Return lines
     End Function
 
     ' ---- take over and undo -----------------------------------------------------------------------
 
-    ' Puts everything read in place. The values it replaces are kept for Undo. Nothing on success, else
-    ' the reason (nothing is written then).
-    Public Shared Function Apply(store As SettingsStore, s As TcSettings, Optional windowSlot As Integer = 0) As String
+    ' Puts selected categories read from Total Commander in place. The values it replaces are kept for Undo.
+    ' Nothing on success, else the reason (nothing is written then).
+    Public Shared Function Apply(store As SettingsStore, s As TcSettings,
+                                 Optional windowSlot As Integer = 0,
+                                 Optional selection As TcImportSelection = Nothing) As String
+        Dim sel = If(selection, TcImportSelection.All())
+        If Not sel.AnyCoreSelected Then Return Nothing
         Dim problem As String = Nothing
-        Dim schemeJson = BuildSchemeJson(s, problem)
-        If schemeJson Is Nothing Then Return String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("tc.takeover.schemeFail"), problem)
+        Dim schemeJson As String = Nothing
+        If sel.ColoursAndLayout Then
+            schemeJson = BuildSchemeJson(s, problem)
+            If schemeJson Is Nothing Then Return String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("tc.takeover.schemeFail"), problem)
+        End If
         Dim sh = store.SharedPart
         Dim pc = store.PcPart
         Dim schemeFile = Path.Combine(SchemeLibrary.UserFolder(store), SchemeId & ".json")
+        Dim savedSearchesFile = Path.Combine(store.Folder, SavedSearchStore.FileName)
 
-        Dim undo = BuildUndoSnapshot(sh, pc, schemeFile, WindowPanels.KeyFor(windowSlot), s.LeftTabs.Count > 0 OrElse s.RightTabs.Count > 0)
+        Dim touchedShared As New List(Of String)(MetaSharedNames)
+        If sel.Keys Then touchedShared.AddRange(KeysSharedNames)
+        If sel.Hotlist Then touchedShared.AddRange(HotlistSharedNames)
+        If sel.TabsAndWorkspaces Then touchedShared.AddRange(TabsSharedNames)
+        If sel.ColoursAndLayout Then touchedShared.AddRange(ColoursSharedNames)
 
-        ApplyKeys(sh, s)
-        If s.HotlistEntries > 0 Then s.Hotlist.Write(sh)
-        sh.SetString(SchemeLibrary.SchemeSetting, SchemeId)
-        sh.SetString(LookOptions.SchemeModeSetting, "one")
-        WriteLook(sh, s)
-        ApplyColumnViews(sh, s)
-        sh.SetNode(MasksSetting, ToArray(s.SelectionMasks))
-        sh.SetNode(NewFolderSetting, ToArray(s.NewFolderNames))
-        If s.OpenClicks IsNot Nothing Then sh.SetString(PanelOptions.OpenClicksSetting, s.OpenClicks)
-        If s.SpaceMovesDown.HasValue Then sh.SetFlag(PanelOptions.SpaceMovesSetting, s.SpaceMovesDown.Value)
-        If s.YearDigits IsNot Nothing Then sh.SetString(LookOptions.YearSetting, s.YearDigits)
-        If s.RightButtonSelects.HasValue Then sh.SetFlag(CommanderWindow.RightButtonSetting, s.RightButtonSelects.Value)
-        If s.ShowCommandLine.HasValue Then sh.SetFlag(LookOptions.CommandLineSetting, s.ShowCommandLine.Value)
-        If s.ShowStatus.HasValue Then sh.SetFlag(LookOptions.StatusSetting, s.ShowStatus.Value)
-        If s.ShowFKeys.HasValue Then sh.SetFlag(LookOptions.FKeysSetting, s.ShowFKeys.Value)
-        If s.ShowTabs.HasValue Then sh.SetFlag(LookOptions.TabsSetting, s.ShowTabs.Value)
-        If s.ShowHeader.HasValue Then sh.SetFlag(LookOptions.HeaderSetting, s.ShowHeader.Value)
-        If s.ShowPath.HasValue Then sh.SetFlag(LookOptions.PathLineSetting, s.ShowPath.Value)
+        Dim capturePanels = sel.TabsAndWorkspaces AndAlso
+            (s.LeftTabs.Count > 0 OrElse s.RightTabs.Count > 0 OrElse s.LeftPanel.HasAny OrElse s.RightPanel.HasAny OrElse
+             s.LeftHistory.Count > 0 OrElse s.RightHistory.Count > 0)
+        Dim captureSavedSearches = sel.TabsAndWorkspaces AndAlso s.SavedSearches.Count > 0
+
+        Dim undo = BuildUndoSnapshot(sh, pc, touchedShared, schemeFile, sel.ColoursAndLayout,
+                                     savedSearchesFile, captureSavedSearches, WindowPanels.KeyFor(windowSlot), capturePanels)
+
+        If sel.Keys Then ApplyKeys(sh, s)
+        If sel.Hotlist AndAlso s.HotlistEntries > 0 Then s.Hotlist.Write(sh)
+        If sel.ColoursAndLayout Then
+            sh.SetString(SchemeLibrary.SchemeSetting, SchemeId)
+            sh.SetString(LookOptions.SchemeModeSetting, "one")
+            WriteLook(sh, s)
+            ApplyColumnViews(sh, s)
+            sh.SetNode(MasksSetting, ToArray(s.SelectionMasks))
+            sh.SetNode(NewFolderSetting, ToArray(s.NewFolderNames))
+            If s.OpenClicks IsNot Nothing Then sh.SetString(PanelOptions.OpenClicksSetting, s.OpenClicks)
+            If s.SpaceMovesDown.HasValue Then sh.SetFlag(PanelOptions.SpaceMovesSetting, s.SpaceMovesDown.Value)
+            If s.YearDigits IsNot Nothing Then sh.SetString(LookOptions.YearSetting, s.YearDigits)
+            If s.RightButtonSelects.HasValue Then sh.SetFlag(CommanderWindow.RightButtonSetting, s.RightButtonSelects.Value)
+            If s.ShowCommandLine.HasValue Then sh.SetFlag(LookOptions.CommandLineSetting, s.ShowCommandLine.Value)
+            If s.ShowStatus.HasValue Then sh.SetFlag(LookOptions.StatusSetting, s.ShowStatus.Value)
+            If s.ShowFKeys.HasValue Then sh.SetFlag(LookOptions.FKeysSetting, s.ShowFKeys.Value)
+            If s.ShowTabs.HasValue Then sh.SetFlag(LookOptions.TabsSetting, s.ShowTabs.Value)
+            If s.ShowHeader.HasValue Then sh.SetFlag(LookOptions.HeaderSetting, s.ShowHeader.Value)
+            If s.ShowPath.HasValue Then sh.SetFlag(LookOptions.PathLineSetting, s.ShowPath.Value)
+        End If
+        If sel.TabsAndWorkspaces Then
+            If s.Workspaces.Count > 0 Then
+                Dim wsList = WorkspaceList.Read(sh)
+                For Each ws In s.Workspaces
+                    wsList.Put(ws)
+                Next
+                wsList.Write(sh)
+            End If
+            If s.CommandHistory.Count > 0 Then
+                Dim cmdHist As New CommandHistory()
+                cmdHist.Load(sh)
+                For i = s.CommandHistory.Count - 1 To 0 Step -1
+                    cmdHist.Add(s.CommandHistory(i))
+                Next
+                cmdHist.Save(sh)
+            End If
+            If captureSavedSearches Then
+                Dim searchStore As New SavedSearchStore(savedSearchesFile)
+                For Each entry In s.SavedSearches
+                    If entry IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(entry.Name) AndAlso entry.Query IsNot Nothing Then
+                        searchStore.Save(entry.Name, entry.Query.Clone())
+                    End If
+                Next
+            End If
+        End If
         Dim read = Counts(s)
         read("at") = DateTime.Now.ToString("yyyy-MM-dd HH:mm", Globalization.CultureInfo.InvariantCulture)
         sh.SetNode(ReadSetting, read)
         sh.SetNode(UndoSetting, undo)
-        sh.SetNode(SnapshotSetting, SnapshotToJson(BuildSnapshot(s)))
+        If sel.AllCoreSelected Then
+            sh.SetNode(SnapshotSetting, SnapshotToJson(BuildSnapshot(s)))
+        End If
 
-        If s.LeftTabs.Count > 0 OrElse s.RightTabs.Count > 0 Then
-            Dim panels = WindowPanels.Read(pc, windowSlot, CInt(sh.GetNumber(CommanderWindow.HistoryKeptSetting, FolderHistory.DefaultKept)))
-            SetTabs(panels.Left, s.LeftTabs, s.LeftActiveTab)
-            SetTabs(panels.Right, s.RightTabs, s.RightActiveTab)
+        If capturePanels Then
+            Dim historyKept = CInt(sh.GetNumber(CommanderWindow.HistoryKeptSetting, FolderHistory.DefaultKept))
+            Dim panels = WindowPanels.Read(pc, windowSlot, historyKept)
+            If s.LeftTabItems.Count > 0 Then
+                SetTabsFromInfo(panels.Left, s.LeftTabItems, s.LeftActiveTab)
+            Else
+                SetTabs(panels.Left, s.LeftTabs, s.LeftActiveTab)
+            End If
+            If s.RightTabItems.Count > 0 Then
+                SetTabsFromInfo(panels.Right, s.RightTabItems, s.RightActiveTab)
+            Else
+                SetTabs(panels.Right, s.RightTabs, s.RightActiveTab)
+            End If
+            ApplyPanelViewState(panels.Left, s.LeftPanel)
+            ApplyPanelViewState(panels.Right, s.RightPanel)
+            For i = s.LeftHistory.Count - 1 To 0 Step -1
+                panels.Left.History.Add(s.LeftHistory(i))
+                panels.Visited.Add(s.LeftHistory(i))
+            Next
+            For i = s.RightHistory.Count - 1 To 0 Step -1
+                panels.Right.History.Add(s.RightHistory(i))
+                panels.Visited.Add(s.RightHistory(i))
+            Next
             panels.Write(pc, windowSlot)
         End If
 
-        Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-        File.WriteAllText(schemeFile, schemeJson)
+        If sel.ColoursAndLayout Then
+            Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
+            File.WriteAllText(schemeFile, schemeJson)
+        End If
         sh.Save()
         pc.Save()
         Return Nothing
@@ -302,7 +470,8 @@ Public NotInheritable Class TcTakeover
         For Each v In s.ColumnViews.Where(Function(x) x.Taken)
             Dim def As New ColumnViewDef() With {
                 .Id = v.Id, .CustomName = v.Title, .Visible = True, .IsBuiltIn = False,
-                .SortFieldId = StandardColumnProvider.NameField,
+                .SortFieldId = If(String.IsNullOrEmpty(v.SortFieldId), StandardColumnProvider.NameField, v.SortFieldId),
+                .SortDescending = v.SortDescending,
                 .Columns = v.Columns.Select(Function(c) c.Clone()).ToList()}
             Dim chord = KeyChord.Canonical(v.Shortcut)
             If Not String.IsNullOrEmpty(chord) AndAlso claimed.Add(chord) Then def.Shortcut = chord
@@ -343,6 +512,25 @@ Public NotInheritable Class TcTakeover
             state.Tabs.Add(New PanelTab(tabFolder))
         Next
         state.ActiveTab = Math.Max(0, Math.Min(tabs.Count - 1, active))
+    End Sub
+
+    Private Shared Sub SetTabsFromInfo(state As PanelState, tabs As List(Of TcTabInfo), active As Integer)
+        If tabs.Count = 0 Then Return
+        state.Tabs.Clear()
+        For Each tabInfo In tabs
+            state.Tabs.Add(New PanelTab(tabInfo.Folder, tabInfo.Locked, tabInfo.Caption))
+        Next
+        state.ActiveTab = Math.Max(0, Math.Min(tabs.Count - 1, active))
+    End Sub
+
+    Private Shared Sub ApplyPanelViewState(state As PanelState, view As TcPanelViewState)
+        If view Is Nothing Then Return
+        If view.ViewMode.HasValue Then
+            state.ViewMode = view.ViewMode.Value
+            state.ColumnViewId = If(view.ViewMode.Value = PanelViewMode.CustomColumns, If(view.ColumnViewId, ""), "")
+        End If
+        If view.SortColumn.HasValue Then state.SortColumn = view.SortColumn.Value
+        If view.SortDescending.HasValue Then state.SortDescending = view.SortDescending.Value
     End Sub
 
     ' A list a take-over stored (selection masks, new-folder names), without blanks and repeats.
@@ -397,18 +585,31 @@ Public NotInheritable Class TcTakeover
             pc.Remove(name)
         Next
         Dim schemeFile = Path.Combine(SchemeLibrary.UserFolder(store), SchemeId & ".json")
-        Dim oldSchemeBase64 As String = Nothing
-        Dim oldBase64Value = TryCast(undoNode("schemeFileBase64"), JsonValue)
-        Dim oldScheme As String = Nothing
-        Dim oldValue = TryCast(undoNode("schemeFile"), JsonValue)
-        If oldBase64Value IsNot Nothing AndAlso oldBase64Value.TryGetValue(oldSchemeBase64) Then
-            Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-            File.WriteAllBytes(schemeFile, Convert.FromBase64String(oldSchemeBase64))
-        ElseIf oldValue IsNot Nothing AndAlso oldValue.TryGetValue(oldScheme) Then
-            Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
-            File.WriteAllText(schemeFile, oldScheme)
-        ElseIf File.Exists(schemeFile) Then
-            File.Delete(schemeFile)
+        If undoNode.ContainsKey("schemeFileBase64") OrElse undoNode.ContainsKey("schemeFile") Then
+            Dim oldSchemeBase64 As String = Nothing
+            Dim oldBase64Value = TryCast(undoNode("schemeFileBase64"), JsonValue)
+            Dim oldScheme As String = Nothing
+            Dim oldValue = TryCast(undoNode("schemeFile"), JsonValue)
+            If oldBase64Value IsNot Nothing AndAlso oldBase64Value.TryGetValue(oldSchemeBase64) Then
+                Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
+                File.WriteAllBytes(schemeFile, Convert.FromBase64String(oldSchemeBase64))
+            ElseIf oldValue IsNot Nothing AndAlso oldValue.TryGetValue(oldScheme) Then
+                Directory.CreateDirectory(Path.GetDirectoryName(schemeFile))
+                File.WriteAllText(schemeFile, oldScheme)
+            ElseIf File.Exists(schemeFile) Then
+                File.Delete(schemeFile)
+            End If
+        End If
+        Dim savedSearchesFile = Path.Combine(store.Folder, SavedSearchStore.FileName)
+        If undoNode.ContainsKey("savedSearchesBase64") Then
+            Dim oldSearchesBase64 As String = Nothing
+            Dim oldSearchesValue = TryCast(undoNode("savedSearchesBase64"), JsonValue)
+            If oldSearchesValue IsNot Nothing AndAlso oldSearchesValue.TryGetValue(oldSearchesBase64) Then
+                Directory.CreateDirectory(Path.GetDirectoryName(savedSearchesFile))
+                File.WriteAllBytes(savedSearchesFile, Convert.FromBase64String(oldSearchesBase64))
+            ElseIf File.Exists(savedSearchesFile) Then
+                File.Delete(savedSearchesFile)
+            End If
         End If
         sh.Remove(UndoSetting)
         sh.Save()
@@ -417,9 +618,12 @@ Public NotInheritable Class TcTakeover
     End Function
 
     ' Builds or extends the undo snapshot while preserving the pre-first-import baseline for repeated
-    ' imports that have not been undone yet (shared settings, scheme file, and each touched window slot).
+    ' or partial imports that have not been undone yet (shared settings, scheme file, saved searches, and window slots).
     Private Shared Function BuildUndoSnapshot(sh As SettingsStore.SettingsFile, pc As SettingsStore.SettingsFile,
-                                              schemeFile As String, panelsName As String, capturePanels As Boolean) As JsonObject
+                                              touchedSharedKeys As IEnumerable(Of String),
+                                              schemeFile As String, captureSchemeFile As Boolean,
+                                              savedSearchesFile As String, captureSavedSearches As Boolean,
+                                              panelsName As String, capturePanels As Boolean) As JsonObject
         Dim existing = TryCast(sh.GetNode(UndoSetting), JsonObject)
         Dim undo = If(existing, New JsonObject())
         Dim sharedOld = TryCast(undo("shared"), JsonObject)
@@ -433,7 +637,7 @@ Public NotInheritable Class TcTakeover
             undo("sharedMissing") = sharedMissing
         End If
         Dim sharedMissingSet = ReadStringSet(sharedMissing)
-        For Each name In SharedNames
+        For Each name In touchedSharedKeys
             If sharedOld.ContainsKey(name) OrElse sharedMissingSet.Contains(name) Then Continue For
             If sh.HasKey(name) Then
                 sharedOld(name) = sh.GetNode(name)
@@ -462,8 +666,11 @@ Public NotInheritable Class TcTakeover
                 End If
             End If
         End If
-        If Not undo.ContainsKey("schemeFileBase64") AndAlso Not undo.ContainsKey("schemeFile") Then
+        If captureSchemeFile AndAlso Not undo.ContainsKey("schemeFileBase64") AndAlso Not undo.ContainsKey("schemeFile") Then
             undo("schemeFileBase64") = If(File.Exists(schemeFile), JsonValue.Create(Convert.ToBase64String(File.ReadAllBytes(schemeFile))), Nothing)
+        End If
+        If captureSavedSearches AndAlso Not undo.ContainsKey("savedSearchesBase64") Then
+            undo("savedSearchesBase64") = If(File.Exists(savedSearchesFile), JsonValue.Create(Convert.ToBase64String(File.ReadAllBytes(savedSearchesFile))), Nothing)
         End If
         Return undo
     End Function
@@ -518,19 +725,43 @@ Public NotInheritable Class TcTakeover
         Public Property ShowPath As Boolean?
         Public ReadOnly Property ColumnViews As New Dictionary(Of Integer, TcSnapshotView)()
         Public Property AssociationsHash As String = ""
+        Public Property LeftPanelHash As String = ""
+        Public Property RightPanelHash As String = ""
+        Public Property WorkspacesHash As String = ""
+        Public Property WorkspacesCount As Integer
+        Public Property HistoryHash As String = ""
+        Public Property LeftHistoryCount As Integer
+        Public Property RightHistoryCount As Integer
+        Public Property CommandHistoryCount As Integer
+        Public Property SavedSearchesHash As String = ""
+        Public Property SavedSearchesCount As Integer
     End Class
 
     ' Builds a sanitized snapshot containing hashes, counts, colour hex values, and mapped scalar flags.
-    ' No private paths, titles, masks, new-folder names, search names, plugin strings, or raw INI values are stored.
+    ' No private paths, titles, captions, command lines, masks, new-folder names, search names, plugin strings, or raw INI values are stored.
     Public Shared Function BuildSnapshot(s As TcSettings) As TcSnapshot
         Dim inv = Globalization.CultureInfo.InvariantCulture
         Dim snap As New TcSnapshot()
         snap.HotlistEntries = s.HotlistEntries
         snap.HotlistHash = HashLines(s.Hotlist.Lines.Select(Function(l) String.Join("|", CInt(l.Kind).ToString(inv), l.Level.ToString(inv), If(l.Title, ""), If(l.Folder, ""), If(l.KeyLetter, ""))))
         snap.LeftTabsCount = s.LeftTabs.Count
-        snap.LeftTabsHash = HashLines(New String() {s.LeftActiveTab.ToString(inv)}.Concat(s.LeftTabs.Select(Function(t) If(t, ""))))
+        snap.LeftTabsHash = HashTabs(s.LeftActiveTab, s.LeftTabs, s.LeftTabItems)
         snap.RightTabsCount = s.RightTabs.Count
-        snap.RightTabsHash = HashLines(New String() {s.RightActiveTab.ToString(inv)}.Concat(s.RightTabs.Select(Function(t) If(t, ""))))
+        snap.RightTabsHash = HashTabs(s.RightActiveTab, s.RightTabs, s.RightTabItems)
+        snap.LeftPanelHash = HashPanelView(s.LeftPanel)
+        snap.RightPanelHash = HashPanelView(s.RightPanel)
+        snap.WorkspacesCount = s.Workspaces.Count
+        snap.WorkspacesHash = If(s.Workspaces.Count = 0, "", HashLines(s.Workspaces.Select(Function(w) w.ToJson().ToJsonString())))
+        snap.LeftHistoryCount = s.LeftHistory.Count
+        snap.RightHistoryCount = s.RightHistory.Count
+        snap.CommandHistoryCount = s.CommandHistory.Count
+        snap.HistoryHash = If(s.LeftHistory.Count = 0 AndAlso s.RightHistory.Count = 0 AndAlso s.CommandHistory.Count = 0, "",
+                              HashLines(s.LeftHistory.Select(Function(x) "L|" & x).
+                                        Concat(s.RightHistory.Select(Function(x) "R|" & x)).
+                                        Concat(s.CommandHistory.Select(Function(x) "C|" & x))))
+        snap.SavedSearchesCount = s.SavedSearches.Count
+        snap.SavedSearchesHash = If(s.SavedSearches.Count = 0, "",
+                                    HashLines(s.SavedSearches.Select(Function(e) System.Text.Json.JsonSerializer.Serialize(e))))
         snap.KeysHash = HashLines(s.Keys.Select(Function(k) String.Join("|", If(k.TcKey, ""), If(k.Chord, ""), If(k.TcCommand, ""), If(k.ActionId, ""), CInt(k.Verdict).ToString(inv), If(k.Reason, ""))).OrderBy(Function(x) x, StringComparer.Ordinal))
         For Each pair In s.Colors
             snap.Colors(pair.Key) = Hex(pair.Value)
@@ -554,7 +785,8 @@ Public NotInheritable Class TcTakeover
         snap.ShowPath = s.ShowPath
         For Each v In s.ColumnViews
             Dim parts As New List(Of String) From {
-                String.Join("|", If(v.Title, ""), If(v.Taken, "1", "0"), If(v.Shortcut, ""), If(v.RefusedChord, ""), If(v.RefusedKey, ""))
+                String.Join("|", If(v.Title, ""), If(v.Taken, "1", "0"), If(v.Shortcut, ""), If(v.RefusedChord, ""), If(v.RefusedKey, ""),
+                            If(v.SortFieldId, ""), If(v.SortDescending, "1", "0"), If(v.SortNotTakenKey, ""))
             }
             For Each c In v.Columns
                 parts.Add(String.Join("|", "C", If(c.FieldId, ""), If(c.TitleKey, ""), If(c.Title, ""), CInt(c.Align).ToString(inv),
@@ -610,7 +842,12 @@ Public NotInheritable Class TcTakeover
             {"newFolderNamesHash", snap.NewFolderNamesHash}, {"newFolderNamesCount", snap.NewFolderNamesCount},
             {"scalars", scalars},
             {"columnViews", views},
-            {"associationsHash", snap.AssociationsHash}}
+            {"associationsHash", snap.AssociationsHash},
+            {"leftPanelHash", snap.LeftPanelHash}, {"rightPanelHash", snap.RightPanelHash},
+            {"workspacesHash", snap.WorkspacesHash}, {"workspacesCount", snap.WorkspacesCount},
+            {"historyHash", snap.HistoryHash},
+            {"leftHistoryCount", snap.LeftHistoryCount}, {"rightHistoryCount", snap.RightHistoryCount}, {"commandHistoryCount", snap.CommandHistoryCount},
+            {"savedSearchesHash", snap.SavedSearchesHash}, {"savedSearchesCount", snap.SavedSearchesCount}}
     End Function
 
     Public Shared Function SnapshotFromJson(node As JsonNode) As TcSnapshot
@@ -634,7 +871,17 @@ Public NotInheritable Class TcTakeover
             .SelectionMasksCount = ReadSnapInt(obj("selectionMasksCount"), 0),
             .NewFolderNamesHash = ReadSnapString(obj("newFolderNamesHash")),
             .NewFolderNamesCount = ReadSnapInt(obj("newFolderNamesCount"), 0),
-            .AssociationsHash = ReadSnapString(obj("associationsHash"))
+            .AssociationsHash = ReadSnapString(obj("associationsHash")),
+            .LeftPanelHash = ReadSnapString(obj("leftPanelHash")),
+            .RightPanelHash = ReadSnapString(obj("rightPanelHash")),
+            .WorkspacesHash = ReadSnapString(obj("workspacesHash")),
+            .WorkspacesCount = ReadSnapInt(obj("workspacesCount"), 0),
+            .HistoryHash = ReadSnapString(obj("historyHash")),
+            .LeftHistoryCount = ReadSnapInt(obj("leftHistoryCount"), 0),
+            .RightHistoryCount = ReadSnapInt(obj("rightHistoryCount"), 0),
+            .CommandHistoryCount = ReadSnapInt(obj("commandHistoryCount"), 0),
+            .SavedSearchesHash = ReadSnapString(obj("savedSearchesHash")),
+            .SavedSearchesCount = ReadSnapInt(obj("savedSearchesCount"), 0)
         }
         Dim colors = TryCast(obj("colors"), JsonObject)
         If colors IsNot Nothing Then
@@ -700,6 +947,19 @@ Public NotInheritable Class TcTakeover
         If Not String.Equals(current.LeftTabsHash, previous.LeftTabsHash, StringComparison.Ordinal) OrElse
            Not String.Equals(current.RightTabsHash, previous.RightTabsHash, StringComparison.Ordinal) Then
             lines.Add(String.Format(culture, t("tc.diff.tabs"), current.LeftTabsCount, current.RightTabsCount))
+        End If
+        If Not String.Equals(current.LeftPanelHash, previous.LeftPanelHash, StringComparison.Ordinal) OrElse
+           Not String.Equals(current.RightPanelHash, previous.RightPanelHash, StringComparison.Ordinal) Then
+            lines.Add(t("tc.diff.panelViews"))
+        End If
+        If Not String.Equals(current.WorkspacesHash, previous.WorkspacesHash, StringComparison.Ordinal) Then
+            lines.Add(String.Format(culture, t("tc.diff.workspaces"), current.WorkspacesCount))
+        End If
+        If Not String.Equals(current.HistoryHash, previous.HistoryHash, StringComparison.Ordinal) Then
+            lines.Add(String.Format(culture, t("tc.diff.history"), current.LeftHistoryCount, current.RightHistoryCount, current.CommandHistoryCount))
+        End If
+        If Not String.Equals(current.SavedSearchesHash, previous.SavedSearchesHash, StringComparison.Ordinal) Then
+            lines.Add(String.Format(culture, t("tc.diff.savedSearches"), current.SavedSearchesCount))
         End If
         If Not String.Equals(current.KeysHash, previous.KeysHash, StringComparison.Ordinal) Then
             lines.Add(String.Format(culture, t("tc.diff.keys"),
@@ -785,6 +1045,31 @@ Public NotInheritable Class TcTakeover
         Dim display = If(Not curVal.HasValue, t("tc.diff.cleared"), t(If(curVal.Value, trueKey, falseKey)))
         lines.Add(String.Format(culture, t(fmtKey), t(rowKey), display))
     End Sub
+
+    Private Shared Function HashTabs(activeTab As Integer, tabs As List(Of String), items As List(Of TcTabInfo)) As String
+        Dim inv = Globalization.CultureInfo.InvariantCulture
+        Dim parts As New List(Of String) From {activeTab.ToString(inv)}
+        If items IsNot Nothing AndAlso items.Count = tabs.Count AndAlso items.Count > 0 Then
+            For Each item In items
+                parts.Add(String.Join("|", If(item.Folder, ""), If(item.Locked, "1", "0"), If(item.Caption, "")))
+            Next
+        Else
+            For Each tabFolder In tabs
+                parts.Add(If(tabFolder, ""))
+            Next
+        End If
+        Return HashLines(parts)
+    End Function
+
+    Private Shared Function HashPanelView(view As TcPanelViewState) As String
+        If view Is Nothing OrElse Not view.HasAny Then Return ""
+        Dim inv = Globalization.CultureInfo.InvariantCulture
+        Return Sha256Text(String.Join("|",
+            If(view.ViewMode.HasValue, CInt(view.ViewMode.Value).ToString(inv), ""),
+            If(view.ColumnViewId, ""),
+            If(view.SortColumn.HasValue, CInt(view.SortColumn.Value).ToString(inv), ""),
+            If(view.SortDescending.HasValue, If(view.SortDescending.Value, "1", "0"), "")))
+    End Function
 
     Private Shared Function HashLines(items As IEnumerable(Of String)) As String
         Return Sha256Text(String.Join(vbLf, items))

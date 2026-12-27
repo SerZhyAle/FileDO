@@ -75,6 +75,7 @@ Partial Public NotInheritable Class CommanderWindow
             .IsChecked = host.IsColumnViewActive(targetView.Id),
             .Tag = targetView.Id
         }
+        SetMenuIcon(item, MenuGlyphs.ForRole("col.view"))
         AddHandler item.Click, Sub() ApplyColumnView(host, targetView.Id)
         Return item
     End Function
@@ -90,6 +91,7 @@ Partial Public NotInheritable Class CommanderWindow
             .IsChecked = host.View.List.ViewMode = PanelViewMode.Brief,
             .Tag = "view.brief"
         }
+        SetMenuIcon(briefItem, MenuGlyphs.ForAction("view.brief"))
         AddHandler briefItem.Click, Sub() host.SetViewMode(PanelViewMode.Brief)
         menu.Items.Add(briefItem)
 
@@ -100,6 +102,7 @@ Partial Public NotInheritable Class CommanderWindow
             .IsChecked = host.View.List.ViewMode = PanelViewMode.Full,
             .Tag = "view.full"
         }
+        SetMenuIcon(fullItem, MenuGlyphs.ForAction("view.full"))
         AddHandler fullItem.Click, Sub() host.SetViewMode(PanelViewMode.Full)
         menu.Items.Add(fullItem)
 
@@ -110,6 +113,7 @@ Partial Public NotInheritable Class CommanderWindow
             .IsChecked = host.View.List.ViewMode = PanelViewMode.Thumbnails,
             .Tag = "view.thumbnails"
         }
+        SetMenuIcon(thumbItem, MenuGlyphs.ForAction("view.thumbnails"))
         AddHandler thumbItem.Click, Sub() host.SetViewMode(PanelViewMode.Thumbnails)
         menu.Items.Add(thumbItem)
 
@@ -126,11 +130,13 @@ Partial Public NotInheritable Class CommanderWindow
             If hidden.Count > 0 Then
                 menu.Items.Add(New Separator())
                 Dim moreTitle = CommanderText.T("colmenu.more", LanguageCode)
+                Dim moreGlyph = MenuGlyphs.ForRole("col.more")
                 Dim moreItem As New MenuItem() With {.Header = moreTitle, .Tag = "colmenu.more"}
+                SetMenuIcon(moreItem, moreGlyph)
                 For Each v In hidden
                     moreItem.Items.Add(MakeColumnViewItem(host, v))
                 Next
-                MenuGrouping.EnsureSubmenuLimit(moreItem, LanguageCode, moreTitle)
+                MenuGrouping.EnsureSubmenuLimit(moreItem, LanguageCode, moreTitle, MenuItemBudget(), MenuIconFactory(moreGlyph))
                 menu.Items.Add(moreItem)
             End If
 
@@ -141,6 +147,7 @@ Partial Public NotInheritable Class CommanderWindow
                     .Header = CommanderText.T("colmenu.resetWidths", LanguageCode),
                     .Tag = "colmenu.resetWidths"
                 }
+                SetMenuIcon(resetItem, MenuGlyphs.ForRole("col.reset"))
                 AddHandler resetItem.Click, Sub() ResetActiveColumnViewWidths(host, activeId)
                 menu.Items.Add(resetItem)
             End If

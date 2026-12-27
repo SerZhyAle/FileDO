@@ -297,20 +297,33 @@ func TestPlanHash_BudgetFallback(t *testing.T) {
 	}
 }
 
-func TestProbeTargetsHistogram(t *testing.T) {
+func TestPlanHash_UsesTargetCountWithoutStat(t *testing.T) {
 	dir := t.TempDir()
-	smallFile := filepath.Join(dir, "small.bin")
-	if err := os.WriteFile(smallFile, []byte("abc"), 0o644); err != nil {
-		t.Fatal(err)
+	makeMissingTargets := func(n int) []walkFileTarget {
+		out := make([]walkFileTarget, n)
+		for i := range n {
+			name := filepath.Join(dir, "missing-"+string(rune('a'+i%26)))
+			out[i] = walkFileTarget{rel: filepath.Base(name), full: name}
+		}
+		return out
 	}
-	targets := []walkFileTarget{{rel: "small.bin", full: smallFile}}
-	small, large, ok := probeTargetsHistogram(targets, time.Now(), time.Second)
-	if !ok || small != 1 || large != 0 {
-		t.Fatalf("probeTargetsHistogram = (%d, %d, %v), want (1, 0, true)", small, large, ok)
+
+	media := detectOpDriveKind(dir)
+	if media != OpDriveNVMe {
+		got := planHashWithBudget(dir, makeMissingTargets(40), time.Now(), time.Second)
+		if got.FallbackReason != "unmeasured-media" || got.Workers != 0 {
+			t.Fatalf("planHashWithBudget non-NVMe = %+v, want unmeasured-media with 0 workers", got)
+		}
+		return
 	}
-	_, _, ok = probeTargetsHistogram(targets, time.Now().Add(-time.Second), 0)
-	if ok {
-		t.Fatal("expected probeTargetsHistogram to fail on expired budget")
+
+	small := planHashWithBudget(dir, makeMissingTargets(31), time.Now(), time.Second)
+	if small.Workers != 4 || !small.UseBufferedIO || !small.EnableFeedback || small.FallbackReason != "" {
+		t.Fatalf("planHashWithBudget(31 missing) = %+v, want buffered workers=4 feedback=true", small)
+	}
+	large := planHashWithBudget(dir, makeMissingTargets(40), time.Now(), time.Second)
+	if large.Workers != 8 || !large.UseBufferedIO || !large.EnableFeedback || large.FallbackReason != "" {
+		t.Fatalf("planHashWithBudget(40 missing) = %+v, want buffered workers=8 feedback=true", large)
 	}
 }
 

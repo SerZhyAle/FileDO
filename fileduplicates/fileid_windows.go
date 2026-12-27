@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"filedo/fsx"
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 )
@@ -137,25 +138,34 @@ type protectedPlace struct {
 	excluded bool // skipped by a scan that does not start inside it
 }
 
-// protectedPlaces is read from the environment on every call, which is also
-// how the tests point it at a scratch folder.
+// protectedPlaces unions authoritative Windows discovery with environment
+// variables so a missing or false environment never drops protection while
+// tests pointing variables at scratch folders keep working.
 func protectedPlaces() []protectedPlace {
 	var places []protectedPlace
-	seen := map[string]bool{}
+	indexByKey := map[string]int{}
 	add := func(p, reason string, excluded bool) {
-		if p == "" || seen[strings.ToLower(filepath.Clean(p))] {
+		p = strings.TrimSpace(p)
+		if p == "" {
 			return
 		}
-		seen[strings.ToLower(filepath.Clean(p))] = true
-		places = append(places, protectedPlace{path: p, reason: reason, excluded: excluded})
+		clean := filepath.Clean(p)
+		key := strings.ToLower(clean)
+		if idx, exists := indexByKey[key]; exists {
+			if excluded && !places[idx].excluded {
+				places[idx].excluded = true
+				places[idx].reason = reason
+			}
+			return
+		}
+		indexByKey[key] = len(places)
+		places = append(places, protectedPlace{path: clean, reason: reason, excluded: excluded})
 	}
-	windir := os.Getenv("SystemRoot")
-	if windir == "" {
-		windir = os.Getenv("windir")
+	for _, windir := range sysfolders.WindowsDirs() {
+		add(windir, "the Windows folder", true)
 	}
-	add(windir, "the Windows folder", true)
-	for _, v := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"} {
-		add(os.Getenv(v), "a Program Files folder", true)
+	for _, pf := range sysfolders.ProgramFilesDirs() {
+		add(pf, "a Program Files folder", true)
 	}
 	add(os.TempDir(), "the system TEMP folder", false)
 	return places

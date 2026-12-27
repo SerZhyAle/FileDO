@@ -152,7 +152,7 @@ func TestOutsideTheListThroughAPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := fmt.Sprintf(`\\.\pipe\filedoserv-test-%d-%d`, os.Getpid(), at.UnixNano())
-	listener, err := servwire.Listen(name, user.User.Sid.String())
+	listener, err := servwire.ListenForTest(name, user.User.Sid.String())
 	if err != nil {
 		t.Fatal(err)
 	}

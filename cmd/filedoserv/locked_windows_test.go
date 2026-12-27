@@ -381,7 +381,7 @@ func TestLockedThroughTheChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := `\\.\pipe\filedoserv-locked-test-` + filepath.Base(filepath.Dir(dir))
-	l, err := servwire.Listen(name, u.User.Sid.String())
+	l, err := servwire.ListenForTest(name, u.User.Sid.String())
 	if err != nil {
 		t.Fatal(err)
 	}

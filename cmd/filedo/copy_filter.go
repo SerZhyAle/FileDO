@@ -216,6 +216,35 @@ func (f *copyExcludeFilter) addFile(flagName, raw string) error {
 	return nil
 }
 
+// addPath is an --exclude-path rule of `list` (FILEDO-1731): a glob over the
+// whole path relative to the listed root, for a file and a folder alike.
+// --keep-dir does not protect from it.
+func (f *copyExcludeFilter) addPath(flagName, raw string) error {
+	norm := strings.ReplaceAll(raw, `\`, `/`)
+	for strings.HasPrefix(norm, "./") {
+		norm = strings.TrimPrefix(norm, "./")
+	}
+	norm = strings.ToLower(strings.TrimRight(norm, "/"))
+	if strings.TrimSpace(norm) == "" || norm == "." {
+		return exitClassf(10, "%s pattern cannot be empty", flagName)
+	}
+	if strings.HasPrefix(norm, "/") || strings.Contains(norm, ":") {
+		return exitClassf(10, "%s pattern %q must be relative to the listed folder", flagName, raw)
+	}
+	if err := validateFilterGlob(flagName, norm, raw); err != nil {
+		return err
+	}
+	if f.seen["path:"+norm] {
+		return nil
+	}
+	f.seen["path:"+norm] = true
+	segs, hasDouble := parseFilterGlobSegments(norm)
+	f.rules = append(f.rules, copyExcludeRule{
+		kind: "path", raw: raw, norm: norm, hasSlash: true, hasDouble: hasDouble, segs: segs,
+	})
+	return nil
+}
+
 func (r copyExcludeRule) matches(lowBase, lowRel string) bool {
 	if r.hasDouble {
 		if lowRel == "" {
@@ -277,11 +306,11 @@ func (f *copyExcludeFilter) matchDirIndex(baseName, relPath string) int {
 	lowBase := strings.ToLower(baseName)
 	lowRel := strings.ToLower(filepath.ToSlash(relPath))
 	for i, r := range f.rules {
-		if r.kind != "dir" {
+		if r.kind != "dir" && r.kind != "path" {
 			continue
 		}
 		if r.matches(lowBase, lowRel) {
-			if f.isKeptDir(lowRel) {
+			if r.kind == "dir" && f.isKeptDir(lowRel) {
 				return -1
 			}
 			return i
@@ -299,7 +328,7 @@ func (f *copyExcludeFilter) matchFileIndex(baseName, relPath string) int {
 	lowBase := strings.ToLower(baseName)
 	lowRel := strings.ToLower(filepath.ToSlash(relPath))
 	for i, r := range f.rules {
-		if r.kind != "file" {
+		if r.kind != "file" && r.kind != "path" {
 			continue
 		}
 		if r.matches(lowBase, lowRel) {

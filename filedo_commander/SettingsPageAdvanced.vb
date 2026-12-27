@@ -18,9 +18,11 @@ Public NotInheritable Class SettingsPageAdvanced
     Friend Const AdvancedBarsUndoFile As String = "tc-bars-undo-advanced.json"
 
     Private Shared ReadOnly FullPreviewState As New System.Runtime.CompilerServices.ConditionalWeakTable(Of SettingsStore, System.Runtime.CompilerServices.StrongBox(Of Boolean))()
+    Private Shared ReadOnly ImportSelectionState As New System.Runtime.CompilerServices.ConditionalWeakTable(Of SettingsStore, TcImportSelection)()
 
-    ' The self-test answers the move question itself (Nothing: the real question is asked).
+    ' The self-test answers the move question and file picker itself (Nothing: the real UI is used).
     Friend Shared Property ConfirmMoveOverride As Func(Of String, Boolean)
+    Friend Shared Property PickIniOverride As Func(Of String)
 
     ' ---- Startup and windows ----
 
@@ -241,6 +243,57 @@ Public NotInheritable Class SettingsPageAdvanced
         End If
     End Sub
 
+    Public Shared Function ImportSelection(store As SettingsStore) As TcImportSelection
+        If store Is Nothing Then Return TcImportSelection.All()
+        Dim sel As TcImportSelection = Nothing
+        If ImportSelectionState.TryGetValue(store, sel) Then Return sel
+        sel = TcImportSelection.All()
+        ImportSelectionState.Add(store, sel)
+        Return sel
+    End Function
+
+    Public Shared Sub SetImportSelection(store As SettingsStore, selection As TcImportSelection)
+        If store Is Nothing Then Return
+        Dim target = If(selection, TcImportSelection.All())
+        ImportSelectionState.Remove(store)
+        ImportSelectionState.Add(store, target)
+    End Sub
+
+    Public Shared Function SessionChoices(store As SettingsStore) As ChoiceItem()
+        Dim items As New List(Of ChoiceItem) From {New ChoiceItem("", CommanderText.T("adv.tc.sessionAuto"))}
+        For Each session In TcFolder.FindAll(If(store Is Nothing, Nothing, PointedTc(store)))
+            items.Add(New ChoiceItem(session.MainFile, session.DisplayLabel()))
+        Next
+        Return items.ToArray()
+    End Function
+
+    Private Shared Function CurrentSessionChoice(store As SettingsStore) As String
+        Dim pointed = PointedTc(store)
+        If String.IsNullOrWhiteSpace(pointed) Then Return ""
+        Dim resolved = TcFolder.MainFileIn(pointed)
+        If resolved Is Nothing Then Return ""
+        Dim full As String
+        Try
+            full = IO.Path.GetFullPath(resolved)
+        Catch
+            Return ""
+        End Try
+        For Each session In TcFolder.FindAll(pointed)
+            If String.Equals(session.MainFile, full, StringComparison.OrdinalIgnoreCase) Then Return session.MainFile
+        Next
+        Return ""
+    End Function
+
+    Private Shared Function PickIniFile() As String
+        If PickIniOverride IsNot Nothing Then Return PickIniOverride.Invoke()
+        Dim dialog As New Microsoft.Win32.OpenFileDialog() With {
+            .Title = CommanderText.T("row.adv.tcBrowseIni"),
+            .Filter = "wincmd.ini|wincmd.ini|*.ini|*.ini|*.*|*.*",
+            .CheckFileExists = True
+        }
+        Return If(dialog.ShowDialog(CommanderSettings.Current) = True, dialog.FileName, Nothing)
+    End Function
+
     Public Shared Function OpenInTotalCommanderEnabled(store As SettingsStore) As Boolean
         Return store IsNot Nothing AndAlso store.PcPart.GetFlag(OpenInTcSetting, False)
     End Function
@@ -267,27 +320,34 @@ Public NotInheritable Class SettingsPageAdvanced
     End Function
 
     ' What a take-over would do, as lines; the first line says what was read or why nothing was.
-    ' When a snapshot from a previous read exists and fullPreview is False, shows only what changed.
-    Public Shared Function TcPreview(store As SettingsStore, ByRef settings As TcSettings, Optional fullPreview As Boolean = False) As List(Of String)
+    ' When a snapshot from a previous read exists, fullPreview is False, all core categories are selected,
+    ' and no bar set is requested, shows only what changed.
+    Public Shared Function TcPreview(store As SettingsStore, ByRef settings As TcSettings,
+                                     Optional fullPreview As Boolean = False,
+                                     Optional columnRegistry As ColumnProviderRegistry = Nothing,
+                                     Optional barSet As TcBarSet = Nothing) As List(Of String)
         settings = Nothing
         Dim main = TcMainFile(store)
         If main Is Nothing Then Return New List(Of String) From {CommanderText.T("adv.tc.notFound")}
         Dim problem As String = Nothing
-        settings = TcReader.Read(main, ActionRegistry.Create(), problem)
+        settings = TcReader.Read(main, ActionRegistry.Create(), problem, columnRegistry, ColumnViewStore.Load(store.SharedPart))
         If settings Is Nothing Then Return New List(Of String) From {problem}
-        If Not fullPreview Then
+        Dim sel = ImportSelection(store)
+        If Not fullPreview AndAlso sel.AllCoreSelected AndAlso barSet Is Nothing Then
             Dim snap = TcTakeover.LoadSnapshot(store)
             If snap IsNot Nothing Then Return TcTakeover.DiffPreviewLines(settings, snap)
         End If
-        Return TcTakeover.PreviewLines(settings)
+        Return TcTakeover.PreviewLines(settings, sel, Nothing, barSet)
     End Function
 
     ' Takes over into the store for a window slot. Nothing on success, else the reason.
-    Public Shared Function TakeOver(store As SettingsStore, slot As Integer) As String
+    Public Shared Function TakeOver(store As SettingsStore, slot As Integer,
+                                    Optional columnRegistry As ColumnProviderRegistry = Nothing,
+                                    Optional selection As TcImportSelection = Nothing) As String
         Dim s As TcSettings = Nothing
-        Dim lines = TcPreview(store, s)
+        Dim lines = TcPreview(store, s, False, columnRegistry)
         If s Is Nothing Then Return lines(0)
-        Return TcTakeover.Apply(store, s, slot)
+        Return TcTakeover.Apply(store, s, slot, If(selection, ImportSelection(store)))
     End Function
 
     ' Preview of Total Commander's bars and user commands (FILEDO-0438).
@@ -305,9 +365,17 @@ Public NotInheritable Class SettingsPageAdvanced
     Public Shared Function TakeInTcBars(window As CommanderWindow) As String
         Dim read As TcBarSet = Nothing
         Dim lines = TcBarsPreview(window, read)
-        If read Is Nothing Then Return lines(0)
+        If read Is Nothing Then
+            window.Log.Add(New ActivityEvent() With {.Name = "failed", .Operation = "tc-bars-import", .ErrorText = lines(0)})
+            Return lines(0)
+        End If
         Dim problem = TcBarTakeIn.Apply(window.BarSet, read, undoFileName:=AdvancedBarsUndoFile)
-        If problem Is Nothing Then window.LoadBars()
+        If problem Is Nothing Then
+            window.LoadBars()
+            window.Log.Add(New ActivityEvent() With {.Name = "action", .Operation = "tc-bars-import", .Folder = read.MainFile, .Items = read.Buttons, .Result = "ok"})
+        Else
+            window.Log.Add(New ActivityEvent() With {.Name = "failed", .Operation = "tc-bars-import", .Folder = read.MainFile, .Items = read.Buttons, .ErrorText = problem})
+        End If
         Return problem
     End Function
 
@@ -329,6 +397,18 @@ Public NotInheritable Class SettingsPageAdvanced
                     .LtrValue = True,
                     .Value = Function() If(TcMainFile(store), CommanderText.T("adv.tc.notFound"))
                 },
+                New ChoiceSetting("tc-session", CommanderText.T("row.adv.tcSession")) With {
+                    .Description = CommanderText.T("row.adv.tcSession.hint"),
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-session",
+                    .Choices = Function() New ChoiceItem() {New ChoiceItem("", CommanderText.T("adv.tc.sessionAuto"))}.Concat(SessionChoices(store).Skip(1)).ToArray(),
+                    .Read = Function() CurrentSessionChoice(store),
+                    .Write = Sub(v)
+                                 store.PcPart.SetString(PointedTcSetting, If(String.IsNullOrWhiteSpace(v), Nothing, v.Trim()))
+                                 store.PcPart.Save()
+                             End Sub,
+                    .DefaultValue = Function() ""
+                },
                 New PathSetting("tc-folder", CommanderText.T("row.adv.tcFolder")) With {
                     .Description = CommanderText.T("row.adv.tcFolder.hint"),
                     .Keywords = SettingsTexts.Words("kw.tc"),
@@ -341,6 +421,21 @@ Public NotInheritable Class SettingsPageAdvanced
                                  store.PcPart.Save()
                              End Sub,
                     .DefaultValue = Function() ""
+                },
+                New ActionSetting("tc-browse-ini", CommanderText.T("row.adv.tcBrowseIni")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-browse-ini",
+                    .Commands = {
+                        New KitCommand("tc-browse-ini", CommanderText.T("row.adv.tcBrowseIni"),
+                                       Function(ctx)
+                                           Dim picked = PickIniFile()
+                                           If Not String.IsNullOrWhiteSpace(picked) Then
+                                               store.PcPart.SetString(PointedTcSetting, picked.Trim())
+                                               store.PcPart.Save()
+                                           End If
+                                           Return If(ctx.Session Is Nothing, Task.CompletedTask, ctx.Session.RefreshAsync())
+                                       End Function) With {.Glyph = "action.open"}
+                    }
                 },
                 New ActionSetting("tc-read-again", CommanderText.T("row.adv.tcRead")) With {
                     .HelpAnchor = "tc-read-again",
@@ -357,6 +452,41 @@ Public NotInheritable Class SettingsPageAdvanced
             .InitiallyOpen = True,
             .Flow = GroupFlow.OneColumn,
             .Rows = {
+                New BoolSetting("tc-cat-bars", CommanderText.T("row.adv.tcCatBars")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc", "kw.bars"),
+                    .HelpAnchor = "tc-cat-bars",
+                    .Read = Function() ImportSelection(store).BarsAndPrograms,
+                    .Write = Sub(v) ImportSelection(store).BarsAndPrograms = v,
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("tc-cat-tabs", CommanderText.T("row.adv.tcCatTabs")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-cat-tabs",
+                    .Read = Function() ImportSelection(store).TabsAndWorkspaces,
+                    .Write = Sub(v) ImportSelection(store).TabsAndWorkspaces = v,
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("tc-cat-hotlist", CommanderText.T("row.adv.tcCatHotlist")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-cat-hotlist",
+                    .Read = Function() ImportSelection(store).Hotlist,
+                    .Write = Sub(v) ImportSelection(store).Hotlist = v,
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("tc-cat-keys", CommanderText.T("row.adv.tcCatKeys")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-cat-keys",
+                    .Read = Function() ImportSelection(store).Keys,
+                    .Write = Sub(v) ImportSelection(store).Keys = v,
+                    .DefaultValue = Function() True
+                },
+                New BoolSetting("tc-cat-colours", CommanderText.T("row.adv.tcCatColours")) With {
+                    .Keywords = SettingsTexts.Words("kw.tc"),
+                    .HelpAnchor = "tc-cat-colours",
+                    .Read = Function() ImportSelection(store).ColoursAndLayout,
+                    .Write = Sub(v) ImportSelection(store).ColoursAndLayout = v,
+                    .DefaultValue = Function() True
+                },
                 New BoolSetting("tc-full-preview", CommanderText.T("row.adv.tcFullPreview")) With {
                     .Description = CommanderText.T("row.adv.tcFullPreview.hint"),
                     .Keywords = SettingsTexts.Words("kw.tc"),
@@ -369,8 +499,13 @@ Public NotInheritable Class SettingsPageAdvanced
                 New InfoSetting("tc-preview", CommanderText.T("row.adv.tcPreview")) With {
                     .HelpAnchor = "tc-preview",
                     .Value = Function()
+                                 Dim w = context.Window.Invoke()
+                                 Dim barSet As TcBarSet = Nothing
+                                 If ImportSelection(store).BarsAndPrograms AndAlso w IsNot Nothing Then
+                                     TcBarsPreview(w, barSet)
+                                 End If
                                  Dim s As TcSettings = Nothing
-                                 Return String.Join(Environment.NewLine, TcPreview(store, s, FullPreviewShown(store)))
+                                 Return String.Join(Environment.NewLine, TcPreview(store, s, FullPreviewShown(store), w?.ColumnRegistry, barSet))
                              End Function
                 },
                 New ActionSetting("tc-take-over", CommanderText.T("row.adv.tcTake")) With {
@@ -381,18 +516,29 @@ Public NotInheritable Class SettingsPageAdvanced
                         New KitCommand("tc-take-over", CommanderText.T("row.adv.tcTake"),
                                        Function(ctx)
                                            Dim w = context.Window.Invoke()
+                                           Dim sel = ImportSelection(store)
                                            w.SavePanels()
-                                           Dim problem = TakeOver(store, If(w.Slot Is Nothing, 0, w.Slot.Number))
+                                           Dim problem As String = Nothing
+                                           If sel.AnyCoreSelected Then
+                                               problem = TakeOver(store, If(w.Slot Is Nothing, 0, w.Slot.Number), w.ColumnRegistry, sel)
+                                           End If
                                            If problem Is Nothing Then
-                                               SetFullPreviewShown(store, False)
-                                               Dim barProblem = TakeInTcBars(w)
-                                               If barProblem IsNot Nothing Then ctx.Session?.Notify(barProblem, Tone.Warning)
-                                               w.ReloadFromStore()
+                                               If sel.AnyCoreSelected Then
+                                                   w.Log.Add(New ActivityEvent() With {.Name = "action", .Operation = "tc-takeover", .Folder = If(TcMainFile(store), ""), .Result = "ok"})
+                                                   SetFullPreviewShown(store, False)
+                                               End If
+                                               Dim barProblem As String = Nothing
+                                               If sel.BarsAndPrograms Then
+                                                   barProblem = TakeInTcBars(w)
+                                                   If barProblem IsNot Nothing Then ctx.Session?.Notify(barProblem, Tone.Warning)
+                                               End If
+                                               If sel.AnyCoreSelected OrElse barProblem Is Nothing Then w.ReloadFromStore()
                                            Else
+                                               w.Log.Add(New ActivityEvent() With {.Name = "failed", .Operation = "tc-takeover", .Folder = If(TcMainFile(store), ""), .ErrorText = problem})
                                                ctx.Session?.Notify(problem, Tone.Warning)
                                            End If
                                            Return If(ctx.Session Is Nothing, Task.CompletedTask, ctx.Session.RefreshAsync())
-                                       End Function) With {.CanRun = Function(ctx) TcMainFile(store) IsNot Nothing}
+                                       End Function) With {.CanRun = Function(ctx) TcMainFile(store) IsNot Nothing AndAlso ImportSelection(store).AnySelected}
                     }
                 },
                 New ActionSetting("tc-undo", CommanderText.T("row.adv.tcUndo")) With {

@@ -189,3 +189,32 @@ func TestGuardrails_UnsupportedRefusal(t *testing.T) {
 		t.Fatal("expected delete to refuse --max-duration")
 	}
 }
+
+func TestGuardrails_PruneKeepsMaxFiles(t *testing.T) {
+	for _, verb := range []string{"prune", "retention"} {
+		filtered, caps, err := extractGuardrailFlags([]string{verb, "logs", "--max-files", "5", "--max-bytes", "1KB", "--max-duration", "2s"})
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", verb, err)
+		}
+		if caps.MaxFiles != 0 || caps.MaxBytes != 1024 || caps.MaxDuration != 2*time.Second {
+			t.Fatalf("%s: unexpected caps: %+v", verb, caps)
+		}
+		want := []string{verb, "logs", "--max-files", "5"}
+		if strings.Join(filtered, "|") != strings.Join(want, "|") {
+			t.Fatalf("%s: filtered=%v want %v", verb, filtered, want)
+		}
+
+		filteredEq, capsEq, err := extractGuardrailFlags([]string{verb, "logs", "--max-files=0"})
+		if err != nil {
+			t.Fatalf("%s inline zero: unexpected error: %v", verb, err)
+		}
+		if capsEq.MaxFiles != 0 || strings.Join(filteredEq, "|") != verb+"|logs|--max-files=0" {
+			t.Fatalf("%s inline zero: caps=%+v filtered=%v", verb, capsEq, filteredEq)
+		}
+	}
+
+	filteredDel, capsDel, err := extractGuardrailFlags([]string{"delete", "logs", "--max-files", "5"})
+	if err != nil || capsDel.MaxFiles != 5 || strings.Join(filteredDel, "|") != "delete|logs" {
+		t.Fatalf("delete: err=%v caps=%+v filtered=%v", err, capsDel, filteredDel)
+	}
+}

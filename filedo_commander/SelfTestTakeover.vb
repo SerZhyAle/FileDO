@@ -160,7 +160,8 @@ Friend Module SelfTestTakeover
         Dim drawn = SchemeLibrary.Effective(scheme, False, False)
         Check("tc:scheme-lifted-readable", drawn IsNot Nothing AndAlso drawn.FailingPairs().Count = 0,
               If(drawn Is Nothing, "no scheme", String.Join("; ", drawn.FailingPairs())))
-        Check("tc:preview-lines", TcTakeover.PreviewLines(s).Count = 6 + dropped.Count)
+        Check("tc:preview-lines", TcTakeover.PreviewLines(s).Count = 7 + dropped.Count AndAlso
+              TcTakeover.PreviewLines(s, "en").Contains("Saved searches: 2"))
 
         ' Take over into a scratch settings folder, then undo.
         Dim store As New SettingsStore(Path.Combine(scratch, "tc-settings"), "SELFTEST")
@@ -299,8 +300,12 @@ Friend Module SelfTestTakeover
         ConfigExtras(scratch, registry)
         LayoutFlags(scratch, registry)
         ColumnsAndAssociations(scratch, registry)
+        CustomColumnsMigration(scratch, registry)
         RepeatableDiffAndSideBySide(scratch, registry)
         CrossFamilyPreviewAndRepeatUndo(scratch, registry)
+        MultiSessionDiscovery(scratch)
+        RichSessionAndUndo(scratch, registry)
+        SelectiveCategoryImport(scratch, registry)
 
         ' Refusals: a binary file, a foreign ini, a missing file - each with a plain message.
         Dim binary = Path.Combine(scratch, "tc-binary.ini")
@@ -328,9 +333,9 @@ Friend Module SelfTestTakeover
         "[CustomFields]", "Titles=Sizes and dates|Media|Plugins only",
         "Contents1=[=tc.size.bytes]\n[=tc.writedate]\n[=tc.creationdate.yMD]",
         "Headers1=Bytes\nChanged\nMade", "Widths1=200,80,110,120",
-        "Contents2=[=tc.size]\n[=id3.Artist]\n[=tc.attributes]\n[=tc.writedate] [=tc.writetime]\n[=tc.accessdate]",
-        "Headers2=Size\nArtist\nAttr\nWhen\nOpened", "Widths2=-100,70,120,60,80,90",
-        "Contents3=[=id3.Title]",
+        "Contents2=[=tc.size]\n[=shelldetails.Rating]\n[=tc.attributes]\n[=tc.writedate] [=tc.writetime]\n[=tc.accessdate]",
+        "Headers2=Size\nRating\nAttr\nWhen\nOpened", "Widths2=-100,70,120,60,80,90",
+        "Contents3=[=shelldetails.Subject]",
         "[Associations]",
         "Filter1=*.txt *.log", "Filter1_open=***CM_LIST %1",
         "Filter2=*.docx", "Filter2_open=**",
@@ -401,7 +406,7 @@ Friend Module SelfTestTakeover
             Dim culture = Globalization.CultureInfo.CurrentCulture
             Dim expected As String() = {
                 String.Format(culture, t("tc.takeover.views"), 2, 1, 5, 4),
-                String.Format(culture, t("tc.takeover.notTakenColumn"), "[=id3.Artist]", "Media", t("tc.column.plugin")),
+                String.Format(culture, t("tc.takeover.notTakenColumn"), "[=shelldetails.Rating]", "Media", t("tc.column.plugin")),
                 String.Format(culture, t("tc.takeover.notTakenView"), "Plugins only", t("tc.view.noColumns")),
                 String.Format(culture, t("tc.takeover.notTakenViewKey"), "Ctrl+1", "Sizes and dates", t("tc.view.keyTaken")),
                 String.Format(culture, t("tc.takeover.assoc"), 1, 1, 4),
@@ -459,6 +464,233 @@ Friend Module SelfTestTakeover
         Check("tc:columns-undo-restored", SameJsonObject(beforeShared, afterShared) AndAlso undone.FindById("tc-view-1") Is Nothing AndAlso
               undone.FindById("mine") IsNot Nothing AndAlso undone.FindById("music-tags").Visible)
         Check("tc:columns-source-untouched", File.ReadAllBytes(main).SequenceEqual(sourceBefore))
+    End Sub
+
+    ' FILEDO-0690: synthetic provider for verifying direct [=<addonId>.<fieldId>] mapping without spawning processes.
+    Private NotInheritable Class FakeAddonColumnProvider
+        Implements IColumnProvider
+
+        Private ReadOnly _fields As ColumnFieldDef() = {
+            New ColumnFieldDef("addon.customext", "score", "", "Score", ColumnValueKind.Number, ColumnAlign.Right, 70, False)
+        }
+
+        Public ReadOnly Property ProviderId As String Implements IColumnProvider.ProviderId
+            Get
+                Return "addon.customext"
+            End Get
+        End Property
+
+        Public ReadOnly Property IsAsync As Boolean Implements IColumnProvider.IsAsync
+            Get
+                Return False
+            End Get
+        End Property
+
+        Public Function Fields() As IReadOnlyList(Of ColumnFieldDef) Implements IColumnProvider.Fields
+            Return _fields
+        End Function
+
+        Public Function ReadValue(folder As String, item As PanelItem, fieldName As String,
+                                  culture As Globalization.CultureInfo, options As LookOptions,
+                                  ct As Threading.CancellationToken) As ColumnValue Implements IColumnProvider.ReadValue
+            Return ColumnValue.EmptyValue()
+        End Function
+    End Class
+
+    ' FILEDO-0690: WDX/built-in/extension field mapping, standard two-leading & negative right-aligned widths,
+    ' [ViewModes] and [left]/[right] sort settings, live view key collision checks, repeat import, Undo, and read-only TC files.
+    Private Sub CustomColumnsMigration(scratch As String, registry As ActionRegistry)
+        Dim tc = Path.Combine(scratch, "tc-colmig")
+        Dim subDir = Path.Combine(tc, "User")
+        Directory.CreateDirectory(subDir)
+        Dim customFieldsPath = Path.Combine(subDir, "CustomFields.ini")
+        Dim viewModesPath = Path.Combine(subDir, "ViewModes.ini")
+        Dim mainPath = Path.Combine(tc, "wincmd.ini")
+
+        Dim customFieldsLines As String() = {
+            "[CustomFields]",
+            "Titles=Facts and sizes|Media ext|Sort skipped|Sort unsorted|Key check",
+            "Contents1=[=tc.versionstring]\n[=dirsizecalc.size]\n[=ntlinks.hlcnt]\n[=ntlinks.objtype]\n[=ntlinks.rp_target]\n[=crc32tag.crc32]\n[=exif.dateoriginal]\n[=id3.artist]\n[=id3.title]",
+            "Headers1=Ver\nDirSize\nLinks\nLinkType\nTarget\nCRC\nTaken\nArtist\nTitle",
+            "Widths1=180,45,-95,120,-75,100,150,-85,130,140,145",
+            "Contents2=[=shelldetails.Rating]\n[=exif.Model]\n[=imgsize.Width]\n[=mediainfo.Duration]\n[=xpdfsearch.Number of Pages]\n[=customext.score]",
+            "Headers2=Rating\nCamera\nW\nLen\nPages\nScore",
+            "Widths2=180,45,80,115,-65,90,-60,-70",
+            "Contents3=[=shelldetails.Subject]\n[=tc.size]",
+            "Headers3=Subj\nSize",
+            "Widths3=180,45,100,-90",
+            "Contents4=[=tc.size]",
+            "Headers4=Size",
+            "Widths4=180,45,-90",
+            "Contents5=[=tc.extension]\n[=tc.size]",
+            "Headers5=Ext\nSize",
+            "Widths5=180,45,55,-85"
+        }
+        Dim viewModesLines As String() = {
+            "[ViewModes]",
+            "0_options=101|101|1||-1|-1|-1|-1|-1",
+            "1_options=102|100|0||-1|-1|-1|-1|-1",
+            "2_options=103|4|0||-1|-1|-1|-1|-1"
+        }
+        Dim mainLines As String() = {
+            "[Configuration]", "DarkMode=0",
+            "[CustomFields]", "RedirectSection=%COMMANDER_PATH%\User\CustomFields.ini",
+            "[ViewModes]", "RedirectSection=%COMMANDER_PATH%\User\ViewModes.ini",
+            "[Shortcuts]",
+            "CS+F8=cm_SrcCustomView1",
+            "CS+F9=cm_SrcCustomView2",
+            "CS+F10=cm_SrcCustomView5",
+            "[left]", "path=C:\Sample\", "viewmode=100", "sortorder=2", "negative sortorder=1",
+            "[right]", "path=D:\Other\", "viewmode=104", "sortorder=1", "negative sortorder=0"
+        }
+        File.WriteAllText(customFieldsPath, String.Join(vbCrLf, customFieldsLines) & vbCrLf, New UTF8Encoding(False))
+        File.WriteAllText(viewModesPath, String.Join(vbCrLf, viewModesLines) & vbCrLf, New UTF8Encoding(False))
+        File.WriteAllText(mainPath, String.Join(vbCrLf, mainLines) & vbCrLf, New UTF8Encoding(False))
+
+        Dim beforeCustom = File.ReadAllBytes(customFieldsPath)
+        Dim beforeModes = File.ReadAllBytes(viewModesPath)
+        Dim beforeMain = File.ReadAllBytes(mainPath)
+
+        ' Build registry with built-in providers + starter image/video/doc add-ons + synthetic customext add-on (no child process spawned).
+        Dim fullReg = ColumnProviderRegistry.CreateDefault()
+        For Each def In StarterColumnAddons.LoadDefinitions()
+            fullReg.Register(New AddonColumnProvider(def))
+        Next
+        fullReg.Register(New FakeAddonColumnProvider())
+
+        Dim problem As String = Nothing
+        Dim sFull = TcReader.Read(mainPath, registry, problem, fullReg)
+        If sFull Is Nothing Then
+            Check("tc:colmig-builtin-fields", False, problem)
+            Return
+        End If
+
+        Dim v1 = sFull.ColumnViews.FirstOrDefault(Function(v) v.Number = 1)
+        Dim v2 = sFull.ColumnViews.FirstOrDefault(Function(v) v.Number = 2)
+        Dim v3 = sFull.ColumnViews.FirstOrDefault(Function(v) v.Number = 3)
+        Dim v4 = sFull.ColumnViews.FirstOrDefault(Function(v) v.Number = 4)
+        Dim v5 = sFull.ColumnViews.FirstOrDefault(Function(v) v.Number = 5)
+
+        Dim expectedV1 = {StandardColumnProvider.NameField, "filedo.fileVersion", "filedo.folderSize", "filedo.hardLinks",
+                          "filedo.linkType", "filedo.linkTarget", "filedo.crc32", "fact.dateTaken", "fact.artist", "fact.title"}
+        Check("tc:colmig-builtin-fields", v1 IsNot Nothing AndAlso v1.Taken AndAlso
+              v1.Columns.Select(Function(c) c.FieldId).SequenceEqual(expectedV1) AndAlso v1.Skipped.Count = 0,
+              If(v1 Is Nothing, "missing v1", String.Join(",", v1.Columns.Select(Function(c) c.FieldId))))
+
+        Dim expectedV2 = {StandardColumnProvider.NameField, "addon.image.camera", "addon.image.width",
+                          "addon.video.duration", "addon.doc.pages", "addon.customext.score"}
+        Check("tc:colmig-extensions-installed", v2 IsNot Nothing AndAlso v2.Taken AndAlso
+              v2.Columns.Select(Function(c) c.FieldId).SequenceEqual(expectedV2) AndAlso
+              v2.Skipped.Count = 1 AndAlso v2.Skipped(0).Source = "[=shelldetails.Rating]" AndAlso
+              v2.Skipped(0).ReasonKey = "tc.column.plugin",
+              If(v2 Is Nothing, "missing v2", String.Join(",", v2.Columns.Select(Function(c) c.FieldId))))
+
+        ' Built-in-only registry: known starter extension fields must report extensionNotInstalled with 5-language preview text.
+        Dim builtInOnlyReg = ColumnProviderRegistry.CreateDefault()
+        Dim sMissing = TcReader.Read(mainPath, registry, problem, builtInOnlyReg)
+        Dim m2 = sMissing?.ColumnViews.FirstOrDefault(Function(v) v.Number = 2)
+        Dim extReasonsOk = m2 IsNot Nothing AndAlso
+                           m2.Skipped.Any(Function(sk) sk.Source = "[=exif.Model]" AndAlso sk.ReasonKey = "tc.column.extensionNotInstalled") AndAlso
+                           m2.Skipped.Any(Function(sk) sk.Source = "[=mediainfo.Duration]" AndAlso sk.ReasonKey = "tc.column.extensionNotInstalled") AndAlso
+                           m2.Skipped.Any(Function(sk) sk.Source = "[=xpdfsearch.Number of Pages]" AndAlso sk.ReasonKey = "tc.column.extensionNotInstalled") AndAlso
+                           m2.Skipped.Any(Function(sk) sk.Source = "[=shelldetails.Rating]" AndAlso sk.ReasonKey = "tc.column.plugin")
+        Dim extLangOk = extReasonsOk
+        If extLangOk Then
+            For Each lang In SharedPrefs.Languages
+                Dim lines = TcTakeover.PreviewLines(sMissing, lang)
+                Dim expected = String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("tc.takeover.notTakenColumn", lang),
+                                             "[=exif.Model]", "Media ext", CommanderText.T("tc.column.extensionNotInstalled", lang))
+                If Not lines.Contains(expected) OrElse CommanderText.T("tc.column.extensionNotInstalled", lang).StartsWith("tc.", StringComparison.Ordinal) Then
+                    extLangOk = False
+                    Exit For
+                End If
+            Next
+        End If
+        Check("tc:colmig-extensions-missing", extLangOk, If(m2 Is Nothing, "missing m2", String.Join(",", m2.Skipped.Select(Function(sk) sk.Source & ":" & sk.ReasonKey))))
+
+        ' Standard 2-leading widths (Name,Ext,...) and negative right-aligned widths.
+        Check("tc:colmig-widths-order-labels", v1 IsNot Nothing AndAlso
+              v1.Columns(1).Title = "Ver" AndAlso v1.Columns(1).WidthDips = 95 AndAlso v1.Columns(1).Align = ColumnAlign.Right AndAlso
+              v1.Columns(2).Title = "DirSize" AndAlso v1.Columns(2).WidthDips = 120 AndAlso v1.Columns(2).Align = ColumnAlign.Right AndAlso
+              v1.Columns(3).Title = "Links" AndAlso v1.Columns(3).WidthDips = 75 AndAlso v1.Columns(3).Align = ColumnAlign.Right AndAlso
+              v1.Columns(6).Title = "CRC" AndAlso v1.Columns(6).WidthDips = 85 AndAlso v1.Columns(6).Align = ColumnAlign.Right AndAlso
+              v1.Columns(9).Title = "Title" AndAlso v1.Columns(9).WidthDips = 145 AndAlso v1.Columns(9).Align = ColumnAlign.Left,
+              If(v1 Is Nothing, "missing v1", $"w1={v1.Columns(1).WidthDips}/{v1.Columns(1).Align}; w2={v1.Columns(2).WidthDips}/{v1.Columns(2).Align}; w9={v1.Columns(9).WidthDips}"))
+
+        ' Sort settings from [ViewModes] (with skipped column compaction) and [left]/[right] fallback + 5-language notes.
+        Dim sortOk = v1 IsNot Nothing AndAlso v1.SortFieldId = StandardColumnProvider.SizeField AndAlso v1.SortDescending AndAlso v1.SortNotTakenKey = "" AndAlso
+                     v2 IsNot Nothing AndAlso v2.SortFieldId = "addon.image.camera" AndAlso v2.SortDescending AndAlso v2.SortNotTakenKey = "" AndAlso
+                     v3 IsNot Nothing AndAlso v3.SortFieldId = StandardColumnProvider.NameField AndAlso Not v3.SortDescending AndAlso v3.SortNotTakenKey = "tc.view.sortColumnSkipped" AndAlso
+                     v4 IsNot Nothing AndAlso v4.SortFieldId = StandardColumnProvider.NameField AndAlso Not v4.SortDescending AndAlso v4.SortNotTakenKey = "tc.view.sortUnsupported" AndAlso
+                     v5 IsNot Nothing AndAlso v5.SortFieldId = StandardColumnProvider.ExtField AndAlso Not v5.SortDescending AndAlso v5.SortNotTakenKey = ""
+        Dim sortLangOk = sortOk
+        If sortLangOk Then
+            For Each lang In SharedPrefs.Languages
+                Dim lines = TcTakeover.PreviewLines(sFull, lang)
+                Dim expSkip = String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("tc.takeover.notTakenViewSort", lang),
+                                            "Sort skipped", CommanderText.T("tc.view.sortColumnSkipped", lang))
+                Dim expUnsup = String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("tc.takeover.notTakenViewSort", lang),
+                                             "Sort unsorted", CommanderText.T("tc.view.sortUnsupported", lang))
+                If Not lines.Contains(expSkip) OrElse Not lines.Contains(expUnsup) Then
+                    sortLangOk = False
+                    Exit For
+                End If
+            Next
+        End If
+        Check("tc:colmig-sort-preserved", sortLangOk,
+              $"v1={v1?.SortFieldId}/{v1?.SortDescending}; v2={v2?.SortFieldId}/{v2?.SortDescending}; v3={v3?.SortNotTakenKey}; v4={v4?.SortNotTakenKey}; v5={v5?.SortFieldId}")
+
+        ' Live ColumnViewStore shortcut collision check and repeat import self-collision avoidance.
+        Dim store As New SettingsStore(Path.Combine(scratch, "tc-colmig-store"), "SELFTEST-PC")
+        Dim liveViews = ColumnViewStore.DefaultViews()
+        liveViews.Add(New ColumnViewDef() With {.Id = "user-custom", .CustomName = "User Custom", .Visible = True, .Shortcut = "Ctrl+Shift+F9",
+                      .Columns = New List(Of ColumnSpec) From {New ColumnSpec(StandardColumnProvider.NameField, "col.name")}})
+        Dim liveStore As New ColumnViewStore(liveViews)
+        liveStore.Save(store.SharedPart)
+        store.SharedPart.Save()
+        Dim beforeShared = File.ReadAllText(store.SharedPart.FilePath, Encoding.UTF8)
+
+        Dim sLive = TcReader.Read(mainPath, registry, problem, fullReg, liveStore)
+        Dim lv1 = sLive?.ColumnViews.FirstOrDefault(Function(v) v.Number = 1)
+        Dim lv2 = sLive?.ColumnViews.FirstOrDefault(Function(v) v.Number = 2)
+        Dim lv5 = sLive?.ColumnViews.FirstOrDefault(Function(v) v.Number = 5)
+        Dim applied1 = If(sLive Is Nothing, problem, TcTakeover.Apply(store, sLive))
+        store.SharedPart.Reload()
+        Dim afterFirst = ColumnViewStore.Load(store.SharedPart)
+        ' Re-read against the post-import store: tc-view-1's own Ctrl+Shift+F8 must NOT collide with itself.
+        Dim sRepeat = TcReader.Read(mainPath, registry, problem, fullReg, afterFirst)
+        Dim rv1 = sRepeat?.ColumnViews.FirstOrDefault(Function(v) v.Number = 1)
+        Dim rv2 = sRepeat?.ColumnViews.FirstOrDefault(Function(v) v.Number = 2)
+        Check("tc:colmig-keys-and-live-store", lv1 IsNot Nothing AndAlso lv1.Shortcut = "Ctrl+Shift+F8" AndAlso lv1.RefusedChord = "" AndAlso
+              lv2 IsNot Nothing AndAlso lv2.Shortcut = "" AndAlso lv2.RefusedChord = "Ctrl+Shift+F9" AndAlso lv2.RefusedKey = "tc.view.keyTaken" AndAlso
+              lv5 IsNot Nothing AndAlso lv5.Shortcut = "Ctrl+Shift+F10" AndAlso
+              rv1 IsNot Nothing AndAlso rv1.Shortcut = "Ctrl+Shift+F8" AndAlso rv1.RefusedChord = "" AndAlso
+              rv2 IsNot Nothing AndAlso rv2.RefusedChord = "Ctrl+Shift+F9",
+              $"lv1={lv1?.Shortcut}; lv2={lv2?.RefusedChord}; rv1={rv1?.Shortcut}/{rv1?.RefusedChord}; rv2={rv2?.RefusedChord}")
+
+        ' Apply persisted columns/labels/widths/align/sort/shortcuts; repeat apply is idempotent; Undo restores exact JSON; TC files untouched.
+        Dim applied2 = If(sRepeat Is Nothing, problem, TcTakeover.Apply(store, sRepeat))
+        store.SharedPart.Reload()
+        Dim afterRepeat = ColumnViewStore.Load(store.SharedPart)
+        Dim tv1 = afterRepeat.FindById("tc-view-1")
+        Dim tv2 = afterRepeat.FindById("tc-view-2")
+        Dim tv5 = afterRepeat.FindById("tc-view-5")
+        Dim persistedOk = applied1 Is Nothing AndAlso applied2 Is Nothing AndAlso
+                          afterRepeat.Views.Where(Function(v) v.Id.StartsWith(TcColumnView.IdPrefix, StringComparison.Ordinal)).Count() = 5 AndAlso
+                          afterRepeat.Views.Count = afterFirst.Views.Count AndAlso
+                          tv1 IsNot Nothing AndAlso tv1.SortFieldId = StandardColumnProvider.SizeField AndAlso tv1.SortDescending AndAlso
+                          tv1.Shortcut = "Ctrl+Shift+F8" AndAlso tv1.Columns(1).WidthDips = 95 AndAlso tv1.Columns(1).Align = ColumnAlign.Right AndAlso
+                          tv2 IsNot Nothing AndAlso tv2.SortFieldId = "addon.image.camera" AndAlso tv2.SortDescending AndAlso tv2.Shortcut = "" AndAlso
+                          tv5 IsNot Nothing AndAlso tv5.SortFieldId = StandardColumnProvider.ExtField AndAlso Not tv5.SortDescending AndAlso tv5.Shortcut = "Ctrl+Shift+F10" AndAlso
+                          afterRepeat.FindById("user-custom").Shortcut = "Ctrl+Shift+F9"
+        Dim undone = TcTakeover.Undo(store)
+        store.SharedPart.Reload()
+        Dim afterUndo = File.ReadAllText(store.SharedPart.FilePath, Encoding.UTF8)
+        Dim sourcesUntouched = File.ReadAllBytes(customFieldsPath).SequenceEqual(beforeCustom) AndAlso
+                               File.ReadAllBytes(viewModesPath).SequenceEqual(beforeModes) AndAlso
+                               File.ReadAllBytes(mainPath).SequenceEqual(beforeMain)
+        Check("tc:colmig-apply-repeat-undo-readonly", persistedOk AndAlso undone AndAlso SameJsonObject(beforeShared, afterUndo) AndAlso sourcesUntouched,
+              $"persisted={persistedOk}; undone={undone}; untouched={sourcesUntouched}")
     End Sub
 
     ' FILEDO-1537: sanitized last-read snapshot, repeatable change-only diff preview, full preview toggle,
@@ -1158,6 +1390,283 @@ Friend Module SelfTestTakeover
             Check("tc:scheme-refusals-localized", allOk, String.Join("; ", failures))
         Finally
             SharedPrefs.LanguageOverride = savedLang
+        End Try
+    End Sub
+
+    ' FILEDO-1623: multi-install session discovery (pointed, running, HKCU, HKLM/WOW6432Node, duplicates),
+    ' read-only check, and Settings -> Total Commander session selector + browse rows.
+    Private Sub MultiSessionDiscovery(scratch As String)
+        Dim d1 = Path.Combine(scratch, "tc-ms-1")
+        Dim d2 = Path.Combine(scratch, "tc-ms-2")
+        Dim d3 = Path.Combine(scratch, "tc-ms-3")
+        For Each d In {d1, d2, d3}
+            Directory.CreateDirectory(d)
+            File.WriteAllText(Path.Combine(d, TcFolder.MainFileName), "[Configuration]" & vbCrLf & "DarkMode=0" & vbCrLf, Encoding.UTF8)
+        Next
+        File.WriteAllBytes(Path.Combine(d2, "TOTALCMD64.EXE"), {&H4D, &H5A})
+        Dim snap = {d1, d2, d3}.ToDictionary(Function(d) d, Function(d) File.ReadAllBytes(Path.Combine(d, TcFolder.MainFileName)))
+        Dim savedOverride = TcFolder.DiscoverCandidatesOverride
+        Dim store As New SettingsStore(Path.Combine(scratch, "tc-ms-store"), "SELFTEST-PC")
+        Dim host = New CommanderKitHost(store)
+        Dim owner As New CommanderWindow(store)
+        Try
+            TcFolder.DiscoverCandidatesOverride = Function() New List(Of KeyValuePair(Of TcSessionSource, String)) From {
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.Running, d2),
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryUser, d1),
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryMachine, d3),
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryMachine, Path.Combine(d2, TcFolder.MainFileName)),
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.DefaultInstall, Path.Combine(scratch, "tc-ms-missing"))
+            }
+            Dim all = TcFolder.FindAll()
+            Dim findFirst = TcFolder.Find()
+            Dim withPointed = TcFolder.FindAll(d3)
+            Dim ok = all.Count = 3 AndAlso
+                     String.Equals(all(0).MainFile, Path.GetFullPath(Path.Combine(d2, TcFolder.MainFileName)), StringComparison.OrdinalIgnoreCase) AndAlso
+                     all(0).Source = TcSessionSource.Running AndAlso
+                     all(0).Executable IsNot Nothing AndAlso
+                     all(1).Source = TcSessionSource.RegistryUser AndAlso
+                     all(2).Source = TcSessionSource.RegistryMachine AndAlso
+                     String.Equals(findFirst, all(0).MainFile, StringComparison.OrdinalIgnoreCase) AndAlso
+                     withPointed.Count = 3 AndAlso withPointed(0).Source = TcSessionSource.Pointed AndAlso
+                     all(0).DisplayLabel("en").Contains(all(0).MainFile, StringComparison.Ordinal)
+            Dim choices = SettingsPageAdvanced.SessionChoices(store)
+            Dim context As New SettingsContext With {.Host = host, .Window = Function() owner}
+            Dim rows = CommanderSettings.AllRows(CommanderSettings.Entry("total-commander").Build(context)).ToList()
+            Dim hasSessionRow = rows.OfType(Of Sza.UiKit.Model.ChoiceSetting)().Any(Function(r) r.Id = "tc-session")
+            Dim hasBrowseRow = rows.OfType(Of Sza.UiKit.Model.ActionSetting)().Any(Function(r) r.Id = "tc-browse-ini")
+            Dim unchanged = snap.All(Function(kv) File.ReadAllBytes(Path.Combine(kv.Key, TcFolder.MainFileName)).SequenceEqual(kv.Value))
+            Check("tc:multi-session-discovery", ok AndAlso choices.Length = 4 AndAlso hasSessionRow AndAlso hasBrowseRow AndAlso unchanged,
+                  $"count={all.Count}; choices={choices.Length}; sessionRow={hasSessionRow}; browseRow={hasBrowseRow}; unchanged={unchanged}")
+        Finally
+            TcFolder.DiscoverCandidatesOverride = savedOverride
+            owner.Close()
+            host.Dispose()
+        End Try
+    End Sub
+
+    ' FILEDO-1623: locked tabs, custom captions, panel view/sort, .tab workspaces, folder & command history,
+    ' saved searches, sanitized snapshot, and atomic Undo round-trip (pre-existing and absent saved-searches.json).
+    Private Sub RichSessionAndUndo(scratch As String, registry As ActionRegistry)
+        Dim tc = Path.Combine(scratch, "tc-rich")
+        Dim tabsDir = Path.Combine(tc, "Tabs")
+        Directory.CreateDirectory(tabsDir)
+        Dim mainPath = Path.Combine(tc, TcFolder.MainFileName)
+        Dim mainText = String.Join(vbCrLf,
+            "[Configuration]", "DarkMode=0", "TabDir=%COMMANDER_PATH%\Tabs",
+            "[DirMenu]", "menu1=Fav", "cmd1=cd C:\Fav",
+            "[Shortcuts]", "F2=cm_RenameSingleFile",
+            "[Colors]", "BackColor=16777215", "ForeColor=0",
+            "[left]", "path=C:\ActiveL\", "viewmode=0", "sortorder=2", "negative sortorder=1",
+            "[lefttabs]", "0_path=C:\Alpha\*.*", "0_caption=Alpha Tab", "0_options=1|0|0|0|0|1|0|",
+            "1_path=C:\Beta\", "1_options=1|0|0|0|0|0|0|", "activetab=1", "activelocked=1", "activecaption=Active L",
+            "[right]", "path=D:\ActiveR\", "viewmode=4", "sortorder=3", "negative sortorder=0",
+            "[righttabs]", "0_path=D:\Gamma\", "0_caption=Gamma", "0_options=1|0|0|0|0|2|0|", "activetab=0",
+            "[LeftHistory]", "0=C:\HistL1", "1=C:\HistL2", "2=::shell-item", "3=C:\HistL1",
+            "[RightHistory]", "0=D:\HistR1", "1=D:\HistR2",
+            "[Command line]", "0=dir /a", "1=7z.exe a -psecret out.7z a.txt", "2=echo hi",
+            "[searches]",
+            "Logs_SearchFor=*.log|*.bak",
+            "Logs_SearchIn=C:\Logs",
+            "Logs_SearchText=ERROR",
+            "Logs_SearchFlags=2|110110000001|01.01.2025|31.12.2026|||1|10|1|22220|0000|") & vbCrLf
+        File.WriteAllText(mainPath, mainText, New UTF8Encoding(False))
+        Dim tabPath = Path.Combine(tabsDir, "Work.tab")
+        Dim tabText = String.Join(vbCrLf,
+            "[activetabs]", "0_path=C:\WorkL\*.*", "0_caption=Work Cap", "0_options=0|1|1|0|0|1|0|", "activetab=0",
+            "[inactivetabs]", "0_path=D:\WorkR\", "activetab=0") & vbCrLf
+        File.WriteAllText(tabPath, tabText, New UTF8Encoding(False))
+        Dim mainBytes = File.ReadAllBytes(mainPath)
+        Dim tabBytes = File.ReadAllBytes(tabPath)
+
+        Dim problem As String = Nothing
+        Dim s = TcReader.Read(mainPath, registry, problem)
+        Dim readOk = s IsNot Nothing AndAlso
+                     s.LockedTabsCount = 3 AndAlso s.CaptionedTabsCount = 3 AndAlso
+                     s.LeftTabItems.Count = 3 AndAlso
+                     s.LeftTabItems(0).Locked AndAlso s.LeftTabItems(0).Caption = "Alpha Tab" AndAlso
+                     s.LeftTabItems(1).Locked AndAlso s.LeftTabItems(1).Caption = "Active L" AndAlso
+                     Not s.LeftTabItems(2).Locked AndAlso
+                     s.RightTabItems.Count = 2 AndAlso
+                     Not s.RightTabItems(0).Locked AndAlso
+                     s.RightTabItems(1).Locked AndAlso s.RightTabItems(1).Caption = "Gamma" AndAlso
+                     s.LeftPanel.ViewMode.HasValue AndAlso s.LeftPanel.ViewMode.Value = PanelViewMode.Brief AndAlso
+                     s.LeftPanel.SortColumn.HasValue AndAlso s.LeftPanel.SortColumn.Value = PanelColumn.Size AndAlso
+                     s.LeftPanel.SortDescending.HasValue AndAlso s.LeftPanel.SortDescending.Value AndAlso
+                     s.RightPanel.ViewMode.HasValue AndAlso s.RightPanel.ViewMode.Value = PanelViewMode.Thumbnails AndAlso
+                     s.RightPanel.SortColumn.HasValue AndAlso s.RightPanel.SortColumn.Value = PanelColumn.Modified AndAlso
+                     s.RightPanel.SortDescending.HasValue AndAlso Not s.RightPanel.SortDescending.Value
+        Check("tc:rich-tabs-and-view", readOk, If(problem, $"locked={s?.LockedTabsCount}; cap={s?.CaptionedTabsCount}"))
+        If s Is Nothing Then Return
+
+        Dim tabObj = New PanelTab("C:\Alpha", True, "Alpha Tab")
+        Dim tabRoundtrip = PanelTab.FromJson(tabObj.ToJson())
+        Check("tc:panel-tab-caption-roundtrip", tabObj.Caption() = "Alpha Tab" AndAlso
+              tabRoundtrip IsNot Nothing AndAlso tabRoundtrip.Locked AndAlso tabRoundtrip.CustomCaption = "Alpha Tab" AndAlso
+              New PanelTab("C:\Alpha", False, New String("Z"c, 40)).Caption().Length = PanelTab.MaxCaption)
+
+        Dim ws = s.Workspaces.FirstOrDefault(Function(w) w.Name = "Work")
+        Dim wsLeft = If(ws Is Nothing, Nothing, PanelState.FromJson(ws.Left, 5))
+        Dim wsOk = ws IsNot Nothing AndAlso wsLeft IsNot Nothing AndAlso wsLeft.Tabs.Count = 1 AndAlso
+                   wsLeft.Tabs(0).Locked AndAlso wsLeft.Tabs(0).CustomCaption = "Work Cap" AndAlso
+                   wsLeft.ViewMode = PanelViewMode.Brief AndAlso wsLeft.SortColumn = PanelColumn.Ext AndAlso wsLeft.SortDescending
+        Dim histOk = s.LeftHistory.SequenceEqual({"C:\HistL1", "C:\HistL2"}) AndAlso
+                     s.RightHistory.SequenceEqual({"D:\HistR1", "D:\HistR2"}) AndAlso
+                     s.CommandHistory.SequenceEqual({"dir /a", "echo hi"})
+        Dim sr = s.SavedSearches.FirstOrDefault(Function(e) e.Name = "Logs")
+        Dim searchOk = sr IsNot Nothing AndAlso sr.Query.NameMask = "*.log" AndAlso sr.Query.ExcludeMasks = "*.bak" AndAlso
+                       sr.Query.Places = "C:\Logs" AndAlso sr.Query.SearchText = "ERROR" AndAlso
+                       sr.Query.MaxDepth.HasValue AndAlso sr.Query.MaxDepth.Value = 1 AndAlso
+                       sr.Query.SearchZipNames AndAlso Not sr.Query.TextIgnoreCase AndAlso
+                       sr.Query.NameIsRegex AndAlso sr.Query.TextRegex AndAlso sr.Query.FindDuplicates AndAlso
+                       sr.Query.MinSizeBytes.HasValue AndAlso sr.Query.MinSizeBytes.Value = 10L * 1024L
+        Check("tc:rich-workspaces-history-searches", wsOk AndAlso histOk AndAlso searchOk,
+              $"ws={wsOk}; hist={histOk}; search={searchOk}")
+
+        Dim snapJson = TcTakeover.SnapshotToJson(TcTakeover.BuildSnapshot(s)).ToJsonString()
+        Dim counts = TcTakeover.Counts(s)
+        Dim forbidden = {"Alpha Tab", "Active L", "HistL1", "dir /a", "C:\Logs", "Work Cap"}
+        Check("tc:rich-snapshot-sanitized-and-counts",
+              Not forbidden.Any(Function(tok) snapJson.Contains(tok, StringComparison.OrdinalIgnoreCase)) AndAlso
+              counts("lockedTabs").GetValue(Of Integer)() = 3 AndAlso
+              counts("captionedTabs").GetValue(Of Integer)() = 3 AndAlso
+              counts("workspaces").GetValue(Of Integer)() = 1 AndAlso
+              counts("leftHistory").GetValue(Of Integer)() = 2 AndAlso
+              counts("rightHistory").GetValue(Of Integer)() = 2 AndAlso
+              counts("commandHistory").GetValue(Of Integer)() = 2 AndAlso
+              counts("savedSearches").GetValue(Of Integer)() = 1 AndAlso
+              counts("panelViews").GetValue(Of Integer)() = 2,
+              counts.ToJsonString())
+
+        ' Apply + Undo with pre-existing saved-searches.json.
+        Dim store1 As New SettingsStore(Path.Combine(scratch, "tc-rich-store-existing"), "SELFTEST-PC")
+        Dim searchPath1 = Path.Combine(store1.Folder, SavedSearchStore.FileName)
+        Directory.CreateDirectory(store1.Folder)
+        Dim seedSearch = New SavedSearchStore(searchPath1)
+        seedSearch.Save("Original", New SearchQuery() With {.NameMask = "*.doc"})
+        Dim origSearchBytes = File.ReadAllBytes(searchPath1)
+        store1.SharedPart.Save()
+        store1.PcPart.Save()
+        Dim apply1 = TcTakeover.Apply(store1, s, 0)
+        store1.SharedPart.Reload()
+        store1.PcPart.Reload()
+        Dim panels1 = WindowPanels.Read(store1.PcPart, 0, 50)
+        Dim ws1 = WorkspaceList.Read(store1.SharedPart)
+        Dim cmd1 As New CommandHistory()
+        cmd1.Load(store1.SharedPart)
+        Dim loadedSearches1 = New SavedSearchStore(searchPath1).LoadAll()
+        Dim appliedOk = apply1 Is Nothing AndAlso
+                        panels1.Left.Tabs(0).Locked AndAlso panels1.Left.Tabs(0).CustomCaption = "Alpha Tab" AndAlso
+                        panels1.Left.ViewMode = PanelViewMode.Brief AndAlso panels1.Left.SortColumn = PanelColumn.Size AndAlso panels1.Left.SortDescending AndAlso
+                        panels1.Left.History.Items.Contains("C:\HistL1") AndAlso
+                        panels1.Right.History.Items.Contains("D:\HistR1") AndAlso
+                        ws1.IndexOf("Work") >= 0 AndAlso
+                        cmd1.Lines.Contains("dir /a") AndAlso Not cmd1.Lines.Any(Function(l) l.Contains("secret", StringComparison.OrdinalIgnoreCase)) AndAlso
+                        loadedSearches1.Any(Function(e) e.Name = "Original") AndAlso loadedSearches1.Any(Function(e) e.Name = "Logs")
+        Dim undo1 = TcTakeover.Undo(store1)
+        store1.SharedPart.Reload()
+        store1.PcPart.Reload()
+        Dim restored1 = undo1 AndAlso File.ReadAllBytes(searchPath1).SequenceEqual(origSearchBytes) AndAlso
+                        WorkspaceList.Read(store1.SharedPart).Items.Count = 0 AndAlso
+                        Not store1.SharedPart.HasKey(CommandHistory.Setting) AndAlso
+                        Not store1.PcPart.HasKey(WindowPanels.KeyFor(0))
+        Check("tc:rich-apply-undo-existing-searches", appliedOk AndAlso restored1,
+              $"applied={appliedOk}; restored={restored1}; err={apply1}")
+
+        ' Apply + Undo when saved-searches.json did not exist originally.
+        Dim store2 As New SettingsStore(Path.Combine(scratch, "tc-rich-store-absent"), "SELFTEST-PC")
+        Dim searchPath2 = Path.Combine(store2.Folder, SavedSearchStore.FileName)
+        Dim apply2 = TcTakeover.Apply(store2, s, 0)
+        Dim created2 = File.Exists(searchPath2)
+        Dim undo2 = TcTakeover.Undo(store2)
+        Dim untouched = File.ReadAllBytes(mainPath).SequenceEqual(mainBytes) AndAlso File.ReadAllBytes(tabPath).SequenceEqual(tabBytes)
+        Check("tc:rich-apply-undo-absent-searches", apply2 Is Nothing AndAlso created2 AndAlso undo2 AndAlso
+              Not File.Exists(searchPath2) AndAlso untouched,
+              $"err={apply2}; created={created2}; undo={undo2}; untouched={untouched}")
+    End Sub
+
+    ' FILEDO-1623: selective category checkboxes, filtered preview, untouched unselected settings, and Undo.
+    Private Sub SelectiveCategoryImport(scratch As String, registry As ActionRegistry)
+        Dim tc = Path.Combine(scratch, "tc-selective")
+        Directory.CreateDirectory(tc)
+        Dim mainPath = Path.Combine(tc, TcFolder.MainFileName)
+        File.WriteAllText(mainPath, String.Join(vbCrLf,
+            "[Configuration]", "DarkMode=1",
+            "[DirMenu]", "menu1=Fav", "cmd1=cd C:\Fav",
+            "[Shortcuts]", "F2=cm_RenameSingleFile",
+            "[Colors]", "BackColor=0", "ForeColor=16777215",
+            "[left]", "path=C:\SelLeft\",
+            "[searches]", "Sel_SearchFor=*.md") & vbCrLf, Encoding.UTF8)
+        Dim p As String = Nothing
+        Dim s = TcReader.Read(mainPath, registry, p)
+        Check("tc:selective-read", s IsNot Nothing, p)
+        If s Is Nothing Then Return
+
+        Dim nonePreview = TcTakeover.PreviewLines(s, TcImportSelection.None(), "en")
+        Check("tc:selective-none-preview", nonePreview.Count = 1 AndAlso nonePreview(0) = CommanderText.T("tc.takeover.nothingSelected", "en"))
+
+        Dim store As New SettingsStore(Path.Combine(scratch, "tc-selective-store"), "SELFTEST-PC")
+        store.SharedPart.SetString(SchemeLibrary.SchemeSetting, "far-manager")
+        store.SharedPart.Save()
+
+        Dim noneErr = TcTakeover.Apply(store, s, 0, TcImportSelection.None())
+        Check("tc:selective-none-noop", noneErr Is Nothing AndAlso Not TcTakeover.CanUndo(store))
+
+        ' Hotlist only.
+        Dim hotSel = TcImportSelection.None()
+        hotSel.Hotlist = True
+        Dim hotErr = TcTakeover.Apply(store, s, 0, hotSel)
+        store.SharedPart.Reload()
+        Dim hotOk = hotErr Is Nothing AndAlso Hotlist.Read(store.SharedPart).Lines.Count = 1 AndAlso
+                    Not store.SharedPart.HasKey(KeyMap.MineSetting) AndAlso
+                    store.SharedPart.GetString(SchemeLibrary.SchemeSetting) = "far-manager" AndAlso
+                    Not File.Exists(Path.Combine(store.Folder, SavedSearchStore.FileName)) AndAlso
+                    TcTakeover.Undo(store) AndAlso Hotlist.Read(store.SharedPart).Lines.Count = 0
+
+        ' Keys only.
+        Dim keySel = TcImportSelection.None()
+        keySel.Keys = True
+        Dim keyErr = TcTakeover.Apply(store, s, 0, keySel)
+        store.SharedPart.Reload()
+        Dim keyOk = keyErr Is Nothing AndAlso store.SharedPart.HasKey(KeyMap.MineSetting) AndAlso
+                    Hotlist.Read(store.SharedPart).Lines.Count = 0 AndAlso
+                    store.SharedPart.GetString(SchemeLibrary.SchemeSetting) = "far-manager" AndAlso
+                    TcTakeover.Undo(store) AndAlso Not store.SharedPart.HasKey(KeyMap.MineSetting)
+
+        ' Tabs & workspaces only.
+        Dim tabSel = TcImportSelection.None()
+        tabSel.TabsAndWorkspaces = True
+        Dim tabErr = TcTakeover.Apply(store, s, 0, tabSel)
+        store.SharedPart.Reload()
+        store.PcPart.Reload()
+        Dim tabOk = tabErr Is Nothing AndAlso store.PcPart.HasKey(WindowPanels.KeyFor(0)) AndAlso
+                    File.Exists(Path.Combine(store.Folder, SavedSearchStore.FileName)) AndAlso
+                    Not store.SharedPart.HasKey(KeyMap.MineSetting) AndAlso
+                    store.SharedPart.GetString(SchemeLibrary.SchemeSetting) = "far-manager" AndAlso
+                    TcTakeover.Undo(store) AndAlso Not store.PcPart.HasKey(WindowPanels.KeyFor(0)) AndAlso
+                    Not File.Exists(Path.Combine(store.Folder, SavedSearchStore.FileName))
+
+        ' Colours & layout only.
+        Dim colSel = TcImportSelection.None()
+        colSel.ColoursAndLayout = True
+        Dim colErr = TcTakeover.Apply(store, s, 0, colSel)
+        store.SharedPart.Reload()
+        Dim colOk = colErr Is Nothing AndAlso store.SharedPart.GetString(SchemeLibrary.SchemeSetting) = TcTakeover.SchemeId AndAlso
+                    Not store.SharedPart.HasKey(KeyMap.MineSetting) AndAlso
+                    Hotlist.Read(store.SharedPart).Lines.Count = 0 AndAlso
+                    Not store.PcPart.HasKey(WindowPanels.KeyFor(0)) AndAlso
+                    TcTakeover.Undo(store) AndAlso store.SharedPart.GetString(SchemeLibrary.SchemeSetting) = "far-manager"
+
+        Dim host = New CommanderKitHost(store)
+        Dim owner As New CommanderWindow(store)
+        Try
+            Dim context As New SettingsContext With {.Host = host, .Window = Function() owner}
+            Dim rows = CommanderSettings.AllRows(CommanderSettings.Entry("total-commander").Build(context)).OfType(Of Sza.UiKit.Model.BoolSetting)().Select(Function(r) r.Id).ToHashSet()
+            Dim uiOk = {"tc-cat-bars", "tc-cat-tabs", "tc-cat-hotlist", "tc-cat-keys", "tc-cat-colours"}.All(Function(id) rows.Contains(id))
+            Check("tc:selective-categories-and-undo", hotOk AndAlso keyOk AndAlso tabOk AndAlso colOk AndAlso uiOk,
+                  $"hot={hotOk}; key={keyOk}; tab={tabOk}; col={colOk}; ui={uiOk}")
+        Finally
+            owner.Close()
+            host.Dispose()
         End Try
     End Sub
 End Module

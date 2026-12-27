@@ -20,6 +20,7 @@ Friend Module CommanderHelpContent
     ' FILEDO-0425: the pages of the jobs surfaces and of FileDO's tools.
     Friend Const JobsStrip As String = "commander-jobs-strip"
     Friend Const JobDetails As String = "commander-job-details"
+    Friend Const JobProgress As String = "commander-job-progress"
     Friend Const Queues As String = "commander-queues"
     Friend Const Clashes As String = "commander-clashes"
     Friend Const Tools As String = "commander-tools"
@@ -277,7 +278,7 @@ Friend Module CommanderHelpContent
             Topic("cset_user_commands", "ucmd-editor"),
             Topic("cset_user_commands", "command-preview")}, "general"),
         SettingsPage("copy-move-delete", "copy-way", "enter-does"),
-        SettingsRows("jobs-queues", "disk-lines", "clash-way", "clash-rule", "queue-rule", "queue-hold", "queue-add"),
+        SettingsRows("jobs-queues", "disk-lines", "progress-window", "clash-way", "clash-rule", "queue-rule", "queue-hold", "queue-add"),
         SettingsRows("history-undo", "history-lines", "undo-all"),
         SettingsRows("when-closes", "on-close", "logon-jobs", "end-notice", "end-sound"),
         SettingsPage("questions", "ask-delete-for-good"),
@@ -383,6 +384,7 @@ Friend Module CommanderHelpContent
             Case Delete : Return "delete"
             Case CommandList : Return "command-list"
             Case UndoList : Return "undo-run"
+            Case JobProgress : Return "rows"
             Case QueuePick : Return "queue-pick"
             Case CloseQuestion : Return "on-close"
             Case Bars : Return "bars"

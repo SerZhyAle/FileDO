@@ -228,6 +228,7 @@ Public Module SelfTestHelp
         ' FILEDO-0425: the small windows of the jobs surfaces open a topic of another page.
         For Each pair In {Tuple.Create(CommanderHelpContent.UndoList, CommanderHelpContent.JobsStrip),
                           Tuple.Create(CommanderHelpContent.QueuePick, CommanderHelpContent.Queues),
+                          Tuple.Create(CommanderHelpContent.JobProgress, CommanderHelpContent.JobDetails),
                           Tuple.Create(CommanderHelpContent.CloseQuestion, CommanderHelpContent.SettingsId("when-closes"))}
             Dim element = CommanderHelpContent.InheritedElement(pair.Item1)
             Dim target = Help.Resolve(pair.Item1)

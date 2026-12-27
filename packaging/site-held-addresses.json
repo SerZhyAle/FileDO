@@ -12,6 +12,7 @@
     "msix/listing/*.txt",
     ".github/workflows/*.yml",
     "winget/*.yaml",
+    "packaging/chocolatey/*.nuspec",
     "filedo_wpf/LinksWpf.vb"
   ],
   "addresses": [
@@ -20,7 +21,8 @@
       "heldBy": [
         "filedo_wpf/LinksWpf.vb",
         "msix/store-listing.md",
-        "winget/SerZhyAle.FileDO.locale.en-US.yaml"
+        "winget/SerZhyAle.FileDO.locale.en-US.yaml",
+        "packaging/chocolatey/filedo.nuspec"
       ]
     },
     {

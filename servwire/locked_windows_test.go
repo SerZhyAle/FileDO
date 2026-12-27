@@ -112,11 +112,11 @@ func TestLockedFileRefused(t *testing.T) {
 
 func TestLockedFileWrongChecksum(t *testing.T) {
 	name := pipeName()
-	l, err := Listen(name, selfSID(t))
+	l, err := ListenForTest(name, selfSID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeListener(t, l)
 	go func() {
 		conn, err := l.Accept()
 		if err != nil {

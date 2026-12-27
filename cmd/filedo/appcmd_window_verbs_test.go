@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"reflect"
 	"strings"
 	"testing"
@@ -148,5 +149,32 @@ func TestWindowVerbs_FrozenSpellingsStillStart(t *testing.T) {
 		if e, _ := appCommandOf(words); e != nil {
 			t.Errorf("%q was taken by the front; it is a frozen spelling that keeps its start", words)
 		}
+	}
+}
+
+// TestAppCmdWrongOwnerRefusedWithoutStart verifies that a pipe owned by another
+// SID is closed before any byte is sent, refused with a distinct reason
+// (wrong-owner), and never triggers a cold start.
+func TestAppCmdWrongOwnerRefusedWithoutStart(t *testing.T) {
+	pipe := testPipePath(t)
+	h := newAppCmdHarness(t, pipe)
+	f := startFakeFirstInstance(t, pipe, doneAnswer(nil))
+	savedCheck := appCmdCheckPipeOwner
+	appCmdCheckPipeOwner = func(conn net.Conn) bool { return false }
+	defer func() { appCmdCheckPipeOwner = savedCheck }()
+
+	if code := runAppCmd(t, "show"); code != 12 {
+		t.Fatalf("exit %d, want 12; err %q", code, h.err.String())
+	}
+	if !strings.Contains(h.err.String(), "another account") {
+		t.Errorf("stderr %q does not state the distinct wrong-owner reason", h.err.String())
+	}
+	if h.launched != 0 {
+		t.Fatalf("launched %d times on wrong owner, want 0", h.launched)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) != 0 {
+		t.Fatalf("sent %d request(s) to a pipe with wrong owner, want 0", len(f.requests))
 	}
 }

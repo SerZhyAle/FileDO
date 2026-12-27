@@ -31,7 +31,7 @@ $script:ReleaseGateExcludes = @(
     'tests',
     'scripts/*.ps1',
     'release.ps1', 'RELEASE.md', 'ENGINEERING.md',
-    'r0.ps1', 'r1.ps1', 'r2.ps1', 'r3.ps1', 'rm.ps1', 'rs.ps1', 'rw.ps1', 'run.ps1', 'run.bat', 'build.bat'
+    'r0.ps1', 'r1.ps1', 'r2.ps1', 'r3.ps1', 'rm.ps1', 'rs.ps1', 'rw.ps1', 'run.ps1', 'run.bat', 'build.bat', 'build-commander.ps1', 'build-commander.bat'
 )
 
 # The five executables the gate builds into dist\bin and the later steps judge.
@@ -79,6 +79,66 @@ function Get-ReleaseBinKeys([System.Collections.IDictionary]$Hashes, [string[]]$
     $x = [ordered]@{}
     foreach ($n in $Names) { $x["bin:$n"] = [string]$Hashes[$n] }
     $x
+}
+
+# Fingerprint of the in-app help freshness step (FILEDO-1773), shared by release.ps1 and build.ps1
+# so a verdict saved immediately after step 1i passes matches on a later rerun.
+function Get-HelpStepFingerprint([string]$Root, [string]$Version, [System.Collections.IDictionary]$Bins) {
+    $extra = [ordered]@{ step = 'help-freshness'; version = $Version }
+    foreach ($e in (Get-ReleaseBinKeys $Bins @('filedo_win.exe')).GetEnumerator()) { $extra[$e.Key] = $e.Value }
+    Get-ReleaseTreeFingerprint $Root @('docs/help', 'packaging/check-help.ps1') @() $extra
+}
+
+# Per-page help freshness cache (FILEDO-1774). The GUI binary embeds the commit hash, so a commit that
+# fixes one committed page changes it: the shared key is the tracked inputs of the build, not the exe.
+# docs\ is left out except what the capture reads (kit, map, baseline, help.css). $null when those inputs
+# differ from HEAD's index - the key would then not describe the binary, and nothing may be reused.
+function Get-HelpSharedFingerprint([string]$Root, [System.Collections.IDictionary]$Extra) {
+    $code = @('.')
+    $exclude = @($script:ReleaseGateExcludes) + @('docs', '*.md', 'winget', '.github')
+    $read = @('docs/kit', 'docs/help/help-map.json', 'docs/help/help-baseline.txt', 'docs/help/help.css')
+    $spec = $code + @($exclude | ForEach-Object { ":(exclude)$_" })
+    $dirty = @(& git -C $Root status --porcelain -- @spec) + @(& git -C $Root status --porcelain -- @read)
+    if ($LASTEXITCODE -ne 0) { throw "git status failed (exit $LASTEXITCODE)" }
+    if (@($dirty | Where-Object { $_ }).Count) { return $null }
+    $x = [ordered]@{}
+    foreach ($k in $Extra.Keys) { $x[$k] = $Extra[$k] }
+    $present = @($read | Where-Object { @(& git -C $Root ls-files -- $_).Count })
+    if ($present.Count) { $x['read'] = Get-ReleaseTreeFingerprint $Root $present @() @{} }
+    Get-ReleaseTreeFingerprint $Root $code $exclude $x
+}
+
+# Hash of one page's committed files (every language's html, both themes' pictures); $null when one is missing.
+function Get-HelpPageFingerprint([string]$Help, [string]$Id, [string[]]$Languages) {
+    $sb = [Text.StringBuilder]::new()
+    foreach ($l in $Languages) {
+        foreach ($rel in "$l\$Id.html", "img\$Id.$l.dark.png", "img\$Id.$l.light.png") {
+            $p = Join-Path $Help $rel
+            if (-not [IO.File]::Exists($p)) { return $null }
+            [void]$sb.Append("$rel=$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($p))))`n")
+        }
+    }
+    [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($sb.ToString()))).ToLowerInvariant()
+}
+
+# Page id -> hash of the pages proven under this shared key; empty for a missing, unreadable or other-key file.
+function Read-HelpPageCache([string]$Path, [string]$Shared) {
+    $pages = @{}
+    if (-not $Shared -or -not [IO.File]::Exists($Path)) { return $pages }
+    try {
+        $rec = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -AsHashtable
+        if ([string]$rec['shared'] -eq $Shared) { foreach ($k in $rec['pages'].Keys) { $pages[$k] = [string]$rec['pages'][$k] } }
+    } catch { return @{} }
+    $pages
+}
+
+function Save-HelpPageCache([string]$Path, [string]$Shared, [System.Collections.IDictionary]$Pages) {
+    try {
+        [void][IO.Directory]::CreateDirectory((Split-Path $Path -Parent))
+        [IO.File]::WriteAllText($Path, (([ordered]@{ shared = $Shared; pages = $Pages }) | ConvertTo-Json -Depth 4))
+    } catch {
+        Write-Host "  record  : help pages not recorded ($($_.Exception.Message)) - a rerun captures them again" -ForegroundColor Yellow
+    }
 }
 
 function Get-ReleaseStepPath([string]$Root, [string]$Version, [string]$Step) {

@@ -39,14 +39,8 @@ type CopyProgress struct {
 // stepJob hands the counts to the `progress` event. The done counts of this
 // engine include the skipped files, so none are reported apart.
 func (p *CopyProgress) stepJob(final bool) {
-	if p.job == nil {
-		var count []string
-		if p.jobSource != "" {
-			count = []string{p.jobSource}
-		}
-		if p.job = openCopyJob(p.jobVerb, count...); p.job == nil {
-			return
-		}
+	if p.openJob() == nil {
+		return
 	}
 	counts := func() copyJobCounts {
 		return copyJobCounts{
@@ -451,6 +445,8 @@ func parseCopyFlags(verb string, rest []string) error {
 		if aerr := refuseAtomicWithPermanent(verb); aerr != nil {
 			return aerr
 		}
+	} else if envNoRecycle() {
+		copyAllowPermanent = true
 	}
 	return nil
 }
@@ -459,16 +455,33 @@ func parseCopyFlags(verb string, rest []string) error {
 // can count the walks, which is the claim copyTree exists to keep.
 var copyWalk = fsx.Walk
 
+// recordProducedCopyHash emits data.sha256, data.algorithm and data.sizeBytes
+// for a single file copied with --verified (FILEDO-1736, matching FILEDO-1735).
+func recordProducedCopyHash(shaHex string, sizeBytes int64) {
+	runSetData(map[string]interface{}{
+		"sha256":    shaHex,
+		"algorithm": "sha256",
+		"sizeBytes": sizeBytes,
+	})
+}
+
 // plainCopyRun is one plain copy: its progress line, its counts, its stop
 // and, when damage handling is on, the skip list.
 type plainCopyRun struct {
 	sourceRoot string // the folder a tree copy reads
-	progress   *CopyProgress
-	stats      *copyRunStats
-	ctx        context.Context
-	handler    *InterruptHandler
-	damaged    *DamagedDiskHandler
-	undo       *copyUndoRecorder
+	targetRoot string // the folder a tree copy writes
+	// cloneAsked and cloneVolume keep the one answer of sameCloneVolume.
+	cloneAsked  bool
+	cloneVolume bool
+	singleFile  bool
+	lastHash    string
+	lastSize    int64
+	progress    *CopyProgress
+	stats       *copyRunStats
+	ctx         context.Context
+	handler     *InterruptHandler
+	damaged     *DamagedDiskHandler
+	undo        *copyUndoRecorder
 }
 
 func newPlainCopyRun(verb string, damaged *DamagedDiskHandler) *plainCopyRun {
@@ -503,6 +516,24 @@ func plainCopySkipsFlush(verb string) bool {
 	return false
 }
 
+// clones says this file may be cloned. The volumes are asked once per run, at
+// the first file large enough to gain from it.
+func (r *plainCopyRun) clones(path, target string, size int64) bool {
+	if size <= cloneCopyMinSize || !plainCopySkipsFlush(r.stats.verb) {
+		return false
+	}
+	if !r.cloneAsked {
+		if r.sourceRoot != "" {
+			path = r.sourceRoot
+		}
+		if r.targetRoot != "" {
+			target = r.targetRoot
+		}
+		r.cloneAsked, r.cloneVolume = true, sameCloneVolume(path, target)
+	}
+	return r.cloneVolume
+}
+
 // copyOne copies one source file of a plain copy and counts the outcome.
 func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 	progress := r.progress
@@ -515,6 +546,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		if err != nil {
 			atomic.AddInt64(&progress.ProcessedFiles, 1)
 			r.stats.recordFailure(path, fmt.Errorf("cannot follow the link: %w", err))
+			r.listUncopied(path, 0, "failed")
 			return
 		}
 		if !ti.Mode().IsRegular() {
@@ -531,6 +563,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		atomic.AddInt64(&progress.ProcessedFiles, 1)
 		atomic.AddInt64(&progress.SkippedFiles, 1)
 		r.stats.recordDamagedSkip(path, r.damaged.SkipListPath())
+		r.listUncopied(path, info.Size(), "skipped")
 		return
 	}
 
@@ -542,6 +575,11 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		currentFile := atomic.AddInt64(&progress.ProcessedFiles, 1)
 		atomic.AddInt64(&progress.SkippedFiles, 1)
 		currentSize := atomic.AddInt64(&progress.CopiedSize, info.Size())
+		state := "skipped"
+		if jsonRefusalReason(verr) == reasonProtectedTarget {
+			state = "failed"
+		}
+		r.listUncopied(path, info.Size(), state)
 		if v == skipAlreadyCopied {
 			fmt.Printf("Skipped: %s [%s, ETA: %s] - already at the target (same size and time)\n",
 				path, progress.countsText(currentFile, currentSize), progress.etaText(currentSize))
@@ -553,6 +591,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		if err := r.undo.mkdirLike(filepath.Dir(target), filepath.Dir(path), r.sourceRoot); err != nil {
 			atomic.AddInt64(&progress.ProcessedFiles, 1)
 			r.stats.recordFailure(target, folderMakeError(filepath.Dir(target), err))
+			r.listUncopied(path, info.Size(), "failed")
 			return
 		}
 	}
@@ -568,9 +607,10 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		copiedHash = shaHex
 	}
 
+	listed, onBytes := r.listCopy(path, info.Size())
 	var err error
 	if r.damaged != nil {
-		err = r.damaged.CopyFileWithDamageHandlingHash(r.ctx, path, target, info, v == copyReplaceEmpty, nil, wantHash, onHash, r.handler)
+		err = r.damaged.CopyFileWithDamageHandlingHash(r.ctx, path, target, info, v == copyReplaceEmpty, onBytes, wantHash, onHash, r.handler)
 	} else {
 		err = copyOneFile(r.ctx, path, info, target, fileCopyOptions{
 			BufferSize: scaledBufferSize(1<<20, 16<<20, 256<<10),
@@ -579,6 +619,7 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 			// fine; a read that returns nothing for ten is not (COPY-11).
 			NoProgress:     NewDamagedDiskConfig().FileTimeout,
 			Replace:        v == copyReplaceEmpty,
+			OnBytes:        onBytes,
 			Handler:        r.handler,
 			Resume:         copyResume,
 			Reset:          copyReset,
@@ -587,7 +628,16 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 			WantHash:       wantHash,
 			OnHash:         onHash,
 			UseOSCopySmall: plainCopySkipsFlush(r.stats.verb),
+			CloneCopy:      r.clones(path, target, info.Size()),
 		})
+	}
+	switch {
+	case err == nil:
+		listed.end("done", copiedSize)
+	case isStopError(err):
+		listed.drop()
+	default:
+		listed.end("failed", info.Size())
 	}
 	switch {
 	case err == nil:
@@ -596,6 +646,10 @@ func (r *plainCopyRun) copyOne(path, target string, info os.FileInfo) {
 		r.stats.recordCopied(info.Size())
 		if isVerifiedMode() {
 			r.stats.recordVerified()
+			if r.singleFile && copiedHash != "" {
+				r.lastHash = copiedHash
+				r.lastSize = copiedSize
+			}
 		}
 		r.undo.recordCreatedFileWithHash(path, target, copiedSize, info.ModTime(), copiedHash)
 		showProgress(progress)
@@ -629,6 +683,7 @@ func copyTree(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	}
 	run := newPlainCopyRun(verb, damaged)
 	run.sourceRoot = sourcePath
+	run.targetRoot = targetPath
 	run.undo = newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
 	progress := run.progress
 
@@ -810,6 +865,7 @@ func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 	}
 
 	run := newPlainCopyRun(verb, damaged)
+	run.singleFile = true
 	run.undo = newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
 	if _, excluded := run.stats.excludes.matchFile(sourcePath, sourceInfo.Name(), sourceInfo.Name()); excluded {
 		finishErr := run.stats.finish()
@@ -833,6 +889,9 @@ func copyFile(verb, sourcePath, targetPath string, damaged *DamagedDiskHandler) 
 			artDst = abs
 		}
 		runArtifact("destination", artDst)
+		if copied == 1 && isVerifiedMode() && sharedCopyUndo == nil && run.lastHash != "" {
+			recordProducedCopyHash(run.lastHash, run.lastSize)
+		}
 	}
 	undoStatus := "completed"
 	if runStopRequested() {

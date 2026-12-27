@@ -194,7 +194,6 @@ Partial Public Class CommanderWindow
                                     ShowNote(host, TF("sortto.clash", String.Join(", ", clashes.Take(5).Select(Function(p) Path.GetFileName(p)))))
                                 End If
                                 If copy Then Return
-                                list.SetMarks(Function(i) chosen.Contains(pathOf(i)), False)
                                 If Not Store.SharedPart.GetFlag(SettingsPageSortTo.KeyNextFile, True) Then Return
                                 For i = 0 To list.Items.Count - 1
                                     If nextPath IsNot Nothing AndAlso Not list.Items(i).IsParent AndAlso

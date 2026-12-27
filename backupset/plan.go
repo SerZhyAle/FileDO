@@ -13,6 +13,7 @@ import (
 	"filedo/backupzip"
 	"filedo/fsx"
 	"filedo/inspectrule"
+	"filedo/sysfolders"
 )
 
 const maxSlotLabelRunes = 64
@@ -346,21 +347,17 @@ var (
 	sysVolErr  error
 )
 
+func resolveSystemVolume() (fsx.Identity, error) {
+	id, err := fsx.IdentityOf(sysfolders.WindowsDir())
+	if err != nil {
+		return fsx.Identity{}, err
+	}
+	return fsx.IdentityOf(id.Volume)
+}
+
 func systemVolume() (fsx.Identity, error) {
 	sysVolOnce.Do(func() {
-		root := os.Getenv("SystemRoot")
-		if root == "" {
-			root = os.Getenv("windir")
-		}
-		if root == "" {
-			root = `C:\Windows`
-		}
-		id, err := fsx.IdentityOf(root)
-		if err != nil {
-			sysVolErr = err
-			return
-		}
-		sysVolID, sysVolErr = fsx.IdentityOf(id.Volume)
+		sysVolID, sysVolErr = resolveSystemVolume()
 	})
 	return sysVolID, sysVolErr
 }

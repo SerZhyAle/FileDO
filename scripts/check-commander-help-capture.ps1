@@ -49,7 +49,7 @@ if (-not (Test-FileDoPath -Path $Exe -PathType Leaf)) {
     Write-Host "commander-help-capture: COULD NOT VERIFY (no $Exe)"
     exit 2
 }
-$Exe = (Resolve-Path -LiteralPath $Exe).Path
+$Exe = Resolve-FileDoPath -Path $Exe
 if (-not $Pages) {
     $settings = 'general', 'colours', 'file-colours', 'font-list', 'layout', 'folders-tabs', 'hotlist',
     'selection-mouse', 'quick-search', 'drives-network', 'keys', 'copy-move-delete', 'questions',
@@ -59,7 +59,7 @@ if (-not $Pages) {
 }
 $Pages = @($Pages -split ',' | Where-Object { $_ })
 New-FileDoDirectory -Path $Out
-$Out = (Resolve-Path -LiteralPath $Out).Path
+$Out = Resolve-FileDoPath -Path $Out
 
 $failures = 0
 $runs = 0

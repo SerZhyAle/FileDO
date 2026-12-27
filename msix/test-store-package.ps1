@@ -81,14 +81,17 @@ function CannotVerify([string]$reason) {
 # Privacy policy (Store Policies 10.5)
 # ---------------------------------------------------------------------------------------------
 Write-Host "PRIVACY" -ForegroundColor Cyan
-try {
-    $resp = Invoke-WebRequest -Uri $PrivacyUrl -UseBasicParsing -MaximumRedirection 5
-    Check "$PrivacyUrl answers 200 (policy 10.5)" ($resp.StatusCode -eq 200) "status $($resp.StatusCode)"
-} catch {
-    $code = $null
-    if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-    if ($code -eq 404) { Check "$PrivacyUrl answers 200 (policy 10.5)" $false ("status 404 - " + $_.Exception.Message) }
-    else { CannotVerify "$PrivacyUrl could not be reached: $($_.Exception.Message)" }
+$code = Get-FileDoUrlStatus -Url $PrivacyUrl -MaxRedirects 5
+if ($code -eq 200) {
+    Check "$PrivacyUrl answers 200 (policy 10.5)" $true
+} elseif ($code -eq 404) {
+    Check "$PrivacyUrl answers 200 (policy 10.5)" $false "status 404"
+} elseif ($code -eq 0) {
+    CannotVerify "$PrivacyUrl could not be reached"
+} elseif ($code -ge 200 -and $code -lt 400) {
+    Check "$PrivacyUrl answers 200 (policy 10.5)" $false "status $code"
+} else {
+    CannotVerify "$PrivacyUrl could not be reached (status $code)"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -126,7 +129,7 @@ if ($SkipWack) {
             if (-not $Msix -or -not (Test-FileDoPath $Msix)) {
                 CannotVerify "no local-test package - run with -Build, or .\msix\build-msix.ps1 -SelfSign"
             } else {
-                $Msix = (Resolve-Path $Msix).Path
+                $Msix = Resolve-FileDoPath -Path $Msix
                 # A Store package must never be handed to this path: it is unsigned, appcert
                 # cannot install it, and a WACK verdict on it would mean nothing anyway.
                 if ($Msix -notmatch '_LOCALTEST\.msix$') {

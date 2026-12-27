@@ -156,8 +156,9 @@ func TestVMReadGuestsParsesTheAnswer(t *testing.T) {
 
 func TestQueryVMNameArgument(t *testing.T) {
 	resetRunOutcome()
-	old := vmRunScript
-	t.Cleanup(func() { vmRunScript = old })
+	oldDirect, old := vmReadDirect, vmRunScript
+	t.Cleanup(func() { vmReadDirect, vmRunScript = oldDirect, old })
+	vmReadDirect = func(context.Context) ([]vmGuest, error) { return nil, errors.New("direct unavailable") }
 	var seen string
 	vmRunScript = func(_ context.Context, script string, _ time.Duration) (string, error) {
 		seen = script
@@ -205,9 +206,29 @@ func TestParseVMArgs(t *testing.T) {
 			t.Errorf("parseVMArgs(%q): %q %v, want %q", c.args, op, err, c.want)
 		}
 	}
+	for _, c := range []struct {
+		args []string
+		op   string
+		name string
+		wait time.Duration
+		nh   bool
+	}{
+		{[]string{"save", "STAGING", "nohist"}, "save", "STAGING", vmDefaultWait, true},
+		{[]string{"nohist", "start", "A"}, "start", "A", vmDefaultWait, true},
+		{[]string{"restart", "A", "--force", "NO_HISTORY"}, vmOpForced, "A", vmDefaultWait, true},
+		{[]string{"resume", "A", "--wait", "30s", "nohist"}, "resume", "A", 30 * time.Second, true},
+		{[]string{"stop", "A", "nohist", "no_history"}, "stop", "A", vmDefaultWait, true},
+		{[]string{"save", "--", "nohist"}, "save", "nohist", vmDefaultWait, false},
+	} {
+		op, name, wait, nh, err := parseVMArgsFull(c.args)
+		if err != nil || op != c.op || name != c.name || wait != c.wait || nh != c.nh {
+			t.Errorf("parseVMArgsFull(%q): %q %q %v nh=%v err=%v, want %q %q %v nh=%v", c.args, op, name, wait, nh, err, c.op, c.name, c.wait, c.nh)
+		}
+	}
 	for _, bad := range [][]string{
 		{}, {"start"}, {"pause", "A"}, {"save", "A", "--force"}, {"restart", "A", "--force", "--force"}, {"start", "A", "B"}, {"start", "A", "--wait"}, {"start", "A", "--wait", "0"},
 		{"start", "A", "--wait", "5s", "--wait", "6s"}, {"start", "A", "--force"}, {"start", " "},
+		{"save", "nohist"}, {"save", "A", "--wait", "nohist"},
 	} {
 		if _, _, _, err := parseVMArgs(bad); failureExitCode(err) != 10 {
 			t.Errorf("parseVMArgs(%q): exit %d, want 10", bad, failureExitCode(err))
@@ -251,6 +272,44 @@ func TestVMRefusesWhileTheSwitchIsOff(t *testing.T) {
 		if err != nil && !strings.Contains(err.Error(), vmSwitchLabel) {
 			t.Errorf("vm %s: the refusal does not name the setting: %v", op, err)
 		}
+	}
+}
+
+func TestVMNoHistAcceptedAndDisablesHistory(t *testing.T) {
+	vmSwitchSeam(t, false, 0)
+	vmNoScript(t)
+	ops := [][]string{
+		{"start"},
+		{"stop"},
+		{"save"},
+		{"restart"},
+		{"restart", "--force"},
+		{"resume"},
+	}
+	for _, base := range ops {
+		for _, tok := range []string{"nohist", "NOHIST", "no_history"} {
+			resetRunOutcome()
+			hl := NewHistoryLogger(append([]string{"filedo", "vm"}, append(base, "NoSuchGuest")...))
+			hl.enabled = true
+			args := append(append([]string{}, base...), "NoSuchGuest", tok)
+			err := handleVMCommand(args, hl)
+			if failureExitCode(err) != 12 || jsonRefusalReason(err) != reasonSwitchOff {
+				t.Errorf("vm %q: exit %d reason %q, want 12 switch-off (err %v)", args, failureExitCode(err), jsonRefusalReason(err), err)
+			}
+			if hl.enabled {
+				t.Errorf("vm %q: history remained enabled", args)
+			}
+		}
+	}
+	resetRunOutcome()
+	hl := NewHistoryLogger([]string{"filedo", "vm", "save", "--", "nohist"})
+	hl.enabled = true
+	err := handleVMCommand([]string{"save", "--", "nohist"}, hl)
+	if failureExitCode(err) != 12 || jsonRefusalReason(err) != reasonSwitchOff {
+		t.Errorf("vm save -- nohist: exit %d reason %q, want 12 switch-off (err %v)", failureExitCode(err), jsonRefusalReason(err), err)
+	}
+	if !hl.enabled {
+		t.Errorf("vm save -- nohist: literal guest name after -- must not disable history")
 	}
 }
 

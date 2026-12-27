@@ -35,25 +35,40 @@ type Hot struct {
 // Sampler counts where the goroutines of this process are, waits included. It is
 // a wall-clock profile: a flush or a slow open shows as well as a busy loop.
 type Sampler struct {
-	stop chan struct{}
-	done chan struct{}
-	once sync.Once
+	begun time.Time
+	timer *time.Timer // fires once, after the sample delay, and starts run
+	stop  chan struct{}
+	done  chan struct{} // closed when run returns, if run has started
+	once  sync.Once
 
 	seen    map[string]int
 	samples int
 }
 
-// StartSampler samples from sampleAfter on until Stop.
+// StartSampler samples from sampleAfter on until Stop. The timer starts the sampling goroutine
+// only when it fires, so a call that ends sooner starts none (FILEDO-1683).
 func StartSampler() *Sampler {
-	s := &Sampler{stop: make(chan struct{}), done: make(chan struct{}), seen: map[string]int{}}
-	go s.run()
+	s := &Sampler{begun: time.Now(), stop: make(chan struct{}), done: make(chan struct{}), seen: map[string]int{}}
+	after, every := sampleAfter, sampleEvery
+	if n, err := strconv.Atoi(os.Getenv(EnvSample)); err == nil && n > 0 {
+		after = time.Duration(n) * time.Millisecond
+		every = after
+	}
+	s.timer = time.AfterFunc(after, func() { s.run(every) })
 	return s
 }
 
-// Stop ends the sampling and returns the places seen most.
+// Stop ends the sampling and returns the places seen most. A timer that Stop stops before it fires
+// means no sampler ever ran; otherwise Stop waits for the sampler that did start to end.
+// It is safe to call more than once: only the first call asks the timer, because a timer that
+// was already stopped answers false too and nothing would ever close done (FILEDO-1727).
 func (s *Sampler) Stop() ([]Hot, int) {
-	s.once.Do(func() { close(s.stop) })
-	<-s.done
+	s.once.Do(func() {
+		close(s.stop)
+		if !s.timer.Stop() {
+			<-s.done
+		}
+	})
 	hot := make([]Hot, 0, len(s.seen))
 	for at, n := range s.seen {
 		hot = append(hot, Hot{at, n})
@@ -70,39 +85,38 @@ func (s *Sampler) Stop() ([]Hot, int) {
 	return hot, s.samples
 }
 
-func (s *Sampler) run() {
+// run samples until Stop. It is the timer's callback, so it runs on its own goroutine.
+func (s *Sampler) run(every time.Duration) {
 	defer close(s.done)
-	begun := time.Now()
-	after, every := sampleAfter, sampleEvery
-	if n, err := strconv.Atoi(os.Getenv(EnvSample)); err == nil && n > 0 {
-		after = time.Duration(n) * time.Millisecond
-		every = after
-	}
-	t := time.NewTimer(after)
-	defer t.Stop()
 	records := make([]runtime.StackRecord, 64)
 	for {
 		select {
 		case <-s.stop:
 			return
-		case <-t.C:
+		default:
 		}
 		n, ok := runtime.GoroutineProfile(records)
+		next := every
 		if !ok {
 			records = make([]runtime.StackRecord, n+32)
-			t.Reset(time.Millisecond)
-			continue
-		}
-		s.samples++
-		for i := range records[:n] {
-			if at := place(records[i].Stack()); at != "" {
-				s.seen[at]++
+			next = time.Millisecond
+		} else {
+			s.samples++
+			for i := range records[:n] {
+				if at := place(records[i].Stack()); at != "" {
+					s.seen[at]++
+				}
+			}
+			if time.Since(s.begun) > slowAfter {
+				next = sampleSlowly
 			}
 		}
-		if time.Since(begun) > slowAfter {
-			t.Reset(sampleSlowly)
-		} else {
-			t.Reset(every)
+		t := time.NewTimer(next)
+		select {
+		case <-s.stop:
+			t.Stop()
+			return
+		case <-t.C:
 		}
 	}
 }

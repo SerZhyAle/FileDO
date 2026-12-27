@@ -89,7 +89,8 @@ param(
     [string]$Version,
     [switch]$DryRun,
     # The tag v<Version> is already on origin: skip preflight-to-push and continue from the
-    # wait for the GitHub Release (REL-02). Needs -Version.
+    # wait for the GitHub Release (REL-02). Needs -Version. Runs in its own clean copy of origin's main
+    # (FILEDO-1570), so edits in this checkout do not stop it.
     [switch]$Resume,
     [switch]$SkipStore,
     [switch]$SkipWinget,
@@ -359,6 +360,38 @@ function Get-TagSourceDrift([string]$tagName) {
 }
 
 # ---------------------------------------------------------------------------
+# FILEDO-1570: -Resume runs in its own clean copy of origin's main (packaging\release-resume-copy.ps1),
+# so another session's edits in this checkout never stop a release whose tag is already public. The copy
+# runs this script again with FILEDO_RELEASE_MAIN_ROOT set; the ledger is written here through it.
+# ---------------------------------------------------------------------------
+if ($Resume -and -not $env:FILEDO_RELEASE_MAIN_ROOT) {
+    if (-not (Get-StampDate $Version)) { Fail "Version must be a real yyMMddHHmm date (10 digits); got '$Version'." }
+    . (Join-Path $PSScriptRoot 'packaging\release-resume-copy.ps1')
+    try { $copy = New-ReleaseResumeCopy -MainRoot $root -Stamp $Version }
+    catch { Fail "could not prepare the clean copy for -Resume: $($_.Exception.Message)" 2 }
+    Write-Host "  resume  : running in a clean copy of origin's main: $copy" -ForegroundColor DarkCyan
+    $childArgs = @('-NoProfile', '-File', (Join-Path $copy 'release.ps1'))
+    foreach ($p in $PSBoundParameters.GetEnumerator()) {
+        if ($p.Value -is [System.Management.Automation.SwitchParameter]) {
+            if ($p.Value.IsPresent) { $childArgs += "-$($p.Key)" }
+        } else {
+            $childArgs += @("-$($p.Key)", [string]$p.Value)
+        }
+    }
+    $childCode = 2
+    $env:FILEDO_RELEASE_MAIN_ROOT = $root
+    try {
+        & pwsh @childArgs
+        $childCode = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:FILEDO_RELEASE_MAIN_ROOT -ErrorAction SilentlyContinue
+        Complete-ReleaseResumeCopy -MainRoot $root -Copy $copy -Passed:($childCode -eq 0)
+    }
+    Write-Host "  resume  : this checkout was not touched and may be behind origin/main (git pull --ff-only)."
+    exit $childCode
+}
+
+# ---------------------------------------------------------------------------
 # 1. Preflight
 # ---------------------------------------------------------------------------
 Step "1/10 Preflight$(if ($Resume) { ' (-Resume)' })"
@@ -583,9 +616,8 @@ try {
         $script:reusedSteps.Add($line)
     }
     function Get-HelpFingerprint($Bins) {
-        $extra = [ordered]@{ step = 'help-freshness'; version = $Version }
-        foreach ($e in (Get-ReleaseBinKeys $Bins @('filedo_win.exe')).GetEnumerator()) { $extra[$e.Key] = $e.Value }
-        Get-StepFingerprint @('docs/help', 'packaging/check-help.ps1') @() $extra
+        try { Get-HelpStepFingerprint $root $Version $Bins }
+        catch { Fail "could not fingerprint the inputs of a release step: $($_.Exception.Message)" 2 }
     }
 
     # -- CI parity: release.yml's build and packaging steps on a clean clone of HEAD (the commit to be tagged).
@@ -639,6 +671,12 @@ try {
         $helpRan = $false
         Write-Host "  help    : capture NOT repeated on the owner's word, proven at $HelpProvenAt (only release.ps1 changed since)" -ForegroundColor Yellow
     }
+    if ($gateArgs.ContainsKey('HelpFreshness')) {
+        # FILEDO-1773: record help-freshness as soon as step 1i passes (before Go tests, GUI selftest
+        # and MSI run), and reuse it on a rerun for the same inputs unless -Fresh is set.
+        $gateArgs['RecordHelpFreshness'] = $true
+        if (-not $Fresh) { $gateArgs['ReuseHelpFreshness'] = $true }
+    }
     if ($helpRan -and -not (Test-InteractiveDesktop)) {
         Fail "in-app help freshness check (packaging\check-help.ps1 -Exe) requires an interactive desktop session. Nothing tagged." 2
     }
@@ -654,7 +692,7 @@ try {
     }
     $binsNow = Get-ReleaseBinHashes $binDir
     if (-not $gateRec) { Save-ReleaseStep $root $Version 'gate' $gateFp $binsNow }
-    if ($helpRan) { Save-ReleaseStep $root $Version 'help-freshness' (Get-HelpFingerprint $binsNow) }
+    # help-freshness is saved (or reused) inside build.ps1 right after step 1i (FILEDO-1773).
 
     # The full round trip, as the architecture that ships (REL-04): build.ps1 puts its own
     # Go environment back when it ends, so this run sets windows/amd64 again.
@@ -737,6 +775,18 @@ try {
         if ($opsCode -ne 0) { Fail "the operations run did not pass (a wrong result, or its comparison with the last passing runs; an intended change is accepted with -OpsRebaseline). Nothing tagged." $opsCode }
         Save-ReleaseStep $root $Version 'operations' $opsFp
     }
+
+    # Speed budget of small calls (tests\check-speed-budget.ps1, FILEDO-1638): the shipped filedo.exe, one-shot
+    # and inside the mcp and engine sessions, against tests\speed-budget.json, about a quarter of a minute. It
+    # measures this PC as it is now, so no verdict is reused. An inconclusive run is repeated once; a second one
+    # is a missing verdict and stops the release like a red one.
+    Write-Host "speed budget (tests\check-speed-budget.ps1) ..."
+    foreach ($speedTry in 1, 2) {
+        & pwsh -NoProfile -File "$root\tests\check-speed-budget.ps1" -Exe (Join-Path $binDir 'filedo.exe')
+        $speedCode = $LASTEXITCODE
+        if ($speedCode -ne 2) { break }
+    }
+    if ($speedCode -ne 0) { Fail "the speed budget did not pass (a row over budget, or two inconclusive runs: the PC is busy). Nothing tagged." $speedCode }
 
     # FileDO Commander STAGING coverage guard (release tier: every RunKind, planner verb, action and scheme has a
     # test, and every past defect's detector is present and its static guard is clean).
@@ -924,8 +974,8 @@ try {
                 } else {
                     $pushCode = Invoke-Native { git push origin main }
                     if ($pushCode -ne 0) {
-                        # Most often main moved on origin. The commit is local; pull and resume.
-                        $wingetFailure = "git push origin main failed (exit $pushCode) - run: git pull --rebase origin main, then -Resume"
+                        # Most often main moved on origin. -Resume starts from a fresh copy of it.
+                        $wingetFailure = "git push origin main failed (exit $pushCode) - run -Resume again"
                     } else {
                         Write-Host "  winget/ synced and pushed."
                     }
@@ -955,9 +1005,15 @@ try {
                     Remove-Item Env:WINGET_CREATE_GITHUB_TOKEN -ErrorAction SilentlyContinue
                     $token = $null
                 }
+                # FILEDO-1570: a refused fork sync (a token without the workflow scope) needs no hand
+                # work - the API route opens the same pull request, and never a second one.
                 if ($submitCode -ne 0) {
-                    $wingetFailure = "wingetcreate submit failed (exit $submitCode)"
-                } else {
+                    Write-Host "  wingetcreate submit failed (exit $submitCode) - opening the pull request by the API route." -ForegroundColor Yellow
+                    $apiCode = Invoke-Native { pwsh -NoProfile -File "$root\packaging\submit-winget-pr-api.ps1" -Version $Version }
+                    if ($apiCode -eq 0) { $submitCode = 0 }
+                    else { $wingetFailure = "wingetcreate submit failed (exit $submitCode) and the API route failed (exit $apiCode)" }
+                }
+                if ($submitCode -eq 0) {
                     Write-Host "  winget-pkgs PR submitted."
                     # RELEASE-LEDGER: the pull request is submitted, not live (its merge makes it live, and a probe
                     # sees that). The number is looked up best-effort; a miss only drops the reference.
@@ -1016,6 +1072,12 @@ try {
         $chocolateyFailure = "update-chocolatey-package.ps1 exited $chocoCode"
         Write-Host "  Chocolatey FAILED: $chocolateyFailure" -ForegroundColor Yellow
     }
+    # RELEASE-LEDGER: submitted only when the push passed; moderation and the listing come later.
+    $chocoState = if ($ChocolateyPush -and -not $chocolateyFailure) { 'submitted' } else { 'pending' }
+    $chocoNote = if ($chocolateyFailure) { "not submitted: $chocolateyFailure" }
+        elseif ($ChocolateyPush) { 'pushed to the community feed, moderation follows' }
+        else { 'packed only; the push waits for the owner''s go' }
+    Write-Ledger @('publish', '-Key', 'chocolatey', '-Version', $Version, '-State', $chocoState, '-Note', $chocoNote)
 
     # -----------------------------------------------------------------------
     # 8. Microsoft Store (MSIX build; the upload and the submission stay manual - no write call through the Store API or msstore)
@@ -1110,7 +1172,7 @@ try {
             } else {
                 $pushSiteCode = Invoke-Native { git push origin main }
                 if ($pushSiteCode -ne 0) {
-                    $siteFailure = "git push origin main for site failed (exit $pushSiteCode) - run: git pull --rebase origin main, then push"
+                    $siteFailure = "git push origin main for site failed (exit $pushSiteCode) - run -Resume again"
                 } else {
                     Write-Host "  site manifest and landing pages synced and pushed."
                 }

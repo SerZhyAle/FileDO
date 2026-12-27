@@ -5,6 +5,7 @@ Option Infer On
 Imports System.Diagnostics
 Imports System.IO
 Imports System.Text.Json
+Imports System.Text.Json.Nodes
 Imports System.Windows
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
@@ -141,6 +142,204 @@ Public Module HelpCapture
         Dim source = Path.Combine(stage, StageName(page.Id, lang, theme))
         If Not String.Equals(source, Path.GetFullPath(file), StringComparison.OrdinalIgnoreCase) Then IO.File.Copy(source, file, True)
         Return shot
+    End Function
+
+    Friend NotInheritable Class CommanderBatchItem
+        Public Page As HelpPageDef
+        Public Lang As String = "en"
+        Public Dark As Boolean
+        Public File As String = ""
+    End Class
+
+    Friend NotInheritable Class CommanderBatchResult
+        Public Shot As HelpShot
+        Public Failure As Exception
+    End Class
+
+    Private NotInheritable Class PendingBatchEntry
+        Public Index As Integer
+        Public Item As CommanderBatchItem
+        Public Key As String = ""
+        Public Target As String = ""
+        Public DataFile As String = ""
+    End Class
+
+    Friend Function CommanderBatchKey(pageId As String, lang As String, dark As Boolean) As String
+        Return pageId & "|" & lang & "|" & If(dark, "dark", "light")
+    End Function
+
+    ' Captures many Commander pages in one filedo_commander.exe process, restarting a fresh process
+    ' only after a failure, crash or hang to finish the remaining items (FILEDO-1772).
+    Friend Function CaptureCommanderBatch(items As IList(Of CommanderBatchItem)) As Dictionary(Of String, CommanderBatchResult)
+        Dim results As New Dictionary(Of String, CommanderBatchResult)(StringComparer.Ordinal)
+        If items Is Nothing OrElse items.Count = 0 Then Return results
+        Dim exe = CommanderExe()
+        If exe = "" Then
+            Dim missing As New FileNotFoundException(CommanderName & " not found")
+            For Each item In items
+                results(CommanderBatchKey(item.Page.Id, item.Lang, item.Dark)) = New CommanderBatchResult() With {.Failure = missing}
+            Next
+            Return results
+        End If
+
+        Dim pending As New List(Of PendingBatchEntry)(items.Count)
+        For i = 0 To items.Count - 1
+            Dim item = items(i)
+            Dim target = Path.GetFullPath(item.File)
+            Dim dataFile = target & ".json"
+            IO.File.Delete(dataFile)
+            pending.Add(New PendingBatchEntry() With {
+                .Index = i,
+                .Item = item,
+                .Key = CommanderBatchKey(item.Page.Id, item.Lang, item.Dark),
+                .Target = target,
+                .DataFile = dataFile
+            })
+        Next
+
+        Dim scratch = Path.Combine(Path.GetTempPath(), "filedo_help_batch_" & Guid.NewGuid().ToString("N"))
+        Dim manifestPath = Path.Combine(scratch, "manifest.json")
+        Dim currentPath = manifestPath & ".current"
+        Try
+            Directory.CreateDirectory(scratch)
+            While pending.Count > 0
+                Dim arr As New JsonArray()
+                For Each entry In pending
+                    arr.Add(New JsonObject From {
+                        {"index", entry.Index},
+                        {"page", entry.Item.Page.Id},
+                        {"out", entry.Target},
+                        {"lang", entry.Item.Lang},
+                        {"theme", If(entry.Item.Dark, "dark", "light")}
+                    })
+                Next
+                IO.File.WriteAllText(manifestPath, arr.ToJsonString())
+                IO.File.Delete(currentPath)
+
+                Dim start As New ProcessStartInfo(exe) With {.UseShellExecute = False, .CreateNoWindow = True}
+                start.ArgumentList.Add("--help-capture-batch")
+                start.ArgumentList.Add(manifestPath)
+
+                Dim timedOut = False
+                Dim exitCode = -1
+                Using run = Process.Start(start)
+                    Dim watch = Stopwatch.StartNew()
+                    Dim lastActivityMs = watch.ElapsedMilliseconds
+                    Dim lastMarker = ""
+                    Dim lastDoneCount = 0
+                    While Not run.WaitForExit(1000)
+                        Dim marker = ReadMarkerQuietly(currentPath)
+                        Dim doneCount = 0
+                        For Each entry In pending
+                            If IO.File.Exists(entry.DataFile) Then doneCount += 1
+                        Next
+                        If marker <> lastMarker OrElse doneCount <> lastDoneCount Then
+                            lastMarker = marker
+                            lastDoneCount = doneCount
+                            lastActivityMs = watch.ElapsedMilliseconds
+                        ElseIf (watch.ElapsedMilliseconds - lastActivityMs) >= CommanderWaitMs Then
+                            timedOut = True
+                            run.Kill(True)
+                            run.WaitForExit()
+                            Exit While
+                        End If
+                    End While
+                    exitCode = run.ExitCode
+                End Using
+
+                Dim progressed = False
+                Dim remaining As New List(Of PendingBatchEntry)(pending.Count)
+                For Each entry In pending
+                    If IO.File.Exists(entry.DataFile) Then
+                        results(entry.Key) = ReadBatchResult(entry.DataFile, exitCode)
+                        progressed = True
+                    Else
+                        remaining.Add(entry)
+                    End If
+                Next
+                pending = remaining
+                If pending.Count = 0 Then Exit While
+
+                If exitCode = 2 Then
+                    Dim bad As New InvalidOperationException(CommanderName & " exit 2 (invalid batch manifest)")
+                    For Each entry In pending
+                        results(entry.Key) = New CommanderBatchResult() With {.Failure = bad}
+                    Next
+                    Exit While
+                End If
+
+                Dim activeText = ReadMarkerQuietly(currentPath)
+                Dim activeIndex As Integer
+                If Integer.TryParse(activeText.Trim(), activeIndex) Then
+                    Dim activeEntry = pending.FirstOrDefault(Function(e) e.Index = activeIndex)
+                    If activeEntry IsNot Nothing Then
+                        Dim failure As Exception = If(timedOut,
+                                                      CType(New TimeoutException(CommanderName & " did not end"), Exception),
+                                                      New InvalidOperationException(CommanderName & " wrote no data, exit " & exitCode.ToString()))
+                        results(activeEntry.Key) = New CommanderBatchResult() With {.Failure = failure}
+                        pending.Remove(activeEntry)
+                        progressed = True
+                    End If
+                End If
+
+                If Not progressed Then
+                    Dim failure As Exception = If(timedOut,
+                                                  CType(New TimeoutException(CommanderName & " did not end"), Exception),
+                                                  New InvalidOperationException(CommanderName & " wrote no data, exit " & exitCode.ToString()))
+                    For Each entry In pending
+                        results(entry.Key) = New CommanderBatchResult() With {.Failure = failure}
+                    Next
+                    Exit While
+                End If
+            End While
+        Finally
+            For Each item In items
+                Try
+                    IO.File.Delete(Path.GetFullPath(item.File) & ".json")
+                Catch
+                End Try
+            Next
+            Try
+                If Directory.Exists(scratch) Then Directory.Delete(scratch, True)
+            Catch
+            End Try
+        End Try
+        Return results
+    End Function
+
+    Private Function ReadMarkerQuietly(path As String) As String
+        If Not IO.File.Exists(path) Then Return ""
+        Try
+            Using stream As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                Using reader As New StreamReader(stream)
+                    Return reader.ReadToEnd()
+                End Using
+            End Using
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    Private Function ReadBatchResult(dataFile As String, exitCode As Integer) As CommanderBatchResult
+        Try
+            Using doc = JsonDocument.Parse(IO.File.ReadAllText(dataFile))
+                Dim top = doc.RootElement
+                Dim problem As JsonElement
+                If top.TryGetProperty("error", problem) Then
+                    Return New CommanderBatchResult() With {.Failure = New InvalidOperationException(problem.GetString())}
+                End If
+                Return New CommanderBatchResult() With {.Shot = ShotOf(top)}
+            End Using
+        Catch ex As Exception
+            Return New CommanderBatchResult() With {.Failure = If(exitCode <> 0,
+                                                                  New InvalidOperationException(CommanderName & " exit " & exitCode.ToString(), ex),
+                                                                  ex)}
+        Finally
+            Try
+                IO.File.Delete(dataFile)
+            Catch
+            End Try
+        End Try
     End Function
 
     ' One Commander page: the program's --help-capture switch writes the picture and its data.

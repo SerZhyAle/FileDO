@@ -6,6 +6,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -187,5 +189,53 @@ func TestTarGzListFormattingAndPlural(t *testing.T) {
 	two := formatTarGzList("two.tar.gz", twoRows, 42)
 	if !strings.HasPrefix(two, "Archive two.tar.gz: 2 entries, ") || strings.Contains(two, "entr(ies)") || !strings.Contains(two, "bin/cur -> app") {
 		t.Fatalf("plural tar.gz output:\n%s", two)
+	}
+}
+
+func TestTarGzCreateHashData(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	root := tarGzTestTree(t)
+	out := t.TempDir()
+
+	resetRunData := func() {
+		currentRun.mu.Lock()
+		currentRun.begun = false
+		currentRun.data = nil
+		currentRun.numbers = nil
+		currentRun.artifacts = nil
+		currentRun.mu.Unlock()
+	}
+
+	plainDst := filepath.Join(out, "plain.tar.gz")
+	resetRunData()
+	beginRun(runActs, "archive", root, []string{"archive", root, "to", plainDst})
+	if err := tarGzCreate(t, root, "to", plainDst); err != nil {
+		t.Fatalf("plain tarGzCreate: %v", err)
+	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := currentRun.data[k]; ok {
+			t.Fatalf("plain tar.gz unexpectedly emitted data.%s: %v", k, currentRun.data)
+		}
+	}
+
+	hashDst := filepath.Join(out, "hashed.tar.gz")
+	resetRunData()
+	beginRun(runActs, "archive", root, []string{"archive", root, "to", hashDst, "--hash"})
+	if err := tarGzCreate(t, root, "to", hashDst, "--hash"); err != nil {
+		t.Fatalf("hashed tarGzCreate: %v", err)
+	}
+	raw, err := os.ReadFile(hashDst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	if got := currentRun.data["sha256"]; got != hex.EncodeToString(sum[:]) {
+		t.Fatalf("tar.gz data.sha256=%v, want %s", got, hex.EncodeToString(sum[:]))
+	}
+	if got := currentRun.data["algorithm"]; got != "sha256" {
+		t.Fatalf("tar.gz data.algorithm=%v, want sha256", got)
+	}
+	if got := currentRun.data["sizeBytes"]; got != int64(len(raw)) {
+		t.Fatalf("tar.gz data.sizeBytes=%v, want %d", got, len(raw))
 	}
 }

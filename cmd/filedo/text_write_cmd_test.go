@@ -128,6 +128,46 @@ func TestWriteText_StdinPreservesExactContent(t *testing.T) {
 	}
 }
 
+func TestWriteText_ASCII(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	target := filepath.Join(t.TempDir(), "ascii.txt")
+	origStdin := writeTextStdin
+	t.Cleanup(func() { writeTextStdin = origStdin })
+
+	checkBytes := func(want string) {
+		t.Helper()
+		if got, err := os.ReadFile(target); err != nil || string(got) != want {
+			t.Fatalf("got %q (%v), want %q", got, err, want)
+		}
+	}
+	writeTextStdin = strings.NewReader("hello\r\n")
+	ans, raw, code := runJSONDispatch(t, "write-text", target, "--stdin", "--encoding", "ascii", "--replace", "--json")
+	if code != 0 || ans.Data["encoding"] != "ascii" || ans.Data["bom"] != false {
+		t.Fatalf("ASCII stdin: exit %d, %s", code, raw)
+	}
+	checkBytes("hello\r\n")
+
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "\x7f", "--encoding=US-ASCII", "--replace", "--json")
+	if code != 0 || ans.Data["encoding"] != "ascii" {
+		t.Fatalf("US-ASCII alias: exit %d, %s", code, raw)
+	}
+	checkBytes("\x7f")
+
+	ans, raw, code = runJSONDispatch(t, "write-text", target, "--text", "a\u0080", "--encoding", "ascii", "--replace", "--json")
+	if code != 10 || ans.Reason != reasonEncodingRefused {
+		t.Fatalf("non-ASCII replacement: exit %d, %s", code, raw)
+	}
+	checkBytes("\x7f")
+
+	for _, flag := range []string{"--bom", "--base64"} {
+		_, raw, code = runJSONDispatch(t, "write-text", target, "--text", "YWJj", "--encoding", "ascii", flag, "--replace", "--json")
+		if code != 10 {
+			t.Fatalf("ASCII with %s: exit %d, %s", flag, code, raw)
+		}
+		checkBytes("\x7f")
+	}
+}
+
 func TestWriteText_RefusesExistingWithoutReplace(t *testing.T) {
 	t.Setenv(statedir.EnvOverride, t.TempDir())
 	dir := t.TempDir()
@@ -418,6 +458,47 @@ func TestWriteText_MalformedArgsAndCrossCuttingRefusals(t *testing.T) {
 	}
 	if _, err := os.ReadFile(filepath.Join(dir, "chain.txt")); err != nil {
 		t.Fatalf("chain write-text did not create file: %v", err)
+	}
+}
+
+func TestWriteText_BareReplaceAlias(t *testing.T) {
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Trailing and leading bare `replace` replace the existing target.
+	for _, args := range [][]string{
+		{"write-text", target, "replace", "--text", "v1", "--json"},
+		{"write-text", "replace", target, "--text", "v2", "--json"},
+	} {
+		ans, raw, code := runJSONDispatch(t, args...)
+		if code != 0 || ans.Status != "done" {
+			t.Fatalf("%v: code=%d raw=%s", args, code, raw)
+		}
+	}
+	if got, _ := os.ReadFile(target); string(got) != "v2" {
+		t.Fatalf("target content = %q, want v2", got)
+	}
+
+	// Sole target literally named `replace` is never swallowed as a flag.
+	o, err := parseWriteTextArgs([]string{"replace", "--text", "literal"})
+	if err != nil || o.replace || o.target != "replace" {
+		t.Fatalf("sole replace target: o=%+v err=%v", o, err)
+	}
+
+	// Conflicts and `--` keep refusing with exit 10.
+	for _, bad := range [][]string{
+		{"write-text", target, "replace", "--append", "--text", "x", "--json"},
+		{"write-text", target, "replace", "--replace", "--text", "x", "--json"},
+		{"write-text", "--json", "--", "replace", target, "--text", "x"},
+	} {
+		ans, raw, code := runJSONDispatch(t, bad...)
+		if code != 10 || ans.Status != "refused" {
+			t.Fatalf("%v: expected exit 10 refused, got code=%d raw=%s", bad, code, raw)
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+﻿#Requires -Version 7.0
 <#
 .SYNOPSIS
   Pre-release run of every kind of filedo operation on small data: each one timed, each result checked,
@@ -85,6 +85,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0
+$env:FILEDO_NO_RECYCLE = '0'
 $repo = Split-Path $PSScriptRoot -Parent
 if (-not $RunId) { $RunId = Get-Date -Format 'yyyyMMdd-HHmmss' }
 if (-not $EvidenceRoot) { $EvidenceRoot = Join-Path $repo 'temp\evidence' }
@@ -822,14 +823,17 @@ function Invoke-Tier1 {
     $histSecret = 'Hist-SECRET-7731'
     [void](Op 'history: a password on the line is not stored' @($histFile, 'secure', "p:$histSecret") -History -Verify {
         param($r)
-        $files = @(Get-ChildItem -LiteralPath (Join-Path $Work 'state') -Recurse -File -Filter 'history.json' -ErrorAction SilentlyContinue)
-        if (-not $files.Count) { 'no history.json was written' }
+        # A run without an undo stays in history.pending.jsonl until the next fold.
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $Work 'state') -Recurse -File -Filter 'history.*' -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq 'history.json' -or $_.Name -like 'history.pending.*' })
+        $entries = 0
+        if (-not $files.Count) { 'no history file was written' }
         foreach ($f in $files) {
             $raw = Read-Shared $f.FullName
             if ($raw -match [regex]::Escape($histSecret)) { "the password is in $($f.Name)" }
-            $entries = ConvertFrom-Json $raw -ErrorAction SilentlyContinue
-            if ($null -ne $entries -and $entries.Count -ne 1) { "history.json holds $($entries.Count) entries, want exactly 1 (legacy files leaked into the override state folder)" }
+            if ($f.Name -eq 'history.json') { $entries += @(ConvertFrom-Json $raw -ErrorAction SilentlyContinue).Count }
+            else { $entries += @($raw -split "`n" | Where-Object { $_.Trim() }).Count }
         }
+        if ($files.Count -and $entries -ne 1) { "the history holds $entries entries, want exactly 1 (legacy files leaked into the override state folder)" }
     })
     [void](Op 'history: hist lists the run' @('hist') -NoEvents -Verify {
         param($r)
@@ -1488,17 +1492,17 @@ function Invoke-Tier1 {
     })
     [void](Op 'eject: refuses the Windows drive' @('eject', $env:SystemDrive, '--dry-run', '--json') -Code @(12) -Verdict @('Not proven'))
 
-    # -- can, copies and mcp answer before the shared options are read, so they get exactly these arguments
-    [void](Op 'can: an option copy takes' @('can', 'copy', '--keep-tree', '--json') -Bare -Verify {
+    # -- can, copies and mcp take --no-history in front and write no event stream
+    [void](Op 'can: an option copy takes' @('can', 'copy', '--keep-tree', '--json') -NoEvents -Verify {
         param($r) if ($r.Text -notmatch '"supported":true') { 'the option is not reported as supported' }
     })
-    [void](Op 'can: a misspelled option' @('can', 'copy', '--keep-treee', '--json') -Bare -Code @(1) -Verify {
+    [void](Op 'can: a misspelled option' @('can', 'copy', '--keep-treee', '--json') -NoEvents -Code @(1) -Verify {
         param($r) if ($r.Text -notmatch '"nearest":"--keep-tree"') { 'the nearest option is not named' }
     })
-    [void](Op 'copies: lists the copies of this machine' @('copies', '--json') -Bare -Verify {
+    [void](Op 'copies: lists the copies of this machine' @('copies', '--json') -NoEvents -Verify {
         param($r) if ($r.Text -notmatch '"copies":\[') { 'no list of copies' }
     })
-    [void](Op 'mcp: ends when its input ends' @('mcp') -Bare -Budget 15)
+    [void](Op 'mcp: ends when its input ends' @('mcp') -NoEvents -Budget 15)
 
     # -- probe-port and fetch, against a server of this run on the loopback
     $web = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)

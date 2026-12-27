@@ -17,7 +17,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"filedo/fsx"
@@ -497,31 +496,6 @@ const (
 	checkMinBufKB = 4
 	checkMaxBufKB = 64 * 1024
 )
-
-// The attributes of a file whose data is not on this disk: a Cloud Files
-// placeholder (OneDrive "online-only") carries RECALL_ON_DATA_ACCESS or
-// RECALL_ON_OPEN, an HSM-migrated file carries OFFLINE. Reading one makes the
-// provider download it - onto the disk being checked - and a slow download is
-// not a slow sector (AUD-08-F1).
-const (
-	fileAttributeOffline            = 0x00001000
-	fileAttributeRecallOnOpen       = 0x00040000
-	fileAttributeRecallOnDataAccess = 0x00400000
-	fileAttributeOnlineOnlyMask     = fileAttributeOffline | fileAttributeRecallOnOpen | fileAttributeRecallOnDataAccess
-)
-
-// isOnlineOnly reports whether a file's data lives elsewhere. It reads the
-// attributes the directory listing (Lstat) already returned and never opens
-// the file, so asking cannot start a download.
-func isOnlineOnly(fi os.FileInfo) bool {
-	if fi == nil {
-		return false
-	}
-	if a, ok := fi.Sys().(*syscall.Win32FileAttributeData); ok && a != nil {
-		return a.FileAttributes&fileAttributeOnlineOnlyMask != 0
-	}
-	return false
-}
 
 // errCheckLimit ends the walk when --max-files or --max-seconds was reached;
 // errCheckStopped when the run was asked to stop.

@@ -14,6 +14,7 @@ import (
 
 	"filedo/fsx"
 	"filedo/statedir"
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -263,18 +264,33 @@ func checkTempTarget(raw string) (string, bool, error) {
 	if err != nil {
 		return "", false, preRunError(fmt.Errorf("cannot locate FileDO's state folder: %w", err))
 	}
-	guarded := []struct{ dir, why string }{
-		{os.Getenv("SystemRoot"), "it is inside the Windows folder"},
-		{state, "it is inside FileDO's data folder"},
+	type guardedDir struct{ dir, why string }
+	var guarded []guardedDir
+	seenGuarded := make(map[string]struct{}, 8)
+	addGuarded := func(dir, why string) {
+		dir = strings.TrimSpace(dir)
+		if dir == "" {
+			return
+		}
+		clean := filepath.Clean(dir)
+		key := strings.ToLower(clean)
+		if _, dup := seenGuarded[key]; dup {
+			return
+		}
+		seenGuarded[key] = struct{}{}
+		guarded = append(guarded, guardedDir{dir: clean, why: why})
 	}
-	if local := os.Getenv("LOCALAPPDATA"); local != "" {
-		guarded = append(guarded, guarded[1])
-		guarded[2].dir = filepath.Join(local, "FileDO")
+	for _, winDir := range sysfolders.WindowsDirs() {
+		addGuarded(winDir, "it is inside the Windows folder")
+	}
+	for _, pf := range sysfolders.ProgramFilesDirs() {
+		addGuarded(pf, "it is inside Program Files")
+	}
+	addGuarded(state, "it is inside FileDO's data folder")
+	for _, local := range sysfolders.LocalAppDataDirs() {
+		addGuarded(filepath.Join(local, "FileDO"), "it is inside FileDO's data folder")
 	}
 	for _, g := range guarded {
-		if g.dir == "" {
-			continue
-		}
 		inside, err := pathWithin(real, g.dir)
 		if err != nil {
 			return protected(path, "cannot compare it with a protected folder: "+err.Error())

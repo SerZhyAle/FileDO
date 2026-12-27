@@ -88,7 +88,7 @@ Friend Module SelfTestDriveExchange
         Dim seen = other.ReadDevicesAsync().GetAwaiter().GetResult().Devices
         Dim mine = seen.FirstOrDefault(Function(d) d.DeviceId = pcId)
         Check("gd:record-written", mine IsNot Nothing AndAlso mine.IsOnline AndAlso mine.Product = CommanderExchange.Product AndAlso
-              mine.Name = Environment.MachineName AndAlso pc.ReadDevicesAsync().GetAwaiter().GetResult().Devices.All(Function(d) d.DeviceId <> pcId),
+              mine.Name = ExchangeDeviceName.DefaultName() AndAlso pc.ReadDevicesAsync().GetAwaiter().GetResult().Devices.All(Function(d) d.DeviceId <> pcId),
               If(mine Is Nothing, "not seen", mine.Product & "/" & mine.Presence))
         Dim ttl = TimeSpan.FromSeconds(ExchangeKitDriveChannel.DeviceTtlSeconds)
         Check("gd:refresh-every-third", ExchangeKitDriveChannel.RefreshIntervalSeconds * 3 <= ExchangeKitDriveChannel.DeviceTtlSeconds + 2 AndAlso

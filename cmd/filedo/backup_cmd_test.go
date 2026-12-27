@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/zip"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -50,12 +52,24 @@ func TestRestoreNeverRemovesExistingPartial(t *testing.T) {
 // TestBackupArgsParse holds the grammar of spec 3.3 and the refusals that
 // keep the two verbs' words apart.
 func TestBackupArgsParse(t *testing.T) {
-	o, err := parseBackupArgs("backup", []string{`D:\Photos`, "to", `E:\Bak`, "level", "9", "sec", "keep-zip", "skip-links", "pe:BAK_PW", "y"})
-	if err != nil {
+	if o, err := parseBackupArgs("backup", []string{`D:\Photos`, "to", `E:\Bak`, "level", "9", "sec", "keep-zip", "skip-links", "pe:BAK_PW", "y"}); err != nil {
 		t.Fatal(err)
-	}
-	if o.src != `D:\Photos` || o.to != `E:\Bak` || o.level != 9 || !o.sec || !o.keepZip || !o.skipLinks || !o.yes || o.cred.src != "pe" || o.cred.val != "BAK_PW" {
+	} else if o.src != `D:\Photos` || o.to != `E:\Bak` || o.level != 9 || !o.sec || !o.keepZip || !o.skipLinks || !o.yes || o.cred.src != "pe" || o.cred.val != "BAK_PW" {
 		t.Fatalf("parsed %+v", o)
+	}
+	for _, verb := range []string{"backup", "restore"} {
+		for _, flag := range []string{"y", "-y", "--yes", "-yes", "--force"} {
+			o, err := parseBackupArgs(verb, []string{`D:\item`, flag})
+			if err != nil || !o.yes {
+				t.Fatalf("%s %s: o=%+v err=%v", verb, flag, o, err)
+			}
+		}
+	}
+	if got := strings.Join(redactCredentialArgs([]string{"filedo", "backup", `D:\Photos`, "--yes"}), " "); !strings.Contains(got, "--yes") {
+		t.Fatalf("redaction masked --yes: %q", got)
+	}
+	if got := strings.Join(redactCredentialArgs([]string{"filedo", "restore", `b.zip`, "--yes"}), " "); !strings.Contains(got, "--yes") {
+		t.Fatalf("redaction masked --yes on restore: %q", got)
 	}
 	if o, err := parseBackupArgs("backup", []string{`k:\data`}); err != nil || o.src != `k:\data` || o.cred.given() {
 		t.Fatalf("a drive K: source was read as a keyfile: %+v %v", o, err)
@@ -435,5 +449,112 @@ func TestRestoreSuffixRecordsRenamedFiles(t *testing.T) {
 	numberedDir := filepath.Join(restoreParent, "Work-1")
 	if b, err := os.ReadFile(filepath.Join(numberedDir, "doc.txt")); err != nil || string(b) != "hello" {
 		t.Fatalf("numbered restore %s\\doc.txt: %q, %v", numberedDir, b, err)
+	}
+}
+
+func TestBackupHashAndVerifiedData(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	o, err := parseBackupArgs("backup", []string{`D:\Photos`, "--hash"})
+	if err != nil || !o.hash {
+		t.Fatalf("backup --hash parse failed: o=%+v err=%v", o, err)
+	}
+	if o2, err2 := parseBackupArgs("backup", []string{`D:\Photos`, "-hash"}); err2 != nil || !o2.hash {
+		t.Fatalf("backup -hash parse failed: o=%+v err=%v", o2, err2)
+	}
+	if _, err := parseBackupArgs("restore", []string{"a.zip", "--hash"}); err == nil {
+		t.Fatal("restore accepted --hash")
+	}
+
+	dir := t.TempDir()
+	src := filepath.Join(dir, "Work")
+	if err := os.MkdirAll(src, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "doc.txt"), []byte("hello backup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	resetRunData := func() {
+		currentRun.mu.Lock()
+		currentRun.begun = false
+		currentRun.data = nil
+		currentRun.numbers = nil
+		currentRun.artifacts = nil
+		currentRun.mu.Unlock()
+	}
+
+	// Plain backup without --hash or --verified omits sha256/algorithm/sizeBytes.
+	plainOut := filepath.Join(dir, "plain.zip")
+	resetRunData()
+	beginRun(runActs, "backup", src, []string{"backup", src, "to", plainOut})
+	if err := runBackup(&backupOpts{src: src, to: plainOut, haveTo: true, level: 0}, &HistoryLogger{}); err != nil {
+		t.Fatalf("plain runBackup: %v", err)
+	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := currentRun.data[k]; ok {
+			t.Fatalf("plain backup unexpectedly emitted data.%s: %v", k, currentRun.data)
+		}
+	}
+
+	// Plain backup with --hash emits matching sha256, algorithm and sizeBytes.
+	hashOut := filepath.Join(dir, "hashed.zip")
+	resetRunData()
+	beginRun(runActs, "backup", src, []string{"backup", src, "to", hashOut, "--hash"})
+	if err := runBackup(&backupOpts{src: src, to: hashOut, haveTo: true, level: 0, hash: true}, &HistoryLogger{}); err != nil {
+		t.Fatalf("hashed runBackup: %v", err)
+	}
+	rawBytes, err := os.ReadFile(hashOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSum := sha256.Sum256(rawBytes)
+	wantHex := hex.EncodeToString(wantSum[:])
+	wantSize := int64(len(rawBytes))
+	if got := currentRun.data["sha256"]; got != wantHex {
+		t.Fatalf("data.sha256=%v, want %s", got, wantHex)
+	}
+	if got := currentRun.data["algorithm"]; got != "sha256" {
+		t.Fatalf("data.algorithm=%v, want sha256", got)
+	}
+	if got := currentRun.data["sizeBytes"]; got != wantSize {
+		t.Fatalf("data.sizeBytes=%v, want %d", got, wantSize)
+	}
+
+	// Plain backup with --verified emits matching sha256, algorithm and sizeBytes.
+	verOut := filepath.Join(dir, "verified.zip")
+	resetRunData()
+	prevModes := setActiveRunModes(RunModes{Verified: true})
+	defer setActiveRunModes(prevModes)
+	beginRun(runActs, "backup", src, []string{"backup", src, "to", verOut, "--verified"})
+	if err := runBackup(&backupOpts{src: src, to: verOut, haveTo: true, level: 0}, &HistoryLogger{}); err != nil {
+		t.Fatalf("verified runBackup: %v", err)
+	}
+	setActiveRunModes(prevModes)
+	verBytes, err := os.ReadFile(verOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verSum := sha256.Sum256(verBytes)
+	if got := currentRun.data["sha256"]; got != hex.EncodeToString(verSum[:]) {
+		t.Fatalf("verified data.sha256=%v, want %s", got, hex.EncodeToString(verSum[:]))
+	}
+	if got := currentRun.data["algorithm"]; got != "sha256" {
+		t.Fatalf("verified data.algorithm=%v, want sha256", got)
+	}
+	if got := currentRun.data["sizeBytes"]; got != int64(len(verBytes)) {
+		t.Fatalf("verified data.sizeBytes=%v, want %d", got, len(verBytes))
+	}
+
+	// Sealed backup with keep-zip (two produced files) omits sha256/algorithm/sizeBytes.
+	keepOut := filepath.Join(dir, "keep.fd-sec")
+	resetRunData()
+	beginRun(runActs, "backup", src, []string{"backup", src, "to", keepOut, "sec", "keep-zip", "p:test", "--hash"})
+	if err := runBackup(&backupOpts{src: src, to: keepOut, haveTo: true, level: 0, sec: true, keepZip: true, hash: true, cred: credArg{src: "p", val: "test"}}, &HistoryLogger{}); err != nil {
+		t.Fatalf("sec+keep-zip runBackup: %v", err)
+	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := currentRun.data[k]; ok {
+			t.Fatalf("multi-file sec+keep-zip backup unexpectedly emitted data.%s: %v", k, currentRun.data)
+		}
 	}
 }

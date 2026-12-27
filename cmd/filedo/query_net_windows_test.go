@@ -64,6 +64,26 @@ func TestQueryAdapters(t *testing.T) {
 	}
 }
 
+func TestQueryNeighbors(t *testing.T) {
+	data, _, err := queryNeighbors(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("queryNeighbors: %v", err)
+	}
+	raw, err := json.Marshal(data)
+	if err != nil || !strings.Contains(string(raw), `"neighbors"`) {
+		t.Fatalf("JSON %s, %v", raw, err)
+	}
+
+	none, _, err := queryNeighbors(context.Background(), []string{"192.0.2.254"})
+	if err != nil {
+		t.Fatalf("queryNeighbors unmatched IP: %v", err)
+	}
+	noneRaw, err := json.Marshal(none)
+	if err != nil || !strings.Contains(string(noneRaw), `"neighbors":[]`) {
+		t.Fatalf("unmatched JSON = %s, %v", noneRaw, err)
+	}
+}
+
 func TestQueryDNSLocalhost(t *testing.T) {
 	data, _, err := queryDNS(context.Background(), []string{"localhost", "--type", "a"})
 	if err != nil {
@@ -85,6 +105,8 @@ func TestQueryNetInvalidOptions(t *testing.T) {
 		"--free=1":             queryPorts,
 		"--bogus":              queryAdapters,
 		"extra":                queryAdapters,
+		"--unknown":            queryNeighbors,
+		"not-an-ip":            queryNeighbors,
 		"--type a":             queryDNS,
 		"host --type soa":      queryDNS,
 		"host --timeout 1ms":   queryDNS,

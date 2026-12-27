@@ -17,6 +17,7 @@ import (
 // binary therefore runs with the temporary folder spelled the canonical way, whatever the environment
 // says. init runs before TestMain and before any t.TempDir().
 func init() {
+	_ = os.Setenv(envNoRecycleName, "0")
 	t := os.TempDir()
 	long, ok := longPathName(t)
 	if ok && len(long) > 1 && long[1] == ':' {

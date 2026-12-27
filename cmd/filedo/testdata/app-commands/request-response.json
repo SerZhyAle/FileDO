@@ -1,0 +1,269 @@
+{
+  "contract": "APP-COMMANDS",
+  "rules": "rule 7; section 3; items F.2, I, K, X; section 10",
+  "note": "Each line is one JSON object in UTF-8, ended by \\n on the wire (the \\n is not in the string). Members are matched by name and their order is not significant: compare a produced response as JSON. \"message\" is free text and is not compared. \"readings\" are what the second process makes of what it receives; null is a connection closed with no line.",
+  "requestCases": [
+    {
+      "name": "done",
+      "request": "{\"schemaVersion\":1,\"command\":\"note add\",\"args\":[\"--text\",\"buy milk\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "note add",
+        "status": "done",
+        "verdict": "Done",
+        "exitCode": 0,
+        "message": "One sentence for a person.",
+        "data": {
+          "noteId": "9a1b7c52-6d4e-4f10-8b21-5e4d3c2b1a00"
+        }
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"note add\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\",\"data\":{\"noteId\":\"9a1b7c52-6d4e-4f10-8b21-5e4d3c2b1a00\"}}",
+      "rule": "rule 7"
+    },
+    {
+      "name": "accepted",
+      "request": "{\"schemaVersion\":1,\"command\":\"note add\",\"args\":[\"--text\",\"a\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"accepted\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "note add",
+        "status": "accepted",
+        "verdict": "Done",
+        "exitCode": 0,
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"note add\",\"status\":\"accepted\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 8"
+    },
+    {
+      "name": "relative-path-kept-as-typed",
+      "request": "{\"schemaVersion\":1,\"command\":\"open\",\"args\":[\"a.txt\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "open",
+        "status": "done",
+        "verdict": "Done",
+        "exitCode": 0,
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"open\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 7 (the receiver resolves it against workingDir)"
+    },
+    {
+      "name": "unknown-member-ignored",
+      "request": "{\"schemaVersion\":1,\"command\":\"status\",\"args\":[],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\",\"addedLater\":1}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "status",
+        "status": "done",
+        "verdict": "Done",
+        "exitCode": 0,
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"status\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 7"
+    },
+    {
+      "name": "legacy-and-reply-path",
+      "request": "{\"schemaVersion\":1,\"command\":\"show\",\"args\":[],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\",\"legacy\":true,\"replyPath\":\"C:\\\\Temp\\\\ExampleApp-commands\\\\r.json\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "show",
+        "status": "done",
+        "verdict": "Done",
+        "exitCode": 0,
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"show\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "rule": "items F.2 and I.1"
+    },
+    {
+      "name": "unknown-verb",
+      "request": "{\"schemaVersion\":1,\"command\":\"pause\",\"args\":[],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "pause",
+        "status": "refused",
+        "verdict": "Not proven",
+        "exitCode": 10,
+        "reason": "unknown-verb",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"pause\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":10,\"reason\":\"unknown-verb\",\"message\":\"One sentence for a person.\"}",
+      "rule": "section 3"
+    },
+    {
+      "name": "newer-schema",
+      "request": "{\"schemaVersion\":2,\"command\":\"status\",\"args\":[],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "status",
+        "status": "refused",
+        "verdict": "Not proven",
+        "exitCode": 2,
+        "reason": "schema",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"status\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":2,\"reason\":\"schema\",\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 12; section 3"
+    },
+    {
+      "name": "switch-off",
+      "request": "{\"schemaVersion\":1,\"command\":\"screenshot region\",\"args\":[\"--out\",\"C:\\\\Temp\\\\p.png\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "screenshot region",
+        "status": "refused",
+        "verdict": "Not proven",
+        "exitCode": 12,
+        "reason": "switch-off",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"screenshot region\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":12,\"reason\":\"switch-off\",\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 13"
+    },
+    {
+      "name": "cancelled",
+      "request": "{\"schemaVersion\":1,\"command\":\"screenshot region\",\"args\":[\"--out\",\"C:\\\\Temp\\\\p.png\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "screenshot region",
+        "status": "failed",
+        "verdict": "Stopped",
+        "exitCode": 16,
+        "reason": "cancelled",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"screenshot region\",\"status\":\"failed\",\"verdict\":\"Stopped\",\"exitCode\":16,\"reason\":\"cancelled\",\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 4"
+    },
+    {
+      "name": "busy",
+      "request": "{\"schemaVersion\":1,\"command\":\"note add\",\"args\":[\"--text\",\"a\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "note add",
+        "status": "busy",
+        "verdict": "Not proven",
+        "exitCode": 11,
+        "reason": "busy",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"note add\",\"status\":\"busy\",\"verdict\":\"Not proven\",\"exitCode\":11,\"reason\":\"busy\",\"message\":\"One sentence for a person.\"}",
+      "rule": "rule 10"
+    },
+    {
+      "name": "existing-file",
+      "request": "{\"schemaVersion\":1,\"command\":\"screenshot window\",\"args\":[\"--out\",\"C:\\\\Temp\\\\p.png\"],\"workingDir\":\"C:\\\\Media\",\"origin\":\"cli\",\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"wait\":\"done\"}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+        "command": "screenshot window",
+        "status": "failed",
+        "verdict": "Not proven",
+        "exitCode": 11,
+        "reason": "exists",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"screenshot window\",\"status\":\"failed\",\"verdict\":\"Not proven\",\"exitCode\":11,\"reason\":\"exists\",\"message\":\"One sentence for a person.\"}",
+      "rule": "item V.3"
+    },
+    {
+      "name": "not-json",
+      "request": "{this is not json",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "",
+        "status": "refused",
+        "verdict": "Not proven",
+        "exitCode": 10,
+        "reason": "bad-argument",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":10,\"reason\":\"bad-argument\",\"message\":\"One sentence for a person.\"}",
+      "rule": "items I.3 and X"
+    },
+    {
+      "name": "no-request-id",
+      "request": "{\"schemaVersion\":1,\"command\":\"status\",\"args\":[]}",
+      "response": {
+        "schemaVersion": 1,
+        "requestId": "",
+        "status": "refused",
+        "verdict": "Not proven",
+        "exitCode": 10,
+        "reason": "bad-argument",
+        "message": "One sentence for a person."
+      },
+      "responseLine": "{\"schemaVersion\":1,\"requestId\":\"\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":10,\"reason\":\"bad-argument\",\"message\":\"One sentence for a person.\"}",
+      "rule": "item I.3 (a product with no earlier request form)"
+    }
+  ],
+  "readings": [
+    {
+      "name": "matching-answer",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"status\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "exitCode": 0,
+      "rule": "rule 7"
+    },
+    {
+      "name": "refusal-keeps-its-code",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"status\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":12,\"reason\":\"switch-off\",\"message\":\"One sentence for a person.\"}",
+      "exitCode": 12,
+      "rule": "rule 7"
+    },
+    {
+      "name": "unknown-reason-keeps-its-code",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"schemaVersion\":1,\"requestId\":\"3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01\",\"command\":\"status\",\"status\":\"failed\",\"verdict\":\"Failed\",\"exitCode\":1,\"reason\":\"a-product-token\",\"message\":\"One sentence for a person.\"}",
+      "exitCode": 1,
+      "rule": "rule 12"
+    },
+    {
+      "name": "empty-request-id",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"schemaVersion\":1,\"requestId\":\"\",\"status\":\"refused\",\"verdict\":\"Not proven\",\"exitCode\":10,\"reason\":\"bad-argument\",\"message\":\"One sentence for a person.\"}",
+      "exitCode": 2,
+      "rule": "item I.3"
+    },
+    {
+      "name": "foreign-request-id",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"schemaVersion\":1,\"requestId\":\"00000000-0000-0000-0000-000000000000\",\"command\":\"status\",\"status\":\"done\",\"verdict\":\"Done\",\"exitCode\":0,\"message\":\"One sentence for a person.\"}",
+      "exitCode": 2,
+      "rule": "item I.3"
+    },
+    {
+      "name": "closed-with-no-line",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": null,
+      "exitCode": 2,
+      "rule": "item K.1"
+    },
+    {
+      "name": "plain-ok",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "ok",
+      "exitCode": 2,
+      "rule": "item K.1"
+    },
+    {
+      "name": "object-without-schema-version",
+      "sentRequestId": "3f1c2a52-0d0e-4b7e-9c52-0c3f6f1d2a01",
+      "receivedLine": "{\"ok\":true}",
+      "exitCode": 2,
+      "rule": "item K.1"
+    }
+  ]
+}

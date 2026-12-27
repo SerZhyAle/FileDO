@@ -61,7 +61,7 @@ function New-LtDirectory([string]$Path) {
 }
 
 function Copy-LtFile([string]$Source, [string]$Destination) {
-    if (Test-Path Function:\Copy-FileDoItem) { Copy-FileDoItem -Source $Source -Destination $Destination -Replace; return }
+    if (Test-Path Function:\Copy-FileDoItem) { Copy-FileDoItem -Source $Source -Destination $Destination -Replace -Permanent; return }
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
 }
 
@@ -71,9 +71,14 @@ function Remove-LtItem([string]$Path, [switch]$IgnoreErrors) {
     Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction $action
 }
 
+function Test-LoadPath([string]$Path) {
+    if (Test-Path Function:\Test-FileDoPath) { return (Test-FileDoPath -Path $Path) }
+    return (Test-Path -LiteralPath $Path)
+}
+
 function Write-Utf8File([string]$Path, [string]$Text) {
     $parent = Split-Path -Path $Path -Parent
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+    if ($parent -and -not (Test-LoadPath $parent)) {
         New-LtDirectory $parent
     }
     [System.IO.File]::WriteAllText($Path, $Text, $script:Utf8NoBom)
@@ -358,7 +363,7 @@ function Test-InteractiveDesktop {
 }
 
 function Get-BinaryVersion([string]$Path) {
-    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-LoadPath $Path)) {
         return 'unknown'
     }
     try {
@@ -425,7 +430,7 @@ function Resolve-SelftestSummary([string]$Stdout, [string]$ExeDir, [string]$LogN
     $logText = ''
     if ($LogName) {
         $exeLog = Join-Path $ExeDir $LogName
-        if (Test-Path -LiteralPath $exeLog) {
+        if (Test-LoadPath $exeLog) {
             $curWrite = (Get-Item -LiteralPath $exeLog).LastWriteTimeUtc
             $origEntry = @($LogBackup | Where-Object { $null -ne $_ -and ([string]$_.path).Equals([System.IO.Path]::GetFullPath($exeLog), [System.StringComparison]::OrdinalIgnoreCase) })
             if ($origEntry.Count -eq 0 -or -not $origEntry[0].existed -or $curWrite -gt $origEntry[0].origWrite) {
@@ -440,7 +445,7 @@ function Resolve-SelftestSummary([string]$Stdout, [string]$ExeDir, [string]$LogN
     $lines = @()
     if ($logText) {
         $lines = @($logText -split "`r?`n")
-    } elseif ($parsedLog -and (Test-Path -LiteralPath $parsedLog)) {
+    } elseif ($parsedLog -and (Test-LoadPath $parsedLog)) {
         $lines = @(Get-Content -LiteralPath $parsedLog -ErrorAction SilentlyContinue)
     }
     $failLines = @($lines | Where-Object { $_ -like 'FAIL *' } | Select-Object -First 3)
@@ -463,7 +468,7 @@ function Backup-SelftestLogs([string]$LogFileName, [string[]]$CandidateDirs, [st
         $key = $p.ToLowerInvariant()
         if ($seen.ContainsKey($key)) { continue }
         $seen[$key] = $true
-        $existed = Test-Path -LiteralPath $p
+        $existed = Test-LoadPath $p
         $backupPath = ''
         $origWrite = [datetime]::MinValue
         if ($existed) {
@@ -493,11 +498,11 @@ function Restore-SelftestLogs($LogState, [string]$ExtraLogPath) {
         }
         try {
             if ($entry.existed) {
-                if ($entry.backupPath -and (Test-Path -LiteralPath $entry.backupPath)) {
+                if ($entry.backupPath -and (Test-LoadPath $entry.backupPath)) {
                     Copy-LtFile $entry.backupPath $p
                     Remove-LtItem $entry.backupPath -IgnoreErrors
                 }
-            } elseif (Test-Path -LiteralPath $p) {
+            } elseif (Test-LoadPath $p) {
                 Remove-LtItem $p -IgnoreErrors
             }
         } catch { }
@@ -508,7 +513,7 @@ function Restore-SelftestLogs($LogState, [string]$ExtraLogPath) {
             $leaf = [System.IO.Path]::GetFileName($fullExtra)
             if ($leaf.Equals($expectedLeaf, [System.StringComparison]::OrdinalIgnoreCase) -and
                 -not $seen.ContainsKey($fullExtra.ToLowerInvariant()) -and
-                (Test-Path -LiteralPath $fullExtra)) {
+                (Test-LoadPath $fullExtra)) {
                 Remove-LtItem $fullExtra -IgnoreErrors
             }
         } catch { }
@@ -518,14 +523,14 @@ function Restore-SelftestLogs($LogState, [string]$ExtraLogPath) {
 function Test-SelftestLogChanged($Entry) {
     if ($null -eq $Entry) { return $false }
     $p = [string]$Entry.path
-    if (-not $p -or -not (Test-Path -LiteralPath $p)) { return $false }
+    if (-not $p -or -not (Test-LoadPath $p)) { return $false }
     if (-not [bool]$Entry.existed) { return $true }
     try {
         $curInfo = New-Object System.IO.FileInfo($p)
         if ($curInfo.LastWriteTimeUtc -gt $Entry.origWrite) {
             return $true
         }
-        if ($Entry.backupPath -and (Test-Path -LiteralPath $Entry.backupPath)) {
+        if ($Entry.backupPath -and (Test-LoadPath $Entry.backupPath)) {
             $bakInfo = New-Object System.IO.FileInfo([string]$Entry.backupPath)
             if ($curInfo.Length -ne $bakInfo.Length) {
                 return $true
@@ -573,7 +578,7 @@ function Save-FailingSelftestLog {
             $fullExtra = [System.IO.Path]::GetFullPath($ExtraLogPath)
             $leaf = [System.IO.Path]::GetFileName($fullExtra)
             $leafOk = ([string]::IsNullOrWhiteSpace($expectedLeaf)) -or $leaf.Equals($expectedLeaf, [System.StringComparison]::OrdinalIgnoreCase)
-            if ($leafOk -and (Test-Path -LiteralPath $fullExtra)) {
+            if ($leafOk -and (Test-LoadPath $fullExtra)) {
                 $matchedEntry = $null
                 foreach ($entry in @($LogState)) {
                     if ($null -ne $entry -and ([string]$entry.path).Equals($fullExtra, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -799,23 +804,23 @@ function New-SyntheticDataset([string]$SrcDir, $ProfileObj, [string]$MarkerText)
 function Resolve-TargetExe([string]$TargetName, [string]$Requested) {
     $exeName = $script:TargetExeNames[$TargetName]
     if ($Requested) {
-        if (-not (Test-Path -LiteralPath $Requested)) {
+        if (-not (Test-LoadPath $Requested)) {
             return $null
         }
         return [System.IO.Path]::GetFullPath($Requested)
     }
     $beside = Join-Path $PSScriptRoot $exeName
-    if (Test-Path -LiteralPath $beside) {
+    if (Test-LoadPath $beside) {
         return [System.IO.Path]::GetFullPath($beside)
     }
     $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
     $repoBin = Join-Path $repoRoot ("dist\bin\" + $exeName)
-    if (Test-Path -LiteralPath $repoBin) {
+    if (Test-LoadPath $repoBin) {
         return [System.IO.Path]::GetFullPath($repoBin)
     }
     if ($TargetName -eq 'commander') {
         $repoCommander = Join-Path $repoRoot ("dist\commander\" + $exeName)
-        if (Test-Path -LiteralPath $repoCommander) {
+        if (Test-LoadPath $repoCommander) {
             return [System.IO.Path]::GetFullPath($repoCommander)
         }
     }
@@ -1011,7 +1016,7 @@ function Get-CommanderSeriesSummary($Obj, [string]$PropertyName) {
 }
 
 function Parse-CommanderMeasureStartJson([string]$JsonPath) {
-    if ([string]::IsNullOrWhiteSpace($JsonPath) -or -not (Test-Path -LiteralPath $JsonPath)) {
+    if ([string]::IsNullOrWhiteSpace($JsonPath) -or -not (Test-LoadPath $JsonPath)) {
         return [ordered]@{ ok = $false; verdict = 'NoResult'; startToFirstFrameMs = $null; error = "Measurement file not created: $JsonPath" }
     }
     try {
@@ -1044,7 +1049,7 @@ function Parse-CommanderMeasureStartJson([string]$JsonPath) {
 }
 
 function Parse-CommanderMeasureJson([string]$JsonPath) {
-    if ([string]::IsNullOrWhiteSpace($JsonPath) -or -not (Test-Path -LiteralPath $JsonPath)) {
+    if ([string]::IsNullOrWhiteSpace($JsonPath) -or -not (Test-LoadPath $JsonPath)) {
         return [ordered]@{ ok = $false; verdict = 'NoResult'; error = "Measurement file not created: $JsonPath" }
     }
     try {
@@ -1162,7 +1167,7 @@ function Build-CommanderMetricsSummary($State) {
 if ([string]::IsNullOrWhiteSpace($WorkloadFile)) {
     $WorkloadFile = Join-Path $PSScriptRoot 'workload.json'
 }
-if (-not (Test-Path -LiteralPath $WorkloadFile)) {
+if (-not (Test-LoadPath $WorkloadFile)) {
     Refuse-Run "Workload file not found: $WorkloadFile"
 }
 try {
@@ -1190,7 +1195,7 @@ $paramNames = @{
     commander = '-CommanderExe'
 }
 foreach ($tk in $script:KnownTargets) {
-    if ($explicitPaths[$tk] -and -not (Test-Path -LiteralPath $explicitPaths[$tk])) {
+    if ($explicitPaths[$tk] -and -not (Test-LoadPath $explicitPaths[$tk])) {
         Refuse-Run "Specified $($paramNames[$tk]) does not exist: $($explicitPaths[$tk])"
     }
 }
@@ -1509,7 +1514,7 @@ try {
             $stopReason = 'duration-elapsed'
             break
         }
-        if (Test-Path -LiteralPath $StopFile) {
+        if (Test-LoadPath $StopFile) {
             $stopReason = 'stop-file'
             break
         }
@@ -1534,7 +1539,7 @@ try {
         if ($activeTargets.Contains('cli')) {
             Remove-OwnedDir -BaseWorkDir $safeWorkDir -SubPath $copyDst
             Remove-OwnedDir -BaseWorkDir $safeWorkDir -SubPath $fastCopyDst
-            if (Test-Path -LiteralPath $archiveZip) {
+            if (Test-LoadPath $archiveZip) {
                 Remove-OwnedDir -BaseWorkDir $safeWorkDir -SubPath $archiveZip
             }
             New-LtDirectory $copyDst
@@ -1557,7 +1562,7 @@ try {
             $tBucket = $targetBuckets[$tName]
 
             foreach ($op in @($tp.operations)) {
-                if (Test-Path -LiteralPath $StopFile) {
+                if (Test-LoadPath $StopFile) {
                     $stopReason = 'stop-file'
                     $stopMidCycle = $true
                     break
@@ -1628,10 +1633,10 @@ try {
                     Remove-OwnedDir -BaseWorkDir $safeWorkDir -SubPath $uiDriveDir
                     New-LtDirectory $uiDriveDir
                 }
-                if ($tName -eq 'commander' -and $opVerb -eq '--measure-start' -and (Test-Path -LiteralPath $commanderStartJson)) {
+                if ($tName -eq 'commander' -and $opVerb -eq '--measure-start' -and (Test-LoadPath $commanderStartJson)) {
                     Remove-LtItem $commanderStartJson -IgnoreErrors
                 }
-                if ($tName -eq 'commander' -and $opVerb -eq '--measure' -and (Test-Path -LiteralPath $commanderMeasureJson)) {
+                if ($tName -eq 'commander' -and $opVerb -eq '--measure' -and (Test-LoadPath $commanderMeasureJson)) {
                     Remove-LtItem $commanderMeasureJson -IgnoreErrors
                 }
 
@@ -1689,7 +1694,7 @@ try {
                             'textTotal'   { $bytesProcessed = [int64]$dataset.textTotal }
                             'srcTotal'    { $bytesProcessed = [int64]$dataset.srcTotal }
                             'archiveSize' {
-                                if (Test-Path -LiteralPath $archiveZip) {
+                                if (Test-LoadPath $archiveZip) {
                                     $lastArchiveSize = (New-Object System.IO.FileInfo($archiveZip)).Length
                                 }
                                 $bytesProcessed = $lastArchiveSize
@@ -1704,7 +1709,7 @@ try {
                             default { $bytesProcessed = [int64]0 }
                         }
 
-                        if ($opName -eq 'archive' -and (Test-Path -LiteralPath $archiveZip)) {
+                        if ($opName -eq 'archive' -and (Test-LoadPath $archiveZip)) {
                             $lastArchiveSize = (New-Object System.IO.FileInfo($archiveZip)).Length
                         }
 
@@ -1810,7 +1815,7 @@ try {
                         $verdict = if ($res.timedOut) { 'Timeout' } elseif ($isOk) { 'Pass' } else { "ExitCode($($res.exitCode))" }
                         if ($opVerb -eq '--ui-drive') {
                             $uiLog = Join-Path $uiDriveDir 'ui-drive.log'
-                            if (Test-Path -LiteralPath $uiLog) {
+                            if (Test-LoadPath $uiLog) {
                                 try {
                                     $uiLines = @(Get-Content -LiteralPath $uiLog -ErrorAction SilentlyContinue)
                                     $uiPass = @($uiLines | Where-Object { $_ -like 'PASS *' }).Count
@@ -1960,10 +1965,10 @@ try {
             Write-Host ("  cycle={0} elapsed={1}m ops={2} failed={3} peakWs={4}MB" -f $completedCycles, $elapsedMin, $totalOps, $failedOps, $peakProcWsMB)
         }
 
-        if ($CyclePauseSeconds -gt 0 -and -not (Test-Path -LiteralPath $StopFile)) {
+        if ($CyclePauseSeconds -gt 0 -and -not (Test-LoadPath $StopFile)) {
             $pauseEnd = $runSw.Elapsed.TotalSeconds + $CyclePauseSeconds
             while ($runSw.Elapsed.TotalSeconds -lt $pauseEnd) {
-                if (Test-Path -LiteralPath $StopFile) { break }
+                if (Test-LoadPath $StopFile) { break }
                 if ($targetDurationSec -gt 0 -and $runSw.Elapsed.TotalSeconds -ge $targetDurationSec) { break }
                 Start-Sleep -Seconds ([math]::Min(1, $SampleIntervalSeconds))
             }

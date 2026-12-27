@@ -68,11 +68,11 @@ Public Module BarGlyphs
         Return ByAction.Values.Concat(ByFileDo.Values).Concat(ByTextKey.Values).Concat({DropDownGlyph}).Distinct().ToList()
     End Function
 
-    ' The glyph id the owner wrote in the button's icon field (an icon file path is not one); "" = none.
+    ' The glyph id the owner wrote in the button's icon field (an icon file path or resource spec is not one); "" = none.
     Friend Function OwnGlyphId(item As BarItem) As String
         If item Is Nothing OrElse String.IsNullOrWhiteSpace(item.Icon) Then Return ""
         Dim text = item.Icon.Trim()
-        Return If(IO.Path.IsPathRooted(text) OrElse text.IndexOfAny({"\"c, "/"c, "%"c}) >= 0, "", text)
+        Return If(IO.Path.IsPathRooted(text) OrElse text.IndexOfAny({"\"c, "/"c, "%"c, ","c}) >= 0, "", text)
     End Function
 
     ' The glyph id the table gives a built-in button (the text key of a sub-bar, the action, the FileDO

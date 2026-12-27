@@ -105,10 +105,11 @@ func TestFdsecFolderRoundTripFromBatchFile(t *testing.T) {
 	des, _ := os.ReadDir(dir)
 	for _, d := range des {
 		switch d.Name() {
-		case "Album", "Album.fd-sec", "Restored", "work.lst", "history.json", ".reveal-root", seenRunCardsName:
-		case checkpointDirName, "undo":
+		case "Album", "Album.fd-sec", "Restored", "work.lst", "history.json", historyPendingName, ".reveal-root", seenRunCardsName:
+		case checkpointDirName, "undo", housekeepingMark:
 			// This test keeps the state directory in dir. A batch that ran to
-			// the end leaves no checkpoint in it, and nothing here can be undone.
+			// the end leaves no checkpoint in it, nothing here can be undone,
+			// and the housekeeping mark stays an empty folder.
 			if left, err := os.ReadDir(filepath.Join(dir, d.Name())); err != nil || len(left) != 0 {
 				t.Errorf("%s left after a complete batch: %v (%v)", d.Name(), left, err)
 			}
@@ -170,14 +171,14 @@ func TestFdsecFolderHistoryNeverNamesTheFolder(t *testing.T) {
 	if err := os.Rename(filepath.Join(dir, "Album"), filepath.Join(dir, "moved-away")); err != nil {
 		t.Fatal(err)
 	}
-	os.Remove(filepath.Join(dir, "history.json"))
+	clearTestHistory(t, dir)
 	if out, code := run(t, dir, blob, "unsecure", "p:"+secret); code != 0 {
 		t.Fatalf("unsecure of a nameless container exited %d\n%s", code, out)
 	}
 	if !exists(filepath.Join(dir, "Album", "a.txt")) {
 		t.Fatal("the sealed folder name was not restored")
 	}
-	if h, err := os.ReadFile(filepath.Join(dir, "history.json")); err == nil && bytes.Contains(h, []byte("Album")) {
+	if h := rawTestHistory(t, dir); bytes.Contains(h, []byte("Album")) {
 		t.Errorf("history.json names the sealed folder\n%s", h)
 	}
 }
@@ -349,7 +350,7 @@ func TestFdsecFolderRestoreFailureKeepsEntryNamesSealed(t *testing.T) {
 	if out, code := run(t, dir, "Secret", "secure", "p:pw"); code != 0 {
 		t.Fatalf("secure exited %d\n%s", code, out)
 	}
-	os.Remove(filepath.Join(dir, "history.json"))
+	clearTestHistory(t, dir)
 
 	out := filepath.Join(dir, "Out")
 	if err := os.Mkdir(out, 0o755); err != nil {
@@ -370,13 +371,12 @@ func TestFdsecFolderRestoreFailureKeepsEntryNamesSealed(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("a restore whose files were denied succeeded\n%s", console)
 	}
-	for _, f := range []string{"ev.jsonl", "history.json"} {
-		b, err := os.ReadFile(filepath.Join(dir, f))
-		if err != nil {
-			t.Fatalf("%s was not written: %v", f, err)
-		}
-		if bytes.Contains(b, []byte(sealed)) {
-			t.Errorf("%s carries the sealed entry name\n%s", f, b)
+	for name, data := range map[string][]byte{
+		"events":  mustReadFile(t, filepath.Join(dir, "ev.jsonl")),
+		"history": rawTestHistory(t, dir),
+	} {
+		if bytes.Contains(data, []byte(sealed)) {
+			t.Errorf("%s carries the sealed entry name\n%s", name, data)
 		}
 	}
 	if exists(filepath.Join(out, "R")) {

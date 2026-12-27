@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/text/encoding/charmap"
 )
 
@@ -21,7 +24,13 @@ import (
 //	filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>]
 //	                 [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol]
 //	                 [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--json] [nohist]
+//	                 [--if-exists | --allow-missing] [--include-stat]
+//	filedo read-text --from-dir <dir>.. [--name <glob>] [--exclude-dir <glob>]
+//	                 [--exclude-file <glob>] [--exclude-hidden] [--depth <N>]
+//	                 [--max-file-bytes <size>] [--max-files <N>]   (text_read_from_dir.go)
 //
+// With --if-exists a file that is not there is a row {exists: false, status:
+// "missing"}, not a failure (FILEDO-1603); every other error stays an error.
 // One part is one file with one line range. A call with more than one part
 // (FILEDO-1215) answers with data.parts. A --lines written after a file belongs
 // to that file; one written before the first file applies to every file that
@@ -41,6 +50,7 @@ type readTextRange struct {
 type readTextTarget struct {
 	path   string
 	ranges []readTextRange // empty: the whole file, or --head/--tail
+	err    error           // --from-dir: refused before it is read
 }
 
 type readTextOpts struct {
@@ -59,6 +69,12 @@ type readTextOpts struct {
 	base64   bool
 	keepEOL  bool
 	only     string // "text" or "lines": the one copy the answer carries
+
+	ifExists    bool // a missing file is an answer, not a failure
+	includeStat bool // data carries modTime and kind
+
+	dirs    readTextDirOpts // --from-dir and its filters
+	dirsCut int             // files --max-files left out
 }
 
 func parseReadTextLinesSpec(raw string) (from int, to int, err error) {
@@ -109,6 +125,10 @@ func parseReadTextRanges(raw string) ([]readTextRange, error) {
 }
 
 func parseReadTextArgs(args []string) (*readTextOpts, error) {
+	return parseReadTextArgsMode(args, true)
+}
+
+func parseReadTextArgsMode(args []string, allowTargets bool) (*readTextOpts, error) {
 	o := &readTextOpts{}
 	endOpts := false
 	var targets []readTextTarget
@@ -126,6 +146,15 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 				continue
 			}
 			key, inlineVal, hasEq := splitFlagToken(tok)
+			if handled, err := readTextDirFlag(&o.dirs, args, &i, key, inlineVal, hasEq); handled {
+				if err != nil {
+					return nil, err
+				}
+				if !allowTargets {
+					return nil, exitClassf(10, "select --then read-text does not support %s", key)
+				}
+				continue
+			}
 			switch key {
 			case "--lines", "-lines":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
@@ -201,6 +230,20 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 				}
 				continue
 
+			case "--if-exists", "-if-exists", "--allow-missing", "-allow-missing", "--include-stat", "-include-stat":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				if strings.HasSuffix(key, "include-stat") {
+					o.includeStat = true
+				} else {
+					if !allowTargets {
+						return nil, exitClassf(10, "select --then read-text does not support %s", key)
+					}
+					o.ifExists = true
+				}
+				continue
+
 			case "--only", "-only":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
@@ -244,6 +287,9 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 				return nil, exitClassf(10, "unknown option %q for read-text", tok)
 			}
 		}
+		if !allowTargets {
+			return nil, exitClassf(10, "select --then read-text gets its files from select; unexpected argument %q", tok)
+		}
 		targets = append(targets, readTextTarget{path: tok})
 	}
 
@@ -270,16 +316,36 @@ func parseReadTextArgs(args []string) (*readTextOpts, error) {
 		return nil, exitClassf(10, "read-text: --keep-eol is about data.text and cannot be combined with --only lines")
 	}
 
-	if len(targets) == 0 {
-		return nil, exitClassf(10, "read-text requires a file path: filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>] [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol] [--only <text|lines>] [--max-bytes <size>] [--encoding <name>] [--json]")
-	}
-	for i := range targets {
-		if len(targets[i].ranges) == 0 {
-			targets[i].ranges = shared
+	if len(o.dirs.roots) > 0 {
+		if len(targets) > 0 {
+			return nil, exitClassf(10, "read-text: --from-dir cannot be combined with file paths or --items-from")
 		}
+		// The one target without a path carries the shared --lines until the walk.
+		o.targets = []readTextTarget{{ranges: shared}}
+		o.target = o.dirs.roots[0]
+		return o, nil
 	}
-	o.targets = targets
-	o.target = targets[0].path
+	if o.dirs.filtered() {
+		return nil, exitClassf(10, "read-text: --name, --exclude-dir, --exclude-file, --exclude-hidden, --depth and --max-file-bytes go only with --from-dir")
+	}
+	if o.dirs.maxFiles > 0 {
+		return nil, exitClassf(10, "read-text: --max-files goes only with --from-dir")
+	}
+
+	if allowTargets {
+		if len(targets) == 0 {
+			return nil, exitClassf(10, "read-text requires a file path: filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>..]] [--head <N>] [--tail <N>] [--offset <N>] [--length <size>] [--base64] [--keep-eol] [--only <text|lines>] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--json]")
+		}
+		for i := range targets {
+			if len(targets[i].ranges) == 0 {
+				targets[i].ranges = shared
+			}
+		}
+		o.targets = targets
+		o.target = targets[0].path
+	} else {
+		o.targets = []readTextTarget{{ranges: shared}}
+	}
 	return o, nil
 }
 
@@ -775,6 +841,13 @@ func handleReadTextCommand(args []string, hl *HistoryLogger) error {
 			o.maxBytes = gMax
 		}
 	}
+	// The dispatcher takes --max-files off the line as a guardrail.
+	if gFiles := activeGuardrails().MaxFiles; gFiles > 0 {
+		if len(o.dirs.roots) == 0 {
+			return exitClassf(10, "read-text: --max-files goes only with --from-dir")
+		}
+		o.dirs.maxFiles = gFiles
+	}
 	return runReadText(o, hl)
 }
 
@@ -795,17 +868,72 @@ type readTextFile struct {
 	lines       []string
 	decoded     string
 	window      *readTextWindow // nil: the whole file was read
+	modTime     time.Time
 }
 
 // readTextPart is the selection one (file, range) pair gives.
 type readTextPart struct {
-	lines     []string
+	lines     []string // nil when the answer needs only the text (--only text, whole file)
+	selected  int      // selectedLines of the answer, also when lines is nil
 	text      string
 	startLine int
 	endLine   int
 	truncated bool
 	only      string
-	size      int // bytes of text or base64 it adds to the answer
+	size      int  // bytes of text or base64 it adds to the answer
+	exists    bool // the answer says exists: true (--if-exists)
+	stat      bool // the answer says modTime and kind (--include-stat)
+}
+
+// readTextMissing says that err means there is no such file. A server that
+// cannot be reached also matches fs.ErrNotExist (ERROR_BAD_NETPATH), and it is
+// not a missing file.
+func readTextMissing(err error) bool {
+	return errors.Is(err, fs.ErrNotExist) && !errors.Is(err, windows.ERROR_BAD_NETPATH)
+}
+
+// readTextMissingData is the row of a file that is not there.
+func readTextMissingData(o *readTextOpts, target string) map[string]interface{} {
+	if norm, err := normalizeInspectTarget(target); err == nil {
+		target = norm
+	}
+	if !jsonOutputMode {
+		fmt.Printf("Missing: %s\n", target)
+	}
+	d := map[string]interface{}{"path": target, "exists": false, "status": "missing"}
+	if o.hasLines {
+		d["requestedFrom"], d["requestedTo"] = o.lineFrom, o.lineTo
+	}
+	return d
+}
+
+// splitLines is the file's lines, split once on first use: a read whose answer
+// does not need the lines never pays for the split.
+func (f *readTextFile) splitLines() []string {
+	if f.lines == nil {
+		f.lines = splitTextLines(f.decoded)
+	}
+	return f.lines
+}
+
+// wholeFileText is the text of the whole file without its final line break and
+// with every CRLF as LF, as the join of its lines gives it. It needs no line
+// slices when the file has no lone CR; ok is false otherwise.
+func (f *readTextFile) wholeFileText() (text string, ok bool) {
+	if f.cr > 0 {
+		return "", false
+	}
+	text = f.decoded
+	switch {
+	case strings.HasSuffix(text, "\r\n"):
+		text = text[:len(text)-2]
+	case strings.HasSuffix(text, "\n"):
+		text = text[:len(text)-1]
+	}
+	if f.crlf > 0 {
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+	}
+	return text, true
 }
 
 func readTextMaxBytes(o *readTextOpts) int64 {
@@ -903,7 +1031,7 @@ func loadReadTextWhole(o *readTextOpts, norm string, info os.FileInfo, wholeFile
 		}
 	}
 
-	f := &readTextFile{path: norm, size: info.Size()}
+	f := &readTextFile{path: norm, size: info.Size(), modTime: info.ModTime()}
 	if err := f.decode(raw, o.encoding); err != nil {
 		return nil, err
 	}
@@ -914,13 +1042,27 @@ func loadReadTextWhole(o *readTextOpts, norm string, info os.FileInfo, wholeFile
 // --max-bytes limit, which covers the whole answer.
 func selectReadTextPart(f *readTextFile, o *readTextOpts, left int64) (readTextPart, error) {
 	var p readTextPart
-	p.lines, p.startLine, p.endLine, p.truncated = selectReadTextLines(f.lines, o)
-	if o.keepEOL {
-		p.text = exactLines(f.decoded, p.startLine, p.endLine)
+	p.only = o.only
+	p.exists, p.stat = o.ifExists, o.includeStat
+	whole := !o.hasLines && o.head == 0 && o.tail == 0
+	if whole && o.only == "text" && jsonOutputMode && f.cr == 0 {
+		// Only the text is answered: the count gives selectedLines and no slices are built.
+		p.selected = f.lineCount
+		if f.lineCount > 0 {
+			p.startLine, p.endLine = 1, f.lineCount
+		}
 	} else {
+		p.lines, p.startLine, p.endLine, p.truncated = selectReadTextLines(f.splitLines(), o)
+		p.selected = len(p.lines)
+	}
+	switch {
+	case o.keepEOL:
+		p.text = exactLines(f.decoded, p.startLine, p.endLine)
+	case whole && f.cr == 0:
+		p.text, _ = f.wholeFileText()
+	default:
 		p.text = strings.Join(p.lines, "\n")
 	}
-	p.only = o.only
 	if f.window != nil {
 		p.size = len(f.window.Base64)
 	}
@@ -979,11 +1121,20 @@ func printReadTextPart(f *readTextFile, o *readTextOpts, p readTextPart) {
 // readTextPartData is what one part says, in a single answer's data or in one
 // element of data.parts.
 func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
+	extras := func(d map[string]interface{}) map[string]interface{} {
+		if p.exists {
+			d["exists"] = true
+		}
+		if p.stat {
+			d["modTime"], d["kind"] = f.modTime.Format(time.RFC3339Nano), "file"
+		}
+		return d
+	}
 	if w := f.window; w != nil && w.isBase64 {
-		return map[string]interface{}{
+		return extras(map[string]interface{}{
 			"path": f.path, "sizeBytes": f.size, "base64": w.Base64,
 			"offset": w.Offset, "nextOffset": w.Next, "endOfFile": w.Next >= f.size,
-		}
+		})
 	}
 	d := map[string]interface{}{
 		"path":             f.path,
@@ -997,7 +1148,7 @@ func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 		"totalLines":       f.lineCount,
 		"startLine":        p.startLine,
 		"endLine":          p.endLine,
-		"selectedLines":    len(p.lines),
+		"selectedLines":    p.selected,
 		"truncated":        p.truncated,
 		"hasBroken":        f.broken.Total() > 0,
 		"text":             p.text,
@@ -1015,13 +1166,21 @@ func readTextPartData(f *readTextFile, p readTextPart) map[string]interface{} {
 		// Line numbers and totals of this answer count within the window.
 		d["offset"], d["nextOffset"], d["endOfFile"] = w.Offset, w.Next, w.Next >= f.size
 	}
-	return d
+	return extras(d)
 }
 
 func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	if inspectStopped() {
 		fmt.Println("Stopped before starting.")
 		return nil
+	}
+	if len(o.dirs.roots) > 0 {
+		targets, cut, err := expandReadTextDirs(o)
+		if err != nil {
+			return err
+		}
+		o.targets, o.dirsCut = targets, cut
+		return runReadTextParts(o)
 	}
 	if o.partCount() > 1 {
 		return runReadTextParts(o)
@@ -1030,6 +1189,12 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 	one := o.parts(o.targets[0])[0]
 	f, err := loadReadTextFile(one, one.target, !one.sliced())
 	if err != nil {
+		if one.ifExists && readTextMissing(err) {
+			for key, value := range readTextMissingData(one, one.target) {
+				runData(key, value)
+			}
+			return nil
+		}
 		return err
 	}
 	p, err := selectReadTextPart(f, one, readTextMaxBytes(one))
@@ -1039,7 +1204,7 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 
 	runNumber("sizeBytes", f.size)
 	runNumber("totalLines", f.lineCount)
-	runNumber("selectedLines", len(p.lines))
+	runNumber("selectedLines", p.selected)
 	runNumber("startLine", p.startLine)
 	runNumber("endLine", p.endLine)
 	runNumber("outputBytes", p.size)
@@ -1059,10 +1224,15 @@ func runReadText(o *readTextOpts, hl *HistoryLogger) error {
 // in data.parts, and the returned error makes the exit code say that not
 // everything was read.
 func runReadTextParts(o *readTextOpts) error {
+	return runReadTextPartsHook(o, nil)
+}
+
+func runReadTextPartsHook(o *readTextOpts, onPart func(targetIdx int, path string, err error)) error {
 	total := o.partCount()
 	parts := make([]map[string]interface{}, 0, total)
 	left := readTextMaxBytes(o)
-	var outputBytes, read, failed int
+	var outputBytes, read, failed, missing int
+	skipped := o.dirsCut // --from-dir: files a cap left out
 	var firstErr error
 
 	fail := func(part *readTextOpts, path string, err error) {
@@ -1089,8 +1259,15 @@ func runReadTextParts(o *readTextOpts) error {
 		runNumber("parts", total)
 		runNumber("partsRead", read)
 		runNumber("partsFailed", failed)
+		if o.ifExists {
+			runNumber("partsMissing", missing)
+		}
 		runNumber("outputBytes", outputBytes)
 		runData("parts", parts)
+		if len(o.dirs.roots) > 0 {
+			runData("truncated", skipped > 0)
+			runData("skipped", skipped)
+		}
 	}
 
 	ahead := newReadTextAhead(o)
@@ -1106,14 +1283,28 @@ func runReadTextParts(o *readTextOpts) error {
 			record()
 			return errRunStopped
 		}
+		overCap := false
 		for _, part := range wanted {
+			if loadErr != nil && o.ifExists && readTextMissing(loadErr) {
+				missing++
+				parts = append(parts, readTextMissingData(part, target.path))
+				continue
+			}
 			if loadErr != nil {
+				overCap = overCap || jsonRefusalReason(loadErr) == reasonFileTooLarge
 				fail(part, target.path, loadErr)
+				if onPart != nil {
+					onPart(i, target.path, loadErr)
+				}
 				continue
 			}
 			p, err := selectReadTextPart(f, part, left)
 			if err != nil {
+				overCap = overCap || jsonRefusalReason(err) == reasonFileTooLarge
 				fail(part, f.path, err)
+				if onPart != nil {
+					onPart(i, f.path, err)
+				}
 				continue
 			}
 			left -= int64(p.size)
@@ -1121,9 +1312,18 @@ func runReadTextParts(o *readTextOpts) error {
 			read++
 			parts = append(parts, readTextPartData(f, p))
 			printReadTextPart(f, part, p)
+			if onPart != nil {
+				onPart(i, f.path, nil)
+			}
+		}
+		if overCap {
+			skipped++
 		}
 	}
 	record()
+	if len(o.dirs.roots) > 0 && skipped > 0 && !jsonOutputMode {
+		fmt.Printf("Truncated: a cap left out %d file(s).\n", skipped)
+	}
 
 	if firstErr == nil {
 		return nil

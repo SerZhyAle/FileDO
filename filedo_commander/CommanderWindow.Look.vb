@@ -334,6 +334,7 @@ Partial Public NotInheritable Class CommanderWindow
         ShowCommandLinePart()
         FKeyBar.Visibility = If(_options.ShowFKeys, Visibility.Visible, Visibility.Collapsed)
         ShowBottomRow()
+        If _strip IsNot Nothing Then PaintStrip()
         _sharedDrives.Visibility = If(_options.DriveBar = "shared", Visibility.Visible, Visibility.Collapsed)
         For Each b In _sharedDrives.Children.OfType(Of Button)()
             b.BorderThickness = New Thickness(If(_options.Flat, 0, 1))
@@ -516,6 +517,7 @@ Partial Public NotInheritable Class CommanderWindow
     ' The "Colour scheme" sub-menu, rebuilt each time it opens (a new user file shows at once).
     Friend Function SchemeMenu() As MenuItem
         Dim top As New MenuItem() With {.Header = CommanderText.T("look.schemes", LanguageCode).Replace("_", "__"), .Tag = "look.schemes"}
+        SetMenuIcon(top, MenuGlyphs.SchemesMenuGlyph)
         top.Items.Add(New MenuItem())
         AddHandler top.SubmenuOpened, Sub(s, e)
                                           If e.OriginalSource Is top Then FillSchemeMenu(top)
@@ -546,6 +548,7 @@ Partial Public NotInheritable Class CommanderWindow
                                      .Header = PreviewHeader(shown, displayName), .IsCheckable = True,
                                      .IsChecked = String.Equals(s.Id, current, StringComparison.OrdinalIgnoreCase),
                                      .Tag = s.Id}
+                                 SetMenuIcon(item, MenuGlyphs.ForRole("scheme.item"))
                                  AutomationProperties.SetName(item, displayName)
                                  AddHandler item.Click, Sub() ChooseScheme(s.Id)
                                  Return item
@@ -558,13 +561,16 @@ Partial Public NotInheritable Class CommanderWindow
         Next
         tail.Add(New Separator())
         Dim folderItem As New MenuItem() With {.Header = CommanderText.T("look.userFolder", LanguageCode)}
+        SetMenuIcon(folderItem, MenuGlyphs.ForRole("scheme.userFolder"))
         AddHandler folderItem.Click, Sub() OpenUserSchemeFolder()
         tail.Add(folderItem)
         Dim reloadItem As New MenuItem() With {.Header = CommanderText.T("look.reload", LanguageCode)}
+        SetMenuIcon(reloadItem, MenuGlyphs.ForRole("scheme.reload"))
         AddHandler reloadItem.Click, Sub() LoadLook()
         tail.Add(reloadItem)
 
-        If _schemes.Schemes.Count + 2 <= MenuGrouping.MaxFlatItems Then
+        Dim budget = MenuItemBudget()
+        If _schemes.Schemes.Count + 2 <= budget Then
             For Each scheme In _schemes.Schemes
                 top.Items.Add(makeSchemeItem(scheme))
             Next
@@ -587,21 +593,23 @@ Partial Public NotInheritable Class CommanderWindow
                 userItems.Add(mi)
             End If
         Next
+        Dim schemeGroups As New List(Of MenuItem)()
         If classicItems.Count > 0 Then
             Dim title = CommanderText.T("menu.group.schemesClassic", LanguageCode)
-            top.Items.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(classicItems, LanguageCode, title).Cast(Of Control)()))
+            Dim iconFactory = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.schemesClassic"))
+            schemeGroups.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(classicItems, LanguageCode, title, budget, iconFactory).Cast(Of Control)(), iconFactory:=iconFactory))
         End If
         If modernItems.Count > 0 Then
             Dim title = CommanderText.T("menu.group.schemesModern", LanguageCode)
-            top.Items.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(modernItems, LanguageCode, title).Cast(Of Control)()))
+            Dim iconFactory = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.schemesModern"))
+            schemeGroups.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(modernItems, LanguageCode, title, budget, iconFactory).Cast(Of Control)(), iconFactory:=iconFactory))
         End If
         If userItems.Count > 0 Then
             Dim title = CommanderText.T("menu.group.schemesUser", LanguageCode)
-            top.Items.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(userItems, LanguageCode, title).Cast(Of Control)()))
+            Dim iconFactory = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.schemesUser"))
+            schemeGroups.Add(MenuGrouping.MakeGroup(title, MenuGrouping.PartitionItems(userItems, LanguageCode, title, budget, iconFactory).Cast(Of Control)(), iconFactory:=iconFactory))
         End If
-        For Each c In tail
-            top.Items.Add(c)
-        Next
+        MenuGrouping.AppendWithTail(top.Items, schemeGroups, tail, LanguageCode, CommanderText.T("look.schemes", LanguageCode), maxItems:=budget, groupIconFactory:=MenuIconFactory(MenuGlyphs.SchemesMenuGlyph))
     End Sub
 
     ' A scheme's name after its preview strip: a small sample of its surface with its inks.

@@ -22,6 +22,8 @@ Partial Public NotInheritable Class CommanderWindow
     Private _stripRows As StackPanel
     Private _stripClear As Button
     Private _stripLines As New List(Of StripJob)()
+    Private _stripShownCount As Integer
+    Private _stripHasMoreRow As Boolean
     Private _stripIndex As Integer = -1
     Private _stripTimer As DispatcherTimer
     Private _stripMenuOpen As Boolean
@@ -70,10 +72,18 @@ Partial Public NotInheritable Class CommanderWindow
     ' The self-test runs the menu's host calls in place instead of off the window's thread.
     Friend Property StripActionsInline As Boolean
 
+    Friend Function StripPinnedLines() As Integer
+        Return If(_options Is Nothing, 0, Math.Clamp(_options.JobsStripLines, 0, StripMaxLines))
+    End Function
+
     Private Function BuildStrip() As UIElement
         _stripRows = New StackPanel()
         _stripClear = RunButton("strip.clearDone")
         _stripClear.VerticalAlignment = VerticalAlignment.Top
+        _stripClear.Margin = New Thickness(2, 0, 2, 0)
+        _stripClear.Padding = New Thickness(8, 0, 8, 0)
+        _stripClear.MinHeight = 0
+        _stripClear.BorderThickness = New Thickness(1)
         _stripClear.Visibility = Visibility.Collapsed
         AddHandler _stripClear.Click, Sub()
                                           Feed.ClearDone()
@@ -86,6 +96,12 @@ Partial Public NotInheritable Class CommanderWindow
         _strip = New Border() With {.Child = stripLayout, .Visibility = Visibility.Collapsed, .Focusable = False,
                                     .BorderThickness = New Thickness(0, 1, 0, 0), .BorderBrush = Role("Border")}
         AutomationProperties.SetName(_strip, TT("strip.name"))
+        AddHandler _strip.MouseRightButtonUp, Sub(s, e)
+                                                  If Not e.Handled Then
+                                                      e.Handled = True
+                                                      OpenEmptyStripMenu(_strip)
+                                                  End If
+                                              End Sub
         AddHandler _strip.LostKeyboardFocus, Sub()
                                                  If Not _strip.IsKeyboardFocusWithin AndAlso Not _stripMenuOpen AndAlso _stripIndex >= 0 Then LeaveStrip(False)
                                              End Sub
@@ -228,10 +244,13 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Private Sub PaintStrip()
-        If _stripLines.Count = 0 Then
+        Dim pinned = StripPinnedLines()
+        If _stripLines.Count = 0 AndAlso pinned = 0 Then
             _strip.Visibility = Visibility.Collapsed
             _stripClear.Visibility = Visibility.Collapsed
             _stripRows.Children.Clear()
+            _stripShownCount = 0
+            _stripHasMoreRow = False
             If _stripIndex >= 0 Then LeaveStrip(True)
             Return
         End If
@@ -242,29 +261,67 @@ Partial Public NotInheritable Class CommanderWindow
         _stripClear.Foreground = Role("TextPrimary")
         _stripClear.BorderBrush = Role("Border")
         _stripClear.Visibility = If(_stripLines.Any(Function(j) j.State = StripState.Done), Visibility.Visible, Visibility.Collapsed)
-        Dim shown = _stripLines.Take(StripMaxLines).ToList()
-        Dim more = _stripLines.Count - shown.Count
-        Dim want = shown.Count + If(more > 0, 1, 0)
+        Dim shown As List(Of StripJob)
+        Dim more As Integer
+        Dim hasMoreRow As Boolean
+        Dim want As Integer
+        If pinned = 0 Then
+            shown = _stripLines.Take(StripMaxLines).ToList()
+            more = _stripLines.Count - shown.Count
+            hasMoreRow = more > 0
+            want = shown.Count + If(hasMoreRow, 1, 0)
+        Else
+            want = pinned
+            If _stripLines.Count <= pinned Then
+                shown = _stripLines.ToList()
+                more = 0
+                hasMoreRow = False
+            ElseIf pinned = 1 Then
+                shown = _stripLines.Take(1).ToList()
+                more = _stripLines.Count - 1
+                hasMoreRow = False
+            Else
+                shown = _stripLines.Take(pinned - 1).ToList()
+                more = _stripLines.Count - shown.Count
+                hasMoreRow = True
+            End If
+        End If
+        _stripShownCount = shown.Count
+        _stripHasMoreRow = hasMoreRow
         While _stripRows.Children.Count > want
             _stripRows.Children.RemoveAt(_stripRows.Children.Count - 1)
         End While
         While _stripRows.Children.Count < want
-            Dim row As New TextBlock() With {.Padding = New Thickness(6, 1, 6, 1), .TextTrimming = TextTrimming.CharacterEllipsis}
+            Dim row As New TextBlock() With {.Padding = New Thickness(6, 2, 6, 2), .TextTrimming = TextTrimming.CharacterEllipsis}
             Dim index = _stripRows.Children.Count
             AddHandler row.MouseLeftButtonUp, Sub(s, e)
                                                   e.Handled = True
-                                                  If index < Math.Min(_stripLines.Count, StripMaxLines) Then ShowJobDetails(_stripLines(index).RunId) Else ShowQueues()
+                                                  If index < _stripShownCount Then
+                                                      ShowJobDetails(_stripLines(index).RunId)
+                                                  ElseIf _stripHasMoreRow AndAlso index = _stripShownCount Then
+                                                      ShowQueues()
+                                                  End If
                                               End Sub
             AddHandler row.MouseRightButtonUp, Sub(s, e)
                                                    e.Handled = True
-                                                   If index < Math.Min(_stripLines.Count, StripMaxLines) Then OpenStripMenu(_stripLines(index), DirectCast(s, UIElement))
+                                                   If index < _stripShownCount Then
+                                                       OpenStripMenu(_stripLines(index), DirectCast(s, UIElement))
+                                                   Else
+                                                       OpenEmptyStripMenu(DirectCast(s, UIElement))
+                                                   End If
                                                End Sub
             _stripRows.Children.Add(row)
         End While
-        If _stripIndex >= shown.Count Then _stripIndex = shown.Count - 1
+        If shown.Count = 0 AndAlso _stripIndex >= 0 Then
+            LeaveStrip(True)
+        ElseIf _stripIndex >= shown.Count Then
+            _stripIndex = shown.Count - 1
+        End If
         For i = 0 To shown.Count - 1
             Dim row = DirectCast(_stripRows.Children(i), TextBlock)
-            row.Text = StripLineText(shown(i))
+            Dim text = StripLineText(shown(i))
+            If pinned = 1 AndAlso more > 0 Then text &= "  (+" & more.ToString(CultureFor(LanguageCode)) & ")"
+            row.Text = text
             AutomationProperties.SetName(row, row.Text)
             If i = 0 Then AutomationProperties.SetAutomationId(row, "help:jobs-line")
             If i = _stripIndex Then
@@ -275,12 +332,22 @@ Partial Public NotInheritable Class CommanderWindow
                 row.Foreground = StripInk(shown(i).State)
             End If
         Next
-        If more > 0 Then
-            Dim last = DirectCast(_stripRows.Children(shown.Count), TextBlock)
+        Dim nextRow = shown.Count
+        If hasMoreRow Then
+            Dim last = DirectCast(_stripRows.Children(nextRow), TextBlock)
             last.Text = TF("strip.more", more)
+            AutomationProperties.SetName(last, last.Text)
             last.Background = Brushes.Transparent
             last.Foreground = StripBrush("jobs.text", "TextPrimary")
+            nextRow += 1
         End If
+        For i = nextRow To want - 1
+            Dim blank = DirectCast(_stripRows.Children(i), TextBlock)
+            blank.Text = " "
+            AutomationProperties.SetName(blank, "")
+            blank.Background = Brushes.Transparent
+            blank.Foreground = StripBrush("jobs.text", "TextPrimary")
+        Next
     End Sub
 
     ' ---- the words of a line ----------------------------------------------------------------------
@@ -434,7 +501,7 @@ Partial Public NotInheritable Class CommanderWindow
     ' The keys while the strip has the focus: Up and Down pick a line, Enter its details, the menu key or
     ' Shift+F10 its menu, Delete stops it, Esc and Tab go back; chords still reach the window (Ctrl+J returns).
     Friend Function StripKey(key As Key, modifiers As ModifierKeys) As Boolean
-        Dim count = Math.Min(_stripLines.Count, StripMaxLines)
+        Dim count = _stripShownCount
         If count = 0 Then
             LeaveStrip(True)
             Return True
@@ -484,6 +551,44 @@ Partial Public NotInheritable Class CommanderWindow
         menu.IsOpen = True
     End Sub
 
+    Private Function StripHeightMenu() As MenuItem
+        Dim heightItem As New MenuItem() With {.Header = TT("strip.menu.height"), .Tag = "strip.menu.height"}
+        Dim current = StripPinnedLines()
+        For n = 0 To StripMaxLines
+            Dim count = n
+            Dim key = "layout.jobsStripLines." & count.ToString(CultureInfo.InvariantCulture)
+            Dim choice As New MenuItem() With {
+                .Header = TT(key),
+                .IsCheckable = True,
+                .IsChecked = (current = count),
+                .Tag = key
+            }
+            AddHandler choice.Click, Sub() SetLookNumber(LookOptions.JobsStripLinesSetting, count)
+            heightItem.Items.Add(choice)
+        Next
+        Return heightItem
+    End Function
+
+    Friend Function StripEmptyMenu() As ContextMenu
+        Dim menu As New ContextMenu()
+        AutomationProperties.SetName(menu, TT("strip.name"))
+        menu.Items.Add(StripHeightMenu())
+        menu.Items.Add(New Separator())
+        Dim queues As New MenuItem() With {.Header = TT("strip.menu.queues"), .Tag = "strip.menu.queues"}
+        AddHandler queues.Click, Sub() ShowQueues()
+        menu.Items.Add(queues)
+        Return menu
+    End Function
+
+    Private Sub OpenEmptyStripMenu(target As UIElement)
+        Dim menu = StripEmptyMenu()
+        menu.PlacementTarget = target
+        menu.Placement = PlacementMode.Top
+        _stripMenuOpen = True
+        AddHandler menu.Closed, Sub() _stripMenuOpen = False
+        menu.IsOpen = True
+    End Sub
+
     ' The menu of one line; only what fits the job's state is offered.
     Friend Function StripMenu(job As StripJob) As ContextMenu
         Dim menu As New ContextMenu()
@@ -513,6 +618,7 @@ Partial Public NotInheritable Class CommanderWindow
             add("details.clashes", Sub() RedoClashes(job.ClashList, ClashPlanner.DestinationOf(job.Args), ClashPlanner.IsMove(job.Args),
                                                       sourceArgs:=job.Args))
         End If
+        If JobProgressWindow.Offered(job) Then add("strip.menu.progress", Sub() ShowJobProgress(job.RunId))
         add("strip.menu.details", Sub() ShowJobDetails(job.RunId))
         Dim dest = job.Destination
         If dest <> "" Then
@@ -528,6 +634,7 @@ Partial Public NotInheritable Class CommanderWindow
                                      End Sub)
         End If
         menu.Items.Add(New Separator())
+        menu.Items.Add(StripHeightMenu())
         add("strip.menu.queues", Sub() ShowQueues())
         Return menu
     End Function
@@ -579,6 +686,35 @@ Partial Public NotInheritable Class CommanderWindow
         End If
         If job Is Nothing Then Return
         JobDetailsWindow.Show(Me, job)
+    End Sub
+
+    ' FILEDO-1641: the non-modal progress window of one copy or move job.
+    Friend Sub ShowJobProgress(runId As String)
+        Dim job = Feed.Find(runId)
+        If job Is Nothing Then
+            RefreshStrip()
+            job = Feed.Find(runId)
+        End If
+        If job Is Nothing Then Return
+        JobProgressWindow.Show(Me, job)
+    End Sub
+
+    ' FILEDO-1642: looks once, a second after the start, so that a small copy flashes nothing.
+    Private Sub OpenProgressLater(record As RunRecord, place As JobPlace, kind As RunKind)
+        If Not JobProgressWindow.OpensByItself(ProgressWindowOn(), place, kind, True) Then Return
+        Dim runId = record.HostRunId
+        If String.IsNullOrEmpty(runId) Then Return
+        Dim timer As New DispatcherTimer(DispatcherPriority.Background, Dispatcher) With {.Interval = JobProgressWindow.OpenAfter}
+        AddHandler timer.Tick, Sub()
+                                   timer.Stop()
+                                   If Not IsLoaded OrElse Not _jobs.Any(Function(j) j.Record Is record) Then Return
+                                   Feed.Read()
+                                   Dim job = Feed.Find(runId)
+                                   If job Is Nothing OrElse
+                                      Not JobProgressWindow.OpensByItself(ProgressWindowOn(), place, kind, Not job.Ended) Then Return
+                                   JobProgressWindow.Show(Me, job, byItself:=True)
+                               End Sub
+        timer.Start()
     End Sub
 
     Friend Sub ShowQueues()

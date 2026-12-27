@@ -49,6 +49,7 @@ var archiveOptionWords = map[string]bool{
 	"wipe": true, "--wipe": true, "--wipe-sources": true,
 	"y": true, "-y": true, "--yes": true, "/y": true, "force": true, "--force": true,
 	"--permanent": true, "--no-undo": true,
+	"--hash": true, "-hash": true,
 	"nohist": true, "no_history": true,
 }
 
@@ -70,6 +71,7 @@ type archiveOpts struct {
 	allowSkippedLinksDel bool
 	yes                  bool
 	permanent            bool
+	hash                 bool
 	cred                 credArg
 	mtime                *time.Time // fixed entry time: a byte-reproducible zip
 }
@@ -229,6 +231,8 @@ func parseArchiveArgsMode(args []string, allowSources bool) (*archiveOpts, error
 				o.wipe = true
 			case "--permanent", "--no-undo":
 				o.permanent = true
+			case "--hash", "-hash":
+				o.hash = true
 			case "nohist", "no_history":
 			default:
 				o.yes = true
@@ -309,6 +313,9 @@ func handleArchiveCommand(args []string, hl *HistoryLogger) error {
 	defer restoreModes()
 	if err != nil {
 		return err
+	}
+	if o.del && !o.wipe && !o.permanent && envNoRecycle() {
+		o.permanent = true
 	}
 	return runArchive(o, hl)
 }
@@ -1585,9 +1592,14 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		packOpts.Workers = 1
 		packOpts.ReadWorkers = 1
 	}
+	var zipHash producedHash
 	if isVerifiedMode() {
 		packOpts.OnFlushed = func(partialPath string, sum [sha256.Size]byte, size int64) error {
-			return verifyWrittenFile(context.Background(), partialPath, sum, size)
+			if err := verifyWrittenFile(context.Background(), partialPath, sum, size); err != nil {
+				return err
+			}
+			zipHash = producedHash{sum: sum, size: size, ok: true}
+			return nil
 		}
 	}
 	packWalk := w
@@ -1707,6 +1719,7 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 	var retireErr error
 	var genRetired bool
 	var keepRetired, keepKept, keepMonthlyKept int
+	var sealHash producedHash
 
 	if o.sec {
 		runStep("seal", "Sealing the verified zip into a .fd-sec container")
@@ -1736,7 +1749,17 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 		defer sealUnregister()
 
 		removeOldFdsecPartials(sealPath)
-		info, serr := fdsec.PackFile(sealPath, partialPath, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), fdsecReadBackVerifyOpt())
+		rbOpt := fdsecReadBackVerifyOpt()
+		if isVerifiedMode() {
+			rbOpt = fdsec.WithReadBackVerify(func(tmpPath string, sum [sha256.Size]byte, size int64) error {
+				if err := verifyWrittenFile(context.Background(), tmpPath, sum, size); err != nil {
+					return err
+				}
+				sealHash = producedHash{sum: sum, size: size, ok: true}
+				return nil
+			})
+		}
+		info, serr := fdsec.PackFile(sealPath, partialPath, meta, cred, fdsec.Params{}, newFdsecTracker("seal", zfi.Size()), fdsecStreamStop(), rbOpt)
 		if fdsecStopped(serr) {
 			partialUnregister()
 			sealUnregister()
@@ -1828,6 +1851,15 @@ func runArchivePrepared(o *archiveOpts, hl *HistoryLogger, sources []archiveSour
 	runNumber("archiveBytes", archiveBytes)
 	runNumber("level", level)
 	runArtifact("archive", dest.finalPath)
+	if o.hash || isVerifiedMode() {
+		chosen := zipHash
+		if o.sec {
+			chosen = sealHash
+		}
+		if herr := recordProducedArchiveHash(dest.finalPath, chosen, o.sec && o.keepZip); herr != nil {
+			return herr
+		}
+	}
 	recordReceiptFileFromDisk("archived", summarizeTargetList(o.rawSources), dest.finalPath, verified)
 	hl.SetResult("archive", dest.finalPath)
 	if keptZipPath != "" {

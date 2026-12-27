@@ -48,11 +48,21 @@ func hashWalkTargets(target string, o *hashOpts, exclude []string, excludes *cop
 		runItem("unreadable", path, err.Error())
 		causes.keep(err)
 	}
-	add := func(full, rel string) {
+	// online is set only for a file a folder walk found; the same file also
+	// named directly counts as named.
+	add := func(full, rel string, online bool) {
 		key := strings.ToLower(rel)
 		if !seen[key] {
 			seen[key] = true
-			files = append(files, walkFileTarget{rel: rel, full: full})
+			files = append(files, walkFileTarget{rel: rel, full: full, online: online})
+			return
+		}
+		if !online {
+			for i := range files {
+				if strings.ToLower(files[i].rel) == key {
+					files[i].online = false
+				}
+			}
 		}
 	}
 	for _, path := range o.selection {
@@ -86,7 +96,7 @@ func hashWalkTargets(target string, o *hashOpts, exclude []string, excludes *cop
 			}
 			nested, failed, walkCauses, stopped := walkRegularFilesForHash(path, exclude, nil)
 			for _, child := range nested {
-				add(child.full, slashRel(filepath.Join(rel, filepath.FromSlash(child.rel))))
+				add(child.full, slashRel(filepath.Join(rel, filepath.FromSlash(child.rel))), child.online)
 			}
 			for _, entry := range failed {
 				entry.Path = slashRel(filepath.Join(rel, filepath.FromSlash(entry.Path)))
@@ -108,7 +118,7 @@ func hashWalkTargets(target string, o *hashOpts, exclude []string, excludes *cop
 			noteError(path, err)
 			continue
 		}
-		add(path, slashRel(rel))
+		add(path, slashRel(rel), false)
 	}
 	sort.Slice(files, func(i, j int) bool {
 		return strings.ToLower(files[i].rel) < strings.ToLower(files[j].rel)

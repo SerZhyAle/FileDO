@@ -24,7 +24,6 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,9 +36,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed cli-commands.json
-var appCmdManifestBytes []byte
 
 // appCmdSchemaVersion is the request and response version of APP-COMMANDS 0.1.
 const appCmdSchemaVersion = 1
@@ -122,6 +118,7 @@ type appCmdEntry struct {
 	Wait       string        `json:"wait"`
 	TimeoutMs  int           `json:"timeoutMs"`
 	Exe        string        `json:"exe"`
+	OneOf      [][]string    `json:"oneOf,omitempty"` // groups of which exactly one option is given (item R.4)
 }
 
 func (e *appCmdEntry) isForwardNever() bool {
@@ -209,6 +206,7 @@ var appCmdFirstWords = map[string]bool{
 	"settings":     true,
 	"tray":         true,
 	"job":          true,
+	"exchange":     true,
 }
 
 func loadAppCmdManifest() (*appCmdManifest, error) {
@@ -216,7 +214,7 @@ func loadAppCmdManifest() (*appCmdManifest, error) {
 		return appCmdManifestCache, nil
 	}
 	var m appCmdManifest
-	if err := json.Unmarshal(appCmdManifestBytes, &m); err != nil {
+	if err := json.Unmarshal(appCmdManifestBytes(), &m); err != nil {
 		return nil, err
 	}
 	appCmdManifestCache = &m
@@ -234,7 +232,7 @@ func loadAppCmdHeader() (*appCmdManifest, error) {
 		CliVersion    string        `json:"cliVersion"`
 		Commands      []appCmdEntry `json:"commands"`
 	}
-	if err := json.Unmarshal(appCmdManifestBytes, &h); err != nil {
+	if err := json.Unmarshal(appCmdManifestBytes(), &h); err != nil {
 		return nil, err
 	}
 	appCmdHeaderCache = &appCmdManifest{
@@ -419,6 +417,10 @@ func parseAppCmdArgs(e *appCmdEntry, args []string) (appCmdOptions, string) {
 			if _, err := strconv.Atoi(value); err != nil {
 				return nil, fmt.Sprintf("--%s takes a whole number, not %q", spec.Name, value)
 			}
+		case "guid":
+			if !isAppCmdGUID(value) {
+				return nil, fmt.Sprintf("--%s takes a GUID, not %q", spec.Name, value)
+			}
 		case "enum":
 			ok := false
 			for _, v := range spec.Values {
@@ -437,7 +439,35 @@ func parseAppCmdArgs(e *appCmdEntry, args []string) (appCmdOptions, string) {
 			return nil, fmt.Sprintf("%s needs --%s", e.Name, spec.Name)
 		}
 	}
+	for _, group := range e.OneOf {
+		given := 0
+		for _, name := range group {
+			if _, ok := out[strings.ToLower(name)]; ok {
+				given++
+			}
+		}
+		if given != 1 {
+			return nil, fmt.Sprintf("%s takes exactly one of --%s", e.Name, strings.Join(group, ", --"))
+		}
+	}
 	return out, ""
+}
+
+// isAppCmdGUID reads the 8-4-4-4-12 form of the `guid` kind.
+func isAppCmdGUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, c := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+		} else if !strings.ContainsRune("0123456789abcdefABCDEF", c) {
+			return false
+		}
+	}
+	return true
 }
 
 // wantsJSON is the output switch of rule 9: the response line instead of its
@@ -518,6 +548,11 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 		}
 		return printAppCmdResponse(jobListFromCards(reqID, state), jsonOut)
 	}
+	switch e.Name {
+	case "exchange status", "exchange sign-in", "exchange sign-out",
+		"exchange link", "exchange devices", "exchange device-remove", "exchange mode":
+		return runExchangeAppCmd(e, args, reqID, jsonOut)
+	}
 	if e.isForwardNever() {
 		return refuse("refused", 10, "unknown-verb", fmt.Sprintf("%s runs in its own process and is not forwarded.", e.Name))
 	}
@@ -571,6 +606,8 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 		return refuse("busy", 11, "busy", "FileDO is busy with another command; try again in a moment.")
 	case appCmdElevated:
 		return refuse("refused", 12, "elevation", "FileDO runs as administrator and this command does not; run it from an elevated console, or restart FileDO normally.")
+	case appCmdWrongOwner:
+		return refuse("refused", 12, "wrong-owner", "The FileDO command pipe belongs to another account; refusing to send the command.")
 	case appCmdOlderCopy:
 		if e.hasLegacyStart() {
 			_ = appCmdLaunch(appCmdStartArgs(e.Name)...)
@@ -608,6 +645,8 @@ func appCommandMain(e *appCmdEntry, args []string) int {
 				return printAppCmdResponse(resp, jsonOut)
 			case appCmdElevated:
 				return refuse("refused", 12, "elevation", "FileDO runs as administrator and this command does not; run it from an elevated console, or restart FileDO normally.")
+			case appCmdWrongOwner:
+				return refuse("refused", 12, "wrong-owner", "The FileDO command pipe belongs to another account; refusing to send the command.")
 			case appCmdOlderCopy:
 				return refuse("failed", 2, "timeout", "The running FileDO is an older copy that does not take commands; restart FileDO and try again.")
 			case appCmdNoAnswer, appCmdUnreadable:
@@ -670,6 +709,7 @@ const (
 	appCmdNotRunning             // no pipe: nobody to ask
 	appCmdBusy                   // the pipe is there and taken past the delivery bound
 	appCmdElevated               // the pipe refused this caller (an elevated first instance)
+	appCmdWrongOwner             // the pipe belongs to another account; closed before sending
 	appCmdOlderCopy              // connection closed with no line, or first line is not JSON with schemaVersion (item K, C15)
 	appCmdNoAnswer               // delivered, no answer within the completion bound
 	appCmdUnreadable             // a response line whose requestId is empty or foreign (item I.3, C19)
@@ -853,7 +893,7 @@ func printAppCmdQueues(v interface{}) {
 func printAppCmdList(jsonOut, showDeveloper bool) int {
 	if jsonOut {
 		var line bytes.Buffer
-		if err := json.Compact(&line, appCmdManifestBytes); err != nil {
+		if err := json.Compact(&line, appCmdManifestBytes()); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			return 14
 		}
@@ -922,7 +962,7 @@ func printAppCmdNames(jsonOut bool) int {
 			} `json:"args"`
 		} `json:"commands"`
 	}
-	if err := json.Unmarshal(appCmdManifestBytes, &full); err != nil {
+	if err := json.Unmarshal(appCmdManifestBytes(), &full); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 14
 	}

@@ -170,6 +170,7 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     Friend Sub RefreshBars()
+        HideBarDropMarker()
         If BarSet Is Nothing Then Return
         RegisterBarKeys()
         If TopBarRow IsNot Nothing Then
@@ -234,6 +235,58 @@ Partial Public NotInheritable Class CommanderWindow
         Return ""
     End Function
 
+    Private Shared Function SplitIconSpec(icon As String, ByRef iconIndex As Integer) As String
+        iconIndex = -1
+        Dim trimmed = If(icon, "").Trim()
+        If trimmed.Length = 0 Then Return ""
+        Dim comma = trimmed.LastIndexOf(","c)
+        If comma > 0 Then
+            Dim rawIdx = trimmed.Substring(comma + 1).Trim()
+            Dim idx As Integer
+            If Integer.TryParse(rawIdx, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, idx) Then
+                iconIndex = idx
+                Return trimmed.Substring(0, comma).Trim().Trim(""""c)
+            End If
+        End If
+        Return trimmed.Trim(""""c)
+    End Function
+
+    Private Function FallbackProgramForIcon(item As BarItem) As String
+        If item Is Nothing OrElse item.Type <> BarItemType.Button OrElse item.Run Is Nothing Then Return Nothing
+        If item.Run.Kind = ButtonKind.Program Then Return item.Run.Target
+        If item.Run.Kind = ButtonKind.UserCommand Then Return BarSet?.FindCommand(item.Run.Target)?.Program
+        Return Nothing
+    End Function
+
+    Private Shared Function IsActionOrSubBar(item As BarItem) As Boolean
+        If item Is Nothing Then Return False
+        If item.Type = BarItemType.SubBar Then Return True
+        If item.Run Is Nothing Then Return False
+        Return item.Run.Kind = ButtonKind.Action OrElse item.Run.Kind = ButtonKind.FileDo OrElse
+               item.Run.Kind = ButtonKind.Folder OrElse item.Run.Kind = ButtonKind.ProgramFunction
+    End Function
+
+    Private Shared Function TooltipLines(name As String, key As String) As List(Of String)
+        Dim parts = If(name, "").Split("|"c).Select(Function(s) s.Trim()).Where(Function(s) s.Length > 0).ToList()
+        If parts.Count = 0 Then parts.Add("")
+        If key.Length > 0 Then parts(0) = parts(0) & " (" & key & ")"
+        Return parts
+    End Function
+
+    Private Shared Sub ApplyBarMenuText(mi As MenuItem, rawName As String)
+        If mi Is Nothing Then Return
+        Dim text = If(rawName, "")
+        If text.Contains("|"c) Then
+            Dim parts = text.Split("|"c).Select(Function(s) s.Trim()).Where(Function(s) s.Length > 0).ToList()
+            If parts.Count > 0 Then
+                mi.Header = parts(0).Replace("_", "__")
+                mi.ToolTip = String.Join(Environment.NewLine, parts)
+                Return
+            End If
+        End If
+        mi.Header = text.Replace("_", "__")
+    End Sub
+
     Friend Function MakeBarButton(item As BarItem, vertical As Boolean, Optional onBar As Boolean = True) As Button
         Dim name = item.DisplayName(LanguageCode)
         Dim key = BarKeyText(item)
@@ -244,16 +297,31 @@ Partial Public NotInheritable Class CommanderWindow
             .Foreground = If(_look IsNot Nothing, _look.Brush("keybar.text"), Role("TextPrimary")),
             .BorderBrush = If(_look IsNot Nothing, _look.Brush("frame"), Role("Border")),
             .Margin = New Thickness(1)}
-        ' FILEDO-0576: an icon file wins; else a catalog glyph (the owner's icon id, or the one the table
-        ' gives a built-in button); only a button with neither keeps its caption.
-        Dim icon = BarIcon(item.Icon, size)
+        ' FILEDO-0576: toolbar buttons are always icons with full name in tooltip. Icon file wins
+        ' (with ,index extraction for DLL/ICL/EXE); then a fallback program shell icon; then a catalog
+        ' glyph (owner id, built-in table, or MenuGlyphs fallback).
+        Dim icon = BarIcon(item.Icon, size, FallbackProgramForIcon(item), preferGlyphOverBareDll:=IsActionOrSubBar(item))
         Dim glyph As Geometry = Nothing
         If icon Is Nothing Then
             glyph = BarGlyphs.Find(_store, BarGlyphs.OwnGlyphId(item))
             If glyph Is Nothing Then glyph = BarGlyphs.Find(_store, BarGlyphs.BuiltInGlyphId(item))
+            If glyph Is Nothing Then glyph = BarGlyphs.Find(_store, MenuGlyphs.ForBarItem(item))
         End If
         If icon IsNot Nothing Then
-            b.Content = New Image() With {.Source = icon, .Width = size, .Height = size}
+            Dim img As New Image() With {.Source = icon, .Width = size, .Height = size}
+            If item.Type = BarItemType.SubBar Then
+                Dim stack As New StackPanel() With {.Orientation = Orientation.Horizontal}
+                stack.Children.Add(img)
+                Dim arrow = BarGlyphs.Find(_store, BarGlyphs.DropDownGlyph)
+                If arrow IsNot Nothing Then
+                    Dim small = DrawGlyph(b, arrow, Math.Round(size * 0.6))
+                    small.Margin = New Thickness(1, 0, 0, 0)
+                    stack.Children.Add(small)
+                End If
+                b.Content = stack
+            Else
+                b.Content = img
+            End If
         ElseIf glyph IsNot Nothing Then
             b.Padding = If(_largeBars, New Thickness(6, 4, 6, 4), New Thickness(6))
             b.Content = GlyphContent(b, glyph, size, item.Type = BarItemType.SubBar)
@@ -261,15 +329,19 @@ Partial Public NotInheritable Class CommanderWindow
             Dim text = If(item.Type = BarItemType.SubBar, name & " ▾", name)
             b.Content = New TextBlock() With {.Text = text, .FontSize = If(_largeBars, FontSize * 1.25, FontSize),
                                               .TextTrimming = TextTrimming.CharacterEllipsis,
-                                              .MaxWidth = If(vertical, 110.0, 220.0)}
+                                              .MaxWidth = 36.0}
         End If
         Dim missing = If(item.Type = BarItemType.Button, MissingPart(item.Run), Nothing)
+        Dim tipLines = TooltipLines(name, key)
         Dim tip As New StackPanel()
-        tip.Children.Add(New TextBlock() With {.Text = If(key.Length > 0, name & " (" & key & ")", name)})
+        For Each line In tipLines
+            tip.Children.Add(New TextBlock() With {.Text = line})
+        Next
         If missing IsNot Nothing Then tip.Children.Add(New TextBlock() With {.Text = CommanderText.T("bars.tipMissing", LanguageCode),
                                                                              .Foreground = Role("TextDisabled")})
         b.ToolTip = tip
-        AutomationProperties.SetName(b, name)
+        Dim accessibleName = TooltipLines(name, "")(0)
+        AutomationProperties.SetName(b, accessibleName)
         If key.Length > 0 Then AutomationProperties.SetAcceleratorKey(b, key)
         If missing IsNot Nothing Then AutomationProperties.SetHelpText(b, CommanderText.T("bars.tipMissing", LanguageCode))
         AddHandler b.Click, Sub() BarButtonClicked(b, item, vertical)
@@ -302,26 +374,56 @@ Partial Public NotInheritable Class CommanderWindow
         Return picture
     End Function
 
-    ' An icon file that loads, at the bar's size; Nothing = the caption is shown.
-    Private Shared Function BarIcon(icon As String, size As Double) As ImageSource
-        If String.IsNullOrWhiteSpace(icon) Then Return Nothing
+    Private Shared Function LoadIconSpec(spec As String, size As Double, allowBareDll As Boolean) As ImageSource
+        If String.IsNullOrWhiteSpace(spec) Then Return Nothing
         Try
-            Dim file = Environment.ExpandEnvironmentVariables(icon)
+            Dim iconIndex = -1
+            Dim rawPath = SplitIconSpec(spec, iconIndex)
+            If rawPath.Length = 0 Then Return Nothing
+            Dim file = Environment.ExpandEnvironmentVariables(rawPath)
+            If Not Path.IsPathRooted(file) AndAlso file.IndexOfAny({"\"c, "/"c}) < 0 Then
+                Dim sysCandidate = Path.Combine(Environment.SystemDirectory, file)
+                If IO.File.Exists(sysCandidate) Then file = sysCandidate
+            End If
             If Not Path.IsPathRooted(file) OrElse Not IO.File.Exists(file) Then Return Nothing
-            ' FILEDO-0431: a dropped program or file shows its own shell icon.
             Dim ext = Path.GetExtension(file).ToLowerInvariant()
-            If Not {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"}.Contains(ext) Then Return ShellIcons.Load(file, 0, False)
-            Dim image As New BitmapImage()
-            image.BeginInit()
-            image.UriSource = New Uri(file)
-            image.DecodePixelWidth = CInt(size * 2)
-            image.CacheOption = BitmapCacheOption.OnLoad
-            image.EndInit()
-            image.Freeze()
-            Return image
+            If {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff"}.Contains(ext) Then
+                Dim image As New BitmapImage()
+                image.BeginInit()
+                image.UriSource = New Uri(file)
+                image.DecodePixelWidth = CInt(size * 2)
+                image.CacheOption = BitmapCacheOption.OnLoad
+                image.EndInit()
+                image.Freeze()
+                Return image
+            End If
+            Dim isLib = (ext = ".dll" OrElse ext = ".icl")
+            If iconIndex >= 0 Then Return ShellIcons.LoadFromIndex(file, iconIndex, size >= 24.0)
+            If isLib Then
+                If Not allowBareDll Then Return Nothing
+                Return ShellIcons.LoadFromIndex(file, 0, size >= 24.0)
+            End If
+            If size >= 24.0 Then
+                Dim big = ShellIcons.LoadFromIndex(file, 0, True)
+                If big IsNot Nothing Then Return big
+            End If
+            Return ShellIcons.Load(file, 0, False)
         Catch
             Return Nothing
         End Try
+    End Function
+
+    ' An icon file that loads, at the bar's size; Nothing = fall back to a catalog glyph.
+    Private Shared Function BarIcon(icon As String, size As Double,
+                                    Optional fallbackProgram As String = Nothing,
+                                    Optional preferGlyphOverBareDll As Boolean = False) As ImageSource
+        Dim loaded = LoadIconSpec(icon, size, allowBareDll:=Not preferGlyphOverBareDll)
+        If loaded IsNot Nothing Then Return loaded
+        If Not String.IsNullOrWhiteSpace(fallbackProgram) Then
+            Dim resolved = ProgramPath(Environment.ExpandEnvironmentVariables(fallbackProgram.Trim().Trim(""""c)))
+            If resolved IsNot Nothing Then Return LoadIconSpec(resolved, size, allowBareDll:=False)
+        End If
+        Return Nothing
     End Function
 
     Private Sub BarButtonClicked(b As Button, item As BarItem, vertical As Boolean)
@@ -351,6 +453,21 @@ Partial Public NotInheritable Class CommanderWindow
         Return menu
     End Function
 
+    Private Sub SetBarMenuIcon(mi As MenuItem, item As BarItem)
+        If mi Is Nothing OrElse item Is Nothing Then Return
+        Dim img = BarIcon(item.Icon, MenuIconSize, FallbackProgramForIcon(item), preferGlyphOverBareDll:=IsActionOrSubBar(item))
+        If img IsNot Nothing Then
+            mi.Icon = New Image() With {.Source = img, .Width = MenuIconSize, .Height = MenuIconSize}
+            Return
+        End If
+        Dim ownId = BarGlyphs.OwnGlyphId(item)
+        If ownId.Length > 0 AndAlso BarGlyphs.Find(_store, ownId) IsNot Nothing Then
+            SetMenuIcon(mi, ownId)
+            Return
+        End If
+        SetMenuIcon(mi, MenuGlyphs.ForBarItem(item))
+    End Sub
+
     Private Sub AddSubBarItems(items As ItemCollection, source As IEnumerable(Of BarItem), Optional groupTitle As String = Nothing)
         Dim built As New List(Of Control)()
         For Each entry In CommandBar.Visible(source, AddressOf BarActionAvailable)
@@ -360,23 +477,22 @@ Partial Public NotInheritable Class CommanderWindow
                     built.Add(New Separator())
                 Case BarItemType.SubBar
                     Dim subTitle = e.DisplayName(LanguageCode)
-                    Dim sub_ As New MenuItem() With {.Header = subTitle.Replace("_", "__"), .Tag = e}
+                    Dim sub_ As New MenuItem() With {.Tag = e}
+                    ApplyBarMenuText(sub_, subTitle)
+                    SetBarMenuIcon(sub_, e)
                     AddSubBarItems(sub_.Items, e.Items, subTitle)
                     built.Add(sub_)
                 Case Else
-                    Dim mi As New MenuItem() With {.Header = e.DisplayName(LanguageCode).Replace("_", "__"), .Tag = e,
-                                                   .InputGestureText = BarKeyText(e)}
+                    Dim mi As New MenuItem() With {.Tag = e, .InputGestureText = BarKeyText(e)}
+                    ApplyBarMenuText(mi, e.DisplayName(LanguageCode))
+                    SetBarMenuIcon(mi, e)
                     AddHandler mi.Click, Sub() RunBarButton(e.Run, e.DisplayName(LanguageCode))
                     built.Add(mi)
             End Select
         Next
-        If MenuGrouping.CountSelectable(built) <= MenuGrouping.MaxFlatItems Then
-            For Each c In built
-                items.Add(c)
-            Next
-            Return
-        End If
-        MenuGrouping.AddPartitioned(items, built.OfType(Of MenuItem)().ToList(), LanguageCode, groupTitle)
+        For Each c In built
+            items.Add(c)
+        Next
     End Sub
 
     ' Test seam: intercepts launching FileDO Disk Manager from a toolbar button.
@@ -656,7 +772,7 @@ Partial Public NotInheritable Class CommanderWindow
     ' stay with the bar; every other key works as in the panel.
     Friend Function BarKey(key As Key, modifiers As ModifierKeys) As Boolean
         If key = Key.Escape AndAlso modifiers = ModifierKeys.None Then
-            ActiveHost.View.List.Focus()
+            ReturnToPanel()
             Return True
         End If
         ' FILEDO-0431: Ctrl+arrows move the focused button along its bar, Delete removes it, the menu key edits it.
@@ -672,11 +788,11 @@ Partial Public NotInheritable Class CommanderWindow
             End If
             If modifiers = ModifierKeys.None AndAlso key = Key.Delete Then
                 RemoveBarItem(focusedItem)
-                ActiveHost.View.List.Focus()
+                ReturnToPanel()
                 Return True
             End If
             If (modifiers = ModifierKeys.Shift AndAlso key = Key.F10) OrElse (modifiers = ModifierKeys.None AndAlso key = Key.Apps) Then
-                EditBarButton(focusedItem)
+                ShowBarButtonMenu(TryCast(Keyboard.FocusedElement, Button), focusedItem)
                 Return True
             End If
         End If

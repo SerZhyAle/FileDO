@@ -51,7 +51,7 @@ Friend NotInheritable Class ColourElement
         Words("toolbar", "TextPrimary", "Control"),
         Words("drive-bar", "TextPrimary/TextMuted", "Control/SurfaceSunken"),
         Words("tabs", "TextPrimary/TextMuted", "Control/SurfaceSelected"),
-        Words("path", "TextPrimary/TextMuted", "SurfaceSunken"),
+        Words("path", "title.active.text/title.inactive.text/header.text", "title.active.surface/title.inactive.surface/header.surface"),
         Words("status-line", "TextMuted", "SurfaceSunken"),
         Words("info-strip", "TextPrimary", "SurfaceSelected/WarningTint/DangerTint/Control"),
         Words("typing-strip", "TextPrimary", "SurfaceSelected"),

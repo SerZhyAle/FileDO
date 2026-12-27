@@ -112,18 +112,26 @@ Public NotInheritable Class WorkspaceList
     End Sub
 
     ' A Total Commander saved tab file: [activetabs] goes to the left panel, [inactivetabs] to the
-    ' right one. The file is only read. Nothing, with a reason, when it holds no tabs.
+    ' right one. Preserves locked tab flags, custom captions, and view/sort state when present.
+    ' The file is only read. Nothing when it holds no tabs.
     Public Shared Function FromTcTabs(ini As TcIni, name As String) As Workspace
         If ini Is Nothing Then Return Nothing
-        Dim left = TcSide(ini.Lines("activetabs"))
-        Dim right = TcSide(ini.Lines("inactivetabs"))
+        Dim leftHasView = False
+        Dim rightHasView = False
+        Dim left = TcSide(ini.Lines("activetabs"), leftHasView)
+        Dim right = TcSide(ini.Lines("inactivetabs"), rightHasView)
         If left.Tabs.Count = 0 AndAlso right.Tabs.Count = 0 Then Return Nothing
-        Return Workspace.Capture(name, left, right, False)
+        Return Workspace.Capture(name, left, right, leftHasView OrElse rightHasView)
     End Function
 
-    Private Shared Function TcSide(lines As List(Of KeyValuePair(Of String, String))) As PanelState
+    Private Shared Function TcSide(lines As List(Of KeyValuePair(Of String, String)), ByRef hasViewOrSort As Boolean) As PanelState
+        hasViewOrSort = False
         Dim paths As New SortedDictionary(Of Integer, String)()
+        Dim captions As New Dictionary(Of Integer, String)()
+        Dim options As New Dictionary(Of Integer, String)()
         Dim active = 0
+        Dim activeLocked = False
+        Dim activeCaption = ""
         For Each p In lines
             Dim n As Integer
             If p.Key.EndsWith("_path", StringComparison.OrdinalIgnoreCase) AndAlso
@@ -132,14 +140,64 @@ Public NotInheritable Class WorkspaceList
                 If folder.EndsWith("*.*", StringComparison.Ordinal) Then folder = folder.Substring(0, folder.Length - 3)
                 Dim full As String = Nothing
                 If folder.Length > 0 Then paths(n) = If(PanelPath.TryNormalize(folder, full), full, folder)
+            ElseIf p.Key.EndsWith("_caption", StringComparison.OrdinalIgnoreCase) AndAlso
+                   Integer.TryParse(p.Key.Substring(0, p.Key.Length - 8), n) Then
+                captions(n) = p.Value.Trim()
+            ElseIf p.Key.EndsWith("_options", StringComparison.OrdinalIgnoreCase) AndAlso
+                   Integer.TryParse(p.Key.Substring(0, p.Key.Length - 8), n) Then
+                options(n) = p.Value.Trim()
+            ElseIf String.Equals(p.Key, "activetab", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then
+                active = n
+            ElseIf String.Equals(p.Key, "activelocked", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then
+                activeLocked = (n > 0)
+            ElseIf String.Equals(p.Key, "activecaption", StringComparison.OrdinalIgnoreCase) Then
+                activeCaption = p.Value.Trim()
             End If
-            If String.Equals(p.Key, "activetab", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then active = n
         Next
         Dim state As New PanelState()
-        For Each folder In paths.Values
-            state.Tabs.Add(New PanelTab(folder))
+        Dim idx = 0
+        For Each kv In paths
+            Dim opt As String = Nothing
+            options.TryGetValue(kv.Key, opt)
+            Dim locked = False
+            Dim vm As PanelViewMode? = Nothing
+            Dim sortCol As PanelColumn? = Nothing
+            Dim sortDesc As Boolean? = Nothing
+            TcReader.ParseTabOptions(opt, locked, vm, sortCol, sortDesc)
+            Dim cap As String = Nothing
+            captions.TryGetValue(kv.Key, cap)
+            If idx = active Then
+                If activeLocked Then locked = True
+                If activeCaption.Length > 0 Then cap = activeCaption
+            End If
+            state.Tabs.Add(New PanelTab(kv.Value, locked, cap))
+            idx += 1
         Next
         state.ActiveTab = Math.Max(0, Math.Min(state.Tabs.Count - 1, active))
+        If state.Tabs.Count > 0 Then
+            Dim keys = paths.Keys.ToList()
+            Dim activeKey = keys(state.ActiveTab)
+            Dim activeOpt As String = Nothing
+            If options.TryGetValue(activeKey, activeOpt) Then
+                Dim ignoredLocked = False
+                Dim vm As PanelViewMode? = Nothing
+                Dim sortCol As PanelColumn? = Nothing
+                Dim sortDesc As Boolean? = Nothing
+                TcReader.ParseTabOptions(activeOpt, ignoredLocked, vm, sortCol, sortDesc)
+                If vm.HasValue Then
+                    state.ViewMode = vm.Value
+                    hasViewOrSort = True
+                End If
+                If sortCol.HasValue Then
+                    state.SortColumn = sortCol.Value
+                    hasViewOrSort = True
+                End If
+                If sortDesc.HasValue Then
+                    state.SortDescending = sortDesc.Value
+                    hasViewOrSort = True
+                End If
+            End If
+        End If
         Return state
     End Function
 End Class

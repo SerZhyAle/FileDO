@@ -71,6 +71,9 @@ func (a *readTextAhead) read(i int) (l *readTextLoaded) {
 			l = nil // the ordinary way meets it again and reports it
 		}
 	}()
+	if terr := a.o.targets[i].err; terr != nil {
+		return &readTextLoaded{a.o.targets[i].path, nil, terr}
+	}
 	norm, err := normalizeInspectTarget(a.o.targets[i].path)
 	if err != nil {
 		return nil
@@ -93,6 +96,9 @@ func (a *readTextAhead) load(i int, wholeFile bool) (*readTextFile, error) {
 			runStep("read", fmt.Sprintf("Reading text file %s", l.norm))
 			return l.f, l.err
 		}
+	}
+	if terr := a.o.targets[i].err; terr != nil {
+		return nil, terr
 	}
 	return loadReadTextFile(a.o, a.o.targets[i].path, wholeFile)
 }

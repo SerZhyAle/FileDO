@@ -160,6 +160,11 @@ Public NotInheritable Class SettingsStore
             Root.Remove(name)
         End Sub
 
+        ' Snapshot of the keys currently present in the JSON object.
+        Friend Function Keys() As List(Of String)
+            Return Root.Select(Function(kv) kv.Key).ToList()
+        End Function
+
         Public Function GetFlag(name As String, fallback As Boolean) As Boolean
             Dim node As JsonNode = Nothing
             If Not Root.TryGetPropertyValue(name, node) OrElse node Is Nothing Then Return fallback

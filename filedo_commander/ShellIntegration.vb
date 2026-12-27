@@ -127,6 +127,29 @@ Public NotInheritable Class ShellIcons
         End Try
     End Function
 
+    ' Extracts a specific icon index from an .exe, .dll, .icl or .ico file (e.g. Total Commander's
+    ' wcmicons.dll,12 or shell32.dll,3), frozen so any thread may hand it over.
+    Friend Shared Function LoadFromIndex(path As String, index As Integer, large As Boolean) As ImageSource
+        Dim largeIcons(0) As IntPtr
+        Dim smallIcons(0) As IntPtr
+        Dim count = ExtractIconExW(path, index, largeIcons, smallIcons, 1UI)
+        If count = 0UI Then Return Nothing
+        Try
+            Dim chosen = If(large,
+                            If(largeIcons(0) <> IntPtr.Zero, largeIcons(0), smallIcons(0)),
+                            If(smallIcons(0) <> IntPtr.Zero, smallIcons(0), largeIcons(0)))
+            If chosen = IntPtr.Zero Then Return Nothing
+            Dim source = Imaging.CreateBitmapSourceFromHIcon(chosen, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions())
+            source.Freeze()
+            Return source
+        Catch
+            Return Nothing
+        Finally
+            If largeIcons(0) <> IntPtr.Zero Then DestroyIcon(largeIcons(0))
+            If smallIcons(0) <> IntPtr.Zero Then DestroyIcon(smallIcons(0))
+        End Try
+    End Function
+
     Private Const SHGFI_ICON As UInteger = &H100UI
     Private Const SHGFI_SMALLICON As UInteger = &H1UI
     Private Const SHGFI_USEFILEATTRIBUTES As UInteger = &H10UI
@@ -147,6 +170,12 @@ Public NotInheritable Class ShellIcons
     <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
     Private Shared Function SHGetFileInfoW(pszPath As String, dwFileAttributes As UInteger, ByRef psfi As SHFILEINFOW,
                                            cbFileInfo As UInteger, uFlags As UInteger) As IntPtr
+    End Function
+
+    <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
+    Private Shared Function ExtractIconExW(lpszFile As String, nIconIndex As Integer,
+                                           phiconLarge As IntPtr(), phiconSmall As IntPtr(),
+                                           nIcons As UInteger) As UInteger
     End Function
 
     <DllImport("user32.dll", SetLastError:=True)>

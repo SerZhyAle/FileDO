@@ -41,7 +41,7 @@ func (r *listedRoot) gather(o *listOpts) {
 	}
 }
 
-func runListMany(o *listOpts) error {
+func gatherListMany(o *listOpts) (*listResult, []map[string]interface{}, []string, bool) {
 	roots := make([]listedRoot, len(o.targets))
 	paths := make([]string, len(o.targets))
 	for i, target := range o.targets {
@@ -52,24 +52,30 @@ func runListMany(o *listOpts) error {
 		roots[i].path, paths[i] = abs, abs
 	}
 	runStep("scan", fmt.Sprintf("Listing files in %d folders", len(roots)))
-	parallelForEach(workersForPaths(WorkloadMetadataWalk, paths...), paths, inspectStopped, func(i int, _ string) {
+	outerWorkers := 1
+	if len(paths) > 1 {
+		outerWorkers = workersForPaths(WorkloadMetadataWalk, paths...)
+	}
+	parallelForEach(outerWorkers, paths, inspectStopped, func(i int, _ string) {
 		roots[i].gather(o)
 	})
 
-	var causes causeKeeper
 	all := &listResult{skippedLinks: new(int64)}
 	rootData := make([]map[string]interface{}, 0, len(roots))
 	for i := range roots {
 		r := &roots[i]
 		if r.status == "" || errors.Is(r.err, errRunStopped) {
-			fmt.Println("Stopped before completion.")
-			return nil
+			return nil, nil, nil, true
 		}
 		data := map[string]interface{}{"path": r.path, "status": r.status}
 		rootData = append(rootData, data)
 		if r.err != nil {
 			data["reason"] = r.err.Error()
+			if code := errorReasonToken(r.err); code != "" {
+				data["reasonCode"] = code
+			}
 			all.unreadable = append(all.unreadable, rawUnreadable{path: r.path, err: r.err})
+			all.rootUnreadable = true
 			continue
 		}
 		data["matchedFiles"], data["matchedBytes"] = r.res.matchedCount, r.res.matchedBytes
@@ -78,6 +84,9 @@ func runListMany(o *listOpts) error {
 		all.matchedBytes += r.res.matchedBytes
 		all.scannedFiles += r.res.scannedFiles
 		all.scannedFolders += r.res.scannedFolders
+		if r.res.rootUnreadable {
+			all.rootUnreadable = true
+		}
 		if r.res.skippedLinks == nil {
 			all.skippedLinks = nil // the answer for one folder does not say
 		} else if all.skippedLinks != nil {
@@ -106,10 +115,31 @@ func runListMany(o *listOpts) error {
 			return inspectrule.Less(all.shown[a], all.shown[b], o.sortBy, o.desc)
 		})
 	}
-	if o.limit > 0 && len(all.shown) > o.limit {
+	if !o.fingerprint && o.limit > 0 && len(all.shown) > o.limit {
 		all.shown = all.shown[:o.limit]
 	}
+	return all, rootData, paths, false
+}
+
+func runListMany(o *listOpts) error {
+	all, rootData, paths, stopped := gatherListMany(o)
+	if stopped {
+		fmt.Println("Stopped before completion.")
+		return nil
+	}
+	if o.hashAlgo != "" {
+		if err := hashListRows(o, "", all); err != nil {
+			return listHashStopped(all)
+		}
+	}
+	var causes causeKeeper
 	unreadable := reportUnreadable(all.unreadable, &causes)
-	return publishList(o, fmt.Sprintf("%d folder(s)", len(roots)), all, unreadable, &causes,
+	if o.fingerprint && len(unreadable) == 0 {
+		applyListFingerprint(o, "", paths, all)
+	}
+	if o.fingerprint && o.limit > 0 && len(all.shown) > o.limit {
+		all.shown = all.shown[:o.limit]
+	}
+	return publishList(o, fmt.Sprintf("%d folder(s)", len(rootData)), all, unreadable, &causes,
 		map[string]interface{}{"roots": rootData})
 }

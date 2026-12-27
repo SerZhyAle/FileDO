@@ -11,7 +11,10 @@
     "mark.text": "#FFFF55", "mark.cursor": "#000000",
     "keybar.surface": "#00AAAA", "keybar.text": "#000000",
     "cmdline.surface": "#000000", "cmdline.text": "#AAAAAA",
-    "jobs.surface": "#000000", "jobs.text": "#55FFFF"
+    "jobs.surface": "#000000", "jobs.text": "#55FFFF",
+    "panel.active": "#FFFF55", "panel.inactive": "#55FFFF",
+    "title.active.surface": "#00AAAA", "title.active.text": "#000000",
+    "title.inactive.surface": "#0000AA", "title.inactive.text": "#55FFFF"
   },
   "lifted": { "mark.cursor": "#FFFF55" }
 }

@@ -19,6 +19,9 @@ func TestInformativeExitClasses(t *testing.T) {
 		{os.ErrNotExist, 11},
 		{fmt.Errorf("wrapped: %w", errInvalidDrive), 11},
 		{fmt.Errorf("wrapped: %w", errNotReady), 11},
+		{fmt.Errorf("wrapped: %w", errInvalidName), 10},
+		{fmt.Errorf("wrapped: %w", errBadPathname), 10},
+		{errors.Join(&fdsecDestinationNameError{msg: "destination name cannot be created on this PC"}, errInvalidName), 14},
 		{fmt.Errorf("wrapped: %w", errAccessDenied), 12},
 		{fmt.Errorf("wrapped: %w", errDiskFull), 13},
 		{fmt.Errorf("wrapped: %w", errIODevice), 14},
@@ -64,6 +67,8 @@ func TestPreRunErrorSaysTheTargetIsAbsent(t *testing.T) {
 		{errors.New("no errno at all"), 11},
 		{fmt.Errorf("stat: %w", errAccessDenied), 12},
 		{fmt.Errorf("stat: %w", errBadNetPath), 15},
+		{fmt.Errorf("stat: %w", errInvalidName), 10},
+		{fmt.Errorf("stat: %w", errBadPathname), 10},
 		{exitClassf(10, "usage"), 10},
 	}
 	for _, c := range cases {

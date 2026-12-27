@@ -32,6 +32,14 @@ func createPartialWriteThrough(dst string) (*partialFile, error) {
 	return fsx.CreatePartialWriteThrough(dst)
 }
 
+func createPartialUnique(dst string) (*partialFile, error) {
+	return fsx.CreatePartialUnique(dst)
+}
+
+func createPartialUniqueWriteThrough(dst string) (*partialFile, error) {
+	return fsx.CreatePartialUniqueWriteThrough(dst)
+}
+
 func openPartialForResume(dst string, confirmedBytes int64) (*partialFile, error) {
 	return fsx.OpenPartialForResume(dst, confirmedBytes)
 }

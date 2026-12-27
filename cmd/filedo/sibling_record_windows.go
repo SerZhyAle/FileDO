@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,19 +154,10 @@ func siblingFileExists(p string) bool {
 	return !st.IsDir()
 }
 
-// siblingManifestVersion reads cliVersion from the embedded commands manifest. The key is among the
-// first ones, so an ordinary start looks for its text there and starts no JSON reader; a test holds
-// the answer equal to a full read.
+// siblingManifestVersion is cliVersion of the commands manifest, from the generated constant: an
+// ordinary start unpacks and parses nothing. A test holds it equal to a full read.
 func siblingManifestVersion() string {
-	_, rest, ok := bytes.Cut(appCmdManifestBytes[:min(4096, len(appCmdManifestBytes))], []byte("\n  \"cliVersion\": \""))
-	if !ok {
-		return ""
-	}
-	v, _, ok := bytes.Cut(rest, []byte(`"`))
-	if !ok {
-		return ""
-	}
-	return string(v)
+	return catalogCLIVersion
 }
 
 // siblingIsCarried is true when exe has the rule 7 marker beside it: the same name with the
@@ -203,7 +193,12 @@ func siblingExecutionAlias() string {
 // ensureSiblingRecord is the first-start writer. It is called once, early in main, for every start
 // except the `commands` probe a finder runs (a finder only reads). It is silent and never fails a
 // start: any error, and a development build (version "dev"), simply leaves the record as it is.
-func ensureSiblingRecord(args []string) {
+//
+// turn says whether this start is a housekeeping turn (housekeepingTurnDue, decided once by main).
+// A complete record that names another path is re-proved on the disk (liveness, carried marker,
+// same file) only on a turn; the registry read happens on every start. So a second copy checks the
+// disk at most once per 10 s, and a dead record is taken over at the first start after that turn.
+func ensureSiblingRecord(args []string, turn bool) {
 	if len(args) > 0 && strings.EqualFold(args[0], "commands") {
 		return
 	}
@@ -222,6 +217,9 @@ func ensureSiblingRecord(args []string) {
 	existing, have := readSiblingRecord()
 	if have && siblingIsCurrent(existing, exe, version, manifestVersion) {
 		return // every start but the first: nothing on the disk is looked at
+	}
+	if have && !turn && existing.complete() && filepath.IsAbs(existing.Exe) && !strings.EqualFold(existing.Exe, exe) {
+		return // another copy's complete record: the disk check waits for the next housekeeping turn
 	}
 	packaged := fdsecHasPackageIdentity()
 	if have && !packaged && existing.complete() && filepath.IsAbs(existing.Exe) &&

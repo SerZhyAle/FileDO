@@ -669,7 +669,7 @@ Friend NotInheritable Class ExternalControlControllerView
     Private Function TargetDisplayLine(target As ControllerTarget) As String
         Dim parts As New List(Of String) From {target.Name}
         Dim prog = CommanderExchange.ProgramName(target.Product, _lang)
-        If prog.Length > 0 AndAlso Not String.Equals(prog, target.Name, StringComparison.Ordinal) Then
+        If prog.Length > 0 Then
             parts.Add(prog)
         End If
         If target.IsOnline Then

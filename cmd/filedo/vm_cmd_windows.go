@@ -24,6 +24,14 @@ const vmOpForced = hvguests.ChangeRestartForce
 // parseVMArgs reads the operation, the guest name and --wait. A name that starts
 // with a hyphen is given after "--".
 func parseVMArgs(args []string) (op, name string, wait time.Duration, err error) {
+	op, name, wait, _, err = parseVMArgsFull(args)
+	return op, name, wait, err
+}
+
+// parseVMArgsFull reads the operation, the guest name, --wait and bare
+// nohist/no_history tokens before "--". A name that starts with a hyphen or
+// equals nohist/no_history is given after "--".
+func parseVMArgsFull(args []string) (op, name string, wait time.Duration, noHist bool, err error) {
 	wait = vmDefaultWait
 	seenWait, force := false, false
 	endOpts := false
@@ -41,52 +49,59 @@ func parseVMArgs(args []string) (op, name string, wait time.Duration, err error)
 				continue
 			}
 			if !strings.EqualFold(key, "--wait") || seenWait {
-				return "", "", 0, exitClassf(10, "%s", vmUsage)
+				return "", "", 0, false, exitClassf(10, "%s", vmUsage)
 			}
 			seenWait = true
 			if !hasVal {
 				if i+1 >= len(args) {
-					return "", "", 0, exitClassf(10, "%s", vmUsage)
+					return "", "", 0, false, exitClassf(10, "%s", vmUsage)
 				}
 				i++
 				val = args[i]
 			}
 			d, perr := parseWaitDuration(val)
 			if perr != nil {
-				return "", "", 0, exitClassf(10, "--wait: %v", perr)
+				return "", "", 0, false, exitClassf(10, "--wait: %v", perr)
 			}
 			wait = d
+			continue
+		}
+		if !endOpts && isNoHistToken(tok) {
+			noHist = true
 			continue
 		}
 		words = append(words, tok)
 	}
 	if len(words) != 2 {
-		return "", "", 0, exitClassf(10, "%s", vmUsage)
+		return "", "", 0, false, exitClassf(10, "%s", vmUsage)
 	}
 	op = strings.ToLower(words[0])
 	switch op {
 	case "start", "stop", "save", "restart", "resume":
 	default:
-		return "", "", 0, exitClassf(10, "Unknown vm operation %q. %s", words[0], vmUsage)
+		return "", "", 0, false, exitClassf(10, "Unknown vm operation %q. %s", words[0], vmUsage)
 	}
 	if force {
 		if op != "restart" {
-			return "", "", 0, exitClassf(10, "--force applies to vm restart only. %s", vmUsage)
+			return "", "", 0, false, exitClassf(10, "--force applies to vm restart only. %s", vmUsage)
 		}
 		op = vmOpForced
 	}
 	name = strings.TrimSpace(words[1])
 	if name == "" {
-		return "", "", 0, exitClassf(10, "%s", vmUsage)
+		return "", "", 0, false, exitClassf(10, "%s", vmUsage)
 	}
-	return op, name, wait, nil
+	return op, name, wait, noHist, nil
 }
 
 func handleVMCommand(args []string, hl *HistoryLogger) error {
-	op, name, wait, err := parseVMArgs(args)
+	op, name, wait, noHist, err := parseVMArgsFull(args)
 	if err != nil {
 		usageFailure("vm", append([]string{"vm"}, args...), "%v", err)
 		return err
+	}
+	if noHist && hl != nil {
+		hl.enabled = false
 	}
 	force := op == vmOpForced
 	if force {

@@ -48,10 +48,19 @@ Public NotInheritable Class SettingsPageBars
         Dim w = context.Window.Invoke()
         If _tcBars Is Nothing Then
             ReadTcBars(context)
-            If _tcBars Is Nothing Then Return If(_tcPreview?.FirstOrDefault(), CommanderText.T("adv.tc.notFound"))
+            If _tcBars Is Nothing Then
+                Dim err = If(_tcPreview?.FirstOrDefault(), CommanderText.T("adv.tc.notFound"))
+                w.Log.Add(New ActivityEvent() With {.Name = "failed", .Operation = "tc-bars-import", .ErrorText = err})
+                Return err
+            End If
         End If
         Dim problem = TcBarTakeIn.Apply(w.BarSet, _tcBars, takeBars:=Nothing, takeCommands:=False, undoFileName:=BarsUndoFile)
-        If problem Is Nothing Then w.LoadBars()
+        If problem Is Nothing Then
+            w.LoadBars()
+            w.Log.Add(New ActivityEvent() With {.Name = "action", .Operation = "tc-bars-import", .Folder = _tcBars.MainFile, .Items = _tcBars.Buttons, .Result = "ok"})
+        Else
+            w.Log.Add(New ActivityEvent() With {.Name = "failed", .Operation = "tc-bars-import", .Folder = _tcBars.MainFile, .Items = _tcBars.Buttons, .ErrorText = problem})
+        End If
         Return problem
     End Function
 
@@ -205,6 +214,7 @@ Public NotInheritable Class BarSettingsPane
     Private ReadOnly _upButton As Button
     Private ReadOnly _downButton As Button
     Private ReadOnly _removeButton As Button
+    Private ReadOnly _resetCenterButton As Button
     Private _ownUpdate As Boolean
     Private _followed As CommanderWindow
     Private ReadOnly _onBarsChanged As EventHandler
@@ -230,7 +240,8 @@ Public NotInheritable Class BarSettingsPane
         Dim addSep = MakeButton("bars.cmd.addSep", lang, role, Sub() AddSeparator())
         Dim addSub = MakeButton("bars.cmd.addSub", lang, role, Sub() AddSubBar())
         _removeButton = MakeButton("bars.cmd.remove", lang, role, Sub() RemoveSelected())
-        For Each b In {_editButton, _upButton, _downButton, addSep, addSub, _removeButton}
+        _resetCenterButton = MakeButton("bars.cmd.resetCenter", lang, role, Sub() ResetCenterBarWithPrompt())
+        For Each b In {_editButton, _upButton, _downButton, addSep, addSub, _removeButton, _resetCenterButton}
             buttons.Children.Add(b)
         Next
         DockPanel.SetDock(buttons, Dock.Bottom)
@@ -438,6 +449,30 @@ Public NotInheritable Class BarSettingsPane
         SaveAndRefresh(bar, Nothing)
         Return True
     End Function
+
+    Public Function ResetCenterBar() As Boolean
+        Dim ok As Boolean
+        _ownUpdate = True
+        Try
+            ok = _context.Window.Invoke().ResetCenterBar()
+        Finally
+            _ownUpdate = False
+        End Try
+        If ok Then
+            Reload()
+            SelectBar("center")
+        End If
+        Return ok
+    End Function
+
+    Private Sub ResetCenterBarWithPrompt()
+        Dim w = _context.Window.Invoke()
+        w.ResetCenterBarPrompt()
+        If w.BarSet?.BarAt(BarPlace.Center)?.FileName = "center" Then
+            Reload()
+            SelectBar("center")
+        End If
+    End Sub
 
     Public Sub EditSelected()
         Dim sel = SelectedEntry

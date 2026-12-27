@@ -8,7 +8,8 @@
     <title>FileDO</title>
     <authors>SerZhyAle</authors>
     <owners>SerZhyAle</owners>
-    <projectUrl>https://github.com/SerZhyAle/FileDO</projectUrl>
+    <projectUrl>https://serzhyale.github.io/FileDO/</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/SerZhyAle/FileDO@v__STAMP__/assets/icon.png</iconUrl>
     <packageSourceUrl>https://github.com/SerZhyAle/FileDO/tree/main/packaging/chocolatey</packageSourceUrl>
     <licenseUrl>https://github.com/SerZhyAle/FileDO/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>

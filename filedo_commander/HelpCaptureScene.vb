@@ -18,15 +18,20 @@ Imports Sza.UiKit.Shell
 ' once per page, language and theme:
 '
 '   filedo_commander.exe --help-capture <page-id> --out <file.png> [--lang en] [--theme dark|light]
+'   filedo_commander.exe --help-capture-batch <manifest.json>
 '
 ' It draws the one surface of CommanderHelpContent.Pages over demo files and a scratch settings store,
 ' both under <system drive>\FileDO-demo (no user name in any path on screen), and writes the PNG plus
 ' <file.png>.json: width, height, pins, absent elements with the reason of each, glyph ids.
 ' The windows open off the screen. Nothing of the user's settings is read or written.
+' Batch mode takes a JSON array of {"index", "page", "out", "lang", "theme"} entries, groups them by
+' language and theme, creates the demo folder and WPF Application once, and stops after the first
+' failing item so the caller can restart cleanly for the remaining items.
 ' Exit 0 written, 1 failed (the JSON holds "error"), 2 bad arguments.
 Partial Friend NotInheritable Class HelpCaptureScene
 
     Friend Const Switch As String = "--help-capture"
+    Friend Const BatchSwitch As String = "--help-capture-batch"
 
     Private Const DemoName As String = "FileDO-demo"
     Private Const DemoMarker As String = ".filedo-help-demo"
@@ -55,13 +60,22 @@ Partial Friend NotInheritable Class HelpCaptureScene
         Public ReadOnly Elements As New List(Of Found)()
     End Class
 
-    Private ReadOnly _page As HelpPageDef
-    Private ReadOnly _out As String
-    Private ReadOnly _lang As String
-    Private ReadOnly _theme As String
+    Private NotInheritable Class CaptureJob
+        Public Index As Integer
+        Public Page As HelpPageDef
+        Public Out As String = ""
+        Public Lang As String = "en"
+        Public Theme As String = "dark"
+    End Class
+
+    Private _page As HelpPageDef
+    Private _out As String
+    Private _lang As String
+    Private _theme As String
     Private _demo As String
     Private _error As String
     Private _written As Boolean
+    Private _currentPath As String
 
     Private Sub New(page As HelpPageDef, out As String, lang As String, theme As String)
         _page = page
@@ -72,6 +86,10 @@ Partial Friend NotInheritable Class HelpCaptureScene
 
     Friend Shared Function IsCapture(args As String()) As Boolean
         Return args IsNot Nothing AndAlso args.Length > 0 AndAlso String.Equals(args(0), Switch, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Friend Shared Function IsBatch(args As String()) As Boolean
+        Return args IsNot Nothing AndAlso args.Length > 0 AndAlso String.Equals(args(0), BatchSwitch, StringComparison.OrdinalIgnoreCase)
     End Function
 
     Friend Shared Function Run(args As String()) As Integer
@@ -90,11 +108,76 @@ Partial Friend NotInheritable Class HelpCaptureScene
         Next
         If page Is Nothing OrElse String.IsNullOrWhiteSpace(out) Then Return 2
         If Not SharedPrefs.Languages.Contains(lang) OrElse (theme <> "dark" AndAlso theme <> "light") Then Return 2
-        Dim scene As New HelpCaptureScene(page, Path.GetFullPath(out), lang, theme)
-        Return scene.Execute()
+        Dim fullOut = Path.GetFullPath(out)
+        Dim job As New CaptureJob() With {.Index = 0, .Page = page, .Out = fullOut, .Lang = lang, .Theme = theme}
+        Dim scene As New HelpCaptureScene(page, fullOut, lang, theme)
+        Return scene.ExecuteJobs({job}, Nothing)
     End Function
 
-    Private Function Execute() As Integer
+    Friend Shared Function RunBatch(args As String()) As Integer
+        If args Is Nothing OrElse args.Length <> 2 OrElse String.IsNullOrWhiteSpace(args(1)) Then Return 2
+        Dim manifestPath = Path.GetFullPath(args(1))
+        If Not File.Exists(manifestPath) Then Return 2
+        Dim jobs = ReadManifest(manifestPath)
+        If jobs Is Nothing Then Return 2
+        If jobs.Count = 0 Then Return 0
+        Dim first = jobs(0)
+        Dim scene As New HelpCaptureScene(first.Page, first.Out, first.Lang, first.Theme)
+        Return scene.ExecuteJobs(jobs, manifestPath & ".current")
+    End Function
+
+    Private Shared Function ReadManifest(manifestPath As String) As List(Of CaptureJob)
+        Try
+            Dim arr = TryCast(JsonNode.Parse(File.ReadAllText(manifestPath)), JsonArray)
+            If arr Is Nothing Then Return Nothing
+            Dim jobs As New List(Of CaptureJob)(arr.Count)
+            For i = 0 To arr.Count - 1
+                Dim obj = TryCast(arr(i), JsonObject)
+                If obj Is Nothing Then Return Nothing
+                Dim pageId = ReadString(obj, "page")
+                Dim outPath = ReadString(obj, "out")
+                Dim lang = If(ReadString(obj, "lang"), "").ToLowerInvariant()
+                Dim theme = If(ReadString(obj, "theme"), "").ToLowerInvariant()
+                Dim index = 0
+                If Not TryReadIndex(obj, i, index) Then Return Nothing
+                Dim page = CommanderHelpContent.Pages.FirstOrDefault(Function(p) String.Equals(p.Id, pageId, StringComparison.Ordinal))
+                If page Is Nothing OrElse String.IsNullOrWhiteSpace(outPath) Then Return Nothing
+                If Not SharedPrefs.Languages.Contains(lang) OrElse (theme <> "dark" AndAlso theme <> "light") Then Return Nothing
+                jobs.Add(New CaptureJob() With {
+                    .Index = index,
+                    .Page = page,
+                    .Out = Path.GetFullPath(outPath),
+                    .Lang = lang,
+                    .Theme = theme
+                })
+            Next
+            Return jobs
+        Catch
+            Return Nothing
+        End Try
+    End Function
+
+    Private Shared Function ReadString(obj As JsonObject, name As String) As String
+        Dim node As JsonNode = Nothing
+        If Not obj.TryGetPropertyValue(name, node) OrElse node Is Nothing Then Return Nothing
+        Dim value = TryCast(node, JsonValue)
+        If value Is Nothing Then Return Nothing
+        Dim text As String = Nothing
+        Return If(value.TryGetValue(Of String)(text), text, Nothing)
+    End Function
+
+    Private Shared Function TryReadIndex(obj As JsonObject, fallback As Integer, ByRef result As Integer) As Boolean
+        Dim node As JsonNode = Nothing
+        If Not obj.TryGetPropertyValue("index", node) OrElse node Is Nothing Then
+            result = fallback
+            Return True
+        End If
+        Dim value = TryCast(node, JsonValue)
+        If value Is Nothing Then Return False
+        Return value.TryGetValue(Of Integer)(result)
+    End Function
+
+    Private Function ExecuteJobs(jobs As IList(Of CaptureJob), currentPath As String) As Integer
         ' One capture at a time: they share the demo folder.
         Using gate As New Mutex(False, "Local\FileDOCommander.HelpCapture")
             Try
@@ -103,25 +186,22 @@ Partial Friend NotInheritable Class HelpCaptureScene
                 ' The earlier capture died; the mutex is ours now.
             End Try
             Try
-                Return CaptureLocked()
+                Return CaptureJobsLocked(jobs, currentPath)
             Finally
                 gate.ReleaseMutex()
             End Try
         End Using
     End Function
 
-    Private Function CaptureLocked() As Integer
+    Private Function CaptureJobsLocked(jobs As IList(Of CaptureJob), currentPath As String) As Integer
+        _currentPath = currentPath
         ' A dialog or message box nobody answers must not leave the generator waiting.
         Using watchdog As New Timer(Sub(state)
                                         Fail("the capture did not end in " & WatchdogSeconds.ToString() & " s")
                                         Environment.Exit(1)
-                                    End Sub, Nothing, TimeSpan.FromSeconds(WatchdogSeconds), Timeout.InfiniteTimeSpan)
+                                    End Sub, Nothing, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
             Try
-                Directory.CreateDirectory(Path.GetDirectoryName(_out))
                 _demo = CreateDemo()
-                SharedPrefs.ValuesForTest = New Dictionary(Of String, Object) From {
-                    {SharedPrefs.LanguageValueName, _lang}, {SharedPrefs.ThemeValueName, _theme}}
-                SharedPrefs.LanguageOverride = _lang
                 CommanderPlace.PointerFileOverride = Path.Combine(_demo, "settings-folder.txt")
                 Environment.SetEnvironmentVariable("FILEDO_STATE_DIR", Path.Combine(_demo, "state"))
 
@@ -134,9 +214,9 @@ Partial Friend NotInheritable Class HelpCaptureScene
                     End Sub
                 app.Dispatcher.BeginInvoke(New Action(Async Sub()
                                                           Try
-                                                              Await Draw(app)
+                                                              Await DrawAllJobs(app, jobs, watchdog)
                                                           Catch ex As Exception
-                                                              _error = ex.GetType().Name & ": " & ex.Message
+                                                              If _error Is Nothing Then _error = ex.GetType().Name & ": " & ex.Message
                                                           Finally
                                                               app.Shutdown()
                                                           End Try
@@ -147,10 +227,41 @@ Partial Friend NotInheritable Class HelpCaptureScene
             Catch ex As Exception
                 Return Fail(ex.GetType().Name & ": " & ex.Message)
             Finally
+                watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+                CommanderPlace.InstallFolderForCapture = Nothing
+                SevenZip.Reset()
+                CommanderPlace.PointerFileOverride = Nothing
+                SharedPrefs.ValuesForTest = Nothing
+                SharedPrefs.LanguageOverride = Nothing
                 RemoveDemo(_demo)
+                DeleteFileQuietly(_currentPath)
             End Try
         End Using
     End Function
+
+    Private Sub SetCurrent(index As Integer)
+        If String.IsNullOrEmpty(_currentPath) Then Return
+        Try
+            File.WriteAllText(_currentPath, index.ToString(Globalization.CultureInfo.InvariantCulture))
+        Catch
+        End Try
+    End Sub
+
+    Private Shared Sub DeleteDirectoryQuietly(path As String)
+        If String.IsNullOrEmpty(path) OrElse Not Directory.Exists(path) Then Return
+        Try
+            Directory.Delete(path, True)
+        Catch
+        End Try
+    End Sub
+
+    Private Shared Sub DeleteFileQuietly(path As String)
+        If String.IsNullOrEmpty(path) OrElse Not File.Exists(path) Then Return
+        Try
+            File.Delete(path)
+        Catch
+        End Try
+    End Sub
 
     Private Function Fail(message As String) As Integer
         Try
@@ -239,13 +350,15 @@ Partial Friend NotInheritable Class HelpCaptureScene
 
     ' ---- the surfaces ----------------------------------------------------------------------------
 
-    Private Async Function Draw(app As Application) As Task
-        Dim store As New SettingsStore(Path.Combine(_demo, "settings"), "DEMO")
-        ' Total Commander is looked for in the demo folder only, never on this computer.
-        store.PcPart.SetString(SettingsPageAdvanced.PointedTcSetting, Path.Combine(_demo, "totalcmd"))
-        store.PcPart.Save()
+    Private Sub ResetGroupScratch()
+        For Each name In {"settings", "totalcmd", "run-cards", "Apps", "Thumbnails", "state"}
+            DeleteDirectoryQuietly(Path.Combine(_demo, name))
+        Next
+        DeleteFileQuietly(Path.Combine(_demo, "Documents", "Documents 02.docx"))
+    End Sub
 
-        Dim window As New CommanderWindow(store, _theme) With {.StartFolder = Nothing}
+    Private Function NewCaptureWindow(store As SettingsStore, theme As String) As CommanderWindow
+        Dim window As New CommanderWindow(store, theme) With {.StartFolder = Nothing}
         window.WindowStartupLocation = WindowStartupLocation.Manual
         window.WindowState = WindowState.Normal
         window.Left = OffScreen
@@ -262,124 +375,323 @@ Partial Friend NotInheritable Class HelpCaptureScene
         ' The Sort to bar shows demo folders, never the destinations set in Fast Media Sorter on this computer.
         window.ReadSortSetting = AddressOf DemoSortSetting
         window.RefreshSortBar()
-        app.MainWindow = window
-        window.Show()
-        Try
-            Await ShowFolder(window.LeftHost, Path.Combine(_demo, "Documents"))
-            Await ShowFolder(window.RightHost, Path.Combine(_demo, "Pictures"))
-            Await Idle(window.Dispatcher)
+        Return window
+    End Function
 
-            Dim settingsPrefix = CommanderHelpContent.Settings & "-"
-            If _page.Id.StartsWith(settingsPrefix, StringComparison.Ordinal) Then
-                DrawSettings(window, store, _page.Id.Substring(settingsPrefix.Length))
-                Return
-            End If
-            Select Case _page.Id
-                Case CommanderHelpContent.Main
-                    Await DrawMain(window)
-                Case CommanderHelpContent.CommandLine
-                    Write(Snapshot(window))
-                Case CommanderHelpContent.Viewer
-                    ' The viewer is a window of its own, not a modal dialog.
-                    Dim viewer = TextViewerWindow.OpenFile(window, Path.Combine(_demo, "Documents", "notes.txt"), _lang, AddressOf window.Role)
-                    viewer.Left = OffScreen
-                    viewer.Top = 0
-                    Try
-                        Await Idle(window.Dispatcher)
-                        Write(Snapshot(viewer))
-                    Finally
-                        viewer.Close()
-                    End Try
-                Case CommanderHelpContent.QuickView
-                    PutCursorOn(window, "notes.txt")
-                    window.ToggleQuickView(immediate:=True)
+    Private Async Function PrepareWindowFolders(window As CommanderWindow) As Task
+        window.Show()
+        Await ShowFolder(window.LeftHost, Path.Combine(_demo, "Documents"))
+        Await ShowFolder(window.RightHost, Path.Combine(_demo, "Pictures"))
+        Await Idle(window.Dispatcher)
+    End Function
+
+    Private Async Function RunOneJob(job As CaptureJob, watchdog As Timer, drawAction As Func(Of Task)) As Task(Of Boolean)
+        _page = job.Page
+        _out = job.Out
+        _lang = job.Lang
+        _theme = job.Theme
+        _written = False
+        _error = Nothing
+        SetCurrent(job.Index)
+        Directory.CreateDirectory(Path.GetDirectoryName(_out))
+        DeleteFileQuietly(_out & ".json")
+        watchdog.Change(TimeSpan.FromSeconds(WatchdogSeconds), Timeout.InfiniteTimeSpan)
+        Try
+            Await drawAction()
+            If _error IsNot Nothing Then Return False
+            If Not _written Then Throw New InvalidOperationException("no picture was drawn")
+            Return True
+        Catch ex As Exception
+            If _error Is Nothing Then _error = ex.GetType().Name & ": " & ex.Message
+            Return False
+        Finally
+            watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+        End Try
+    End Function
+
+    Private Async Function DrawAllJobs(app As Application, jobs As IList(Of CaptureJob), watchdog As Timer) As Task
+        Dim settingsPrefix = CommanderHelpContent.Settings & "-"
+        For Each group In jobs.GroupBy(Function(j) Tuple.Create(j.Lang, j.Theme))
+            Dim lang = group.Key.Item1
+            Dim theme = group.Key.Item2
+            ResetGroupScratch()
+            SharedPrefs.ValuesForTest = New Dictionary(Of String, Object) From {
+                {SharedPrefs.LanguageValueName, lang}, {SharedPrefs.ThemeValueName, theme}}
+            SharedPrefs.LanguageOverride = lang
+
+            Dim store As New SettingsStore(Path.Combine(_demo, "settings"), "DEMO")
+            ' Total Commander is looked for in the demo folder only, never on this computer.
+            store.PcPart.SetString(SettingsPageAdvanced.PointedTcSetting, Path.Combine(_demo, "totalcmd"))
+            store.PcPart.Save()
+            CommanderSettings.KitHost(store)
+            CommanderSettings.UseStore(store)
+
+            Dim settingsJobs As New List(Of CaptureJob)()
+            Dim cleanWindowJobs As New List(Of CaptureJob)()
+            Dim quickViewJobs As New List(Of CaptureJob)()
+            Dim mainJobs As New List(Of CaptureJob)()
+            Dim renameJobs As New List(Of CaptureJob)()
+            Dim statsJobs As New List(Of CaptureJob)()
+            For Each job In group
+                If job.Page.Id.StartsWith(settingsPrefix, StringComparison.Ordinal) Then
+                    settingsJobs.Add(job)
+                ElseIf job.Page.Id = CommanderHelpContent.Main Then
+                    mainJobs.Add(job)
+                ElseIf job.Page.Id = CommanderHelpContent.QuickView Then
+                    quickViewJobs.Add(job)
+                ElseIf job.Page.Id = CommanderHelpContent.RenameMany Then
+                    renameJobs.Add(job)
+                ElseIf job.Page.Id = CommanderHelpContent.Statistics Then
+                    statsJobs.Add(job)
+                Else
+                    cleanWindowJobs.Add(job)
+                End If
+            Next
+            ' Pages that snapshot the untouched window run before dialogs that move the cursor.
+            cleanWindowJobs = cleanWindowJobs.OrderBy(Function(j) If(j.Page.Id = CommanderHelpContent.CommandLine OrElse j.Page.Id = CommanderHelpContent.Tools, 0, 1)).ToList()
+
+            Dim window = NewCaptureWindow(store, theme)
+            app.MainWindow = window
+            Try
+                For Each job In settingsJobs
+                    Dim pageId = job.Page.Id.Substring(settingsPrefix.Length)
+                    Dim ok = Await RunOneJob(job, watchdog, Function()
+                                                                DrawSettings(window, store, pageId)
+                                                                Return Task.CompletedTask
+                                                            End Function)
+                    If Not ok Then Return
+                Next
+
+                Dim hasWindowJobs = cleanWindowJobs.Count > 0 OrElse quickViewJobs.Count > 0 OrElse mainJobs.Count > 0 OrElse renameJobs.Count > 0 OrElse statsJobs.Count > 0
+                If Not hasWindowJobs Then Continue For
+
+                ' Arm the watchdog while the shared window opens and loads the demo folders.
+                Dim firstWindowJob = cleanWindowJobs.Concat(quickViewJobs).Concat(mainJobs).Concat(renameJobs).Concat(statsJobs).First()
+                _page = firstWindowJob.Page
+                _out = firstWindowJob.Out
+                _lang = firstWindowJob.Lang
+                _theme = firstWindowJob.Theme
+                SetCurrent(firstWindowJob.Index)
+                Directory.CreateDirectory(Path.GetDirectoryName(_out))
+                DeleteFileQuietly(_out & ".json")
+                watchdog.Change(TimeSpan.FromSeconds(WatchdogSeconds), Timeout.InfiniteTimeSpan)
+                Try
+                    Await PrepareWindowFolders(window)
+                Catch ex As Exception
+                    If _error Is Nothing Then _error = ex.GetType().Name & ": " & ex.Message
+                    Return
+                Finally
+                    watchdog.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan)
+                End Try
+
+                For Each job In cleanWindowJobs
+                    Dim ok = Await RunOneJob(job, watchdog, Function() DrawWindowPage(app, window, job.Page.Id))
+                    If Not ok Then Return
+                Next
+                For Each job In quickViewJobs
+                    Dim ok = Await RunOneJob(job, watchdog, Function() DrawWindowPage(app, window, job.Page.Id))
+                    If Not ok Then Return
+                Next
+                For i = 0 To mainJobs.Count - 1
+                    Dim job = mainJobs(i)
+                    If i = 0 Then
+                        Dim ok = Await RunOneJob(job, watchdog, Function() DrawWindowPage(app, window, job.Page.Id))
+                        If Not ok Then Return
+                    Else
+                        Dim fresh = NewCaptureWindow(store, theme)
+                        app.MainWindow = fresh
+                        Try
+                            Dim ok = Await RunOneJob(job, watchdog, Async Function()
+                                                                        Await PrepareWindowFolders(fresh)
+                                                                        Await DrawWindowPage(app, fresh, job.Page.Id)
+                                                                    End Function)
+                            If Not ok Then Return
+                        Finally
+                            fresh.Close()
+                            app.MainWindow = window
+                        End Try
+                    End If
+                Next
+                For Each job In renameJobs
+                    Dim ok = Await RunOneJob(job, watchdog, Function() DrawWindowPage(app, window, job.Page.Id))
+                    If Not ok Then Return
+                Next
+                For i = 0 To statsJobs.Count - 1
+                    Dim job = statsJobs(i)
+                    If i = 0 Then
+                        Dim ok = Await RunOneJob(job, watchdog, Function() DrawWindowPage(app, window, job.Page.Id))
+                        If Not ok Then Return
+                    Else
+                        Dim fresh = NewCaptureWindow(store, theme)
+                        app.MainWindow = fresh
+                        Try
+                            Dim ok = Await RunOneJob(job, watchdog, Async Function()
+                                                                        fresh.Show()
+                                                                        Await DrawWindowPage(app, fresh, job.Page.Id)
+                                                                    End Function)
+                            If Not ok Then Return
+                        Finally
+                            fresh.Close()
+                            app.MainWindow = window
+                        End Try
+                    End If
+                Next
+            Finally
+                window.Close()
+            End Try
+        Next
+    End Function
+
+    Private Async Function DrawWindowPage(app As Application, window As CommanderWindow, pageId As String) As Task
+        Select Case pageId
+            Case CommanderHelpContent.Main
+                Await DrawMain(window)
+            Case CommanderHelpContent.CommandLine
+                Write(Snapshot(window))
+            Case CommanderHelpContent.Viewer
+                ' The viewer is a window of its own, not a modal dialog.
+                Dim viewer = TextViewerWindow.OpenFile(window, Path.Combine(_demo, "Documents", "notes.txt"), _lang, AddressOf window.Role)
+                viewer.Left = OffScreen
+                viewer.Top = 0
+                Try
+                    Await Settle(window.Dispatcher)
+                    Write(Snapshot(viewer))
+                Finally
+                    viewer.Close()
+                End Try
+            Case CommanderHelpContent.QuickView
+                PutCursorOn(window, "notes.txt")
+                window.ToggleQuickView(immediate:=True)
+                Try
                     Await Idle(window.Dispatcher)
                     Write(Snapshot(window))
-                Case CommanderHelpContent.Search
-                    Dim search = window.OpenSearchWindow(showWindow:=False)
+                Finally
+                    window.CloseQuickView()
+                    ResetPanelCursor(window)
+                End Try
+            Case CommanderHelpContent.Search
+                Dim search = window.OpenSearchWindow(showWindow:=False)
+                Try
                     search.Show()
                     search.UpdateLayout()
                     Write(Snapshot(search))
+                Finally
                     search.Close()
-                Case CommanderHelpContent.CopyMove
+                End Try
+            Case CommanderHelpContent.CopyMove
+                Try
                     DrawDialog(app, window, "files.copy", "budget.xlsx")
-                Case CommanderHelpContent.ArchivePack
-                    Dim demoInitial = Path.Combine(_demo, "Pictures", "budget.zip")
-                    DrawModal(app, window, "archive pack",
-                              Sub() ArchivePackDialog.Ask(window, "budget.xlsx", demoInitial, False,
-                                                          New String() {"USB"}, _lang, AddressOf window.Role, True))
-                Case CommanderHelpContent.Attributes
+                Finally
+                    ResetPanelCursor(window)
+                End Try
+            Case CommanderHelpContent.ArchivePack
+                Dim demoInitial = Path.Combine(_demo, "Pictures", "budget.zip")
+                DrawModal(app, window, "archive pack",
+                          Sub() ArchivePackDialog.Ask(window, "budget.xlsx", demoInitial, False,
+                                                      New String() {"USB"}, _lang, AddressOf window.Role, True))
+            Case CommanderHelpContent.Attributes
+                Try
                     DrawDialog(app, window, "files.attributes", "Reports")
-                Case CommanderHelpContent.Dates
+                Finally
+                    ResetPanelCursor(window)
+                End Try
+            Case CommanderHelpContent.Dates
+                Try
                     DrawDialog(app, window, "files.dates", "Reports")
-                Case CommanderHelpContent.FirstStart
+                Finally
+                    ResetPanelCursor(window)
+                End Try
+            Case CommanderHelpContent.FirstStart
+                Dim savedCornerLang = window.CornerLanguage
+                Try
                     Await DrawFirstStart(window)
-                Case CommanderHelpContent.JobsStrip
-                    SeedJobs()
+                Finally
+                    window.CornerLanguage = savedCornerLang
+                End Try
+            Case CommanderHelpContent.JobsStrip
+                SeedJobs()
+                Try
                     window.RefreshStrip()
-                    Await Idle(window.Dispatcher)
+                    Await Settle(window.Dispatcher)
                     Write(Snapshot(window))
-                Case CommanderHelpContent.JobDetails
-                    SeedJobs()
+                Finally
+                    DeleteDirectoryQuietly(Path.Combine(_demo, "run-cards"))
+                    window.RefreshStrip()
+                End Try
+            Case CommanderHelpContent.JobDetails
+                SeedJobs()
+                Try
                     DrawModal(app, window, "job details", Sub() window.ShowJobDetails(RunningJob))
-                Case CommanderHelpContent.Queues
-                    SeedJobs()
+                Finally
+                    DeleteDirectoryQuietly(Path.Combine(_demo, "run-cards"))
+                End Try
+            Case CommanderHelpContent.Queues
+                SeedJobs()
+                Try
                     DrawModal(app, window, "queue window", Sub() window.ShowQueues())
-                Case CommanderHelpContent.Clashes
-                    Dim clashing = New String() {"budget.xlsx", "letter.docx", "notes.txt"}.
-                        Select(Function(n) Path.Combine(_demo, "Documents", n)).ToList()
-                    DrawModal(app, window, "clash list",
-                              Sub() ClashListWindow.Ask(window, clashing, _lang, AddressOf window.Role))
-                Case CommanderHelpContent.Tools
-                    Write(Snapshot(window))
-                Case CommanderHelpContent.RenameMany
+                Finally
+                    DeleteDirectoryQuietly(Path.Combine(_demo, "run-cards"))
+                End Try
+            Case CommanderHelpContent.Clashes
+                Dim clashing = New String() {"budget.xlsx", "letter.docx", "notes.txt"}.
+                    Select(Function(n) Path.Combine(_demo, "Documents", n)).ToList()
+                DrawModal(app, window, "clash list",
+                          Sub() ClashListWindow.Ask(window, clashing, _lang, AddressOf window.Role))
+            Case CommanderHelpContent.Tools
+                Write(Snapshot(window))
+            Case CommanderHelpContent.RenameMany
+                Dim savedPrograms = window.FoundPrograms
+                Dim duplicatePath = Path.Combine(_demo, "Documents", "Documents 02.docx")
+                Try
                     SeedDemoCyrFlip(window)
                     ' The parent folder preset meets a name that is taken: one row shows the problem.
-                    File.WriteAllBytes(Path.Combine(_demo, "Documents", "Documents 02.docx"), New Byte(99) {})
+                    File.WriteAllBytes(duplicatePath, New Byte(99) {})
                     Dim renamed = MultiRename.ReadItems(DemoRenameFiles())
                     DrawModal(app, window, "multi-rename",
                               Sub() window.AskMultiRename(renamed, Path.Combine(_demo, "Documents")),
                               Sub(dialog) ChoosePreset(dialog, "parent"))
-                Case CommanderHelpContent.CompareFolders
-                    Await DrawWindow(window, MakeDemoComparison(window))
-                Case CommanderHelpContent.Duplicates
-                    Await DrawWindow(window, MakeDemoDuplicates(window))
-                Case CommanderHelpContent.Statistics
-                    ' Made-up figures, held in memory only: nothing is written for a picture.
-                    Dim counted As New UsageDay() With {.Starts = 3, .ActiveSeconds = 5400, .Items = 128}
-                    counted.Runs("copy.done") = 6
-                    counted.Runs("delete.done") = 2
-                    ' The demo folder's own count file: each picture starts from nothing, so all show the same figures.
-                    File.Delete(window.Statistics.FilePath)
-                    window.Statistics.Add(counted)
-                    DrawModal(app, window, "statistics", Sub() window.ShowStatistics())
-                Case CommanderHelpContent.ButtonEditor
-                    Dim demoButton = BarItem.Button(ButtonKind.Action, "tool.backup", caption:="Back up folder")
-                    demoButton.Key = "Ctrl+Alt+B"
-                    demoButton.Run.WorkingFolder = Path.Combine(_demo, "Documents")
-                    demoButton.Run.Parameters = "%P"
-                    demoButton.Run.RunMode = ButtonRunMode.Background
-                    demoButton.ShiftClick = New ButtonRun() With {.Target = Path.Combine(_demo, "Pictures")}
-                    DrawModal(app, window, "button editor",
-                              Sub()
-                                  Dim ed As New ButtonEditor(demoButton, True, New String() {"USB"}, _lang, AddressOf window.Role) With {
-                                      .Owner = window, .FontFamily = window.FontFamily}
-                                  ed.ShowDialog()
-                              End Sub)
-                Case CommanderHelpContent.ChainEditor
-                    Dim starter = ChainFiles.Sample()
-                    DrawModal(app, window, "chain editor",
-                              Sub()
-                                  Dim ed = window.MakeChainEditor(starter, True)
-                                  ed.Owner = window
-                                  ed.ShowDialog()
-                              End Sub)
-                Case Else
-                    Throw New InvalidOperationException("no capture recipe for " & _page.Id)
-            End Select
-        Finally
-            window.Close()
-        End Try
+                Finally
+                    DeleteFileQuietly(duplicatePath)
+                    DeleteDirectoryQuietly(Path.Combine(_demo, "Apps"))
+                    window.FoundPrograms = savedPrograms
+                End Try
+            Case CommanderHelpContent.CompareFolders
+                Await DrawWindow(window, MakeDemoComparison(window))
+            Case CommanderHelpContent.Duplicates
+                Await DrawWindow(window, MakeDemoDuplicates(window))
+            Case CommanderHelpContent.Statistics
+                ' Made-up figures, held in memory only: nothing is written for a picture.
+                Dim counted As New UsageDay() With {.Starts = 3, .ActiveSeconds = 5400, .Items = 128}
+                counted.Runs("copy.done") = 6
+                counted.Runs("delete.done") = 2
+                ' The demo folder's own count file: each picture starts from nothing, so all show the same figures.
+                File.Delete(window.Statistics.FilePath)
+                window.Statistics.Add(counted)
+                DrawModal(app, window, "statistics", Sub() window.ShowStatistics())
+            Case CommanderHelpContent.ButtonEditor
+                Dim demoButton = BarItem.Button(ButtonKind.Action, "tool.backup", caption:="Back up folder")
+                demoButton.Key = "Ctrl+Alt+B"
+                demoButton.Run.WorkingFolder = Path.Combine(_demo, "Documents")
+                demoButton.Run.Parameters = "%P"
+                demoButton.Run.RunMode = ButtonRunMode.Background
+                demoButton.ShiftClick = New ButtonRun() With {.Target = Path.Combine(_demo, "Pictures")}
+                DrawModal(app, window, "button editor",
+                          Sub()
+                              Dim ed As New ButtonEditor(demoButton, True, New String() {"USB"}, _lang, AddressOf window.Role) With {
+                                  .Owner = window, .FontFamily = window.FontFamily}
+                              ed.ShowDialog()
+                          End Sub)
+            Case CommanderHelpContent.ChainEditor
+                Dim starter = ChainFiles.Sample()
+                DrawModal(app, window, "chain editor",
+                          Sub()
+                              Dim ed = window.MakeChainEditor(starter, True)
+                              ed.Owner = window
+                              ed.ShowDialog()
+                          End Sub)
+            Case Else
+                Throw New InvalidOperationException("no capture recipe for " & pageId)
+        End Select
     End Function
 
     Private Function DemoSortSetting(name As String) As String
@@ -406,6 +718,17 @@ Partial Friend NotInheritable Class HelpCaptureScene
                                      End Sub, DispatcherPriority.ApplicationIdle)
     End Function
 
+    ' Flushes queued layout and idle work without a fixed sleep.
+    Private Shared Async Function Settle(dispatcher As Dispatcher) As Task
+        Await dispatcher.InvokeAsync(Sub()
+                                     End Sub, DispatcherPriority.ApplicationIdle)
+    End Function
+
+    Private Shared Sub ResetPanelCursor(window As CommanderWindow)
+        window.SetActive(False)
+        If window.LeftView.List.Items.Count > 0 Then window.LeftView.List.MoveCursor(0)
+    End Sub
+
     ' The main window with the card F1 shows; the F7 and F8 cells of the key bar stand for the menu
     ' items of the same actions, which a closed menu does not draw.
     Private Async Function DrawMain(window As CommanderWindow) As Task
@@ -422,7 +745,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
             If window.Pins.IndexOf(folder) < 0 Then window.TogglePin(folder)
         Next
         window.ShowHelpCardForCapture()
-        Await Idle(window.Dispatcher)
+        Await Settle(window.Dispatcher)
         Write(Snapshot(window))
     End Function
 
@@ -469,7 +792,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
     ' FILEDO-0726: the windows of M6 Part 2, over made-up plans - nothing is compared or searched.
     Private Async Function DrawWindow(window As CommanderWindow, shown As Window) As Task
         Try
-            Await Idle(window.Dispatcher)
+            Await Settle(window.Dispatcher)
             Write(Snapshot(shown))
         Finally
             shown.Close()
@@ -614,7 +937,7 @@ Partial Friend NotInheritable Class HelpCaptureScene
         w.ShowActivated = False
         w.Show()
         Try
-            Await Idle(window.Dispatcher)
+            Await Settle(window.Dispatcher)
             Input.Keyboard.ClearFocus()
             Write(Snapshot(w))
         Finally
@@ -684,50 +1007,77 @@ Partial Friend NotInheritable Class HelpCaptureScene
     End Sub
 
     Private Sub DrawSettings(window As CommanderWindow, store As SettingsStore, pageId As String)
-        ' FILEDO-0615: the 7-Zip row follows the real PC (FILEDO-0445), so the capture hides it and the
-        ' help picture shows demo programs only. Each capture is its own process; nothing restores it.
-        If pageId = "my-programs" Then SevenZip.Use(Nothing)
-        If pageId = "my-programs" Then SeedDemoPrograms(window)
-        If pageId = "rename-presets" Then SeedDemoCyrFlip(window)
-        If pageId = "startup-windows" Then
-            CommanderPlace.InstallFolderForCapture = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FileDO")
-        End If
-        If pageId = "total-commander" OrElse pageId = "bars" OrElse pageId = "user-commands" Then SeedDemoTotalCommander()
-        If pageId = "user-commands" Then SeedDemoUserCommands(window)
-        ' FILEDO-0719: the default cache folder carries the name of the Windows account.
-        If pageId = "thumbnails" Then store.PcPart.SetString(SettingsPageThumbnails.KeyCacheFolder, Path.Combine(_demo, "Thumbnails"))
-        Dim host = CommanderSettings.KitHost(store)
-        Dim context As New SettingsContext With {.Host = host, .Window = Function() window}
-        Dim size = SettingsSize
-        If pageId = "jobs-queues" OrElse pageId = "colours" Then
-            size = QueuesSettingsSize
-        ElseIf pageId = "bars" OrElse pageId = "my-programs" OrElse pageId = "total-commander" OrElse pageId = "user-commands" OrElse pageId = "columns" Then
-            size = TallSettingsSize
-        End If
-        Dim scene As New ProbeScene() With {
-            .Language = _lang,
-            .Theme = _theme,
-            .Profile = KitProfile.Compact,
-            .ScalePercent = 100,
-            .SetId = "unpackaged",
-            .Size = size
-        }
-        Dim rendered = PageRenderer.RenderPage(CommanderSettings.CreateSpec(context), pageId, scene, host)
-        rendered.SavePng(_out)
-        Dim picture As New Picture() With {
-            .Width = rendered.PixelWidth,
-            .Height = rendered.PixelHeight,
-            .ClientWidth = Math.Max(1.0, rendered.ClientSize.Width),
-            .ClientHeight = Math.Max(1.0, rendered.ClientSize.Height)
-        }
-        For Each e In rendered.Elements
-            picture.Elements.Add(New Found() With {
-                .Id = e.AutomationId,
-                .Bounds = e.Bounds,
-                .Glyph = If(e.GlyphIds?.FirstOrDefault(Function(g) Not String.IsNullOrEmpty(g)), "")
-            })
-        Next
-        Write(picture)
+        Dim savedPrograms = window.FoundPrograms
+        Dim savedUserCommands = If(window.BarSet IsNot Nothing, New List(Of UserCommand)(window.BarSet.UserCommands), Nothing)
+        Dim hadCacheFolder = store.PcPart.HasKey(SettingsPageThumbnails.KeyCacheFolder)
+        Dim savedCacheFolder = store.PcPart.GetString(SettingsPageThumbnails.KeyCacheFolder)
+        Dim createdTotalCmd = False
+        Try
+            ' FILEDO-0615: the 7-Zip row follows the real PC (FILEDO-0445), so the capture hides it and the
+            ' help picture shows demo programs only. Reset in Finally so batch pages see the default state.
+            If pageId = "my-programs" Then SevenZip.Use(Nothing)
+            If pageId = "my-programs" Then SeedDemoPrograms(window)
+            If pageId = "rename-presets" Then SeedDemoCyrFlip(window)
+            If pageId = "startup-windows" Then
+                CommanderPlace.InstallFolderForCapture = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FileDO")
+            End If
+            If pageId = "total-commander" OrElse pageId = "bars" OrElse pageId = "user-commands" Then
+                SeedDemoTotalCommander()
+                createdTotalCmd = True
+            End If
+            If pageId = "user-commands" Then SeedDemoUserCommands(window)
+            ' FILEDO-0719: the default cache folder carries the name of the Windows account.
+            If pageId = "thumbnails" Then store.PcPart.SetString(SettingsPageThumbnails.KeyCacheFolder, Path.Combine(_demo, "Thumbnails"))
+            Dim host = CommanderSettings.KitHost(store)
+            Dim context As New SettingsContext With {.Host = host, .Window = Function() window}
+            Dim size = SettingsSize
+            If pageId = "jobs-queues" OrElse pageId = "colours" Then
+                size = QueuesSettingsSize
+            ElseIf pageId = "bars" OrElse pageId = "my-programs" OrElse pageId = "total-commander" OrElse pageId = "user-commands" OrElse pageId = "columns" Then
+                size = TallSettingsSize
+            End If
+            Dim scene As New ProbeScene() With {
+                .Language = _lang,
+                .Theme = _theme,
+                .Profile = KitProfile.Compact,
+                .ScalePercent = 100,
+                .SetId = "unpackaged",
+                .Size = size
+            }
+            Dim rendered = PageRenderer.RenderPage(CommanderSettings.CreateSpec(context), pageId, scene, host)
+            rendered.SavePng(_out)
+            Dim picture As New Picture() With {
+                .Width = rendered.PixelWidth,
+                .Height = rendered.PixelHeight,
+                .ClientWidth = Math.Max(1.0, rendered.ClientSize.Width),
+                .ClientHeight = Math.Max(1.0, rendered.ClientSize.Height)
+            }
+            For Each e In rendered.Elements
+                picture.Elements.Add(New Found() With {
+                    .Id = e.AutomationId,
+                    .Bounds = e.Bounds,
+                    .Glyph = If(e.GlyphIds?.FirstOrDefault(Function(g) Not String.IsNullOrEmpty(g)), "")
+                })
+            Next
+            Write(picture)
+        Finally
+            If pageId = "my-programs" Then SevenZip.Reset()
+            If pageId = "my-programs" OrElse pageId = "rename-presets" Then DeleteDirectoryQuietly(Path.Combine(_demo, "Apps"))
+            If pageId = "startup-windows" Then CommanderPlace.InstallFolderForCapture = Nothing
+            If createdTotalCmd Then DeleteDirectoryQuietly(Path.Combine(_demo, "totalcmd"))
+            If pageId = "thumbnails" Then
+                If hadCacheFolder Then
+                    store.PcPart.SetString(SettingsPageThumbnails.KeyCacheFolder, savedCacheFolder)
+                Else
+                    store.PcPart.Remove(SettingsPageThumbnails.KeyCacheFolder)
+                End If
+            End If
+            window.FoundPrograms = savedPrograms
+            If savedUserCommands IsNot Nothing AndAlso window.BarSet IsNot Nothing Then
+                window.BarSet.UserCommands.Clear()
+                window.BarSet.UserCommands.AddRange(savedUserCommands)
+            End If
+        End Try
     End Sub
 
     ' ---- the picture and its data ----------------------------------------------------------------

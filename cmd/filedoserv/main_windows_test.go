@@ -173,6 +173,25 @@ func TestAnswer(t *testing.T) {
 	if _, err := answer(ix, "nowhere", &servwire.Request{Op: servwire.OpSizes}, nil); refusalOf(err) != servwire.RefusalNotFound {
 		t.Errorf("missing path: %v", err)
 	}
+	if got := refusalOf(diskindex.ErrTooLarge); got != servwire.RefusalTooLarge {
+		t.Errorf("ErrTooLarge refusal: got %q, want %q", got, servwire.RefusalTooLarge)
+	}
+	if _, err := ix.Replace(diskindex.ID{1}, 1, []diskindex.Entry{
+		{Name: "a.txt", Size: 5},
+		{Name: "Sub", ID: diskindex.ID{2}, Attributes: 0x10},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ix.Replace(diskindex.ID{2}, 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	sa, err := answer(ix, "", &servwire.Request{Op: servwire.OpSizes, MaxDepth: 1}, nil)
+	if err != nil {
+		t.Fatalf("sizes: %v", err)
+	}
+	if len(sa.Sizes.Folders) != 1 || sa.Sizes.Folders[0].LowerPath != "" {
+		t.Errorf("wire sizes folders: %+v", sa.Sizes.Folders)
+	}
 }
 
 func TestLogLimit(t *testing.T) {

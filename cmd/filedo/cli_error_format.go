@@ -97,7 +97,7 @@ func humanizeOSError(err error) string {
 			return "file is in use by another program"
 		case errDiskFull, errHandleDiskFull, errNotEnoughQuota:
 			return "not enough disk space"
-		case errInvalidName:
+		case errInvalidName, errBadPathname:
 			return "path syntax is not valid"
 		case errBadNetPath, errBadNetName, errNetworkUnreachable, errHostUnreachable,
 			errNetnameDeleted, errNetworkAccessDenied, errNetworkBusy,
@@ -275,7 +275,7 @@ func plainTextErrorHint(command string, exitCode int, reason, failureMessage str
 	}
 	cmd := strings.TrimSpace(command)
 	switch {
-	case reason == reasonBadArgument:
+	case reason == reasonBadArgument || reason == reasonUnknownVerb:
 		// "query --all" is no command: the help is under the words before the switch.
 		if i := strings.Index(cmd, " -"); i > 0 {
 			cmd = cmd[:i]
@@ -285,7 +285,7 @@ func plainTextErrorHint(command string, exitCode int, reason, failureMessage str
 			return `Run "filedo -?" or "filedo commands" to list supported commands.`
 		}
 		return fmt.Sprintf(`Run "filedo help %s" to see supported options.`, cmd)
-	case reason == "target-missing":
+	case reason == "target-missing" || reason == reasonArchiveMissing:
 		if hint := queryMissingHints[cmd]; hint != "" {
 			return hint
 		}

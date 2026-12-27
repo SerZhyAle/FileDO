@@ -110,11 +110,7 @@ if ($project -notmatch '<ExchangeKitPackageFile>\.\.\\([^<]+)</ExchangeKitPackag
     $package = Join-Path $root $Matches[1]
     $probe = Join-Path ([IO.Path]::GetTempPath()) "filedo_worker_$([guid]::NewGuid().ToString('N')).exe"
     try {
-        Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip = [IO.Compression.ZipFile]::OpenRead($package)
-        try {
-            [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('tools/fms-share-worker/fms-share-worker.exe'), $probe)
-        } finally { $zip.Dispose() }
+        Export-FileDoZipEntry -Path $package -Entry 'tools/fms-share-worker/fms-share-worker.exe' -Destination $probe
         $info = @(& go version -m $probe 2>&1 | ForEach-Object { "$_" })
         $deps = @($info | Where-Object { $_ -match '^\s+(dep|=>)\s' })
         if ($LASTEXITCODE -ne 0 -or -not $deps) {

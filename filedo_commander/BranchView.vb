@@ -121,7 +121,7 @@ Public NotInheritable Class BranchViewScanner
         If String.IsNullOrWhiteSpace(folder) Then Return False
         If WorkingListStore.IsWorkingListPath(folder) Then Return False
         If AddonPlace.IsAddonPath(folder) Then Return False
-        If DevicePlace.IsDevicePath(folder) Then Return False
+        If DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) Then Return False
         If SecretPlace.IsInside(folder) Then Return False
         If Places.IsInsideArchive(folder) Then Return False
         If NetworkDevices.IsDevicesPath(folder) Then Return False

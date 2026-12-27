@@ -113,6 +113,23 @@ Friend Module SelfTestDeviceServer
                 DeviceTransfer.DeleteTree(tunnelId, "made", True, CancellationToken.None)
                 Check("mkdir-delete", made AndAlso Not Directory.Exists(Path.Combine(remoteRoot, "made")))
 
+                ' In-place file and folder rename over real SFTP tunnel (FILEDO-1624).
+                DeviceTransfer.Rename(tunnelId, "up.txt", "up-renamed.txt", CancellationToken.None)
+                Dim fileRenOk = HasFile(Read(tunnelId), "up-renamed.txt") AndAlso Not HasFile(Read(tunnelId), "up.txt") AndAlso
+                                TextIs(Path.Combine(remoteRoot, "up-renamed.txt"), "arrival")
+                Dim renCollided = False
+                Try
+                    DeviceTransfer.Rename(tunnelId, "up-renamed.txt", "first.txt", CancellationToken.None)
+                Catch ex As DeviceFailure When ex.Kind = DeviceFailureKind.Exists
+                    renCollided = True
+                End Try
+                DeviceTransfer.MakeFolder(tunnelId, "ren-dir", CancellationToken.None)
+                DeviceTransfer.Rename(tunnelId, "ren-dir", "ren-dir-2", CancellationToken.None)
+                Dim dirRenOk = Directory.Exists(Path.Combine(remoteRoot, "ren-dir-2")) AndAlso Not Directory.Exists(Path.Combine(remoteRoot, "ren-dir"))
+                DeviceTransfer.DeleteTree(tunnelId, "ren-dir-2", True, CancellationToken.None)
+                DeviceTransfer.Rename(tunnelId, "up-renamed.txt", "up.txt", CancellationToken.None)
+                Check("rename", fileRenOk AndAlso renCollided AndAlso dirRenOk AndAlso HasFile(Read(tunnelId), "up.txt"))
+
                 ' A stop during a download may retain earlier completed files, but never publishes a partial file.
                 Using stopJob As New CancellationTokenSource()
                     Dim stopped As New DeviceTransfer()

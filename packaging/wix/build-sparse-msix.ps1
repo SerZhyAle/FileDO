@@ -153,17 +153,11 @@ try {
 }
 
 # --- read back and verify packed manifest ------------------------------------
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead($OutPath)
-try {
-    $entries = @($zip.Entries | ForEach-Object { [uri]::UnescapeDataString($_.FullName).Replace('/', '\') })
-    $manifestEntry = $zip.GetEntry('AppxManifest.xml')
-    if (-not $manifestEntry) { Fail 'packed sparse MSIX has no AppxManifest.xml' }
-    $reader = New-Object System.IO.StreamReader($manifestEntry.Open())
-    try { $packed = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
-} finally {
-    $zip.Dispose()
-}
+$zipEntries = @(Get-FileDoZipEntry -Path $OutPath)
+$entries = @($zipEntries | ForEach-Object { [uri]::UnescapeDataString($_.Name).Replace('/', '\') })
+$manifestXml = Get-FileDoZipEntryText -Path $OutPath -Entry 'AppxManifest.xml' -Listed $zipEntries
+if ($null -eq $manifestXml) { Fail 'packed sparse MSIX has no AppxManifest.xml' }
+$packed = [xml]$manifestXml
 
 $problems = [System.Collections.Generic.List[string]]::new()
 if ($entries | Where-Object { $_ -ieq 'AppxSignature.p7x' }) {

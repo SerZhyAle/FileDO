@@ -13,6 +13,9 @@
     "keybar.surface": "#AAAAAA", "keybar.text": "#000000",
     "cmdline.surface": "#000000", "cmdline.text": "#FFFFFF",
     "jobs.surface": "#000000", "jobs.text": "#55FFFF",
+    "panel.active": "#FFFF55", "panel.inactive": "#7A7A7A",
+    "title.active.surface": "#00AAAA", "title.active.text": "#000000",
+    "title.inactive.surface": "#3C3C3C", "title.inactive.text": "#FFFF55",
     "kind.archive": "#55FF55",
     "kind.document": "#2EC02E", "kind.book": "#2EC02E", "kind.picture": "#A8A8FF"
   },

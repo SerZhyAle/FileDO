@@ -37,6 +37,7 @@ Friend Module SelfTestSettings
             CheckOpenings(owner)
             CheckTiming(host)
             CheckWindow(owner)
+            CheckAboutReset(context, scratch)
             owner.Close()
             SelfTestLookPages.Run(scratch)
             SelfTestKeysPage.Run(scratch)
@@ -196,6 +197,182 @@ Friend Module SelfTestSettings
         CommanderSettings.CloseForGood()
         Flush()
         Check("settings:closes-for-good", CommanderSettings.Current Is Nothing)
+    End Sub
+
+    Private Sub CheckAboutReset(context As SettingsContext, scratch As String)
+        Dim aboutRows = CommanderSettings.AllRows(CommanderSettings.Entry("about").Build(context)).ToList()
+        Dim settingsRow = TryCast(aboutRows.FirstOrDefault(Function(r) r.Id = "about-reset-settings"), ActionSetting)
+        Dim interfaceRow = TryCast(aboutRows.FirstOrDefault(Function(r) r.Id = "about-reset-interface"), ActionSetting)
+        Dim distinctLabels = True
+        Dim labelDetail = ""
+        Dim prevLang = SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName)
+        Try
+            For Each lang In SharedPrefs.Languages
+                SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = lang
+                Dim btn = CommanderText.T("about.resetBtn")
+                For Each key In {"about.resetSettings", "about.resetInterface"}
+                    Dim rowCap = CommanderText.T(key)
+                    If String.IsNullOrWhiteSpace(rowCap) OrElse String.IsNullOrWhiteSpace(btn) OrElse
+                       rowCap = key OrElse btn = "about.resetBtn" OrElse
+                       String.Equals(rowCap, btn, StringComparison.OrdinalIgnoreCase) Then
+                        distinctLabels = False
+                        labelDetail &= lang & ":" & rowCap & "/" & btn & " "
+                    End If
+                Next
+            Next
+        Finally
+            SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = prevLang
+        End Try
+        Dim rowsOk = settingsRow IsNot Nothing AndAlso settingsRow.Commands IsNot Nothing AndAlso settingsRow.Commands.Length = 1 AndAlso
+                     interfaceRow IsNot Nothing AndAlso interfaceRow.Commands IsNot Nothing AndAlso interfaceRow.Commands.Length = 1 AndAlso
+                     distinctLabels
+        Check("settings:about-reset-rows", rowsOk, labelDetail)
+
+        ' Test ResetInterface preserves language, open tabs, hotlist, pinned, keys, ops, temp and user commands.
+        Dim ifaceDir = Path.Combine(scratch, "about-reset-interface")
+        Dim ifaceStore As New SettingsStore(ifaceDir, "SELFTEST-PC")
+        PopulateResetStore(ifaceStore, ifaceDir, "C:\keep-tab-iface")
+        Dim ifaceWin As New CommanderWindow(ifaceStore)
+        Dim savedPrefs = New Dictionary(Of String, Object)(SharedPrefs.ValuesForTest)
+        Try
+            SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = "ru"
+            SharedPrefs.ValuesForTest(SharedPrefs.ThemeValueName) = "dark"
+            CommanderReset.ResetInterface(ifaceWin)
+            Dim sh = ifaceStore.SharedPart
+            Dim pc = ifaceStore.PcPart
+            Dim panels = WindowPanels.FromJson(pc.GetNode("panels.window1"), 20)
+            Dim customBarGone = Not File.Exists(Path.Combine(ifaceDir, BarLibrary.BarsFolderName, "custom.json"))
+            Dim starterExists = File.Exists(Path.Combine(ifaceDir, BarLibrary.BarsFolderName, "center.json"))
+            Dim userCmdKept = File.Exists(Path.Combine(ifaceDir, BarLibrary.UserCommandsFileName))
+            Dim tabKept = panels.Left.Tabs.Any(Function(t) String.Equals(t.Folder, "C:\keep-tab-iface", StringComparison.OrdinalIgnoreCase))
+            Dim ok = SharedPrefs.ThemeChoice() = "auto" AndAlso
+                     SharedPrefs.Language() = "ru" AndAlso
+                     Not sh.HasKey("look.scheme") AndAlso
+                     Not sh.HasKey("layout.menu") AndAlso
+                     Not sh.HasKey("colours.rulesOff") AndAlso
+                     Not sh.HasKey("bars.center") AndAlso
+                     Not sh.HasKey(CommanderKitHost.NavSetting) AndAlso
+                     Not pc.HasKey("window.left") AndAlso
+                     Not pc.HasKey("placement.commander.settings") AndAlso
+                     Not panels.Stacked AndAlso
+                     Math.Abs(panels.Ratio - 0.5) < 0.001 AndAlso
+                     panels.Left.ViewMode = PanelViewMode.Full AndAlso
+                     tabKept AndAlso
+                     customBarGone AndAlso starterExists AndAlso userCmdKept AndAlso
+                     sh.HasKey(Hotlist.SettingName) AndAlso
+                     sh.HasKey(PinnedFolders.Setting) AndAlso
+                     sh.GetString("keys.scheme") = "nc" AndAlso
+                     Not sh.GetFlag("files.recycle", True) AndAlso
+                     pc.GetString(CommanderTemp.FolderSetting) = "C:\temp"
+            Check("settings:about-reset-interface", ok,
+                  $"theme={SharedPrefs.ThemeChoice()} lang={SharedPrefs.Language()} stacked={panels.Stacked} ratio={panels.Ratio} view={panels.Left.ViewMode} tab={tabKept} customGone={customBarGone} starter={starterExists} userCmd={userCmdKept}")
+        Finally
+            ifaceWin.Close()
+            SharedPrefs.ValuesForTest = savedPrefs
+        End Try
+
+        ' Test ResetSettings clears keys/ops/temp/tc and finish sound, preserves language, firstStart, hotlist, pinned, workspaces, user commands, receivedSeenUtc and tabs.
+        Dim fullDir = Path.Combine(scratch, "about-reset-settings")
+        Dim fullStore As New SettingsStore(fullDir, "SELFTEST-PC")
+        PopulateResetStore(fullStore, fullDir, "C:\keep-tab-full")
+        fullStore.SharedPart.SetFlag(FirstStartScreen.ShownSetting, True)
+        fullStore.SharedPart.SetString(WorkspaceList.Setting, "[]")
+        fullStore.SharedPart.Save()
+        fullStore.PcPart.SetString("receivedSeenUtc", "2026-01-01")
+        fullStore.PcPart.SetString(SettingsPageAdvanced.PointedTcSetting, "C:\tc")
+        fullStore.PcPart.Save()
+        Dim fullWin As New CommanderWindow(fullStore)
+        Dim savedPrefs2 = New Dictionary(Of String, Object)(SharedPrefs.ValuesForTest)
+        Try
+            SharedPrefs.ValuesForTest(SharedPrefs.LanguageValueName) = "ru"
+            SharedPrefs.ValuesForTest(SharedPrefs.ThemeValueName) = "dark"
+            SharedPrefs.SetFinishSound(True)
+            SharedPrefs.SetFinishNotice(False)
+            CommanderReset.ResetSettings(fullWin)
+            Dim sh = fullStore.SharedPart
+            Dim pc = fullStore.PcPart
+            Dim panels = WindowPanels.FromJson(pc.GetNode("panels.window1"), 20)
+            Dim tabKept = panels.Left.Tabs.Any(Function(t) String.Equals(t.Folder, "C:\keep-tab-full", StringComparison.OrdinalIgnoreCase))
+            Dim userCmdKept = File.Exists(Path.Combine(fullDir, BarLibrary.UserCommandsFileName))
+            Dim ok = SharedPrefs.ThemeChoice() = "auto" AndAlso
+                     SharedPrefs.Language() = "ru" AndAlso
+                     Not sh.HasKey("keys.scheme") AndAlso
+                     Not sh.HasKey("files.recycle") AndAlso
+                     Not pc.HasKey(CommanderTemp.FolderSetting) AndAlso
+                     Not pc.HasKey(SettingsPageAdvanced.PointedTcSetting) AndAlso
+                     Not SharedPrefs.FinishSound() AndAlso
+                     SharedPrefs.FinishNotice() AndAlso
+                     sh.GetFlag(FirstStartScreen.ShownSetting, False) AndAlso
+                     sh.HasKey(Hotlist.SettingName) AndAlso
+                     sh.HasKey(PinnedFolders.Setting) AndAlso
+                     sh.HasKey(WorkspaceList.Setting) AndAlso
+                     userCmdKept AndAlso
+                     pc.GetString("receivedSeenUtc") = "2026-01-01" AndAlso
+                     tabKept
+            Check("settings:about-reset-settings", ok,
+                  $"theme={SharedPrefs.ThemeChoice()} lang={SharedPrefs.Language()} sound={SharedPrefs.FinishSound()} notice={SharedPrefs.FinishNotice()} tab={tabKept} userCmd={userCmdKept}")
+        Finally
+            fullWin.Close()
+            SharedPrefs.ValuesForTest = savedPrefs2
+        End Try
+
+        ' Test ConfirmResetOverride: False keeps layout.menu=False; True resets it.
+        Dim confirmDir = Path.Combine(scratch, "about-reset-confirm")
+        Dim confirmStore As New SettingsStore(confirmDir, "SELFTEST-PC")
+        confirmStore.SharedPart.SetFlag(LookOptions.MenuSetting, False)
+        confirmStore.SharedPart.Save()
+        Dim confirmWin As New CommanderWindow(confirmStore)
+        Dim confirmHost = New CommanderKitHost(confirmStore)
+        Dim confirmCtx As New SettingsContext With {.Host = confirmHost, .Window = Function() confirmWin}
+        Dim savedOverride = SettingsPageAbout.ConfirmResetOverride
+        Dim savedPrefs3 = New Dictionary(Of String, Object)(SharedPrefs.ValuesForTest)
+        Try
+            Dim built = DirectCast(SettingsPageAbout.Build(confirmCtx), SettingsPage)
+            Dim cmd = CommanderSettings.AllRows(built).OfType(Of ActionSetting)().First(Function(r) r.Id = "about-reset-interface").Commands(0)
+            SettingsPageAbout.ConfirmResetOverride = Function(id, q) False
+            cmd.Run(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), Nothing)).GetAwaiter().GetResult()
+            Dim keptOnCancel = Not confirmStore.SharedPart.GetFlag(LookOptions.MenuSetting, True)
+            SettingsPageAbout.ConfirmResetOverride = Function(id, q) True
+            cmd.Run(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), Nothing)).GetAwaiter().GetResult()
+            Dim clearedOnConfirm = Not confirmStore.SharedPart.HasKey(LookOptions.MenuSetting)
+            Check("settings:about-reset-confirm", keptOnCancel AndAlso clearedOnConfirm,
+                  $"keptOnCancel={keptOnCancel} clearedOnConfirm={clearedOnConfirm}")
+        Finally
+            SettingsPageAbout.ConfirmResetOverride = savedOverride
+            confirmWin.Close()
+            confirmHost.Dispose()
+            SharedPrefs.ValuesForTest = savedPrefs3
+        End Try
+    End Sub
+
+    Private Sub PopulateResetStore(store As SettingsStore, folder As String, tabFolder As String)
+        Dim sh = store.SharedPart
+        sh.SetString("look.scheme", "custom")
+        sh.SetFlag("layout.menu", False)
+        sh.SetString("colours.rulesOff", "age.day")
+        sh.SetFlag("bars.center", False)
+        sh.SetString(CommanderKitHost.NavSetting, "{}")
+        sh.SetString(Hotlist.SettingName, "[]")
+        sh.SetString(PinnedFolders.Setting, "[]")
+        sh.SetString("keys.scheme", "nc")
+        sh.SetFlag("files.recycle", False)
+        sh.Save()
+
+        Dim pc = store.PcPart
+        pc.SetNumber("window.left", 123)
+        pc.SetString("placement.commander.settings", "{}")
+        pc.SetString(CommanderTemp.FolderSetting, "C:\temp")
+        Dim panels As New WindowPanels() With {.Stacked = True, .Ratio = 0.25}
+        panels.Left.Tabs.Add(New PanelTab(tabFolder))
+        panels.Left.ViewMode = PanelViewMode.Brief
+        panels.Right.Tabs.Add(New PanelTab("C:\"))
+        pc.SetNode("panels.window1", panels.ToJson())
+        pc.Save()
+
+        Dim barsDir = Path.Combine(folder, BarLibrary.BarsFolderName)
+        Directory.CreateDirectory(barsDir)
+        File.WriteAllText(Path.Combine(barsDir, "custom.json"), "{}")
+        File.WriteAllText(Path.Combine(folder, BarLibrary.UserCommandsFileName), "{}")
     End Sub
 
     Private Sub Flush()

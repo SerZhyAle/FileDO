@@ -125,7 +125,7 @@ func TestFdsecCredentialBeforeContainerRefused(t *testing.T) {
 	}
 	// The refused lines are in history.json, redacted - so the sweep below
 	// read the file the leak used to reach.
-	if h := string(mustRead(t, filepath.Join(dir, "history.json"))); !strings.Contains(h, "fdsec verify p:***") || !strings.Contains(h, "fdsec info p:***") {
+	if h := string(rawTestHistory(t, dir)); !strings.Contains(h, "fdsec verify p:***") || !strings.Contains(h, "fdsec info p:***") {
 		t.Errorf("history.json does not hold the refused lines redacted\n%s", h)
 	}
 	assertNoSecretOnDisk(t, dir, secret)

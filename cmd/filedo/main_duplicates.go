@@ -84,6 +84,7 @@ func configureDuplicateRun(o *fileduplicates.DuplicateOptions) {
 		o.Context = guardBudgetContext(context.Background())
 	}
 	o.Stop = guardBudgetStop()
+	o.IsOnlineOnly = isOnlineOnly
 	if isBackgroundMode() {
 		o.WorkerCount = 1
 	} else if isTurboMode() {
@@ -550,6 +551,8 @@ func findDuplicatesUsingPackageRoots(roots []string, args []string) error {
 			return refuseAtomicWithPermanent("check-duplicates")
 		}
 		options.StopOnError = true
+	} else if !options.Permanent && envNoRecycle() {
+		options.Permanent = true
 	}
 
 	allRoots := make([]string, 0, len(roots)+len(options.ExtraRoots))
@@ -625,6 +628,14 @@ func findDuplicatesUsingPackageRoots(roots []string, args []string) error {
 	}
 	runID, undoable, undoStorage := session.finish(result, err)
 	finalizeDuplicateOutcome(result, options, runID, undoable, undoStorage, err)
+	onlineSkipped := 0
+	if result != nil {
+		tally := onlineOnlyTally{read: int64(result.OnlineOnlyRead), skipped: result.OnlineOnlySkipped}
+		var entries []unreadableEntry
+		if onlineSkipped, entries = tally.report(); onlineSkipped > 0 {
+			runData("onlineOnly", entries)
+		}
+	}
 	if berr := duplicateBudgetError(result); berr != nil {
 		return berr
 	}
@@ -646,6 +657,11 @@ func findDuplicatesUsingPackageRoots(roots []string, args []string) error {
 			result.DuplicateGroups,
 			result.DuplicateFiles,
 			float64(result.DuplicateSize)/(1024*1024*1024))
+	}
+
+	if onlineSkipped > 0 && !runStopRequested() {
+		var causes causeKeeper
+		return causes.classify(fmt.Errorf("check-duplicates incomplete: %d online-only file(s) were not read, so they are in no group", onlineSkipped))
 	}
 
 	return nil

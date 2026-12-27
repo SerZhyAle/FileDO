@@ -79,6 +79,48 @@ func TestEventManager_Emission(t *testing.T) {
 	}
 }
 
+// TestEventManager_FlushOnlyResultAndErrors: progress and info findings cause
+// no flush, an error finding and the result each cause one, and Close adds
+// none (FILEDO-1693, CLI-EVENT-STREAM rule 3).
+func TestEventManager_FlushOnlyResultAndErrors(t *testing.T) {
+	var flushes int
+	saved := eventFlush
+	eventFlush = func(name string, f interface{ Sync() error }) error {
+		flushes++
+		return nil
+	}
+	defer func() { eventFlush = saved }()
+
+	em, err := InitEventManager(filepath.Join(t.TempDir(), "events.jsonl"))
+	if err != nil {
+		t.Fatalf("failed to init event manager: %v", err)
+	}
+
+	const n = 50
+	for i := 0; i < n; i++ {
+		EmitProgressEvent(int64(i), n, 0, 0, 0, "working")
+		EmitFindingEvent("info", "match", map[string]interface{}{"line": i})
+	}
+	if flushes != 0 {
+		t.Fatalf("%d progress and info events caused %d flushes, want 0", 2*n, flushes)
+	}
+
+	EmitFindingEvent("error", "could not read", nil)
+	if flushes != 1 {
+		t.Fatalf("error finding caused %d flushes, want 1", flushes)
+	}
+
+	EmitResultEvent("Failed", nil, nil, nil)
+	if flushes != 2 {
+		t.Fatalf("result event brought the flush count to %d, want 2", flushes)
+	}
+
+	em.Close()
+	if flushes != 2 {
+		t.Fatalf("Close caused a flush: count %d, want 2", flushes)
+	}
+}
+
 func TestInterruptHandler_StopFile(t *testing.T) {
 	tempDir, err := os.MkdirTemp("", "filedo_stop_test_*")
 	if err != nil {

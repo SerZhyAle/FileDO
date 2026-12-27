@@ -457,3 +457,37 @@ func TestStop_WithoutForceLeavesWindowlessChildStillRunning(t *testing.T) {
 		t.Fatalf("expected PID %d to remain alive without Force", pid)
 	}
 }
+
+func TestStop_ExpectedNamesAnyMatchAndMismatch(t *testing.T) {
+	_, pid, _ := startScratchChild(t, "sleep")
+	_, id := readProcessStart(t, pid)
+
+	// Mismatch across multiple expected names must refuse and leave process alive.
+	_, err := Stop(context.Background(), Request{
+		PID:           pid,
+		ExpectedNames: []string{"alpha.exe", "beta.exe"},
+		Force:         true,
+	})
+	if !errors.Is(err, ErrIdentityMismatch) {
+		t.Fatalf("multi-name mismatch: got %v, want ErrIdentityMismatch", err)
+	}
+	if !isPIDAlive(pid) {
+		t.Fatalf("expected PID %d to remain alive after multi-name mismatch", pid)
+	}
+
+	// Match when the actual image name is one of ExpectedNames.
+	res, err := Stop(context.Background(), Request{
+		PID:           pid,
+		ExpectedNames: []string{"alpha.exe", strings.ToUpper(id.Name)},
+		Force:         true,
+	})
+	if err != nil {
+		t.Fatalf("multi-name stop failed: %v", err)
+	}
+	if !hasEntryPID(res.Stopped, pid) {
+		t.Fatalf("expected PID %d in Stopped, got %+v", pid, res)
+	}
+	if isPIDAlive(pid) {
+		t.Fatalf("expected PID %d to be stopped", pid)
+	}
+}

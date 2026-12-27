@@ -28,12 +28,59 @@ Friend Module SelfTestLook
             SharedPrefs.LanguageOverride = spoken
         End Try
         CheckHighContrast()
+        CheckDefaultButtonSize()
         CheckRules()
         RunColourRules(scratch)
         CheckMediaTables()
         CheckFonts()
         CheckWindowLook(scratch)
+        CheckClassicPanelHierarchy(scratch)
         RunSchemeFeatures(scratch)
+    End Sub
+
+    ' FILEDO-1625: all 5 classic schemes provide distinct active/inactive title bars and panel frames,
+    ' pass all pair contrast floors, and keep cursor.frame >= GlyphFloor on surface.
+    Private Sub CheckClassicPanelHierarchy(scratch As String)
+        Dim classic = {"total-commander-light", "total-commander-dark", "dos-navigator-light", "dos-navigator-dark", "norton-commander"}
+        Dim schemesLib = SchemeLibrary.Load(SchemeLibrary.BuiltinFolder, Nothing)
+        Dim store As New SettingsStore(Path.Combine(scratch, "classic-hierarchy"), "SELFTEST-PC")
+        Dim w As New CommanderWindow(store)
+        Try
+            Dim issues As New List(Of String)()
+            For Each id In classic
+                Dim raw = schemesLib.Find(id)
+                If raw Is Nothing Then
+                    issues.Add(id & ":missing")
+                    Continue For
+                End If
+                If raw.FailingPairs().Count > 0 Then issues.Add(id & ":pairs:" & String.Join(";", raw.FailingPairs()))
+                If raw.ColorOf("title.active.surface") = raw.ColorOf("title.inactive.surface") Then issues.Add(id & ":same-title-bg")
+                If raw.ColorOf("panel.active") = raw.ColorOf("panel.inactive") Then issues.Add(id & ":same-panel-frame")
+                If ThemePalette.ContrastRatio(raw.ColorOf("cursor.frame"), raw.ColorOf("surface")) + 0.0001 < PanelScheme.GlyphFloor Then
+                    issues.Add(id & ":low-cursor-frame")
+                End If
+                w.ChooseScheme(id)
+                If Not SystemParameters.HighContrast Then
+                    w.SetActive(False)
+                    Dim leftBg = TryCast(DirectCast(w.LeftHost.LabPathRow, Grid).Background, SolidColorBrush)?.Color
+                    Dim rightBg = TryCast(DirectCast(w.RightHost.LabPathRow, Grid).Background, SolidColorBrush)?.Color
+                    Dim leftBorder = TryCast(w.LeftHost.BorderBrush, SolidColorBrush)?.Color
+                    Dim rightBorder = TryCast(w.RightHost.BorderBrush, SolidColorBrush)?.Color
+                    If leftBg.Equals(rightBg) OrElse leftBorder.Equals(rightBorder) Then issues.Add(id & ":left-active-indistinct")
+                    w.SetActive(True)
+                    Dim leftBg2 = TryCast(DirectCast(w.LeftHost.LabPathRow, Grid).Background, SolidColorBrush)?.Color
+                    Dim rightBg2 = TryCast(DirectCast(w.RightHost.LabPathRow, Grid).Background, SolidColorBrush)?.Color
+                    Dim leftBorder2 = TryCast(w.LeftHost.BorderBrush, SolidColorBrush)?.Color
+                    Dim rightBorder2 = TryCast(w.RightHost.BorderBrush, SolidColorBrush)?.Color
+                    If leftBg2.Equals(rightBg2) OrElse leftBorder2.Equals(rightBorder2) OrElse leftBg2.Equals(leftBg) Then
+                        issues.Add(id & ":right-active-indistinct")
+                    End If
+                End If
+            Next
+            Check("look:classic-panel-hierarchy", issues.Count = 0, String.Join(", ", issues))
+        Finally
+            w.Close()
+        End Try
     End Sub
 
     ' FILEDO-1526: targeted checks for contrast warnings (exact DOS colours), export/import round-trip,
@@ -453,6 +500,63 @@ Friend Module SelfTestLook
             Dim button = RunDialogParts.MakeButton("x", Function(n) Brushes.White)
             Check("look:high-contrast-dialog-button-framed",
                   button.BorderBrush Is button.Foreground AndAlso button.BorderThickness = New Thickness(1))
+        Finally
+            CommanderWindow.HighContrastForTest = forced
+        End Try
+    End Sub
+
+    ' FILEDO-1553: the default button draws its second border pixel as an inner overlay so
+    ' toggling Button.IsDefaulted does not change DesiredSize or jump the button row.
+    Private Sub CheckDefaultButtonSize()
+        Dim field = GetType(Button).GetField("IsDefaultedPropertyKey",
+                                             Reflection.BindingFlags.Static Or Reflection.BindingFlags.NonPublic)
+        Dim key = TryCast(field?.GetValue(Nothing), DependencyPropertyKey)
+        If key Is Nothing Then
+            Check("look:default-button-size-stable", False, "IsDefaultedPropertyKey not found")
+            Return
+        End If
+        Dim infinite = New Size(Double.PositiveInfinity, Double.PositiveInfinity)
+        Dim forced = CommanderWindow.HighContrastForTest
+        Try
+            For Each hc In {False, True}
+                CommanderWindow.HighContrastForTest = hc
+                Dim btn = RunDialogParts.MakeButton("Done", Function(n) Brushes.White)
+                btn.IsDefault = True
+                btn.ApplyTemplate()
+                Dim face = TryCast(btn.Template?.FindName("Face", btn), Border)
+                Dim ring = TryCast(btn.Template?.FindName("DefaultRing", btn), Border)
+
+                btn.SetValue(key, False)
+                btn.InvalidateMeasure()
+                btn.Measure(infinite)
+                Dim sizeOff = btn.DesiredSize
+                Dim faceOff = If(face IsNot Nothing, face.BorderThickness, New Thickness(-1))
+                Dim ringOff = If(ring IsNot Nothing, ring.BorderThickness, New Thickness(-1))
+
+                btn.SetValue(key, True)
+                btn.InvalidateMeasure()
+                btn.Measure(infinite)
+                Dim sizeOn = btn.DesiredSize
+                Dim faceOn = If(face IsNot Nothing, face.BorderThickness, New Thickness(-1))
+                Dim ringOn = If(ring IsNot Nothing, ring.BorderThickness, New Thickness(-1))
+
+                btn.SetValue(key, False)
+                btn.InvalidateMeasure()
+                btn.Measure(infinite)
+                Dim sizeBack = btn.DesiredSize
+                Dim ringBack = If(ring IsNot Nothing, ring.BorderThickness, New Thickness(-1))
+
+                Dim ok = sizeOff.Width > 0 AndAlso sizeOff.Height > 0 AndAlso
+                         sizeOn = sizeOff AndAlso sizeBack = sizeOff AndAlso
+                         face IsNot Nothing AndAlso ring IsNot Nothing AndAlso
+                         faceOn = faceOff AndAlso
+                         ringOff = New Thickness(0) AndAlso
+                         ringOn = New Thickness(1) AndAlso
+                         ringBack = New Thickness(0)
+                Dim mode = If(hc, "high-contrast", "normal")
+                Check("look:default-button-size-stable:" & mode, ok,
+                      $"off={sizeOff.Width:0.##}x{sizeOff.Height:0.##} on={sizeOn.Width:0.##}x{sizeOn.Height:0.##} back={sizeBack.Width:0.##}x{sizeBack.Height:0.##} face={faceOff}->{faceOn} ring={ringOff}->{ringOn}->{ringBack}")
+            Next
         Finally
             CommanderWindow.HighContrastForTest = forced
         End Try
@@ -1120,9 +1224,10 @@ Friend Module SelfTestLook
         w.ChooseScheme("total-commander-dark")
         If Not SystemParameters.HighContrast Then
             Dim s = w.Look
+            Dim crumbColor = s.EffectiveColor(If(host.IsActivePanel, "title.active.text", "title.inactive.text"), "header.text")
             Dim crumbsOk = host.PathCrumbs.Children.OfType(Of Button)().Any() AndAlso
-                           host.PathCrumbs.Children.OfType(Of Button)().All(Function(b) DirectCast(b.Foreground, SolidColorBrush).Color = s.ColorOf("header.text")) AndAlso
-                           host.PathCrumbs.Children.OfType(Of TextBlock)().All(Function(t) DirectCast(t.Foreground, SolidColorBrush).Color = s.ColorOf("header.text"))
+                           host.PathCrumbs.Children.OfType(Of Button)().All(Function(b) DirectCast(b.Foreground, SolidColorBrush).Color = crumbColor) AndAlso
+                           host.PathCrumbs.Children.OfType(Of TextBlock)().All(Function(t) DirectCast(t.Foreground, SolidColorBrush).Color = crumbColor)
             Dim driveButtons = host.DriveButtons.Children.OfType(Of Button)().ToList()
             Dim drivesOk = driveButtons.Count >= 2 AndAlso
                            driveButtons.All(Function(b)

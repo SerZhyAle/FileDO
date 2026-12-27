@@ -5,12 +5,16 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
+	"filedo/callstat"
 	"filedo/fsx"
+
+	"golang.org/x/term"
 )
 
 // The list file of items (FILEDO-0413). A selection of hundreds of files never
@@ -20,6 +24,16 @@ import (
 // <list.lst>`, `--from <file>` on touch, `--plan-out`/`--detail-file` naming).
 
 const itemsFromFlag = "--items-from"
+
+// itemsFromStdin is the list-file value that means standard input, as in
+// `write-text --writes-from -`. A file named - is still reached as .\-
+const itemsFromStdin = "-"
+
+// Tests swap both.
+var (
+	itemsStdin           io.Reader = os.Stdin
+	itemsStdinIsTerminal           = func() bool { return term.IsTerminal(int(os.Stdin.Fd())) }
+)
 
 const (
 	// itemsFileMaxBytes bounds the list file; a million long paths fit.
@@ -34,7 +48,7 @@ const (
 var itemsFromVerbs = map[string]bool{
 	"copy": true, "fastcopy": true, "synccopy": true, "balanced": true,
 	"maxcopy": true, "smartcopy": true, "safecopy": true,
-	"move": true, "delete": true, "archive": true,
+	"move": true, "delete": true, "archive": true, "mkdir": true,
 	"hash": true, "secure": true, "wipe": true,
 	"list": true, "exists": true, "read-text": true,
 }
@@ -63,10 +77,14 @@ func isItemsFromToken(a string) bool {
 // quotes removed. A relative path is taken from the current folder, the way
 // the same path on the command line would be. Every item comes back absolute,
 // so a path can never be mistaken for an option or a keyword (to, replace,
-// del, level ..) of the verb it is handed to.
+// del, level ..) of the verb it is handed to. The path - reads the same list
+// from standard input.
 func readItemsFile(path string) ([]string, error) {
 	if strings.TrimSpace(path) == "" {
 		return nil, exitClassf(10, "%s needs a list file: %s <file>", itemsFromFlag, itemsFromFlag)
+	}
+	if path == itemsFromStdin {
+		return readItemsStdin()
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -86,6 +104,33 @@ func readItemsFile(path string) ([]string, error) {
 		return nil, fmt.Errorf("cannot read the list file %s: %w", path, err)
 	}
 	return parseItemsList(path, data)
+}
+
+func readItemsStdin() ([]string, error) {
+	if jsonOutputMode && itemsStdin == os.Stdin && itemsStdinIsTerminal() {
+		return nil, exitClassf(10, "%s - cannot read standard input from an interactive console in --json mode; pipe the list in or pass a list file", itemsFromFlag)
+	}
+	// The time the caller takes to hand the list over is not this command's own.
+	defer callstat.Start("stdin")()
+	var buf bytes.Buffer
+	chunk := make([]byte, 32*1024)
+	for {
+		if inspectStopped() {
+			return nil, errRunStopped
+		}
+		n, rerr := itemsStdin.Read(chunk)
+		if int64(buf.Len())+int64(n) > itemsFileMaxBytes {
+			return nil, exitClassf(10, "the list on standard input is too large; a list holds at most %s", formatBytesInt64(itemsFileMaxBytes))
+		}
+		buf.Write(chunk[:n])
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("cannot read the list from standard input: %w", rerr)
+		}
+	}
+	return parseItemsList("(standard input)", buf.Bytes())
 }
 
 func parseItemsList(path string, data []byte) ([]string, error) {
@@ -152,7 +197,7 @@ func expandItemsFrom(verb string, args []string) ([]string, error) {
 		return append(rest, items...), nil
 	}
 	tail := rest[at:]
-	if verb != "move" && verb != "delete" && verb != "archive" && verb != "list" && verb != "exists" {
+	if verb != "move" && verb != "delete" && verb != "archive" && verb != "list" && verb != "exists" && verb != "mkdir" {
 		tail = dropToWord(tail)
 	}
 	out := make([]string, 0, len(rest)+len(items))
@@ -165,13 +210,17 @@ func expandItemsFrom(verb string, args []string) ([]string, error) {
 // archive and move ask for or accept. A file named to stays the item it was.
 func dropToWord(tail []string) []string {
 	pos, extras := splitCopyPositionals(tail)
-	if len(pos) != 2 || !strings.EqualFold(pos[0], "to") {
+	if len(pos) < 2 || !strings.EqualFold(pos[len(pos)-2], "to") {
 		return tail
 	}
-	if _, err := os.Lstat(pos[0]); err == nil {
+	toIdx := len(pos) - 2
+	if _, err := os.Lstat(pos[toIdx]); err == nil {
 		return tail
 	}
-	return append([]string{pos[1]}, extras...)
+	out := make([]string, 0, len(pos)-1+len(extras))
+	out = append(out, pos[:toIdx]...)
+	out = append(out, pos[toIdx+1])
+	return append(out, extras...)
 }
 
 // Keep list items separate from options for verbs that own a selection.

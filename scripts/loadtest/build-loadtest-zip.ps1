@@ -46,7 +46,7 @@ function Get-Sha256Hex([string]$Path) {
 }
 
 function Get-BinaryPeVersion([string]$Path) {
-    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-FileDoPath -Path $Path)) {
         return 'unknown'
     }
     try {
@@ -94,12 +94,12 @@ function Resolve-RequestedTargets([string[]]$RawTargets) {
 function Resolve-DefaultTargetExe([string]$RepoRoot, [string]$TargetName) {
     $exeName = $script:TargetExeNames[$TargetName]
     $binPath = Join-Path $RepoRoot ("dist\bin\" + $exeName)
-    if (Test-Path -LiteralPath $binPath) {
+    if (Test-FileDoPath -Path $binPath) {
         return [System.IO.Path]::GetFullPath($binPath)
     }
     if ($TargetName -eq 'commander') {
         $cmdPath = Join-Path $RepoRoot ("dist\commander\" + $exeName)
-        if (Test-Path -LiteralPath $cmdPath) {
+        if (Test-FileDoPath -Path $cmdPath) {
             return [System.IO.Path]::GetFullPath($cmdPath)
         }
     }
@@ -126,7 +126,7 @@ $skippedTargets = New-Object System.Collections.Generic.List[object]
 
 if (-not $SkipExe) {
     foreach ($tk in $script:KnownTargets) {
-        if ($explicitPaths[$tk] -and -not (Test-Path -LiteralPath $explicitPaths[$tk])) {
+        if ($explicitPaths[$tk] -and -not (Test-FileDoPath -Path $explicitPaths[$tk])) {
             Refuse-Package "Specified $($paramNames[$tk]) does not exist: $($explicitPaths[$tk])"
         }
     }
@@ -246,11 +246,11 @@ try {
 
     foreach ($name in $requiredFiles) {
         $src = Join-Path $PSScriptRoot $name
-        if (-not (Test-Path -LiteralPath $src)) {
+        if (-not (Test-FileDoPath -Path $src)) {
             throw "Missing required harness file: $src"
         }
         $dst = Join-Path $stageDir $name
-        Copy-FileDoItem -Source $src -Destination $dst -Replace
+        Copy-FileDoItem -Source $src -Destination $dst -Replace -Permanent
         $fi = New-Object System.IO.FileInfo($dst)
         $sha = Get-Sha256Hex -Path $dst
         $fileEntries.Add([ordered]@{
@@ -273,7 +273,7 @@ try {
         if (-not $SkipExe -and $resolvedExes.ContainsKey($tk)) {
             $exeSrc = $resolvedExes[$tk]
             $exeDst = Join-Path $stageDir $exeName
-            Copy-FileDoItem -Source $exeSrc -Destination $exeDst -Replace
+            Copy-FileDoItem -Source $exeSrc -Destination $exeDst -Replace -Permanent
             $fi = New-Object System.IO.FileInfo($exeDst)
             $sha = Get-Sha256Hex -Path $exeDst
             $fileEntries.Add([ordered]@{
@@ -297,7 +297,7 @@ try {
                 $schemesCount = 0
                 $exeDir = Split-Path -Path $exeSrc -Parent
                 $schemesSrc = Join-Path $exeDir 'schemes'
-                if (Test-Path -LiteralPath $schemesSrc -PathType Container) {
+                if (Test-FileDoPath -Path $schemesSrc -PathType Container) {
                     $schemesRoot = [System.IO.Path]::GetFullPath($schemesSrc).TrimEnd('\')
                     $schemeFiles = @(Get-FileDoListing -Path $schemesRoot -Recurse | ForEach-Object { [System.IO.FileInfo]::new($_) })
                     foreach ($sf in $schemeFiles) {
@@ -305,10 +305,10 @@ try {
                         $entryName = ('schemes/' + ($rel -replace '\\', '/'))
                         $dstScheme = Join-Path $stageDir ('schemes\' + $rel)
                         $dstSchemeDir = Split-Path -Path $dstScheme -Parent
-                        if (-not (Test-Path -LiteralPath $dstSchemeDir)) {
+                        if (-not (Test-FileDoPath -Path $dstSchemeDir)) {
                             New-FileDoDirectory -Path $dstSchemeDir
                         }
-                        Copy-FileDoItem -Source $sf.FullName -Destination $dstScheme -Replace
+                        Copy-FileDoItem -Source $sf.FullName -Destination $dstScheme -Replace -Permanent
                         $sfi = New-Object System.IO.FileInfo($dstScheme)
                         $sSha = Get-Sha256Hex -Path $dstScheme
                         $fileEntries.Add([ordered]@{
@@ -397,7 +397,7 @@ try {
         Write-Host "  Skipped: $skipMsg" -ForegroundColor Yellow
     }
 } finally {
-    if (Test-Path -LiteralPath $stageDir) {
+    if (Test-FileDoPath -Path $stageDir) {
         Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
     }
 }

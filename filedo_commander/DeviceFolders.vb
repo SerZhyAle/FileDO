@@ -30,12 +30,23 @@ Public Enum DeviceFailureKind
     Dropped = 10
     Exists = 11
     Failed = 12
+    NotConnected = 13
+    ThisPcNoKey = 14
+    PeerNoKey = 15
+    ProtectionKeyChanged = 16
+    ServerNoE2e = 17
+    PasswordRefused = 18
+    Refused = 19
 End Enum
 
 Public NotInheritable Class DeviceFailure
     Inherits Exception
 
     Public ReadOnly Property Kind As DeviceFailureKind
+    ' The name of the folder's device, "" while it is not known.
+    Public Property Device As String = ""
+    ' The exchange kit's reason of a refusal that has no words of its own.
+    Public Property Reason As String = ""
 
     Public Sub New(kind As DeviceFailureKind, Optional detail As String = Nothing, Optional inner As Exception = Nothing)
         MyBase.New(If(detail, kind.ToString()), inner)
@@ -47,14 +58,16 @@ Public NotInheritable Class DeviceFailure
         Return "exch.folder.fail." & Char.ToLowerInvariant(name(0)) & name.Substring(1)
     End Function
 
+    ' " {0}" is the device's name and leaves with its space when there is none; "{1}" is the reason.
     Public Function Words(lang As String) As String
-        Return ExchangeTexts.T(TextKey(Kind), lang)
+        Return ExchangeTexts.T(TextKey(Kind), lang).Replace(" {0}", If(Device.Length = 0, "", " " & Device)).Replace("{1}", Reason)
     End Function
 
     ' A failure of the connection itself: the next request may open it again.
     Public ReadOnly Property IsTransport As Boolean
         Get
-            Return Kind = DeviceFailureKind.Offline OrElse Kind = DeviceFailureKind.TimedOut OrElse Kind = DeviceFailureKind.Dropped
+            Return Kind = DeviceFailureKind.Offline OrElse Kind = DeviceFailureKind.TimedOut OrElse Kind = DeviceFailureKind.Dropped OrElse
+                   Kind = DeviceFailureKind.NotConnected
         End Get
     End Property
 End Class
@@ -282,7 +295,7 @@ Public NotInheritable Class SftpFolderClient
             If keyRefused Then Throw New DeviceFailure(DeviceFailureKind.KeyChanged, "host key", ex)
             If TypeOf ex Is SshAuthenticationException Then
                 If promptsUnexpected Then Throw New DeviceFailure(DeviceFailureKind.Unsupported, "prompts", ex)
-                Throw New DeviceFailure(If(access.RequiresPin, DeviceFailureKind.WrongPin, DeviceFailureKind.NoAccess), "auth", ex)
+                Throw New DeviceFailure(If(access.RequiresPin, DeviceFailureKind.WrongPin, DeviceFailureKind.PasswordRefused), "auth", ex)
             End If
             If token.IsCancellationRequested Then Throw New OperationCanceledException(token)
             Throw Classify(ex)
@@ -379,9 +392,16 @@ Public NotInheritable Class SftpFolderClient
     End Sub
 
     Public Sub Rename(fromInner As String, toInner As String) Implements IDeviceFolderClient.Rename
+        If DevicePaths.Clean(fromInner).Length = 0 OrElse DevicePaths.Clean(toInner).Length = 0 Then
+            Throw New DeviceFailure(DeviceFailureKind.Denied, "the folder's top")
+        End If
         Try
-            If _client.Exists(Full(toInner)) Then Throw New DeviceFailure(DeviceFailureKind.Exists)
-            _client.RenameFile(Full(fromInner), Full(toInner))
+            Dim src = Full(fromInner)
+            Dim dst = Full(toInner)
+            If Not String.Equals(src, dst, StringComparison.OrdinalIgnoreCase) AndAlso _client.Exists(dst) Then
+                Throw New DeviceFailure(DeviceFailureKind.Exists)
+            End If
+            _client.RenameFile(src, dst)
         Catch ex As Exception
             Throw Classify(ex)
         End Try
@@ -507,7 +527,7 @@ Public Module DeviceSessions
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
                                    TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is TimeoutException OrElse
                                    TypeOf ex Is Net.Sockets.SocketException OrElse TypeOf ex Is ArgumentException
-            Throw New DeviceFailure(DeviceFailureKind.Offline, ex.Message, ex)
+            Throw New DeviceFailure(DeviceFailureKind.NotConnected, ex.Message, ex)
         End Try
         If EntryId() <> entry.EntryId Then Throw New DeviceFailure(DeviceFailureKind.SignIn)
         Dim retired As List(Of String)
@@ -583,7 +603,12 @@ Public Module DeviceSessions
             CommanderExchange.NoteAsksAgain(ex.Reason)
             Throw New DeviceFailure(DeviceFailureKind.SignIn, ex.Reason.ToString(), ex)
         Catch ex As InvalidOperationException
-            Throw AccessFailure(ex.Message, ex)
+            Dim failure = AccessFailure(ex.Message, ex)
+            ' A device the list shows as away sends no access at all: that is its absence, not its refusal.
+            If failure.Kind = DeviceFailureKind.NoAccess AndAlso Not folder.IsOnline Then
+                Throw New DeviceFailure(DeviceFailureKind.Offline, failure.Message, ex)
+            End If
+            Throw failure
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is OperationCanceledException OrElse
                                    TypeOf ex Is TimeoutException OrElse TypeOf ex Is Net.Sockets.SocketException
             If token.IsCancellationRequested Then Throw New OperationCanceledException(token)
@@ -613,24 +638,49 @@ Public Module DeviceSessions
         End Try
     End Function
 
-    ' The kit's reason token of a refused access, in classes (DEVICE-EXCHANGE 17).
+    ' The kit's refusal in classes (DEVICE-EXCHANGE 17): "no access: <reply kind> <reason token>", or one of its
+    ' own sentences.
     Friend Function AccessFailure(message As String, Optional inner As Exception = Nothing) As DeviceFailure
         Dim m = If(message, "")
-        If m.Contains("cannot open the resource", StringComparison.OrdinalIgnoreCase) Then Return New DeviceFailure(DeviceFailureKind.Unsupported, m, inner)
-        If m.Contains("no such resource", StringComparison.OrdinalIgnoreCase) Then Return New DeviceFailure(DeviceFailureKind.NotFound, m, inner)
-        If m.Contains("key", StringComparison.OrdinalIgnoreCase) AndAlso m.Contains("chang", StringComparison.OrdinalIgnoreCase) Then
-            Return New DeviceFailure(DeviceFailureKind.KeyChanged, m, inner)
+        If m.Contains("cannot open the resource", StringComparison.Ordinal) Then Return New DeviceFailure(DeviceFailureKind.Unsupported, m, inner)
+        If m.Contains("no such resource", StringComparison.Ordinal) Then Return New DeviceFailure(DeviceFailureKind.NotFound, m, inner)
+        If m.StartsWith("no resource list", StringComparison.Ordinal) Then Return New DeviceFailure(DeviceFailureKind.NotConnected, m, inner)
+        Dim words = m.Split(":"c).Last().Split(" "c, StringSplitOptions.RemoveEmptyEntries)
+        Dim reply = If(words.Length > 0, words(0), "")
+        Dim reason = If(words.Length > 1, words(1), "")
+        Dim kind = DeviceFailureKind.Refused
+        If reply = "NotRunning" Then
+            kind = DeviceFailureKind.NotConnected
+        ElseIf reply = "TimedOut" Then
+            kind = DeviceFailureKind.TimedOut
+        Else
+            Select Case reason
+                ' "sealed-failed" is also what a box without this PC's key gives: the device has not sealed to it yet.
+                Case "no-access", "sealed-failed" : kind = DeviceFailureKind.NoAccess
+                Case "e2e-missing" : kind = DeviceFailureKind.ThisPcNoKey
+                Case "e2e-missing-peer" : kind = DeviceFailureKind.PeerNoKey
+                Case "key-changed" : kind = DeviceFailureKind.ProtectionKeyChanged
+                Case "server-no-e2e" : kind = DeviceFailureKind.ServerNoE2e
+                Case "unknown-resource" : kind = DeviceFailureKind.NotFound
+            End Select
         End If
-        If m.Contains("offline", StringComparison.OrdinalIgnoreCase) OrElse m.Contains("timeout", StringComparison.OrdinalIgnoreCase) OrElse
-           m.Contains("no resource list", StringComparison.OrdinalIgnoreCase) Then
-            Return New DeviceFailure(DeviceFailureKind.Offline, m, inner)
-        End If
-        Return New DeviceFailure(DeviceFailureKind.NoAccess, m, inner)
+        Return New DeviceFailure(kind, m, inner) With {.Reason = If(reason.Length > 0, reason, reply)}
     End Function
 
-    ' Runs one request; a connection that dropped is opened again once (SHARE-SESSION) for requests that can repeat.
+    ' Runs one request; a failure leaves with the name of the folder's device.
     Public Function Run(Of T)(resourceId As String, work As Func(Of IDeviceFolderClient, T), token As CancellationToken,
                               Optional canRepeat As Boolean = True) As T
+        Try
+            Return Attempt(resourceId, work, token, canRepeat)
+        Catch ex As DeviceFailure
+            If ex.Device.Length = 0 Then ex.Device = If(FolderOf(resourceId)?.DeviceName, "")
+            Throw
+        End Try
+    End Function
+
+    ' A connection that dropped is opened again once (SHARE-SESSION) for requests that can repeat.
+    Private Function Attempt(Of T)(resourceId As String, work As Func(Of IDeviceFolderClient, T), token As CancellationToken,
+                                   canRepeat As Boolean) As T
         token.ThrowIfCancellationRequested()
         Dim client = ClientOf(resourceId, token)
         Try

@@ -13,6 +13,9 @@
     "keybar.surface": "#2B2B2B", "keybar.text": "#E0E0E0",
     "cmdline.surface": "#1A1A1A", "cmdline.text": "#E0E0E0",
     "jobs.surface": "#202020", "jobs.text": "#E0E0E0",
+    "panel.active": "#3391E8", "panel.inactive": "#3A3A3A",
+    "title.active.surface": "#0A4F8C", "title.active.text": "#FFFFFF",
+    "title.inactive.surface": "#2B2B2B", "title.inactive.text": "#D0D0D0",
     "age.minutes": "#FF9A95", "age.hour": "#FFB8B5", "age.day": "#FFD2D2"
   }
 }

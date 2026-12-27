@@ -129,6 +129,12 @@ param(
     # set from the built filedo_win.exe and compare it with docs\help) to the cheap checks. It needs an
     # interactive desktop session; release.ps1 passes it.
     [switch]$HelpFreshness,
+    # With -HelpFreshness and -ReleaseDocs: save temp\release-steps\<version>\help-freshness.json as soon
+    # as step 1i passes, before Go tests, GUI selftest and MSI run (FILEDO-1773).
+    [switch]$RecordHelpFreshness,
+    # With -HelpFreshness and -ReleaseDocs: reuse a matching temp\release-steps\<version>\help-freshness.json
+    # computed against the built filedo_win.exe instead of repeating the capture (FILEDO-1773).
+    [switch]$ReuseHelpFreshness,
     # Release mode of the help and internal-docs checks (FILEDO-0988, FILEDO-1016): documentation debt fails
     # instead of being counted. release.ps1 passes it on every gate run; without it the debt is printed and passes.
     [switch]$ReleaseDocs,
@@ -157,7 +163,7 @@ $root = $PSScriptRoot
 # A file wildcard copy: Copy-Item "<Folder>\<Name>" <Destination> -Force.
 function Copy-BuildFile([string]$Folder, [string]$Name, [string]$Destination) {
     foreach ($file in @(Get-FileDoListing -Path $Folder -Name $Name)) {
-        Copy-FileDoItem -Source $file -Destination (Join-Path $Destination (Split-Path $file -Leaf)) -Replace
+        Copy-FileDoItem -Source $file -Destination (Join-Path $Destination (Split-Path $file -Leaf)) -Replace -Permanent
     }
 }
 
@@ -216,6 +222,7 @@ if ($Fast) {
         'internal-docs'   = @{ Path = 'packaging\check-internal-docs.ps1'; Args = @{ Release = $ReleaseDocs } }
         'build-inputs'    = 'check-build-inputs.ps1'
         'service-excluded' = 'check-no-filedoserv.ps1'
+        'lazy-init'       = 'check-lazy-init.ps1'
         'help-pages'      = @{ Path = 'packaging\check-help.ps1'; Args = @{ Release = $ReleaseDocs } }
         # FileDO Commander's STAGING suite must grow with Commander (new run kind, planner verb, action, scheme or
         # fixed finding): the static half of tests\run-commander-stage.ps1, about 2 s. Its regression findings warn
@@ -660,7 +667,7 @@ function Remove-VersionResource([string]$dir) {
 }
 
 $builds = @(
-    @{ Name = "filedo";       Dir = "$root\cmd\filedo";       Out = "$out\filedo.exe" },
+    @{ Name = "filedo";       Dir = "$root\cmd\filedo";       Out = "$out\filedo.exe"; Strip = '-s -w ' },
     @{ Name = "filedo_fill";  Dir = "$root\cmd\filedo-fill";  Out = "$out\filedo_fill.exe" },
     @{ Name = "filedo_check"; Dir = "$root\cmd\filedo-check"; Out = "$out\filedo_check.exe" },
     @{ Name = "filedo_test";  Dir = "$root\cmd\filedo-test";  Out = "$out\filedo_test.exe" }
@@ -680,9 +687,10 @@ if ($ChecksOnly) {
         Push-Location $b.Dir
         try {
             # The release.yml build line, flag for flag: the version resource, -trimpath, the
-            # stamp. No -s -w - stripped Go binaries draw more antivirus false positives.
+            # stamp. -s -w for the engine only (FILEDO-1643, size); the variants keep their symbols -
+            # stripped Go binaries draw more antivirus false positives.
             New-VersionResource $b.Dir
-            $goOut = go build -trimpath -ldflags "-X main.version=$version" -o $b.Out . 2>&1 | Out-String
+            $goOut = go build -trimpath -ldflags "$($b['Strip'])-X main.version=$version" -o $b.Out . 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { throw "exit code $LASTEXITCODE`n$goOut" }
             Write-Host " OK"
         } catch {
@@ -727,7 +735,7 @@ if ($ChecksOnly) {
                     $pubOut | ForEach-Object { Write-Host "  $_" }
                     $failed += "filedo_win"
                 } else {
-                    Copy-FileDoItem -Source (Join-Path $guiPubDir "filedo_win.exe") -Destination "$out\filedo_win.exe" -Replace
+                    Copy-FileDoItem -Source (Join-Path $guiPubDir "filedo_win.exe") -Destination "$out\filedo_win.exe" -Replace -Permanent
                     Remove-FileDoItem -Path "$out\filedo_win.exe.config" -Permanent -IgnoreErrors
                     Remove-FileDoItem -Path "$out\filedo_win.pdb" -Permanent -IgnoreErrors
                     Write-Host " OK"
@@ -791,19 +799,19 @@ if ($ChecksOnly) {
                 $failed += "filedo_commander"
             } else {
                 New-FileDoDirectory -Path $commanderDir
-                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'filedo_commander.exe') -Destination $commanderExe -Replace
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'filedo_commander.exe') -Destination $commanderExe -Replace -Permanent
                 # FILEDO-0403: the built-in colour schemes are readable JSON files beside the exe.
                 $cmdSchemes = Join-Path $commanderDir 'schemes'
                 Remove-FileDoItem -Path $cmdSchemes -Permanent -IgnoreErrors
-                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'schemes') -Destination $cmdSchemes -Replace
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'schemes') -Destination $cmdSchemes -Replace -Permanent
                 # FILEDO-1534: starter out-of-process column add-on manifests beside the exe.
                 $cmdAddons = Join-Path $commanderDir 'addons'
                 Remove-FileDoItem -Path $cmdAddons -Permanent -IgnoreErrors
-                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'addons') -Destination $cmdAddons -Replace
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'addons') -Destination $cmdAddons -Replace -Permanent
                 # FILEDO-1432: the exchange kit's share worker and its .sha256, beside the exe (WORKER-LAUNCH).
                 $cmdWorker = Join-Path $commanderDir 'fms-share-worker'
                 Remove-FileDoItem -Path $cmdWorker -Permanent -IgnoreErrors
-                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'fms-share-worker') -Destination $cmdWorker -Replace
+                Copy-FileDoItem -Source (Join-Path $cmdPubDir 'fms-share-worker') -Destination $cmdWorker -Replace -Permanent
                 Write-Host " OK ($cmdDriveWord)"
             }
         } finally {
@@ -832,7 +840,7 @@ if ($ChecksOnly) {
         $shellOutDir = Join-Path $env:TEMP ("filedo_shellext_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
         try {
             & "$root\shellext\build-shellext.ps1" -OutDir $shellOutDir -FileVersion $peVersion | Out-Null
-            Copy-FileDoItem -Source (Join-Path $shellOutDir 'FileDOShell.dll') -Destination "$out\FileDOShell.dll" -Replace
+            Copy-FileDoItem -Source (Join-Path $shellOutDir 'FileDOShell.dll') -Destination "$out\FileDOShell.dll" -Replace -Permanent
             Write-Host " OK"
         } catch {
             Write-Host " FAILED: $_"
@@ -1052,9 +1060,40 @@ if ($Test) {
         if ($SkipGui -or -not (Test-FileDoPath -Path "$out\filedo_win.exe")) {
             Record-GateStep 'help-freshness' 2 'could not verify: filedo_win.exe is not in this build'
         } else {
-            $freshOut = & pwsh -NoProfile -File "$root\packaging\check-help.ps1" -Exe "$out\filedo_win.exe" "-Release:`$$ReleaseDocs" *>&1 | Out-String
-            $freshCode = $LASTEXITCODE
-            Record-GateStep 'help-freshness' $freshCode $(if ($freshCode -eq 2) { ($freshOut.Trim() -split "`r?`n")[-1] } else { $freshOut }) (Get-ChildVerdict $freshOut)
+            $helpFp = $null
+            $helpRec = $null
+            if (-not $NoGit -and $ReleaseDocs -and ($RecordHelpFreshness -or $ReuseHelpFreshness)) {
+                . (Join-Path $root 'packaging\release-steps.ps1')
+                try {
+                    $helpBins = @{ 'filedo_win.exe' = (Get-FileDoSha256 -Path "$out\filedo_win.exe") }
+                    $helpFp = Get-HelpStepFingerprint $root $version $helpBins
+                } catch {
+                    Write-Host " (fingerprint error: $($_.Exception.Message))" -NoNewline -ForegroundColor Yellow
+                }
+            }
+            if ($ReuseHelpFreshness -and $helpFp) {
+                $helpRec = Read-ReleaseStep $root $version 'help-freshness' $helpFp
+            }
+            if ($helpRec) {
+                $head = [string]$helpRec.head
+                $headShort = $head.Substring(0, [Math]::Min(7, $head.Length))
+                Record-GateStep 'help-freshness' 0 '' "reused PASS $($helpRec.passedAt) at $headShort (temp\release-steps\$version\help-freshness.json)"
+            } else {
+                # FILEDO-1774: pages already proven on the same inputs are not captured again; without
+                # -ReuseHelpFreshness (release.ps1 -Fresh) the page records are dropped first.
+                $pageCache = @()
+                if ($helpFp) {
+                    $pageFile = Join-Path $root 'temp\release-steps\help-pages.json'
+                    if (-not $ReuseHelpFreshness) { Remove-FileDoItem -Path $pageFile -Permanent -IgnoreErrors }
+                    $pageCache = @('-Cache', $pageFile)
+                }
+                $freshOut = & pwsh -NoProfile -File "$root\packaging\check-help.ps1" -Exe "$out\filedo_win.exe" "-Release:`$$ReleaseDocs" @pageCache *>&1 | Out-String
+                $freshCode = $LASTEXITCODE
+                Record-GateStep 'help-freshness' $freshCode $(if ($freshCode -eq 2) { ($freshOut.Trim() -split "`r?`n")[-1] } else { $freshOut }) (Get-ChildVerdict $freshOut)
+                if ($freshCode -eq 0 -and $RecordHelpFreshness -and $ReleaseDocs -and $helpFp) {
+                    Save-ReleaseStep $root $version 'help-freshness' $helpFp
+                }
+            }
         }
     }
 
@@ -1148,8 +1187,8 @@ if ($Test) {
     # backupzip (SP-0198), the archive half of backup and restore - the hostile-name
     # screening of restore above all - rides in the same step, alongside rehash
     # (FILEDO-0242), the native-format hash-change engine.
-    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/, ./inspectrule/, ./diskindex/, ./diskvolume/, ./diskfollow/, ./rehash/, ./servwire/, ./histstore/, ./cmdmask/, ./syswatch/, ./drivehealth/, ./procinfo/, ./procwatch/, ./fileholders/, ./shadowcopy/, ./callstat/, ./regread/, ./backupset/, ./fileident/, ./procstop/, ./supervise/, ./sizehist/, ./coordlock/, ./dirwatch/, ./logtail/, ./netdiag/, ./prune/, ./structdata/, ./hvguests/ and ./cmd/filedoserv/ ..." -NoNewline
-    Start-GateGoPackages @('./vdisk/', './fmsworker/', './backupzip/', './inspectrule/', './diskindex/', './diskvolume/', './diskfollow/', './rehash/', './servwire/', './histstore/', './cmdmask/', './syswatch/', './drivehealth/', './procinfo/', './procwatch/', './fileholders/', './shadowcopy/', './callstat/', './regread/', './backupset/', './fileident/', './procstop/', './supervise/', './sizehist/', './coordlock/', './dirwatch/', './logtail/', './netdiag/', './prune/', './structdata/', './hvguests/')
+    Write-Host "go test ./vdisk/, ./fmsworker/, ./backupzip/, ./inspectrule/, ./diskindex/, ./diskvolume/, ./diskfollow/, ./rehash/, ./servwire/, ./histstore/, ./cmdmask/, ./syswatch/, ./drivehealth/, ./procinfo/, ./procwatch/, ./fileholders/, ./shadowcopy/, ./callstat/, ./regread/, ./backupset/, ./fileident/, ./procstop/, ./supervise/, ./sizehist/, ./coordlock/, ./dirwatch/, ./logtail/, ./netdiag/, ./prune/, ./structdata/, ./hvguests/, ./engineclient/, ./lazyre/, ./sysfolders/ and ./cmd/filedoserv/ ..." -NoNewline
+    Start-GateGoPackages @('./vdisk/', './fmsworker/', './backupzip/', './inspectrule/', './diskindex/', './diskvolume/', './diskfollow/', './rehash/', './servwire/', './histstore/', './cmdmask/', './syswatch/', './drivehealth/', './procinfo/', './procwatch/', './fileholders/', './shadowcopy/', './callstat/', './regread/', './backupset/', './fileident/', './procstop/', './supervise/', './sizehist/', './coordlock/', './dirwatch/', './logtail/', './netdiag/', './prune/', './structdata/', './hvguests/', './engineclient/', './lazyre/', './sysfolders/')
     $vdiskResult = Invoke-GateGoTest 'go test ./vdisk/' @('./vdisk/', '-count=1')
     $fmsworkerResult = Invoke-GateGoTest 'go test ./fmsworker/' @('./fmsworker/', '-count=1')
     $backupzipResult = Invoke-GateGoTest 'go test ./backupzip/' @('./backupzip/', '-count=1')
@@ -1181,9 +1220,12 @@ if ($Test) {
     $pruneResult = Invoke-GateGoTest 'go test ./prune/' @('./prune/', '-count=1')
     $structdataResult = Invoke-GateGoTest 'go test ./structdata/' @('./structdata/', '-count=1')
     $hvguestsResult = Invoke-GateGoTest 'go test ./hvguests/' @('./hvguests/', '-count=1')
+    $engineclientResult = Invoke-GateGoTest 'go test ./engineclient/' @('./engineclient/', '-count=1')
+    $lazyreResult = Invoke-GateGoTest 'go test ./lazyre/' @('./lazyre/', '-count=1')
+    $sysfoldersResult = Invoke-GateGoTest 'go test ./sysfolders/' @('./sysfolders/', '-count=1')
     $filedoservResult = Invoke-GateGoTest 'go test ./cmd/filedoserv/' @('./cmd/filedoserv/', '-count=1')
-    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $inspectruleResult, $diskindexResult, $diskvolumeResult, $diskfollowResult, $rehashResult, $servwireResult, $histstoreResult, $cmdmaskResult, $syswatchResult, $drivehealthResult, $procinfoResult, $procwatchResult, $fileholdersResult, $shadowcopyResult, $callstatResult, $regreadResult, $backupsetResult, $fileidentResult, $procstopResult, $superviseResult, $sizehistResult, $coordlockResult, $dirwatchResult, $logtailResult, $netdiagResult, $pruneResult, $structdataResult, $hvguestsResult, $filedoservResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
-    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $inspectruleResult.Code, $diskindexResult.Code, $diskvolumeResult.Code, $diskfollowResult.Code, $rehashResult.Code, $servwireResult.Code, $histstoreResult.Code, $cmdmaskResult.Code, $syswatchResult.Code, $drivehealthResult.Code, $procinfoResult.Code, $procwatchResult.Code, $fileholdersResult.Code, $shadowcopyResult.Code, $callstatResult.Code, $regreadResult.Code, $backupsetResult.Code, $fileidentResult.Code, $procstopResult.Code, $superviseResult.Code, $sizehistResult.Code, $coordlockResult.Code, $dirwatchResult.Code, $logtailResult.Code, $netdiagResult.Code, $pruneResult.Code, $structdataResult.Code, $hvguestsResult.Code, $filedoservResult.Code)) ($vdiskDetails -join "`n")
+    $vdiskDetails = @(@($vdiskResult, $fmsworkerResult, $backupzipResult, $inspectruleResult, $diskindexResult, $diskvolumeResult, $diskfollowResult, $rehashResult, $servwireResult, $histstoreResult, $cmdmaskResult, $syswatchResult, $drivehealthResult, $procinfoResult, $procwatchResult, $fileholdersResult, $shadowcopyResult, $callstatResult, $regreadResult, $backupsetResult, $fileidentResult, $procstopResult, $superviseResult, $sizehistResult, $coordlockResult, $dirwatchResult, $logtailResult, $netdiagResult, $pruneResult, $structdataResult, $hvguestsResult, $engineclientResult, $lazyreResult, $sysfoldersResult, $filedoservResult) | Where-Object { $_.Code -ne 0 } | ForEach-Object { $_.Detail })
+    Record-GateStep 'vdisk' (Get-WorstGateCode @($vdiskResult.Code, $fmsworkerResult.Code, $backupzipResult.Code, $inspectruleResult.Code, $diskindexResult.Code, $diskvolumeResult.Code, $diskfollowResult.Code, $rehashResult.Code, $servwireResult.Code, $histstoreResult.Code, $cmdmaskResult.Code, $syswatchResult.Code, $drivehealthResult.Code, $procinfoResult.Code, $procwatchResult.Code, $fileholdersResult.Code, $shadowcopyResult.Code, $callstatResult.Code, $regreadResult.Code, $backupsetResult.Code, $fileidentResult.Code, $procstopResult.Code, $superviseResult.Code, $sizehistResult.Code, $coordlockResult.Code, $dirwatchResult.Code, $logtailResult.Code, $netdiagResult.Code, $pruneResult.Code, $structdataResult.Code, $hvguestsResult.Code, $engineclientResult.Code, $lazyreResult.Code, $sysfoldersResult.Code, $filedoservResult.Code)) ($vdiskDetails -join "`n")
     Write-GoTestReport $vdiskResult
     Write-GoTestReport $fmsworkerResult
     Write-GoTestReport $backupzipResult
@@ -1215,6 +1257,7 @@ if ($Test) {
     Write-GoTestReport $pruneResult
     Write-GoTestReport $structdataResult
     Write-GoTestReport $hvguestsResult
+    Write-GoTestReport $engineclientResult
     Write-GoTestReport $filedoservResult
 
     # The suite builds its own filedo.exe from this package directory. The version resource
@@ -1324,11 +1367,11 @@ if ($Test) {
         # Keep raw self-test evidence private, including the log the GUI writes beside its exe.
         $guiEvidence = Join-Path $root ("temp\evidence\build-gate-$version-" + [guid]::NewGuid().ToString('N') + '\gui')
         New-FileDoDirectory -Path $guiEvidence
-        Copy-FileDoItem -Source $guiExe -Destination (Join-Path $guiEvidence 'filedo_win.exe') -Replace
-        Copy-FileDoItem -Source "$out\filedo.exe" -Destination (Join-Path $guiEvidence 'filedo.exe') -Replace
+        Copy-FileDoItem -Source $guiExe -Destination (Join-Path $guiEvidence 'filedo_win.exe') -Replace -Permanent
+        Copy-FileDoItem -Source "$out\filedo.exe" -Destination (Join-Path $guiEvidence 'filedo.exe') -Replace -Permanent
         # The help set beside the exe, where the application reads it (SP-0168): the self-test's help rows
         # diff the map against the surfaces, and a copy that has no map would read as "nothing to check".
-        Copy-FileDoItem -Source "$root\docs\help" -Destination (Join-Path $guiEvidence 'help') -Replace
+        Copy-FileDoItem -Source "$root\docs\help" -Destination (Join-Path $guiEvidence 'help') -Replace -Permanent
         $log = Join-Path $guiEvidence 'filedo_win_selftest.log'
         $staleLog = $null
         if (Test-FileDoPath -Path $log) {
@@ -1367,16 +1410,16 @@ if ($Test) {
         Write-Host "filedo_commander.exe --selftest ..." -NoNewline
         $cmdEvidence = Join-Path $root ("temp\evidence\build-gate-$version-" + [guid]::NewGuid().ToString('N') + '\commander')
         New-FileDoDirectory -Path $cmdEvidence
-        Copy-FileDoItem -Source $commanderExe -Destination (Join-Path $cmdEvidence (Split-Path $commanderExe -Leaf)) -Replace
+        Copy-FileDoItem -Source $commanderExe -Destination (Join-Path $cmdEvidence (Split-Path $commanderExe -Leaf)) -Replace -Permanent
         # FILEDO-0403 / FILEDO-0606: built-in colour schemes sit in schemes\ beside filedo_commander.exe.
         $cmdSchemesSrc = Join-Path $commanderDir 'schemes'
         if (Test-FileDoPath -Path $cmdSchemesSrc) {
-            Copy-FileDoItem -Source $cmdSchemesSrc -Destination (Join-Path $cmdEvidence 'schemes') -Replace
+            Copy-FileDoItem -Source $cmdSchemesSrc -Destination (Join-Path $cmdEvidence 'schemes') -Replace -Permanent
         }
         # FILEDO-1534: starter column add-on manifests sit in addons\ beside filedo_commander.exe.
         $cmdAddonsSrc = Join-Path $commanderDir 'addons'
         if (Test-FileDoPath -Path $cmdAddonsSrc) {
-            Copy-FileDoItem -Source $cmdAddonsSrc -Destination (Join-Path $cmdEvidence 'addons') -Replace
+            Copy-FileDoItem -Source $cmdAddonsSrc -Destination (Join-Path $cmdEvidence 'addons') -Replace -Permanent
         }
         $cmdLog = Join-Path $cmdEvidence 'filedo_commander_selftest.log'
         # FILEDO-0404: the file-operation rows run this build's filedo.exe in the self-test's scratch folder.
@@ -1503,32 +1546,32 @@ function Build-FileDOInstaller {
 
     Copy-BuildFile $out 'filedo*.exe' $stage
     if (Test-FileDoPath -Path "$out\FileDOShell.dll" -PathType Leaf) {
-        Copy-FileDoItem -Source "$out\FileDOShell.dll" -Destination "$stage\FileDOShell.dll" -Replace
+        Copy-FileDoItem -Source "$out\FileDOShell.dll" -Destination "$stage\FileDOShell.dll" -Replace -Permanent
     }
     Remove-FileDoItem -Path "$stage\filedo_win.exe.config" -Permanent -IgnoreErrors
     # FileDO Commander's colour schemes, beside filedo_commander.exe (FILEDO-0508); the MSI puts
     # both into Commander's own folder.
     if (Test-FileDoPath -Path "$out\schemes" -PathType Container) {
-        Copy-FileDoItem -Source "$out\schemes" -Destination "$stage\schemes" -Replace
+        Copy-FileDoItem -Source "$out\schemes" -Destination "$stage\schemes" -Replace -Permanent
     }
     # FILEDO-1534: and Commander's starter column add-on manifests beside the exe.
     if (Test-FileDoPath -Path "$out\addons" -PathType Container) {
-        Copy-FileDoItem -Source "$out\addons" -Destination "$stage\addons" -Replace
+        Copy-FileDoItem -Source "$out\addons" -Destination "$stage\addons" -Replace -Permanent
     }
     # FILEDO-1432: and Commander's share worker, in its own folder beside the exe.
     if (Test-FileDoPath -Path "$out\fms-share-worker" -PathType Container) {
-        Copy-FileDoItem -Source "$out\fms-share-worker" -Destination "$stage\fms-share-worker" -Replace
+        Copy-FileDoItem -Source "$out\fms-share-worker" -Destination "$stage\fms-share-worker" -Replace -Permanent
     }
     Copy-BuildFile "$root\scripts\bat" '*.bat' $stage
-    Copy-FileDoItem -Source "$root\LICENSE" -Destination "$stage\LICENSE" -Replace
-    Copy-FileDoItem -Source "$root\THIRD-PARTY-NOTICES.txt" -Destination "$stage\THIRD-PARTY-NOTICES.txt" -Replace
-    Copy-FileDoItem -Source "$root\README.md" -Destination "$stage\README.md" -Replace
-    Copy-FileDoItem -Source "$root\assets\icon.ico" -Destination "$stage\FileDO.ico" -Replace
+    Copy-FileDoItem -Source "$root\LICENSE" -Destination "$stage\LICENSE" -Replace -Permanent
+    Copy-FileDoItem -Source "$root\THIRD-PARTY-NOTICES.txt" -Destination "$stage\THIRD-PARTY-NOTICES.txt" -Replace -Permanent
+    Copy-FileDoItem -Source "$root\README.md" -Destination "$stage\README.md" -Replace -Permanent
+    Copy-FileDoItem -Source "$root\assets\icon.ico" -Destination "$stage\FileDO.ico" -Replace -Permanent
     # The Explorer entries' and the document type's meaning icons (SP-0016 T8).
     New-FileDoDirectory -Path "$stage\icons"
     Copy-BuildFile "$root\assets\menu-icons" '*.ico' "$stage\icons"
     # The in-app help: pages in every language, their pictures and the help map (SP-0168).
-    Copy-FileDoItem -Source "$root\docs\help" -Destination "$stage\help" -Replace
+    Copy-FileDoItem -Source "$root\docs\help" -Destination "$stage\help" -Replace -Permanent
 
     # Publish loose self-contained .NET 10 win-x64 runtime files for the MSI, keeping only the
     # 5 shipped languages (en;ru;uk;de;fr) and moving filedo_win.exe to $stage to avoid duplicates.
@@ -1804,6 +1847,61 @@ function Copy-DeployFile {
     }
 }
 
+# Read-only ACL check (FILEDO-1678): warns when the deploy folder or any parent
+# grants write or modify rights to accounts other than the current user, SYSTEM,
+# TrustedInstaller, or Administrators. Never changes rights and never fails the build.
+function Get-DeployAclWarnings {
+    param([Parameter(Mandatory)][string]$Folder)
+    $warnings = [System.Collections.Generic.List[string]]::new()
+    $writeMask = [System.Security.AccessControl.FileSystemRights]::Write -bor
+        [System.Security.AccessControl.FileSystemRights]::Modify -bor
+        [System.Security.AccessControl.FileSystemRights]::FullControl -bor
+        [System.Security.AccessControl.FileSystemRights]::WriteData -bor
+        [System.Security.AccessControl.FileSystemRights]::AppendData -bor
+        [System.Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+        [System.Security.AccessControl.FileSystemRights]::Delete -bor
+        [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [System.Security.AccessControl.FileSystemRights]::TakeOwnership
+    $allowedSids = @(
+        'S-1-5-18',     # SYSTEM
+        'S-1-5-32-544', # Administrators
+        'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464' # TrustedInstaller
+    )
+    $currentUserSid = try { [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value } catch { '' }
+    if ($currentUserSid) { $allowedSids += $currentUserSid }
+    $dir = [System.IO.Path]::GetFullPath($Folder)
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    while ($dir) {
+        try {
+            $acl = Get-Acl -LiteralPath $dir -ErrorAction Stop
+        } catch {
+            $parent = Split-Path -Path $dir -Parent
+            if (-not $parent -or $parent -eq $dir) { break }
+            $dir = $parent
+            continue
+        }
+        foreach ($rule in $acl.Access) {
+            if ($rule.AccessControlType -ne [System.Security.AccessControl.AccessControlType]::Allow) { continue }
+            if (($rule.FileSystemRights -band $writeMask) -eq 0) { continue }
+            $sidValue = ''
+            try {
+                $sidValue = $rule.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+            } catch { }
+            if ($sidValue -and ($allowedSids -contains $sidValue)) { continue }
+            if ($sidValue -eq 'S-1-3-0') { continue } # CREATOR OWNER
+            $principal = $rule.IdentityReference.Value
+            $key = "$dir|$principal"
+            if ($seen.Add($key)) {
+                $warnings.Add("Warning: deploy folder or parent '$dir' grants write/modify rights to '$principal'.")
+            }
+        }
+        $parent = Split-Path -Path $dir -Parent
+        if (-not $parent -or $parent -eq $dir) { break }
+        $dir = $parent
+    }
+    return @($warnings)
+}
+
 if ($DeployTo) {
     Write-Host ""
     if (-not (Test-FileDoPath -Path $DeployTo -PathType Container)) {
@@ -1846,6 +1944,9 @@ if ($DeployTo) {
         }
         if ($deployReplaced.Count -gt 0) {
             Write-Host "  Replaced while running (old copy in _replaced\; restart to pick up the new one): $($deployReplaced -join ', ')"
+        }
+        foreach ($aclWarning in @(Get-DeployAclWarnings -Folder $DeployTo)) {
+            Write-Host "  $aclWarning" -ForegroundColor Yellow
         }
     }
 }

@@ -36,13 +36,9 @@ func readTestHistory(t *testing.T) []HistoryEntry {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(p)
+	h, err := readMergedHistory(p)
 	if err != nil {
-		return nil
-	}
-	var h []HistoryEntry
-	if err := json.Unmarshal(data, &h); err != nil {
-		t.Fatalf("history.json: %v", err)
+		t.Fatal(err)
 	}
 	return h
 }
@@ -159,8 +155,7 @@ func TestRunCards_HistoryCarriesRunIDLinkAndOrigin(t *testing.T) {
 	if h[0].RunID != "hist-1" || h[0].Link != events || h[0].Origin != "agent" {
 		t.Fatalf("history line = runId %q link %q origin %q", h[0].RunID, h[0].Link, h[0].Origin)
 	}
-	p, _ := historyFilePath()
-	raw, _ := os.ReadFile(p)
+	raw := rawTestHistory(t, dir)
 	if strings.Contains(string(raw), runCardTestSecret) {
 		t.Fatal("the password reached history.json")
 	}

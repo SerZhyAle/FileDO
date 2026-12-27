@@ -89,7 +89,9 @@ Partial Public NotInheritable Class CommanderWindow
         Dim viaDrive = AccountDevices(CurrentState()).Where(Function(m) m.SendRoute = DeviceSendRoute.Drive).Select(Function(m) m.DriveDevice)
         For Each d In CommanderDriveExchange.Targets(viaDrive).Take(MenuTargets)
             Dim target = d
-            list.Add(Tuple.Create(String.Format(ExchangeTexts.T("gd.sendTo", LanguageCode), target.Name), New Action(Sub() SendThroughDrive(target, c))))
+            list.Add(Tuple.Create(String.Format(ExchangeTexts.T("gd.sendTo", LanguageCode),
+                                                CommanderExchange.NameWithProgram(target.Name, target.Product, LanguageCode)),
+                                  New Action(Sub() SendThroughDrive(target, c))))
         Next
         Return list
     End Function

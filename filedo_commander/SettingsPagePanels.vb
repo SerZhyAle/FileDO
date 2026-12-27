@@ -14,8 +14,13 @@ Public NotInheritable Class SettingsPagePanels
     Public Const ExternalControlGroupId As String = "external-control"
     Public Const ExternalControlSwitchRowId As String = "external-control-switch"
     Public Const ExternalControlOpenRowId As String = "external-control-open"
+    ' FILEDO-1655: local-only Personal/Strict choice shown in the advanced group on a linked PC.
+    Public Const AccessModeGroupId As String = "access-mode-advanced"
+    Public Const AccessModeRowId As String = "access-mode"
+    Public Const AccessModeNoteRowId As String = "access-mode-note"
     ' FILEDO-0457: the account rows; neither travels in a settings file.
     Public Const AccountRowId As String = "account-sign"
+    Public Const MyDevicesRowId As String = "my-devices"
     Public Const PublishRowId As String = "account-publish"
 
     Public Shared Function BuildFoldersTabs(context As SettingsContext) As SettingsPage
@@ -150,7 +155,7 @@ Public NotInheritable Class SettingsPagePanels
                 Flag(context, "network-drives", "row.drives.network", PanelOptions.NetworkDrivesSetting, True, "kw.drives")),
             BuildPlacesGroup(context),
             Group("panels-network", "grp.panels.network",
-                Choice(context, "watch-folders", "row.watch", PanelOptions.WatchSetting, "local", "watch.", "kw.network", "local", "all", "never"),
+                Choice(context, "watch-folders", "row.watch", PanelOptions.WatchSetting, "all", "watch.", "kw.network", "local", "all", "never"),
                 New TextSetting("never-watched", CommanderText.T("row.watch.never")) With {
                     .Description = CommanderText.T("row.watch.never.hint"),
                     .Keywords = SettingsTexts.Words("kw.network"),
@@ -164,7 +169,8 @@ Public NotInheritable Class SettingsPagePanels
                 Seconds(context, "give-up-after", "row.network.giveUp", CommanderWindow.NetworkWaitSetting, PanelOptions.DefaultNetworkWait,
                         PanelOptions.NetworkWaitChoices.Select(Function(n) CDbl(n)).ToArray())),
             BuildAccountGroup(context),
-            BuildExternalControlGroup(context))
+            BuildExternalControlGroup(context),
+            BuildAccessModeGroup(context))
     End Function
 
     ' FILEDO-0457: the places beyond drives, each with its switch; a Store build has no virtual disks.
@@ -198,6 +204,19 @@ Public NotInheritable Class SettingsPagePanels
                 .DefaultValue = Function() AccountStatus(),
                 .Create = Function(slot) AccountControl(context)
             }}
+        Dim myDevicesCaption = CommanderText.T("my-devices")
+        rows.Add(New ActionSetting(MyDevicesRowId, myDevicesCaption) With {
+            .Keywords = keywords,
+            .HelpAnchor = AccountRowId,
+            .EnabledWhen = Function() True,
+            .Commands = {
+                New KitCommand(MyDevicesRowId, myDevicesCaption,
+                               Function(ctx)
+                                   context.Window.Invoke().OpenMyDevices()
+                                   Return Task.CompletedTask
+                               End Function)
+            }
+        })
         rows.Add(New CustomValueSetting(Of Boolean)(PublishRowId, CommanderText.T("row.account.publish")) With {
             .Description = CommanderText.T("row.account.publish.hint"),
             .Keywords = keywords,
@@ -231,16 +250,23 @@ Public NotInheritable Class SettingsPagePanels
         Dim lang = SharedPrefs.Language()
         Dim status As New TextBlock() With {.Foreground = w.Role("TextPrimary"), .TextWrapping = TextWrapping.Wrap,
                                             .VerticalAlignment = VerticalAlignment.Center, .Margin = New Thickness(0, 0, 10, 0)}
+        Dim linkBtn = AccountButton(w, "account-link")
+        linkBtn.Content = PersonalTexts.T("link-screen", lang)
         Dim signIn = AccountButton(w, "account-sign-in")
         Dim signOut = AccountButton(w, "account-sign-out")
         signOut.Content = ExchangeTexts.T("exch.signOut", lang)
         Dim refresh As Action = Sub()
                                     Dim state = CommanderWindow.CurrentState()
                                     status.Text = AccountStatus()
+                                    linkBtn.Visibility = If(state = ExchangeState.SignedOut, Visibility.Visible, Visibility.Collapsed)
                                     signIn.Content = ExchangeTexts.T(If(state = ExchangeState.AsksAgain, "exch.signInAgain", "exch.signIn"), lang)
                                     signIn.Visibility = If(state = ExchangeState.SignedIn, Visibility.Collapsed, Visibility.Visible)
                                     signOut.Visibility = If(state = ExchangeState.SignedOut, Visibility.Collapsed, Visibility.Visible)
                                 End Sub
+        AddHandler linkBtn.Click, Sub()
+                                      context.Window.Invoke().LinkDevices()
+                                      refresh()
+                                  End Sub
         AddHandler signIn.Click, Sub()
                                      context.Window.Invoke().SignInToDevices("")
                                      refresh()
@@ -248,6 +274,7 @@ Public NotInheritable Class SettingsPagePanels
         AddHandler signOut.Click, Sub() context.Window.Invoke().SignOutOfDevices()
         Dim panel As New WrapPanel()
         panel.Children.Add(status)
+        panel.Children.Add(linkBtn)
         panel.Children.Add(signIn)
         panel.Children.Add(signOut)
         Dim changed As EventHandler = Sub(s, e) panel.Dispatcher.BeginInvoke(refresh)
@@ -326,6 +353,46 @@ Public NotInheritable Class SettingsPagePanels
             }
         }
     End Function
+
+    ' Advanced local-only Personal/Strict choice shown only while this PC is linked (FILEDO-1655,
+    ' REMOTE-CONTROL 0.29 rules 32 and 35, WINDOW.md 0.29 sections 3, 4a and 6).
+    Private Shared Function BuildAccessModeGroup(context As SettingsContext) As SettingGroup
+        Dim lang = SharedPrefs.Language()
+        Dim keywords = SettingsTexts.Words("kw.externalControl").Concat(SettingsTexts.Words("kw.account")).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+        Dim modeChoice As New ChoiceSetting(AccessModeRowId, PersonalTexts.T("access-mode", lang)) With {
+            .Description = PersonalTexts.T("access-mode-note", lang),
+            .Style = ChoiceStyle.Radio,
+            .Keywords = keywords,
+            .HelpAnchor = "external-control",
+            .VisibleWhen = Function() ExchangeCommands.IsLinkedNow(),
+            .Choices = Function() New ChoiceItem() {
+                New ChoiceItem("personal", PersonalTexts.T("access-mode.personal", lang)) With {.AutomationId = "access-mode.personal"},
+                New ChoiceItem("strict", PersonalTexts.T("access-mode.strict", lang)) With {.AutomationId = "access-mode.strict"}
+            },
+            .Read = Function() If(ExchangeCommands.CurrentAccessMode() = ExchangeKitAccessMode.Personal, "personal", "strict"),
+            .Write = Sub(v) ApplyAccessModeSetting(context, v),
+            .DefaultValue = Function() "personal"
+        }
+        Return New SettingGroup(AccessModeGroupId, PersonalTexts.T("access-mode", lang)) With {
+            .InitiallyOpen = False,
+            .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() ExchangeCommands.IsLinkedNow(),
+            .Rows = {modeChoice}
+        }
+    End Function
+
+    Private Shared Sub ApplyAccessModeSetting(context As SettingsContext, value As String)
+        If Not ExchangeCommands.IsLinkedNow() Then Return
+        Dim mode As ExchangeKitAccessMode
+        If String.Equals(value, "personal", StringComparison.OrdinalIgnoreCase) Then
+            mode = ExchangeKitAccessMode.Personal
+        ElseIf String.Equals(value, "strict", StringComparison.OrdinalIgnoreCase) Then
+            mode = ExchangeKitAccessMode.Strict
+        Else
+            Return
+        End If
+        context.Window.Invoke().SetAccessMode(mode)
+    End Sub
 
     Private Shared Function SafeTakesCommands() As Boolean
         Try

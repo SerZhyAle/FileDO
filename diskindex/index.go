@@ -26,6 +26,8 @@ var (
 	ErrNotListed = errors.New("diskindex: folder is not listed")
 	// ErrBadListing is a change that would break the tree.
 	ErrBadListing = errors.New("diskindex: inconsistent change")
+	// ErrTooLarge is an answer whose serialized form would exceed the caller's byte limit.
+	ErrTooLarge = errors.New("diskindex: answer exceeds size limit")
 )
 
 // Entry is one item of a folder listing as the volume reports it. ID is read for

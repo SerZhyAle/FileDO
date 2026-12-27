@@ -27,8 +27,11 @@ const (
 	// ServiceName is the service the client accepts as the pipe's server.
 	ServiceName = "FileDOServ"
 
+	// MaxAnswer is the maximum serialized byte length of a single service answer line.
+	MaxAnswer = 64 << 20
+
 	maxRequest = 64 << 10
-	maxAnswer  = 64 << 20
+	maxAnswer  = MaxAnswer
 	pipeBuffer = 256 << 10 // one read of a long answer; 4 KB reads cost several ms per MB
 )
 
@@ -528,6 +531,7 @@ type Sizes struct {
 	Incomplete   bool                    `json:"incomplete,omitempty"`
 	RootFiles    int64                   `json:"rootFiles"`
 	RootBytes    int64                   `json:"rootBytes"`
+	SkippedLinks *int64                  `json:"skippedLinks,omitempty"` // nil from a service that does not count them
 	Unreadable   []string                `json:"unreadable,omitempty"`
 }
 

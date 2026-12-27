@@ -134,8 +134,9 @@ Friend Module SelfTestTcBars
               TcKeys.ActionOf("cm_NoSuchThing") Is Nothing)
 
         Dim top = s.BarAt(BarPlace.Top)
-        Check("tcbars:top-bar", top IsNot Nothing AndAlso top.Items.Count = 5 AndAlso top.Items(1).Type = BarItemType.Separator,
-              If(top Is Nothing, "none", top.Items.Count.ToString()))
+        Check("tcbars:top-bar", top IsNot Nothing AndAlso top.Items.Count = 5 AndAlso top.Items(1).Type = BarItemType.Separator AndAlso
+              top.Items(0).Icon.EndsWith("Viewer.exe,0", StringComparison.OrdinalIgnoreCase),
+              If(top Is Nothing, "none", top.Items.Count.ToString() & " icon=" & top.Items(0).Icon))
         Check("tcbars:category-bars", Enumerable.Range(1, 5).All(Function(i) s.BarAt(BarPlace.Category, i) IsNot Nothing))
         Dim vertical = s.BarAt(BarPlace.Center)
         Check("tcbars:vertical-bar", vertical IsNot Nothing AndAlso vertical.Items.Count = 7 AndAlso
@@ -244,5 +245,75 @@ Friend Module SelfTestTcBars
         Dim mainProblem As String = Nothing
         Dim badMain = TcReader.Read(junk, Nothing, mainProblem)
         Check("tcreader:refuse-foreign", badMain Is Nothing AndAlso mainProblem = CommanderText.T("tc.bars.notSettingsFile"), mainProblem)
+
+        ' Regression: INI outer double-quotes, doubled-quote program with args, empty cmd with icon, and literal password.
+        Dim edgeTc = Path.Combine(scratch, "tc-bars-edge")
+        Directory.CreateDirectory(edgeTc)
+        File.WriteAllText(Path.Combine(edgeTc, "wincmd.ini"), String.Join(vbCrLf,
+            "[Configuration]", "DarkMode=0",
+            "[Buttonbar]", "Buttonbar=%COMMANDER_PATH%\edge.bar"), unicode)
+        Const Q As String = """"
+        File.WriteAllText(Path.Combine(edgeTc, "edge.bar"), Bar(
+            {t & "Viewer.exe", Q & Q & t & "Viewer.exe" & Q & Q, "DoubleQuoted"},
+            {t & "Viewer.exe", Q & Q & t & "Viewer.exe" & Q & " " & Q & "sample.txt" & Q & Q, "DoubleQuotedArgs"},
+            {t & "Viewer.exe", Q & Q & t & "Viewer.exe" & Q & Q & " /flag", "DoubleQuotedFlag"},
+            {t & "Viewer.exe", "", "EmptyWithIcon"},
+            {"", "cd ", "EmptyCd"},
+            {"", t & "7z.exe", "SecretBtn", "a -pmysecret out.7z file.txt"}), unicode)
+        File.WriteAllText(Path.Combine(edgeTc, "usercmd.ini"), String.Join(vbCrLf,
+            "[em_dq]", "cmd=" & Q & Q & t & "Viewer.exe" & Q & Q & " /u", "menu=DQ",
+            "[em_empty_dq]", "cmd=" & Q & Q & Q & Q,
+            "[em_secret_u]", "cmd=" & t & "7z.exe", "param=a -psecret out.7z a.txt"), Encoding.UTF8)
+        Dim edgeProblem As String = Nothing
+        Dim edgeSet = TcBarReader.Read(Path.Combine(edgeTc, "wincmd.ini"), edgeProblem, Nothing, Function(p) File.Exists(p))
+        Dim edgeTop = edgeSet?.BarAt(BarPlace.Top)
+        Dim edgeLib As New BarLibrary(Path.Combine(scratch, "tc-bars-edge-settings"))
+        Dim edgeApply = If(edgeSet Is Nothing, "not read", TcBarTakeIn.Apply(edgeLib, edgeSet))
+        Dim dqOk = edgeTop IsNot Nothing AndAlso edgeTop.Items.Count = 3 AndAlso
+                   edgeTop.Items(0).Run.Target = t & "Viewer.exe" AndAlso
+                   edgeTop.Items(1).Run.Target = t & "Viewer.exe" AndAlso edgeTop.Items(1).Run.Parameters.Contains("sample.txt") AndAlso
+                   edgeTop.Items(2).Run.Target = t & "Viewer.exe" AndAlso edgeTop.Items(2).Run.Parameters = "/flag"
+        Dim ucmdOk = edgeSet IsNot Nothing AndAlso edgeSet.UserCommands.Count = 1 AndAlso
+                     edgeSet.UserCommands(0).Id = "em_dq" AndAlso
+                     edgeSet.UserCommands(0).Program = t & "Viewer.exe" AndAlso
+                     edgeSet.UserCommands(0).Parameters = "/u"
+        Check("tcbars:double-quotes-empty-and-secret",
+              edgeSet IsNot Nothing AndAlso dqOk AndAlso ucmdOk AndAlso edgeApply Is Nothing AndAlso
+              edgeSet.Dropped.Any(Function(d) d.Contains("EmptyWithIcon")) AndAlso
+              edgeSet.Dropped.Any(Function(d) d.Contains("EmptyCd")) AndAlso
+              edgeSet.Dropped.Any(Function(d) d.Contains("SecretBtn")) AndAlso
+              edgeSet.Dropped.Any(Function(d) d.Contains("em_secret_u")),
+              $"problem={edgeProblem} apply={edgeApply} items={If(edgeTop?.Items.Count, -1)} ucmds={If(edgeSet?.UserCommands.Count, -1)} dropped={If(edgeSet?.Dropped.Count, -1)}")
+
+        ' FILEDO-1623: multi-session bar discovery and selective bars Undo across two synthetic TC sessions.
+        Dim ms2 = Path.Combine(scratch, "tc-bars-session2")
+        Directory.CreateDirectory(ms2)
+        File.WriteAllText(Path.Combine(ms2, "wincmd.ini"), String.Join(vbCrLf,
+            "[Configuration]", "DarkMode=0",
+            "[Buttonbar]", "Buttonbar=%COMMANDER_PATH%\s2.bar"), unicode)
+        File.WriteAllText(Path.Combine(ms2, "s2.bar"), Bar({"", "cm_Copy", "Copy S2"}), Encoding.ASCII)
+        Dim ms2Snap = Directory.GetFiles(ms2).ToDictionary(Function(f) f, Function(f) File.ReadAllBytes(f))
+        Dim savedOverride = TcFolder.DiscoverCandidatesOverride
+        Try
+            TcFolder.DiscoverCandidatesOverride = Function() New List(Of KeyValuePair(Of TcSessionSource, String)) From {
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryUser, tc),
+                New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryMachine, ms2)
+            }
+            Dim sessions = TcFolder.FindAll()
+            Dim s2Problem As String = Nothing
+            Dim s2Set = If(sessions.Count = 2, TcBarReader.Read(sessions(1).MainFile, s2Problem), Nothing)
+            Dim msLib As New BarLibrary(Path.Combine(scratch, "tc-bars-ms-settings"))
+            msLib.SeedStarters()
+            msLib.Load()
+            Dim msBefore = msLib.ExportPart().ToJsonString()
+            Dim msApply = If(s2Set Is Nothing, "missing", TcBarTakeIn.Apply(msLib, s2Set, takeCommands:=False, undoFileName:=SettingsPageAdvanced.AdvancedBarsUndoFile))
+            Dim msAppliedOk = msApply Is Nothing AndAlso msLib.BarAt(BarPlace.Top) IsNot Nothing AndAlso msLib.BarAt(BarPlace.Top).Items.Count = 1
+            Dim msUndoOk = TcBarTakeIn.Undo(msLib, SettingsPageAdvanced.AdvancedBarsUndoFile) AndAlso msLib.ExportPart().ToJsonString() = msBefore
+            Dim msUntouched = ms2Snap.All(Function(kv) File.ReadAllBytes(kv.Key).SequenceEqual(kv.Value))
+            Check("tcbars:multi-session-apply-undo", sessions.Count = 2 AndAlso s2Set IsNot Nothing AndAlso msAppliedOk AndAlso msUndoOk AndAlso msUntouched,
+                  $"sessions={sessions.Count}; apply={msApply}; applied={msAppliedOk}; undo={msUndoOk}; untouched={msUntouched}")
+        Finally
+            TcFolder.DiscoverCandidatesOverride = savedOverride
+        End Try
     End Sub
 End Module

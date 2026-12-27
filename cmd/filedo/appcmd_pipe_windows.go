@@ -6,6 +6,8 @@ import (
 	"os"
 	"syscall"
 
+	"filedo/servwire"
+
 	"github.com/Microsoft/go-winio"
 	"golang.org/x/sys/windows"
 )
@@ -46,14 +48,38 @@ func appCmdDefaultPipePath() string {
 	return `\\.\pipe\` + appCmdPipeName()
 }
 
+// appCmdCheckPipeOwner verifies the server end of a connected command pipe.
+// Replaced only by tests.
+var appCmdCheckPipeOwner = defaultAppCmdCheckPipeOwner
+
+// defaultAppCmdCheckPipeOwner accepts only the current user's SID or the
+// built-in Administrators group SID (for an elevated window).
+func defaultAppCmdCheckPipeOwner(conn net.Conn) bool {
+	var sids []*windows.SID
+	if tok := windows.GetCurrentProcessToken(); tok != 0 {
+		if u, err := tok.GetTokenUser(); err == nil && u.User.Sid != nil {
+			sids = append(sids, u.User.Sid)
+		}
+	}
+	if adminSid, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid); err == nil {
+		sids = append(sids, adminSid)
+	}
+	return servwire.PipeOwnerIs(conn, sids...)
+}
+
 // appCmdDial connects inside the delivery bound of rule 8 (1 s). A pipe that is
 // not there is no first instance; one that stays taken past the bound is busy
 // (rule 10: one command at a time); one that refuses this caller belongs to an
-// elevated first instance.
+// elevated first instance; one owned by another account is closed before the
+// first byte is sent and reported as appCmdWrongOwner.
 func appCmdDial(path string) (net.Conn, appCmdState) {
 	timeout := appCmdDeliveryBound
 	conn, err := winio.DialPipe(path, &timeout)
 	if err == nil {
+		if !appCmdCheckPipeOwner(conn) {
+			_ = conn.Close()
+			return nil, appCmdWrongOwner
+		}
 		return conn, appCmdAnswered
 	}
 	switch {

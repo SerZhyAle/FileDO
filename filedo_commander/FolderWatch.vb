@@ -5,26 +5,42 @@ Option Infer On
 Imports System.IO
 Imports System.Windows.Threading
 
-' Refreshes a panel when its folder changes (FILEDO-0467). One watcher per panel, on the folder shown
-' only. It is made off the screen thread (a sleeping share may take long to answer), and a burst of
-' changes becomes one refresh. A removable or CD drive is never watched: the watcher's open handle
-' would block its safe removal.
+' Refreshes a panel when its folder changes (FILEDO-0467, FILEDO-1614). One watcher per panel, on the
+' folder shown only. It is made off the screen thread (a sleeping share may take long to answer), and a
+' burst of changes becomes one refresh. Network folders also run a periodic fallback poll because SMB
+' shares may refuse FileSystemWatcher or miss remote change notifications. A removable or CD drive is
+' never watched: the watcher's open handle would block its safe removal.
 Public NotInheritable Class FolderWatch
     Implements IDisposable
 
+    Public Shared ReadOnly DefaultNetworkPollInterval As TimeSpan = TimeSpan.FromSeconds(4)
+
     Private ReadOnly _timer As DispatcherTimer
+    Private ReadOnly _pollTimer As DispatcherTimer
     Private ReadOnly _gate As New Object()
     Private _watcher As FileSystemWatcher
     Private _folder As String
 
+    ' The self-test answers a drive's kind here; the default only asks Windows' drive table (no I/O).
+    Friend DriveKindForTest As Func(Of String, DriveType) = Nothing
+
     Public Event Changed As EventHandler
+    Public Event PollTick As EventHandler
 
     Public Sub New(dispatcher As Dispatcher)
         _timer = New DispatcherTimer(DispatcherPriority.Background, dispatcher) With {.Interval = TimeSpan.FromMilliseconds(700)}
         AddHandler _timer.Tick, Sub()
                                     _timer.Stop()
+                                    If _pollTimer.IsEnabled Then
+                                        _pollTimer.Stop()
+                                        _pollTimer.Start()
+                                    End If
                                     RaiseEvent Changed(Me, EventArgs.Empty)
                                 End Sub
+        _pollTimer = New DispatcherTimer(DispatcherPriority.Background, dispatcher) With {.Interval = DefaultNetworkPollInterval}
+        AddHandler _pollTimer.Tick, Sub()
+                                        If _folder IsNot Nothing AndAlso Not _timer.IsEnabled Then RaiseEvent PollTick(Me, EventArgs.Empty)
+                                    End Sub
     End Sub
 
     ' The folder watched now, or Nothing.
@@ -33,6 +49,32 @@ Public NotInheritable Class FolderWatch
             Return _folder
         End Get
     End Property
+
+    ' True while periodic fallback polling is active for the watched network folder.
+    Public ReadOnly Property IsPolling As Boolean
+        Get
+            Return _pollTimer.IsEnabled
+        End Get
+    End Property
+
+    Friend Property PollInterval As TimeSpan
+        Get
+            Return _pollTimer.Interval
+        End Get
+        Set(value As TimeSpan)
+            _pollTimer.Interval = value
+        End Set
+    End Property
+
+    ' Whether a folder lives on a network share (UNC path or mapped network drive).
+    Public Shared Function IsNetworkFolder(folder As String,
+                                           Optional kindOf As Func(Of String, DriveType) = Nothing) As Boolean
+        If String.IsNullOrWhiteSpace(folder) Then Return False
+        Dim root = DriveProbe.RootOf(folder)
+        If root.Length = 0 Then Return False
+        Dim kind = If(root.StartsWith("\\", StringComparison.Ordinal), DriveType.Network, If(kindOf, AddressOf KindOfDrive).Invoke(root))
+        Return kind = DriveType.Network
+    End Function
 
     ' Whether a folder is watched: mode "local" (local disks), "all" (network too) or "never"; never
     ' is a list of folders or drives (";" or a new line between) that are left alone.
@@ -44,7 +86,7 @@ Public NotInheritable Class FolderWatch
         If NetworkDevices.IsDevicesPath(folder) Then Return False
         If WorkingListStore.IsWorkingListPath(folder) Then Return False
         If AddonPlace.IsAddonPath(folder) Then Return False
-        If DevicePlace.IsDevicePath(folder) Then Return False
+        If DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) Then Return False
         For Each part In If(never, "").Split({";"c, vbCr(0), vbLf(0)}, StringSplitOptions.RemoveEmptyEntries)
             Dim skip = part.Trim().TrimEnd("\"c)
             If skip.Length = 0 Then Continue For
@@ -75,8 +117,10 @@ Public NotInheritable Class FolderWatch
         If String.Equals(folder, _folder, StringComparison.OrdinalIgnoreCase) Then Return
         _folder = folder
         _timer.Stop()
+        _pollTimer.Stop()
         DropWatcher()
         If folder Is Nothing Then Return
+        If IsNetworkFolder(folder, DriveKindForTest) Then _pollTimer.Start()
         Task.Run(Sub() Start(folder))
     End Sub
 
@@ -129,6 +173,7 @@ Public NotInheritable Class FolderWatch
     Public Sub Dispose() Implements IDisposable.Dispose
         _folder = Nothing
         _timer.Stop()
+        _pollTimer.Stop()
         DropWatcher()
     End Sub
 End Class

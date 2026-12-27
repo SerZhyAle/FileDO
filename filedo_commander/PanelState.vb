@@ -23,17 +23,24 @@ End Enum
 Public NotInheritable Class PanelTab
     Public Property Folder As String
     Public Property Locked As Boolean
+    Public Property CustomCaption As String = ""
 
-    Public Sub New(folder As String, Optional locked As Boolean = False)
+    Public Sub New(folder As String, Optional locked As Boolean = False, Optional customCaption As String = Nothing)
         Me.Folder = folder
         Me.Locked = locked
+        Me.CustomCaption = If(customCaption, "").Trim()
     End Sub
 
-    ' The tab's caption: the last part of the folder, or the drive ("C:") for a root; at most 32 characters.
+    ' The tab's caption: the custom caption if set, else the last part of the folder, or the drive ("C:") for a root; at most 32 characters.
     Public Function Caption(Optional max As Integer = MaxCaption, Optional driveLetter As Boolean = False) As String
-        Dim text = FolderName(Folder)
-        ' FILEDO-0467: "C: name"; a root already shows its drive.
-        If driveLetter AndAlso Folder IsNot Nothing AndAlso Not WorkingListStore.IsWorkingListPath(Folder) AndAlso Folder.Length > 3 AndAlso Folder(1) = ":"c Then text = Folder.Substring(0, 2) & " " & text
+        Dim text As String
+        If Not String.IsNullOrWhiteSpace(CustomCaption) Then
+            text = CustomCaption.Trim()
+        Else
+            text = FolderName(Folder)
+            ' FILEDO-0467: "C: name"; a root already shows its drive.
+            If driveLetter AndAlso Folder IsNot Nothing AndAlso Not WorkingListStore.IsWorkingListPath(Folder) AndAlso Folder.Length > 3 AndAlso Folder(1) = ":"c Then text = Folder.Substring(0, 2) & " " & text
+        End If
         If text.Length > max Then text = text.Substring(0, max - 2) & ".."
         Return text
     End Function
@@ -44,6 +51,7 @@ Public NotInheritable Class PanelTab
         If String.IsNullOrEmpty(folder) Then Return ""
         If WorkingListStore.IsWorkingListPath(folder) Then Return WorkingListStore.NameOfPlace(folder)
         If String.Equals(folder.TrimEnd("\"c), NetworkDevices.Root, StringComparison.OrdinalIgnoreCase) Then Return CommanderText.T("net.place")
+        If DevicePlace.IsListPath(folder) Then Return DevicePlace.Caption(folder)
         Dim trimmed = folder.TrimEnd("\"c)
         If trimmed.Length = 0 Then Return folder
         Dim name = Path.GetFileName(trimmed)
@@ -53,8 +61,10 @@ Public NotInheritable Class PanelTab
     Public Function ToJson() As JsonObject
         Dim o As New JsonObject()
         ' FILEDO-0446: the names inside a secret container are never written down.
-        o("folder") = SecretPlace.Persisted(Folder)
+        Dim persisted = SecretPlace.Persisted(Folder)
+        o("folder") = persisted
         If Locked Then o("locked") = True
+        If Not String.IsNullOrWhiteSpace(CustomCaption) AndAlso persisted = Folder Then o("caption") = CustomCaption.Trim()
         Return o
     End Function
 
@@ -63,7 +73,7 @@ Public NotInheritable Class PanelTab
         If o Is Nothing Then Return Nothing
         Dim folder = JsonText(o, "folder")
         If String.IsNullOrWhiteSpace(folder) Then Return Nothing
-        Return New PanelTab(folder, JsonFlag(o, "locked"))
+        Return New PanelTab(folder, JsonFlag(o, "locked"), JsonText(o, "caption"))
     End Function
 
     Friend Shared Function JsonText(o As JsonObject, name As String) As String

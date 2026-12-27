@@ -411,3 +411,46 @@ func TestLockRetry_RealWindowsExclusiveLockMoveAndDelete(t *testing.T) {
 		}
 	})
 }
+
+func TestLockError_UnableToRemoveReplaced(t *testing.T) {
+	wrap := func(errno syscall.Errno) error {
+		return &os.LinkError{Op: "replace", Old: `C:\tmp\a.partial`, New: `C:\tmp\a.md`, Err: errno}
+	}
+	if !isLockError(wrap(windows.ERROR_UNABLE_TO_REMOVE_REPLACED)) {
+		t.Fatal("expected ERROR_UNABLE_TO_REMOVE_REPLACED (1175) to be a transient lock error")
+	}
+	if isLockError(wrap(syscall.Errno(1176))) || isLockError(wrap(syscall.Errno(1177))) {
+		t.Fatal("expected ReplaceFileW errors 1176 and 1177 not to be retried as lock errors")
+	}
+	if classifyIOError(wrap(windows.ERROR_UNABLE_TO_REMOVE_REPLACED)) != ioErrEnvironment {
+		t.Fatal("expected ERROR_UNABLE_TO_REMOVE_REPLACED (1175) to classify as ioErrEnvironment")
+	}
+
+	target := filepath.Join(t.TempDir(), "target.md")
+	if err := os.WriteFile(target, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	attempts := 0
+	err := renamePastOpenTarget(context.Background(), target, func() error {
+		attempts++
+		if attempts < 3 {
+			return wrap(windows.ERROR_UNABLE_TO_REMOVE_REPLACED)
+		}
+		return nil
+	})
+	if err != nil || attempts != 3 {
+		t.Fatalf("renamePastOpenTarget(1175): err=%v attempts=%d, want nil after 3 attempts", err, attempts)
+	}
+
+	for _, code := range []syscall.Errno{1176, 1177} {
+		attempts = 0
+		err = renamePastOpenTarget(context.Background(), target, func() error {
+			attempts++
+			return wrap(code)
+		})
+		if !errors.Is(err, code) || attempts != 1 {
+			t.Fatalf("renamePastOpenTarget(%d): err=%v attempts=%d, want immediate return on 1st attempt", code, err, attempts)
+		}
+	}
+}

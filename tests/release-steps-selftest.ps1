@@ -90,6 +90,29 @@ try {
     Check 'a stamp older than a tag is not taken' ((Find-ProvenReleaseVersion $repo $gateFp) -eq '2612171300')
     Add-FileDoLine "$repo\cmd\main.go" 'again'; G add -A; G commit -q -m four
     Check 'a stamp whose inputs changed is not taken' ($null -eq (Find-ProvenReleaseVersion $repo $gateFp))
+
+    # per-page help cache (FILEDO-1774)
+    $help = "$repo\docs\help"
+    foreach ($d in "$help\en", "$help\img", "$repo\docs\kit") { New-FileDoDirectory -Path $d }
+    foreach ($id in 'a', 'b') { foreach ($f in "en\$id.html", "img\$id.en.dark.png", "img\$id.en.light.png") { Set-FileDoText (Join-Path $help $f) $f } }
+    Set-FileDoText "$repo\docs\kit\sza-kit.css" 'css'; G add -A; G commit -q -m help
+    $sh = Get-HelpSharedFingerprint $repo @{}
+    $cacheFile = "$repo\.git\help-pages.json"    # never indexed, as temp\ in the real tree
+    Save-HelpPageCache $cacheFile $sh @{ a = Get-HelpPageFingerprint $help 'a' @('en'); b = Get-HelpPageFingerprint $help 'b' @('en') }
+    Add-FileDoLine "$help\en\a.html" 'fixed'; G add -A; G commit -q -m page
+    Check 'a page fix keeps the shared key' ($sh -eq (Get-HelpSharedFingerprint $repo @{}))
+    $read = Read-HelpPageCache $cacheFile $sh
+    Check 'the fixed page is not reused' ($read['a'] -ne (Get-HelpPageFingerprint $help 'a' @('en')))
+    Check 'the other page is reused' ($read['b'] -eq (Get-HelpPageFingerprint $help 'b' @('en')))
+    Check 'a page with a missing file has no hash' ($null -eq (Get-HelpPageFingerprint $help 'c' @('en')))
+    Add-FileDoLine "$repo\docs\kit\sza-kit.css" 'x'
+    Check 'an uncommitted input refuses the shared key' ($null -eq (Get-HelpSharedFingerprint $repo @{}))
+    G add -A; G commit -q -m css
+    $sh2 = Get-HelpSharedFingerprint $repo @{}
+    Check 'a kit change changes the shared key' ($sh2 -ne $sh)
+    Check 'another shared key reads nothing' ((Read-HelpPageCache $cacheFile $sh2).Count -eq 0)
+    Add-FileDoLine "$repo\cmd\main.go" 'code'; G add -A; G commit -q -m code
+    Check 'a source change changes the shared key' ($sh2 -ne (Get-HelpSharedFingerprint $repo @{}))
 } catch {
     $fails.Add("unexpected error: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)")
 } finally {

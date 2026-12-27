@@ -595,11 +595,21 @@ func TestInspect_UnreadableFolderMarksIncomplete(t *testing.T) {
 	if len(unrL) != 1 || unrL[0].(map[string]interface{})["path"] != "locked" {
 		t.Fatalf("list unreadable list = %v, want locked", unrL)
 	}
+	if unrL[0].(map[string]interface{})["reasonCode"] != "permission" || unrL[0].(map[string]interface{})["reason"] == "" {
+		t.Errorf("list unreadable[0] = %v, want reasonCode=permission and non-empty reason", unrL[0])
+	}
+	if len(ansL.Items) != 1 || ansL.Items[0].ReasonCode != "permission" || ansL.Items[0].Reason == "" {
+		t.Errorf("list items = %+v, want reasonCode=permission and non-empty reason", ansL.Items)
+	}
 
 	// 2. sizes names "locked", marks both overall and folder entry incomplete, exits 12:
 	ansS, rawS, codeS := runJSONDispatch(t, "sizes", tmp, "--json")
 	if codeS != 12 || ansS.Data["incomplete"] != true {
 		t.Fatalf("sizes unreadable: code=%d raw=%s", codeS, rawS)
+	}
+	unrS := ansS.Data["unreadable"].([]interface{})
+	if len(unrS) != 1 || unrS[0].(map[string]interface{})["reasonCode"] != "permission" || unrS[0].(map[string]interface{})["reason"] == "" {
+		t.Errorf("sizes unreadable[0] = %v, want reasonCode=permission and non-empty reason", unrS)
 	}
 	foundLocked := false
 	for _, rawF := range ansS.Data["folders"].([]interface{}) {
@@ -630,7 +640,7 @@ func TestInspect_HelpAndManifestAndBatch(t *testing.T) {
 
 	// Manifest lists list, sizes, hash:
 	var m appCmdManifest
-	if err := json.Unmarshal(appCmdManifestBytes, &m); err != nil {
+	if err := json.Unmarshal(appCmdManifestBytes(), &m); err != nil {
 		t.Fatalf("unmarshal embedded manifest: %v", err)
 	}
 	seen := map[string]appCmdFamilyOp{}
@@ -691,5 +701,71 @@ func TestHash_ListKeepsANameEndingInASpace(t *testing.T) {
 	}
 	if _, raw, code := runJSONDispatch(t, "hash", filepath.Join(root, "plain"), "--check", list, "--json"); code != 0 {
 		t.Fatalf("one file: code=%d raw=%s", code, raw)
+	}
+}
+
+func TestInspect_InvalidPathSyntaxVsMissingTarget(t *testing.T) {
+	t.Setenv("FILEDO_STATE_DIR", t.TempDir())
+	tmp := t.TempDir()
+	missing := filepath.Join(tmp, "nonexistent-dir-99999")
+
+	// 1. Well-formed missing directory stays exit 11, not-proven, target-missing.
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"list", []string{"list", missing, "--depth", "1", "--type", "file", "--json", "nohist"}},
+		{"sizes", []string{"sizes", missing, "--depth", "1", "--json", "nohist"}},
+	} {
+		ans, raw, code := runJSONDispatch(t, tc.args...)
+		if code != 11 || ans.Status != "not-proven" || ans.Verdict != string(VerdictNotProven) || ans.Reason != "target-missing" {
+			t.Errorf("%s missing: code=%d status=%q verdict=%q reason=%q raw=%s", tc.name, code, ans.Status, ans.Verdict, ans.Reason, raw)
+		}
+	}
+
+	// 2. Syntactically invalid Windows paths return exit 10, refused, bad-argument.
+	for _, bad := range []string{
+		filepath.Join(tmp, "bad|name"),
+		filepath.Join(tmp, "bad<name"),
+		filepath.Join(tmp, "bad\x00name"),
+	} {
+		for _, tc := range []struct {
+			name string
+			args []string
+		}{
+			{"list", []string{"list", bad, "--depth", "1", "--type", "file", "--json", "nohist"}},
+			{"sizes", []string{"sizes", bad, "--depth", "1", "--json", "nohist"}},
+		} {
+			ans, raw, code := runJSONDispatch(t, tc.args...)
+			if code != 10 || ans.Status != "refused" || ans.Verdict != string(VerdictNotProven) || ans.Reason != reasonBadArgument {
+				t.Errorf("%s bad=%q: code=%d status=%q verdict=%q reason=%q raw=%s", tc.name, bad, code, ans.Status, ans.Verdict, ans.Reason, raw)
+			}
+		}
+	}
+
+	// 3. Multi-target list with an invalid-syntax path returns exit 10, refused, bad-argument.
+	badMany := filepath.Join(tmp, "bad|name")
+	ansMany, rawMany, codeMany := runJSONDispatch(t, "list", tmp, badMany, "--depth", "1", "--json", "nohist")
+	if codeMany != 10 || ansMany.Status != "refused" || ansMany.Reason != reasonBadArgument {
+		t.Fatalf("list many bad path: code=%d status=%q reason=%q raw=%s", codeMany, ansMany.Status, ansMany.Reason, rawMany)
+	}
+	roots, ok := ansMany.Data["roots"].([]interface{})
+	if !ok || len(roots) != 2 {
+		t.Fatalf("list many roots = %#v, want 2 entries (%s)", ansMany.Data["roots"], rawMany)
+	}
+	if roots[0].(map[string]interface{})["status"] != "listed" || roots[1].(map[string]interface{})["status"] != "unreadable" {
+		t.Errorf("list many root statuses = [%v, %v], want [listed, unreadable]",
+			roots[0].(map[string]interface{})["status"], roots[1].(map[string]interface{})["status"])
+	}
+	badRoot := roots[1].(map[string]interface{})
+	if badRoot["reasonCode"] != reasonBadArgument || badRoot["reason"] == "" {
+		t.Errorf("list many bad root = %v, want reasonCode=%q and non-empty reason", badRoot, reasonBadArgument)
+	}
+	unrMany := ansMany.Data["unreadable"].([]interface{})
+	if len(unrMany) != 1 || unrMany[0].(map[string]interface{})["reasonCode"] != reasonBadArgument || unrMany[0].(map[string]interface{})["reason"] == "" {
+		t.Errorf("list many unreadable = %v, want reasonCode=%q and non-empty reason", unrMany, reasonBadArgument)
+	}
+	if len(ansMany.Items) != 1 || ansMany.Items[0].ReasonCode != reasonBadArgument || ansMany.Items[0].Reason == "" {
+		t.Errorf("list many items = %+v, want reasonCode=%q and non-empty reason", ansMany.Items, reasonBadArgument)
 	}
 }

@@ -14,6 +14,86 @@ import (
 	"filedo/statedir"
 )
 
+// Inspect both physical files for leaks, including bytes the merged reader skips.
+func rawTestHistory(t *testing.T, dir string) []byte {
+	t.Helper()
+	var raw []byte
+	for _, name := range []string{"history.json", historyPendingName} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw = append(raw, data...)
+		raw = append(raw, '\n')
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		t.Fatal("no history was recorded")
+	}
+	return raw
+}
+
+func clearTestHistory(t *testing.T, dir string) {
+	t.Helper()
+	for _, name := range []string{"history.json", historyPendingName} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestHistorySaveFoldsDueJournal(t *testing.T) {
+	hist, pending := journalDir(t)
+	first := journalEntry("first")
+	first.Timestamp = first.Timestamp.Add(-2 * historyFoldInterval)
+	if err := saveToHistory(first); err != nil {
+		t.Fatal(err)
+	}
+	journalBackdate(t, pending)
+	if err := saveToHistory(journalEntry("second")); err != nil {
+		t.Fatal(err)
+	}
+	var entries []HistoryEntry
+	if err := json.Unmarshal(mustReadFile(t, hist), &entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 || entries[0].Command != "first" || entries[1].Command != "second" {
+		t.Fatalf("due fold: %+v", entries)
+	}
+}
+
+func TestHistoryDeferredUntilUndo(t *testing.T) {
+	dir := isolateRunCards(t)
+	for _, undo := range []*outcomeUndo{nil, {Available: true}, {RunID: 1}} {
+		if err := saveToHistory(HistoryEntry{Timestamp: time.Now(), Command: "list", Undo: undo}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := filepath.Join(dir, "history.json")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("ordinary saves touched history.json: %v", err)
+	}
+	if len(readTestHistory(t)) != 3 {
+		t.Fatal("pending entries are missing")
+	}
+	entry := HistoryEntry{Timestamp: time.Now(), Command: "copy", Undo: &outcomeUndo{Available: true, RunID: 42}}
+	if err := saveToHistory(entry); err != nil {
+		t.Fatal(err)
+	}
+	var entries []HistoryEntry
+	if err := json.Unmarshal(mustReadFile(t, path), &entries); err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 4 || entries[3].Undo == nil || entries[3].Undo.RunID != 42 {
+		t.Fatalf("immediate history: %+v", entries)
+	}
+	if _, err := os.Stat(filepath.Join(dir, historyPendingName)); !os.IsNotExist(err) {
+		t.Fatalf("pending journal after forced fold: %v", err)
+	}
+}
+
 // TestHistoryCorruptFileIsPreserved is CLI-16: a history.json that does not
 // parse is set aside, never overwritten by the next run's single entry.
 func TestHistoryCorruptFileIsPreserved(t *testing.T) {
@@ -34,6 +114,9 @@ func TestHistoryCorruptFileIsPreserved(t *testing.T) {
 		t.Fatalf("saveToHistory: %v", err)
 	}
 
+	if err := foldPendingHistory(hist, nil, true); err != nil {
+		t.Fatal(err)
+	}
 	matches, _ := filepath.Glob(filepath.Join(dir, "history.json.corrupt-*"))
 	if len(matches) != 1 {
 		t.Fatalf("want exactly one history.json.corrupt-* file, got %v", matches)
@@ -70,10 +153,7 @@ func TestHistoryConcurrentWriters(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
-	var entries []HistoryEntry
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(dir, "history.json")), &entries); err != nil {
-		t.Fatal(err)
-	}
+	entries := readTestHistory(t)
 	if len(entries) != n {
 		t.Fatalf("history holds %d entries after %d concurrent writes", len(entries), n)
 	}
@@ -102,10 +182,7 @@ func TestHistoryImportsLegacyFileOnce(t *testing.T) {
 	if err := saveToHistory(HistoryEntry{Timestamp: time.Now(), Command: "new"}); err != nil {
 		t.Fatal(err)
 	}
-	var entries []HistoryEntry
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(stateDir, "history.json")), &entries); err != nil {
-		t.Fatal(err)
-	}
+	entries := readTestHistory(t)
 	if len(entries) != 2 || entries[0].Command != "old" || entries[1].Command != "new" {
 		t.Fatalf("want the imported entry then the new one, got %+v", entries)
 	}
@@ -133,10 +210,7 @@ func TestHistoryOverrideDirDoesNotImportLegacy(t *testing.T) {
 	if err := saveToHistory(HistoryEntry{Timestamp: time.Now(), Command: "new"}); err != nil {
 		t.Fatal(err)
 	}
-	var entries []HistoryEntry
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(stateDir, "history.json")), &entries); err != nil {
-		t.Fatal(err)
-	}
+	entries := readTestHistory(t)
 	if len(entries) != 1 || entries[0].Command != "new" {
 		t.Fatalf("want only the new entry, got %+v", entries)
 	}
@@ -151,7 +225,7 @@ func TestHelpWritesNoHistory(t *testing.T) {
 	for _, args := range [][]string{{"help"}, {"?"}, {"hist"}} {
 		wd := t.TempDir()
 		out, _ := run(t, wd, args...)
-		if exists(filepath.Join(wd, "history.json")) {
+		if exists(filepath.Join(wd, "history.json")) || exists(filepath.Join(wd, historyPendingName)) {
 			t.Errorf("filedo %v wrote history.json:\n%s", args, out)
 		}
 	}
@@ -182,10 +256,7 @@ func TestHistoryCanonicalCommandTargetKindAndOutcome(t *testing.T) {
 	hl2.SetOutcome("info", "Not proven", 11, "target-missing", `target "missing-item" does not exist`)
 	hl2.Finish()
 
-	var entries []HistoryEntry
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(stateDir, "history.json")), &entries); err != nil {
-		t.Fatalf("unmarshal history.json: %v", err)
-	}
+	entries := readTestHistory(t)
 	if len(entries) != 2 {
 		t.Fatalf("entries len=%d, want 2: %+v", len(entries), entries)
 	}
@@ -252,10 +323,7 @@ func TestHistoryUnifiedOutcomeFeed(t *testing.T) {
 		t.Fatalf("unmarshal machineAnswer: %v\nraw: %s", err, jsonBuf.String())
 	}
 
-	var entries []HistoryEntry
-	if err := json.Unmarshal(mustReadFile(t, filepath.Join(stateDir, "history.json")), &entries); err != nil {
-		t.Fatalf("unmarshal history.json: %v", err)
-	}
+	entries := readTestHistory(t)
 	if len(entries) != 1 {
 		t.Fatalf("entries len=%d, want 1", len(entries))
 	}
@@ -374,7 +442,7 @@ func TestHistoryPrivacyScreeningAndErrorPreservation(t *testing.T) {
 	finishRun()
 	hl.Finish()
 
-	rawHist := string(mustReadFile(t, filepath.Join(stateDir, "history.json")))
+	rawHist := string(rawTestHistory(t, stateDir))
 	if strings.Contains(rawHist, "TopSecret123") {
 		t.Fatalf("password leaked into history.json:\n%s", rawHist)
 	}
@@ -390,9 +458,9 @@ func TestHistoryPrivacyScreeningAndErrorPreservation(t *testing.T) {
 		t.Errorf("live --json answer should keep full restored path, got %+v", ans.Artifacts)
 	}
 
-	var entries []HistoryEntry
-	if err := json.Unmarshal([]byte(rawHist), &entries); err != nil || len(entries) != 1 {
-		t.Fatalf("unmarshal history.json: err=%v len=%d", err, len(entries))
+	entries := readTestHistory(t)
+	if len(entries) != 1 {
+		t.Fatalf("want one history entry, got %d", len(entries))
 	}
 	if entries[0].Artifacts["restored"] != `C:\vault` {
 		t.Errorf("history artifact should store parent dir only, got %+v", entries[0].Artifacts)

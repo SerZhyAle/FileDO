@@ -501,6 +501,8 @@ func failureExitCode(err error) int {
 			return 13
 		case errDeviceNotConnected, errCRC, errSeek, errSectorNotFound, errWriteFault, errReadFault, errGenFailure, errDeviceHardwareError, errIODevice, errDiskOperationFailed:
 			return 14
+		case errInvalidName, errBadPathname:
+			return 10
 		case errFileNotFound, errPathNotFound, errInvalidDrive, errNotReady, errNoMediaInDrive, errCantAccessFile:
 			return 11
 		}
@@ -764,6 +766,9 @@ func mergeLockedOutcomeItem(items *[]outcomeItem, moreItems *int, item outcomeIt
 					if item.Reason != "" {
 						(*items)[i].Reason = item.Reason
 					}
+					if item.ReasonCode != "" {
+						(*items)[i].ReasonCode = item.ReasonCode
+					}
 					if len(item.Holders) > 0 {
 						(*items)[i].Holders = item.Holders
 					}
@@ -773,6 +778,9 @@ func mergeLockedOutcomeItem(items *[]outcomeItem, moreItems *int, item outcomeIt
 					return
 				}
 				if item.Kind == "locked" {
+					if (*items)[i].ReasonCode == "" && item.ReasonCode != "" {
+						(*items)[i].ReasonCode = item.ReasonCode
+					}
 					if len(item.Holders) > 0 {
 						(*items)[i].Holders = item.Holders
 					}
@@ -896,10 +904,17 @@ func runRecordLockConflict(path string, holders []waitHolder, retries int, waite
 // full; additional items increment moreItems. Inside a batch step it records on
 // the active lineOutcome so step items stay isolated from batch-level items.
 func runItem(kind, path, reason string) {
+	runItemWithReasonCode(kind, path, reason, "")
+}
+
+// runItemWithReasonCode records one item together with an optional closed
+// machine reasonCode token beside its human-readable reason text.
+func runItemWithReasonCode(kind, path, reason, reasonCode string) {
 	item := outcomeItem{
-		Kind:   kind,
-		Path:   redactCredentialText(path),
-		Reason: redactCredentialText(reason),
+		Kind:       kind,
+		Path:       redactCredentialText(path),
+		Reason:     redactCredentialText(reason),
+		ReasonCode: reasonCode,
 	}
 	currentRun.mu.Lock()
 	defer currentRun.mu.Unlock()
@@ -1636,7 +1651,7 @@ func emitTextOutcome(command string, v Verdict, exitCode int, reason, failureMes
 	command = typedCommand(command, os.Args[1:])
 	if exitCode != 0 {
 		hint := plainTextErrorHint(command, exitCode, reason, failureMessage)
-		if swallowed := swallowedQuoteHint(os.Args[1:]); swallowed != "" && (reason == reasonBadArgument || reason == "target-missing") {
+		if swallowed := swallowedQuoteHint(os.Args[1:]); swallowed != "" && (reason == reasonBadArgument || reason == reasonUnknownVerb || reason == "target-missing" || reason == reasonArchiveMissing) {
 			hint = swallowed
 		}
 		if hint != "" {
@@ -1879,6 +1894,15 @@ func runStopRequested() bool {
 func usageFailure(command string, args []string, format string, a ...interface{}) {
 	beginRun(runActs, command, "", args)
 	err := exitClassf(10, format, a...)
+	runFailure(err)
+	fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
+	printedUsageError = err.Error()
+}
+
+// usageRefusal is usageFailure with the reason token the answer carries.
+func usageRefusal(command string, args []string, reason, format string, a ...interface{}) {
+	beginRun(runActs, command, "", args)
+	err := &jsonRefusalError{code: 10, reason: reason, err: fmt.Errorf(format, a...)}
 	runFailure(err)
 	fmt.Fprintf(os.Stderr, "Error: %s\n", formatCLIError(err))
 	printedUsageError = err.Error()

@@ -3,13 +3,14 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -30,7 +31,9 @@ type mcpTarget struct {
 	name        string
 	many        bool
 	ranged      bool // each path is an object {path, lines}: `--lines` belongs to the file before it
+	manifest    bool // a list of {src, dst, expectSha256}: handed over as the `--map-from` file
 	required    bool
+	flag        string // not positional: each path is glued to this flag
 	description string
 }
 
@@ -40,11 +43,12 @@ type mcpFunc struct {
 	command     string // id in the command database
 	description string // empty: the summary of the command database
 	targets     []mcpTarget
-	params      []string // ids of the command's parameters or shared options
-	required    []string // of params
-	fixed       []string // words every call gets
-	readOnly    bool     // runs with nohist: no history entry
-	noDevice    bool     // drive roots and raw devices are refused
+	params      []string          // ids of the command's parameters or shared options
+	required    []string          // of params
+	fixed       []string          // words every call gets
+	texts       map[string]string // shorter descriptions of params than the command database has
+	readOnly    bool              // runs with nohist: no history entry
+	noDevice    bool              // drive roots and raw devices are refused
 }
 
 // mcpTool is one function ready to serve: what the client sees and how its arguments become a command line.
@@ -63,19 +67,26 @@ type mcpParam struct {
 }
 
 var (
-	mcpOnePath    = mcpTarget{name: "path", required: true, description: "File or folder; a relative path starts at the server's working folder."}
+	// checksum and file_info take one of the two (FILEDO-1610).
+	mcpItemPath   = mcpTarget{name: "path", description: "File or folder; a relative path starts at the server's working folder. Give path or paths, not both."}
+	mcpItemPaths  = mcpTarget{name: "paths", many: true, description: "Several items in one call; one row each."}
 	mcpFolderPath = mcpTarget{name: "path", required: true, description: "Folder or share; a relative path starts at the server's working folder."}
-	mcpSources    = mcpTarget{name: "sources", many: true, required: true, description: "Files or folders to take."}
-	mcpDest       = mcpTarget{name: "destination", description: "Folder to put sources into (created when missing); each keeps its own name. Give destination or to, not both."}
-	mcpExactTo    = mcpTarget{name: "to", description: "Exact target path for one source (rename or copy under a new name). Give destination or to, not both."}
+	// `list` takes one of the two; `path` stays for the callers that hold it (FILEDO-1552).
+	mcpListPath  = mcpTarget{name: "path", description: "Folder or share; a relative path starts at the server's working folder. Give path or paths, not both."}
+	mcpListPaths = mcpTarget{name: "paths", many: true, description: "Several folders in one call; each entry names its folder in root."}
+	mcpSources   = mcpTarget{name: "sources", many: true, required: true, description: "Files or folders to take."}
+	mcpDest      = mcpTarget{name: "destination", description: "Folder to put sources into (created when missing); each keeps its own name. Give destination or to, not both."}
+	mcpExactTo   = mcpTarget{name: "to", description: "Exact target path for one source (rename or copy under a new name). Give destination or to, not both."}
+	mcpPairs     = mcpTarget{name: "items", many: true, manifest: true, required: true, description: "File pairs; each dst is the exact target file."}
 )
 
 var mcpFuncs = []mcpFunc{
 	{name: "sizes", title: "Folder sizes", command: "sizes", targets: []mcpTarget{mcpFolderPath},
 		params: []string{"depth", "limit"}, readOnly: true, noDevice: true},
-	{name: "list", title: "List files", command: "list", targets: []mcpTarget{mcpFolderPath},
-		params: []string{"name", "newer", "older", "min-size", "max-size", "type", "depth", "sort", "asc", "desc", "limit"}, readOnly: true},
-	{name: "checksum", title: "Checksum", command: "hash", targets: []mcpTarget{mcpOnePath},
+	{name: "list", title: "List files", command: "list", targets: []mcpTarget{mcpListPath, mcpListPaths},
+		params: []string{"name", "newer", "older", "min-size", "max-size", "type", "depth", "sort", "asc", "desc", "limit", "links", "exclude-hidden", "summary-only", "hash", "fingerprint"}, readOnly: true,
+		texts: map[string]string{"summary-only": "Totals only, no rows.", "hash": "Checksum per file.", "fingerprint": "fp1: SHA-256 tree fingerprint."}},
+	{name: "checksum", title: "Checksum", command: "hash", targets: []mcpTarget{mcpItemPath, mcpItemPaths},
 		description: "SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 of a file or of the files of a folder; `expect` checks one file against a known value. Read-only.",
 		params:      []string{"algo", "expect"}, readOnly: true},
 	{name: "compare", title: "Compare", command: "compare",
@@ -90,32 +101,77 @@ var mcpFuncs = []mcpFunc{
 		params:      []string{"pattern", "context", "regex", "ignore-case", "name", "exclude", "depth", "newer", "encoding", "max-matches", "files-only", "binary"},
 		required:    []string{"pattern"}, readOnly: true, noDevice: true},
 	{name: "read_text", title: "Read text", command: "read-text",
-		description: "Read text files or parts of them, as UTF-8. An unreadable file is named; the others still arrive. The answer holds up to 1 MB unless `max-bytes` says otherwise. Read-only.",
-		targets:     []mcpTarget{{name: "files", many: true, ranged: true, required: true, description: "Files to read."}},
-		params:      []string{"head", "tail", "offset", "length", "max-bytes", "encoding"}, fixed: []string{"--only=text"}, readOnly: true},
+		description: "Read text files or parts of them, as UTF-8; an unreadable file is named, the others arrive. Up to 1 MB unless `max-bytes`. Read-only.",
+		targets: []mcpTarget{{name: "files", many: true, ranged: true, description: "Files to read, or from-dir."},
+			{name: "from-dir", many: true, flag: "--from-dir", description: "Folders whose files to read."}},
+		params: []string{"head", "tail", "offset", "length", "max-bytes", "encoding", "keep-eol", "base64", "only", "if-exists", "include-stat", "name", "exclude-dir", "max-files"},
+		fixed:  []string{"--only=text"}, readOnly: true,
+		texts: map[string]string{"keep-eol": "Keep line endings.", "base64": "Exact bytes, binary too.", "only": "Default text.",
+			"if-exists": "A missing file is a row, not an error.", "include-stat": "Add modTime and kind.",
+			"name": "from-dir: file globs.", "exclude-dir": "from-dir: folders to skip.", "max-files": "from-dir: file cap."}},
+	// `archive extract` writes files unless it has `--text` or `--base64`. commandLine always gives it one of the
+	// two, and beside them the command refuses every option that writes; `out`, `to` and `replace` are not offered.
+	{name: "read_archive", title: "Read archive entries", command: "archive.extract",
+		description: "Read files inside a zip (apk, jar, msix too) as UTF-8 text, or exact bytes, CRC checked, without unpacking it. Up to 1 MB unless `max-bytes`. Read-only.",
+		targets:     []mcpTarget{{name: "path", required: true, description: "Zip file."}},
+		params:      []string{"entry", "encoding", "max-bytes", "base64"}, required: []string{"entry"},
+		fixed: []string{"--text"}, readOnly: true, noDevice: true,
+		texts: map[string]string{"entry": "Paths inside the archive.", "encoding": "Explicit input encoding.", "base64": "Exact bytes, binary too."}},
 	{name: "replace_text", title: "Replace text", command: "replace-text",
 		targets: []mcpTarget{{name: "paths", many: true, required: true, description: "Text files or wildcard patterns to change."}},
-		params:  []string{"pairs", "regex", "dry-run"}, required: []string{"pairs"}},
+		params:  []string{"pairs", "regex", "dry-run"}, required: []string{"pairs"}, fixed: []string{"--no-undo"}},
+	{name: "write_text", title: "Write text", command: "write-text",
+		description: "Write one file (path) or many (writes) atomically; every item is checked before the first write. No undo.",
+		targets:     []mcpTarget{{name: "path", description: "File to write."}}, // writes and mode: mcpWriteTextSchema
+		params:      []string{"text", "base64", "create-parents", "if-changed"},
+		texts:       map[string]string{"create-parents": "Make missing folders.", "if-changed": "Leave an identical file alone."}},
 	{name: "copy", title: "Copy", command: "copy", targets: []mcpTarget{mcpSources, mcpDest, mcpExactTo},
-		params: []string{"replace", "dry-run"}},
+		params: []string{"replace", "dry-run"}, fixed: []string{"--permanent"}},
 	{name: "move", title: "Move", command: "move",
-		description: "Move files or folders and return an undo run number. Without `yes` nothing is moved and the answer asks for confirmation; `replace` moves overwritten targets to the Recycle Bin.",
+		description: "Move files or folders without using the Recycle Bin. Without `yes` nothing is moved and the answer asks for confirmation; `replace` overwrites existing targets.",
 		targets:     []mcpTarget{mcpSources, mcpDest, mcpExactTo},
-		params:      []string{"replace", "yes", "dry-run"}},
-	{name: "delete", title: "Delete to the Recycle Bin", command: "delete",
-		description: "Move files, folders or wildcard patterns to the Recycle Bin and return an undo run number. Without `yes` nothing is deleted and the answer asks for confirmation; where there is no Recycle Bin the call is refused.",
+		params:      []string{"replace", "yes", "dry-run"}, fixed: []string{"--permanent"}},
+	{name: "copy_batch", title: "Copy pairs", command: "copy", targets: []mcpTarget{mcpPairs},
+		description: "Copy many files, each to its own exact path, in one call. All pairs are checked before the first write; data.files answers for each.",
+		params:      []string{"create-parents", "replace", "verify-sha256", "dry-run"}, fixed: []string{"--permanent"},
+		texts: mcpBatchTexts},
+	{name: "move_batch", title: "Move pairs", command: "move", targets: []mcpTarget{mcpPairs},
+		description: "Move many files, each to its own exact path, in one call, without the Recycle Bin. Needs `yes`; data.files answers for each pair.",
+		params:      []string{"create-parents", "replace", "verify-sha256", "yes", "dry-run"}, fixed: []string{"--permanent"},
+		texts: mcpBatchTexts},
+	{name: "delete", title: "Delete", command: "delete",
+		description: "Permanently delete files, folders or wildcard patterns (does not use the Recycle Bin). Without `yes` nothing is deleted and the answer asks for confirmation.",
 		targets:     []mcpTarget{{name: "paths", many: true, required: true, description: "Files, folders or wildcard patterns to delete."}},
-		params:      []string{"yes", "dry-run"}},
+		params:      []string{"yes", "dry-run", "allow-missing"}, fixed: []string{"--permanent"},
+		texts: map[string]string{"allow-missing": "Skip missing items."}},
 	{name: "undo", title: "Undo", command: "undo",
 		description: "Without `run-id`, list the runs that can be undone. With it, restore that run.",
 		params:      []string{"run-id", "limit", "all", "dry-run"}},
 	{name: "wait", title: "Wait", command: "wait",
-		targets:  []mcpTarget{{name: "path", description: "File or folder of the condition; leave out when waiting for `pid` only."}},
-		params:   []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "allow-missing", "timeout", "poll"},
-		required: []string{"timeout"}, readOnly: true},
-	{name: "file_info", title: "File information", command: "info", targets: []mcpTarget{mcpOnePath},
+		description: "Wait for a file, folder, text, PID or port, with timeout. Read-only.",
+		targets:     []mcpTarget{{name: "path", description: "File or folder; omit for `pid` only."}},
+		params:      []string{"exists", "absent", "stable", "unlocked", "contains", "from-start", "pid", "any", "all", "allow-missing", "port", "while-pid", "listen-pid", "timeout", "poll"},
+		required:    []string{"timeout"}, readOnly: true,
+		texts: map[string]string{
+			"exists":        "Path exists.",
+			"absent":        "Path gone.",
+			"stable":        "Size stable.",
+			"unlocked":      "File unlocked.",
+			"from-start":    "From byte 0.",
+			"pid":           "PID(s) to exit.",
+			"any":           "Any PID exits.",
+			"all":           "All PIDs (default); or contains from start.",
+			"allow-missing": "Missing PID counts as exited.",
+			"port":          "TCP host:port.",
+			"while-pid":     "Port owner PID.",
+			"listen-pid":    "PID to listen.",
+			"timeout":       "Max wait.",
+			"poll":          "Poll step.",
+		}},
+	{name: "file_info", title: "File information", command: "info", targets: []mcpTarget{mcpItemPath, mcpItemPaths},
 		description: "Information on a file, folder or share; `hash` and `text` probe a file. Read-only.",
-		params:      []string{"hash", "text"}, readOnly: true, noDevice: true},
+		params:      []string{"hash", "text", "only", "allow-missing"}, readOnly: true, noDevice: true,
+		texts: map[string]string{"only": "Answer fields, such as size,modTime,version.", "allow-missing": "A missing item is a row, not an error."}},
 	{name: "processes", title: "Processes", command: "query.processes",
 		params: []string{"name", "pid", "details", "modules", "threads"}, readOnly: true},
 	{name: "past", title: "Past activity", command: "query.past",
@@ -124,6 +180,8 @@ var mcpFuncs = []mcpFunc{
 		targets: []mcpTarget{{name: "paths", many: true, required: true, description: "Files or folders to check."}},
 		params:  []string{"resolve"}, readOnly: true},
 }
+
+var mcpBatchTexts = map[string]string{"create-parents": "Make missing folders.", "verify-sha256": "Compare SHA-256 after writing."}
 
 var (
 	mcpToolsOnce sync.Once
@@ -174,6 +232,13 @@ func mcpBuildTools() ([]mcpTool, error) {
 					"additionalProperties": false,
 				}
 			}
+			if target.manifest {
+				text := map[string]interface{}{"type": "string"}
+				p["items"] = map[string]interface{}{
+					"type": "object", "properties": map[string]interface{}{"src": text, "dst": text, "expectSha256": text},
+					"required": []string{"src", "dst"}, "additionalProperties": false,
+				}
+			}
 			properties[target.name] = p
 			if target.required {
 				required = append(required, target.name)
@@ -184,8 +249,14 @@ func mcpBuildTools() ([]mcpTool, error) {
 			if !ok {
 				return nil, fmt.Errorf("function %s: the command database has no parameter %q of %q", f.name, id, f.command)
 			}
+			if short := f.texts[id]; short != "" {
+				description = short
+			}
 			t.params[id] = param
 			properties[id] = mcpParamSchema(id, param, description)
+		}
+		if f.command == "write-text" {
+			mcpWriteTextSchema(properties)
 		}
 		required = append(required, f.required...)
 		t.inputSchema = map[string]interface{}{"type": "object", "properties": properties, "additionalProperties": false}
@@ -255,12 +326,40 @@ func mcpParamSchema(id string, p mcpParam, description string) map[string]interf
 	return s
 }
 
-var mcpConsoleHint = regexp.MustCompile(` \((?:--[^()]*|min [0-9]+)\)`)
+var mcpConsoleHint = newLazyRegexp(` \((?:--[^()]*|min [0-9]+)\)`)
 
 // errMcpUnknownArgument is a name that is not in the table: the request itself is wrong (-32602).
 var errMcpUnknownArgument = errors.New("unknown argument")
 
-// arguments reads the arguments object and refuses every name the table does not have.
+// mcpArgAliases maps unambiguous singular/plural caller aliases onto canonical
+// schema property names without changing the advertised tool schemas.
+var mcpArgAliases = map[string]map[string]string{
+	"list":         {"summary_only": "summary-only"},
+	"copy":         {"source": "sources"},
+	"move":         {"source": "sources"},
+	"delete":       {"path": "paths", "allow_missing": "allow-missing"},
+	"find_text":    {"path": "paths"},
+	"replace_text": {"path": "paths"},
+	"exists":       {"path": "paths"},
+	"write_text":   {"create_parents": "create-parents", "if_changed": "if-changed"},
+	"read_text": {"file": "files", "path": "files", "paths": "files",
+		"keep_eol": "keep-eol", "max_bytes": "max-bytes", "max_file_bytes": "max-bytes",
+		"if_exists": "if-exists", "allow_missing": "if-exists", "include_stat": "include-stat",
+		"from_dirs": "from-dir", "from_dir": "from-dir", "exclude_dir": "exclude-dir", "max_files": "max-files"},
+}
+
+// mcpExclusiveArgs lists canonical parameter pairs that may never appear together.
+var mcpExclusiveArgs = map[string][][2]string{
+	"list": {{"path", "paths"}},
+	"copy": {{"destination", "to"}},
+	"move": {{"destination", "to"}},
+	// The command refuses --from-dir beside file paths (FILEDO-1741).
+	"read_text": {{"files", "from-dir"}},
+}
+
+// arguments reads the arguments object, normalizes unambiguous aliases and
+// parameter shapes, rejects conflicting pairs, and refuses every name the table
+// does not have.
 func (t mcpTool) arguments(raw json.RawMessage) (map[string]json.RawMessage, error) {
 	a := map[string]json.RawMessage{}
 	if len(raw) > 0 {
@@ -268,21 +367,221 @@ func (t mcpTool) arguments(raw json.RawMessage) (map[string]json.RawMessage, err
 			return nil, fmt.Errorf("%w: arguments must be an object", errMcpUnknownArgument)
 		}
 	}
-	properties := t.inputSchema["properties"].(map[string]interface{})
 	for name, value := range a {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			delete(a, name)
+		}
+	}
+	if err := t.normalizeArguments(a); err != nil {
+		return nil, err
+	}
+	properties := t.inputSchema["properties"].(map[string]interface{})
+	for name := range a {
 		if _, ok := properties[name]; !ok {
 			return nil, fmt.Errorf("%w %q of %s", errMcpUnknownArgument, name, t.name)
-		}
-		if string(value) == "null" {
-			delete(a, name)
 		}
 	}
 	return a, nil
 }
 
+func (t mcpTool) normalizeArguments(a map[string]json.RawMessage) error {
+	if aliases := mcpArgAliases[t.name]; len(aliases) > 0 {
+		origin := map[string]string{}
+		for _, name := range slices.Sorted(maps.Keys(a)) {
+			canon := name
+			if target, ok := aliases[name]; ok {
+				canon = target
+			}
+			if prev, exists := origin[canon]; exists {
+				return fmt.Errorf("conflicting arguments %q and %q of %s", prev, name, t.name)
+			}
+			origin[canon] = name
+		}
+		for alias, canon := range aliases {
+			if value, ok := a[alias]; ok {
+				a[canon] = value
+				delete(a, alias)
+			}
+		}
+	}
+	for _, pair := range mcpExclusiveArgs[t.name] {
+		_, has0 := a[pair[0]]
+		_, has1 := a[pair[1]]
+		if has0 && has1 {
+			return fmt.Errorf("conflicting arguments %q and %q of %s", pair[0], pair[1], t.name)
+		}
+	}
+	if t.name == "list" {
+		if raw, ok := a["path"]; ok {
+			if list, isArr := mcpUnwrapStringArray(raw); isArr {
+				b, err := json.Marshal(list)
+				if err != nil {
+					return err
+				}
+				a["paths"] = b
+				delete(a, "path")
+			}
+		}
+	}
+	properties := t.inputSchema["properties"].(map[string]interface{})
+	for name, raw := range a {
+		if prop, ok := properties[name]; ok && mcpIsStringArraySchema(prop) {
+			a[name] = mcpNormalizeStringArray(raw)
+		}
+	}
+	if t.name == "read_text" {
+		if raw, ok := a["files"]; ok {
+			a["files"] = mcpNormalizeRangedFiles(raw)
+		}
+	}
+	return nil
+}
+
+func mcpIsStringArraySchema(prop interface{}) bool {
+	m, ok := prop.(map[string]interface{})
+	if !ok || m["type"] != "array" {
+		return false
+	}
+	items, ok := m["items"].(map[string]interface{})
+	return ok && items["type"] == "string"
+}
+
+func mcpUnwrapStringArray(raw json.RawMessage) ([]string, bool) {
+	var list []string
+	if err := json.Unmarshal(raw, &list); err == nil {
+		if list == nil {
+			list = []string{}
+		}
+		return list, true
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		trimmed := strings.TrimSpace(s)
+		if strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]") {
+			var inner []string
+			if err := json.Unmarshal([]byte(trimmed), &inner); err == nil {
+				if inner == nil {
+					inner = []string{}
+				}
+				return inner, true
+			}
+		}
+	}
+	return nil, false
+}
+
+func mcpNormalizeStringArray(raw json.RawMessage) json.RawMessage {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] == '[' {
+		return raw
+	}
+	if list, ok := mcpUnwrapStringArray(trimmed); ok {
+		if b, err := json.Marshal(list); err == nil {
+			return b
+		}
+		return raw
+	}
+	var s string
+	if err := json.Unmarshal(trimmed, &s); err == nil {
+		if b, err := json.Marshal([]string{s}); err == nil {
+			return b
+		}
+	}
+	return raw
+}
+
+func mcpNormalizeRangedFiles(raw json.RawMessage) json.RawMessage {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return raw
+	}
+	switch trimmed[0] {
+	case '"':
+		var s string
+		if err := json.Unmarshal(trimmed, &s); err != nil {
+			return raw
+		}
+		inner := strings.TrimSpace(s)
+		if strings.HasPrefix(inner, "[") && strings.HasSuffix(inner, "]") {
+			var elems []json.RawMessage
+			if err := json.Unmarshal([]byte(inner), &elems); err == nil && mcpArePathsOrObjects(elems) {
+				return mcpNormalizeRangedSlice(elems, json.RawMessage(inner))
+			}
+		}
+		if b, err := json.Marshal([]map[string]string{{"path": s}}); err == nil {
+			return b
+		}
+		return raw
+	case '{':
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(trimmed, &obj); err != nil {
+			return raw
+		}
+		out := make([]byte, 0, len(trimmed)+2)
+		out = append(out, '[')
+		out = append(out, trimmed...)
+		out = append(out, ']')
+		return out
+	case '[':
+		var elems []json.RawMessage
+		if err := json.Unmarshal(trimmed, &elems); err != nil {
+			return raw
+		}
+		return mcpNormalizeRangedSlice(elems, raw)
+	default:
+		return raw
+	}
+}
+
+func mcpArePathsOrObjects(elems []json.RawMessage) bool {
+	for _, elem := range elems {
+		t := bytes.TrimSpace(elem)
+		if len(t) == 0 || (t[0] != '"' && t[0] != '{') {
+			return false
+		}
+	}
+	return true
+}
+
+func mcpNormalizeRangedSlice(elems []json.RawMessage, fallback json.RawMessage) json.RawMessage {
+	if len(elems) == 0 {
+		return fallback
+	}
+	out := make([]json.RawMessage, 0, len(elems))
+	changed := false
+	for _, elem := range elems {
+		t := bytes.TrimSpace(elem)
+		if len(t) > 0 && t[0] == '"' {
+			var s string
+			if err := json.Unmarshal(t, &s); err != nil {
+				return fallback
+			}
+			b, err := json.Marshal(map[string]string{"path": s})
+			if err != nil {
+				return fallback
+			}
+			out = append(out, b)
+			changed = true
+			continue
+		}
+		out = append(out, elem)
+	}
+	if !changed {
+		return fallback
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		return fallback
+	}
+	return b
+}
+
 // commandLine turns the arguments into the words of the command. cleanup removes the temporary file it may have
 // written into tempDir.
 func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line []string, cleanup func(), err error) {
+	if t.command == "write-text" {
+		return t.writeTextLine(a, tempDir)
+	}
 	cleanup = func() {}
 	line = strings.Split(t.command, ".")
 	if t.command == "info" {
@@ -293,14 +592,24 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 		hasDest, hasTo bool
 		absDest        string
 		rawTo, absTo   string
+		items          []string // paths of checksum and file_info
 	)
-	isCopyMove := t.command == "copy" || t.command == "move"
+	isCopyMove := t.name == "copy" || t.name == "move"
 	for _, target := range t.targets {
 		raw, ok := a[target.name]
 		if !ok {
 			if target.required {
 				return nil, cleanup, fmt.Errorf("%s is required", target.name)
 			}
+			continue
+		}
+		if target.manifest {
+			file, err := mcpWriteManifest(raw, tempDir)
+			if err != nil {
+				return nil, cleanup, err
+			}
+			cleanup = func() { _ = os.Remove(file) }
+			line = append(line, mapFromFlag+"="+file)
 			continue
 		}
 		var paths, ranges []string
@@ -332,6 +641,14 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 					continue
 				}
 			}
+			if target.name == mcpItemPaths.name && (t.command == "hash" || t.command == "info") {
+				items = append(items, abs)
+				continue
+			}
+			if target.flag != "" {
+				line = append(line, target.flag+"="+abs)
+				continue
+			}
 			line = append(line, abs)
 			if target.ranged && ranges[i] != "" {
 				line = append(line, "--lines="+ranges[i])
@@ -351,6 +668,14 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 			}
 			line = append(line, dest)
 		case hasTo:
+			if mcpToIsExistingFolder(t.command, sources, absTo) {
+				dest, err := mcpIntoFolder(t.command, sources, absTo)
+				if err != nil {
+					return nil, cleanup, fmt.Errorf("%s: %w", mcpExactTo.name, err)
+				}
+				line = append(line, dest)
+				break
+			}
 			target, err := mcpExactTarget(t.command, sources, rawTo, absTo)
 			if err != nil {
 				return nil, cleanup, fmt.Errorf("%s: %w", mcpExactTo.name, err)
@@ -363,8 +688,36 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 			}
 		}
 	}
+	if t.command == "list" {
+		_, one := a[mcpListPath.name]
+		if _, several := a[mcpListPaths.name]; one == several {
+			return nil, cleanup, errors.New("give path (one folder) or paths (a list of folders), not both")
+		}
+	}
+	if t.command == "read-text" && a["files"] == nil && a["from-dir"] == nil {
+		return nil, cleanup, errors.New("give files or from-dir")
+	}
+	if t.command == "hash" || t.command == "info" {
+		_, one := a[mcpItemPath.name]
+		if _, several := a[mcpItemPaths.name]; one == several {
+			return nil, cleanup, errors.New("give path (one item) or paths (a list of items), not both")
+		}
+	}
+	if items != nil {
+		file, err := mcpWriteItems(items, tempDir)
+		if err != nil {
+			return nil, cleanup, err
+		}
+		cleanup = func() { _ = os.Remove(file) }
+		line = append(line, itemsFromFlag+"="+file)
+	}
 	if t.command == "info" {
-		line = append(line, "info")
+		// Rows are asked word first; the single-item answer stays target first.
+		if items != nil || a["only"] != nil || mcpBoolOn(a["allow-missing"]) {
+			line = append([]string{"info"}, line...)
+		} else {
+			line = append(line, "info")
+		}
 	}
 	for _, id := range t.mcpFunc.params {
 		raw, ok := a[id]
@@ -390,7 +743,15 @@ func (t mcpTool) commandLine(a map[string]json.RawMessage, tempDir string) (line
 		}
 		line = append(line, words...)
 	}
-	line = append(line, t.fixed...)
+	fixed := t.fixed
+	// `--only=text` is the default of read_text, not a rule: `only` replaces it and `base64` takes none.
+	if t.command == "read-text" && (a["only"] != nil || mcpBoolOn(a["base64"])) {
+		fixed = nil
+	}
+	if t.command == "archive.extract" && mcpBoolOn(a["base64"]) {
+		fixed = nil // `--base64` stands instead of `--text`
+	}
+	line = append(line, fixed...)
 	if _, undoing := a["run-id"]; t.readOnly || (t.command == "undo" && !undoing) {
 		line = append(line, "nohist")
 	}
@@ -558,6 +919,23 @@ func mcpBoolOn(raw json.RawMessage) bool {
 	return len(raw) > 0 && json.Unmarshal(raw, &on) == nil && on
 }
 
+// mcpToIsExistingFolder reports whether copy/move `to` names an existing
+// non-device folder that should receive the sources via mcpIntoFolder, while
+// keeping case-only folder renames on move routed through mcpExactTarget.
+func mcpToIsExistingFolder(command string, sources []string, absTo string) bool {
+	if mcpIsDevice(absTo) {
+		return false
+	}
+	info, err := os.Stat(absTo)
+	if err != nil || !info.IsDir() {
+		return false
+	}
+	if command == "move" && len(sources) == 1 && isCaseOnlyRename(sources[0], absTo) {
+		return false
+	}
+	return true
+}
+
 // mcpExactTarget validates `to` for copy and move: one concrete source going
 // to one exact path, never silently nested inside a folder (FILEDO-1436).
 func mcpExactTarget(command string, sources []string, rawTo, absTo string) (string, error) {
@@ -603,8 +981,75 @@ func mcpIsDevice(abs string) bool {
 	return len(rest) >= 2 && rest[1] == ':' && strings.Trim(rest[2:], `\`) == ""
 }
 
+// mcpWriteManifest puts the pairs into a manifest file for `--map-from`. Each path is made absolute here, so the
+// server's working folder decides it and no path meets the command line.
+func mcpWriteManifest(raw json.RawMessage, tempDir string) (string, error) {
+	var items []map[string]string
+	if err := json.Unmarshal(raw, &items); err != nil || len(items) == 0 {
+		return "", errors.New("items must be a list of {src, dst, expectSha256}")
+	}
+	var body bytes.Buffer
+	for i, item := range items {
+		for name := range item {
+			if name != "src" && name != "dst" && name != "expectSha256" {
+				return "", fmt.Errorf("%w %q in items", errMcpUnknownArgument, name)
+			}
+		}
+		row := mapFromRow{ExpectSha256: item["expectSha256"]}
+		for name, to := range map[string]*string{"src": &row.Src, "dst": &row.Dst} {
+			given := item[name]
+			abs, err := mcpPathArg(given)
+			if err != nil {
+				return "", fmt.Errorf("items[%d].%s: %w", i, name, err)
+			}
+			// Making a path absolute drops a trailing separator, which the command refuses in dst.
+			if name == "dst" && (strings.HasSuffix(given, `\`) || strings.HasSuffix(given, "/")) && !strings.HasSuffix(abs, `\`) {
+				abs += `\`
+			}
+			*to = abs
+		}
+		line, err := json.Marshal(row)
+		if err != nil {
+			return "", err
+		}
+		body.Write(line)
+		body.WriteByte('\n')
+	}
+	f, err := os.CreateTemp(tempDir, "pairs-*.jsonl")
+	if err != nil {
+		return "", fmt.Errorf("cannot write the pairs: %w", err)
+	}
+	_, werr := f.Write(body.Bytes())
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("cannot write the pairs: %w", werr)
+	}
+	return f.Name(), nil
+}
+
 // mcpWritePairs puts the replacements into a file for `--pairs`, so no text meets the command line. Only the three
 // fields of the table go in: the file form also reads texts from files, which this function does not offer.
+// mcpWriteItems hands several paths over as the --items-from list, so the
+// answer is rows and no command line grows with the list.
+func mcpWriteItems(items []string, tempDir string) (string, error) {
+	f, err := os.CreateTemp(tempDir, "items-*.txt")
+	if err != nil {
+		return "", fmt.Errorf("cannot write the list of paths: %w", err)
+	}
+	_, werr := f.WriteString(strings.Join(items, "\n") + "\n")
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("cannot write the list of paths: %w", werr)
+	}
+	return f.Name(), nil
+}
+
 func mcpWritePairs(raw json.RawMessage, tempDir string) (string, error) {
 	var pairs []map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &pairs); err != nil || len(pairs) == 0 {

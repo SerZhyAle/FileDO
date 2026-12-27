@@ -287,6 +287,10 @@ func backupKeepRetire(k *backupKeep) (retired, kept, monthlyKept int, err error)
 // backupKeepFinishPlain verifies a plain zip built under partial, renames it
 // into place, and only then retires older files of the set.
 func backupKeepFinishPlain(res backupzip.PackResult, abs string, level int, k *backupKeep, hl *HistoryLogger) error {
+	return backupKeepFinishPlainWithHash(res, abs, level, k, false, producedHash{}, hl)
+}
+
+func backupKeepFinishPlainWithHash(res backupzip.PackResult, abs string, level int, k *backupKeep, wantHash bool, cached producedHash, hl *HistoryLogger) error {
 	partial := res.Path
 	removeCleanup := globalInterruptHandler.AddCleanup(func() {
 		if globalInterruptHandler.IsForceExit() {
@@ -311,11 +315,21 @@ func backupKeepFinishPlain(res backupzip.PackResult, abs string, level int, k *b
 	}
 	runNumber("archiveBytes", res.Size)
 	runArtifact("archive", k.finalPath)
+	var hashErr error
+	if wantHash {
+		hashErr = recordProducedArchiveHash(k.finalPath, cached, false)
+	}
 	recordReceiptFileFromDisk("archived", abs, k.finalPath, true)
 	retired, kept, monthlyKept, rerr := backupKeepRetire(k)
 	backupDropIncomplete(nil, k)
 	backupClearPartials(nil, k)
 	fmt.Printf("OK %s -> %s (%s, level %d, %s files, %s -> %s)\n", abs, k.finalPath, backupKeepNote(k, retired, kept, monthlyKept), level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", k.finalPath)
-	return rerr
+	if rerr != nil {
+		if hashErr != nil {
+			EmitFindingEvent("warning", hashErr.Error(), map[string]interface{}{"path": k.finalPath})
+		}
+		return rerr
+	}
+	return hashErr
 }

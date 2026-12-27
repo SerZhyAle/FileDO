@@ -158,6 +158,111 @@ Public NotInheritable Class BarLibrary
         Return Write(UserCommandsPath, UserCommandsFileName, WriteCommands(UserCommands), Sub(root) ReadCommands(root))
     End Function
 
+    ' Deletes a bar's file and removes it from Bars (FILEDO-1622).
+    Public Function DeleteBar(bar As CommandBar) As BarProblem
+        If bar Is Nothing OrElse Not IsFileName(bar.FileName) Then Return New BarProblem(If(bar?.FileName, ""), BarProblem.Broken)
+        Dim shown = bar.FileName & ".json"
+        Dim filePath = BarPath(bar.FileName)
+        Try
+            If File.Exists(filePath) Then File.Delete(filePath)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Return New BarProblem(shown, BarProblem.Unreadable)
+        End Try
+        Bars.Remove(bar)
+        Return Nothing
+    End Function
+
+    ' Restores the centre bar between the panels to its default starter buttons, removing any
+    ' imported centre bar file (such as tc-vertical.json).
+    Public Function ResetCenterBar() As BarProblem
+        Dim fresh = StarterBars.CenterBar()
+        Dim problem = SaveBar(fresh)
+        If problem IsNot Nothing Then Return problem
+        Dim oldCenters = Bars.Where(Function(b) b.Place = BarPlace.Center).ToList()
+        For Each old In oldCenters
+            If Not SameName(old, fresh) Then
+                Dim delErr = DeleteBar(old)
+                If delErr IsNot Nothing Then Return delErr
+            Else
+                Bars.Remove(old)
+            End If
+        Next
+        Bars.Add(fresh)
+        Return Nothing
+    End Function
+
+    ' Restores all shipped starter bars (FileDO, My programs, User, Center), removing any custom or
+    ' imported bar JSON files in bars\. Never touches user-commands.json.
+    Public Function ResetAllToStarters() As BarProblem
+        Try
+            If Directory.Exists(BarsFolder) Then
+                For Each f In Directory.GetFiles(BarsFolder, "*.json")
+                    File.Delete(f)
+                Next
+            End If
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Return New BarProblem(BarsFolderName, BarProblem.Unreadable)
+        End Try
+        Bars.Clear()
+        Try
+            Dim sample = ChainFiles.Resolve(Folder, ChainFiles.SampleFile)
+            If Not System.IO.File.Exists(sample) Then ChainFiles.Save(sample, ChainFiles.Sample())
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ' Starter bars are still written if the sample chain cannot be written.
+        End Try
+        For Each bar In StarterBars.Create()
+            Dim problem = SaveBar(bar)
+            If problem IsNot Nothing Then Return problem
+        Next
+        Load()
+        Return Nothing
+    End Function
+
+    ' Next available top-bar place: Category slots 1..5 first, then BarPlace.Top (slot 0).
+    Public Function NextFreeTopPlace(ByRef place As BarPlace, ByRef slot As Integer) As Boolean
+        For s = 1 To CategoryCount
+            If BarAt(BarPlace.Category, s) Is Nothing Then
+                place = BarPlace.Category
+                slot = s
+                Return True
+            End If
+        Next
+        If BarAt(BarPlace.Top, 0) Is Nothing Then
+            place = BarPlace.Top
+            slot = 0
+            Return True
+        End If
+        Return False
+    End Function
+
+    ' Builds a safe, unused bar file stem from a display caption.
+    Public Function MakeUniqueFileName(caption As String) As String
+        Dim raw = If(caption, "").Trim().ToLowerInvariant()
+        Dim sb As New StringBuilder()
+        Dim lastDash = False
+        For Each ch In raw
+            If Char.IsLetterOrDigit(ch) OrElse ch = "_"c Then
+                sb.Append(ch)
+                lastDash = False
+            ElseIf ch = " "c OrElse ch = "-"c Then
+                If Not lastDash AndAlso sb.Length > 0 Then
+                    sb.Append("-"c)
+                    lastDash = True
+                End If
+            End If
+            If sb.Length >= 48 Then Exit For
+        Next
+        Dim stem = sb.ToString().Trim("-"c)
+        If stem.Length = 0 Then stem = "custom-bar"
+        For n = 1 To 999
+            Dim candidate = If(n = 1, stem, stem & "-" & n.ToString(Globalization.CultureInfo.InvariantCulture))
+            Dim taken = Bars.Any(Function(b) String.Equals(b.FileName, candidate, StringComparison.OrdinalIgnoreCase)) OrElse
+                        File.Exists(BarPath(candidate))
+            If Not taken AndAlso IsFileName(candidate) Then Return candidate
+        Next
+        Return "custom-bar-" & DateTime.UtcNow.Ticks.ToString(Globalization.CultureInfo.InvariantCulture)
+    End Function
+
     ' ---- export and import -----------------------------------------------------------------------
 
     ' Everything loaded, as one object: the bars' and user commands' part of the settings export.

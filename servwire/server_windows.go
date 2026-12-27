@@ -29,14 +29,25 @@ const (
 )
 
 // SecurityDescriptor is the access list of the pipe in SDDL: no network logon,
-// SYSTEM in full, and read and write for the one account. Administrators are
-// deliberately not on it.
+// SYSTEM in full, and read and write without FILE_CREATE_PIPE_INSTANCE (0x4)
+// for the one account. Administrators are deliberately not on it.
 func SecurityDescriptor(accountSID string) (string, error) {
 	sid, err := windows.StringToSid(accountSID)
 	if err != nil {
 		return "", fmt.Errorf("servwire: account SID %q: %w", accountSID, err)
 	}
 	// The parsed SID is written back, so nothing else can enter the text.
+	return "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;0x12019b;;;" + sid.String() + ")", nil
+}
+
+// userSecurityDescriptor is like SecurityDescriptor, except it keeps GRGW so a
+// test server running as the account itself (not SYSTEM) can create further
+// instances to accept more than one connection.
+func userSecurityDescriptor(accountSID string) (string, error) {
+	sid, err := windows.StringToSid(accountSID)
+	if err != nil {
+		return "", fmt.Errorf("servwire: account SID %q: %w", accountSID, err)
+	}
 	return "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;" + sid.String() + ")", nil
 }
 
@@ -47,11 +58,57 @@ func Listen(name, accountSID string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	return winio.ListenPipe(name, &winio.PipeConfig{
+	return listenWithSDDL(name, sddl)
+}
+
+// ListenForTest creates a pipe whose descriptor keeps GRGW for the account, for
+// tests whose server runs as the user rather than SYSTEM.
+func ListenForTest(name, accountSID string) (net.Listener, error) {
+	sddl, err := userSecurityDescriptor(accountSID)
+	if err != nil {
+		return nil, err
+	}
+	return listenWithSDDL(name, sddl)
+}
+
+func listenWithSDDL(name, sddl string) (net.Listener, error) {
+	l, err := winio.ListenPipe(name, &winio.PipeConfig{
 		SecurityDescriptor: sddl,
 		InputBufferSize:    maxRequest,
 		OutputBufferSize:   pipeBuffer,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return newBoundedListener(l, acceptEnd), nil
+}
+
+// boundedListener wraps a winio pipe listener so Close never waits without a
+// limit. go-winio v0.6.2 can hang in win32PipeListener.Close when Close races
+// with an in-flight ConnectNamedPipe in makeConnectedServerPipe.
+type boundedListener struct {
+	net.Listener
+	closeWait time.Duration
+	once      sync.Once
+	closeErr  error
+}
+
+func newBoundedListener(l net.Listener, wait time.Duration) net.Listener {
+	return &boundedListener{Listener: l, closeWait: wait}
+}
+
+func (b *boundedListener) Close() error {
+	b.once.Do(func() {
+		done := make(chan error, 1)
+		go func() { done <- b.Listener.Close() }()
+		timer := time.NewTimer(b.closeWait)
+		defer timer.Stop()
+		select {
+		case b.closeErr = <-done:
+		case <-timer.C:
+		}
+	})
+	return b.closeErr
 }
 
 // Handler answers one valid request. caller is the connected client's
@@ -306,21 +363,21 @@ func (s *Server) write(conn net.Conn, a *Answer) bool {
 	if limit == 0 {
 		limit = maxAnswer
 	}
-	data, err := json.Marshal(a)
+	data, whole, err := encodeAnswerBounded(a, limit)
 	if err != nil {
 		s.logf("servwire: answer: %v", err)
 		return false
 	}
-	whole := len(data)+1 <= limit
 	if !whole {
 		if data, err = json.Marshal(Refuse(RefusalTooLarge)); err != nil {
 			return false
 		}
+		data = append(data, '\n')
 	}
 	if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 		return false
 	}
-	if _, err := conn.Write(append(data, '\n')); err != nil {
+	if _, err := conn.Write(data); err != nil {
 		s.logf("servwire: answer not sent: %v", err)
 		return false
 	}

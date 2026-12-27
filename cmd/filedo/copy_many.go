@@ -52,6 +52,7 @@ var copyManyCountKeys = []string{
 	"copiedFiles", "copiedBytes", "replacedFiles", "renamedFiles", "skippedOlderFiles", "skippedTieFiles", "alreadyThereFiles", "keptFiles", "uncheckedFiles",
 	"failedFiles", "damagedSkippedFiles", "nameCollisions", "notRegularFiles",
 	"resumedFiles", "verifiedFiles", "verifyFailedFiles",
+	"movedFiles", "movedBytes", // a pair manifest moves through the same aggregate (FILEDO-1606)
 	"excludedEntries", "excludedDirs", "excludedFiles",
 	"folderDatesSet", "folderDatesFailed",
 	"plannedFiles", "plannedCopyFiles", "plannedReplaceFiles", "plannedRenameFiles", "plannedDirs",
@@ -583,7 +584,7 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		_ = saveCheckpointJSON(cpPath, cp)
 	}
 
-	stopCollect := collectUndoRuns()
+	stopCollect := collectUndoRunsWithSummaries()
 	var shared *copyUndoRecorder
 	if !dry {
 		shared = newCopyUndoRecorder(op, fmt.Sprintf("%d item(s)", total), absDst, copyAllowPermanent)
@@ -730,7 +731,7 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		}
 		shared.finish(status, filesDone)
 	}
-	ids := stopCollect()
+	ids, summaries := stopCollect()
 	lists.write(verb)
 
 	runNumber("items", total)
@@ -765,7 +766,7 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 		manyPreview.publish(data)
 		runSetData(data)
 	} else {
-		finishCopyManyUndo(op, absDst, ids, stopped, failed+missing+refused > 0)
+		finishCopyManyUndo(op, absDst, ids, summaries, stopped, failed+missing+refused > 0)
 	}
 
 	switch {
@@ -794,67 +795,95 @@ func runCopyMany(verb, op string, run func(src, dst string, extra []string) erro
 
 // finishCopyManyUndo closes the items' undo runs under one parent run, so the
 // whole copy is one `filedo undo <id>` however many items it took.
-func finishCopyManyUndo(op, dst string, ids []int64, stopped, partial bool) {
+func finishCopyManyUndo(op, dst string, ids []int64, summaries map[int64]collectedUndoRunSummary, stopped, partial bool) {
 	if len(ids) == 0 {
 		return
 	}
 	var files, bytes, displaced int64
+	var undoableFiles, undoableBytes, undoableDisplaced int64
+	var undoableIDs []int64
 	storage := "in-place"
 	undoable, read := false, false
 	for _, id := range ids {
 		st, err := loadUndoRun(id)
 		if err != nil {
+			if cs, ok := summaries[id]; ok {
+				read = true
+				files += cs.Files
+				bytes += cs.Bytes
+				displaced += cs.DisplacedBytes
+			}
 			continue
 		}
 		read = true
-		undoable = undoable || st.Header.Undoable
-		if st.Header.Storage == "recycle-bin" {
-			storage = "recycle-bin"
-		}
 		sum := summarizeUndoRun(st)
 		files += sum.Files
 		bytes += sum.Bytes
+		var d int64
 		if st.Finished != nil {
-			displaced += st.Finished.DisplacedBytes
+			d = st.Finished.DisplacedBytes
+			displaced += d
+		}
+		if st.Header.Undoable {
+			undoable = true
+			undoableIDs = append(undoableIDs, id)
+			undoableFiles += sum.Files
+			undoableBytes += sum.Bytes
+			undoableDisplaced += d
+			if st.Header.Storage == "recycle-bin" {
+				storage = "recycle-bin"
+			}
 		}
 	}
 	if read && !undoable {
 		storage = "none" // --permanent: nothing can be taken back
 	}
 	undoable = undoable || !read
-	runID := ids[0]
-	if len(ids) > 1 {
-		j, err := openUndoJournal(undoRunHeader{
-			Operation:    op,
-			Summary:      fmt.Sprintf("%s %d item(s) -> %s", op, len(ids), dst),
-			Undoable:     undoable,
-			Storage:      storage,
-			PlannedFiles: files,
-			PlannedBytes: bytes,
-		})
-		if err != nil {
-			return
+	var runID int64
+	if !undoable {
+		runID = ids[0]
+	} else {
+		parentIDs := undoableIDs
+		parentFiles, parentBytes, parentDisplaced := undoableFiles, undoableBytes, undoableDisplaced
+		if len(parentIDs) == 0 && !read {
+			parentIDs = ids
+			parentFiles, parentBytes, parentDisplaced = files, bytes, displaced
 		}
-		lines := make([]undoJournalLine, len(ids))
-		for i, id := range ids {
-			lines[i] = undoJournalLine{
-				Kind:       undoJournalEntry,
-				Seq:        i + 1,
-				Op:         undoOpChildRun,
-				Phase:      undoPhaseDone,
-				ChildRunID: id,
-				Src:        fmt.Sprintf("run %d", id),
+		if len(parentIDs) == 1 {
+			runID = parentIDs[0]
+		} else {
+			j, err := openUndoJournal(undoRunHeader{
+				Operation:    op,
+				Summary:      fmt.Sprintf("%s %d item(s) -> %s", op, len(parentIDs), dst),
+				Undoable:     true,
+				Storage:      storage,
+				PlannedFiles: parentFiles,
+				PlannedBytes: parentBytes,
+			})
+			if err != nil {
+				return
 			}
+			lines := make([]undoJournalLine, len(parentIDs))
+			for i, id := range parentIDs {
+				lines[i] = undoJournalLine{
+					Kind:       undoJournalEntry,
+					Seq:        i + 1,
+					Op:         undoOpChildRun,
+					Phase:      undoPhaseDone,
+					ChildRunID: id,
+					Src:        fmt.Sprintf("run %d", id),
+				}
+			}
+			_ = j.recordEntries(lines)
+			status := "completed"
+			if stopped {
+				status = "stopped"
+			} else if partial {
+				status = "partial"
+			}
+			_ = j.closeFinish(status, parentFiles, parentBytes, parentDisplaced)
+			runID = j.runID
 		}
-		_ = j.recordEntries(lines)
-		status := "completed"
-		if stopped {
-			status = "stopped"
-		} else if partial {
-			status = "partial"
-		}
-		_ = j.closeFinish(status, files, bytes, displaced)
-		runID = j.runID
 	}
 	runNumber("runId", runID)
 	runData("runId", runID)
@@ -862,6 +891,10 @@ func finishCopyManyUndo(op, dst string, ids []int64, stopped, partial bool) {
 	runData("storage", storage)
 	runUndo(undoable, storage, runID)
 	if undoable {
-		fmt.Printf("Undo the whole copy with: filedo undo %d\n", runID)
+		verb := "copy"
+		if op == "move" {
+			verb = "move"
+		}
+		fmt.Printf("Undo the whole %s with: filedo undo %d\n", verb, runID)
 	}
 }

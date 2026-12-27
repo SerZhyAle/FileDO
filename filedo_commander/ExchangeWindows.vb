@@ -18,6 +18,10 @@ Public NotInheritable Class ExchangeSignInWindow
     Private ReadOnly _at As TextBlock
     Private ReadOnly _login As TextBox
     Private ReadOnly _password As PasswordBox
+    Private ReadOnly _device As TextBox
+    Private ReadOnly _kept As ExchangeKitEntry
+    Private _deviceTyped As Boolean
+    Private _filling As Boolean
     Private ReadOnly _note As TextBlock
     Private ReadOnly _go As Button
     Private _input As ExchangeKitSignInInput
@@ -65,6 +69,16 @@ Public NotInheritable Class ExchangeSignInWindow
         _password = New PasswordBox() With {.Background = role("SurfaceSunken"), .Foreground = role("TextPrimary"), .BorderBrush = role("Border")}
         AutomationProperties.SetName(_password, ExchangeTexts.T("exch.dlg.password", lang))
         stack.Children.Add(_password)
+        stack.Children.Add(Label("exch.dlg.device"))
+        _device = New TextBox() With {.Background = role("SurfaceSunken"), .Foreground = role("TextPrimary"), .BorderBrush = role("Border"),
+                                      .MaxLength = ExchangeDeviceName.MaxLength}
+        AutomationProperties.SetName(_device, ExchangeTexts.T("exch.dlg.device", lang))
+        AddHandler _device.TextChanged, Sub()
+                                            If Not _filling Then _deviceTyped = True
+                                        End Sub
+        stack.Children.Add(_device)
+        _kept = CommanderExchange.Entry()
+        AddHandler _login.TextChanged, Sub() FillDeviceName()
         _note = New TextBlock() With {.TextWrapping = TextWrapping.Wrap, .Margin = New Thickness(0, 8, 0, 0), .Foreground = role("Accent")}
         AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite)
         stack.Children.Add(_note)
@@ -88,6 +102,19 @@ Public NotInheritable Class ExchangeSignInWindow
         _at.Text = If(input.IsUsable, String.Format(ExchangeTexts.T("exch.dlg.at", _lang),
                                                      If(input.ServerName <> "", input.ServerName & " (" & input.Server & ")", input.Server)), "")
         _note.Text = If(input.IsUsable OrElse input.Refusal = ExchangeKitInputRefusal.Empty, "", CommanderExchange.InputText(input, _lang))
+        FillDeviceName()
+    End Sub
+
+    ' The name the sign-in will use, until the person types one (item JA, DN-4 and DN-5): the kept entry's, or the
+    ' default once another account is being entered.
+    Private Sub FillDeviceName()
+        If _deviceTyped Then Return
+        Dim login = _login.Text.Trim()
+        Dim another = _input IsNot Nothing AndAlso _input.IsUsable AndAlso login <> "" AndAlso
+                      Not CommanderExchange.IsAccount(_kept, _input.Server, login)
+        _filling = True
+        _device.Text = ExchangeDeviceName.ForSignIn("", If(another, "", _kept?.DeviceName))
+        _filling = False
     End Sub
 
     Private Sub PickFile()
@@ -119,7 +146,8 @@ Public NotInheritable Class ExchangeSignInWindow
                                              ExchangeTexts.T("exch.trust.yes", _lang), _lang, _role))
         Dim answer As ExchangeKitSignInResult
         Try
-            answer = Await CommanderExchange.SignInAsync(_input, _login.Text.Trim(), _password.Password, ask)
+            answer = Await CommanderExchange.SignInAsync(_input, _login.Text.Trim(), _password.Password, ask,
+                                                         deviceName:=If(_deviceTyped, _device.Text, ""))
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is InvalidOperationException OrElse
                                    TypeOf ex Is UnauthorizedAccessException
             _note.Text = String.Format(ExchangeTexts.T("exch.out.failed", _lang), ex.GetType().Name)

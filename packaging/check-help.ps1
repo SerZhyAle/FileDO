@@ -37,6 +37,10 @@
   committed one (rung 2, freshness): every .html byte for byte (the capture date aside), every picture by
   its size. The capture needs a desktop session and takes about a minute and a half.
 
+  With -Cache <file> (FILEDO-1774, build.ps1 during a release) a page that compared clean is recorded, and
+  a later run does not capture it again while its committed files and the shared inputs of the build are
+  unchanged.
+
   Exit code (CHECK-VERDICT): 0 = pass, 1 = a defect was found, 2 = could not verify. The last line is
   the verdict.
 #>
@@ -44,6 +48,7 @@
 param(
     [string]$Help,
     [string]$Exe,
+    [string]$Cache,
     [switch]$Release
 )
 
@@ -315,13 +320,28 @@ if ($Exe) {
     # committed, and leave them out (no variable, none beside the copy) when they are not yet.
     $commanderExe = $null
     if (@(if (Test-Known (Join-Path $Help 'en')) { Get-FileDoListing -Path (Join-Path $Help 'en') -Name 'commander*.html' }).Count) {
-        $commanderExe = Join-Path (Split-Path (Resolve-Path $Exe).Path) 'filedo_commander.exe'
+        $commanderExe = Join-Path (Split-Path (Resolve-FileDoPath -Path $Exe)) 'filedo_commander.exe'
         if (-not (Test-Known $commanderExe)) { Stop-Unverified "Commander pages are committed but there is no $commanderExe" }
     }
     $savedCommanderExe = $env:FILEDO_COMMANDER_EXE
     $hadStateDir = Test-Path Env:FILEDO_STATE_DIR
     $savedStateDir = $env:FILEDO_STATE_DIR
     $unverifiedReason = $null
+    $shared = $null
+    $proven = @{}
+    if ($Cache) {
+        . (Join-Path $root 'packaging\release-steps.ps1')
+        try {
+            $extra = [ordered]@{ step = 'help-pages'; dotnet = "$(if (Get-Command dotnet -ErrorAction SilentlyContinue) { & dotnet --version })" }
+            $shared = Get-HelpSharedFingerprint $root $extra
+        } catch { Write-Host "  CACHE  not used: $($_.Exception.Message)" }
+        $recorded = Read-HelpPageCache $Cache $shared
+        foreach ($id in @($recorded.Keys)) {
+            if ($recorded[$id] -eq (Get-HelpPageFingerprint $Help $id $langs)) { $proven[$id] = $recorded[$id] }
+        }
+    }
+    $savedOnly = $env:FILEDO_HELP_ONLY
+    $savedSkip = $env:FILEDO_HELP_SKIP
     try {
         foreach ($d in $out, (Join-Path $scratch 'kit'), (Join-Path $scratch 'state')) { New-FileDoDirectory -Path $d }
         if (Test-Known $kit) { Copy-FileDoItem -Source $kit -Destination (Join-Path $scratch 'kit\sza-kit.css') -Replace -Permanent }
@@ -331,10 +351,19 @@ if ($Exe) {
         if (Test-Known "$Exe.config") { Copy-FileDoItem -Source "$Exe.config" -Destination "$copy.config" -Replace -Permanent }
         $env:FILEDO_STATE_DIR = Join-Path $scratch 'state'
         $env:FILEDO_COMMANDER_EXE = $commanderExe
-        $run = Start-Process $copy -ArgumentList '--build-help', $out -Wait -PassThru -WindowStyle Hidden
-        if ($run.ExitCode -ne 0) {
-            $unverifiedReason = "--build-help exited $($run.ExitCode)"
-        } else {
+        # The check decides what is captured: an ONLY list left in the caller's shell must not narrow it.
+        $env:FILEDO_HELP_ONLY = $null
+        $env:FILEDO_HELP_SKIP = @($proven.Keys) -join ','
+        $errLog = Join-Path $scratch 'build-help.err'
+        $run = Start-Process $copy -ArgumentList '--build-help', $out -Wait -PassThru -WindowStyle Hidden -RedirectStandardError $errLog
+        # A failed capture still has its clean pages compared and recorded, then the run is unverified.
+        if ($run.ExitCode -ne 0) { $unverifiedReason = "--build-help exited $($run.ExitCode)" }
+        if (-not $unverifiedReason -or ($shared -and (Test-FileDoPath -Path (Join-Path $out $langs[0]) -PathType Container))) {
+            $differs = [System.Collections.Generic.HashSet[string]]::new()
+            # A failed capture can leave its picture behind (written before its data): never record that page.
+            foreach ($line in @(Get-Content -LiteralPath $errLog -ErrorAction SilentlyContinue)) {
+                if ($line -match '^capture failed: (\S+) ') { [void]$differs.Add($Matches[1]) }
+            }
             $stale = 0
             foreach ($f in @(Get-FileDoListing -Path $out -Name '*.html' -Recurse | ForEach-Object { [IO.FileInfo]$_ })) {
                 $rel = [IO.Path]::GetRelativePath($out, $f.FullName)
@@ -342,19 +371,34 @@ if ($Exe) {
                 # The capture line names the build and its date in every language ("Captured against FileDO
                 # <stamp>, <date>.", "Снято с FileDO <stamp>, <date>.", ..): the stamp is not content (FILEDO-0375).
                 $norm = { param($t) [regex]::Replace($t, 'FileDO \d{10}, \d{4}-\d{2}-\d{2}', 'FileDO <stamp>') }
-                if (-not (Test-Known $committed)) { Add-Debt "freshness: $rel is generated but not committed"; $stale++; continue }
-                if ((& $norm (Get-Content $f.FullName -Raw)) -ne (& $norm (Get-Content $committed -Raw))) { Add-Debt "freshness: $rel differs from the build"; $stale++ }
+                if (-not (Test-Known $committed)) { Add-Debt "freshness: $rel is generated but not committed"; $stale++; [void]$differs.Add($f.BaseName); continue }
+                if ((& $norm (Get-Content $f.FullName -Raw)) -ne (& $norm (Get-Content $committed -Raw))) { Add-Debt "freshness: $rel differs from the build"; $stale++; [void]$differs.Add($f.BaseName) }
             }
             foreach ($f in @(Get-FileDoListing -Path (Join-Path $out 'img') -Name '*.png' | ForEach-Object { [IO.FileInfo]$_ })) {
                 $committed = Join-Path $Help "img\$($f.Name)"
-                if (-not (Test-Known $committed)) { Add-Debt "freshness: img\$($f.Name) is generated but not committed"; continue }
+                if (-not (Test-Known $committed)) { Add-Debt "freshness: img\$($f.Name) is generated but not committed"; [void]$differs.Add($f.Name.Split('.')[0]); continue }
                 $a = [IO.File]::ReadAllBytes($f.FullName); $b = [IO.File]::ReadAllBytes($committed)
-                if ([BitConverter]::ToString($a, 16, 8) -ne [BitConverter]::ToString($b, 16, 8)) { Add-Debt "freshness: img\$($f.Name) has another size" }
+                if ([BitConverter]::ToString($a, 16, 8) -ne [BitConverter]::ToString($b, 16, 8)) { Add-Debt "freshness: img\$($f.Name) has another size"; [void]$differs.Add($f.Name.Split('.')[0]) }
             }
             $fresh = ', regenerated and compared'
+            if ($shared) {
+                $record = @{}
+                foreach ($id in $proven.Keys) { $record[$id] = $proven[$id] }
+                foreach ($f in @(Get-FileDoListing -Path (Join-Path $out $langs[0]) -Name '*.html' | ForEach-Object { [IO.FileInfo]$_ })) {
+                    $id = $f.BaseName
+                    # Proven only when the whole page was generated (a failed capture leaves a file out) and nothing differs.
+                    if ($id -eq $map.index -or $differs.Contains($id) -or -not (Get-HelpPageFingerprint $out $id $langs)) { continue }
+                    $hash = Get-HelpPageFingerprint $Help $id $langs
+                    if ($hash) { $record[$id] = $hash }
+                }
+                Save-HelpPageCache $Cache $shared $record
+                $fresh += " ($($proven.Count) page(s) reused)"
+            }
         }
     } finally {
         $env:FILEDO_COMMANDER_EXE = $savedCommanderExe
+        $env:FILEDO_HELP_ONLY = $savedOnly
+        $env:FILEDO_HELP_SKIP = $savedSkip
         if ($hadStateDir) { $env:FILEDO_STATE_DIR = $savedStateDir }
         else { Remove-Item Env:FILEDO_STATE_DIR -ErrorAction SilentlyContinue }
         Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors

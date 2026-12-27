@@ -15,6 +15,7 @@ type Entry struct {
 	ModTime   string    `json:"modTime"`
 	Link      string    `json:"link,omitempty"`   // "junction", "symlink" or "other"; never entered
 	Target    string    `json:"target,omitempty"` // where the link leads, when it says so
+	Hash      string    `json:"hash,omitempty"`   // a file row of `list --hash`
 	ModAt     time.Time `json:"-"`
 	LowerPath string    `json:"-"`
 }
@@ -72,7 +73,7 @@ type TopN struct {
 func NewTopN(limit int, sortBy string, desc bool) *TopN {
 	t := &TopN{limit: limit, kept: worstFirst{sortBy: sortBy, desc: desc}}
 	if limit > 0 {
-		t.kept.items = make([]Entry, 0, limit)
+		t.kept.items = make([]Entry, 0, min(limit, 4096))
 	}
 	return t
 }

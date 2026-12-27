@@ -36,12 +36,26 @@ const (
 // Read collects the facts of the regular file at path. apiPath is the same file
 // in the form the Win32 API takes (long paths prefixed).
 func Read(path, apiPath string) Facts {
+	return ReadSelected(path, apiPath, Want{Binary: true, Signature: true, Mark: true, Access: true})
+}
+
+// Want names the facts a caller asks for; the others are not computed. A
+// signature or a mark needs the kind of the file, so either one reads Binary.
+type Want struct {
+	Binary, Signature, Mark, Access bool
+}
+
+// ReadSelected is Read for the facts of want alone: a signature check and the
+// account names of the access list cost far more than the rest of a file's facts.
+func ReadSelected(path, apiPath string, want Want) Facts {
 	full, err := filepath.Abs(path)
 	if err != nil {
 		full = path
 	}
 	var f Facts
-	if onlineOnly(apiPath) {
+	switch {
+	case !want.Binary && !want.Signature && !want.Mark:
+	case onlineOnly(apiPath):
 		// Reading the first bytes would download the file.
 		if hasProgramName(full) {
 			f.Binary = &Binary{Kind: kindByName(full), Unverified: map[string]string{
@@ -49,14 +63,18 @@ func Read(path, apiPath string) Facts {
 			}}
 			f.Signature = unverified("the file is online-only and was not downloaded")
 		}
-	} else {
+	default:
 		f.Binary = readBinary(full, apiPath)
-		if f.Binary != nil {
+		if f.Binary != nil && want.Signature {
 			f.Signature = readSignature(apiPath)
 		}
 	}
-	f.Mark = readMark(full, f.Binary != nil)
-	f.Access = readAccess(apiPath)
+	if want.Mark {
+		f.Mark = readMark(full, f.Binary != nil)
+	}
+	if want.Access {
+		f.Access = readAccess(apiPath)
+	}
 	return f
 }
 

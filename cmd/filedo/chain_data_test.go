@@ -61,6 +61,22 @@ func TestCapChainData(t *testing.T) {
 	}
 }
 
+func TestCapChainDataLimit(t *testing.T) {
+	steps := []batchStepResult{
+		{Data: map[string]interface{}{"text": strings.Repeat("a", 5000)}},
+		{Data: map[string]interface{}{"count": 1}},
+	}
+	if !capChainDataLimit(steps, 1024) {
+		t.Fatal("expected capChainDataLimit to trim oversized step data")
+	}
+	if steps[0].Data[chainDataCutKey] != true {
+		t.Fatalf("expected dataCut=true on trimmed step: %v", steps[0].Data)
+	}
+	if steps[1].Data["count"] != 1 || steps[1].Data[chainDataCutKey] != nil {
+		t.Fatalf("small step unexpectedly changed: %v", steps[1].Data)
+	}
+}
+
 // `nohist` on a chain or a list covers its steps; without it each step is recorded (FILEDO-1196).
 func TestStepsInheritNoHist(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
@@ -79,15 +95,7 @@ func TestStepsInheritNoHist(t *testing.T) {
 		if err := dispatchLine(args, hl, false); err != nil {
 			t.Fatalf("%v: %v", args, err)
 		}
-		path, err := historyFilePath()
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := os.ReadFile(path)
-		if err != nil && !os.IsNotExist(err) {
-			t.Fatal(err)
-		}
-		return strings.Count(string(raw), `"timestamp"`)
+		return len(readTestHistory(t))
 	}
 	if n := recorded("chain", line, line, "nohist"); n != 0 {
 		t.Fatalf("chain with nohist recorded %d steps", n)

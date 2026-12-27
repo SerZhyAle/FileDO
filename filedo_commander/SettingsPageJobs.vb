@@ -16,6 +16,8 @@ Imports Sza.UiKit.Model
 Public Module JobSettings
 
     Public Const DiskLinesSetting As String = "jobs.diskLines"
+    ' FILEDO-1642: the progress window opens by itself for a copy or move started with Start.
+    Public Const ProgressWindowSetting As String = "jobs.progressWindow"
     Public Const EnterSetting As String = "jobs.enter"
     Public Const QueueRulesSetting As String = "jobs.queueRules"
     Public Const QueueHeldSetting As String = "jobs.queueHeld"
@@ -23,6 +25,11 @@ Public Module JobSettings
     ' When Commander closes with its jobs running or waiting (FILEDO-0422): "ask" (the default) or "stop".
     Public Const OnCloseSetting As String = "jobs.onClose"
     Public ReadOnly OnCloseWords As String() = {"ask", "stop"}
+
+    ' On unless the person switched it off.
+    Public Function ProgressWindowIn(store As SettingsStore) As Boolean
+        Return store.SharedPart.GetFlag(ProgressWindowSetting, True)
+    End Function
 
     Public Function OnCloseOf(word As String) As String
         Return If(String.Equals(word, "stop", StringComparison.OrdinalIgnoreCase), "stop", "ask")
@@ -114,6 +121,10 @@ Partial Public NotInheritable Class CommanderWindow
 
     Friend Function DiskLinesOn() As Boolean
         Return _store.SharedPart.GetFlag(JobSettings.DiskLinesSetting, True)
+    End Function
+
+    Friend Function ProgressWindowOn() As Boolean
+        Return JobSettings.ProgressWindowIn(_store)
     End Function
 
     Friend Function SavedOnClose() As String
@@ -209,6 +220,16 @@ Public NotInheritable Class SettingsPageJobs
                     .Key = JobSettings.DiskLinesSetting,
                     .Read = Function() context.Window.Invoke().DiskLinesOn(),
                     .Write = Sub(v) context.Window.Invoke().SetOperationFlag(JobSettings.DiskLinesSetting, v),
+                    .DefaultValue = Function() True
+                }),
+            Group("jobs-progress", CommanderText.T("grp.jobs.progress"),
+                New BoolSetting("progress-window", CommanderText.T("row.jobs.progressWindow")) With {
+                    .Description = CommanderText.T("row.jobs.progressWindow.hint"),
+                    .HelpAnchor = "progress-window",
+                    .Keywords = SettingsTexts.Words("kw.jobs"),
+                    .Key = JobSettings.ProgressWindowSetting,
+                    .Read = Function() context.Window.Invoke().ProgressWindowOn(),
+                    .Write = Sub(v) context.Window.Invoke().SetOperationFlag(JobSettings.ProgressWindowSetting, v),
                     .DefaultValue = Function() True
                 }),
             Group("jobs-clashes", CommanderText.T("grp.jobs.clashes"),

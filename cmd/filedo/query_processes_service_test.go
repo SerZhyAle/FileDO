@@ -23,7 +23,7 @@ func pipeOfProcesses(t *testing.T, handle servwire.Handler) {
 	name := `\\.\pipe\FileDOServTest-` + t.Name()
 	pid := windows.GetCurrentProcessId()
 	if handle != nil {
-		l, err := servwire.Listen(name, user.User.Sid.String())
+		l, err := servwire.ListenForTest(name, user.User.Sid.String())
 		if err != nil {
 			t.Fatal(err)
 		}

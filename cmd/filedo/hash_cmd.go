@@ -32,8 +32,13 @@ import (
 //
 //	filedo hash <file|folder|drive|share> [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32]
 //	            [--expect <hex>] [--write <list-file> [--force]] [--check <list-file>]
-//	            [--exclude-dir <glob>].. [--exclude-file <glob>]..
+//	            [--expect-from <file|->] [--eol lf]
+//	            [--exclude-dir <glob>].. [--exclude-file <glob>].. [--skip-online-only]
 //	            [--json] [nohist]
+//
+// Several targets (or --items-from) answer one row per file in data.files.
+// --expect-from judges each file against "<checksum>  <path>" lines and --eol lf
+// hashes CRLF as LF; the default sum is always the bytes on disk (FILEDO-1610).
 //
 // Read-only by default (only writes a checksum list when --write is explicitly
 // requested). To rewrite files in place with a new SHA-256, use `filedo rehash`.
@@ -47,7 +52,13 @@ type hashOpts struct {
 	writePath string
 	checkPath string
 	force     bool
-	excludes  *copyExcludeFilter // folder targets only; nil leaves nothing out
+	// skipOnline leaves a walk-found online-only file unopened.
+	skipOnline bool
+	excludes   *copyExcludeFilter // folder targets only; nil leaves nothing out
+	targets    []string           // several targets named on the command line
+	expectFrom string             // --expect-from: the file of expected sums, or -
+	expected   map[string]hashExpectation
+	eolLF      bool // --eol lf: CRLF is hashed as LF
 }
 
 type hashFileEntry struct {
@@ -221,6 +232,28 @@ func parseHashSelectionArgs(args []string, listed bool) (*hashOpts, error) {
 				}
 				continue
 
+			case "--expect-from", "-expect-from":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				o.expectFrom = strings.TrimSpace(v)
+				if o.expectFrom == "" {
+					return nil, exitClassf(10, "%s requires a file of expected checksums or -", key)
+				}
+				continue
+
+			case "--eol", "-eol":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if !strings.EqualFold(strings.TrimSpace(v), "lf") {
+					return nil, exitClassf(10, "--eol takes lf, not %q", v)
+				}
+				o.eolLF = true
+				continue
+
 			case "--write", "-write", "--out", "-out":
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
@@ -261,7 +294,14 @@ func parseHashSelectionArgs(args []string, listed bool) (*hashOpts, error) {
 				}
 				continue
 
-			case "--force", "-force", "-y", "--yes":
+			case skipOnlineOnlyFlag, "-skip-online-only":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.skipOnline = true
+				continue
+
+			case "--force", "-force", "-y", "--yes", "--replace", "-replace":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
 				}
@@ -282,10 +322,6 @@ func parseHashSelectionArgs(args []string, listed bool) (*hashOpts, error) {
 	if !listed && len(pos) == 0 {
 		return nil, exitClassf(10, "hash requires a file, folder, drive or share path: filedo hash <path> [--algo sha256|sha384|sha512|sha1|md5|crc32] [--expect <hex> | --write <file> | --check <file>]")
 	}
-	if len(pos) > 1 {
-		return nil, exitClassf(10, "hash takes one target path, got extra argument %q", pos[1])
-	}
-
 	modes := 0
 	if o.expect != "" {
 		modes++
@@ -296,12 +332,18 @@ func parseHashSelectionArgs(args []string, listed bool) (*hashOpts, error) {
 	if o.checkPath != "" {
 		modes++
 	}
+	if o.expectFrom != "" {
+		modes++
+	}
 	if modes > 1 {
-		return nil, exitClassf(10, "--expect, --write and --check cannot be combined")
+		return nil, exitClassf(10, "--expect, --expect-from, --write and --check cannot be combined")
+	}
+	if len(pos) > 1 && o.checkPath != "" {
+		return nil, exitClassf(10, "--check verifies one target; put several items into %s", itemsFromFlag)
 	}
 
-	if !o.excludes.empty() && (listed || o.expect != "") {
-		return nil, exitClassf(10, "--exclude-dir and --exclude-file apply to one folder target; they cannot be combined with --items-from or --expect")
+	if !o.excludes.empty() && (listed || len(pos) > 1 || o.expect != "" || o.expectFrom != "") {
+		return nil, exitClassf(10, "--exclude-dir and --exclude-file apply to one folder target; they cannot be combined with several targets, --items-from, --expect or --expect-from")
 	}
 
 	if o.expect != "" {
@@ -334,7 +376,7 @@ func parseHashSelectionArgs(args []string, listed bool) (*hashOpts, error) {
 	}
 
 	if !listed {
-		o.target = pos[0]
+		o.target, o.targets = pos[0], pos
 	}
 	return o, nil
 }
@@ -352,7 +394,7 @@ func handleHashSelection(args, items []string, listFile string, raw []string, hl
 			o.target, o.selection = listFile, items
 		}
 		target = o.target
-		if o.expect != "" || o.checkPath != "" {
+		if o.expect != "" || o.checkPath != "" || o.expectFrom != "" {
 			kind = runJudges
 		}
 	}
@@ -363,6 +405,22 @@ func handleHashSelection(args, items []string, listFile string, raw []string, hl
 	}
 	if err != nil {
 		return err
+	}
+	// Several targets, and any --expect-from, take the rows of a list.
+	if o.selection == nil && (len(o.targets) > 1 || o.expectFrom != "") {
+		selection, serr := absoluteHashItems(o.targets)
+		if serr != nil {
+			return serr
+		}
+		o.selection, o.target = selection, selection[0]
+	}
+	if o.expectFrom != "" {
+		if listFile == itemsFromStdin && o.expectFrom == itemsFromStdin {
+			return exitClassf(10, "standard input can carry %s or --expect-from, not both", itemsFromFlag)
+		}
+		if err := o.loadExpected(); err != nil {
+			return err
+		}
 	}
 	if o.writePath == "" && isDryRun() {
 		return refuseDryRunOnReadOnly("hash", "computing or verifying checksums without --write is read-only")
@@ -380,6 +438,12 @@ func handleHashSelection(args, items []string, listFile string, raw []string, hl
 }
 
 func computeFileChecksum(path, algo string, buf []byte) (string, int64, error) {
+	return computeChecksum(path, algo, buf, false)
+}
+
+// computeChecksum is computeFileChecksum with --eol lf: CRLF pairs are hashed
+// as LF. The count stays the bytes read from the file.
+func computeChecksum(path, algo string, buf []byte, eolLF bool) (string, int64, error) {
 	var r io.ReadCloser
 	err := withLockRetry(nil, path, func() error {
 		if benchWantsNoBufferingRead() {
@@ -402,9 +466,18 @@ func computeFileChecksum(path, algo string, buf []byte) (string, int64, error) {
 	if err != nil {
 		return "", 0, err
 	}
-	n, err := copyWithStop(h, r, buf)
+	var sink io.Writer = h
+	var lf *lfWriter
+	if eolLF {
+		lf = &lfWriter{w: h}
+		sink = lf
+	}
+	n, err := copyWithStop(sink, r, buf)
 	if err != nil {
 		return "", n, err
+	}
+	if lf != nil {
+		lf.flush()
 	}
 	return formatHashHex(algo, hex.EncodeToString(h.Sum(nil))), n, nil
 }
@@ -461,7 +534,7 @@ func runHash(o *hashOpts, hl *HistoryLogger) error {
 func runHashExpect(absFile string, o *hashOpts, hl *HistoryLogger) error {
 	runStep("hash", fmt.Sprintf("Checking %s checksum of %s", strings.ToUpper(o.algo), filepath.Base(absFile)))
 	buf := make([]byte, scaledBufferSize(256<<10, 1<<20, 64<<10))
-	actual, nbytes, err := computeFileChecksum(absFile, o.algo, buf)
+	actual, nbytes, err := computeChecksum(absFile, o.algo, buf, o.eolLF)
 	if errors.Is(err, errRunStopped) {
 		if guardTimeBudgetExpired() && !runStopRequested() {
 			runNumber("hashedFiles", int64(0))
@@ -514,8 +587,9 @@ func runHashExpect(absFile string, o *hashOpts, hl *HistoryLogger) error {
 }
 
 type walkFileTarget struct {
-	rel  string
-	full string
+	rel    string
+	full   string
+	online bool // found by a walk, data not on this disk
 }
 
 // hashExcludesRel reports whether a list row lies in an excluded folder or names
@@ -590,7 +664,8 @@ func walkRegularFilesForHash(absRoot string, excludePaths []string, excludes *co
 			if isExcluded(full) || leaveOutPagingFile(absRoot, full) {
 				continue
 			}
-			fi, lerr := inspectLstat(full)
+			// The folder entry is enough: a kept file is opened to be hashed.
+			fi, lerr := inspectEntryInfo(de)
 			if lerr != nil {
 				localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
 				continue
@@ -604,13 +679,13 @@ func walkRegularFilesForHash(absRoot string, excludePaths []string, excludes *co
 				}
 				continue
 			}
-			if !fi.Mode().IsRegular() {
+			if !isInspectRegularFile(full, fi) {
 				continue
 			}
 			if _, skip := excludes.matchFile(full, name, relS); skip {
 				continue
 			}
-			localFile = append(localFile, walkFileTarget{rel: relS, full: full})
+			localFile = append(localFile, walkFileTarget{rel: relS, full: full, online: isOnlineOnly(fi)})
 		}
 
 		if len(localFile) > 0 || len(localUnr) > 0 {
@@ -704,6 +779,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 	var excludePaths []string
 	var selectionPaths map[string]string
 	var excluded *copyExcludeTracker
+	var onlineTally onlineOnlyTally
 	if o.writePath != "" {
 		var err error
 		absWrite, err = normalizeInspectTarget(o.writePath)
@@ -743,7 +819,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		}
 		buf := make([]byte, scaledBufferSize(256<<10, 1<<20, 64<<10))
 		runStep("hash", fmt.Sprintf("Computing %s checksum", strings.ToUpper(o.algo)))
-		sum, nbytes, err := computeFileChecksum(absTarget, o.algo, buf)
+		sum, nbytes, err := computeChecksum(absTarget, o.algo, buf, o.eolLF)
 		if errors.Is(err, errRunStopped) {
 			if guardTimeBudgetExpired() && !runStopRequested() {
 				runNumber("hashedFiles", int64(0))
@@ -774,6 +850,9 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		} else if o.expect != "" {
 			modeKey = "expect:" + o.expect
 		}
+		if o.eolLF {
+			modeKey += "+eol-lf"
+		}
 		hashCPPath, _ := checkpointPath("hash", hashTargetKey(absTarget, o.selection)+"\x00"+o.algo+"\x00"+modeKey)
 		if resetMode {
 			removeCheckpoint(hashCPPath)
@@ -795,6 +874,14 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 			}
 			fmt.Println("Stopped before completion.")
 			return nil
+		}
+		if o.skipOnline {
+			targets = slices.DeleteFunc(targets, func(t walkFileTarget) bool {
+				if t.online {
+					onlineTally.addSkipped(t.rel)
+				}
+				return t.online
+			})
 		}
 		if scope := activeGuardrails().scope(); scope.MaxFiles > 0 || scope.MaxBytes > 0 {
 			if o.writePath != "" {
@@ -849,6 +936,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 			runNumber("plannedBytes", plannedBytes)
 			runNumber("unreadableFiles", int64(len(unreadable)))
 			excluded.recordOutcome()
+			onlineTally.report()
 			runSetData(map[string]interface{}{
 				"dryRun":       true,
 				"outputPath":   absWrite,
@@ -906,7 +994,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 				}
 			}
 			b := bufPool.Get().([]byte)
-			sum, nb, herr := computeFileChecksum(t.full, o.algo, b)
+			sum, nb, herr := computeChecksum(t.full, o.algo, b, o.eolLF)
 			bufPool.Put(b)
 			res := hashOneResult{sum: sum, nbytes: nb, err: herr}
 			if herr == nil && sum != "" {
@@ -983,6 +1071,9 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 				continue
 			}
 			hashedBytes += res.nbytes
+			if t.online && !res.resumed {
+				onlineTally.addRead()
+			}
 			entries = append(entries, hashFileEntry{
 				Path:      t.rel,
 				Hash:      res.sum,
@@ -1004,7 +1095,8 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 	if unreadable == nil {
 		unreadable = []unreadableEntry{}
 	}
-	incomplete := len(unreadable) > 0
+	onlineSkipped, onlineEntries := onlineTally.report()
+	incomplete := len(unreadable) > 0 || onlineSkipped > 0
 
 	if absWrite != "" && (!incomplete || o.selection == nil) {
 		if err := writeChecksumListAtomic(absWrite, entries, o.force); err != nil {
@@ -1039,6 +1131,9 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 	if resumedFiles > 0 {
 		data["resumed"] = true
 	}
+	if onlineSkipped > 0 {
+		data["onlineOnly"] = onlineEntries
+	}
 	if !isDir && len(entries) == 1 {
 		data["hash"] = entries[0].Hash
 		data["sizeBytes"] = entries[0].SizeBytes
@@ -1059,6 +1154,13 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		runNumber("differedFiles", differed)
 		data["expected"] = o.expect
 	}
+	var unmatched int64
+	if o.expectFrom != "" {
+		unmatched = o.judgeExpected(entries, unreadable, selectionPaths, data)
+	}
+	if o.eolLF {
+		data["eol"] = "lf"
+	}
 	excluded.recordOutcome()
 	runSetData(data)
 	if isReceiptEnabled() {
@@ -1070,7 +1172,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 				full = fsx.Under(absTarget, filepath.FromSlash(e.Path))
 			}
 			shaHex := ""
-			if o.algo == "sha256" {
+			if o.algo == "sha256" && !o.eolLF {
 				shaHex = e.Hash
 			}
 			recordReceiptFile("hashed", "", full, e.SizeBytes, shaHex, false)
@@ -1082,7 +1184,7 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		fmt.Fprintf(lines, "%s  %s\n", e.Hash, e.Path)
 	}
 	_ = lines.Flush()
-	if incomplete {
+	if len(unreadable) > 0 {
 		fmt.Printf("\nUnreadable (%d):\n", len(unreadable))
 		for _, u := range unreadable {
 			fmt.Printf("  %s (%s)\n", u.Path, u.Reason)
@@ -1092,16 +1194,22 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 		fmt.Printf("\nWrote %s checksum list (%d file(s)) to %s\n", strings.ToUpper(o.algo), len(entries), absWrite)
 	} else if isDir {
 		suffix := ""
-		if incomplete {
+		if len(unreadable) > 0 {
 			suffix = fmt.Sprintf(" - INCOMPLETE (%d unreadable)", len(unreadable))
+		}
+		if onlineSkipped > 0 {
+			suffix += fmt.Sprintf(" - INCOMPLETE (%d online-only not read)", onlineSkipped)
 		}
 		fmt.Printf("\nTotal (%s): %d file(s), %s%s\n",
 			o.algo, len(entries), formatBytesInt64(hashedBytes), suffix)
 	}
 
 	summary := fmt.Sprintf("Hashed (%s): %d file(s), %s", o.algo, len(entries), formatBytesInt64(hashedBytes))
-	if incomplete {
+	if len(unreadable) > 0 {
 		summary += fmt.Sprintf(" (incomplete: %d unreadable)", len(unreadable))
+	}
+	if onlineSkipped > 0 {
+		summary += fmt.Sprintf(" (incomplete: %d online-only not read)", onlineSkipped)
 	}
 	if excluded.active() {
 		fmt.Println(excluded.summaryText())
@@ -1112,8 +1220,11 @@ func runHashComputeOrWrite(absTarget string, isDir bool, o *hashOpts, hl *Histor
 	if differed > 0 {
 		return recordedDefectError{defectf("%d of %d checksums differ", differed, len(entries))}
 	}
+	if unmatched > 0 {
+		return recordedDefectError{defectf("%d checksum(s) did not match %s", unmatched, o.expectFrom)}
+	}
 	if incomplete {
-		return causes.classify(fmt.Errorf("hash incomplete: %d folder(s) or file(s) could not be read", len(unreadable)))
+		return causes.classify(fmt.Errorf("hash incomplete: %d folder(s) or file(s) could not be read", len(unreadable)+onlineSkipped))
 	}
 	return nil
 }
@@ -1304,6 +1415,7 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 	var unreadable []unreadableEntry
 	causes := &causeKeeper{}
 	var hashedBytes int64
+	var onlineTally onlineOnlyTally
 
 	if !isDir {
 		runStep("check", fmt.Sprintf("Checking %s against %s (%s)", filepath.Base(absTarget), filepath.Base(absManifest), strings.ToUpper(algo)))
@@ -1323,7 +1435,7 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 			runItem("new", filepath.Base(absTarget), "not listed in checksum manifest")
 			runDefect("new-file", fmt.Sprintf("file %s is not listed in %s", filepath.Base(absTarget), filepath.Base(absManifest)), map[string]interface{}{"path": filepath.Base(absTarget)})
 		} else {
-			actual, nbytes, herr := computeFileChecksum(absTarget, algo, buf)
+			actual, nbytes, herr := computeChecksum(absTarget, algo, buf, o.eolLF)
 			if errors.Is(herr, errRunStopped) {
 				if guardTimeBudgetExpired() && !runStopRequested() {
 					runNumber("hashedFiles", int64(0))
@@ -1404,6 +1516,7 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 			fp      fileFingerprint
 			hasFP   bool
 			hashErr error
+			resumed bool // taken from the checkpoint, not read by this run
 		}
 		resolved := make([]resolvedManifestItem, len(rows))
 		metaWorkers := workersForPaths(WorkloadMetadataWalk, absTarget)
@@ -1421,8 +1534,8 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 			// checking still allows opening a named file, or stat returns a non-NotExist error.
 			full := fsx.Under(absTarget, filepath.FromSlash(r.rel))
 			fi, serr := inspectLstat(full)
-			if serr == nil && fi.Mode().IsRegular() && !isInspectReparseLink(full, fi) {
-				resolved[idx] = resolvedManifestItem{target: walkFileTarget{rel: r.rel, full: full}, exists: true}
+			if serr == nil && isInspectRegularFile(full, fi) && !isInspectReparseLink(full, fi) {
+				resolved[idx] = resolvedManifestItem{target: walkFileTarget{rel: r.rel, full: full, online: isOnlineOnly(fi)}, exists: true}
 			} else if serr != nil && !os.IsNotExist(serr) {
 				resolved[idx] = resolvedManifestItem{statErr: serr}
 			} else {
@@ -1440,14 +1553,18 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 
 		runStep("check", fmt.Sprintf("Verifying %d listed file(s) with %s", len(rows), strings.ToUpper(algo)))
 		bufPool := sync.Pool{New: func() any { return make([]byte, 256*1024) }}
-		hp := planHash(absTarget, diskTargets)
+		planTargets := diskTargets
+		if o.skipOnline { // the plan may read the files it is given
+			planTargets = slices.DeleteFunc(slices.Clone(diskTargets), func(t walkFileTarget) bool { return t.online })
+		}
+		hp := planHash(absTarget, planTargets)
 		hashWorkers := workersForPaths(WorkloadCPURead, absTarget)
 		if hp.Workers > 0 {
 			hashWorkers = hp.Workers
 		}
 		var checkResumedCount atomic.Int64
 		parallelForEach(hashWorkers, rows, inspectStopped, func(idx int, r manifestRow) {
-			if !resolved[idx].exists {
+			if !resolved[idx].exists || (o.skipOnline && resolved[idx].target.online) {
 				return
 			}
 			key := strings.ToLower(r.rel)
@@ -1459,12 +1576,13 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 						resolved[idx].nbytes = ce.Fingerprint.Size
 						resolved[idx].fp = ce.Fingerprint
 						resolved[idx].hasFP = true
+						resolved[idx].resumed = true
 						return
 					}
 				}
 			}
 			b := bufPool.Get().([]byte)
-			actual, nb, herr := computeFileChecksum(resolved[idx].target.full, algo, b)
+			actual, nb, herr := computeChecksum(resolved[idx].target.full, algo, b, o.eolLF)
 			bufPool.Put(b)
 			resolved[idx].actual = actual
 			resolved[idx].nbytes = nb
@@ -1581,6 +1699,15 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 				causes.keep(it.hashErr)
 				continue
 			}
+			if it.target.online {
+				if o.skipOnline {
+					onlineTally.addSkipped(r.rel)
+					continue
+				}
+				if !it.resumed {
+					onlineTally.addRead()
+				}
+			}
 			hashedBytes += it.nbytes
 			if strings.EqualFold(it.actual, r.hash) {
 				matchedList = append(matchedList, r.rel)
@@ -1619,7 +1746,8 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 	if unreadable == nil {
 		unreadable = []unreadableEntry{}
 	}
-	incomplete := len(unreadable) > 0
+	onlineSkipped, onlineEntries := onlineTally.report()
+	incomplete := len(unreadable) > 0 || onlineSkipped > 0
 
 	runNumber("matchedFiles", len(matchedList))
 	runNumber("differedFiles", len(differedList))
@@ -1638,6 +1766,9 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 		"new":        newList,
 		"unreadable": unreadable,
 	})
+	if onlineSkipped > 0 {
+		runData("onlineOnly", onlineEntries)
+	}
 
 	fmt.Printf("Checksum check (%s): %s against %s\n", algo, absTarget, absManifest)
 	for _, d := range differedList {
@@ -1649,15 +1780,18 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 	for _, n := range newList {
 		fmt.Printf("  NEW:     %s\n", n)
 	}
-	if incomplete {
+	if len(unreadable) > 0 {
 		fmt.Printf("\nUnreadable (%d):\n", len(unreadable))
 		for _, u := range unreadable {
 			fmt.Printf("  %s (%s)\n", u.Path, u.Reason)
 		}
 	}
 	suffix := ""
-	if incomplete {
+	if len(unreadable) > 0 {
 		suffix = fmt.Sprintf(", %d unreadable - INCOMPLETE", len(unreadable))
+	}
+	if onlineSkipped > 0 {
+		suffix += fmt.Sprintf(", %d online-only not read - INCOMPLETE", onlineSkipped)
 	}
 	fmt.Printf("\nSummary (%s): %d matched, %d differed, %d missing, %d new%s\n",
 		algo, len(matchedList), len(differedList), len(missingList), len(newList), suffix)
@@ -1670,7 +1804,7 @@ func runHashCheck(absTarget string, isDir bool, o *hashOpts, hl *HistoryLogger) 
 			len(differedList), len(missingList), len(newList))}
 	}
 	if incomplete {
-		return causes.classify(fmt.Errorf("checksum check incomplete: %d folder(s) or file(s) could not be read", len(unreadable)))
+		return causes.classify(fmt.Errorf("checksum check incomplete: %d folder(s) or file(s) could not be read", len(unreadable)+onlineSkipped))
 	}
 	return nil
 }

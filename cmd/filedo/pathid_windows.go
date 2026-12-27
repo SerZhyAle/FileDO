@@ -9,13 +9,19 @@ import "filedo/fsx"
 // PathIdentity is fsx.Identity: final path, volume, volume serial + file ID.
 type PathIdentity = fsx.Identity
 
-func pathIdentityOf(p string) (PathIdentity, error) { return fsx.IdentityOf(p) }
+var pathIdentityOf = func(p string) (PathIdentity, error) { return fsx.IdentityOf(p) }
 
 // sameFilePaths: do two existing paths name one object?
 func sameFilePaths(a, b string) (bool, error) { return fsx.SameFile(a, b) }
 
 // resolvedPath: the canonical spelling of p, even if p does not exist yet.
-func resolvedPath(p string) (string, error) { return fsx.Resolve(p) }
+var resolvedPath = func(p string) (string, error) { return fsx.Resolve(p) }
+
+// resolveIdentityOf: fsx.ResolveIdentity, overridable in tests to count opens.
+var resolveIdentityOf = func(p string) (PathIdentity, bool, error) { return fsx.ResolveIdentity(p) }
+
+// volumePathNameOf: fsx.VolumePathName, overridable in tests to count calls.
+var volumePathNameOf = func(p string) (string, error) { return fsx.VolumePathName(p) }
 
 // pathWithin: is child the parent itself or below it?
 func pathWithin(child, parent string) (bool, error) { return fsx.Within(child, parent) }

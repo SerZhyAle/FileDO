@@ -82,6 +82,8 @@ func handleRehashCommand(args []string, hl *HistoryLogger) error {
 		if aerr := refuseAtomicWithPermanent("rehash"); aerr != nil {
 			return aerr
 		}
+	} else if envNoRecycle() {
+		o.permanent = true
 	}
 	return runRehash(o, hl)
 }

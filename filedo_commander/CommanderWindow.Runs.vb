@@ -262,11 +262,11 @@ Partial Public NotInheritable Class CommanderWindow
         _runLine.Visibility = Visibility.Visible
         ShowRunning()
         _runTimer.Start()
-        FinishRun(run, after)
+        FinishRun(run, after, If(plan.Kind = RunKind.Copy OrElse plan.Kind = RunKind.Move, ReleaseSourceMarks(plan.Sources), Nothing))
         Return True
     End Function
 
-    Private Async Sub FinishRun(run As RunProcess, after As Action(Of RunRecord))
+    Private Async Sub FinishRun(run As RunProcess, after As Action(Of RunRecord), released As List(Of String))
         Dim record As RunRecord
         Try
             record = Await run.WaitAsync()
@@ -288,8 +288,8 @@ Partial Public NotInheritable Class CommanderWindow
         Dim said As New StripJob() With {.EventsPath = run.Store.PathOf(record.Id, ".events.jsonl")}
         JobFeed.ReadEvents(said)
         OfferHolders(record, run.Plan.Sources, said.Problems)
-        ClearCopiedMarks(record, run.Plan.Sources, said.EventsPath,
-                         run.Plan.Settled?.Where(Function(s) s.Decision = ClashDecision.Skip OrElse s.Decision = ClashDecision.Newer).Select(Function(s) s.Item),
+        SettleSourceMarks(record, released, said.EventsPath,
+                          run.Plan.Settled?.Where(Function(s) s.Decision = ClashDecision.Skip OrElse s.Decision = ClashDecision.Newer).Select(Function(s) s.Item),
                          several:=True)
         LeftHost.RereadKeepingMarks()
         RightHost.RereadKeepingMarks()
@@ -381,6 +381,8 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' Test seam: intercepts CopyMovePrompt.Ask for deterministic self-tests without showing a modal window.
     Friend Property CopyPromptForTest As Func(Of String, String, String, Boolean, CopyWay, Tuple(Of String, JobChoice))
+    Friend Property NewFolderPromptForTest As Func(Of String, String)
+    Friend Property DeleteConfirmForTest As Func(Of String, Boolean)
 
     ' F5 / F6: the destination dialog holds the other panel's folder; Enter starts at once (Start), the
     ' dialog also offers Background and Queue, F2 in it picks the queue, and a copy has the way-of-copying
@@ -414,6 +416,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim title = If(Not String.IsNullOrEmpty(dialogTitle), dialogTitle, TT(If(move, "fkey.f6", "fkey.f5")))
         Dim promptLabel = TF(If(move, "dlg.moveTo", "dlg.copyTo"), ItemsText(sources))
         Dim initialDest = If(OtherHost.View.Folder, "")
+        Dim sourceHost = If(c.Host, ActiveHost)
         Dim answer As String
         If CopyPromptForTest IsNot Nothing Then
             Dim mocked = CopyPromptForTest.Invoke(title, promptLabel, initialDest, showWay, initialWay)
@@ -425,19 +428,25 @@ Partial Public NotInheritable Class CommanderWindow
                                         showTree:=Not move, treeBase:=basePrefill, showWay:=showWay)
         End If
         Dim destination = ResolveFolder(c.Folder, answer)
-        If destination Is Nothing OrElse choice Is Nothing Then Return
+        If destination Is Nothing OrElse choice Is Nothing Then
+            FocusPanel(sourceHost)
+            Return
+        End If
         If explicitVerb.Length > 0 Then choice.CopyVerb = explicitVerb
         If choice.KeepTree AndAlso String.IsNullOrEmpty(choice.BaseRoot) AndAlso
            String.IsNullOrEmpty(RunPlanner.CommonRoot(sources)) Then
-            ShowNote(If(c.Host, ActiveHost), TT("run.noCommonBase"))
+            ShowNote(sourceHost, TT("run.noCommonBase"))
+            FocusPanel(sourceHost)
             Return
         End If
         If SamePath(destination, c.Folder) OrElse sources.Any(Function(s) IsSameOrInside(s, destination)) Then
-            ShowNote(If(c.Host, ActiveHost), TT("run.sameFolder"))
+            ShowNote(sourceHost, TT("run.sameFolder"))
+            FocusPanel(sourceHost)
             Return
         End If
         RememberChoice(choice, Not move AndAlso explicitVerb.Length = 0)
         StartJob(Function() If(move, RunPlanner.Move(sources, destination), RunPlanner.Copy(sources, destination, choice.KeepTree, choice.BaseRoot)), choice)
+        FocusPanel(sourceHost)
     End Sub
 
     ' A typed destination: relative to the panel's folder, quotes and spaces trimmed; Nothing when empty.
@@ -456,25 +465,41 @@ Partial Public NotInheritable Class CommanderWindow
     End Function
 
     ' F8 and Delete: the Recycle Bin, asking only for a folder with contents; Shift+Delete: permanently,
-    ' after one question whose safe answer has the focus. Each question can be turned off (Questions).
+    ' after one question. In both questions Enter confirms (FILEDO-1619). Each one can be turned off (Questions).
     ' UNC/network paths cannot go to the Recycle Bin, so they always delete permanently with confirmation.
     Private Async Sub DeleteItems(c As ActionContext, paths As List(Of String), permanently As Boolean)
         If paths.Count = 0 Then Return
+        Dim sourceHost = If(c.Host, ActiveHost)
         ' With the Recycle Bin turned off, or on UNC paths, F8 and Delete delete for good, with that question.
         permanently = permanently OrElse Not _store.SharedPart.GetFlag(RecycleSetting, True) OrElse HasUncPath(paths)
         Dim what = ItemsText(paths)
         If permanently Then
-            If Questions.Asks(_store.SharedPart, Questions.DeleteForGood) AndAlso
-               Not ConfirmPrompt.Ask(Me, ActionTexts.ActionName("files.deleteNow", LanguageCode), TF("ask.deleteNow", what),
-                                     ActionTexts.ActionName("files.deleteNow", LanguageCode), LanguageCode, AddressOf Role,
-                                     helpSurface:=CommanderHelpContent.Delete) Then Return
+            If Questions.Asks(_store.SharedPart, Questions.DeleteForGood) Then
+                Dim confirmed = If(DeleteConfirmForTest IsNot Nothing,
+                                   DeleteConfirmForTest.Invoke(TF("ask.deleteNow", what)),
+                                   ConfirmPrompt.Ask(Me, ActionTexts.ActionName("files.deleteNow", LanguageCode), TF("ask.deleteNow", what),
+                                                     ActionTexts.ActionName("files.deleteNow", LanguageCode), LanguageCode, AddressOf Role,
+                                                     helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True))
+                If Not confirmed Then
+                    FocusPanel(sourceHost)
+                    Return
+                End If
+            End If
         ElseIf Questions.Asks(_store.SharedPart, Questions.DeleteFolder) Then
             Dim full = Await AnyFolderHasContentAsync(paths)
-            If full AndAlso
-               Not ConfirmPrompt.Ask(Me, TT("fkey.f8"), TF("ask.deleteFolder", what), TT("ask.deleteFolder.yes"), LanguageCode, AddressOf Role,
-                                     helpSurface:=CommanderHelpContent.Delete) Then Return
+            If full Then
+                Dim confirmed = If(DeleteConfirmForTest IsNot Nothing,
+                                   DeleteConfirmForTest.Invoke(TF("ask.deleteFolder", what)),
+                                   ConfirmPrompt.Ask(Me, TT("fkey.f8"), TF("ask.deleteFolder", what), TT("ask.deleteFolder.yes"), LanguageCode, AddressOf Role,
+                                                     helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True))
+                If Not confirmed Then
+                    FocusPanel(sourceHost)
+                    Return
+                End If
+            End If
         End If
         StartJob(Function() RunPlanner.Delete(paths, permanently), New JobChoice())
+        FocusPanel(sourceHost)
     End Sub
 
     Friend Shared Function HasUncPath(paths As IEnumerable(Of String)) As Boolean
@@ -520,26 +545,38 @@ Partial Public NotInheritable Class CommanderWindow
     ' F7 (here) and Shift+F7 (in the other panel); the cursor lands on the new folder.
     Private Sub NewFolderIn(host As PanelHost, folder As String, Optional initial As String = "")
         If String.IsNullOrEmpty(folder) Then Return
-        Dim answer = TextPrompt.Ask(Me, TT("fkey.f7"), TT("dlg.name"), initial, TT("dlg.create"), LanguageCode, AddressOf Role,
-                                    helpSurface:=CommanderHelpContent.NewFolder,
-                                    offered:=TcTakeover.ReadList(_store.SharedPart, TcTakeover.NewFolderSetting))
-        If answer Is Nothing Then Return
+        Dim answer = If(NewFolderPromptForTest IsNot Nothing,
+                        NewFolderPromptForTest.Invoke(initial),
+                        TextPrompt.Ask(Me, TT("fkey.f7"), TT("dlg.name"), initial, TT("dlg.create"), LanguageCode, AddressOf Role,
+                                       helpSurface:=CommanderHelpContent.NewFolder,
+                                       offered:=TcTakeover.ReadList(_store.SharedPart, TcTakeover.NewFolderSetting)))
+        If answer Is Nothing Then
+            FocusPanel(ActiveHost)
+            Return
+        End If
         Dim name = answer.Trim()
-        If name.Length = 0 Then Return
+        If name.Length = 0 Then
+            FocusPanel(ActiveHost)
+            Return
+        End If
         If Not ValidName(name, True) Then
             ShowNote(host, TT("run.badName"))
+            FocusPanel(ActiveHost)
             Return
         End If
         Dim target = Path.Combine(folder, name)
         If Directory.Exists(target) OrElse File.Exists(target) Then
             ShowNote(host, TF("run.exists", name))
+            FocusPanel(ActiveHost)
             Return
         End If
         Dim first = name.Split({"\"c, "/"c})(0)
         RunPlanned(Function() RunPlanner.NewFolder(target),
                    Sub(r)
                        If r.State = "done" Then host.NavigateTo(folder, first)
+                       FocusPanel(ActiveHost)
                    End Sub)
+        FocusPanel(ActiveHost)
     End Sub
 
     ' F2 / Shift+F6 rename the item under the cursor; Shift+F5 copies it beside itself under a new name.
@@ -696,6 +733,7 @@ Partial Public NotInheritable Class CommanderWindow
             Dim plan = ViewerRouter.PlanPrimaryEdit(p, editor, workDir)
             LaunchViewerPlan(plan, Nothing, Nothing)
         Next
+        FocusPanel(If(c.Host, ActiveHost))
     End Sub
 
     Private Sub CopyNames(c As ActionContext, full As Boolean)
@@ -833,7 +871,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim folder = host.View.Folder
         If String.IsNullOrEmpty(folder) OrElse item Is Nothing OrElse item.IsParent Then Return
         ' FILEDO-0448: the rows of the device list are places, not files.
-        If NetworkDevices.IsDevicesPath(folder) Then Return
+        If NetworkDevices.IsDevicesPath(folder) OrElse DevicePlace.IsListPath(folder) Then Return
         ' FILEDO-0446: nothing inside a secret container is a file another program can be handed.
         If SecretPlace.IsInside(folder) Then Return
         Dim list As New StringCollection()
@@ -888,7 +926,7 @@ Partial Public NotInheritable Class CommanderWindow
     Private Shared Function DropFolder(host As PanelHost, e As DragEventArgs) As String
         Dim list = host.View.List
         Dim folder = host.View.Folder
-        If String.IsNullOrEmpty(folder) OrElse NetworkDevices.IsDevicesPath(folder) OrElse SecretPlace.IsInside(folder) Then Return Nothing
+        If String.IsNullOrEmpty(folder) OrElse NetworkDevices.IsDevicesPath(folder) OrElse DevicePlace.IsListPath(folder) OrElse SecretPlace.IsInside(folder) Then Return Nothing
         If host.View.IsBranchView Then Return folder
         Dim index = list.IndexAt(e.GetPosition(list))
         If index >= 0 AndAlso index < list.Items.Count Then

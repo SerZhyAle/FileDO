@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"filedo/sysfolders"
+
 	winio "github.com/Microsoft/go-winio"
 )
 
@@ -510,8 +512,8 @@ func GetWorkerMode() WorkerMode {
 	return parseWorkerMode(s)
 }
 func InstallPath() (string, error) {
-	// A 386 process sees ProgramFiles as the x86 folder; ProgramW6432 is the native one.
-	return installPathIn(os.Getenv("ProgramW6432"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"))
+	// Authoritative HKLM/OS Program Files roots (works even on 386 or stripped env).
+	return installPathIn(sysfolders.AuthoritativeProgramFiles()...)
 }
 func installPathIn(roots ...string) (string, error) {
 	for _, root := range roots {

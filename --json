@@ -1,0 +1,3 @@
+{"schemaVersion":1,"kind":"run","timestamp":"2026-12-26T21:27:39.5409173+01:00","data":{"args":["find-text","P:\\WINDOWS\\FileDo\\cmd\\filedo","--pattern"],"command":"find-text","target":"","version":"2612261450"}}
+{"schemaVersion":1,"kind":"finding","timestamp":"2026-12-26T21:27:39.5450623+01:00","data":{"message":"option --pattern requires a value","type":"error"}}
+{"schemaVersion":1,"kind":"result","timestamp":"2026-12-26T21:27:39.5461018+01:00","data":{"numbers":{},"verdict":"Not proven"}}

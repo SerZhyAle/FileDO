@@ -123,6 +123,9 @@ func parseFdsecEntryArgs(sub string, args []string) (*fdsecEntryOpts, error) {
 			return nil, usagef("--on-conflict and --permanent belong to to <folder>: a temporary folder starts empty")
 		}
 	}
+	if extract && !o.temp && !o.permanent && envNoRecycle() {
+		o.permanent = true
+	}
 	return o, nil
 }
 

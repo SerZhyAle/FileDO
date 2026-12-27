@@ -25,6 +25,8 @@ type fileMeta struct {
 	size int64
 	mod  time.Time
 	link bool // a link, not a file; for a file symlink size and mod are the target's
+	// online: the content is not on this disk, so reading it downloads it.
+	online bool
 }
 
 type diffEntry struct {
@@ -57,6 +59,13 @@ type CompareResult struct {
 	Diffs      []diffEntry
 	OnlySource []fileMeta
 	OnlyTarget []fileMeta
+
+	// --by-hash and online-only files (FILEDO-1707): skipOnline leaves them
+	// unopened; a pair left out that way is in skippedPairs and on neither
+	// the same nor the differing side.
+	skipOnline   bool
+	online       onlineOnlyTally
+	skippedPairs map[string]bool
 }
 
 // folderScan is one side of a compare: its files, and what could not be
@@ -89,6 +98,10 @@ type compareOptions struct {
 	noReport bool
 	// permanent: --permanent / --no-undo deletes permanently without Recycle Bin or undo run.
 	permanent bool
+	// skipOnline: --skip-online-only, --by-hash does not open online-only files.
+	skipOnline bool
+	// skippedPairs: the pairs that were not compared; no delete rule takes one.
+	skippedPairs map[string]bool
 }
 
 // splitCompareArgs takes the flags out of a compare's extra words.
@@ -99,6 +112,8 @@ func splitCompareArgs(extra []string) (compareOptions, []string) {
 		switch strings.ToLower(a) {
 		case "--by-hash":
 			opts.byHash = true
+		case skipOnlineOnlyFlag, "-skip-online-only":
+			opts.skipOnline = true
 		case "--strict":
 			opts.strict = true
 		case "--allow-mismatch":
@@ -223,7 +238,9 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	// same file (FILEDO-1145).
 	var hashProblems []string
 	if opts.byHash {
+		res.skipOnline = opts.skipOnline
 		hashProblems = hashSameSizePairs(res, srcScan, dstScan)
+		opts.skippedPairs = res.skippedPairs
 		if guardTimeBudgetExpired() && !runStopRequested() {
 			runNumber("totalSource", res.SourceTotalFiles)
 			runNumber("totalTarget", res.TargetTotalFiles)
@@ -254,10 +271,19 @@ func handleCompareCommand(sourcePath, targetPath string, extraArgs ...string) er
 	fmt.Printf("  Total on source: %d files, %s\n", res.SourceTotalFiles, formatBytesShort(uint64(res.SourceTotalSize)))
 	fmt.Printf("  Total on target: %d files, %s\n", res.TargetTotalFiles, formatBytesShort(uint64(res.TargetTotalSize)))
 
+	onlineSkipped, onlineEntries := res.online.report()
+	if onlineSkipped > 0 {
+		runData("onlineOnly", onlineEntries)
+		fmt.Printf("  Not compared (online-only): %d pair(s) - neither same nor different, and not deleted\n", len(res.skippedPairs))
+	}
+
 	// What could not be read or told apart makes the comparison incomplete:
 	// a file under an unreadable folder shows up as "only on the other
 	// side", which is not the truth (CHK-06).
 	var problems []string
+	if onlineSkipped > 0 {
+		problems = append(problems, fmt.Sprintf("%d pair(s) were not compared: %d online-only file(s) were not read", len(res.skippedPairs), onlineSkipped))
+	}
 	if len(hashProblems) > 0 {
 		for i, e := range hashProblems {
 			runItem("failed", "pair", e)
@@ -455,6 +481,7 @@ func hashSameSizePairs(res *CompareResult, srcScan, dstScan *folderScan) []strin
 		size           int64
 		done, eq       bool
 		err            error
+		online         [2]bool // source, target
 	}
 	var jobs []hashJob
 	var small, large int
@@ -463,12 +490,28 @@ func hashSameSizePairs(res *CompareResult, srcScan, dstScan *folderScan) []strin
 		if !ok || s.size != d.size {
 			continue
 		}
+		if res.skipOnline && (s.online || d.online) {
+			if s.online {
+				res.online.addSkipped(fsx.Under(res.SourceRoot, s.rel))
+			}
+			if d.online {
+				res.online.addSkipped(fsx.Under(res.TargetRoot, d.rel))
+			}
+			if res.skippedPairs == nil {
+				res.skippedPairs = make(map[string]bool)
+			}
+			res.skippedPairs[key] = true
+			res.SameFiles--
+			res.SameSize -= s.size
+			continue
+		}
 		if s.size > adaptiveLargeFileThreshold {
 			large++
 		} else {
 			small++
 		}
 		jobs = append(jobs, hashJob{
+			online: [2]bool{s.online, d.online},
 			rel:    s.rel,
 			srcAbs: fsx.Under(res.SourceRoot, s.rel),
 			dstAbs: fsx.Under(res.TargetRoot, d.rel),
@@ -491,6 +534,13 @@ func hashSameSizePairs(res *CompareResult, srcScan, dstScan *folderScan) []strin
 	})
 	var problems []string
 	for _, job := range jobs {
+		if job.done {
+			for _, on := range job.online {
+				if on {
+					res.online.addRead()
+				}
+			}
+		}
 		if job.done && job.err == nil && job.eq {
 			continue
 		}
@@ -623,7 +673,7 @@ func scanFiles(root string) *folderScan {
 				causes = append(causes, ierr)
 				continue
 			}
-			meta := fileMeta{rel: itemRel, size: info.Size(), mod: info.ModTime()}
+			meta := fileMeta{rel: itemRel, size: info.Size(), mod: info.ModTime(), online: isOnlineOnly(info)}
 			if isInspectReparseLink(full, info) {
 				// No delete rule may take a link for a copy, whatever it points
 				// at. A file link is judged by the file it points at, the way copy
@@ -633,6 +683,7 @@ func scanFiles(root string) *folderScan {
 				if info.Mode()&os.ModeSymlink != 0 {
 					if ti, terr := os.Stat(full); terr == nil && ti.Mode().IsRegular() {
 						meta.size, meta.mod = ti.Size(), ti.ModTime()
+						meta.online = isOnlineOnly(ti)
 					}
 				}
 			}
@@ -690,6 +741,9 @@ func writeCompareLog(path string, res *CompareResult, byHash bool, took time.Dur
 	}
 	b.WriteString(fmt.Sprintf("Total on source: %d files, %s\n", res.SourceTotalFiles, formatBytesShort(uint64(res.SourceTotalSize))))
 	b.WriteString(fmt.Sprintf("Total on target: %d files, %s\n", res.TargetTotalFiles, formatBytesShort(uint64(res.TargetTotalSize))))
+	if n := len(res.skippedPairs); n > 0 {
+		b.WriteString(fmt.Sprintf("Not compared (online-only): %d pair(s)\n", n))
+	}
 	b.WriteString(fmt.Sprintf("Time: %s\n", formatDuration(took)))
 
 	if len(res.Diffs) > 0 {
@@ -851,7 +905,7 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	tasks := make([]delTask, 0, 1024)
 	for key, s := range srcScan.files {
 		d, ok := dstScan.files[key]
-		if !ok || srcScan.collisions[key] || dstScan.collisions[key] {
+		if !ok || srcScan.collisions[key] || dstScan.collisions[key] || opts.skippedPairs[key] {
 			continue
 		}
 		srcAbs := fsx.Under(srcRoot, s.rel)
@@ -1055,6 +1109,9 @@ func performDelete(srcRoot, dstRoot, mode string, sideOnly string, opts compareO
 	if gerr := refuseGuardrailPreflight("compare delete", int64(len(tasks)), totalBytes, activeGuardrails()); gerr != nil {
 		srcScan.causes.keep(gerr)
 		return append(problems, gerr.Error())
+	}
+	if !opts.permanent && envNoRecycle() {
+		opts.permanent = true
 	}
 	canUndo := !opts.permanent
 	preflightReason := ""

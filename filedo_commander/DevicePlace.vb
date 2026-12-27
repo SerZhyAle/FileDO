@@ -13,6 +13,8 @@ Public NotInheritable Class DevicePlace
     Implements IVirtualSource
 
     Public Const Root As String = "\\filedo.places\exchange"
+    ' The root above a linked device's folders (FILEDO-1652): "\\filedo.places\linked\<device id>" lists what it offers.
+    Public Const ListRoot As String = "\\filedo.places\linked"
     Public Shared ReadOnly Current As New DevicePlace()
 
     Shared Sub New()
@@ -44,11 +46,85 @@ Public NotInheritable Class DevicePlace
     End Function
 
     Public Function Owns(folder As String) As Boolean Implements IVirtualSource.Owns
-        Return IsDevicePath(folder)
+        Return IsDevicePath(folder) OrElse IsListPath(folder)
+    End Function
+
+    ' A list of places, not a folder: nothing is written, made, renamed or deleted in it.
+    Public Shared Function IsListPath(folder As String) As Boolean
+        Return folder IsNot Nothing AndAlso (folder.StartsWith(ListRoot & "\", StringComparison.OrdinalIgnoreCase) OrElse
+                                             String.Equals(folder, ListRoot, StringComparison.OrdinalIgnoreCase))
+    End Function
+
+    Public Shared Function ListPath(deviceId As String) As String
+        Return ListRoot & "\" & deviceId
+    End Function
+
+    Private Shared Function DeviceOfList(folder As String) As String
+        If Not IsListPath(folder) OrElse folder.Length <= ListRoot.Length Then Return ""
+        Return folder.Substring(ListRoot.Length + 1).Split("\"c)(0)
+    End Function
+
+    ' The rows of a device's list: each offered storage under a name that is a plain, unique file name ("C:" is "C").
+    Private Shared Function ListRows(deviceId As String) As List(Of Tuple(Of String, DeviceFolder))
+        Dim rows As New List(Of Tuple(Of String, DeviceFolder))()
+        Dim taken As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each f In DeviceSessions.FoldersOf(deviceId)
+            Dim name = String.Join("_", f.Name.TrimEnd("\"c, "/"c, ":"c, " "c, "."c).Split(Path.GetInvalidFileNameChars()))
+            If name.Length = 0 Then name = "_"
+            name = DeviceTransfer.FreeName(name, Function(x) taken.Contains(x))
+            taken.Add(name)
+            rows.Add(Tuple.Create(name, f))
+        Next
+        Return rows
+    End Function
+
+    ' A list row's path ("<list>\<row>[\inside]") is the folder behind it; every other path stays as it is.
+    Public Shared Function Resolve(folder As String) As String
+        If Not IsListPath(folder) OrElse folder.Length <= ListRoot.Length Then Return folder
+        Dim parts = folder.Substring(ListRoot.Length + 1).Split({"\"c}, 3, StringSplitOptions.RemoveEmptyEntries)
+        If parts.Length < 2 Then Return folder
+        Dim row = ListRows(parts(0)).FirstOrDefault(Function(r) String.Equals(r.Item1, parts(1), StringComparison.OrdinalIgnoreCase))
+        If row Is Nothing Then Return folder
+        Return PathOf(row.Item2.ResourceId, If(parts.Length > 2, parts(2), ""))
+    End Function
+
+    ' ".." from the top of a linked device's folder leads back to its list; cursor gets the row left.
+    Public Shared Function ListAbove(folder As String, ByRef cursor As String) As String
+        cursor = Nothing
+        Dim id As String = Nothing, inner As String = Nothing
+        If Not Split(folder, id, inner) OrElse inner.Length > 0 Then Return Nothing
+        Dim f = DeviceSessions.FolderOf(id)
+        If f Is Nothing OrElse LinkedDevices.Find(f.DeviceId) Is Nothing Then Return Nothing
+        cursor = ListRows(f.DeviceId).FirstOrDefault(Function(r) r.Item2.ResourceId = id)?.Item1
+        Return ListPath(f.DeviceId)
+    End Function
+
+    ' The list of what a device offers; no "..", it is a root.
+    Private Shared Function ReadList(folder As String, token As CancellationToken) As FolderReader.Result
+        Dim watch = Stopwatch.StartNew()
+        Dim items As New List(Of PanelItem)()
+        Dim deviceId = DeviceOfList(folder)
+        If deviceId.Length = 0 Then Return New FolderReader.Result(folder, items, 3, watch.Elapsed)
+        Try
+            DeviceSessions.ReadFoldersAsync(token).GetAwaiter().GetResult()
+        Catch ex As OperationCanceledException When token.IsCancellationRequested
+            Return Nothing
+        Catch ex As DeviceFailure
+            If ex.Device.Length = 0 Then ex.Device = If(LinkedDevices.Find(deviceId)?.Name, "")
+            Return New FolderReader.Result(folder, items, 2, watch.Elapsed) With {.Problem = ex.Words(Nothing)}
+        End Try
+        For Each row In ListRows(deviceId)
+            items.Add(New PanelItem(row.Item1, 0, DateTime.MinValue, True, FileAttributes.Directory))
+        Next
+        Return New FolderReader.Result(folder, items, 0, watch.Elapsed)
     End Function
 
     ' The device's name and the folder's, for the panel's path line and the job lines.
     Public Shared Function Caption(folder As String) As String
+        If IsListPath(folder) Then
+            Dim deviceId = DeviceOfList(folder)
+            Return If(LinkedDevices.Find(deviceId)?.Name, If(DeviceSessions.FoldersOf(deviceId).FirstOrDefault()?.DeviceName, deviceId))
+        End If
         Dim id As String = Nothing, inner As String = Nothing
         If Not Split(folder, id, inner) Then Return If(folder, "")
         Dim f = DeviceSessions.FolderOf(id)
@@ -57,6 +133,7 @@ Public NotInheritable Class DevicePlace
     End Function
 
     Public Shared Function Read(folder As String, token As CancellationToken) As FolderReader.Result
+        If IsListPath(folder) Then Return ReadList(folder, token)
         Dim watch = Stopwatch.StartNew()
         Dim items As New List(Of PanelItem)() From {PanelItem.Parent()}
         Dim id As String = Nothing, inner As String = Nothing
@@ -70,7 +147,10 @@ Public NotInheritable Class DevicePlace
         Catch ex As OperationCanceledException When token.IsCancellationRequested
             Return Nothing
         Catch ex As DeviceFailure
-            Return New FolderReader.Result(folder, items, 2, watch.Elapsed) With {.Problem = ex.Words(Nothing)}
+            Return New FolderReader.Result(folder, items, 2, watch.Elapsed) With {
+                .Problem = ex.Words(Nothing),
+                .NeedsPin = ex.Kind = DeviceFailureKind.PinNeeded OrElse ex.Kind = DeviceFailureKind.WrongPin
+            }
         End Try
     End Function
 
@@ -497,6 +577,30 @@ Public NotInheritable Class DeviceTransfer
                                                          Return True
                                                      End Function, token, canRepeat:=False)
     End Sub
+
+    ' Shift+F6 / F2: rename a file or folder in place within the same remote subfolder.
+    Public Shared Sub Rename(resourceId As String, fromEntry As String, toEntry As String, token As CancellationToken)
+        Dim src = DevicePaths.Clean(fromEntry)
+        Dim dst = DevicePaths.Clean(toEntry)
+        If src.Length = 0 OrElse dst.Length = 0 Then Throw New DeviceFailure(DeviceFailureKind.Denied, "the folder's top")
+        If String.Equals(src, dst, StringComparison.Ordinal) Then Return
+        Dim srcSlash = src.LastIndexOf("/"c)
+        Dim dstSlash = dst.LastIndexOf("/"c)
+        Dim srcParent = If(srcSlash < 0, "", src.Substring(0, srcSlash))
+        Dim dstParent = If(dstSlash < 0, "", dst.Substring(0, dstSlash))
+        If Not String.Equals(srcParent, dstParent, StringComparison.Ordinal) Then
+            Throw New DeviceFailure(DeviceFailureKind.Denied, "rename stays in folder")
+        End If
+        token.ThrowIfCancellationRequested()
+        Dim caseOnly = String.Equals(src, dst, StringComparison.OrdinalIgnoreCase)
+        If Not caseOnly AndAlso DeviceSessions.Run(resourceId, Function(c) c.Stat(dst), token) IsNot Nothing Then
+            Throw New DeviceFailure(DeviceFailureKind.Exists)
+        End If
+        DeviceSessions.Run(Of Boolean)(resourceId, Function(c)
+                                                         c.Rename(src, dst)
+                                                         Return True
+                                                     End Function, token, canRepeat:=False)
+    End Sub
 End Class
 
 ' A folder of this PC standing in for a device folder in the self-test (and nothing else): the same interface,
@@ -601,9 +705,28 @@ Public NotInheritable Class FolderDeviceClient
 
     Public Sub Rename(fromInner As String, toInner As String) Implements IDeviceFolderClient.Rename
         Writable()
+        If DevicePaths.Clean(fromInner).Length = 0 OrElse DevicePaths.Clean(toInner).Length = 0 Then
+            Throw New DeviceFailure(DeviceFailureKind.Denied, "the folder's top")
+        End If
+        Dim source = FullOf(fromInner)
         Dim target = FullOf(toInner)
-        If File.Exists(target) OrElse Directory.Exists(target) Then Throw New DeviceFailure(DeviceFailureKind.Exists)
-        File.Move(FullOf(fromInner), target)
+        Dim caseOnly = String.Equals(source, target, StringComparison.OrdinalIgnoreCase)
+        If Not caseOnly AndAlso (File.Exists(target) OrElse Directory.Exists(target)) Then
+            Throw New DeviceFailure(DeviceFailureKind.Exists)
+        End If
+        If Directory.Exists(source) Then
+            If caseOnly Then
+                Dim tmp = Path.Combine(Path.GetDirectoryName(source), ".ren-" & Guid.NewGuid().ToString("N"))
+                Directory.Move(source, tmp)
+                Directory.Move(tmp, target)
+            Else
+                Directory.Move(source, target)
+            End If
+        ElseIf File.Exists(source) Then
+            File.Move(source, target)
+        Else
+            Throw New DeviceFailure(DeviceFailureKind.NotFound)
+        End If
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose

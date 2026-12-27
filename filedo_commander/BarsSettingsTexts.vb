@@ -63,6 +63,7 @@ Public Module BarsSettingsTexts
         {"bars.cmd.addSep", {"Add separator", "Добавить разделитель", "Додати роздільник", "Trennlinie hinzufügen", "Ajouter un séparateur"}},
         {"bars.cmd.addSub", {"Add sub-bar", "Добавить подпанель", "Додати підпанель", "Unterleiste hinzufügen", "Ajouter une sous-barre"}},
         {"bars.cmd.remove", {"Remove", "Убрать", "Прибрати", "Entfernen", "Retirer"}},
+        {"bars.cmd.resetCenter", {"Reset centre bar", "Сбросить центральную панель", "Скинути центральну панель", "Mittelleiste zurücksetzen", "Réinitialiser la barre centrale"}},
         {"row.bars.tcRead", {"Read Total Commander bars", "Прочитать панели Total Commander", "Прочитати панелі Total Commander",
                              "Total-Commander-Leisten lesen", "Lire les barres de Total Commander"}},
         {"row.bars.tcRead.hint", {"Reads the top bar, five category bars, sub-bars and vertical bar; Total Commander's files are only read.",

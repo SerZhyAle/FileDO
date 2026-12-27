@@ -516,6 +516,9 @@ func runDataPatch(o *dataPatchOpts) error {
 	newSha256 := sha256HexBytes(plan.NewContent)
 	volRoot, _ := volumeRootForUndoPath(abs)
 
+	if !o.noUndo && envNoRecycle() {
+		o.noUndo = true
+	}
 	useUndo := !o.noUndo
 	if useUndo {
 		ok, _, rerr := checkRecyclePreflight(map[string]int64{volRoot: origSize})

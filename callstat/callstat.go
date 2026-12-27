@@ -16,11 +16,16 @@
 package callstat
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,14 +49,16 @@ const (
 	switchKey   = `Software\FileDO`
 	switchValue = "CallStatistics"
 
-	keepDays = 14
+	keepDays   = 14
+	fastCallMs = 10.0
 )
 
 // A busy day of agents made 610,000 calls, 512 MB of lines, by 22:55 (FILEDO-1185).
 // scripts/call-statistics.ps1 names the first limit in its status.
 var (
-	dayLimit    int64 = 2 << 30
-	folderLimit int64 = 6 << 30 // of the days before the new one
+	segmentLimit int64 = 8 << 20
+	dayLimit     int64 = 2 << 30
+	folderLimit  int64 = 6 << 30 // of the days before the new one
 )
 
 // Stage is the total of one named stage of a call.
@@ -65,7 +72,10 @@ type Stage struct {
 // Begin; Ms is the whole call from that creation to Finish; OwnMs is what reading
 // the counters added after that, so it is no part of the call. A stage whose name has no dot
 // is a part of the call and does not overlap another one; a name with a dot is a
-// detail inside them.
+// detail inside them. Spare says the process was started ahead of its call, so
+// StartMs is no process start. Console is what was measured at the end of any
+// other call: "none" (no console), "alone" (no other process in it) or "shared".
+// A line of an older build has neither.
 type Line struct {
 	V       int              `json:"v"`
 	T       time.Time        `json:"t"`
@@ -83,6 +93,11 @@ type Line struct {
 	Process Usage            `json:"process"`
 	Hot     []Hot            `json:"hot,omitempty"`
 	Samples int              `json:"samples,omitempty"`
+	Spare   bool             `json:"spare,omitempty"`
+	Console string           `json:"console,omitempty"`
+	// Route is set on a line of a call that a resident server answered inside its
+	// own process (RouteInproc, FILEDO-1682); a line of a process has none.
+	Route string `json:"route,omitempty"`
 }
 
 type recorder struct {
@@ -92,6 +107,7 @@ type recorder struct {
 	args    []string
 	known   func(string) bool
 	sampler *Sampler
+	exiting atomic.Int64 // ticks at the start of the "exit" stage
 
 	mu     sync.Mutex
 	stages map[string]Stage
@@ -111,6 +127,7 @@ func Begin(program, version string, args []string, known func(string) bool) {
 		return
 	}
 	now := time.Now()
+	from := ticks()
 	created := Called
 	if created.IsZero() {
 		created = processCreated(now)
@@ -119,9 +136,11 @@ func Begin(program, version string, args []string, known func(string) bool) {
 	r.line = Line{
 		V: 1, T: r.created, Program: program, Version: version, PID: os.Getpid(), Parent: parent(),
 		StartMs: ms(now.Sub(r.created)),
+		Spare:   !Called.IsZero(),
 	}
 	r.sampler = StartSampler()
 	current.Store(r)
+	r.add("begin", sinceTicks(from), 1)
 }
 
 func nothing() {}
@@ -133,8 +152,56 @@ func Start(name string) func() {
 	if r == nil {
 		return nothing
 	}
-	from := time.Now()
-	return func() { r.add(name, time.Since(from), 1) }
+	from := ticks()
+	return func() { r.add(name, sinceTicks(from), 1) }
+}
+
+// Exiting marks the start of the "exit" stage: what a call still does after its
+// last named stage. Finish ends it.
+func Exiting() {
+	if r := current.Load(); r != nil {
+		r.exiting.CompareAndSwap(0, ticks())
+	}
+}
+
+// Stages are timed on the performance counter: the clock of time.Now steps by
+// about 0.5 ms. StartMs and Ms compare with the creation time of the process and
+// stay on the wall clock; no interval takes one end from each.
+func ticks() int64 {
+	var t int64
+	_, _, _ = procQueryCounter.Call(uintptr(unsafe.Pointer(&t)))
+	return t
+}
+
+var ticksPerSecond = sync.OnceValue(func() int64 {
+	var f int64
+	_, _, _ = procQueryFrequency.Call(uintptr(unsafe.Pointer(&f)))
+	return f
+})
+
+func sinceTicks(from int64) time.Duration {
+	f := ticksPerSecond()
+	if f <= 0 {
+		return 0
+	}
+	return time.Duration(float64(ticks()-from) / float64(f) * float64(time.Second))
+}
+
+// consoleKind asks the console host, so it runs only for a measured call; a test
+// counts the calls.
+var consoleKind = func() string {
+	if cp, _, _ := procGetConsoleCP.Call(); cp == 0 {
+		return "none"
+	}
+	var pids [2]uint32 // the answer is the count, also when the list does not fit
+	n, _, _ := procGetConsoleList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	switch n {
+	case 0:
+		return ""
+	case 1:
+		return "alone"
+	}
+	return "shared"
 }
 
 // Sync flushes f to the disk and counts the wait as a stage.
@@ -160,14 +227,25 @@ func Finish(exit int) {
 	if r == nil {
 		return
 	}
-	ended := time.Now()
 	r.mu.Lock()
 	if r.done {
 		r.mu.Unlock()
 		return
 	}
 	r.done = true
+	r.mu.Unlock()
+	// Both belong to the call, so they come before its end is taken.
+	var console string
+	if !r.line.Spare {
+		console = consoleKind()
+	}
+	if from := r.exiting.Load(); from != 0 {
+		r.add("exit", sinceTicks(from), 1)
+	}
+	ended := time.Now()
+	r.mu.Lock()
 	l := r.line
+	l.Console = console
 	l.Stages = r.stages
 	r.stages = map[string]Stage{} // a goroutine that still runs writes here
 	r.mu.Unlock()
@@ -177,8 +255,22 @@ func Finish(exit int) {
 	l.Verb, l.Options = shape(r.args, r.known)
 	l.Ms = ms(ended.Sub(r.created))
 	l.OwnMs = ms(time.Since(ended))
+	if exit == 0 && l.Ms < fastCallMs && l.Samples == 0 && len(l.Hot) == 0 {
+		pruneZeroStages(&l)
+	}
 	if dir, err := Folder(); err == nil {
 		_ = Append(dir, l.T, l)
+	}
+}
+
+func pruneZeroStages(l *Line) {
+	for name, st := range l.Stages {
+		if st.Ms == 0 && st.Max == 0 {
+			delete(l.Stages, name)
+		}
+	}
+	if len(l.Stages) == 0 {
+		l.Stages = nil
 	}
 }
 
@@ -200,8 +292,10 @@ func SwitchedOn() bool {
 	return err == nil && v == 1
 }
 
-// Folder is where the lines of filedo.exe go. It is not the state folder: a host
-// that moves that folder is measured as well.
+// Folder is where the lines of filedo.exe go. It is not the state folder: the
+// switch is of the PC, so a host that moves that folder is measured as well, by
+// design (FILEDO-1645). A host opts its child out with EnvSwitch "0" or moves the
+// lines with EnvDir.
 func Folder() (string, error) {
 	if d := os.Getenv(EnvDir); d != "" {
 		return d, nil
@@ -214,46 +308,258 @@ func Folder() (string, error) {
 }
 
 // Append adds v as one line to the file of the day of t. The line goes out in one
-// append write, so lines of processes that end together do not mix. A full day
-// takes no more lines, and the first line of a day removes the old files.
+// append write, so lines of processes that end together do not mix. When the
+// active file reaches segmentLimit it is rotated and gzip-compressed under a
+// non-blocking lock. A full day takes no more lines, and the first line of a
+// day removes the old files.
 func Append(dir string, t time.Time, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, "calls-"+t.Format("20060102")+".jsonl")
+	return appendLines(dir, t, [][]byte{append(data, '\n')})
+}
+
+// appendLines writes lines, each ending in a newline, to the file of the day of t
+// with one open for all of them (FILEDO-1682).
+func appendLines(dir string, t time.Time, lines [][]byte) error {
+	day := t.Format("20060102")
+	path := filepath.Join(dir, "calls-"+day+".jsonl")
 	st, err := os.Stat(path)
 	if err != nil {
+		if !os.IsNotExist(err) {
+			return err
+		}
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return err
 		}
-		tidy(dir, t)
-	} else if st.Size() > dayLimit {
-		return nil
+		archived := dayArchivedBytes(dir, day)
+		if archived == 0 {
+			tidy(dir, t)
+		} else if archived >= dayLimit {
+			return nil
+		}
+	} else {
+		if st.Size() > dayLimit {
+			return nil
+		}
+		if segmentLimit > 0 && segmentLimit <= dayLimit && st.Size() >= segmentLimit {
+			if maybeRotate(dir, day, path) {
+				return nil
+			}
+		}
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(append(data, '\n'))
+	_, err = f.Write(bytes.Join(lines, nil))
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	return err
 }
 
+func tryLockFile(path string) (*os.File, bool) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, false
+	}
+	var ov windows.Overlapped
+	err = windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov)
+	if err != nil {
+		_ = f.Close()
+		return nil, false
+	}
+	return f, true
+}
+
+func unlockFile(f *os.File) {
+	var ov windows.Overlapped
+	_ = windows.UnlockFileEx(windows.Handle(f.Fd()), 0, 1, 0, &ov)
+	_ = f.Close()
+}
+
+// maybeRotate rolls path into calls-<day>.<NNNN>.jsonl.rot and compresses it to
+// .jsonl.gz. Returns true when the day's total budget is already full.
+func maybeRotate(dir, day, path string) (full bool) {
+	lock, ok := tryLockFile(filepath.Join(dir, "callstat.rot.lock"))
+	if !ok {
+		return false
+	}
+	defer unlockFile(lock)
+
+	compressOrphans(dir, day)
+
+	st, err := os.Stat(path)
+	if err != nil || st.Size() < segmentLimit {
+		return dayArchivedBytes(dir, day) >= dayLimit
+	}
+	archived := dayArchivedBytes(dir, day)
+	if archived >= dayLimit || archived+st.Size() >= dayLimit {
+		return true
+	}
+
+	seq := nextSegmentSeq(dir, day)
+	rotPath := filepath.Join(dir, fmt.Sprintf("calls-%s.%04d.jsonl.rot", day, seq))
+	gzPath := filepath.Join(dir, fmt.Sprintf("calls-%s.%04d.jsonl.gz", day, seq))
+	if err := renameWithRetry(path, rotPath); err != nil {
+		return false
+	}
+	_ = compressSegment(rotPath, gzPath)
+	return false
+}
+
+func renameWithRetry(oldPath, newPath string) error {
+	var err error
+	for range 5 {
+		if err = os.Rename(oldPath, newPath); err == nil {
+			return nil
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	return err
+}
+
+func nextSegmentSeq(dir, day string) int {
+	prefix := "calls-" + day + "."
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 1
+	}
+	maxSeq := 0
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) {
+			continue
+		}
+		rest := strings.TrimPrefix(name, prefix)
+		numStr, _, ok := strings.Cut(rest, ".")
+		if !ok {
+			continue
+		}
+		if seq, err := strconv.Atoi(numStr); err == nil && seq > maxSeq {
+			maxSeq = seq
+		}
+	}
+	return maxSeq + 1
+}
+
+func compressOrphans(dir, day string) {
+	rots, _ := filepath.Glob(filepath.Join(dir, "calls-"+day+".*.jsonl.rot"))
+	for _, rot := range rots {
+		gz := strings.TrimSuffix(rot, ".rot") + ".gz"
+		_ = os.Remove(gz + ".tmp")
+		_ = compressSegment(rot, gz)
+	}
+}
+
+func compressSegment(rotPath, gzPath string) error {
+	in, err := os.Open(rotPath)
+	if err != nil {
+		return err
+	}
+	tmpPath := gzPath + ".tmp"
+	out, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		_ = in.Close()
+		return err
+	}
+	gw := gzip.NewWriter(out)
+	_, copyErr := io.Copy(gw, in)
+	gwErr := gw.Close()
+	outErr := out.Close()
+	inErr := in.Close()
+	if copyErr != nil || gwErr != nil || outErr != nil || inErr != nil {
+		_ = os.Remove(tmpPath)
+		if copyErr != nil {
+			return copyErr
+		}
+		if gwErr != nil {
+			return gwErr
+		}
+		if outErr != nil {
+			return outErr
+		}
+		return inErr
+	}
+	if err := os.Rename(tmpPath, gzPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return err
+	}
+	_ = os.Remove(rotPath)
+	return nil
+}
+
+func dayArchivedBytes(dir, day string) int64 {
+	var total int64
+	matches, _ := filepath.Glob(filepath.Join(dir, "calls-"+day+".*.jsonl.gz"))
+	for _, m := range matches {
+		if st, err := os.Stat(m); err == nil {
+			total += st.Size()
+		}
+	}
+	if st, err := os.Stat(filepath.Join(dir, "calls-"+day+".jsonl.gz")); err == nil {
+		total += st.Size()
+	}
+	return total
+}
+
+func fileDay(base string) (string, bool) {
+	if !strings.HasPrefix(base, "calls-") || len(base) < len("calls-20060102.") {
+		return "", false
+	}
+	day := base[len("calls-") : len("calls-")+8]
+	if base[len("calls-")+8] != '.' {
+		return "", false
+	}
+	for i := range 8 {
+		if day[i] < '0' || day[i] > '9' {
+			return "", false
+		}
+	}
+	return day, true
+}
+
+func isCallstatFile(name string) bool {
+	if _, ok := fileDay(name); !ok {
+		return false
+	}
+	return strings.HasSuffix(name, ".jsonl") ||
+		strings.HasSuffix(name, ".jsonl.gz") ||
+		strings.HasSuffix(name, ".jsonl.rot") ||
+		strings.HasSuffix(name, ".jsonl.gz.tmp")
+}
+
 // tidy removes the days past keepDays, and the oldest ones while the rest is
 // larger than folderLimit.
 func tidy(dir string, now time.Time) {
-	oldest := "calls-" + now.AddDate(0, 0, -keepDays).Format("20060102") + ".jsonl"
-	files, _ := filepath.Glob(filepath.Join(dir, "calls-????????.jsonl")) // sorted: the oldest day first
+	oldestDay := now.AddDate(0, 0, -keepDays).Format("20060102")
+	today := now.Format("20060102")
+	entries, err := os.ReadDir(dir) // sorted: oldest day first
+	if err != nil {
+		return
+	}
 	var total int64
-	for i := len(files) - 1; i >= 0; i-- {
-		if st, err := os.Stat(files[i]); err == nil {
-			total += st.Size()
+	for i := len(entries) - 1; i >= 0; i-- {
+		name := entries[i].Name()
+		if !isCallstatFile(name) {
+			continue
 		}
-		if filepath.Base(files[i]) < oldest || total > folderLimit {
-			_ = os.Remove(files[i])
+		day, _ := fileDay(name)
+		if day >= today {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		if strings.HasSuffix(name, ".jsonl.gz.tmp") {
+			_ = os.Remove(full)
+			continue
+		}
+		if info, err := entries[i].Info(); err == nil {
+			total += info.Size()
+		}
+		if day < oldestDay || total > folderLimit {
+			_ = os.Remove(full)
 		}
 	}
 }
@@ -267,6 +573,7 @@ var bareWords = map[string]bool{
 // hostOptions are the options of a host program, which the catalog does not list.
 var hostOptions = map[string]bool{
 	"--events": true, "--no-ui": true, "--pause": true, "--no-history": true, "--logon-task": true,
+	"--run-id": true, "--origin": true,
 }
 
 // groups are the verbs whose next word names the operation.
@@ -274,7 +581,7 @@ var groups = map[string]bool{"query": true, "archive": true, "vd": true, "job": 
 
 // shared are the options any call may put before its verb; true: a value follows.
 var shared = map[string]bool{
-	"--json": false, "nohist": false, "--record-history": false, "--events": false, "--no-ui": false, "--no-history": false, "--quiet": false,
+	"--json": false, "nohist": false, "--record-history": false, "--events": true, "--run-id": true, "--origin": true, "--pause": false, "--no-ui": false, "--no-history": false, "--quiet": false,
 	"--yes": false, "--dry-run": false, "--stop-file": true, "--receipt": true, "--max-files": true, "--max-bytes": true,
 	"--max-duration": true, "--retry-locked": true,
 }
@@ -378,6 +685,11 @@ var (
 	kernel32          = windows.NewLazySystemDLL("kernel32.dll")
 	procGetIOCounters = kernel32.NewProc("GetProcessIoCounters")
 	procGetMemoryInfo = kernel32.NewProc("K32GetProcessMemoryInfo")
+
+	procQueryCounter   = kernel32.NewProc("QueryPerformanceCounter")
+	procQueryFrequency = kernel32.NewProc("QueryPerformanceFrequency")
+	procGetConsoleCP   = kernel32.NewProc("GetConsoleCP")
+	procGetConsoleList = kernel32.NewProc("GetConsoleProcessList")
 )
 
 // ReadUsage reads the counters of this process.
@@ -389,9 +701,10 @@ func ReadUsage() Usage {
 		u.KernelMs, u.UserMs = ticksMs(kernel), ticksMs(user)
 	}
 	readCounters(self, &u)
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-	u.GCs, u.GCPauseMs = m.NumGC, ms(time.Duration(m.PauseTotalNs))
+	// debug.ReadGCStats does not stop the world, unlike runtime.ReadMemStats (FILEDO-1683).
+	var gc debug.GCStats
+	debug.ReadGCStats(&gc)
+	u.GCs, u.GCPauseMs = uint32(gc.NumGC), ms(gc.PauseTotal)
 	return u
 }
 

@@ -7,9 +7,13 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"io"
 	"log"
 	"math/big"
@@ -22,8 +26,9 @@ import (
 	"time"
 )
 
-// tlsServer serves h with a self-signed certificate valid until notAfter.
-func tlsServer(t *testing.T, notAfter time.Time, h http.HandlerFunc) (*httptest.Server, *x509.CertPool) {
+// tlsServerWithDER serves h with a self-signed certificate valid until notAfter
+// and also returns the leaf certificate's DER bytes.
+func tlsServerWithDER(t *testing.T, notAfter time.Time, h http.HandlerFunc) (*httptest.Server, *x509.CertPool, []byte) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -55,6 +60,13 @@ func tlsServer(t *testing.T, notAfter time.Time, h http.HandlerFunc) (*httptest.
 	t.Cleanup(srv.Close)
 	pool := x509.NewCertPool()
 	pool.AddCert(cert)
+	return srv, pool, der
+}
+
+// tlsServer serves h with a self-signed certificate valid until notAfter.
+func tlsServer(t *testing.T, notAfter time.Time, h http.HandlerFunc) (*httptest.Server, *x509.CertPool) {
+	t.Helper()
+	srv, pool, _ := tlsServerWithDER(t, notAfter, h)
 	return srv, pool
 }
 
@@ -174,5 +186,140 @@ func TestProbeHTTP(t *testing.T) {
 	res, err = ProbeHTTP(context.Background(), srv.URL, HTTPWaitProbeOptions{Timeout: time.Second})
 	if err == nil || res.Matched || res.Error == "" {
 		t.Fatalf("closed server: res %+v err %v", res, err)
+	}
+}
+
+func TestParseCertFingerprint(t *testing.T) {
+	want := sha256.Sum256([]byte("filedo-cert-pin-vector"))
+	hexLower := hex.EncodeToString(want[:])
+	hexUpper := strings.ToUpper(hexLower)
+	pairs := make([]string, 32)
+	for i := range pairs {
+		pairs[i] = hexLower[i*2 : i*2+2]
+	}
+	colonHex := strings.Join(pairs, ":")
+	b64Raw := base64.RawStdEncoding.EncodeToString(want[:])
+	b64Pad := base64.StdEncoding.EncodeToString(want[:])
+	b64URL := base64.RawURLEncoding.EncodeToString(want[:])
+
+	for _, in := range []string{
+		"SHA256:" + b64Raw,
+		"sha256:" + b64Raw,
+		"SHA256:" + b64Pad,
+		"SHA256:" + b64URL,
+		"SHA256:" + hexLower,
+		"SHA256:" + colonHex,
+		hexLower,
+		hexUpper,
+		colonHex,
+		"  SHA256:" + b64Raw + "  ",
+	} {
+		got, err := ParseCertFingerprint(in)
+		if err != nil {
+			t.Errorf("ParseCertFingerprint(%q) unexpected error: %v", in, err)
+			continue
+		}
+		if got != want {
+			t.Errorf("ParseCertFingerprint(%q) = %x, want %x", in, got, want)
+		}
+	}
+
+	for _, bad := range []string{
+		"",
+		"   ",
+		"SHA256:",
+		"SHA256:not-base64!!!",
+		"SHA256:" + base64.RawStdEncoding.EncodeToString([]byte("short")),
+		"SHA1:" + hexLower[:40],
+		"MD5:" + hexLower[:32],
+		hexLower[:62],
+		"zz" + hexLower[2:],
+		strings.Join(pairs[:31], ":"),
+		"aa:b:" + strings.Join(pairs[2:], ":"),
+	} {
+		if _, err := ParseCertFingerprint(bad); err == nil {
+			t.Errorf("ParseCertFingerprint(%q) succeeded, want error", bad)
+		}
+	}
+}
+
+func TestCheckURL_FingerprintReportedAndPinned(t *testing.T) {
+	var requests atomic.Int32
+	handler := func(w http.ResponseWriter, r *http.Request) { requests.Add(1) }
+
+	srv, pool, der := tlsServerWithDER(t, time.Now().Add(72*time.Hour), handler)
+	sum := sha256.Sum256(der)
+	wantHex := hex.EncodeToString(sum[:])
+	wantPin := "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
+	pairs := make([]string, 32)
+	for i := range pairs {
+		pairs[i] = wantHex[i*2 : i*2+2]
+	}
+	wantColon := strings.Join(pairs, ":")
+
+	// Valid CA-trusted certificate reports both fingerprint forms with no pin match flag.
+	res, err := CheckURL(context.Background(), srv.URL, WebCheckOptions{rootCAs: pool})
+	if err != nil || res.TLS == nil || !res.TLS.Valid {
+		t.Fatalf("trusted: res=%+v tls=%+v err=%v", res, res.TLS, err)
+	}
+	if res.TLS.Fingerprint != wantHex || res.TLS.FingerprintPin != wantPin || res.TLS.FingerprintMatched != nil {
+		t.Fatalf("trusted fingerprint: %+v, want hex=%s pin=%s matched=nil", res.TLS, wantHex, wantPin)
+	}
+
+	// Untrusted self-signed certificate without pin still reports both fingerprint forms.
+	res, err = CheckURL(context.Background(), srv.URL, WebCheckOptions{})
+	if err == nil || res.TLS == nil || res.TLS.Valid {
+		t.Fatalf("untrusted: res=%+v tls=%+v err=%v", res, res.TLS, err)
+	}
+	if res.TLS.Fingerprint != wantHex || res.TLS.FingerprintPin != wantPin || res.TLS.FingerprintMatched != nil {
+		t.Fatalf("untrusted fingerprint: %+v, want hex=%s pin=%s matched=nil", res.TLS, wantHex, wantPin)
+	}
+
+	// Matching pins (base64, plain hex, colon-separated hex) pass without trusting CA.
+	for _, pin := range []string{wantPin, wantHex, wantColon} {
+		requests.Store(0)
+		res, err = CheckURL(context.Background(), srv.URL, WebCheckOptions{ExpectedFingerprint: pin})
+		if err != nil || res.TLS == nil || !res.TLS.Valid || res.TLS.FingerprintMatched == nil || !*res.TLS.FingerprintMatched {
+			t.Fatalf("pin %q: res=%+v tls=%+v err=%v", pin, res, res.TLS, err)
+		}
+		if res.TLS.Fingerprint != wantHex || res.TLS.FingerprintPin != wantPin || requests.Load() != 1 {
+			t.Fatalf("pin %q details: tls=%+v requests=%d", pin, res.TLS, requests.Load())
+		}
+	}
+
+	// Wrong pin aborts before sending HTTP requests.
+	other := sha256.Sum256([]byte("different-cert"))
+	otherHex := hex.EncodeToString(other[:])
+	requests.Store(0)
+	res, err = CheckURL(context.Background(), srv.URL, WebCheckOptions{ExpectedFingerprint: otherHex})
+	if !errors.Is(err, ErrFingerprintMismatch) || res.TLS == nil || res.TLS.Valid {
+		t.Fatalf("mismatch: res=%+v tls=%+v err=%v", res, res.TLS, err)
+	}
+	if res.TLS.FingerprintMatched == nil || *res.TLS.FingerprintMatched || res.TLS.ExpectedFingerprint != otherHex || res.TLS.Fingerprint != wantHex {
+		t.Fatalf("mismatch details: %+v", res.TLS)
+	}
+	if requests.Load() != 0 {
+		t.Fatalf("%d HTTP requests reached server after fingerprint mismatch", requests.Load())
+	}
+
+	// Expired self-signed certificate with matching pin still fails as expired before HTTP bytes.
+	expSrv, _, expDER := tlsServerWithDER(t, time.Now().Add(-48*time.Hour), handler)
+	expSum := sha256.Sum256(expDER)
+	expPin := "SHA256:" + base64.RawStdEncoding.EncodeToString(expSum[:])
+	requests.Store(0)
+	res, err = CheckURL(context.Background(), expSrv.URL, WebCheckOptions{ExpectedFingerprint: expPin})
+	if err == nil || res.TLS == nil || res.TLS.Valid || !res.TLS.Expired || res.TLS.FingerprintMatched == nil || !*res.TLS.FingerprintMatched {
+		t.Fatalf("expired pinned: res=%+v tls=%+v err=%v", res, res.TLS, err)
+	}
+	if requests.Load() != 0 {
+		t.Fatalf("%d HTTP requests reached expired pinned server", requests.Load())
+	}
+
+	// Plain HTTP with a pin fails with ErrNoTLSForFingerprint.
+	plain := httptest.NewServer(http.HandlerFunc(handler))
+	defer plain.Close()
+	res, err = CheckURL(context.Background(), plain.URL, WebCheckOptions{ExpectedFingerprint: wantPin})
+	if !errors.Is(err, ErrNoTLSForFingerprint) || res.TLS != nil {
+		t.Fatalf("plain HTTP with pin: res=%+v err=%v", res, err)
 	}
 }

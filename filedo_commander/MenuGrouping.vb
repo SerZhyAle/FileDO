@@ -7,10 +7,9 @@ Imports System.Globalization
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 
-' Shared two-level menu grouping helpers (FILEDO-0695):
-' Any menu (or submenu) with 10 or more selectable entries presents those entries in
-' first-level groups and second-level commands so each resulting level has fewer than
-' 10 selectable entries; menus with fewer than 10 selectable entries retain their flat structure.
+' Shared adaptive menu grouping helpers (FILEDO-0695, FILEDO-1594):
+' Any menu (or submenu) exceeding maxItems (default MaxFlatItems = 9) presents those entries in
+' grouped levels so each resulting level stays within maxItems; menus within maxItems stay flat.
 Friend Module MenuGrouping
 
     Public Const MaxFlatItems As Integer = 9
@@ -39,11 +38,13 @@ Friend Module MenuGrouping
         Return n
     End Function
 
-    Public Function MakeGroup(header As String, children As IEnumerable(Of Control), Optional tag As Object = Nothing) As MenuItem
+    Public Function MakeGroup(header As String, children As IEnumerable(Of Control), Optional tag As Object = Nothing,
+                              Optional iconFactory As Func(Of MenuItem, Object) = Nothing) As MenuItem
         Dim group As New MenuItem() With {
             .Header = header.Replace("_", "__"),
             .Tag = If(tag, CObj(GroupTag))
         }
+        If iconFactory IsNot Nothing Then group.Icon = iconFactory(group)
         AutomationProperties.SetName(group, header)
         If children IsNot Nothing Then
             For Each child In children
@@ -60,91 +61,46 @@ Friend Module MenuGrouping
         Return String.Format(CultureInfo.CurrentCulture, CommanderText.T("menu.group.itemsRange", lang), prefix, firstIndex, lastIndex)
     End Function
 
-    ' Stably partitions an ordered list of MenuItems into groups of at most maxPerGroup entries
-    ' whenever items.Count > maxPerGroup. Preserves original item order, tags, and Click handlers.
+    ' Returns items flat in original order; anonymous numbered (1-N) buckets are no longer created.
+    ' Signatures stay intact for callers; overflowing menus scroll via ScrollViewer in MenuStyle.
     Public Function PartitionItems(items As IList(Of MenuItem), lang As String,
                                    Optional labelPrefix As String = Nothing,
-                                   Optional maxPerGroup As Integer = MaxFlatItems) As List(Of MenuItem)
+                                   Optional maxItems As Integer = MaxFlatItems,
+                                   Optional groupIconFactory As Func(Of MenuItem, Object) = Nothing) As List(Of MenuItem)
         Dim result As New List(Of MenuItem)()
         If items Is Nothing OrElse items.Count = 0 Then Return result
-        Dim limit = Math.Max(2, maxPerGroup)
-        If items.Count <= limit Then
-            result.AddRange(items)
-            Return result
-        End If
-        Dim groups As New List(Of MenuItem)()
-        Dim start = 0
-        While start < items.Count
-            Dim count = Math.Min(limit, items.Count - start)
-            Dim slice As New List(Of Control)(count)
-            For i = start To start + count - 1
-                slice.Add(items(i))
-            Next
-            Dim label = RangeLabel(lang, labelPrefix, start + 1, start + count)
-            groups.Add(MakeGroup(label, slice))
-            start += count
-        End While
-        If groups.Count > limit Then
-            Return PartitionItems(groups, lang, labelPrefix, limit)
-        End If
-        Return groups
+        result.AddRange(items)
+        Return result
     End Function
 
     Public Sub AddPartitioned(target As ItemCollection, items As IList(Of MenuItem), lang As String,
                               Optional labelPrefix As String = Nothing,
-                              Optional maxPerGroup As Integer = MaxFlatItems)
-        For Each entry In PartitionItems(items, lang, labelPrefix, maxPerGroup)
+                              Optional maxItems As Integer = MaxFlatItems,
+                              Optional groupIconFactory As Func(Of MenuItem, Object) = Nothing)
+        For Each entry In PartitionItems(items, lang, labelPrefix, maxItems, groupIconFactory)
             target.Add(entry)
         Next
     End Sub
 
-    ' Appends dynamic primary items followed by fixed tail controls (separators + fixed actions).
-    ' When total selectable entries <= MaxFlatItems, appends primary and tail flat unchanged.
-    ' When total >= 10, groups/partitions primary so both root and child levels stay < 10.
+    ' Appends leading controls, dynamic primary items, and fixed tail controls directly in order
+    ' without wrapping them in anonymous numbered range submenus.
     Public Sub AppendWithTail(target As ItemCollection,
                               primary As IList(Of MenuItem),
                               tail As IList(Of Control),
                               lang As String,
                               primaryGroupTitle As String,
-                              Optional keepLeadingControls As IList(Of Control) = Nothing)
+                              Optional keepLeadingControls As IList(Of Control) = Nothing,
+                              Optional maxItems As Integer = MaxFlatItems,
+                              Optional groupIconFactory As Func(Of MenuItem, Object) = Nothing)
         If keepLeadingControls IsNot Nothing Then
             For Each lead In keepLeadingControls
                 target.Add(lead)
             Next
         End If
-        Dim leadCount = CountSelectable(keepLeadingControls)
-        Dim tailCount = CountSelectable(tail)
-        Dim primaryCount = CountSelectable(primary)
-        Dim total = leadCount + primaryCount + tailCount
-
-        If total <= MaxFlatItems Then
-            If primary IsNot Nothing Then
-                For Each mi In primary
-                    target.Add(mi)
-                Next
-            End If
-            If tail IsNot Nothing Then
-                For Each c In tail
-                    target.Add(c)
-                Next
-            End If
-            Return
-        End If
-
-        Dim budget = MaxFlatItems - leadCount - tailCount
-        If primary IsNot Nothing AndAlso primary.Count > 0 Then
-            If primary.Count <= MaxFlatItems AndAlso budget >= 1 Then
-                target.Add(MakeGroup(primaryGroupTitle, primary.Cast(Of Control)()))
-            Else
-                Dim buckets = PartitionItems(primary, lang, primaryGroupTitle, MaxFlatItems)
-                If buckets.Count <= budget Then
-                    For Each b In buckets
-                        target.Add(b)
-                    Next
-                Else
-                    target.Add(MakeGroup(primaryGroupTitle, PartitionItems(buckets, lang, primaryGroupTitle, MaxFlatItems).Cast(Of Control)()))
-                End If
-            End If
+        If primary IsNot Nothing Then
+            For Each mi In primary
+                target.Add(mi)
+            Next
         End If
         If tail IsNot Nothing Then
             For Each c In tail
@@ -153,27 +109,12 @@ Friend Module MenuGrouping
         End If
     End Sub
 
-    ' Ensures a single MenuItem's direct children stay below 10 selectable items.
-    ' Leaves menus with < 10 selectable items completely untouched (preserving separators/order).
-    Public Sub EnsureSubmenuLimit(owner As MenuItem, lang As String, Optional labelPrefix As String = Nothing)
-        If owner Is Nothing OrElse CountSelectable(owner.Items) <= MaxFlatItems Then Return
-        Dim leading As New List(Of Control)()
-        Dim selectable As New List(Of MenuItem)()
-        For Each obj In owner.Items
-            Dim ctrl = TryCast(obj, Control)
-            If ctrl Is Nothing Then Continue For
-            If TypeOf ctrl Is Separator Then Continue For
-            If IsSelectable(ctrl) Then
-                selectable.Add(DirectCast(ctrl, MenuItem))
-            ElseIf selectable.Count = 0 Then
-                leading.Add(ctrl)
-            End If
-        Next
-        owner.Items.Clear()
-        For Each lead In leading
-            owner.Items.Add(lead)
-        Next
-        AddPartitioned(owner.Items, selectable, lang, labelPrefix, MaxFlatItems)
+    ' Preserves submenu items and separators verbatim; anonymous numbered (1-N) chunking is disabled.
+    Public Sub EnsureSubmenuLimit(owner As MenuItem, lang As String,
+                                  Optional labelPrefix As String = Nothing,
+                                  Optional maxItems As Integer = MaxFlatItems,
+                                  Optional groupIconFactory As Func(Of MenuItem, Object) = Nothing)
+        Return
     End Sub
 
     ' Removes leading, trailing, and consecutive separators inside a menu level.
@@ -193,13 +134,15 @@ Friend Module MenuGrouping
         If lastWasSep AndAlso lastSep IsNot Nothing Then lastSep.Visibility = Visibility.Collapsed
     End Sub
 
-    ' Collects all selectable leaf MenuItems (depth-first) and records any level that violates <= MaxFlatItems.
+    ' Collects all selectable leaf MenuItems (depth-first) and records any level that violates <= maxItems.
     Public Sub AuditLevels(items As IEnumerable, path As String,
-                           violations As List(Of String), leaves As List(Of MenuItem))
+                           violations As List(Of String), leaves As List(Of MenuItem),
+                           Optional maxItems As Integer = MaxFlatItems)
         If items Is Nothing Then Return
+        Dim limit = Math.Max(2, maxItems)
         Dim direct = CountSelectable(items)
-        If direct > MaxFlatItems Then
-            violations.Add(String.Format(CultureInfo.InvariantCulture, "{0}: {1} selectable items (max {2})", path, direct, MaxFlatItems))
+        If direct > limit Then
+            violations.Add(String.Format(CultureInfo.InvariantCulture, "{0}: {1} selectable items (max {2})", path, direct, limit))
         End If
         For Each entry In items
             Dim mi = TryCast(entry, MenuItem)
@@ -208,7 +151,7 @@ Friend Module MenuGrouping
             If mi.HasItems Then
                 Dim name = If(TryCast(mi.Header, String), AutomationProperties.GetName(mi))
                 If String.IsNullOrEmpty(name) Then name = If(mi.Tag?.ToString(), "?")
-                AuditLevels(mi.Items, path & " > " & name, violations, leaves)
+                AuditLevels(mi.Items, path & " > " & name, violations, leaves, limit)
             Else
                 leaves.Add(mi)
             End If

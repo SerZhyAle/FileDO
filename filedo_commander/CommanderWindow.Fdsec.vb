@@ -237,7 +237,7 @@ Partial Public NotInheritable Class CommanderWindow
         End If
         If destination Is Nothing OrElse choice Is Nothing Then Return True
         If Places.IsInsideArchive(destination) OrElse SecretPlace.IsInside(destination) OrElse
-           NetworkDevices.IsDevicesPath(destination) OrElse AddonPlace.IsAddonPath(destination) OrElse DevicePlace.IsDevicePath(destination) Then
+           NetworkDevices.IsDevicesPath(destination) OrElse AddonPlace.IsAddonPath(destination) OrElse DevicePlace.IsDevicePath(destination) OrElse DevicePlace.IsListPath(destination) Then
             ShowNote(host, TT("sec.toFolder"))
             Return True
         End If

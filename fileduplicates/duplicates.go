@@ -32,6 +32,9 @@ type DuplicateResult struct {
 	RootPath        string                         // The primary folder that was scanned, absolute
 	RootPaths       []string                       // All scanned folders, absolute (multi-root support, FILEDO-0332)
 	Actions         ActionSummary                  // What the delete/move/archive-del phase did
+	// Online-only files that were read, and those --skip-online-only left unopened.
+	OnlineOnlyRead    int
+	OnlineOnlySkipped []string
 }
 
 // Progress information for ongoing search
@@ -109,6 +112,9 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 		Groups:      make(map[string][]DuplicateFileInfo),
 	}
 	rs := newRunState(&options)
+	onlineRead := make(map[string]bool)
+	rs.onlineRead = onlineRead
+	defer func() { result.OnlineOnlyRead = len(onlineRead) }()
 
 	if err := options.Validate(); err != nil {
 		return result, err
@@ -257,6 +263,7 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 			}
 
 			fileInfo := fileInfoFrom(path, info)
+			fileInfo.online = options.IsOnlineOnly != nil && options.IsOnlineOnly(info)
 			filesBySize[fileInfo.Size] = append(filesBySize[fileInfo.Size], fileInfo)
 			return nil
 		})
@@ -291,6 +298,18 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 		}
 		if len(files) < 2 {
 			continue
+		}
+		if options.SkipOnlineOnly {
+			// Before identifyAll, which opens the file.
+			local := files[:0:0]
+			for _, f := range files {
+				if f.online {
+					result.OnlineOnlySkipped = append(result.OnlineOnlySkipped, f.Path)
+				} else {
+					local = append(local, f)
+				}
+			}
+			files = local
 		}
 		distinct := collapseSameObjectsWithPrefer(identifyAll(files, &unreadable), rs.prefer)
 		if len(distinct) > 1 {
@@ -377,6 +396,15 @@ func FindDuplicatesRoots(rootPaths []string, options DuplicateOptions) (*Duplica
 	if options.DryRun {
 		result.ProcessingTime = time.Since(startTime)
 		return result, reportErr
+	}
+
+	// The action phase compares bytes, whatever the hash cache already knew.
+	for _, group := range duplicateGroups {
+		for _, f := range group {
+			if f.online {
+				onlineRead[f.Path] = true
+			}
+		}
 	}
 
 	// Process duplicate groups - apply the action to all but the keeper
@@ -544,6 +572,9 @@ func hashStage(rs *runState, cache *HashCache, workerCount int, candidates []Dup
 			report(fileCopy.Size)
 		} else {
 			// Cache miss: let a worker compute the hash.
+			if fileCopy.online && rs != nil && rs.onlineRead != nil {
+				rs.onlineRead[fileCopy.Path] = true
+			}
 			worker.AddJob(fileCopy, mode)
 		}
 	}
@@ -711,6 +742,9 @@ func ProcessDuplicateGroupsFromListResult(duplicateGroups map[string][]Duplicate
 	}
 	if options.RequireUnchanged {
 		return result, &UsageError{Msg: "--require-unchanged applies to 'cd from plan' only"}
+	}
+	if options.SkipOnlineOnly {
+		return result, &UsageError{Msg: "--skip-online-only applies to a folder scan only: a listed file is named directly and is read"}
 	}
 	if err := options.CheckConsent(); err != nil {
 		return result, err

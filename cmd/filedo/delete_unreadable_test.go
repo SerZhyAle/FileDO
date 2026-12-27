@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -76,5 +77,76 @@ func TestBackupSaysWhenItAddsTheExtension(t *testing.T) {
 	out, code = run(t, wd, "backup", src, "to", filepath.Join(wd, "named.zip"), "y", "--json")
 	if code != 0 || strings.Contains(out, "requestedPath") {
 		t.Errorf("exit %d, a name kept as given needs no remark\n%s", code, out)
+	}
+}
+
+// SMB refuses bare Windows reserved device names with Access is denied (FILEDO-1725).
+func TestUNCDeviceNameRefusal(t *testing.T) {
+	permErr := &os.PathError{Op: "CreateFile", Path: `\\?\UNC\localhost\P$\dir\NUL`, Err: os.ErrPermission}
+
+	got := explainUNCDeviceRefusal(`\\?\UNC\localhost\P$\dir\NUL`, permErr)
+	if !errors.Is(got, os.ErrPermission) {
+		t.Fatalf("expected permission error preserved, got %v", got)
+	}
+	if !strings.Contains(got.Error(), `network share refused the Windows device name "NUL"`) ||
+		!strings.Contains(got.Error(), "local path") {
+		t.Fatalf("unexpected refusal text: %v", got)
+	}
+
+	gotLower := explainUNCDeviceRefusal(`\\localhost\P$\dir\con`, permErr)
+	if !strings.Contains(gotLower.Error(), `network share refused the Windows device name "con"`) {
+		t.Fatalf("expected lowercase device name explained, got %v", gotLower)
+	}
+
+	for _, tc := range []struct {
+		name string
+		path string
+		err  error
+	}{
+		{"nil", `\\localhost\P$\dir\NUL`, nil},
+		{"not-permission", `\\localhost\P$\dir\NUL`, os.ErrNotExist},
+		{"with-extension", `\\?\UNC\localhost\P$\dir\NUL.txt`, permErr},
+		{"trailing-dot", `\\?\UNC\localhost\P$\dir\NUL.`, permErr},
+		{"local-path", filepath.Join(t.TempDir(), "NUL"), permErr},
+	} {
+		if res := explainUNCDeviceRefusal(tc.path, tc.err); res != tc.err {
+			t.Errorf("%s: expected error unchanged (%v), got %v", tc.name, tc.err, res)
+		}
+	}
+}
+
+func TestUNCDeleteRefusalNamesDeviceFile(t *testing.T) {
+	wd := t.TempDir()
+	vol := filepath.VolumeName(wd)
+	if len(vol) != 2 || vol[1] != ':' {
+		t.Skipf("unexpected temp dir volume %q", wd)
+	}
+	uncRoot := `\\localhost\` + strings.ToUpper(vol[:1]) + `$` + wd[2:]
+	if _, err := os.ReadDir(uncRoot); err != nil {
+		t.Skipf("admin share %s unavailable: %v", uncRoot, err)
+	}
+
+	folder := filepath.Join(wd, "holdnul")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nulLocal := `\\?\` + filepath.Join(folder, "NUL")
+	if err := os.WriteFile(nulLocal, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(nulLocal) })
+
+	uncFolder := filepath.Join(uncRoot, "holdnul")
+	out, code := run(t, wd, "delete", uncFolder, "--permanent", "--yes", "--json")
+	if code != 12 {
+		t.Fatalf("exit %d, want 12\n%s", code, out)
+	}
+	for _, want := range []string{"cannot inspect folder", "network share refused the Windows device name", "NUL", "local path"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("expected %q in output:\n%s", want, out)
+		}
+	}
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("expected folder to stay intact after refusal: %v", err)
 	}
 }

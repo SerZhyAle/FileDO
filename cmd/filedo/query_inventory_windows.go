@@ -571,6 +571,13 @@ func formatQueryProcessTop(res *procinfo.TopResult) []string {
 }
 
 func queryProcesses(ctx context.Context, args []string) (map[string]any, []string, error) {
+	return queryProcessesWith(ctx, args, runNumber)
+}
+
+// queryProcessesWith collects what `query processes` answers and hands its
+// counts to number: it touches no state of the run, so the MCP server can ask
+// it from several calls at once (FILEDO-1556).
+func queryProcessesWith(ctx context.Context, args []string, number func(string, interface{})) (map[string]any, []string, error) {
 	parsed, err := parseQueryProcessArgs(args)
 	if err != nil {
 		return nil, nil, err
@@ -597,8 +604,8 @@ func queryProcesses(ctx context.Context, args []string) (map[string]any, []strin
 		if res.Entries == nil {
 			res.Entries = []procinfo.TopEntry{}
 		}
-		runNumber("total", res.TotalProcesses)
-		runNumber("matched", len(res.Entries))
+		number("total", res.TotalProcesses)
+		number("matched", len(res.Entries))
 		return map[string]any{"top": res}, formatQueryProcessTop(res), nil
 	}
 
@@ -652,8 +659,8 @@ func queryProcesses(ctx context.Context, args []string) (map[string]any, []strin
 		if parsed.details {
 			fillGUIObjects(items)
 		}
-		runNumber("total", total)
-		runNumber("matched", len(items))
+		number("total", total)
+		number("matched", len(items))
 		lines := formatQueryProcessTree(tree, includeDetails)
 		data := map[string]any{"processes": items, "tree": tree}
 		if note != "" {
@@ -708,8 +715,8 @@ func queryProcesses(ctx context.Context, args []string) (map[string]any, []strin
 			return nil, nil, ctx.Err()
 		}
 	}
-	runNumber("total", total)
-	runNumber("matched", len(items))
+	number("total", total)
+	number("matched", len(items))
 	var lines []string
 	if parsed.cmdLine != "" {
 		lines = formatQueryProcessSearch(items)

@@ -1,6 +1,7 @@
 package diskindex
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -98,6 +99,7 @@ func wantSizes(top *mDir, maxDepth int, may Access) (*SizesAnswer, error) {
 			a.Unreadable = append(a.Unreadable, rel)
 			return t, true, nil
 		}
+		a.SkippedLinks += 2 // mDir.listing adds one junction and one symlink per readable folder
 		for _, f := range d.files {
 			t.Bytes += f.size
 			t.Files++
@@ -593,5 +595,158 @@ func TestListFieldsAndOrder(t *testing.T) {
 	}
 	if before > 0 && len(a.buf) != before {
 		t.Fatalf("lower fallback consumed arena bytes: before=%d after=%d", before, len(a.buf))
+	}
+}
+
+func TestListMaxWireBytesAbortsEarly(t *testing.T) {
+	const (
+		numDirs = 40
+		perDir  = 50
+	)
+	ix := New(id(0))
+	var rootEntries []Entry
+	for d := 1; d <= numDirs; d++ {
+		rootEntries = append(rootEntries, Entry{Name: fmt.Sprintf("dir-%02d", d), ID: id(d), Attributes: aDir})
+	}
+	if _, err := ix.Replace(id(0), 1000, rootEntries); err != nil {
+		t.Fatal(err)
+	}
+	for d := 1; d <= numDirs; d++ {
+		var files []Entry
+		for f := range perDir {
+			files = append(files, Entry{
+				Name:       fmt.Sprintf("item-%03d.dat", f),
+				Attributes: aFile,
+				Size:       int64(f + 1),
+				ModTime:    int64(f+1) * 1e9,
+			})
+		}
+		if _, err := ix.Replace(id(d), uint32(d), files); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Small MaxWireBytes aborts early without visiting every folder.
+	asks := 0
+	may := func(uint32) bool { asks++; return true }
+	if _, err := ix.List(id(0), ListQuery{Kind: "file", SortBy: "name", MaxWireBytes: 1500, WireOnly: true}, may); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("small limit: got %v, want ErrTooLarge", err)
+	}
+	if asks >= numDirs+1 {
+		t.Fatalf("expected early abort before scanning all %d folders, asked %d", numDirs, asks)
+	}
+
+	// Generous MaxWireBytes succeeds and WireOnly omits ModTime/LowerPath when Limit == 0.
+	got, err := ix.List(id(0), ListQuery{Kind: "file", SortBy: "name", MaxWireBytes: 1 << 20, WireOnly: true}, nil)
+	if err != nil {
+		t.Fatalf("large limit: %v", err)
+	}
+	if got.MatchedCount != numDirs*perDir || len(got.Shown) != numDirs*perDir {
+		t.Fatalf("large limit: matched=%d shown=%d, want %d", got.MatchedCount, len(got.Shown), numDirs*perDir)
+	}
+	for _, e := range got.Shown {
+		if e.ModTime != "" || e.LowerPath != "" {
+			t.Fatalf("WireOnly limit=0 populated ModTime=%q LowerPath=%q", e.ModTime, e.LowerPath)
+		}
+		if e.Path == "" || e.ModAt.IsZero() {
+			t.Fatalf("WireOnly dropped Path or ModAt: %+v", e)
+		}
+	}
+
+	// Limit > 10_000 (former workerLimit) with small MaxWireBytes aborts early.
+	asks = 0
+	if _, err := ix.List(id(0), ListQuery{Kind: "file", SortBy: "name", Limit: 12_000, MaxWireBytes: 1500, WireOnly: true}, may); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("large Limit + small MaxWireBytes: got %v, want ErrTooLarge", err)
+	}
+	if asks >= numDirs+1 {
+		t.Fatalf("large Limit expected early abort, asked %d", asks)
+	}
+
+	// Bounded Limit that fits returns exact count with WireOnly omitting ModTime.
+	top, err := ix.List(id(0), ListQuery{Kind: "file", SortBy: "size", Desc: true, Limit: 5, MaxWireBytes: 4096, WireOnly: true}, nil)
+	if err != nil {
+		t.Fatalf("top-5: %v", err)
+	}
+	if len(top.Shown) != 5 {
+		t.Fatalf("top-5: got %d, want 5", len(top.Shown))
+	}
+	if top.Shown[0].ModTime != "" {
+		t.Fatalf("top-5 WireOnly populated ModTime=%q", top.Shown[0].ModTime)
+	}
+}
+
+func TestSizesBoundedAbortsEarly(t *testing.T) {
+	ix := New(id(0))
+	var entries []Entry
+	for d := 1; d <= 30; d++ {
+		entries = append(entries, Entry{Name: fmt.Sprintf("Folder-%02d", d), ID: id(d), Attributes: aDir})
+	}
+	if _, err := ix.Replace(id(0), 1, entries); err != nil {
+		t.Fatal(err)
+	}
+	for d := 1; d <= 30; d++ {
+		if _, err := ix.Replace(id(d), 1, []Entry{{Name: "a.bin", Attributes: aFile, Size: 10}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := ix.SizesBounded(id(0), 1, 500, true, nil); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("small SizesBounded: got %v, want ErrTooLarge", err)
+	}
+	got, err := ix.SizesBounded(id(0), 1, 1<<20, true, nil)
+	if err != nil {
+		t.Fatalf("large SizesBounded: %v", err)
+	}
+	if len(got.Folders) != 30 {
+		t.Fatalf("large SizesBounded: got %d folders, want 30", len(got.Folders))
+	}
+	for _, row := range got.Folders {
+		if row.LowerPath != "" {
+			t.Fatalf("wireOnly SizesBounded populated LowerPath=%q", row.LowerPath)
+		}
+	}
+}
+
+func TestWriteToMatchesImage(t *testing.T) {
+	ix := New(id(0))
+	if _, err := ix.Replace(id(0), 1, []Entry{
+		{Name: "sub", ID: id(1), Attributes: aDir, ModTime: 100},
+		{Name: "root.txt", Attributes: aFile, Size: 42, ModTime: 200},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ix.Replace(id(1), 2, []Entry{
+		{Name: "nested.bin", Attributes: aFile, Size: 99, ModTime: 300},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mark := Mark{VolumeSerial: 7, JournalID: 11, Position: 13}
+	extra := []byte("descriptors-payload")
+	want := ix.Image(mark, extra)
+
+	var buf bytes.Buffer
+	if err := ix.WriteTo(&buf, mark, extra); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	if !bytes.Equal(buf.Bytes(), want) {
+		t.Fatalf("WriteTo differed from Image: got %d bytes, want %d bytes", buf.Len(), len(want))
+	}
+
+	path := filepath.Join(t.TempDir(), "index.bin")
+	if err := ix.Save(path, mark, extra); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	disk, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(disk, want) {
+		t.Fatalf("Save differed from Image: got %d bytes, want %d bytes", len(disk), len(want))
+	}
+	loaded, gotMark, gotExtra, err := Load(path, 7)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if gotMark != mark || !bytes.Equal(gotExtra, extra) || loaded.Folders() != 2 {
+		t.Fatalf("Load mismatch: mark=%+v extra=%q folders=%d", gotMark, gotExtra, loaded.Folders())
 	}
 }

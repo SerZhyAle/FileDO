@@ -18,10 +18,11 @@ type kept struct {
 	Outside     map[diskindex.ID]bool
 }
 
-// Save writes the index when it changed since the last save. An index that
-// cannot be followed is not written. Questions are answered while the image is
-// made, and nothing waits for the disk.
-func (f *Follower) Save() error {
+// Save encodes the index to memory under the read hold, then writes, syncs and
+// renames it outside the lock. An index that cannot be followed is not written.
+func (f *Follower) Save() (err error) {
+	f.saveMu.Lock()
+	defer f.saveMu.Unlock()
 	f.mu.Lock()
 	if f.opt.Path == "" || !f.consistent || !f.changed {
 		f.mu.Unlock()
@@ -29,10 +30,20 @@ func (f *Follower) Save() error {
 	}
 	f.changed = false
 	f.mu.Share(1)
-	image, err := f.image()
+	path := f.opt.Path
+	var extra bytes.Buffer
+	err = gob.NewEncoder(&extra).Encode(kept{f.filledAt, f.table.All(), f.stale, f.unlisted, f.outside})
+	var image []byte
+	if err == nil {
+		image = f.ix.Image(f.mark, extra.Bytes())
+	}
 	f.mu.RUnlock()
 	if err == nil {
-		err = diskindex.WriteImage(f.opt.Path, image)
+		write := f.saveWrite
+		if write == nil {
+			write = diskindex.WriteImage
+		}
+		err = write(path, image)
 	}
 	if err != nil {
 		f.mu.Lock()
@@ -40,15 +51,6 @@ func (f *Follower) Save() error {
 		f.mu.Unlock()
 	}
 	return err
-}
-
-// image is the index as Save writes it.
-func (f *Follower) image() ([]byte, error) {
-	var extra bytes.Buffer
-	if err := gob.NewEncoder(&extra).Encode(kept{f.filledAt, f.table.All(), f.stale, f.unlisted, f.outside}); err != nil {
-		return nil, err
-	}
-	return f.ix.Image(f.mark, extra.Bytes()), nil
 }
 
 // load takes over a saved index; the first catch-up checks that the journal

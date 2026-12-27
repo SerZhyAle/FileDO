@@ -5,21 +5,21 @@ Option Infer On
 Imports System.IO
 Imports System.Text.Json.Nodes
 
-' FILEDO-1286: a finished copy takes the mark off every source it copied, as Total Commander does; a skipped or
-' failed one keeps it. A move needs nothing here: what moved leaves the panel, what stayed keeps its mark.
-' Whenever the answer does not say which item was left behind, every mark stays.
+' FILEDO-1615, FILEDO-1713: a copy or move releases the marks of its sources as soon as it starts, so they need no
+' unmarking by hand. FILEDO-1286: when it ends, a skipped or failed source gets its mark back (a moved item leaves
+' the panel on reread). Whenever the answer does not say which item was left behind, every released mark comes back.
 Partial Public NotInheritable Class CommanderWindow
 
     ' Counts of items left behind that neither the clash list nor the failed list names.
     Private Shared ReadOnly UnnamedLeftovers As String() = {"itemsRefused", "skippedOlderFiles", "skippedTieFiles"}
 
-    ' The sources whose mark goes. held: the items the person's own clash decisions leave behind. several: the
-    ' job may run more than one copy step, and then its card names the lists of the last step only.
+    ' The sources whose mark stays off. held: the items the person's own clash decisions leave behind. several: the
+    ' job may run more than one copy or move step, and then its card names the lists of the last step only.
     Friend Shared Function CopiedSources(record As RunRecord, sources As IEnumerable(Of String), numbers As JsonNode,
                                          Optional held As IEnumerable(Of String) = Nothing,
                                          Optional several As Boolean = False) As HashSet(Of String)
         Dim cleared As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        If record Is Nothing OrElse sources Is Nothing OrElse record.Kind <> RunKind.Copy Then Return cleared
+        If record Is Nothing OrElse sources Is Nothing OrElse (record.Kind <> RunKind.Copy AndAlso record.Kind <> RunKind.Move) Then Return cleared
         Dim clean = record.State = "done" AndAlso record.ExitCode.GetValueOrDefault(-1) = 0
         If Not clean AndAlso (record.State <> "failed" OrElse several) Then Return cleared
         Dim clashes = ClashPlanner.ReadList(record.ClashList)
@@ -76,18 +76,35 @@ Partial Public NotInheritable Class CommanderWindow
         Return found
     End Function
 
-    ' Both panels, before they are read again: the reread keeps the marks that are left.
-    Private Sub ClearCopiedMarks(record As RunRecord, sources As IEnumerable(Of String), eventsFile As String,
-                                 Optional held As IEnumerable(Of String) = Nothing, Optional several As Boolean = False)
-        If record.Kind <> RunKind.Copy Then Return
-        Dim cleared = CopiedSources(record, sources, ResultNumbers(eventsFile), held, several)
-        If cleared.Count = 0 Then Return
+    ' Takes the mark off every marked source in both panels; returns the paths that had one.
+    Friend Function ReleaseSourceMarks(sources As IEnumerable(Of String)) As List(Of String)
+        Return SetSourceMarks(sources, False)
+    End Function
+
+    ' A copy or move ended: what it did not finish is marked again, before the panels are read again.
+    Private Sub SettleSourceMarks(record As RunRecord, released As List(Of String), eventsFile As String,
+                                  Optional held As IEnumerable(Of String) = Nothing, Optional several As Boolean = False)
+        If released Is Nothing OrElse released.Count = 0 Then Return
+        Dim copied = CopiedSources(record, released, ResultNumbers(eventsFile), held, several)
+        SetSourceMarks(released.Where(Function(s) Not copied.Contains(s)), True)
+    End Sub
+
+    Private Function SetSourceMarks(sources As IEnumerable(Of String), value As Boolean) As List(Of String)
+        Dim wanted As New HashSet(Of String)(sources, StringComparer.OrdinalIgnoreCase)
+        Dim changed As New List(Of String)()
+        If wanted.Count = 0 Then Return changed
         For Each host In {LeftHost, RightHost}
             Dim folder = host.View.Folder
-            Dim copied As Func(Of PanelItem, Boolean) =
-                Function(i) i.Marked AndAlso cleared.Contains(If(Not String.IsNullOrEmpty(i.FullPath), i.FullPath, Path.Combine(If(folder, ""), i.Name)))
+            Dim pathOf As Func(Of PanelItem, String) =
+                Function(i) If(Not String.IsNullOrEmpty(i.FullPath), i.FullPath, Path.Combine(If(folder, ""), i.Name))
+            Dim due As Func(Of PanelItem, Boolean) =
+                Function(i) Not i.IsParent AndAlso i.Marked <> value AndAlso wanted.Contains(pathOf(i))
+            Dim found = host.View.List.Items.Where(due).Select(pathOf).ToList()
             ' An untouched panel keeps its "restore the last marks".
-            If host.View.List.Items.Any(copied) Then host.View.List.SetMarks(copied, False)
+            If found.Count = 0 Then Continue For
+            host.View.List.SetMarks(due, value)
+            changed.AddRange(found)
         Next
-    End Sub
+        Return changed
+    End Function
 End Class

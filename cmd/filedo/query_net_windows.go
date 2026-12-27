@@ -315,6 +315,61 @@ func queryAdapters(ctx context.Context, args []string) (map[string]any, []string
 	return map[string]any{"adapters": items}, lines, nil
 }
 
+func parseQueryNeighborsArgs(args []string) ([]netip.Addr, error) {
+	bad := func(msg string) error {
+		return exitClassf(10, "%s. Expected [<ip>..]. Run filedo query help", msg)
+	}
+	_, positional, err := queryNetOptions(args, nil, func(key, _ string) error {
+		return bad(fmt.Sprintf("unknown option %q for query neighbors", key))
+	}, bad)
+	if err != nil {
+		return nil, err
+	}
+	filters := make([]netip.Addr, 0, len(positional))
+	for _, raw := range positional {
+		s := strings.TrimSpace(raw)
+		addr, perr := netip.ParseAddr(s)
+		if perr != nil {
+			return nil, bad(fmt.Sprintf("invalid IP address %q", raw))
+		}
+		filters = append(filters, addr)
+	}
+	return filters, nil
+}
+
+func formatQueryNeighbors(items []netdiag.NeighborEntry) []string {
+	lines := []string{fmt.Sprintf("%d neighbors", len(items))}
+	for _, n := range items {
+		mac := n.MAC
+		if mac == "" {
+			mac = "-"
+		}
+		iface := n.Interface
+		if iface == "" {
+			iface = strconv.FormatUint(uint64(n.InterfaceIndex), 10)
+		}
+		lines = append(lines, fmt.Sprintf("%-39s  %-17s  %-11s  %s", n.Address, mac, n.State, iface))
+	}
+	return lines
+}
+
+func queryNeighbors(ctx context.Context, args []string) (map[string]any, []string, error) {
+	filters, err := parseQueryNeighborsArgs(args)
+	if err != nil {
+		return nil, nil, err
+	}
+	items, total, err := netdiag.ListNeighbors(ctx, filters)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, nil, ctx.Err()
+		}
+		return nil, nil, exitClassf(15, "List neighbors: %v", err)
+	}
+	runNumber("total", total)
+	runNumber("matched", len(items))
+	return map[string]any{"neighbors": items}, formatQueryNeighbors(items), nil
+}
+
 func parseQueryDNSArgs(args []string) (string, netdiag.DNSOptions, error) {
 	opts := netdiag.DNSOptions{RecordType: "all"}
 	bad := func(msg string) error {

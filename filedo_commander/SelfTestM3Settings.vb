@@ -122,6 +122,19 @@ Friend Module SelfTestM3Settings
         Check("m3set:bars-pane-edit", picked AndAlso movedOk AndAlso addedOk AndAlso removedOk,
               $"picked={picked} moved={movedOk} added={addedOk} removed={removedOk}")
 
+        ' Reset centre bar from BarSettingsPane restores starter center bar and selects it.
+        Dim centerBar = w.BarSet.BarAt(BarPlace.Center)
+        Dim centerBefore = StarterBars.CenterBar().Items.Count
+        pane.SelectBar(centerBar.FileName)
+        pane.AddSeparator()
+        Dim mutatedCenter = w.BarSet.BarAt(BarPlace.Center).Items.Count = centerBefore + 1
+        Dim centerResetOk = pane.ResetCenterBar()
+        Dim centerAfter = pane.SelectedBar
+        Check("m3set:bars-pane-reset-center",
+              mutatedCenter AndAlso centerResetOk AndAlso centerAfter IsNot Nothing AndAlso
+              centerAfter.FileName = "center" AndAlso centerAfter.Items.Count = centerBefore,
+              $"mutated={mutatedCenter} reset={centerResetOk} sel={centerAfter?.FileName} n={If(centerAfter?.Items.Count, -1)}")
+
         ' Total Commander bar read / take in / undo from the Bars page.
         Dim tc = WriteTcFixture(root, "tc-bars-page")
         w.Store.PcPart.SetString(SettingsPageAdvanced.PointedTcSetting, tc)

@@ -6,10 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"unsafe"
+
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 )
@@ -134,7 +135,9 @@ func underAny(path string, roots []string) bool {
 }
 
 func programFilesRoots() []string {
-	return []string{os.Getenv("ProgramW6432"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")}
+	// Trust check (DISK-SHARE 18 / DISK-SHARE-66): authoritative HKLM/OS paths
+	// only, never environment variables.
+	return sysfolders.AuthoritativeProgramFiles()
 }
 
 func pipeServerPID(conn net.Conn) (uint32, error) {

@@ -115,7 +115,7 @@ Partial Public Class CommanderWindow
            Places.IsInsideArchive(folder) OrElse
            SecretPlace.IsInside(folder) OrElse
            DevicePlace.IsDevicePath(folder) OrElse
-           NetworkDevices.IsDevicesPath(folder) OrElse
+           NetworkDevices.IsDevicesPath(folder) OrElse DevicePlace.IsListPath(folder) OrElse
            WorkingListStore.IsWorkingListPath(folder) Then
             ShowNote(If(c?.Host, ActiveHost), TT("vroute.newText.noFolder"))
             Return
@@ -198,11 +198,13 @@ Partial Public Class CommanderWindow
         End If
         If plan.Kind = ViewerRouteKind.Unset Then
             If Not String.IsNullOrEmpty(plan.NoteKey) Then ShowNote(ActiveHost, TT(plan.NoteKey))
+            FocusPanel(ActiveHost)
             onDone?.Invoke()
             Return
         End If
         If ViewerLaunchOverride IsNot Nothing Then
             ViewerLaunchOverride.Invoke(plan)
+            FocusPanel(ActiveHost)
             onDone?.Invoke()
             Return
         End If
@@ -213,15 +215,21 @@ Partial Public Class CommanderWindow
         If plan.Kind = ViewerRouteKind.BuiltInViewer Then
             Try
                 Dim win = TextViewerWindow.OpenFile(Me, plan.TargetPath, LanguageCode, AddressOf Role)
-                If onDone IsNot Nothing Then AddHandler win.Closed, Sub() onDone.Invoke()
+                AddHandler win.Closed, Sub()
+                                           If IsVisible Then Activate()
+                                           FocusPanel(ActiveHost)
+                                           onDone?.Invoke()
+                                       End Sub
             Catch
                 ShowNote(ActiveHost, String.Format(CommanderText.T("cmdline.failed", LanguageCode), Path.GetFileName(plan.TargetPath)))
+                FocusPanel(ActiveHost)
                 onDone?.Invoke()
             End Try
             Return
         End If
         Dim info = ViewerRouter.BuildProcessStartInfo(plan)
         If info Is Nothing Then
+            FocusPanel(ActiveHost)
             onDone?.Invoke()
             Return
         End If
@@ -234,6 +242,7 @@ Partial Public Class CommanderWindow
             End If
         Catch
             ShowNote(ActiveHost, String.Format(CommanderText.T("cmdline.failed", LanguageCode), Path.GetFileName(info.FileName)))
+            FocusPanel(ActiveHost)
             onDone?.Invoke()
         End Try
     End Sub

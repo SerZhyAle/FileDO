@@ -10,6 +10,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     Private _themeOverride As String
     Private _keepSavedPanels As Boolean
+    Private _keepSavedPlacement As Boolean
 
     Friend ReadOnly Property Store As SettingsStore
         Get
@@ -74,6 +75,22 @@ Partial Public NotInheritable Class CommanderWindow
         Dim fresh As New CommanderWindow(_store, _themeOverride)
         If Application.Current IsNot Nothing AndAlso Application.Current.MainWindow Is Me Then Application.Current.MainWindow = fresh
         CommanderSettings.Rehome(fresh, Sub() Close())
+    End Sub
+
+    ' Rebuilds the window after resetting settings or interface without overwriting the reset
+    ' placement or panel layout when the old window closes.
+    Friend Function ReloadAfterReset() As CommanderWindow
+        If Not IsVisible Then Return Me
+        _keepSavedPlacement = True
+        _keepSavedPanels = True
+        Dim fresh As New CommanderWindow(_store, _themeOverride)
+        If Application.Current IsNot Nothing AndAlso Application.Current.MainWindow Is Me Then Application.Current.MainWindow = fresh
+        CommanderSettings.Rehome(fresh, Sub() Close())
+        Return fresh
+    End Function
+
+    Friend Sub ShowNoteText(text As String)
+        ShowNote(ActiveHost, text)
     End Sub
 
 End Class

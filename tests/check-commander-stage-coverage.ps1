@@ -57,7 +57,7 @@ $need = @($InventoryPath, $SuitePath, $cmdDir, $catalogPath,
     (Join-Path $cmdDir 'FileRuns.vb'), (Join-Path $cmdDir 'CommanderActions.vb'), (Join-Path $cmdDir 'KeySchemes.vb'),
     (Join-Path $cmdDir 'CommanderWindow.Actions.vb'), (Join-Path $cmdDir 'app.manifest'), (Join-Path $cmdDir 'schemes'))
 foreach ($p in $need) {
-    if (-not (Test-Path -LiteralPath $p)) {
+    if (-not (Test-FileDoPath -Path $p)) {
         Write-Host "commander-stage-coverage: COULD NOT VERIFY (missing $p)" -ForegroundColor Yellow
         exit 2
     }
@@ -94,7 +94,7 @@ $jobsPages = @(
 $jobsHreflangs = [ordered]@{ 'x-default' = $runtimeJobsUrl; 'en' = $runtimeJobsUrl; 'de' = $deJobsUrl; 'fr' = $frJobsUrl }
 foreach ($page in $jobsPages) {
     $pagePath = Join-Path $RepoRoot $page.Path
-    if (-not (Test-Path -LiteralPath $pagePath -PathType Leaf)) { $coverage.Add("jobs-page: missing $($page.Path)"); continue }
+    if (-not (Test-FileDoPath -Path $pagePath -PathType Leaf)) { $coverage.Add("jobs-page: missing $($page.Path)"); continue }
     $html = Read-Source $pagePath
     $head = [regex]::Match($html, '(?is)<head\b[^>]*>(.*?)</head>').Groups[1].Value
     $htmlTag = [regex]::Match($html, '(?is)<html\b[^>]*>').Value
@@ -181,7 +181,7 @@ foreach ($f in $sources) { $text[$f.Name] = Read-Source $f.FullName }
 $suiteText = Read-Source $SuitePath
 $testText = ($testSources | ForEach-Object { $text[$_.Name] }) -join "`n"
 $wpfTestText = ''
-if (Test-Path -LiteralPath $wpfDir) {
+if (Test-FileDoPath -Path $wpfDir) {
     $wpfTestText = (Get-FileDoListing -Path $wpfDir -Name '*.vb' -Recurse | ForEach-Object { [IO.FileInfo]$_ } |
         Where-Object { $_.Name -match 'SelfTest|Harness' } | ForEach-Object { Read-Source $_.FullName }) -join "`n"
 }

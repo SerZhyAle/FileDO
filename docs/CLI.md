@@ -2,7 +2,7 @@
 
 > This file is generated from [cli-commands.json](cli-commands.json) by `packaging/write-cli-docs.ps1`. Do not edit it by hand: change the manifest and run the script.
 
-FileDO answers commands from scripts, scheduled tasks, shortcuts and development tools. Type `filedo <command>` in cmd or PowerShell. Command set version **1.2**: 16 user commands (15 on `filedo.exe`, 1 on `filedo_win.exe`), 6 developer tools that `filedo_win.exe` runs in its own process, and 4 non-forwarded console families.
+FileDO answers commands from scripts, scheduled tasks, shortcuts and development tools. Type `filedo <command>` in cmd or PowerShell. Command set version **1.2**: 23 user commands (22 on `filedo.exe`, 1 on `filedo_win.exe`), 6 developer tools that `filedo_win.exe` runs in its own process, and 4 non-forwarded console families.
 
 To see what a FileDO on a machine can be asked, run `filedo commands --json`. It prints the manifest as shipped, starts no window, and is the same list as this file.
 
@@ -34,6 +34,13 @@ To see what a FileDO on a machine can be asked, run `filedo commands --json`. It
 | `filedo job continue` | Run a stopped job again as a new run, continuing where the command can. | leaves-machine | refuses: exit 11, reason `not-running` | 15 s |
 | `filedo job move` | Move a waiting job into a named queue. | leaves-machine | refuses: exit 11, reason `not-running` | 10 s |
 | `filedo job hold` | Hold a named queue so it starts no job, or release it with --off. | leaves-machine | refuses: exit 11, reason `not-running` | 10 s |
+| `filedo exchange status` | Report FileDO Commander's exchange account state, configured server and active functions offline. | safe | does the work on the spot | 5 s |
+| `filedo exchange sign-in` | Sign FileDO Commander in to an exchange account, or register a new one, without opening a window. | leaves-machine | does the work on the spot | 30 s |
+| `filedo exchange sign-out` | Unpublish folders, clear grants and sign FileDO Commander out of its exchange account. | leaves-machine | does the work on the spot | 30 s |
+| `filedo exchange link` | Link this computer and another device through a one-time link file. | leaves-machine | does the work on the spot | 600 s |
+| `filedo exchange devices` | List the devices of the exchange account and which of them are linked to this computer. | reads-user-data | does the work on the spot | 30 s |
+| `filedo exchange device-remove` | Remove one device from the linked devices of your account. | leaves-machine | does the work on the spot | 30 s |
+| `filedo exchange mode` | Switch this PC's local target access mode between personal and strict. | leaves-machine | does the work on the spot | 15 s |
 | `filedo_win.exe open` | Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer. | safe | does the work on the spot | no bound |
 
 ### `filedo commands`
@@ -727,6 +734,365 @@ filedo job hold --queue NAS --off
 
 Expect: exit 0; the next job of NAS starts.
 
+### `filedo exchange status`
+
+Report FileDO Commander's exchange account state, configured server and active functions offline.
+
+- **Synopsis:** `filedo exchange status [--json] [--result <path>]`
+- **Risk:** safe - changes only FileDO's own windows and runs and reads nothing of yours
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 5 s
+- **Repeat after exit 2:** safe, a second run leaves the same state as one
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `accountConfigured` | bool | whether an exchange account entry is configured in FileDO Commander |
+| `state` | string | not-configured, stopped or sign-in-again; never includes account name, login, device id, key, token or certificate fingerprint |
+| `connected` | bool | whether a live exchange control stream is open (false in offline CLI mode) |
+| `server` | string | configured server endpoint as <host>:<port> (IPv6 in square brackets), or empty when none |
+| `since` | string | UTC ISO 8601 session start ending in Z, or empty while disconnected |
+| `functions` | string | comma-separated active function tokens without spaces (such as commands, clipboard), or empty when none |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown or invalid option |
+| 11 | filedo_commander.exe was not found or --result file could not be written |
+
+Example (cmd):
+
+```bat
+filedo exchange status
+```
+
+Expect: exit 0 and one sentence reporting whether FileDO Commander has an exchange account configured.
+
+Example (powershell):
+
+```powershell
+(filedo exchange status --json | ConvertFrom-Json).data
+```
+
+Expect: exit 0 and an object holding accountConfigured, state, connected, server, since and functions.
+
+### `filedo exchange sign-in`
+
+Sign FileDO Commander in to an exchange account, or register a new one, without opening a window.
+
+- **Synopsis:** `filedo exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]`
+- **Risk:** leaves-machine - sends anything off this computer
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 30 s
+- **Repeat after exit 2:** safe, a second run leaves the same state as one
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--server` | string | no |  | Address of the exchange server, host:port; requires --login. |
+| `--connection-file` | path | no |  | UTF-8 file holding one connection string; an invitation registers a new account. |
+| `--login` | string | no |  | Account login; may be omitted when the connection string carries it. |
+| `--secret-file` | path | yes |  | UTF-8 file holding the password or one-time pairing code (with --code); read once, never logged or returned. |
+| `--code` | bool | no | false | Treat --secret-file as a one-time pairing code instead of a password. |
+| `--invitation-word-file` | path | no |  | UTF-8 file holding the shared invitation word for registering a new account; read once, never logged or returned. |
+| `--fingerprint` | string | no |  | Expected server certificate fingerprint (SHA256:..). |
+| `--device-name` | string | no |  | Display name of this device in the exchange account. |
+| `--replace` | bool | no | false | Sign out of a different existing account before signing in. |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-in, registered, already (already signed in to the same server and login without --replace; nothing was sent) or untrusted (refused before credentials were sent) |
+| `fingerprint` | string | only with untrusted: the SHA256 certificate fingerprint presented by the server, to verify and pass via --fingerprint |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | signed in, registered, or already signed in to that account |
+| 1 | the exchange server refused the sign-in |
+| 2 | timed out before an answer arrived |
+| 10 | invalid, missing or conflicting option, another account exists without --replace, weak registration password, or untrusted certificate (needs --fingerprint or pin mismatch) |
+| 11 | filedo_commander.exe was not found, or a named secret, connection, invitation or result file cannot be read or written |
+| 15 | the exchange server could not be reached or TLS handshake failed |
+
+Example (cmd):
+
+```bat
+filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\temp\pass.txt
+```
+
+Expect: exit 0 when FileDO Commander signs in or is already signed in to that account.
+
+Example (powershell):
+
+```powershell
+(filedo exchange sign-in --connection-file C:\temp\conn.txt --secret-file C:\temp\pass.txt --json | ConvertFrom-Json).data.outcome
+```
+
+Expect: signed-in, registered, already, or exit 10 with outcome untrusted and data.fingerprint.
+
+### `filedo exchange sign-out`
+
+Unpublish folders, clear grants and sign FileDO Commander out of its exchange account.
+
+- **Synopsis:** `filedo exchange sign-out --yes [--json] [--result <path>]`
+- **Risk:** leaves-machine - sends anything off this computer
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 30 s
+- **Repeat after exit 2:** safe, a second run leaves the same state as one
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--yes` | bool | yes | false | Confirm sign-out; signing in again needs the password or pairing code. |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | signed-out or none (no exchange account was configured) |
+| `serverTold` | bool | true when the server acknowledged device revocation (or when no account was configured); false when signed out locally because the server could not be reached |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | signed out, or no exchange account was configured |
+| 2 | timed out before sign-out completed |
+| 10 | unknown or invalid option, or --yes was not given |
+| 11 | filedo_commander.exe was not found or --result file could not be written |
+
+Example (cmd):
+
+```bat
+filedo exchange sign-out --yes
+```
+
+Expect: exit 0 after FileDO Commander unpublishes folders, clears grants and signs out (or when no account was configured).
+
+Example (powershell):
+
+```powershell
+(filedo exchange sign-out --yes --json | ConvertFrom-Json).data
+```
+
+Expect: exit 0 and an object holding outcome (signed-out or none) and serverTold.
+
+### `filedo exchange link`
+
+Link this computer and another device through a one-time link file.
+
+- **Synopsis:** `filedo exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]`
+- **Risk:** leaves-machine - sends anything off this computer
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 600 s
+- **Repeat after exit 2:** not safe, a second run may repeat the work
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--out` | path | no |  | Make a one-time link file for another device and wait until it joins. |
+| `--overwrite` | bool | no | false | Replace an existing --out file. |
+| `--from` | path | no |  | Link this computer with a link file or a picture of its QR code. |
+| `--device-name` | string | no |  | Device name shown to the other devices (--from). |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | joined, or why not: expired, bad-link, untrusted or another refusal token |
+| `fingerprint` | string | the server certificate fingerprint when it is not trusted |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | the other device joined (--out) or this computer is linked (--from) |
+| 1 | the exchange server or the device linking refused the operation |
+| 2 | the link expired or the server did not answer in time |
+| 10 | unknown or invalid option, or the link is expired, malformed or untrusted |
+| 11 | filedo_commander.exe was not found, the --out file exists without --overwrite, no account or linked devices exist, a file could not be read or written, or the account connection is busy |
+| 15 | the exchange server could not be reached |
+
+Example (cmd):
+
+```bat
+filedo exchange link --out device-link.fmslink
+```
+
+Expect: waits until the other device joins or the link expires; exit 0 after it joined.
+
+Example (powershell):
+
+```powershell
+filedo exchange link --from device-link.fmslink --json | ConvertFrom-Json
+```
+
+Expect: exit 0 and data.outcome joined after this computer is linked.
+
+### `filedo exchange devices`
+
+List the devices of the exchange account and which of them are linked to this computer.
+
+- **Synopsis:** `filedo exchange devices [--json] [--result <path>]`
+- **Risk:** reads-user-data - puts something of yours - screen content, the clipboard, file contents or file names - into its answer or into a file the caller names
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 30 s
+- **Repeat after exit 2:** safe, a second run leaves the same state as one
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | signed-in or signed-out |
+| `streamOnline` | bool | false: this one-shot run holds no live stream |
+| `linked` | bool | true when this computer is linked |
+| `serverSupportsLinking` | bool | false when the server does not offer device linking |
+| `devices` | array | deviceId, name, product, online, thisDevice, linked, circleEpoch and category (this-device, linked, unlinked, update-needed or key-changed) |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | the device list was returned (empty when not signed in) |
+| 1 | the exchange server or the device linking refused the operation |
+| 10 | unknown or invalid option |
+| 11 | filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy |
+| 15 | the exchange server could not be reached |
+
+Example (cmd):
+
+```bat
+filedo exchange devices
+```
+
+Expect: one line per device: id, category and name.
+
+Example (powershell):
+
+```powershell
+(filedo exchange devices --json | ConvertFrom-Json).data.devices
+```
+
+Expect: exit 0 and an array of devices with deviceId, name, online and linked.
+
+### `filedo exchange device-remove`
+
+Remove one device from the linked devices of your account.
+
+- **Synopsis:** `filedo exchange device-remove --device <id> --yes [--json] [--result <path>]`
+- **Risk:** leaves-machine - sends anything off this computer
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 30 s
+- **Repeat after exit 2:** not safe, a second run may repeat the work
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--device` | string | yes |  | Device id, as exchange devices lists it. |
+| `--yes` | bool | yes | false | Confirm removing the device from the linked devices. |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | removed, or the refusal token |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | the device was removed |
+| 1 | the exchange server or the device linking refused the operation |
+| 2 | timed out before the removal completed |
+| 10 | unknown or invalid option, or --device or --yes was not given |
+| 11 | filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy |
+| 15 | the exchange server could not be reached |
+
+Example (cmd):
+
+```bat
+filedo exchange device-remove --device <id> --yes
+```
+
+Expect: exit 0 after the device is no longer linked; take the id from exchange devices.
+
+Example (powershell):
+
+```powershell
+(filedo exchange device-remove --device <id> --yes --json | ConvertFrom-Json).data
+```
+
+Expect: exit 0 and outcome removed.
+
+### `filedo exchange mode`
+
+Switch this PC's local target access mode between personal and strict.
+
+- **Synopsis:** `filedo exchange mode personal|strict [--yes] [--json] [--result <path>]`
+- **Risk:** leaves-machine - sends anything off this computer
+- **With no window program running:** does the work on the spot
+- **Waits for:** done, at most 15 s
+- **Repeat after exit 2:** safe, a second run leaves the same state as one
+- **Process:** runs in the receiving process (`forward: never`), never through the running window
+- **Since:** command set 1.2
+
+| Option | Kind | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `--mode` | string | yes |  | Target access mode: personal or strict. |
+| `--yes` | bool | no | false | Required when widening to personal. |
+| `--json` | bool | no | false | Print the response line itself. |
+| `--result` | path | no |  | Write the returned data object to this UTF-8 JSON file atomically. |
+
+Answer (`data`):
+
+| Key | Kind | Meaning |
+| --- | --- | --- |
+| `mode` | string | personal or strict |
+| `changed` | bool | true when the stored mode changed |
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | the access mode was changed or was already set |
+| 1 | the access mode could not be saved |
+| 10 | unknown or invalid option, invalid mode value, or personal was asked without --yes |
+| 11 | filedo_commander.exe was not found, no signed-in account or linked devices exist, or --result could not be written |
+
+Example (cmd):
+
+```bat
+filedo exchange mode strict --yes
+```
+
+Expect: exit 0 after switching back to Strict mode and restoring stored permissions.
+
+Example (powershell):
+
+```powershell
+(filedo exchange mode personal --yes --json | ConvertFrom-Json).data
+```
+
+Expect: exit 0 with mode personal and changed true or false.
+
 ### `filedo_win.exe open`
 
 Open a .fdd disk container or .fd-sec secure container in its own FileDO window, or open an already-mounted virtual disk drive in Explorer.
@@ -996,32 +1362,32 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 
 | Operation | Synopsis | Options | What it does | Exit codes |
 | --- | --- | --- | --- | --- |
-| `info` | `filedo <target> [info\|short\|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json]` | `--hash`, `--checksum`, `--text`, `--text-info`, `--acl`, `--also`, `--json`, `short`, `health`, `json`, `nohist` | Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files). | 0, 2, 10-12, 14-16 |
-| `copy` | `filedo copy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist`, `--dry-run`, `--plan-out` | Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from. | 0-2, 10-16 |
-| `fastcopy` | `filedo fastcopy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders using the fast multi-threaded strategy. | 0-2, 10-16 |
-| `synccopy` | `filedo synccopy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with synchronized I/O. | 0-2, 10-16 |
-| `balanced` | `filedo balanced (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with balanced HDD-to-HDD I/O. | 0-2, 10-16 |
-| `maxcopy` | `filedo maxcopy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with maximum parallel workers. | 0-2, 10-16 |
-| `smartcopy` | `filedo smartcopy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Analyze source and target drives and run the selected copy strategy. | 0-2, 10-16 |
-| `safecopy` | `filedo safecopy (<src>.. \| --items-from <file>) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy from failing or damaged media with stalled-file skipping and retry. | 0-2, 10-16 |
-| `compare` | `filedo compare <src> <dst> [--strict] [--by-hash] [--no-report] [del <mode> [source\|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--strict`, `--by-hash`, `--no-report`, `del`, `--allow-mismatch`, `--sync-plan`, `--quick`, `--recurse`, `--yes`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file. | 0-2, 10-16 |
+| `info` | `filedo <target> [info\|short\|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json] \| filedo info (<path>.. \| --items-from <file\|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--json]` | `--hash`, `--checksum`, `--text`, `--text-info`, `--acl`, `--also`, `--json`, `short`, `health`, `json`, `nohist` | Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files). | 0, 2, 10-12, 14-16 |
+| `copy` | `filedo copy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--map-from`, `--pairs-from`, `--create-parents`, `--verify-sha256`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist`, `--dry-run`, `--plan-out` | Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from. | 0-2, 10-16 |
+| `fastcopy` | `filedo fastcopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders using the fast multi-threaded strategy. | 0-2, 10-16 |
+| `synccopy` | `filedo synccopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with synchronized I/O. | 0-2, 10-16 |
+| `balanced` | `filedo balanced (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with balanced HDD-to-HDD I/O. | 0-2, 10-16 |
+| `maxcopy` | `filedo maxcopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy files or folders with maximum parallel workers. | 0-2, 10-16 |
+| `smartcopy` | `filedo smartcopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Analyze source and target drives and run the selected copy strategy. | 0-2, 10-16 |
+| `safecopy` | `filedo safecopy (<src>.. \| --items-from <file\|->) <dst> [replace] [--keep-empty-dirs\|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `replace`, `--replace`, `--keep-empty-dirs`, `--no-keep-empty-dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--permanent`, `--precount`, `--resume`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--keep-folder-dates`, `--keep-tree`, `--base-root`, `--json`, `nohist` | Copy from failing or damaged media with stalled-file skipping and retry. | 0-2, 10-16 |
+| `compare` | `filedo compare <src> <dst> [--strict] [--by-hash [--skip-online-only]] [--no-report] [del <mode> [source\|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--strict`, `--by-hash`, `--skip-online-only`, `--no-report`, `del`, `--allow-mismatch`, `--sync-plan`, `--quick`, `--recurse`, `--yes`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file. | 0-2, 10-16 |
 | `check` | `filedo check <path> [--resume] [--reset] [--dry-run] [--max-files <N>] [--max-duration <dur>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--resume`, `--reset`, `--dry-run`, `--max-files`, `--max-duration`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Read-sweep files to detect slow or unreadable media sectors. | 0-2, 10-16 |
-| `check-duplicates` | `filedo <target> cd [delete\|move <dir>] [-y] [--turbo\|--fastest\|--background\|--bg] [--json]` | `delete`, `move`, `-y`, `from list`, `from plan`, `--require-unchanged`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Find duplicate files and optionally delete or move them. | 0-2, 10-16 |
-| `backup` | `filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `level`, `sec`, `root`, `--include-root`, `skip-links`, `gen`, `keep-days`, `keep-monthly`, `--exclude-dir`, `--exclude-file`, `verify`, `y`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup. | 0-2, 10-16, 20-22 |
+| `check-duplicates` | `filedo <target> cd [delete\|move <dir>] [-y] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--json]` | `delete`, `move`, `-y`, `from list`, `from plan`, `--require-unchanged`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Find duplicate files and optionally delete or move them. | 0-2, 10-16 |
+| `backup` | `filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--hash] [--json]` | `to`, `level`, `sec`, `root`, `--include-root`, `skip-links`, `gen`, `keep-days`, `keep-monthly`, `--exclude-dir`, `--exclude-file`, `verify`, `y`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--hash`, `--json`, `nohist` | Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup. | 0-2, 10-16, 20-22 |
 | `backup verify` | `filedo backup verify <backup.zip\|backup.fd-sec> [pe:<VAR>\|pf:<file>\|k:<keyfile>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Verifies a saved backup zip or sealed backup on demand without unpacking or changing it. | 0-2, 10-16, 20-22 |
 | `backup set` | `filedo backup set <create\|add\|remove\|exclude\|include-secret\|show\|delete\|plan\|run> <name> [..] \| list \| <map\|restore> <archive.zip\|archive.fd-sec> [--remap <from>=<to>] [--remap-drive <X>=<Y>] [--remap-user [<user>]] [--on-conflict keep\|replace\|newer\|rename\|fail] [--dry-run] [--events <path>] [--stop-file <path>] [--no-ui] [--json]` | `create`, `add`, `remove`, `exclude`, `include-secret`, `list`, `show`, `delete`, `plan`, `run`, `map`, `restore`, `--add`, `--exclude-path`, `--exclude-dir`, `--exclude-file`, `--include-secret`, `--path`, `--dir`, `--file`, `--remove`, `to`, `level`, `gen`, `keep-days`, `keep-monthly`, `stem`, `sec`, `keep-zip`, `skip-links`, `--remap`, `--remap-drive`, `--remap-user`, `--only`, `--on-conflict`, `--dry-run`, `--permanent`, `y`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--events`, `--stop-file`, `--no-ui`, `--json`, `nohist` | Keeps a named list of folders and files from several places, packs them into one archive and puts them back where they came from. | 0-2, 10-16, 20-22 |
-| `archive` | `filedo archive (<source>.. \| --items-from <file>) [to <dir-or-file>\|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] \| keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del\|wipe] [--permanent] [pe:<VAR>\|pf:<file>\|k:<key>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `level`, `sec`, `keep-zip`, `gen`, `keep-days`, `keep-monthly`, `stem`, `verify`, `del`, `wipe`, `skip-links`, `--permanent`, `--yes`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--json`, `nohist` | Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof. | 0-2, 10-16, 20-22 |
-| `archive list` | `filedo archive list <zip\|tar.gz> [--json]` | `--json`, `nohist` | Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed. | 0-2, 10-12, 14-16 |
-| `archive extract` | `filedo archive extract <zip> --entry <path> --out <file> [--replace] [--permanent\|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] \| filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--permanent\|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] \| filedo archive extract <zip> (--entry <path>.. \| --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] \| filedo archive extract <zip> (--entry <path>.. \| --entries-from <list>) --base64 [--max-bytes <size>] [--json] \| filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent\|--no-undo]` | `--entry`, `--entries-from`, `--out`, `to`, `--replace`, `--text`, `--encoding`, `--base64`, `--permanent`, `--no-undo`, `--dry-run`, `--max-files`, `--max-bytes`, `--json`, `nohist` | Extracts one entry, a selection or a whole zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) and verifies every CRC-32. | 0-2, 10-16 |
+| `archive` | `filedo archive (<source>.. \| --items-from <file\|->) [to <dir-or-file>\|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] \| keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del\|wipe] [--permanent] [pe:<VAR>\|pf:<file>\|k:<key>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--hash] [--json]` | `to`, `level`, `sec`, `keep-zip`, `gen`, `keep-days`, `keep-monthly`, `stem`, `verify`, `del`, `wipe`, `skip-links`, `--permanent`, `--yes`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--hash`, `--items-from`, `--json`, `nohist` | Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof. | 0-2, 10-16, 20-22 |
+| `archive list` | `filedo archive list <zip> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json] \| filedo archive list <file>.tar.gz [--json]` | `--json`, `--hash`, `--read-entry`, `--ignore-case`, `--encoding`, `--max-bytes`, `nohist` | Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed. | 0-2, 10-12, 14-16 |
+| `archive extract` | `filedo archive extract <zip> --entry <path> --out <file> [--replace] [--reject-links] [--max-ratio <N>] [--permanent\|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] \| filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--reject-links] [--max-ratio <N>] [--permanent\|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] \| filedo archive extract <zip> --ignore-case (with --entry or --entries-from, any zip form) \| filedo archive extract <zip> (--entry <path>.. \| --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] \| filedo archive extract <zip> (--entry <path>.. \| --entries-from <list>) --base64 [--max-bytes <size>] [--json] \| filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent\|--no-undo]` | `--reject-links`, `--max-ratio`, `--ignore-case`, `--entry`, `--entries-from`, `--out`, `to`, `--replace`, `--text`, `--encoding`, `--base64`, `--permanent`, `--no-undo`, `--dry-run`, `--max-files`, `--max-bytes`, `--json`, `nohist` | Extracts one entry, a selection or a whole zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) and verifies every CRC-32. | 0-2, 10-16 |
 | `archive test` | `filedo archive test <zip> [--json]` | `--json`, `nohist` | Tests a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx): reads every entry and checks its CRC-32. | 0-2, 10-16 |
 | `archive add` | `filedo archive add <zip> (<file\|folder>.. [--name-in-archive <path>] \| --names-from <list> \| --from <other.zip> (--entry <path>.. \| --entries-from <list>) [--name-in-archive <path>]) [--create] [--replace] [--dry-run] [--json]` | `--name-in-archive`, `--replace`, `--create`, `--names-from`, `--from`, `--entry`, `--entries-from`, `--dry-run`, `--json`, `nohist` | Adds files to an existing zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) in the order given, a folder with everything below it; every other entry keeps its stored bytes. | 0-2, 10-16 |
 | `offload` | `filedo offload <source> [to] <destination> [--strategy <auto\|balanced\|fast\|sync\|max\|safe\|rescue>] [--reclaim] [--keep-empty-dirs] [--permanent] [--yes] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `--strategy`, `--reclaim`, `--per-file`, `--keep-empty-dirs`, `--permanent`, `--yes`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Copy or merge a file or folder into a destination, verify SHA-256 read-back, and recycle verified sources. | 0-2, 10-16 |
 | `mirror` | `filedo mirror <source> [to] <destination> [--strategy <auto\|balanced\|fast\|sync\|max\|safe\|rescue>] [--prune\|--no-prune] [--verify] [--by-hash] [--allow-empty-source] [--keep-empty-dirs] [--yes] [--permanent] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `--strategy`, `--prune`, `--no-prune`, `--verify`, `--by-hash`, `--allow-empty-source`, `--keep-empty-dirs`, `--permanent`, `--yes`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Mirror a source folder to a destination with empty-source protection, optional SHA-256 verification and undoable pruning. | 0-2, 10-16 |
 | `restore` | `filedo restore <archive> [to <dst> [into-existing]] [suffix] [del] [--permanent] [y] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `suffix`, `del`, `into-existing`, `y`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--permanent`, `--no-undo`, `--json`, `nohist` | Unpack a backup zip or sealed backup into a fresh folder without overwriting existing files. | 0-2, 10-16, 20-22 |
-| `wipe` | `filedo (<target> wipe \| wipe --items-from <file>) [--yes] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--yes`, `--force`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--json`, `nohist` | Overwrite and remove files or empty folders. A selection uses one typed WIPE confirmation and refuses protected targets. | 0-2, 10-16 |
-| `delete` | `filedo delete (<target>.. \| --items-from <file>) [--empty-only] [--yes] [--permanent] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--yes`, `--force`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--items-from`, `--empty-only`, `--json`, `nohist` | Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run. | 0, 2, 10-16 |
-| `prune` | `filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-size <size>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]` | `--older`, `--keep-newest`, `--max-size`, `--units`, `--dated-only`, `--exclude`, `--pin`, `--depth`, `--apply`, `--dry-run`, `--permanent`, `--yes`, `--force`, `--json`, `nohist` | Preview and apply age, keep-newest and size-cap retention rules to one folder. | 0, 2, 10-16 |
-| `mkdir` | `filedo mkdir <path>.. [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent\|--no-undo] [--json]` | `--dry-run`, `--plan-out`, `--atomic`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets. | 0, 2, 10-16 |
+| `wipe` | `filedo (<target> wipe \| wipe --items-from <file\|->) [--yes] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--yes`, `--force`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--json`, `nohist` | Overwrite and remove files or empty folders. A selection uses one typed WIPE confirmation and refuses protected targets. | 0-2, 10-16 |
+| `delete` | `filedo delete (<target>.. \| --items-from <file\|->) [--empty-only] [--allow-missing] [--contents-only] [--yes] [--permanent] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--yes`, `--force`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--items-from`, `--empty-only`, `--allow-missing`, `--if-exists`, `--ignore-missing`, `--contents-only`, `--json`, `nohist` | Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run. | 0, 2, 10-16 |
+| `prune` | `filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name\|mtime>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]` | `--older`, `--keep-newest`, `--max-files`, `--max-size`, `--sort`, `--units`, `--dated-only`, `--exclude`, `--pin`, `--depth`, `--apply`, `--dry-run`, `--permanent`, `--yes`, `--force`, `--json`, `nohist` | Preview and apply age, keep-newest and size-cap retention rules to one folder. | 0, 2, 10-16 |
+| `mkdir` | `filedo mkdir (<path>.. \| --items-from <file\|->) [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent\|--no-undo] [--json]` | `--dry-run`, `--plan-out`, `--atomic`, `--permanent`, `--no-undo`, `--items-from`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets. | 0, 2, 10-16 |
 | `link` | `filedo link <new-link> <target> [--symlink\|--junction] [--dry-run] [--permanent\|--no-undo] [--json]` | `--symlink`, `--junction`, `--dry-run`, `--permanent`, `--no-undo`, `--json`, `nohist` | Make a junction or a symbolic link to a folder or file; undo removes the link only. | 0, 2, 10-16 |
 | `split` | `filedo split <file> [<folder>] --size <fat32\|dvd\|100MB\|2GB\|..> [--no-checksum] [--verified] [--dry-run] [--permanent\|--no-undo] [--json]` | `--size`, `--no-checksum`, `--verified`, `--verify-write`, `--dry-run`, `--permanent`, `--no-undo`, `--json`, `nohist` | Split a large file into numbered parts of a chosen size with a checksum list; the original stays as it is. | 0-2, 10-16 |
 | `combine` | `filedo combine <first part or checksum list> [<folder or file>] [--verified] [--dry-run] [--permanent\|--no-undo] [--json]` | `--verified`, `--verify-write`, `--dry-run`, `--permanent`, `--no-undo`, `--json`, `nohist` | Combine numbered parts into the original file, checked against the checksum list; the parts stay as they are. | 0-2, 10-16 |
@@ -1030,13 +1396,13 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `touch` | `filedo touch <path\|mask>.. [--create] [--date <YYYY-MM-DD[ HH:MM[:SS]]>\|--from <file>] [--modified] [--created] [--accessed] [--all] [--recurse] [--dry-run] [--max-files <N>] [--permanent\|--no-undo] [--json]` | `--date`, `--from`, `--modified`, `--created`, `--accessed`, `--all`, `--recurse`, `--dry-run`, `--max-files`, `--max-duration`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--create`, `--json`, `nohist` | Set the modified, created and accessed dates of files and folders to a date or to another file's dates; undo restores them. | 0, 2, 10-16 |
 | `unblock` | `filedo unblock <file\|mask>.. [--recurse] [--dry-run] [--max-files <N>] [--no-undo] [--yes] [--json]` | `--recurse`, `--dry-run`, `--max-files`, `--max-duration`, `--permanent`, `--no-undo`, `--yes`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Remove the mark Windows puts on downloaded files; content, dates and attributes stay, and undo puts the mark back. | 0, 2, 10-16 |
 | `assistant` | `filedo assistant <folder> [--use <key>] [--list]` | `--use`, `-use`, `--list`, `-list`, `--dry-run`, `--json`, `nohist` | Open an existing folder in an installed AI assistant; with --list, list the installed assistants instead. | 0, 2, 10-16 |
-| `move` | `filedo move (<src>.. \| --items-from <file>) [to] <dst> [--replace] [--exact\|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--replace`, `replace`, `--yes`, `--force`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--resume`, `--keep-folder-dates`, `--exact`, `--no-nest`, `--json`, `nohist` | Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin. | 0-2, 10-16 |
+| `move` | `filedo move (<src>.. \| --items-from <file\|->) [to] <dst> [--replace] [--exact\|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--replace`, `replace`, `--yes`, `--force`, `--permanent`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--map-from`, `--pairs-from`, `--create-parents`, `--verify-sha256`, `--items-from`, `--resume`, `--keep-folder-dates`, `--exact`, `--no-nest`, `--json`, `nohist` | Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin. | 0-2, 10-16 |
 | `undo` | `filedo undo [list [--limit <N>] [--all] \| <run-id>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `list`, `--limit`, `--all`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | List recent undoable runs or restore a run by its number without overwriting newer conflicting files. | 0, 2, 10-16 |
 | `rehash` | `filedo rehash <path> [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Rewrite eligible files in place with a new SHA-256 and bounded size delta (to compute or verify checksums without modifying files, use hash). | 0-2, 10-16 |
-| `list` | `filedo list (<path>.. \| --items-from <file>) [--name <glob>] [--newer <age\|date>] [--older <age\|date>] [--min-size <size>] [--max-size <size>] [--sort <name\|size\|mtime>] [--asc\|--desc] [--limit <N>] [--depth <N>] [--type <file\|dir\|all>\|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--links] [--exclude-hidden] [--turbo\|--fastest\|--background\|--bg] [--full-walk] [--json]` | `--items-from`, `--full-walk`, `--name`, `--newer`, `--older`, `--min-size`, `--max-size`, `--sort`, `--asc`, `--desc`, `--limit`, `--depth`, `--type`, `--dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--links`, `--exclude-hidden`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | List files by name pattern, modification age and size with sorting, limits and full totals. | 0, 2, 10-12, 14-16 |
-| `select` | `filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive\|copy\|move\|delete\|hash\|replace-text> [<action-args..>]` | `--name`, `--newer`, `--older`, `--min-size`, `--max-size`, `--sort`, `--asc`, `--desc`, `--limit`, `--depth`, `--strict`, `--detail-file`, `--overwrite`, `--yes`, `--then`, `--dry-run`, `--atomic`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text). | 0-2, 10-16 |
+| `list` | `filedo list (<path>.. \| --items-from <file\|-> \| --queries-from <manifest.json\|->) [--name <glob>] [--newer <age\|date>] [--older <age\|date>] [--min-size <size>] [--max-size <size>] [--sort <name\|size\|mtime>] [--asc\|--desc] [--limit <N>] [--depth <N>] [--type <file\|dir\|all>\|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint] [--links] [--exclude-hidden] [--turbo\|--fastest\|--background\|--bg] [--full-walk] [--json]` | `--items-from`, `--queries-from`, `--full-walk`, `--name`, `--newer`, `--older`, `--min-size`, `--max-size`, `--sort`, `--asc`, `--desc`, `--limit`, `--depth`, `--type`, `--dirs`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--links`, `--exclude-path`, `--summary-only`, `--hash`, `--fingerprint`, `--exclude-hidden`, `--recursive`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | List files by name pattern, modification age and size with sorting, limits and full totals. | 0, 2, 10-12, 14-16 |
+| `select` | `filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive\|copy\|move\|delete\|hash\|replace-text\|read-text\|text-info> [<action-args..>]` | `--name`, `--newer`, `--older`, `--min-size`, `--max-size`, `--sort`, `--asc`, `--desc`, `--limit`, `--depth`, `--strict`, `--detail-file`, `--overwrite`, `--yes`, `--then`, `--dry-run`, `--atomic`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text, read-text, text-info). | 0-2, 10-16 |
 | `sizes` | `filedo sizes <path> [--depth <N>] [--limit <N>] [--turbo\|--fastest\|--background\|--bg] [--full-walk] [--json]` | `--full-walk`, `--depth`, `--limit`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Sum subfolder sizes and file counts, sorted largest first, with grand totals. | 0, 2, 10-12, 14-16 |
-| `exists` | `filedo exists (<path>.. \| --items-from <file>) [--resolve] [--json]` | `--items-from`, `--resolve`, `--json`, `nohist` | Say whether files and folders exist. | 0, 2, 10-12, 14-16 |
+| `exists` | `filedo exists (<path>.. \| --items-from <file\|->) [--resolve] [--json]` | `--items-from`, `--resolve`, `--json`, `nohist` | Say whether files and folders exist. | 0, 2, 10-12, 14-16 |
 | `lock acquire` | `filedo lock acquire <file> [--reason <text>] [--wait <dur>] [--owner-pid <N>] [--json]` | `--reason`, `--wait`, `--owner-pid`, `--json`, `nohist` | Take a coordination lock file. | 0, 2, 10-16 |
 | `lock status` | `filedo lock status <file> [--json]` | `--json`, `nohist` | Show the state and the holder of a lock file. | 0, 2, 10-12, 14-16 |
 | `lock release` | `filedo lock release <file> [--token <t>] [--json]` | `--token`, `--json`, `nohist` | Release a coordination lock file. | 0, 2, 10-16 |
@@ -1046,15 +1412,15 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `tempdir set` | `filedo tempdir set <folder> [--yes] [--dry-run] [--json]` | `--yes`, `--dry-run`, `--json`, `nohist` | Move the TEMP folder. | 0, 2, 10-16 |
 | `tempdir restore` | `filedo tempdir restore [--yes] [--dry-run] [--json]` | `--yes`, `--dry-run`, `--json`, `nohist` | Restore the TEMP folder. | 0, 2, 10-12 |
 | `holders` | `filedo holders <file\|folder> [--max-files <N>] [--json]` | `--max-files`, `--json`, `nohist` | Name the programs that hold a file or the files of a folder. | 0, 2, 10-12, 14-16 |
-| `process stop` | `filedo process stop --pid <N> (--name <exe> \| --started <rfc3339>) [--tree] [--force] [--wait <dur>] [--dry-run] [--json]` | `--pid`, `--name`, `--started`, `--tree`, `--force`, `--wait`, `--dry-run`, `--json`, `nohist` | Stop one verified local process (or its descendant tree with --tree) after pinning its handle and checking identity and safety guards. | 0-2, 10-12, 16 |
+| `process stop` | `filedo process stop --pid <N>.. (--name <exe>.. \| --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--json]` | `--pid`, `--name`, `--started`, `--path-under`, `--cmdline-contains`, `--tree`, `--force`, `--wait`, `--settle`, `--allow-missing`, `--dry-run`, `--json`, `nohist` | Stop one or more verified local processes (or their descendant trees with --tree) after pinning each handle and checking identity and safety guards. | 0-2, 10-12, 16 |
 | `process watch` | `filedo process watch (--pid <N> \| --name <exe>) [--tree] [--interval <dur>] [--duration <dur>] [--max-working-set <size>] [--max-private <size>] [--max-handles <N>] [--max-growth <size>/<time>] [--samples <file.csv\|file.jsonl>] [--json]` | `--pid`, `--name`, `--tree`, `--interval`, `--duration`, `--max-working-set`, `--max-private`, `--max-handles`, `--max-growth`, `--samples`, `--json`, `nohist` | Sample one local process or its tree for a while and give a pass or fail verdict against optional budgets. | 0-2, 10, 16 |
-| `hash` | `filedo hash (<path> \| --items-from <file>) [--algo <sha256\|sha384\|sha512\|sha1\|md5\|crc32>] [--sha256\|--sha384\|--sha512\|--sha1\|--md5\|--crc32] [--expect <hex> \| --write <file> [--force] [--verified] \| --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--turbo\|--fastest\|--background\|--bg] [--resume] [--json]` | `--algo`, `--sha256`, `--sha384`, `--sha512`, `--sha1`, `--md5`, `--crc32`, `--expect`, `--write`, `--check`, `--exclude-dir`, `--exclude-file`, `--force`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--resume`, `--json`, `nohist` | Compute SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash). | 0-2, 10-16 |
-| `replace-text` | `filedo replace-text <target>.. (--old-file <path> --new-file <path> \| --pairs <file.json> \| --insert-after <text\|line> --new-file <path> \| --insert-before <text\|line> --new-file <path> \| --append --new-file <path> \| --delete-lines <from>-<to>) [--regex] [--expect <N\|all>] [--dry-run] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json] \| filedo replace-text --plan <file\|-> [--dry-run] [--no-undo] [--json]` | `--old-file`, `--new-file`, `--pairs`, `--plan`, `--regex`, `--insert-after`, `--insert-before`, `--append`, `--delete-lines`, `--expect`, `--all`, `--dry-run`, `--allow-shrink`, `--max-shrink`, `--allow-empty`, `--encoding`, `--literal-newlines`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes. | 0-2, 10-16 |
-| `text-info` | `filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--name`, `--depth`, `--only-mixed`, `--only-issues`, `--include-binary`, `--include-git`, `--limit`, `--encoding`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only). | 0, 2, 10-12, 14-16 |
-| `read-text` | `filedo read-text (<file>.. \| --items-from <file>) [--lines <from>-<to>[,<from>-<to>] \| --head <N> \| --tail <N> \| --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text\|lines] [--max-bytes <size>] [--encoding <name>] [--json]` | `--items-from`, `--lines`, `--head`, `--tail`, `--offset`, `--length`, `--base64`, `--keep-eol`, `--only`, `--max-bytes`, `--encoding`, `--json`, `nohist` | Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only). | 0, 2, 10-12, 14-16 |
-| `write-text` | `filedo write-text <file>[:<stream>] (--text <string> \| --stdin) [--replace \| --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--max-bytes <size>] [--json] \| filedo write-text --writes-from <manifest\|-> [--replace] [--encoding <name>] [--bom] [--json]` | `--text`, `--stdin`, `--replace`, `--append`, `--at`, `--truncate`, `--encoding`, `--bom`, `--base64`, `--writes-from`, `--max-bytes`, `--retry-locked`, `--json`, `nohist` | Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it. | 0, 2, 10-16 |
-| `find-text` | `filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur\|date>] [--older <dur\|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--pattern`, `--context`, `--regex`, `--ignore-case`, `--name`, `--exclude`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--depth`, `--min-size`, `--max-size`, `--newer`, `--older`, `--encoding`, `--max-matches`, `--max-file-bytes`, `--files-only`, `--binary`, `--include-git`, `--list-out`, `--overwrite`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Search literal text or .NET regex across a folder tree with encoding detection, filters, streaming events, cooperative stop and optional found-files list export (read-only). | 0, 2, 10-12, 14-16 |
-| `wait` | `filedo wait [<path>] (--exists \| --absent \| --stable [<dur>] \| --unlocked \| --contains <text>.. [--from-start] \| --pid <N> [--allow-missing] \| --name <program> [--absent] \| --device <text> [--absent] \| --port <host:port\|port> [--closed\|--absent] [--probe-timeout <dur>] \| --url <http(s)://..> [--status <codes>] [--method <HEAD\|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] \| filedo wait --for <dur> [--json]` | `--exists`, `--absent`, `--stable`, `--stable-for`, `--unlocked`, `--contains`, `--from-start`, `--pid`, `--allow-missing`, `--name`, `--device`, `--port`, `--closed`, `--probe-timeout`, `--url`, `--status`, `--method`, `--no-follow`, `--request-timeout`, `--timeout`, `--poll`, `--for`, `--json`, `nohist` | Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only). | 0, 2, 10-16 |
+| `hash` | `filedo hash (<path>.. \| --items-from <file\|->) [--algo <sha256\|sha384\|sha512\|sha1\|md5\|crc32>] [--sha256\|--sha384\|--sha512\|--sha1\|--md5\|--crc32] [--expect <hex> \| --expect-from <file\|-> \| --write <file> [--force] [--verified] \| --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--resume] [--json]` | `--algo`, `--sha256`, `--sha384`, `--sha512`, `--sha1`, `--md5`, `--crc32`, `--expect`, `--write`, `--check`, `--exclude-dir`, `--exclude-file`, `--force`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--resume`, `--json`, `nohist` | Compute SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash). | 0-2, 10-16 |
+| `replace-text` | `filedo replace-text <target>.. (--old-file <path> --new-file <path> \| --pairs <file.json> \| --insert-after <text\|line> --new-file <path> \| --insert-before <text\|line> --new-file <path> \| --append --new-file <path> \| --delete-lines <from>-<to>) [--regex] [--expect <N\|all>] [--dry-run] [--summary\|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json] \| filedo replace-text --plan <file\|-> [--dry-run] [--no-undo] [--json]` | `--old-file`, `--new-file`, `--pairs`, `--plan`, `--regex`, `--insert-after`, `--insert-before`, `--append`, `--delete-lines`, `--expect`, `--all`, `--dry-run`, `--allow-shrink`, `--max-shrink`, `--allow-empty`, `--encoding`, `--literal-newlines`, `--no-undo`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes. | 0-2, 10-16 |
+| `text-info` | `filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--name`, `--depth`, `--only-mixed`, `--only-issues`, `--include-binary`, `--include-git`, `--limit`, `--encoding`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only). | 0, 2, 10-12, 14-16 |
+| `read-text` | `filedo read-text (<file>.. \| --items-from <file\|->) [--lines <from>-<to>[,<from>-<to>] \| --head <N> \| --tail <N> \| --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text\|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--json]` | `--items-from`, `--lines`, `--head`, `--tail`, `--offset`, `--length`, `--base64`, `--keep-eol`, `--only`, `--if-exists`, `--include-stat`, `--from-dir`, `--name`, `--exclude-dir`, `--exclude-file`, `--exclude-hidden`, `--depth`, `--max-file-bytes`, `--max-files`, `--max-bytes`, `--encoding`, `--json`, `nohist` | Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only). | 0, 2, 10-12, 14-16 |
+| `write-text` | `filedo write-text <file>[:<stream>] (--text <string> \| --stdin) [--replace \| --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--max-bytes <size>] [--json] \| filedo write-text --writes-from <manifest\|-> [--replace] [--encoding <name>] [--bom] [--json]` | `--text`, `--stdin`, `--replace`, `--append`, `--at`, `--truncate`, `--encoding`, `--bom`, `--base64`, `--writes-from`, `--create-parents`, `--if-changed`, `--max-bytes`, `--retry-locked`, `--json`, `nohist` | Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it. | 0, 2, 10-16 |
+| `find-text` | `filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur\|date>] [--older <dur\|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo\|--fastest\|--background\|--bg] [--json]` | `--pattern`, `--context`, `--regex`, `--ignore-case`, `--name`, `--exclude`, `--exclude-dir`, `--exclude-file`, `--keep-dir`, `--depth`, `--min-size`, `--max-size`, `--newer`, `--older`, `--encoding`, `--max-matches`, `--max-file-bytes`, `--files-only`, `--binary`, `--include-git`, `--list-out`, `--overwrite`, `--skip-online-only`, `--turbo`, `--fastest`, `--background`, `--bg`, `--json`, `nohist` | Search literal text or .NET regex across a folder tree with encoding detection, filters, streaming events, cooperative stop and optional found-files list export (read-only). | 0, 2, 10-12, 14-16 |
+| `wait` | `filedo wait [<path>] (--exists \| --absent \| --stable [<dur>] \| --unlocked \| --contains <text>.. [--from-start] \| --pid <N>.. [--any \| --all] [--allow-missing] \| --name <program> [--absent] \| --device <text> [--absent] \| --port <host:port\|port> [--closed\|--absent] [--probe-timeout <dur>] [--while-pid <N>] \| --listen-pid <N> \| --url <http(s)://..> [--status <codes>] [--method <HEAD\|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] \| filedo wait --for <dur> [--json]` | `--exists`, `--absent`, `--stable`, `--stable-for`, `--unlocked`, `--contains`, `--from-start`, `--pid`, `--any`, `--all`, `--allow-missing`, `--name`, `--device`, `--port`, `--closed`, `--probe-timeout`, `--while-pid`, `--listen-pid`, `--url`, `--status`, `--method`, `--no-follow`, `--request-timeout`, `--timeout`, `--poll`, `--for`, `--json`, `nohist` | Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only). | 0, 2, 10-16 |
 | `run` | `filedo run [--timeout <dur>] [--silence-timeout <dur>] [--log <path>] [--err-log <path>] [--max-log-bytes <size>] [--tail <N>] [--max-errors <N>] [--error-pattern <regex>].. [--cwd <dir>] [--keep-descendants] [--detach] [--lock <file> [--lock-wait <dur>] [--lock-reason <text>]] [--json] -- <program> [args..] \| filedo run (status <id> \| wait <id> [--timeout <dur>] \| cancel <id> \| list [--running] [--limit <N>]) [--json]` | `--timeout`, `--silence-timeout`, `--log`, `--err-log`, `--max-log-bytes`, `--tail`, `--max-errors`, `--error-pattern`, `--cwd`, `--keep-descendants`, `--detach`, `--lock`, `--lock-wait`, `--lock-reason`, `--running`, `--limit`, `--json`, `nohist` | Run any program with its output saved to a log, stop it on a time or silence limit, or leave it running in the background and control it by run number. | 0-2, 10-12, 16 |
 | `speed` | `filedo <target> speed [size\|max] [nodel] [short] [--json]` | `size`, `max`, `nodel`, `short`, `--json`, `nohist` | Measure sequential write and read speed on a drive, folder or share. | 0, 2, 10-16 |
 | `fill` | `filedo <target> fill [size] [del] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `size`, `del`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Fill free space with verifiable FileDO test files. | 0-2, 10-16 |
@@ -1064,15 +1430,15 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `test` | `filedo <target> test [count] [del] [--background\|--bg] [--json]` | `count`, `del`, `--background`, `--bg`, `--json`, `nohist` | Run the fake-capacity detection test on a drive, folder or share. | 0-2, 10-16 |
 | `probe` | `filedo <drive> probe [yes] [fix] [--json]` | `yes`, `fix`, `--json`, `nohist` | Fast raw-sector fake-capacity probe on a local drive (requires administrator). | 0-2, 10-16 |
 | `probe-port` | `filedo probe <host:port>.. [--timeout <dur>] [--concurrency <N>] [--json]` | `--timeout`, `--concurrency`, `--json`, `nohist` | Probe up to 64 TCP host:port targets in parallel and report open, refused, timeout or dns-error with timings (read-only). | 0-2, 10, 15, 16 |
-| `fetch check` | `filedo fetch check <url> [--method <HEAD\|GET>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]` | `--method`, `--timeout`, `--max-redirects`, `--no-follow`, `--json`, `nohist` | Check a web address: status, final URL, redirects, content type and length, response time and TLS certificate expiry (read-only). | 0-2, 10, 15, 16 |
+| `fetch check` | `filedo fetch check <url> [--method <HEAD\|GET>] [--fingerprint <pin>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]` | `--method`, `--fingerprint`, `--timeout`, `--max-redirects`, `--no-follow`, `--json`, `nohist` | Check a web address: status, final URL, redirects, content type and length, response time and TLS certificate expiry (read-only). | 0-2, 10, 15, 16 |
 | `fetch get` | `filedo fetch get <url> <dst> [--expect <hex>\|--sha256 <hex>\|--sha384 <hex>\|--sha512 <hex>\|--sha1 <hex>\|--md5 <hex>\|--crc32 <hex>] [--algo <name>] [--header "<Name>: <Value>"].. [--resume] [--replace] [--timeout <dur>] [--max-redirects <N>] [--max-bytes <size>] [--json]` | `--expect`, `--sha256`, `--sha384`, `--sha512`, `--sha1`, `--md5`, `--crc32`, `--algo`, `--header`, `--resume`, `--replace`, `--timeout`, `--max-redirects`, `--max-bytes`, `--json`, `nohist` | Download one file over HTTP or HTTPS, atomically, with checksum verification and resume. | 0-2, 10-16 |
 | `recover` | `filedo <drive> recover [yes] [format] [--json]` | `yes`, `format`, `--json`, `nohist` | Attempt chkdsk and optional quick format recovery on a local drive (requires administrator). | 0, 2, 10-16 |
 | `from` | `filedo from <list.lst> [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Run a .lst batch file of FileDO commands in sequence. | 0-2, 10-16 |
-| `chain` | `filedo chain (<step-cmd>.. \| --step <cmd> [--as <name>] [--require <gate>] \| - \| --stdin \| --file <path>) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--continue-on-error\|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--step`, `--as`, `--require`, `--stdin`, `--file`, `--detail-file`, `--overwrite`, `--with-data`, `--continue-on-error`, `--stop-on-error`, `--no-undo`, `--dry-run`, `--atomic`, `--max-duration`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates. | 0-2, 10-16 |
+| `chain` | `filedo chain (<step-cmd>.. \| --step <cmd> [--as <name>] [--require <gate>] \| - \| --stdin \| --file <path> \| --jsonl <file\|->) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--max-step-data <size>] [--continue-on-error\|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--step`, `--as`, `--require`, `--stdin`, `--file`, `--jsonl`, `--detail-file`, `--overwrite`, `--with-data`, `--max-step-data`, `--continue-on-error`, `--stop-on-error`, `--no-undo`, `--dry-run`, `--atomic`, `--max-duration`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates. | 0-2, 10-16 |
 | `apply` | `filedo apply <plan.json> [del\|move <dir>] [--on-conflict <keep\|replace\|newer\|rename\|fail>] [--yes] [--permanent] [--dry-run] [--atomic] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `--on-conflict`, `del`, `move`, `--yes`, `--permanent`, `--dry-run`, `--atomic`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Apply a previously saved --plan-out JSON plan after verifying pre-apply file identity snapshots match disk; each clashing item follows its own decision field (keep, skip, replace to the Recycle Bin, newer, rename). | 0-2, 10-16 |
 | `receipt verify` | `filedo receipt verify <proof.json> [--check-files] [--background\|--bg] [--json]` | `--check-files`, `--background`, `--bg`, `--json`, `nohist` | Validate a --receipt JSON integrity seal and optionally verify recorded output file sizes and SHA-256 digests on disk. | 0-2, 10-16 |
 | `hist` | `filedo hist [count] [--json]` | `count`, `--json` | Show recent FileDO command history entries. | 0, 2, 10-12, 14-16 |
-| `task register` | `filedo task register <name> (--daily <HH:mm> \| --logon) [--start-in <folder>] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]` | `--daily`, `--logon`, `--start-in`, `--replace`, `--permanent`, `--no-undo`, `--dry-run`, `--json`, `nohist` | Register a scheduled task that starts a program daily or at your logon, with a preview. | 0, 2, 10, 12, 16 |
+| `task register` | `filedo task register <name> (--daily <HH:mm> [--days <day>[,<day>..]] \| --logon) [--start-in <folder>] [--start-when-available] [--time-limit <dur>] [--priority <0-10>] [--description <text>] [--run-level <limited\|highest>] [--run-only-if-idle] [--idle-duration <dur>] [--idle-wait <dur>] [--stop-on-idle-end \| --no-stop-on-idle-end] [--restart-on-idle \| --no-restart-on-idle] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]` | `--daily`, `--days`, `--logon`, `--start-in`, `--start-when-available`, `--time-limit`, `--priority`, `--description`, `--run-level`, `--run-only-if-idle`, `--idle-duration`, `--idle-wait`, `--stop-on-idle-end`, `--no-stop-on-idle-end`, `--restart-on-idle`, `--no-restart-on-idle`, `--replace`, `--permanent`, `--no-undo`, `--dry-run`, `--json`, `nohist` | Register a scheduled task that starts a program daily or at your logon, with a preview. | 0, 2, 10, 12, 16 |
 | `task remove` | `filedo task remove <name> [--yes] [--dry-run] [--permanent] [--json]` | `--yes`, `--force`, `--permanent`, `--no-undo`, `--dry-run`, `--json`, `nohist` | Remove one scheduled task, with a preview and undo. | 0, 2, 10-12, 16 |
 | `task show` | `filedo task show <name> [--json]` | `--json`, `nohist` | Show one scheduled task: state, last and next run, registration XML, actions and triggers. | 0, 2, 10-12, 16 |
 | `vm start` | `filedo vm start <guest> [--wait <dur>] [--json]` | `--wait`, `--json`, `nohist` | Start one Hyper-V guest by name and wait for it to run. | 0, 2, 10-12, 16 |
@@ -1083,6 +1449,7 @@ Target-first and read-only console operations (info, list, sizes, hash, replace-
 | `can` | `filedo can <command> [<option>..] [--help] [--json]` | `--help`, `--json` | Answer whether this copy of FileDO supports a command and its options. | 0, 1, 10 |
 | `copies` | `filedo copies [--json]` | `--json` | List the copies of FileDO, their versions and the one started by default. | 0, 10 |
 | `mcp` | `filedo mcp` | - | Start the Model Context Protocol server that lets agent programs call FileDO commands. | 0, 2 |
+| `engine serve` | `filedo engine serve [--idle-timeout <duration>]` | `--idle-timeout` | Start a resident NDJSON engine session over private stdin and stdout pipes. | 0, 2, 10 |
 | `data validate` | `filedo data validate <file> [--format json\|jsonl\|xml\|ini\|csv] [--encoding <name>] [--delimiter <char\|tab>] [--no-header] [--json] [nohist]` | `--format`, `--encoding`, `--delimiter`, `--no-header`, `--json`, `nohist` | Validate a JSON, JSONL, XML, INI or CSV file and report line-numbered syntax errors or damaged JSONL lines (read-only). | 0-2, 10-12, 14-16 |
 | `data get` | `filedo data get <file> <path> [--format json\|jsonl\|xml\|ini\|csv] [--encoding <name>] [--delimiter <char\|tab>] [--no-header] [--json] [nohist]` | `--format`, `--encoding`, `--delimiter`, `--no-header`, `--json`, `nohist` | Read a field, array item, XML attribute/text or INI key by path, listing sibling keys when missing (read-only). | 0, 2, 10-12, 14-16 |
 | `data query` | `filedo data query <file> [--path <path>] [--where "<field> <op> <value>"].. [--columns <f1,f2>] [--sort <field[:asc\|:desc]>] [--limit <N>\|--all] [--tail <N>] [--count] [--format json\|jsonl\|xml\|ini\|csv] [--encoding <name>] [--delimiter <char\|tab>] [--no-header] [--json] [nohist]` | `--path`, `--where`, `--columns`, `--sort`, `--limit`, `--all`, `--tail`, `--count`, `--format`, `--encoding`, `--delimiter`, `--no-header`, `--json`, `nohist` | Query structured rows with filters, column projection, sorting, limit, tail or count, tolerating damaged JSONL lines (read-only). | 0, 2, 10-12, 14-16 |
@@ -1124,7 +1491,7 @@ What a code means for one operation. Every other code has the meaning of the tab
 | `lock acquire` | 2 | Another process holds the lock, or the run could not judge |
 | `lock release` | 2 | The lock belongs to another process and its --token was not given, or the run could not judge |
 | `process stop` | 1 | A process of the tree was refused, or a process still runs |
-| `process stop` | 11 | There is no such process, or it has already ended |
+| `process stop` | 11 | There is no such process, it has already ended, or none matches --path-under and --cmdline-contains |
 | `process stop` | 12 | The process belongs to the system, to another user or to FileDO itself, or does not match --name or --started |
 | `process watch` | 1 | The process went over a limit that was given |
 | `hash` | 1 | A checksum differs from the expected one, or a listed file is missing or new |
@@ -1138,7 +1505,7 @@ What a code means for one operation. Every other code has the meaning of the tab
 | `test` | 1 | Written data did not read back: the drive is faulty or its real capacity is smaller than it claims |
 | `probe` | 1 | The drive does not keep data at its full size: the real capacity is smaller than it claims |
 | `probe-port` | 1 | At least one of the ports is not open |
-| `fetch check` | 1 | The certificate has expired or is not valid |
+| `fetch check` | 1 | The certificate has expired, is not valid, or does not match --fingerprint |
 | `fetch get` | 1 | The checksum of the download differs from the expected one; nothing was written |
 | `from` | 1 | A line of the list found a defect, or a container line of a longer list ended with 20 or 21 |
 | `chain` | 1 | A step of the chain found a defect, or a container step ended with 20 or 21 |
@@ -1152,6 +1519,9 @@ What a code means for one operation. Every other code has the meaning of the tab
 | `copies` | 10 | an unknown option |
 | `mcp` | 0 | the server read its input to the end and stopped |
 | `mcp` | 2 | the server could not start, or reading its input failed |
+| `engine serve` | 0 | the session ended cleanly on stdin EOF or idle timeout |
+| `engine serve` | 2 | the session could not start, or reading stdin failed |
+| `engine serve` | 10 | an argument or option passed to engine serve was refused |
 | `data validate` | 1 | The file is not valid in its format |
 
 ### `fdsec`
@@ -1165,7 +1535,7 @@ Password-protected .fd-sec secure containers (secure, unsecure, reveal, fdsec in
 
 | Operation | Synopsis | Options | What it does | Exit codes |
 | --- | --- | --- | --- | --- |
-| `secure` | `filedo (<target> secure \| secure --items-from <file>) [to <dst>] [rename] [suite2] [del\|wipe] [-y] [pe:<VAR>\|pf:<file>\|k:<key>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `rename`, `suite2`, `del`, `wipe`, `-y`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--json`, `nohist` | Pack files or folders into individual password-protected .fd-sec containers. | 0-2, 10-16, 20-22 |
+| `secure` | `filedo (<target> secure \| secure --items-from <file\|->) [to <dst>] [rename] [suite2] [del\|wipe] [-y] [pe:<VAR>\|pf:<file>\|k:<key>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `to`, `rename`, `suite2`, `del`, `wipe`, `-y`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--items-from`, `--json`, `nohist` | Pack files or folders into individual password-protected .fd-sec containers. | 0-2, 10-16, 20-22 |
 | `unsecure` | `filedo <container> unsecure [here\|to <dst>] [rename] [start] [del] [-y] [pe:<VAR>\|pf:<file>\|k:<key>] [--turbo\|--fastest\|--background\|--bg] [--verified\|--verify-write] [--json]` | `here`, `to`, `rename`, `start`, `del`, `-y`, `pe:`, `pf:`, `k:`, `--turbo`, `--fastest`, `--background`, `--bg`, `--verified`, `--verify-write`, `--json`, `nohist` | Restore the original file or folder from a .fd-sec container. | 0-2, 10-16, 20-22 |
 | `reveal` | `filedo <container> reveal [-rw] [--stop-file <path>] [pe:<VAR>\|pf:<file>\|k:<key>] [--background\|--bg] [--json]` | `-rw`, `--stop-file`, `pe:`, `pf:`, `k:`, `--background`, `--bg`, `--json`, `nohist` | Open one .fd-sec container in its app inside a swept sandbox (requires --stop-file with --json). | 0, 2, 10-16, 20-22 |
 | `fdsec info` | `filedo fdsec info <container> [pe:<VAR>\|pf:<file>\|k:<key>] [--json]` | `pe:`, `pf:`, `k:`, `--json`, `nohist` | Read authenticated container suite, format version and size metadata. | 0, 2, 10-16, 20-22 |
@@ -1256,13 +1626,14 @@ Read live Windows facts and local file history without opening the FileDO window
 | `query processes` | `filedo query processes [--name <exe>].. [--pid <N>].. [--details] [--cmdline <text>] [--tree] [--top <memory\|cpu>] [--limit <N>] [--sample <dur>] [--no-group] [--modules] [--threads] [--json]` | `--name`, `--pid`, `--details`, `--cmdline`, `--tree`, `--top`, `--limit`, `--sample`, `--no-group`, `--modules`, `--threads`, `--json`, `nohist` | List running executables with PID, parent PID/name, path, memory and start time, search command lines, show process trees, or rank top memory/CPU consumers. | 0, 2, 10-12, 14-16 |
 | `query ports` | `filedo query ports [--listen] [--protocol <tcp\|udp\|all>] [--port <N>] [--pid <N>] [--name <exe>] [--address <ip>] [--free [--range <min-max>] [--host <ip>]] [--json]` | `--listen`, `--protocol`, `--port`, `--pid`, `--name`, `--address`, `--free`, `--range`, `--host`, `--json`, `nohist` | List TCP and UDP ports with addresses, state, PID, program name, path and command line, or return one unused local port. | 0, 2, 10-12, 14-16 |
 | `query adapters` | `filedo query adapters [--all] [--match <text>] [--json]` | `--all`, `--match`, `--json`, `nohist` | List network adapters with status, type, MAC, MTU, IPv4 and IPv6 addresses, gateways and DNS servers. | 0, 2, 10-12, 14-16 |
+| `query neighbors` | `filedo query neighbors [<ip>..] [--json]` | `--json`, `nohist` | List the operating system's IPv4 and IPv6 neighbor (ARP/ND) table: address, MAC, state and interface, optionally filtered by IP address. | 0, 2, 10-12, 14-16 |
 | `query dns` | `filedo query dns <host> [--type <a\|aaaa\|cname\|mx\|ns\|txt\|ptr\|all>] [--timeout <dur>] [--json]` | `--type`, `--timeout`, `--json`, `nohist` | Resolve A, AAAA, CNAME, MX, NS, TXT and PTR records with the time the lookup took. | 0, 2, 10-12, 14-16 |
 | `query drives` | `filedo query drives [--json]` | `--json`, `nohist` | List local drive letters with volume label, filesystem, total/free/available bytes and usage percentage. | 0, 2, 10-12, 14-16 |
 | `query devices` | `filedo query devices [--class <name>] [--match <text>] [--json]` | `--class`, `--match`, `--json`, `nohist` | List present Windows devices with hardware and instance identifiers and problem status, or filter by setup class or by text. | 0, 2, 10-12, 14-16 |
 | `query git` | `filedo query git [--limit <N>] [--json] [--] <file>` | `--limit`, `--json`, `nohist` | Read repository root, branch, dirty status and recent local Git commits affecting one file, following renames. | 0, 2, 10-12, 14-16 |
 | `query vm` | `filedo query vm [--name <guest>] [--json]` | `--name`, `--json`, `nohist` | List the Hyper-V guests of this computer with state, uptime, memory, processors, network addresses and disk files, or one guest by exact name. | 0, 2, 10-12, 16 |
 | `query past` | `filedo query past processes\|load\|folders [--last <time>] [--from <time>] [--to <time>] [--name <exe>] [--text <part>] [--path <folder>] [--limit <n>] [--json]` | `--last`, `--from`, `--to`, `--name`, `--text`, `--path`, `--limit`, `--json`, `nohist` | Query recorded processes, load or folder changes from the FileDO service; shows gaps first. | 0, 2, 10, 11, 16 |
-| `query path` | `filedo query path [<program>] [--json]` | `--json`, `nohist` | Resolve a program name over the search path: every match in order, the one that runs, shadowed copies and broken folders. | 0, 2, 10-12, 14-16 |
+| `query path` | `filedo query path [<program>..] [--json]` | `--json`, `nohist` | Resolve a program name over the search path: every match in order, the one that runs, shadowed copies and broken folders. | 0, 2, 10-12, 14-16 |
 | `query certificates` | `filedo query certificates [--store <name>] [--subject <text>] [--scope user\|machine] [--json]` | `--store`, `--subject`, `--scope`, `--json`, `nohist` | List a certificate store of this user or the computer: subject, issuer, thumbprint and validity; never a private key. | 0, 2, 10-12, 14-16 |
 | `query env` | `filedo query env [<name>] [--match <text>] [--scope process\|user\|machine] [--reveal] [--json]` | `--match`, `--scope`, `--reveal`, `--json`, `nohist` | List environment variables of this process, the user or the computer; values that look like secrets are masked. | 0, 2, 10-12, 14-16 |
 | `query apps` | `filedo query apps [--match <text>] [--source desktop\|store\|winget\|scoop\|chocolatey] [--all-entries] [--json]` | `--match`, `--source`, `--all-entries`, `--json`, `nohist` | List installed desktop programs, Store packages and winget, Scoop and Chocolatey entries with version, publisher and scope. | 0, 2, 10-12, 14-16 |
@@ -1389,6 +1760,7 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 | `items[].newPath` | The new name, when a conflict rule renamed the destination. |
 | `items[].policy` | The conflict rule that was applied. |
 | `items[].reason` | Why the entry has this kind. |
+| `items[].reasonCode` | Closed reason token for why the entry has this kind. |
 | `items[].holders[].pid` | Process id of a program holding the file. |
 | `items[].holders[].name` | Name of that program. |
 | `items[].holders[].service` | Its Windows service name, when it is a service. |
@@ -1398,6 +1770,9 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 
 | Member | Meaning |
 | --- | --- |
+| `numbers.queries` | Queries in the manifest, when --queries-from is used. |
+| `numbers.queriesOk` | Queries that finished without error or unreadable entries. |
+| `numbers.queriesFailed` | Queries that failed or ended incomplete. |
 | `numbers.matchedFiles` | Files that pass the filters. |
 | `numbers.matchedBytes` | Their total size in bytes. |
 | `numbers.shownFiles` | Entries listed in the answer, after --limit. |
@@ -1409,6 +1784,7 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 | `data.roots[].path` | One asked folder, when several were asked. |
 | `data.roots[].status` | Whether that folder was listed or unreadable. |
 | `data.roots[].reason` | Why that folder was unreadable. |
+| `data.roots[].reasonCode` | Closed reason token for why that folder was unreadable. |
 | `data.roots[].matchedFiles` | Matching files under that folder. |
 | `data.roots[].matchedBytes` | Their total size in bytes. |
 | `data.roots[].answeredBy` | index or walk, for that folder. |
@@ -1423,8 +1799,10 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 | `data.limit` | The --limit in force, 0 for none. |
 | `data.truncated` | True when more entries matched than are listed. |
 | `data.incomplete` | True when something could not be read. |
+| `data.rootUnreadable` | True when an asked root folder itself could not be read. |
 | `data.unreadable[].path` | A file or folder that could not be read. |
 | `data.unreadable[].reason` | Why it could not be read. |
+| `data.unreadable[].reasonCode` | Closed reason token for why it could not be read. |
 | `data.files[].root` | The asked folder it was found in, when several were asked. |
 | `data.files[].path` | Path relative to that folder. |
 | `data.files[].name` | File or folder name, when the entry carries it. |
@@ -1441,6 +1819,24 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 | `data.entries[].modTime` | Last change time. |
 | `data.entries[].link` | junction, symlink or other, for a link. |
 | `data.entries[].target` | Where the link leads, when it says so. |
+| `data.manifest` | The manifest path (or -) when --queries-from is used. |
+| `data.queries[].queryIndex` | 1-based position of the query in the manifest. |
+| `data.queries[].id` | Caller-supplied query label, when given. |
+| `data.queries[].status` | Outcome of this query: listed, incomplete, missing, not-a-folder, unreadable or refused. |
+| `data.queries[].exitCode` | Exit code for this query alone (0 when listed cleanly). |
+| `data.queries[].reason` | Why this query failed or ended incomplete. |
+| `data.queries[].reasonCode` | Closed reason token for why this query failed or ended incomplete. |
+| `data.queries[].matchedFiles` | Files that pass this query's filters. |
+| `data.queries[].matchedBytes` | Their total size in bytes for this query. |
+| `data.queries[].shownFiles` | Entries listed in this query's answer, after --limit. |
+| `data.queries[].scannedFiles` | Files looked at for this query. |
+| `data.queries[].scannedFolders` | Folders looked at for this query. |
+| `data.queries[].unreadableEntries` | Files and folders that could not be read for this query. |
+| `data.queries[].skippedLinks` | Links seen and not entered for this query; absent when the answer cannot say. |
+| `data.queries[].hashedFiles` | Files hashed for this query, when --hash is used. |
+| `data.queries[].hashedBytes` | Bytes hashed for this query, when --hash is used. |
+
+Each element of `data.queries[]` also carries the `data` members above that describe one part.
 
 ### Answer of `filedo read-text`
 
@@ -1458,7 +1854,12 @@ The members of `data`, `numbers` and `items[]` of a `--json` answer. A member is
 | `numbers.parts` | Parts asked, when there is more than one. |
 | `numbers.partsRead` | Parts read. |
 | `numbers.partsFailed` | Parts not read. |
+| `numbers.partsMissing` | Files not there, with --if-exists. |
 | `data.path` | The file. |
+| `data.exists` | False for a file that is not there, with --if-exists. |
+| `data.status` | missing, for such a file. |
+| `data.modTime` | Last change time, with --include-stat. |
+| `data.kind` | file, with --include-stat. |
 | `data.sizeBytes` | Its size in bytes. |
 | `data.encoding.name` | The encoding used to read it. |
 | `data.encoding.bom` | True when the file starts with a byte order mark. |
@@ -2071,9 +2472,10 @@ The member names below `data.outputs` come from the run itself.
 | `data.root` | The pruned folder. |
 | `data.dryRun` | True for a preview that removed nothing. |
 | `data.units` | What is judged as one item. |
+| `data.sort` | How items were ordered: mtime or name. |
 | `data.undoFeasible` | In a preview: true when the real run could be undone. |
 | `data.undoStorage` | recycle-bin or none. |
-| `data.budgetWarning` | A warning about the size budget. |
+| `data.budgetWarning` | True when protected or locked items exceed a size or file-count cap. |
 | `data.candidates[].path` | An item selected for removal. |
 | `data.candidates[].relativePath` | Its path below the folder. |
 | `data.candidates[].isDir` | True for a folder. |
@@ -2200,6 +2602,9 @@ The same members as the answer of `filedo copy`.
 | `data.atomic.unreverted[].path` | A change left in place. |
 | `data.atomic.unreverted[].status` | Its state. |
 | `data.atomic.unreverted[].reason` | Why it stayed. |
+| `data.sha256` | SHA-256 of the single file copied with --verified. |
+| `data.algorithm` | The checksum algorithm (sha256), for a single file copied with --verified. |
+| `data.sizeBytes` | Size in bytes of the single file copied with --verified. |
 
 ### Answer of `filedo delete`
 
@@ -2255,6 +2660,8 @@ The same members as the answer of `filedo copy`.
 | `numbers.plannedFiles` | Dry run: files that would be hashed. |
 | `numbers.plannedBytes` | Dry run: their size in bytes. |
 | `numbers.unreadableFiles` | Dry run: files that could not be read. |
+| `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
+| `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
 | `data.target` | The file or folder asked about. |
 | `data.algorithm` | The checksum algorithm. |
 | `data.expected` | The checksum given with --expect. |
@@ -2282,6 +2689,8 @@ The same members as the answer of `filedo copy`.
 | `data.algo` | Dry run: the checksum algorithm. |
 | `data.undoFeasible` | Dry run: the run could be undone. |
 | `data.undoStorage` | Dry run: where undo data would be held. |
+| `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
+| `data.onlineOnly[].reason` | Always online-only. |
 
 ### Answer of `filedo write-text`
 
@@ -2289,6 +2698,8 @@ The same members as the answer of `filedo copy`.
 | --- | --- |
 | `numbers.bytesWritten` | Bytes written. |
 | `numbers.files` | Files written, with --writes-from. |
+| `numbers.skippedFiles` | Files left alone by --if-changed. |
+| `numbers.createdFolders` | Folders made by --create-parents or a dir row. |
 | `numbers.lines` | Lines of the written text; absent with --base64. |
 | `data.path` | The file written to. |
 | `data.bytesWritten` | Bytes written. |
@@ -2305,6 +2716,10 @@ The same members as the answer of `filedo copy`.
 | `data.sha256` | SHA-256 of the written bytes. |
 | `data.files` | With --writes-from: the files written, and the one that failed. |
 | `data.files[].path` | The file written to. |
+| `data.files[].status` | written, skipped-unchanged, created-dir or failed. |
+| `data.files[].appended` | True when the text was added to an existing file; mode append only. |
+| `data.createdFolders` | The folders that were made, top down. |
+| `data.status` | written or skipped-unchanged, with --if-changed. |
 | `data.files[].bytesWritten` | Bytes written to it. |
 | `data.files[].sha256` | SHA-256 of its bytes. |
 | `data.files[].created` | True when it was not there before. |
@@ -2324,6 +2739,8 @@ The same members as the answer of `filedo copy`.
 | `numbers.skippedEncoding` | Files that could not be decoded. |
 | `numbers.skippedTooLarge` | Files over --max-file-bytes. |
 | `numbers.unreadableCount` | Files and folders that could not be read. |
+| `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
+| `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
 | `data.target` | What was searched. |
 | `data.pattern` | The pattern, when one was asked. |
 | `data.patterns` | The patterns, when several were asked. |
@@ -2372,6 +2789,8 @@ The same members as the answer of `filedo copy`.
 | `data.results[].blocks[].matchLines` | Numbers of the lines that matched. |
 | `data.results[].blocks[].lines` | The lines of the block. |
 | `data.results[].blocks[].cut` | True when the block was shortened to the size limit. |
+| `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
+| `data.onlineOnly[].reason` | Always online-only. |
 
 ### Answer of `filedo sizes`
 
@@ -2385,6 +2804,7 @@ The same members as the answer of `filedo copy`.
 | `numbers.rootFilesCount` | Files directly in the folder. |
 | `numbers.rootFilesBytes` | Their size in bytes. |
 | `numbers.unreadableEntries` | Files and folders that could not be read. |
+| `numbers.skippedLinks` | Links seen and not counted; absent when the answer cannot say. |
 | `data.root` | The measured folder. |
 | `data.depth` | The --depth shown. |
 | `data.limit` | The --limit in force, 0 for none. |
@@ -2403,6 +2823,7 @@ The same members as the answer of `filedo copy`.
 | `data.rootFiles.sizeBytes` | Their size in bytes. |
 | `data.unreadable[].path` | A file or folder that could not be read. |
 | `data.unreadable[].reason` | Why it could not be read. |
+| `data.unreadable[].reasonCode` | Closed reason token for why it could not be read. |
 | `data.answeredBy` | index or walk: where the sizes came from. |
 | `data.index.asOf` | How current the index answer is. |
 | `data.index.filledAt` | When the index was built. |
@@ -2537,6 +2958,9 @@ The member names below `data.rows` come from the run itself.
 | `data.lastState.summary` | The last state in words. |
 | `data.name` | The program name waited for by --name. |
 | `data.processes[].pid` | Process id of a running match. |
+| `data.processes[].status` | With --pid: running, exited, already-gone or error. |
+| `data.processes[].exitCode` | With --pid: exit code of an ended process. |
+| `data.processes[].error` | With --pid: why this process could not be watched. |
 | `data.processes[].name` | Its program name. |
 | `data.processes[].path` | Its file path. |
 | `data.processes[].startedAt` | When it started. |
@@ -2549,7 +2973,13 @@ The member names below `data.rows` come from the run itself.
 | `data.devices[].status` | ok, problem or unknown. |
 | `data.devices[].problemCode` | Device Manager problem code. |
 | `data.devices[].problem` | That problem in words. |
-| `data.port` | The --port as asked. |
+| `data.port` | The --port as asked; with --listen-pid, the first listening port as a number. |
+| `data.localAddress` | With --listen-pid: the address of that port. |
+| `data.ports[].protocol` | With --listen-pid: tcp. |
+| `data.ports[].localAddress` | Address the process listens on. |
+| `data.ports[].localPort` | Port the process listens on. |
+| `data.ports[].state` | Socket state. |
+| `data.ports[].pid` | Process id that owns the socket. |
 | `data.host` | Its host. |
 | `data.portNum` | Its port number. |
 | `data.url` | The --url as asked. |
@@ -2703,6 +3133,8 @@ The member names below `data.rows` come from the run itself.
 | `numbers.runId` | The undo run of the delete phase. |
 | `numbers.atomicRevertedItems` | Changes undone by --atomic after a failure. |
 | `numbers.atomicUnrevertedItems` | Changes --atomic could not undo. |
+| `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
+| `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
 | `data.dryRun` | True for a dry run. |
 | `data.undoFeasible` | Dry run: true when the change could be undone. |
 | `data.runId` | The undo run of this change. |
@@ -2724,6 +3156,8 @@ The member names below `data.rows` come from the run itself.
 | `data.atomic.unreverted[].path` | A change left in place. |
 | `data.atomic.unreverted[].status` | Its state. |
 | `data.atomic.unreverted[].reason` | Why it stayed. |
+| `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
+| `data.onlineOnly[].reason` | Always online-only. |
 
 ### Answer of `filedo check`
 
@@ -2776,6 +3210,8 @@ The member names below `data.rows` come from the run itself.
 | `numbers.runId` | The undo run of the action. |
 | `numbers.atomicRevertedItems` | Changes undone by --atomic after a failure. |
 | `numbers.atomicUnrevertedItems` | Changes --atomic could not undo. |
+| `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
+| `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
 | `data.dryRun` | True for a dry run. |
 | `data.undoFeasible` | Dry run: true when the change could be undone. |
 | `data.runId` | The undo run of this change. |
@@ -2832,6 +3268,8 @@ The member names below `data.rows` come from the run itself.
 | `data.atomic.unreverted[].path` | A change left in place. |
 | `data.atomic.unreverted[].status` | Its state. |
 | `data.atomic.unreverted[].reason` | Why it stayed. |
+| `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
+| `data.onlineOnly[].reason` | Always online-only. |
 
 ### Answer of `filedo split`
 
@@ -3066,6 +3504,8 @@ The member names below `data.rows` come from the run itself.
 | `numbers.noneEolFiles` | Files without a line ending. |
 | `numbers.bomFiles` | Files that start with a byte order mark. |
 | `numbers.unreadableCount` | Files and folders that could not be read. |
+| `numbers.onlineOnlyRead` | Online-only files that were read, and so downloaded. |
+| `numbers.onlineOnlyFiles` | Online-only files left unopened by --skip-online-only; the run is incomplete. |
 | `data.target` | The file or folder asked about. |
 | `data.isDir` | True when a folder was asked about. |
 | `data.incomplete` | True when something could not be read. |
@@ -3104,6 +3544,8 @@ The member names below `data.rows` come from the run itself.
 | `data.files[].broken.c1Lines[]` | Their lines. |
 | `data.files[].broken.nulCount` | NUL characters. |
 | `data.files[].broken.nulLines[]` | Their lines. |
+| `data.onlineOnly[].path` | A file left unopened by --skip-online-only. |
+| `data.onlineOnly[].reason` | Always online-only. |
 
 The member names below `data.encodings` come from the run itself.
 
@@ -3412,6 +3854,21 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.adapters[].isLoopback` | True for the loopback adapter. |
 | `data.adapters[].isUp` | True when the adapter is up. |
 
+### Answer of `filedo query neighbors`
+
+| Member | Meaning |
+| --- | --- |
+| `numbers.total` | Entries in the operating system neighbor table. |
+| `numbers.matched` | Entries in the answer after any IP filter. |
+| `data.neighbors[].address` | IPv4 or IPv6 neighbor address. |
+| `data.neighbors[].family` | Address family, ipv4 or ipv6. |
+| `data.neighbors[].mac` | Hardware (MAC) address, when known. |
+| `data.neighbors[].state` | Neighbor state such as reachable, stale, incomplete or permanent. |
+| `data.neighbors[].interface` | Network interface alias or description. |
+| `data.neighbors[].interfaceIndex` | Numeric interface index. |
+| `data.neighbors[].isRouter` | True when the neighbor is flagged as a router. |
+| `data.neighbors[].isUnreachable` | True when the neighbor is flagged as unreachable. |
+
 ### Answer of `filedo query dns`
 
 | Member | Meaning |
@@ -3475,7 +3932,8 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.path` | Full path of the file. |
 | `data.repoRoot` | Top folder of the worktree. |
 | `data.branch` | Checked-out branch. |
-| `data.dirty` | True when the file has uncommitted changes. |
+| `data.dirty` | True when the file has uncommitted changes. Omitted when unknown. |
+| `data.dirtyReason` | When dirty is unknown: repository-filter, config-unavailable or status-failed. |
 | `data.commits[].hash` | Commit id. |
 | `data.commits[].committedAt` | When it was committed. |
 | `data.commits[].subject` | First line of the message. |
@@ -3734,8 +4192,8 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.state` | unknown, disabled, queued, ready or running. |
 | `data.enabled` | True when the task is enabled. |
 | `data.lastRunAt` | Last run; absent when it never ran. |
-| `data.lastResult` | Result code of the last run. |
-| `data.lastResultCode` | The same code in hex. |
+| `data.lastResult` | Result code of the last run; a task that never ran reports the Windows never-run code (267011). |
+| `data.lastResultCode` | The same code in hex (0x00041303 when it never ran). |
 | `data.nextRunAt` | Next planned run. |
 | `data.missedRuns` | Missed runs. |
 | `data.xml` | Registration XML, from the Task element. |
@@ -3745,6 +4203,7 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.actions[].workingFolder` | Folder it starts in. |
 | `data.triggers[].kind` | once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom. |
 | `data.triggers[].start` | Start boundary as the task holds it. |
+| `data.triggers[].days` | Weekdays of a weekly trigger, such as sunday. |
 
 ### Answer of `filedo task remove`
 
@@ -3764,6 +4223,7 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.actions[].workingFolder` | Folder it starts in. |
 | `data.triggers[].kind` | once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom. |
 | `data.triggers[].start` | Start boundary as the task holds it. |
+| `data.triggers[].days` | Weekdays of a weekly trigger, such as sunday. |
 
 ### Answer of `filedo task show`
 
@@ -3774,8 +4234,8 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.state` | unknown, disabled, queued, ready or running. |
 | `data.enabled` | True when the task is enabled. |
 | `data.lastRunAt` | Last run; absent when it never ran. |
-| `data.lastResult` | Result code of the last run. |
-| `data.lastResultCode` | The same code in hex. |
+| `data.lastResult` | Result code of the last run; a task that never ran reports the Windows never-run code (267011). |
+| `data.lastResultCode` | The same code in hex (0x00041303 when it never ran). |
 | `data.nextRunAt` | Next planned run. |
 | `data.missedRuns` | Missed runs. |
 | `data.xml` | Registration XML, from the Task element. |
@@ -3785,6 +4245,7 @@ The member names below `data.entries[].undo` come from the run itself.
 | `data.actions[].workingFolder` | Folder it starts in. |
 | `data.triggers[].kind` | once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom. |
 | `data.triggers[].start` | Start boundary as the task holds it. |
+| `data.triggers[].days` | Weekdays of a weekly trigger, such as sunday. |
 
 ### Answer of `filedo query events`
 
@@ -4129,7 +4590,43 @@ Each element of `data.tree[].children[]` is a node of the same shape as the list
 
 | Member | Meaning |
 | --- | --- |
+| `numbers.hashedEntries` | With --hash: entries whose checksum was made. |
+| `numbers.filesRead` | With --read-entry: entries read in memory. |
+| `numbers.filesFailed` | With --read-entry: asked entries that could not be read. |
+| `numbers.outputBytes` | With --read-entry: bytes of text the answer carries. |
 | `numbers.entryCount` | Entries in the archive. |
+| `data.hashAlgorithm` | With --hash: the checksum type used. |
+| `data.entries[].hash` | With --hash: checksum of the content. |
+| `data.entries[].sha256` | With --hash of type sha256: the same checksum. |
+| `data.entries[].error` | With --hash: why an entry was not hashed. |
+| `data.entries[].reason` | With --hash: the token of that failure. |
+| `data.entries[].exitCode` | With --hash: the exit code of that failure. |
+| `data.files[].entry` | With --read-entry: the entry or pattern asked, or the entry matched. |
+| `data.files[].sizeBytes` | With --read-entry: uncompressed size in bytes. |
+| `data.files[].encoding.name` | With --read-entry: the encoding used to read it. |
+| `data.files[].encoding.bom` | With --read-entry: true when it starts with a byte order mark. |
+| `data.files[].encodingDetected` | With --read-entry: true when the encoding was detected automatically. |
+| `data.files[].outputEncoding` | With --read-entry: encoding of the text in the answer. |
+| `data.files[].hasBroken` | With --read-entry: true when the text has damaged characters. |
+| `data.files[].broken.invalidUtf8Count` | With --read-entry: bytes that are not valid UTF-8. |
+| `data.files[].broken.invalidUtf8Lines` | With --read-entry: lines where they are. |
+| `data.files[].broken.replacementCount` | With --read-entry: replacement characters. |
+| `data.files[].broken.replacementLines` | With --read-entry: lines where they are. |
+| `data.files[].broken.strayBomCount` | With --read-entry: byte order marks inside the text. |
+| `data.files[].broken.strayBomLines` | With --read-entry: lines where they are. |
+| `data.files[].broken.controlCharCount` | With --read-entry: control characters. |
+| `data.files[].broken.controlCharLines` | With --read-entry: lines where they are. |
+| `data.files[].broken.loneSurrogateCount` | With --read-entry: unpaired UTF-16 surrogates. |
+| `data.files[].broken.loneSurrogateLines` | With --read-entry: lines where they are. |
+| `data.files[].broken.oddUtf16Bytes` | With --read-entry: true when a UTF-16 entry has an odd number of bytes. |
+| `data.files[].broken.c1Count` | With --read-entry: C1 control characters. |
+| `data.files[].broken.c1Lines` | With --read-entry: lines where they are. |
+| `data.files[].broken.nulCount` | With --read-entry: NUL bytes of an entry refused as binary. |
+| `data.files[].broken.nulLines` | With --read-entry: lines where they are. |
+| `data.files[].text` | With --read-entry: the decoded UTF-8 text of the entry. |
+| `data.files[].error` | With --read-entry: why an entry was not read. |
+| `data.files[].exitCode` | With --read-entry: the exit code of that failure. |
+| `data.files[].reason` | With --read-entry: the token of that failure. |
 | `data.archive` | The archive listed. |
 | `data.entries[].path` | Name of the entry. |
 | `data.entries[].dir` | True for a folder. |
@@ -4137,6 +4634,10 @@ Each element of `data.tree[].children[]` is a node of the same shape as the list
 | `data.entries[].compressedSize` | Its size inside the zip. |
 | `data.entries[].crc32` | CRC-32 of the content. |
 | `data.entries[].modified` | Time of the entry. |
+| `data.entries[].isLink` | For a zip: true when the entry is a symbolic link or a reparse point. |
+| `data.entries[].externalAttributes` | For a zip: the external attributes as stored. |
+| `data.entries[].encrypted` | For a zip: true when the entry is encrypted. |
+| `data.entries[].split` | For a zip: true when the archive is one volume of a split set. |
 | `data.entries[].type` | For a tar.gz: kind of the entry. |
 | `data.entries[].mode` | For a tar.gz: its permission bits. |
 | `data.entries[].size` | For a tar.gz: its size in bytes. |
@@ -4787,6 +5288,13 @@ Each element of `data.tree[].children[]` is a node of the same shape as the list
 | `data.refused[].hasWindow` | True when it has a window. |
 | `data.refused[].method` | How it was stopped. |
 | `data.refused[].reason` | Why it has this state. |
+| `data.results[].pid` | Process id. |
+| `data.results[].name` | Program name. |
+| `data.results[].path` | Path of the program file. |
+| `data.results[].status` | Outcome for this PID: stopped, already-gone, refused, failed or planned. |
+| `data.results[].method` | How it was stopped or planned. |
+| `data.results[].error` | Why it failed, was refused or was missing. |
+| `data.settleMs` | Milliseconds spent in the post-stop settle wait. |
 
 ### Answer of `filedo process watch`
 
@@ -5022,6 +5530,10 @@ The answer has no `data`, `numbers` or `items` members of its own.
 | `data.tls.expired` | True when it expired. |
 | `data.tls.expiredOn` | Date it expired. |
 | `data.tls.verifyError` | Why it is not valid. |
+| `data.tls.fingerprint` | SHA-256 fingerprint of the leaf certificate, lowercase hex. |
+| `data.tls.fingerprintPin` | SHA-256 fingerprint of the leaf certificate as SHA256:<base64> without padding. |
+| `data.tls.fingerprintMatched` | True when the certificate matched --fingerprint, false when it did not. |
+| `data.tls.expectedFingerprint` | Expected SHA-256 fingerprint in lowercase hex, when --fingerprint did not match. |
 
 ### Answer of `filedo fetch get`
 
@@ -5042,6 +5554,9 @@ The answer has no `data`, `numbers` or `items` members of its own.
 | `data.lastModified` | Last-Modified response header. |
 | `data.etag` | ETag response header. |
 | `data.elapsedMs` | Time taken, in milliseconds. |
+| `data.sha256` | SHA-256 of the downloaded file. |
+| `data.algorithm` | The checksum algorithm (sha256). |
+| `data.sizeBytes` | Size in bytes of the downloaded file. |
 
 ### Answer of `filedo vm start`
 
@@ -5097,6 +5612,10 @@ The same members as the answer of `filedo vm start`.
 | `data.newest.version` | Its version. |
 
 ### Answer of `filedo mcp`
+
+The answer has no `data`, `numbers` or `items` members of its own.
+
+### Answer of `filedo engine serve`
 
 The answer has no `data`, `numbers` or `items` members of its own.
 
@@ -5769,6 +6288,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `already-completed` | A batch or chain step was skipped because an earlier run already completed it. |
 | `already_exists` | An item of a plan was skipped because it already exists. |
 | `ambiguous` | More than one object answers to the given name, so none was chosen. |
+| `archive-missing` | The archive to extract from is not there. |
 | `backup-destination-refused` | The backup destination as named is not allowed, such as a place inside the packed folder or a name that already exists. |
 | `backup-incomplete` | The backup was published without files that stayed in use or kept changing. |
 | `backup-source-refused` | The source cannot be packed as named. |
@@ -5780,6 +6300,9 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `cannot-undo` | The requested change or run cannot be undone, so the operation was refused. |
 | `changed` | The item changed after it was planned or recorded, so it was left as it is. |
 | `checksum-mismatch` | A file's checksum differs from the recorded one. |
+| `checksum-missing` | An expected checksum names a file that was not hashed, so it cannot be compared. |
+| `checksum-unexpected` | A file was hashed but has no expected checksum to compare it with. |
+| `config-unavailable` | The Git configuration could not be read, so the file status was not asked. |
 | `conflict` | Something already stands where the result would be written and the chosen policy does not allow replacing it. |
 | `container-busy` | The virtual disk container is mounted, open or locked. |
 | `container-insufficient-space` | The volume has no room for the virtual disk container. |
@@ -5800,6 +6323,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `empty-result-refused` | The change would leave a file empty and was refused. |
 | `empty-source-refused` | The source is empty and the change was refused. |
 | `encoding-refused` | The text encoding of the input cannot be read or written safely. |
+| `entry-missing` | The archive holds no entry with the asked name. |
 | `exceeds-keep-newest` | The item is removed because it is beyond the number of newest items to keep. |
 | `excluded` | The item is kept because it matches an exclusion. |
 | `excluded-default` | A sensitive file was left out of the backup by the default rule. |
@@ -5825,6 +6349,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `keeper_missing` | A duplicate was left alone because the copy to be kept is gone. |
 | `kept` | The item was kept in place by the duplicate policy. |
 | `line-endings-refused` | The line endings of the input do not allow the change to be made safely. |
+| `link-entry` | An archive entry was refused because it is a link and --reject-links was given. |
 | `locked` | The item is kept because another program holds it. |
 | `mbr` | The disk uses MBR partitioning, and partition disks need GPT. |
 | `metadata-only` | Automatic tuning does not apply to a comparison that reads no file content. |
@@ -5854,7 +6379,9 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `nvme-small-no-winner` | Automatic tuning kept the defaults because no setting was measured to be better for this delete. |
 | `offline` | The disk is offline. |
 | `older-than` | The item is removed because it is older than the age limit. |
+| `online-only` | The file is online-only (its data is not on this disk), so it was skipped and not downloaded. |
 | `original` | The restore target is the original path, because no remap rule applied. |
+| `over-file-cap` | The item is removed because the total number of items is over the cap. |
 | `over-size-cap` | The item is removed because the total size is over the cap. |
 | `packaged` | The function is not available in the packaged build of FileDO. |
 | `packaged-menu-installed` | Explorer integration was not written because the installed package already provides it. |
@@ -5865,13 +6392,16 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `pinned` | The item is kept because it is pinned. |
 | `prior-step-failed` | A chain step was skipped because an earlier step failed. |
 | `probe-budget-exceeded` | Automatic tuning kept the defaults because measuring the files took too long. |
+| `process-exited` | The process the wait depends on exited before the condition was met. |
 | `project` | The folder is kept because it looks like a project. |
 | `protected-target` | The target is protected and FileDO does not change it. |
+| `ratio-exceeded` | An archive was refused because it expands more than --max-ratio allows. |
 | `read-only` | The disk or the mount is read-only. |
 | `receipt-tampered` | The receipt itself was altered. |
 | `removable` | The disk is removable. |
 | `reparse-link` | The entry is a link or junction and is not followed. |
 | `replaced-newer` | An existing item was replaced because the restored one is newer. |
+| `repository-filter` | The repository configures a filter program, so the file status was not asked. |
 | `same-volume-move` | Automatic tuning does not apply to a move within one volume. |
 | `same_file` | The source and the destination are the same file. |
 | `save-failed` | Verification was skipped because saving failed. |
@@ -5886,6 +6416,7 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `spaces` | The disk is a Storage Spaces disk. |
 | `spaces-member` | The disk belongs to a Storage Spaces pool. |
 | `start-time-mismatch` | The process with the given number started at another time than the one expected, so it was not stopped. |
+| `status-failed` | Git could not report the status of the file. |
 | `stopped` | The caller stopped the command before it finished. |
 | `store-build` | The Microsoft Store build does not offer this function. |
 | `switch-off` | The setting that allows this command is turned off. |
@@ -5908,8 +6439,10 @@ The short fixed words FileDO writes where an answer, an event or a report says w
 | `verify-mismatch` | The data read back differs from the data written. |
 | `volume-full` | The destination volume ran out of space. |
 | `within-age` | The item is kept because it is not older than the age limit. |
+| `within-file-cap` | The item is kept because the total number of items is within the cap. |
 | `within-rules` | The item is kept because no removal rule reaches it. |
 | `within-size-cap` | The item is kept because the total size is within the cap. |
+| `wrong-owner` | The FileDO command pipe belongs to another account, so the command was not sent. |
 
 ## Risk classes and the one setting
 
@@ -5917,10 +6450,10 @@ Every command declares one risk class, and the class decides who may ask.
 
 | Risk | What a command of this class does | Commands in this set |
 | --- | --- | --- |
-| safe | changes only FileDO's own windows and runs and reads nothing of yours | `filedo commands`, `filedo version`, `filedo status`, `filedo show`, `filedo quit`, `filedo disk-manager show`, `filedo settings show`, `filedo tray start`, `filedo job list`, `filedo job stop`, `filedo_win.exe open`, `filedo_win.exe selftest run` |
-| reads-user-data | puts something of yours - screen content, the clipboard, file contents or file names - into its answer or into a file the caller names | none |
+| safe | changes only FileDO's own windows and runs and reads nothing of yours | `filedo commands`, `filedo version`, `filedo status`, `filedo show`, `filedo quit`, `filedo disk-manager show`, `filedo settings show`, `filedo tray start`, `filedo job list`, `filedo job stop`, `filedo exchange status`, `filedo_win.exe open`, `filedo_win.exe selftest run` |
+| reads-user-data | puts something of yours - screen content, the clipboard, file contents or file names - into its answer or into a file the caller names | `filedo exchange devices` |
 | writes-user-data | creates, changes or deletes your files or settings outside FileDO's own data folder, or acts inside another program | `filedo_win.exe help-pages build`, `filedo_win.exe screens capture`, `filedo_win.exe menu-icons write`, `filedo_win.exe ui-drive run`, `filedo_win.exe ui-showcase capture` |
-| leaves-machine | sends anything off this computer | `filedo job run`, `filedo job start`, `filedo job continue`, `filedo job move`, `filedo job hold` |
+| leaves-machine | sends anything off this computer | `filedo job run`, `filedo job start`, `filedo job continue`, `filedo job move`, `filedo job hold`, `filedo exchange sign-in`, `filedo exchange sign-out`, `filedo exchange link`, `filedo exchange device-remove`, `filedo exchange mode` |
 
 A `safe` command is always accepted. A command of any other class that goes through the running window program is refused with exit 12 until the person turns on one setting: **Let other programs ask FileDO to work with my files, screen, clipboard or the network**, in Settings under "Windows and window positions". The setting is off until the person turns it on, and no command can change it. `filedo status` reports whether it is on.
 

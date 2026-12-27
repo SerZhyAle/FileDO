@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -32,8 +33,10 @@ func init() {
 	}
 }
 
+var indexTestPipeSeq atomic.Int64
+
 func indexTestPipe() string {
-	return fmt.Sprintf(`\\.\pipe\filedo-index-test-%d-%d`, os.Getpid(), time.Now().UnixNano())
+	return fmt.Sprintf(`\\.\pipe\filedo-index-test-%d-%d-%d`, os.Getpid(), time.Now().UnixNano(), indexTestPipeSeq.Add(1))
 }
 
 // useIndexPipe points the client at name; service is the process it expects there.
@@ -52,7 +55,7 @@ func serveIndex(t *testing.T, handle servwire.Handler) string {
 		t.Fatal(err)
 	}
 	name := indexTestPipe()
-	l, err := servwire.Listen(name, u.User.Sid.String())
+	l, err := servwire.ListenForTest(name, u.User.Sid.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +145,7 @@ func indexHandler(t *testing.T, root string, asked *int) servwire.Handler {
 			}
 			a.Sizes = &servwire.Sizes{Folders: r.Folders, TotalBytes: r.Total.Bytes, TotalFiles: r.Total.Files,
 				TotalFolders: r.Total.Folders, Incomplete: r.Incomplete, RootFiles: r.RootFiles, RootBytes: r.RootBytes,
-				Unreadable: r.Unreadable}
+				SkippedLinks: &r.SkippedLinks, Unreadable: r.Unreadable}
 			return a
 		}
 		r, err := ix.List(dir, diskindex.ListQuery{Names: req.Names, Bounds: req.Bounds(), Kind: req.Kind,
@@ -272,6 +275,9 @@ func TestIndexClient_SameAnswerAsWalk(t *testing.T) {
 	sameAsWalk(t, &asked, "sizes", root, "--depth", "3", "--limit", "2", "nohist")
 	sameAsWalk(t, &asked, "sizes", filepath.Join(root, "empty"), "nohist")
 	sameAsWalk(t, &asked, "sizes", filepath.Join(root, "locked"), "nohist")
+	if ans, raw, _ := runJSONDispatch(t, "sizes", root, "nohist", "--json"); ans.Numbers["skippedLinks"] != float64(1) {
+		t.Errorf("sizes index skippedLinks = %v, want 1 (%s)", ans.Numbers["skippedLinks"], raw)
+	}
 	for _, extra := range [][]string{
 		nil, {"--depth", "1"}, {"--limit", "3"}, {"--sort", "size"}, {"--sort", "size", "--asc", "--limit", "2"},
 		{"--sort", "mtime"}, {"--sort", "name", "--desc"}, {"--name", "*.TXT"}, {"--name", "sub/*"},
@@ -282,6 +288,12 @@ func TestIndexClient_SameAnswerAsWalk(t *testing.T) {
 	}
 	sameAsWalk(t, &asked, "list", filepath.Join(root, "empty"))
 	sameAsWalk(t, &asked, "list", filepath.Join(root, "locked"))
+	if ans, raw, _ := runJSONDispatch(t, "list", root, "--json"); ans.Data["incomplete"] != true || ans.Data["rootUnreadable"] != false {
+		t.Errorf("list index child unreadable: incomplete=%v rootUnreadable=%v (%s)", ans.Data["incomplete"], ans.Data["rootUnreadable"], raw)
+	}
+	if ans, raw, _ := runJSONDispatch(t, "list", filepath.Join(root, "locked"), "--json"); ans.Data["incomplete"] != true || ans.Data["rootUnreadable"] != true {
+		t.Errorf("list index root unreadable: incomplete=%v rootUnreadable=%v (%s)", ans.Data["incomplete"], ans.Data["rootUnreadable"], raw)
+	}
 
 	before := asked
 	got, raw, _ := runJSONDispatch(t, "list", root, "--exclude-dir", "sub", "--json")
@@ -364,5 +376,23 @@ func TestIndexClient_FallsBackToWalk(t *testing.T) {
 	indexStopped = func() bool { return time.Since(from) > 100*time.Millisecond }
 	if a := askIndex(servwire.Request{Op: servwire.OpSizes, Path: root, MaxDepth: 1}); a != nil || time.Since(from) > 2*time.Second {
 		t.Errorf("a stop did not end the wait: %v after %s", a, time.Since(from))
+	}
+}
+
+func TestIndexClient_SizesOmitsNilSkippedLinks(t *testing.T) {
+	root := t.TempDir()
+	at := time.Now().UTC()
+	useIndexPipe(t, serveIndex(t, func(context.Context, *servwire.Request, windows.Token) *servwire.Answer {
+		return &servwire.Answer{
+			OK: true, AsOf: at, FilledAt: at,
+			Sizes: &servwire.Sizes{Folders: nil},
+		}
+	}), os.Getpid())
+	ans, raw, code := runJSONDispatch(t, "sizes", root, "nohist", "--json")
+	if code != 0 || ans.Data["answeredBy"] != "index" {
+		t.Fatalf("sizes index nil skippedLinks: code=%d raw=%s", code, raw)
+	}
+	if _, present := ans.Numbers["skippedLinks"]; present {
+		t.Errorf("sizes index with nil SkippedLinks should omit numbers.skippedLinks: %s", raw)
 	}
 }

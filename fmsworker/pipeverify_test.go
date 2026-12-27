@@ -8,10 +8,13 @@ import (
 	"errors"
 	"io"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"filedo/sysfolders"
 
 	winio "github.com/Microsoft/go-winio"
 )
@@ -145,10 +148,10 @@ func TestServiceProgramReadsTheServiceManager(t *testing.T) {
 func TestCommandProgram(t *testing.T) {
 	for line, want := range map[string]string{
 		`"C:\Program Files\X\w.exe" --service --datadir "C:\D D"`: `C:\Program Files\X\w.exe`,
-		`C:\X\w.exe --service`:                                    `C:\X\w.exe`,
-		`C:\Program Files\X\w.exe --service`:                      `C:\Program`,
-		`w.exe`: "",
-		``:      "",
+		`C:\X\w.exe --service`:               `C:\X\w.exe`,
+		`C:\Program Files\X\w.exe --service`: `C:\Program`,
+		`w.exe`:                              "",
+		``:                                   "",
 	} {
 		if got, err := commandProgram(line); got != want || (err == nil) != (want != "") {
 			t.Errorf("commandProgram(%q) = %q, %v; want %q", line, got, err, want)
@@ -307,5 +310,56 @@ func TestProbeReturnsModeAndList(t *testing.T) {
 	mode, disks, e := c.Probe(context.Background())
 	if e != nil || mode != WorkerModeService || len(disks) != 1 || disks[0].OpenHandles != 2 {
 		t.Fatalf("mode %v disks %+v err %v", mode, disks, e)
+	}
+}
+
+func TestProgramFilesRootsIgnoresEnvironmentAndDoesNotGrantTrust(t *testing.T) {
+	scratch := t.TempDir()
+	t.Setenv("ProgramFiles", scratch)
+	t.Setenv("ProgramFiles(x86)", scratch)
+	t.Setenv("ProgramW6432", scratch)
+
+	roots := programFilesRoots()
+	if underAny(filepath.Join(scratch, "fms-share-worker.exe"), roots) {
+		t.Fatalf("programFilesRoots() trusted env scratch folder %q: %v", scratch, roots)
+	}
+
+	protectedCalled := false
+	fakeImg := filepath.Join(scratch, "fms-share-worker.exe")
+	ops := fakeIdentity(testPID, map[uint32]fakeProc{
+		testPID: {noSID: true, image: fakeImg},
+	})
+	ops.programFiles = programFilesRoots
+	ops.protected = func(img string) error {
+		protectedCalled = true
+		return errors.New("not protected")
+	}
+	err := checkPipeServer(nil, true, ops)
+	if !protectedCalled {
+		t.Fatal("ops.protected was skipped because of environment ProgramFiles")
+	}
+	if !errors.Is(err, ErrUntrustedServer) {
+		t.Fatalf("err = %v, want ErrUntrustedServer", err)
+	}
+
+	t.Setenv("ProgramFiles", "")
+	t.Setenv("ProgramFiles(x86)", "")
+	t.Setenv("ProgramW6432", "")
+	realPF := sysfolders.AuthoritativeProgramFiles()
+	if len(realPF) == 0 {
+		t.Fatal("AuthoritativeProgramFiles returned empty")
+	}
+	roots = programFilesRoots()
+	if len(roots) == 0 {
+		t.Fatal("programFilesRoots returned empty with stripped env")
+	}
+	ops.image = func(uint32) (string, error) {
+		return filepath.Join(realPF[0], "FastMediaSorter_Server", "companion", "fms-share-worker.exe"), nil
+	}
+	ops.protected = func(string) error {
+		return errors.New("should not need fallback for real Program Files")
+	}
+	if err := checkPipeServer(nil, true, ops); err != nil {
+		t.Fatalf("real Program Files service refused with stripped env: %v", err)
 	}
 }

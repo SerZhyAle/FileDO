@@ -33,6 +33,29 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+$filedoHelper = Join-Path $PSScriptRoot 'filedo-cli.ps1'
+if (Test-Path -LiteralPath $filedoHelper) { . $filedoHelper }
+
+function Test-MemPath([string]$Path) {
+    if (Test-Path Function:\Test-FileDoPath) { return (Test-FileDoPath -Path $Path) }
+    return (Test-Path -LiteralPath $Path)
+}
+
+function Resolve-MemPath([string]$Path) {
+    if (Test-Path Function:\Resolve-FileDoPath) { return (Resolve-FileDoPath -Path $Path) }
+    return (Resolve-Path -LiteralPath $Path).Path
+}
+
+function New-MemDirectory([string]$Path) {
+    if (Test-Path Function:\New-FileDoDirectory) { New-FileDoDirectory -Path $Path; return }
+    [IO.Directory]::CreateDirectory($Path) | Out-Null
+}
+
+function Remove-MemItem([string]$Path) {
+    if (Test-Path Function:\Remove-FileDoItem) { Remove-FileDoItem -Path $Path -Permanent -IgnoreErrors; return }
+    Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -80,22 +103,22 @@ public static class FdMemory {
 }
 '@
 
-foreach ($e in $Exe) { if (-not (Test-Path -LiteralPath $e)) { Write-Host "measure-commander-memory: program not found: $e"; exit 2 } }
+foreach ($e in $Exe) { if (-not (Test-MemPath $e)) { Write-Host "measure-commander-memory: program not found: $e"; exit 2 } }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fd-commander-memory-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $flat = Join-Path $work 'flat'
-[IO.Directory]::CreateDirectory($flat) | Out-Null
+New-MemDirectory $flat
 for ($i = 1; $i -le $Rows; $i++) { [IO.File]::WriteAllText((Join-Path $flat ('item_{0:D5}.txt' -f $i)), "row $i") }
 
 $results = [System.Collections.Generic.List[object]]::new()
 $failed = $false
 try {
     foreach ($e in $Exe) {
-        $path = (Resolve-Path -LiteralPath $e).Path
+        $path = Resolve-MemPath $e
         $label = Split-Path (Split-Path $path -Parent) -Leaf
         for ($run = 1; $run -le $Runs; $run++) {
             $settings = Join-Path $work ("settings-$label-$run")
-            [IO.Directory]::CreateDirectory($settings) | Out-Null
+            New-MemDirectory $settings
             [IO.File]::WriteAllText((Join-Path $settings 'commander.json'), '{"firstStart.shown":true,"schemaVersion":1,"scope":"shared","look.scheme":"total-commander-light"}')
             $env:FILEDO_COMMANDER_SETTINGS = $settings
             $env:FILEDO_COMMANDER_RUNS = Join-Path $work 'runs'
@@ -125,7 +148,7 @@ try {
         }
     }
 } finally {
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-MemItem $work
 }
 if ($OutFile) { Set-Content -LiteralPath $OutFile -Value (ConvertTo-Json -InputObject @($results) -Depth 4) }
 exit ([int]$failed)

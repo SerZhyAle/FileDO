@@ -22,7 +22,7 @@
             "health"
           ],
           "summary": "Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files).",
-          "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json]",
+          "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json] | filedo info (<path>.. | --items-from <file|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--json]",
           "options": [
             "--hash",
             "--checksum",
@@ -54,7 +54,7 @@
             "cp"
           ],
           "summary": "Copy files or folders with automatic strategy selection and safe no-replace writes (add replace to move overwritten versions to the Recycle Bin). A copy of many items names a clash list and a failed-items list (clashList, failedList) to run again with --items-from.",
-          "synopsis": "filedo copy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -72,6 +72,10 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--map-from",
+            "--pairs-from",
+            "--create-parents",
+            "--verify-sha256",
             "--items-from",
             "--keep-folder-dates",
             "--keep-tree",
@@ -102,7 +106,7 @@
             "fc"
           ],
           "summary": "Copy files or folders using the fast multi-threaded strategy.",
-          "synopsis": "filedo fastcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo fastcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -148,7 +152,7 @@
             "sc"
           ],
           "summary": "Copy files or folders with synchronized I/O.",
-          "synopsis": "filedo synccopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo synccopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -194,7 +198,7 @@
             "bc"
           ],
           "summary": "Copy files or folders with balanced HDD-to-HDD I/O.",
-          "synopsis": "filedo balanced (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo balanced (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -241,7 +245,7 @@
             "turbo"
           ],
           "summary": "Copy files or folders with maximum parallel workers.",
-          "synopsis": "filedo maxcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo maxcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -287,7 +291,7 @@
             "auto"
           ],
           "summary": "Analyze source and target drives and run the selected copy strategy.",
-          "synopsis": "filedo smartcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo smartcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -334,7 +338,7 @@
             "damaged"
           ],
           "summary": "Copy from failing or damaged media with stalled-file skipping and retry.",
-          "synopsis": "filedo safecopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo safecopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "replace",
             "--replace",
@@ -379,10 +383,11 @@
             "cmp"
           ],
           "summary": "Compare two directory trees and optionally delete one side; --strict exits 1 on differences; --json leaves no report file.",
-          "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash [--skip-online-only]] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--json]",
           "options": [
             "--strict",
             "--by-hash",
+            "--skip-online-only",
             "--no-report",
             "del",
             "--allow-mismatch",
@@ -450,7 +455,7 @@
             "duplicate"
           ],
           "summary": "Find duplicate files and optionally delete or move them.",
-          "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
           "options": [
             "delete",
             "move",
@@ -458,6 +463,7 @@
             "from list",
             "from plan",
             "--require-unchanged",
+            "--skip-online-only",
             "--turbo",
             "--fastest",
             "--background",
@@ -485,7 +491,7 @@
             "-backup"
           ],
           "summary": "Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup.",
-          "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
           "options": [
             "to",
             "level",
@@ -506,6 +512,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--hash",
             "--json",
             "nohist"
           ],
@@ -639,7 +646,7 @@
             "pack"
           ],
           "summary": "Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof.",
-          "synopsis": "filedo archive (<source>.. | --items-from <file>) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo archive (<source>.. | --items-from <file|->) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
           "options": [
             "to",
             "level",
@@ -664,6 +671,7 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--hash",
             "--items-from",
             "--json",
             "nohist"
@@ -689,9 +697,14 @@
           "name": "archive list",
           "aliases": [],
           "summary": "Lists the entries of a zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) with their sizes and CRC-32; the archive is not changed.",
-          "synopsis": "filedo archive list <zip|tar.gz> [--json]",
+          "synopsis": "filedo archive list <zip> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive list <file>.tar.gz [--json]",
           "options": [
             "--json",
+            "--hash",
+            "--read-entry",
+            "--ignore-case",
+            "--encoding",
+            "--max-bytes",
             "nohist"
           ],
           "supportsJson": true,
@@ -711,8 +724,11 @@
           "name": "archive extract",
           "aliases": [],
           "summary": "Extracts one entry, a selection or a whole zip archive (also .apk, .apks, .aab, .jar, .msix, .appx) and verifies every CRC-32.",
-          "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo]",
+          "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> --ignore-case (with --entry or --entries-from, any zip form) | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo]",
           "options": [
+            "--reject-links",
+            "--max-ratio",
+            "--ignore-case",
             "--entry",
             "--entries-from",
             "--out",
@@ -919,7 +935,7 @@
             "w"
           ],
           "summary": "Overwrite and remove files or empty folders. A selection uses one typed WIPE confirmation and refuses protected targets.",
-          "synopsis": "filedo (<target> wipe | wipe --items-from <file>) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo (<target> wipe | wipe --items-from <file|->) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "--yes",
             "--force",
@@ -954,7 +970,7 @@
             "rm"
           ],
           "summary": "Move files, folders or patterns to the Windows Recycle Bin and return a numbered undo run.",
-          "synopsis": "filedo delete (<target>.. | --items-from <file>) [--empty-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo delete (<target>.. | --items-from <file|->) [--empty-only] [--allow-missing] [--contents-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
           "options": [
             "--yes",
             "--force",
@@ -966,6 +982,10 @@
             "--bg",
             "--items-from",
             "--empty-only",
+            "--allow-missing",
+            "--if-exists",
+            "--ignore-missing",
+            "--contents-only",
             "--json",
             "nohist"
           ],
@@ -988,11 +1008,13 @@
             "retention"
           ],
           "summary": "Preview and apply age, keep-newest and size-cap retention rules to one folder.",
-          "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-size <size>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]",
+          "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name|mtime>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]",
           "options": [
             "--older",
             "--keep-newest",
+            "--max-files",
             "--max-size",
+            "--sort",
             "--units",
             "--dated-only",
             "--exclude",
@@ -1025,13 +1047,14 @@
             "md"
           ],
           "summary": "Create one or several folders with missing parents; exits 0 when already there, refuses files and protected targets.",
-          "synopsis": "filedo mkdir <path>.. [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
+          "synopsis": "filedo mkdir (<path>.. | --items-from <file|->) [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
           "options": [
             "--dry-run",
             "--plan-out",
             "--atomic",
             "--permanent",
             "--no-undo",
+            "--items-from",
             "--turbo",
             "--fastest",
             "--background",
@@ -1305,7 +1328,7 @@
             "mv"
           ],
           "summary": "Move files or folders with an undo run number; --replace moves overwritten targets to the Recycle Bin.",
-          "synopsis": "filedo move (<src>.. | --items-from <file>) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo move (<src>.. | --items-from <file|->) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "--replace",
             "replace",
@@ -1319,6 +1342,10 @@
             "--bg",
             "--verified",
             "--verify-write",
+            "--map-from",
+            "--pairs-from",
+            "--create-parents",
+            "--verify-sha256",
             "--items-from",
             "--resume",
             "--keep-folder-dates",
@@ -1407,9 +1434,10 @@
             "ls"
           ],
           "summary": "List files by name pattern, modification age and size with sorting, limits and full totals.",
-          "synopsis": "filedo list (<path>.. | --items-from <file>) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--links] [--exclude-hidden] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
+          "synopsis": "filedo list (<path>.. | --items-from <file|-> | --queries-from <manifest.json|->) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint] [--links] [--exclude-hidden] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
           "options": [
             "--items-from",
+            "--queries-from",
             "--full-walk",
             "--name",
             "--newer",
@@ -1427,7 +1455,12 @@
             "--exclude-file",
             "--keep-dir",
             "--links",
+            "--exclude-path",
+            "--summary-only",
+            "--hash",
+            "--fingerprint",
             "--exclude-hidden",
+            "--recursive",
             "--turbo",
             "--fastest",
             "--background",
@@ -1450,8 +1483,8 @@
         {
           "name": "select",
           "aliases": [],
-          "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text).",
-          "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text> [<action-args..>]",
+          "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text, read-text, text-info).",
+          "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text|read-text|text-info> [<action-args..>]",
           "options": [
             "--name",
             "--newer",
@@ -1528,7 +1561,7 @@
           "name": "exists",
           "aliases": [],
           "summary": "Say whether files and folders exist.",
-          "synopsis": "filedo exists (<path>.. | --items-from <file>) [--resolve] [--json]",
+          "synopsis": "filedo exists (<path>.. | --items-from <file|->) [--resolve] [--json]",
           "options": [
             "--items-from",
             "--resolve",
@@ -1754,15 +1787,19 @@
         {
           "name": "process stop",
           "aliases": [],
-          "summary": "Stop one verified local process (or its descendant tree with --tree) after pinning its handle and checking identity and safety guards.",
-          "synopsis": "filedo process stop --pid <N> (--name <exe> | --started <rfc3339>) [--tree] [--force] [--wait <dur>] [--dry-run] [--json]",
+          "summary": "Stop one or more verified local processes (or their descendant trees with --tree) after pinning each handle and checking identity and safety guards.",
+          "synopsis": "filedo process stop --pid <N>.. (--name <exe>.. | --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--json]",
           "options": [
             "--pid",
             "--name",
             "--started",
+            "--path-under",
+            "--cmdline-contains",
             "--tree",
             "--force",
             "--wait",
+            "--settle",
+            "--allow-missing",
             "--dry-run",
             "--json",
             "nohist"
@@ -1812,7 +1849,7 @@
             "checksum"
           ],
           "summary": "Compute SHA-256, SHA-384, SHA-512, SHA-1, MD5 or CRC32 checksums, compare with an expected value, or write (--verified supported with --write) and verify saved checksum lists (read-only; to rewrite files with a new SHA-256 in place, use rehash).",
-          "synopsis": "filedo hash (<path> | --items-from <file>) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--turbo|--fastest|--background|--bg] [--resume] [--json]",
+          "synopsis": "filedo hash (<path>.. | --items-from <file|->) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --expect-from <file|-> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--resume] [--json]",
           "options": [
             "--algo",
             "--sha256",
@@ -1827,6 +1864,7 @@
             "--exclude-dir",
             "--exclude-file",
             "--force",
+            "--skip-online-only",
             "--turbo",
             "--fastest",
             "--background",
@@ -1859,7 +1897,7 @@
             "treplace"
           ],
           "summary": "Replace plain text or .NET regex patterns (--regex) and insert, append or delete lines, preserving encoding, BOM, line endings and trailing newline with count, shrink, empty and binary refusals and atomic all-or-nothing writes.",
-          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--json]",
+          "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--json]",
           "options": [
             "--old-file",
             "--new-file",
@@ -1909,7 +1947,7 @@
             "tinfo"
           ],
           "summary": "Report file or folder text encoding, BOM, line endings, mixed line endings and broken/unexpected characters (read-only).",
-          "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
           "options": [
             "--name",
             "--depth",
@@ -1919,6 +1957,7 @@
             "--include-git",
             "--limit",
             "--encoding",
+            "--skip-online-only",
             "--turbo",
             "--fastest",
             "--background",
@@ -1945,7 +1984,7 @@
             "rtext"
           ],
           "summary": "Read a text file or line range as UTF-8, reporting its encoding, BOM and line endings while refusing binary or oversized files (read-only).",
-          "synopsis": "filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--json]",
+          "synopsis": "filedo read-text (<file>.. | --items-from <file|->) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--json]",
           "options": [
             "--items-from",
             "--lines",
@@ -1956,6 +1995,16 @@
             "--base64",
             "--keep-eol",
             "--only",
+            "--if-exists",
+            "--include-stat",
+            "--from-dir",
+            "--name",
+            "--exclude-dir",
+            "--exclude-file",
+            "--exclude-hidden",
+            "--depth",
+            "--max-file-bytes",
+            "--max-files",
             "--max-bytes",
             "--encoding",
             "--json",
@@ -1980,7 +2029,7 @@
             "wtext"
           ],
           "summary": "Write exact text to a single file atomically from --text or --stdin, or add to its end with --append, refusing an existing file unless --replace allows changing it.",
-          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--max-bytes <size>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--json]",
+          "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--max-bytes <size>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--json]",
           "options": [
             "--text",
             "--stdin",
@@ -1992,6 +2041,8 @@
             "--bom",
             "--base64",
             "--writes-from",
+            "--create-parents",
+            "--if-changed",
             "--max-bytes",
             "--retry-locked",
             "--json",
@@ -2018,7 +2069,7 @@
             "ftext"
           ],
           "summary": "Search literal text or .NET regex across a folder tree with encoding detection, filters, streaming events, cooperative stop and optional found-files list export (read-only).",
-          "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--turbo|--fastest|--background|--bg] [--json]",
+          "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
           "options": [
             "--pattern",
             "--context",
@@ -2042,6 +2093,7 @@
             "--include-git",
             "--list-out",
             "--overwrite",
+            "--skip-online-only",
             "--turbo",
             "--fastest",
             "--background",
@@ -2068,7 +2120,7 @@
             "waitfor"
           ],
           "summary": "Wait until a file, folder, log line, process or device meets a condition, with a mandatory timeout and last-state reporting (read-only).",
-          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N> [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] | filedo wait --for <dur> [--json]",
+          "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] | filedo wait --for <dur> [--json]",
           "options": [
             "--exists",
             "--absent",
@@ -2078,12 +2130,16 @@
             "--contains",
             "--from-start",
             "--pid",
+            "--any",
+            "--all",
             "--allow-missing",
             "--name",
             "--device",
             "--port",
             "--closed",
             "--probe-timeout",
+            "--while-pid",
+            "--listen-pid",
             "--url",
             "--status",
             "--method",
@@ -2360,9 +2416,10 @@
           "name": "fetch check",
           "aliases": [],
           "summary": "Check a web address: status, final URL, redirects, content type and length, response time and TLS certificate expiry (read-only).",
-          "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]",
+          "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--fingerprint <pin>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]",
           "options": [
             "--method",
+            "--fingerprint",
             "--timeout",
             "--max-redirects",
             "--no-follow",
@@ -2478,16 +2535,18 @@
           "name": "chain",
           "aliases": [],
           "summary": "Run inline, stdin or file-defined sequences of FileDO steps with pre-flight checks, placeholders and result gates.",
-          "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path>) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path> | --jsonl <file|->) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--max-step-data <size>] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "--step",
             "--as",
             "--require",
             "--stdin",
             "--file",
+            "--jsonl",
             "--detail-file",
             "--overwrite",
             "--with-data",
+            "--max-step-data",
             "--continue-on-error",
             "--stop-on-error",
             "--no-undo",
@@ -2608,11 +2667,24 @@
           "name": "task register",
           "aliases": [],
           "summary": "Register a scheduled task that starts a program daily or at your logon, with a preview.",
-          "synopsis": "filedo task register <name> (--daily <HH:mm> | --logon) [--start-in <folder>] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]",
+          "synopsis": "filedo task register <name> (--daily <HH:mm> [--days <day>[,<day>..]] | --logon) [--start-in <folder>] [--start-when-available] [--time-limit <dur>] [--priority <0-10>] [--description <text>] [--run-level <limited|highest>] [--run-only-if-idle] [--idle-duration <dur>] [--idle-wait <dur>] [--stop-on-idle-end | --no-stop-on-idle-end] [--restart-on-idle | --no-restart-on-idle] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]",
           "options": [
             "--daily",
+            "--days",
             "--logon",
             "--start-in",
+            "--start-when-available",
+            "--time-limit",
+            "--priority",
+            "--description",
+            "--run-level",
+            "--run-only-if-idle",
+            "--idle-duration",
+            "--idle-wait",
+            "--stop-on-idle-end",
+            "--no-stop-on-idle-end",
+            "--restart-on-idle",
+            "--no-restart-on-idle",
             "--replace",
             "--permanent",
             "--no-undo",
@@ -2816,6 +2888,21 @@
           ]
         },
         {
+          "name": "engine serve",
+          "aliases": [],
+          "summary": "Start a resident NDJSON engine session over private stdin and stdout pipes.",
+          "synopsis": "filedo engine serve [--idle-timeout <duration>]",
+          "options": [
+            "--idle-timeout"
+          ],
+          "supportsJson": false,
+          "exitCodes": [
+            0,
+            2,
+            10
+          ]
+        },
+        {
           "name": "data validate",
           "aliases": [],
           "summary": "Validate a JSON, JSONL, XML, INI or CSV file and report line-numbered syntax errors or damaged JSONL lines (read-only).",
@@ -2976,7 +3063,7 @@
           "name": "secure",
           "aliases": [],
           "summary": "Pack files or folders into individual password-protected .fd-sec containers.",
-          "synopsis": "filedo (<target> secure | secure --items-from <file>) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+          "synopsis": "filedo (<target> secure | secure --items-from <file|->) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
           "options": [
             "to",
             "rename",
@@ -4504,6 +4591,28 @@
           "since": "1.2"
         },
         {
+          "name": "query neighbors",
+          "aliases": [],
+          "summary": "List the operating system's IPv4 and IPv6 neighbor (ARP/ND) table: address, MAC, state and interface, optionally filtered by IP address.",
+          "synopsis": "filedo query neighbors [<ip>..] [--json]",
+          "options": [
+            "--json",
+            "nohist"
+          ],
+          "supportsJson": true,
+          "exitCodes": [
+            0,
+            2,
+            10,
+            11,
+            12,
+            14,
+            15,
+            16
+          ],
+          "since": "1.2"
+        },
+        {
           "name": "query dns",
           "aliases": [],
           "summary": "Resolve A, AAAA, CNAME, MX, NS, TXT and PTR records with the time the lookup took.",
@@ -4647,7 +4756,7 @@
           "name": "query path",
           "aliases": [],
           "summary": "Resolve a program name over the search path: every match in order, the one that runs, shadowed copies and broken folders.",
-          "synopsis": "filedo query path [<program>] [--json]",
+          "synopsis": "filedo query path [<program>..] [--json]",
           "options": [
             "--json",
             "nohist"
@@ -6083,6 +6192,671 @@
         }
       ],
       "since": "1.1"
+    },
+    {
+      "name": "exchange status",
+      "aliases": [],
+      "summary": "Report FileDO Commander's exchange account state, configured server and active functions offline.",
+      "synopsis": "filedo exchange status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "accountConfigured",
+          "kind": "bool",
+          "description": "whether an exchange account entry is configured in FileDO Commander"
+        },
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "not-configured, stopped or sign-in-again; never includes account name, login, device id, key, token or certificate fingerprint"
+        },
+        {
+          "name": "connected",
+          "kind": "bool",
+          "description": "whether a live exchange control stream is open (false in offline CLI mode)"
+        },
+        {
+          "name": "server",
+          "kind": "string",
+          "description": "configured server endpoint as <host>:<port> (IPv6 in square brackets), or empty when none"
+        },
+        {
+          "name": "since",
+          "kind": "string",
+          "description": "UTC ISO 8601 session start ending in Z, or empty while disconnected"
+        },
+        {
+          "name": "functions",
+          "kind": "string",
+          "description": "comma-separated active function tokens without spaces (such as commands, clipboard), or empty when none"
+        }
+      ],
+      "risk": "safe",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found or --result file could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange status",
+          "expect": "exit 0 and one sentence reporting whether FileDO Commander has an exchange account configured"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange status --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and an object holding accountConfigured, state, connected, server, since and functions"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange sign-in",
+      "aliases": [],
+      "summary": "Sign FileDO Commander in to an exchange account, or register a new one, without opening a window.",
+      "synopsis": "filedo exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "server",
+          "kind": "string",
+          "required": false,
+          "description": "Address of the exchange server, host:port; requires --login."
+        },
+        {
+          "name": "connection-file",
+          "kind": "path",
+          "required": false,
+          "description": "UTF-8 file holding one connection string; an invitation registers a new account."
+        },
+        {
+          "name": "login",
+          "kind": "string",
+          "required": false,
+          "description": "Account login; may be omitted when the connection string carries it."
+        },
+        {
+          "name": "secret-file",
+          "kind": "path",
+          "required": true,
+          "description": "UTF-8 file holding the password or one-time pairing code (with --code); read once, never logged or returned."
+        },
+        {
+          "name": "code",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Treat --secret-file as a one-time pairing code instead of a password."
+        },
+        {
+          "name": "invitation-word-file",
+          "kind": "path",
+          "required": false,
+          "description": "UTF-8 file holding the shared invitation word for registering a new account; read once, never logged or returned."
+        },
+        {
+          "name": "fingerprint",
+          "kind": "string",
+          "required": false,
+          "description": "Expected server certificate fingerprint (SHA256:..)."
+        },
+        {
+          "name": "device-name",
+          "kind": "string",
+          "required": false,
+          "description": "Display name of this device in the exchange account."
+        },
+        {
+          "name": "replace",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Sign out of a different existing account before signing in."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "signed-in, registered, already (already signed in to the same server and login without --replace; nothing was sent) or untrusted (refused before credentials were sent)"
+        },
+        {
+          "name": "fingerprint",
+          "kind": "string",
+          "description": "only with untrusted: the SHA256 certificate fingerprint presented by the server, to verify and pass via --fingerprint"
+        }
+      ],
+      "risk": "leaves-machine",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "signed in, registered, or already signed in to that account"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server refused the sign-in"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before an answer arrived"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid, missing or conflicting option, another account exists without --replace, weak registration password, or untrusted certificate (needs --fingerprint or pin mismatch)"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, or a named secret, connection, invitation or result file cannot be read or written"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached or TLS handshake failed"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\\temp\\pass.txt",
+          "expect": "exit 0 when FileDO Commander signs in or is already signed in to that account"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange sign-in --connection-file C:\\temp\\conn.txt --secret-file C:\\temp\\pass.txt --json | ConvertFrom-Json).data.outcome",
+          "expect": "signed-in, registered, already, or exit 10 with outcome untrusted and data.fingerprint"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange sign-out",
+      "aliases": [],
+      "summary": "Unpublish folders, clear grants and sign FileDO Commander out of its exchange account.",
+      "synopsis": "filedo exchange sign-out --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "default": false,
+          "description": "Confirm sign-out; signing in again needs the password or pairing code."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "signed-out or none (no exchange account was configured)"
+        },
+        {
+          "name": "serverTold",
+          "kind": "bool",
+          "description": "true when the server acknowledged device revocation (or when no account was configured); false when signed out locally because the server could not be reached"
+        }
+      ],
+      "risk": "leaves-machine",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "signed out, or no exchange account was configured"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before sign-out completed"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or --yes was not given"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found or --result file could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange sign-out --yes",
+          "expect": "exit 0 after FileDO Commander unpublishes folders, clears grants and signs out (or when no account was configured)"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange sign-out --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and an object holding outcome (signed-out or none) and serverTold"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange link",
+      "aliases": [],
+      "summary": "Link this computer and another device through a one-time link file.",
+      "synopsis": "filedo exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "out",
+          "kind": "path",
+          "required": false,
+          "description": "Make a one-time link file for another device and wait until it joins."
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Replace an existing --out file."
+        },
+        {
+          "name": "from",
+          "kind": "path",
+          "required": false,
+          "description": "Link this computer with a link file or a picture of its QR code."
+        },
+        {
+          "name": "device-name",
+          "kind": "string",
+          "required": false,
+          "description": "Device name shown to the other devices (--from)."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "joined, or why not: expired, bad-link, untrusted or another refusal token"
+        },
+        {
+          "name": "fingerprint",
+          "kind": "string",
+          "description": "the server certificate fingerprint when it is not trusted"
+        }
+      ],
+      "risk": "leaves-machine",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 600000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the other device joined (--out) or this computer is linked (--from)"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 2,
+          "meaning": "the link expired or the server did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or the link is expired, malformed or untrusted"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, the --out file exists without --overwrite, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange link --out device-link.fmslink",
+          "expect": "waits until the other device joins or the link expires; exit 0 after it joined"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo exchange link --from device-link.fmslink --json | ConvertFrom-Json",
+          "expect": "exit 0 and data.outcome joined after this computer is linked"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange devices",
+      "aliases": [],
+      "summary": "List the devices of the exchange account and which of them are linked to this computer.",
+      "synopsis": "filedo exchange devices [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "signed-in or signed-out"
+        },
+        {
+          "name": "streamOnline",
+          "kind": "bool",
+          "description": "false: this one-shot run holds no live stream"
+        },
+        {
+          "name": "linked",
+          "kind": "bool",
+          "description": "true when this computer is linked"
+        },
+        {
+          "name": "serverSupportsLinking",
+          "kind": "bool",
+          "description": "false when the server does not offer device linking"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "deviceId, name, product, online, thisDevice, linked, circleEpoch and category (this-device, linked, unlinked, update-needed or key-changed)"
+        }
+      ],
+      "risk": "reads-user-data",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device list was returned (empty when not signed in)"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange devices",
+          "expect": "one line per device: id, category and name"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange devices --json | ConvertFrom-Json).data.devices",
+          "expect": "exit 0 and an array of devices with deviceId, name, online and linked"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange device-remove",
+      "aliases": [],
+      "summary": "Remove one device from the linked devices of your account.",
+      "synopsis": "filedo exchange device-remove --device <id> --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "Device id, as exchange devices lists it."
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "default": false,
+          "description": "Confirm removing the device from the linked devices."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "removed, or the refusal token"
+        }
+      ],
+      "risk": "leaves-machine",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device was removed"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before the removal completed"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or --device or --yes was not given"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange device-remove --device <id> --yes",
+          "expect": "exit 0 after the device is no longer linked; take the id from exchange devices"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange device-remove --device <id> --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and outcome removed"
+        }
+      ],
+      "since": "1.2"
+    },
+    {
+      "name": "exchange mode",
+      "aliases": [],
+      "summary": "Switch this PC's local target access mode between personal and strict.",
+      "synopsis": "filedo exchange mode personal|strict [--yes] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "mode",
+          "kind": "string",
+          "required": true,
+          "description": "Target access mode: personal or strict."
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Required when widening to personal."
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "Print the response line itself."
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "Write the returned data object to this UTF-8 JSON file atomically."
+        }
+      ],
+      "returns": [
+        {
+          "name": "mode",
+          "kind": "string",
+          "description": "personal or strict"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "true when the stored mode changed"
+        }
+      ],
+      "risk": "leaves-machine",
+      "forward": "never",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 15000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the access mode was changed or was already set"
+        },
+        {
+          "code": 1,
+          "meaning": "the access mode could not be saved"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, invalid mode value, or personal was asked without --yes"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no signed-in account or linked devices exist, or --result could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange mode strict --yes",
+          "expect": "exit 0 after switching back to Strict mode and restoring stored permissions"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange mode personal --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 with mode personal and changed true or false"
+        }
+      ],
+      "since": "1.2"
     },
     {
       "name": "open",

@@ -258,7 +258,7 @@ function Get-TextOf([string]$expr, [string]$where) {
     if ($expr -eq '""') { return $null }
     $m = [regex]::Match($expr, '^(?:CommanderText\.)?T\("([^"]+)"\)$')
     if ($m.Success) { return , (Get-Text $m.Groups[1].Value $where) }
-    $m = [regex]::Match($expr, '^ExternalControlTexts\.T\("([^"]+)",\s*[\w.]+(?:\(\))?\)$')
+    $m = [regex]::Match($expr, '^(?:ExternalControlTexts|PersonalTexts)\.T\("([^"]+)",\s*[\w.]+(?:\(\))?\)$')
     if ($m.Success) { return , (Get-Text $m.Groups[1].Value $where) }
     $m = [regex]::Match($expr, '^ActionTexts\.ActionName\("([^"]+)"\)$')
     if ($m.Success) { return , (Get-Text "act.$($m.Groups[1].Value)" $where) }
@@ -349,7 +349,7 @@ function Get-Default([string]$kind, [string]$block, [string]$class, [string]$whe
     if ($kind -in 'Text', 'Path' -and $block -notmatch '(?m)\.Choices\s*=') { return , (Get-Fixed $value) }
     $choices = [regex]::Match($block, '(?s)\.Choices\s*=\s*(.*?)(?=\r?\n\s*\.\w+\s*=)').Groups[1].Value
     $choices = Join-Literals (Expand-Calls $choices $class)
-    $m = [regex]::Match($choices, "New ChoiceItem\(""$([regex]::Escape($value))"",\s*((?:CommanderText\.)?T\(""[^""]+""\)|ActionTexts\.ActionName\(""[^""]+""\))\)")
+    $m = [regex]::Match($choices, "New ChoiceItem\(""$([regex]::Escape($value))"",\s*((?:CommanderText\.)?T\(""[^""]+""\)|(?:ExternalControlTexts|PersonalTexts)\.T\(""[^""]+"",\s*[\w.]+(?:\(\))?\)|ActionTexts\.ActionName\(""[^""]+""\))\)")
     if ($m.Success) { return , (Get-TextOf $m.Groups[1].Value $where) }
     foreach ($m in [regex]::Matches($choices, 'New ChoiceItem\("([^"]+)",\s*"([^"]+)"\)')) {
         if ($m.Groups[1].Value -ceq $value) { return , (Get-Fixed $m.Groups[2].Value) }
@@ -378,7 +378,7 @@ function Get-Description([string]$block, [string]$where) {
     $m = [regex]::Match($block, '(?m)\.Description\s*=\s*(.+?),?\s*$')
     # A formatted hint holds a value of this PC (a count, a version): the page shows none.
     if (-not $m.Success -or $m.Groups[1].Value -match '^(String\.)?Format\(') { return $null }
-    $t = [regex]::Match((Join-Literals $m.Groups[1].Value), '(?:CommanderText\.)?\bT\("([^"]+)"\)|ExternalControlTexts\.T\("([^"]+)",\s*[\w.]+(?:\(\))?\)')
+    $t = [regex]::Match((Join-Literals $m.Groups[1].Value), '(?:CommanderText\.)?\bT\("([^"]+)"\)|(?:ExternalControlTexts|PersonalTexts)\.T\("([^"]+)",\s*[\w.]+(?:\(\))?\)')
     if (-not $t.Success) { return $null }
     $key = if ($t.Groups[1].Success) { $t.Groups[1].Value } else { $t.Groups[2].Value }
     return , (Get-Text $key $where)

@@ -76,14 +76,14 @@ unchanged for a `cmd.exe` prompt.
 - **The build is the release build.** The four Go executables are built
   exactly as `release.yml` builds them: `windows/amd64`, CGO off,
   `goversioninfo -64` (PE version plus `app.manifest`), `-trimpath`, and the Go
-  that `go.mod`'s `toolchain` line pins (`go1.26.12`). The gate's `go test`
+  that `go.mod`'s `toolchain` line pins (`go1.27.4`). The gate's `go test`
   runs are amd64 too, so what `-Test` proves is a build of the same source,
   toolchain and flags as the one that ships - not the shipped bytes: the
   workflow rebuilds every executable on its runner, re-runs the gate's go
   tests on the tagged source first and smoke-checks its own build, and the
   GUI selftest and the PE-shape checks run only here (AUD-68-F1).
   `dist\bin\` holds amd64 executables. Any installed Go will do: the
-  script runs every go command under `GOTOOLCHAIN=go1.26.12`, so go starts the
+  script runs every go command under `GOTOOLCHAIN=go1.27.4`, so go starts the
   pinned toolchain from the module cache (fetching it once) even when a newer
   Go is on PATH - `GOTOOLCHAIN=auto` alone would only ever switch up to the pin.
   Prerequisites that are missing or different end the run with exit 2 before
@@ -587,7 +587,7 @@ the tag:
   failed before publishing (no release, or a release with none of the six)
   still goes through.
 - **Least privilege.** Every action is pinned to a commit SHA, checkout does
-  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.26.12`
+  not persist the token, WiX is pinned to `5.0.2`, and the Go is `1.27.4`
   (`GOTOOLCHAIN=local`, checked against `go.mod`). The Windows build job can
   only read the repository; a separate job that runs no project code takes
   the six verified files and is the only one allowed to write the release.
@@ -599,7 +599,7 @@ the tag:
 - `gh` authenticated (`gh auth login`) - used for push, release polling,
   asset download, and the winget submit token.
 - `wingetcreate` - `winget install Microsoft.WingetCreate`.
-- Go `1.26.12` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
+- Go `1.27.4` (the `go.mod` toolchain pin) and goversioninfo `v1.4.1` - the
   gate refuses any other, because it must build what the workflow builds.
 - govulncheck - `go install golang.org/x/vuln/cmd/govulncheck@v1.8.0`.
 - For the operations run's mounted-disk tier: the ability to accept one UAC prompt, and the Windows iSCSI
@@ -739,10 +739,18 @@ overwrite it anyway.
   winget: if `winget\` was already synced or submitted from it, cut a new
   stamp instead.
 - **winget step failed** (sync check, commit, push, or submit) -
-  `.\release.ps1 -Resume -Version <stamp> -SkipStore`. It re-syncs `winget\`
-  (it may already be rewritten; `-Resume` allows changes there and nowhere
-  else), checks it, commits and pushes if needed, and submits. When the push
-  failed because `main` moved: `git pull --rebase origin main` first.
+  `.\release.ps1 -Resume -Version <stamp> -SkipStore`. It re-syncs `winget\`,
+  checks it, commits and pushes if needed, and submits. When `wingetcreate
+  submit` fails (a gh token without the workflow scope cannot sync the fork),
+  `packaging\submit-winget-pr-api.ps1` opens the same pull request by the API;
+  an open one for the version is never doubled.
+- **Where `-Resume` runs** - in its own clone of origin's `main` under
+  `temp\release-resume\<stamp>\`, so uncommitted work in this checkout neither
+  stops it nor enters it. The local-only files come from here, `dev\releases\`
+  is a junction to this checkout's ledger, and the built MSIX is copied to
+  `msix\out\`. A passed run removes the clone, a failed one keeps it. `tests\test-release-resume.ps1` checks this copy, the API route and the Chocolatey lookup with no network; run it by hand when one of those scripts changes. Commit
+  and push a fix to `release.ps1` before resuming with it, and `git pull
+  --ff-only` here afterwards.
 - **Scoop step failed** - `pwsh -NoProfile -File .\packaging\update-scoop-bucket.ps1
   -Version <stamp>` (add `-DryRun` to see the three lines it would change first).
   It reads the bucket again, so a run after a partial one is safe.

@@ -35,6 +35,35 @@ type answerLine struct {
 	Running int64          `json:"running"` // questions at work when this one came, itself included
 	Hot     []callstat.Hot `json:"hot,omitempty"`
 	Samples int            `json:"samples,omitempty"`
+	// WaitMs is the time from the question to the index handed over (FILEDO-1684).
+	// QueryMs is the query on it, and Records the index records it scanned. Only a
+	// journal question that reached its query carries them; absent means not measured.
+	WaitMs  *float64 `json:"waitMs,omitempty"`
+	QueryMs *float64 `json:"queryMs,omitempty"`
+	Records *int64   `json:"records,omitempty"`
+}
+
+// answerTiming is what the answer measured about itself. It travels in the context
+// so the wire answer keeps its shape (FILEDO-1684).
+type answerTiming struct {
+	timed   bool
+	waitMs  float64
+	queryMs float64
+	records int64
+}
+
+type timingKey struct{}
+
+// withTiming returns a context that carries a timing for the answer to fill in.
+func withTiming(ctx context.Context) (context.Context, *answerTiming) {
+	t := &answerTiming{}
+	return context.WithValue(ctx, timingKey{}, t), t
+}
+
+// timingOf is the timing of the answer in ctx, or nil when none is measured.
+func timingOf(ctx context.Context) *answerTiming {
+	t, _ := ctx.Value(timingKey{}).(*answerTiming)
+	return t
 }
 
 // loadLine is what the service itself has used since its start, once a minute.
@@ -96,9 +125,14 @@ func (c *callStats) measured(next servwire.Handler) servwire.Handler {
 		defer c.running.Add(-1)
 		sampler := callstat.StartSampler()
 		defer sampler.Stop() // also when next panics
+		ctx, timing := withTiming(ctx)
 		a := next(ctx, req, caller)
 		l.Ms = float64(time.Since(l.T).Microseconds()) / 1000
 		l.Hot, l.Samples = sampler.Stop()
+		if timing.timed {
+			w, q, r := timing.waitMs, timing.queryMs, timing.records
+			l.WaitMs, l.QueryMs, l.Records = &w, &q, &r
+		}
 		if a != nil && !a.OK {
 			l.Refusal = a.Refusal
 		}

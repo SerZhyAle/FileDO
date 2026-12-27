@@ -160,3 +160,37 @@ func TestCheckupReportCard(t *testing.T) {
 		t.Fatalf("card = %v", card)
 	}
 }
+
+func TestCheckupHTMLEscapingEdgeCases(t *testing.T) {
+	var b strings.Builder
+	writeCheckupHTMLEscaped(&b, "a&b<c>d\"e'f+g\x00Юникод")
+	want := "a&amp;b&lt;c&gt;d&#34;e&#39;f&#43;g\uFFFDЮникод"
+	if got := b.String(); got != want {
+		t.Fatalf("writeCheckupHTMLEscaped = %q, want %q", got, want)
+	}
+
+	r := checkupReport{
+		Date:         "2026-12-27T08:00:00Z",
+		DriveLetter:  "F:",
+		VolumeLabel:  "A&B's + \"Disk\" <1>",
+		Mode:         "quick",
+		Verdict:      string(checkupUnverified),
+		Reason:       "x+y & 'quoted'",
+		Model:        "USB 3.2 + Gen2",
+		SerialNumber: "S&1",
+	}
+	htmlOut, err := renderCheckupHTML(r)
+	if err != nil {
+		t.Fatalf("renderCheckupHTML: %v", err)
+	}
+	for _, wantSub := range []string{
+		"<p class=\"subtitle\">Target: F: (A&amp;B&#39;s &#43; &#34;Disk&#34; &lt;1&gt;) &middot; 2026-12-27 08:00:00 UTC</p>",
+		"<span>x&#43;y &amp; &#39;quoted&#39;</span>",
+		"<tr><th>Model</th><td>USB 3.2 &#43; Gen2</td></tr>",
+		"<tr><th>Serial number</th><td>S&amp;1</td></tr>",
+	} {
+		if !strings.Contains(htmlOut, wantSub) {
+			t.Errorf("html missing %q:\n%s", wantSub, htmlOut)
+		}
+	}
+}

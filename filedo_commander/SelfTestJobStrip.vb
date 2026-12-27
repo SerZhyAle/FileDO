@@ -49,7 +49,42 @@ Friend Module SelfTestJobStrip
                                    ",""doneItems"":1,""totalItems"":1,""speedBps"":1048576,""secondsLeft"":" & left.ToString(Globalization.CultureInfo.InvariantCulture) & "}}" & vbLf)
     End Sub
 
+    ' FILEDO-1641: recorded event lines of a copy, read by the feed: the rows of the files and the job's total.
+    Friend Sub ProgressFiles()
+        Dim job As New StripJob() With {.RunId = "files", .Verb = "copy", .CardState = "running"}
+        Dim head = "{""schemaVersion"":1,""kind"":""progress"",""data"":{""doneItems"":"
+        JobFeed.ReadEvent(job, head & "0,""totalItems"":5,""doneBytes"":10,""totalBytes"":500}}")
+        Dim silent = Not job.Files.Reported AndAlso job.Files.Rows(False).Count = 0
+        JobFeed.ReadEvent(job, head & "0,""totalItems"":5,""doneBytes"":60,""totalBytes"":500,""files"":[" &
+                               "{""name"":""a.bin"",""doneBytes"":50,""totalBytes"":100,""state"":""copying""}," &
+                               "{""name"":""b.bin"",""doneBytes"":10,""totalBytes"":100,""state"":""copying""},{""state"":""done""}]}}")
+        Dim copying = String.Join(";", job.Files.Rows(False).Select(Function(r) r.Name & " " & r.State & " " & r.Percent))
+        JobFeed.ReadEvent(job, head & "3,""totalItems"":5,""doneBytes"":320,""totalBytes"":500,""filesOmitted"":1,""files"":[" &
+                               "{""name"":""b.bin"",""doneBytes"":20,""totalBytes"":100,""state"":""copying""}," &
+                               "{""name"":""a.bin"",""doneBytes"":100,""totalBytes"":100,""state"":""done""}," &
+                               "{""name"":""c.bin"",""doneBytes"":0,""totalBytes"":100,""state"":""failed""}," &
+                               "{""name"":""d.bin"",""totalBytes"":100,""state"":""skipped""}]}}")
+        ' An event without the members says nothing about files.
+        JobFeed.ReadEvent(job, head & "3,""totalItems"":5,""doneBytes"":330,""totalBytes"":500}}")
+        Dim rows = job.Files.Rows(False)
+        Dim after = String.Join(";", rows.Select(Function(r) r.Name & " " & r.State & " " & r.Percent))
+        Check("jobs:progress-file-rows", silent AndAlso job.Files.Reported AndAlso copying = "a.bin copying 50;b.bin copying 10" AndAlso
+                                         after = "b.bin copying 20;d.bin skipped 0;c.bin failed 0;a.bin done 100" AndAlso
+                                         job.Files.NotListed(job.TotalItems, rows.Count) = 1, copying & " | " & after)
+        Dim total = JobProgressWindow.TotalText(job, "en")
+        Check("jobs:progress-total", job.Percent = 66 AndAlso job.DoneItems = 3 AndAlso job.TotalItems = 5 AndAlso job.DoneBytes = 330 AndAlso
+                                     total = "66%  -  Files: 3 of 5  -  330 B / 500 B", total)
+        For i = 1 To JobFiles.EndedKept + 5
+            JobFeed.ReadEvent(job, head & "3,""totalItems"":1000,""files"":[{""name"":""n" & i & """,""state"":""done""}]}}")
+        Next
+        Dim tail = job.Files.Rows(True)
+        Check("jobs:progress-tail-bounded", tail.Count = JobFiles.EndedKept AndAlso tail(0).Name = "n" & (JobFiles.EndedKept + 5) AndAlso
+                                            job.Files.NotListed(job.TotalItems, tail.Count) = 9, tail.Count.ToString())
+    End Sub
+
     Friend Sub Run(root As String)
+        ProgressFiles()
+        ProgressAutoOpen(root)
         Dim folder = Path.Combine(root, "strip")
         Dim cards = Path.Combine(folder, "cards")
         Directory.CreateDirectory(cards)
@@ -374,6 +409,47 @@ Friend Module SelfTestJobStrip
                       JobFeed.DoneLingers = TimeSpan.FromSeconds(15) AndAlso clearShownWithDone AndAlso undoCardPlain AndAlso
                       runningKept AndAlso doneGone AndAlso clearHiddenWithoutDone,
                       $"linger={JobFeed.DoneLingers.TotalSeconds}s clearShown={clearShownWithDone} undoText={undoCardText} kept={runningKept} doneGone={doneGone} clearHidden={clearHiddenWithoutDone}")
+
+                ' Pinned strip height: 0 = auto, 1..6 = fixed number of lines without jumping.
+                For Each f In Directory.GetFiles(cards)
+                    File.Delete(f)
+                Next
+                w.SetLookNumber(LookOptions.JobsStripLinesSetting, 3)
+                w.RefreshStrip()
+                Dim pin3Empty = w.Strip.Visibility = Visibility.Visible AndAlso w.StripRows.Children.Count = 3 AndAlso
+                                w.StripEmptyMenu().Items.OfType(Of MenuItem)().Any(Function(m) String.Equals(TryCast(m.Tag, String), "strip.menu.height", StringComparison.Ordinal))
+                WriteCard(cards, "pin1", "running", Path.Combine(folder, "pin1.jsonl"), place:="line", verb:="copy", args:={"copy", "C:\src\1.txt", "D:\dst"})
+                w.RefreshStrip()
+                Dim pin3OneJob = w.StripRows.Children.Count = 3 AndAlso
+                                 w.StripMenu(w.StripLines(0)).Items.OfType(Of MenuItem)().Any(Function(m) String.Equals(TryCast(m.Tag, String), "strip.menu.height", StringComparison.Ordinal))
+                For n = 2 To 5
+                    WriteCard(cards, "pin" & n, "running", Path.Combine(folder, "pin" & n & ".jsonl"), place:="line", verb:="copy", args:={"copy", "C:\src\" & n & ".txt", "D:\dst"})
+                Next
+                w.RefreshStrip()
+                Dim pin3Overflow = w.StripRows.Children.Count = 3 AndAlso
+                                   DirectCast(w.StripRows.Children(2), TextBlock).Text = String.Format(Globalization.CultureInfo.CurrentCulture, CommanderText.T("strip.more", w.LanguageCode), 3)
+                w.SetLookNumber(LookOptions.JobsStripLinesSetting, 1)
+                w.RefreshStrip()
+                Dim pin1Overflow = w.StripRows.Children.Count = 1 AndAlso
+                                   DirectCast(w.StripRows.Children(0), TextBlock).Text.Contains("(+4)")
+                w.Strip.Measure(New Size(800, 200))
+                Dim hNoClear = w.Strip.DesiredSize.Height
+                Dim doneEv = Path.Combine(folder, "pindone.jsonl")
+                File.WriteAllText(doneEv, "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Passed""}}" & vbLf, New UTF8Encoding(False))
+                WriteCard(cards, "pindone1", "done", doneEv, "Passed", place:="line", verb:="copy", args:={"copy", "C:\src\d.txt", "D:\dst"})
+                w.RefreshStrip()
+                w.Strip.Measure(New Size(800, 200))
+                Dim hWithClear = w.Strip.DesiredSize.Height
+                For Each f In Directory.GetFiles(cards)
+                    File.Delete(f)
+                Next
+                w.SetLookNumber(LookOptions.JobsStripLinesSetting, 0)
+                w.RefreshStrip()
+                Dim autoCollapsed = w.Strip.Visibility = Visibility.Collapsed
+                Check("jobs:strip-pinned-lines",
+                      pin3Empty AndAlso pin3OneJob AndAlso pin3Overflow AndAlso pin1Overflow AndAlso
+                      Math.Abs(hWithClear - hNoClear) < 0.01 AndAlso autoCollapsed,
+                      $"p3e={pin3Empty} p3_1={pin3OneJob} p3o={pin3Overflow} p1o={pin1Overflow} hNo={hNoClear:0.##} hWith={hWithClear:0.##} auto={autoCollapsed}")
             Finally
                 w.Runs = prevRuns
                 w.RunLine.Visibility = Visibility.Collapsed
@@ -382,6 +458,34 @@ Friend Module SelfTestJobStrip
             w.Close()
             w2.Close()
         End Try
+    End Sub
+
+    ' FILEDO-1642: the setting's default and the rules by which the progress window opens and closes itself.
+    ' Needs no window, so it runs by a direct call.
+    Friend Sub ProgressAutoOpen(scratch As String)
+        Dim store As New SettingsStore(Path.Combine(scratch, "progress-auto"), "SELFTEST-PC")
+        Dim byDefault = JobSettings.ProgressWindowIn(store)
+        store.SharedPart.SetFlag(JobSettings.ProgressWindowSetting, False)
+        Check("jobs:progress-auto-setting", byDefault AndAlso Not JobSettings.ProgressWindowIn(store))
+        Dim opens = Function(place As JobPlace, kind As RunKind) JobProgressWindow.OpensByItself(True, place, kind, True)
+        Check("jobs:progress-auto-open",
+              opens(JobPlace.Start, RunKind.Copy) AndAlso opens(JobPlace.Start, RunKind.Move) AndAlso
+              Not opens(JobPlace.Background, RunKind.Copy) AndAlso Not opens(JobPlace.Queue, RunKind.Move) AndAlso
+              Not opens(JobPlace.Start, RunKind.Delete) AndAlso
+              Not JobProgressWindow.OpensByItself(False, JobPlace.Start, RunKind.Copy, True) AndAlso
+              Not JobProgressWindow.OpensByItself(True, JobPlace.Start, RunKind.Copy, False) AndAlso
+              JobProgressWindow.OpenAfter = TimeSpan.FromSeconds(1))
+        Dim clean As New StripJob() With {.CardState = "done", .Verdict = "Done", .ExitCode = 0}
+        Dim running As New StripJob() With {.CardState = "running"}
+        Dim failed As New StripJob() With {.CardState = "done", .Verdict = "Failed", .ExitCode = 1}
+        Dim stopped As New StripJob() With {.CardState = "done", .Verdict = "Stopped", .ExitCode = 16}
+        Dim noted As New StripJob() With {.CardState = "done", .Verdict = "Done", .ExitCode = 0}
+        noted.Problems.Add("x")
+        Dim clashed As New StripJob() With {.CardState = "done", .Verdict = "Done", .ExitCode = 0, .ClashList = "c.lst"}
+        Check("jobs:progress-auto-close",
+              JobProgressWindow.ClosesByItself(clean) AndAlso
+              Not {running, failed, stopped, noted, clashed}.Any(Function(j) JobProgressWindow.ClosesByItself(j)) AndAlso
+              JobProgressWindow.CloseAfter = TimeSpan.FromSeconds(2))
     End Sub
 
     Private Function HasItem(menu As ContextMenu, key As String) As Boolean

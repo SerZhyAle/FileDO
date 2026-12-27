@@ -34,7 +34,14 @@ type FastCopyConfig struct {
 	SyncReadWrite      bool  // Kept for the strategy report
 	UseOSCopyLarge     bool  // Adaptive planner: use CopyFileExW for files > 4 MiB
 	UseOSCopySmall     bool  // Adaptive planner: use CopyFileExW for files <= 4 MiB
+	CloneCopy          bool  // Source and target share one block-cloning volume (FILEDO-1704)
 	EnableFeedback     bool  // Adaptive planner: enable worker-count backoff throttle
+
+	// The per-file entries of the `progress` events across the safe retry
+	// (CLI-EVENT-STREAM rule 20: a file that ended is not listed again).
+	SafeRetryFollows bool            // a safe retry takes this run's stalled and device-error files
+	IsSafeRetry      bool            // this run is that retry: it lists no uncopied file
+	ListedFailed     map[string]bool // sources the first run already listed as failed
 }
 
 // NewFastCopyConfig creates optimized configuration for different scenarios
@@ -388,6 +395,9 @@ type copyEngine struct {
 	noProgress time.Duration
 	bufLimit   int
 	undo       *copyUndoRecorder
+	singleFile bool
+	lastHash   string
+	lastSize   int64
 
 	displayStop chan struct{}
 	displayDone chan struct{}
@@ -395,6 +405,28 @@ type copyEngine struct {
 
 	largeSem chan struct{}            // bench perSizeClass="split" large-file serializer
 	feedback *benchFeedbackController // bench scheduler="feedback" dynamic concurrency controller
+}
+
+// fileName is the name a `progress` event gives a source: its path below the
+// source root, or the file name of a source that is one file.
+func (e *copyEngine) fileName(path string) string {
+	if e.sourceRoot != "" {
+		if rel, err := fsx.Rel(e.sourceRoot, path); err == nil {
+			return rel
+		}
+	}
+	return filepath.Base(path)
+}
+
+// listUncopied lists a source that ended before reaching a worker.
+func (e *copyEngine) listUncopied(path string, size int64, state string) {
+	if e.job == nil || e.config.IsSafeRetry {
+		return
+	}
+	e.job.job.files.uncopied(e.fileName(path), size, state)
+	if state == "failed" && e.config.SafeRetryFollows {
+		e.stats.keepListedFailed(path)
+	}
 }
 
 // stepJob hands the engine's counts to the `progress` event: files a worker
@@ -546,6 +578,7 @@ func (e *copyEngine) admit(path string, info os.FileInfo, target string) (FileJo
 		ti, err := os.Stat(path)
 		if err != nil {
 			e.stats.recordFailure(path, fmt.Errorf("cannot follow the link: %w", err))
+			e.listUncopied(path, 0, "failed")
 			return FileJob{}, false
 		}
 		if !ti.Mode().IsRegular() {
@@ -572,11 +605,17 @@ func (e *copyEngine) admit(path string, info os.FileInfo, target string) (FileJo
 		e.stats.recordDamagedSkip(path, e.skipList.Path())
 		atomic.AddInt64(&p.SkippedFiles, 1)
 		atomic.AddInt64(&p.SkippedSize, info.Size())
+		e.listUncopied(path, info.Size(), "skipped")
 		return FileJob{}, false
 	}
 
 	v, err := skipDecision(info, target)
 	if !e.stats.admit(v, path, target, err) {
+		state := "skipped"
+		if jsonRefusalReason(err) == reasonProtectedTarget {
+			state = "failed"
+		}
+		e.listUncopied(path, info.Size(), state)
 		if copyResume && v == skipAlreadyCopied {
 			cleanupCompletedCopyResume(path, target)
 		}
@@ -634,12 +673,18 @@ func (e *copyEngine) copyJob(job FileJob) {
 	}
 	p.setCurrentFileProgress(job.SourcePath, size, 0)
 
+	var listed *fileProgress // nil without an events file
+	if e.job != nil && !e.config.ListedFailed[job.SourcePath] {
+		listed = e.job.job.files.start(e.fileName(job.SourcePath), size)
+	}
+
 	// fileBytes is touched only by the copy loop that calls onBytes.
 	var fileBytes int64
 	onBytes := func(n int64) {
 		atomic.AddInt64(&p.CopiedSize, n)
 		atomic.AddInt64(&p.ActualCopiedSize, n)
 		fileBytes += n
+		listed.advance(n)
 		p.setCurrentFileProgress(job.SourcePath, size, fileBytes)
 	}
 
@@ -686,14 +731,31 @@ func (e *copyEngine) copyJob(job FileJob) {
 
 			UseOSCopyLarge: e.config.UseOSCopyLarge,
 			UseOSCopySmall: e.config.UseOSCopySmall || plainCopySkipsFlush(e.verb),
+			CloneCopy:      e.config.CloneCopy,
 		})
 	}()
+
+	switch {
+	case err == nil:
+		listed.end("done", copiedSize)
+	case isStopError(err), e.config.SafeRetryFollows && !isVerifyMismatch(err) && (isCopyStall(err) || isDeviceIOError(err)):
+		listed.drop()
+	default:
+		listed.end("failed", size)
+		if listed != nil && e.config.SafeRetryFollows {
+			e.stats.keepListedFailed(job.SourcePath)
+		}
+	}
 
 	switch {
 	case err == nil:
 		e.stats.recordCopied(size)
 		if isVerifiedMode() {
 			e.stats.recordVerified()
+			if e.singleFile && copiedHash != "" {
+				e.lastHash = copiedHash
+				e.lastSize = copiedSize
+			}
 		}
 		e.undo.recordCreatedFileWithHash(job.SourcePath, job.TargetPath, copiedSize, job.Info.ModTime(), copiedHash)
 		atomic.AddInt64(&p.ProcessedFiles, 1)
@@ -857,6 +919,7 @@ func (e *copyEngine) copyTree(sourceRoot, targetRoot string) error {
 // copySingle copies one file. A target that is a folder (existing, or spelled
 // with a trailing separator) receives the file under its own name.
 func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath string) error {
+	e.singleFile = true
 	targetPath, err := singleFileTarget(e.verb, sourcePath, targetPath)
 	if err != nil {
 		return err
@@ -868,13 +931,14 @@ func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath 
 	if err := e.undo.mkdirAll(filepath.Dir(targetPath)); err != nil {
 		return folderMakeError(filepath.Dir(targetPath), err)
 	}
+	e.job = sharedCopyJob // a skipped file of a list is listed too
 	job, ok := e.admit(sourcePath, info, targetPath)
 	if ok {
 		e.progress.ScanDone.Store(true) // one file: the totals are its own size
 		e.startDisplay()
 		e.copyJob(job)
 		e.stopDisplay()
-	} else if e.job = sharedCopyJob; e.job != nil {
+	} else if e.job != nil {
 		e.stepJob(true) // skipped: the list's totals shrink by it
 	}
 	if e.stats.copied.Load() > 0 && (!isAtomicMode() || (e.stats.failed.Load() == 0 && !runStopRequested())) {
@@ -883,6 +947,9 @@ func (e *copyEngine) copySingle(sourcePath string, info os.FileInfo, targetPath 
 			artDst = abs
 		}
 		runArtifact("destination", artDst)
+		if e.stats.copied.Load() == 1 && isVerifiedMode() && sharedCopyUndo == nil && e.lastHash != "" {
+			recordProducedCopyHash(e.lastHash, e.lastSize)
+		}
 	}
 	e.printTotals()
 	return e.stats.finish()
@@ -987,6 +1054,7 @@ func copyWithSafeFallback(verb, sourcePath, targetPath string, config FastCopyCo
 		config.UseOSCopySmall = plan.UseOSCopySmall
 		config.EnableFeedback = plan.EnableFeedback
 	}
+	config.CloneCopy = plainCopySkipsFlush(verb) && sameCloneVolume(sourcePath, targetPath)
 	if isAtomicMode() {
 		if perr := preflightAtomicPlainCopy(verb, sourcePath, targetPath); perr != nil {
 			recordAtomicPreflightFailure(sourcePath, perr)
@@ -994,10 +1062,13 @@ func copyWithSafeFallback(verb, sourcePath, targetPath string, config FastCopyCo
 		}
 	}
 	undo := newCopyUndoRecorder(verb, sourcePath, targetPath, copyAllowPermanent)
+	config.SafeRetryFollows = !isAtomicMode()
 	stats, err := runCopyEngineWithUndo(verb, sourcePath, targetPath, config, nil, nil, undo)
 	if !isAtomicMode() && stats != nil && stats.wantsSafeRetry() {
 		fmt.Printf("\n%d file(s) stalled or hit device errors - retrying what is missing in SAFE RESCUE mode..\n", stats.retryable.Load())
-		fbStats, fbErr := runSafeCopyWithUndo(sourcePath, targetPath, undo)
+		fbStats, fbErr := runSafeCopyWithUndo(sourcePath, targetPath, undo, func(c *FastCopyConfig) {
+			c.IsSafeRetry, c.ListedFailed = true, stats.listedFailed
+		})
 		finishCopyEngineUndo(undo, fbStats, fbErr)
 		return fbErr
 	}
@@ -1127,7 +1198,7 @@ func SafeCopy(sourcePath, targetPath string) error {
 	return err
 }
 
-func runSafeCopyWithUndo(sourcePath, targetPath string, undo *copyUndoRecorder) (*copyRunStats, error) {
+func runSafeCopyWithUndo(sourcePath, targetPath string, undo *copyUndoRecorder, tune ...func(*FastCopyConfig)) (*copyRunStats, error) {
 	damagedHandler, err := NewDamagedDiskHandler()
 	if err != nil {
 		fmt.Printf("Warning: %v - damaged files are skipped for this run only.\n", err)
@@ -1140,7 +1211,11 @@ func runSafeCopyWithUndo(sourcePath, targetPath string, undo *copyUndoRecorder) 
 	notef("Starting SAFE RESCUE mode (1 worker, small buffers)..\n")
 	notef("Damaged disk protection: a file with no progress for %v is given up, recorded and skipped next time.\n",
 		damagedHandler.config.FileTimeout)
-	return runCopyEngineWithUndo("safecopy", sourcePath, targetPath, NewSafeConfig(), damagedHandler, nil, undo)
+	config := NewSafeConfig()
+	for _, f := range tune {
+		f(&config)
+	}
+	return runCopyEngineWithUndo("safecopy", sourcePath, targetPath, config, damagedHandler, nil, undo)
 }
 
 // showFastProgressWithDamage displays progress in the damaged-disk mode.

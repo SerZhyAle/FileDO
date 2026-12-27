@@ -287,6 +287,16 @@ func createBenchPartial(dst string) (*partialFile, error) {
 	return createPartial(dst)
 }
 
+// createBenchPartialUnique creates a uniquely named partial file honoring the
+// active cacheMode knob so concurrent writers never share a partial path.
+func createBenchPartialUnique(dst string) (*partialFile, error) {
+	if benchWantsWriteThrough() {
+		benchWriteThroughCreates.Add(1)
+		return createPartialUniqueWriteThrough(dst)
+	}
+	return createPartialUnique(dst)
+}
+
 // unbufferedSeqReader adapts verifyReader (FILE_FLAG_NO_BUFFERING with sector
 // alignment and safe buffered fallback) into an io.ReadCloser for sequential
 // reads in copy, move, hash and compare.
@@ -558,6 +568,16 @@ func copyFileViaOS(ctx context.Context, src string, info os.FileInfo, dst string
 	if mt := fsx.ModTimeOf(info); !mt.IsZero() {
 		_ = fsx.SetFileTimes(partialName, mt, mt)
 	}
+	if opt.CloneCopy && info.Size() > cloneCopyMinSize {
+		flush := func() error { return flushClonedPartial(partialName, info.Mode().Perm()&0o200 == 0) }
+		if err := withLockRetry(ctx, dst, flush); err != nil {
+			_ = os.Remove(partialName)
+			if ctx.Err() != nil {
+				return errRunStopped
+			}
+			return fmt.Errorf("cannot finish the target: %w", err)
+		}
+	}
 	doRename := func() error {
 		if opt.Replace {
 			if err := fsx.KeepWhenReplaced(dst, partialName); err != nil {
@@ -587,7 +607,7 @@ func copyFileViaOS(ctx context.Context, src string, info os.FileInfo, dst string
 
 // stageFileViaOS stages a cross-volume move into `<dst>.filedo-partial` via
 // CopyFileExW and returns the closed PartialFile plus its SHA-256 hex digest.
-func stageFileViaOS(src, dst string, info os.FileInfo, cacheMode string) (*fsx.PartialFile, string, error) {
+func stageFileViaOS(src, dst string, info os.FileInfo, cacheMode string, onBytes ...func(int64)) (*fsx.PartialFile, string, error) {
 	if runStopRequested() {
 		return nil, "", errRunStopped
 	}
@@ -605,11 +625,19 @@ func stageFileViaOS(src, dst string, info os.FileInfo, cacheMode string) (*fsx.P
 	if cacheMode == benchCacheNoBuffering || cacheMode == benchCacheWriteThrough {
 		flags |= copyFileNoBufferingFlag
 	}
+	// Both attempts report through one registered callback state.
+	var cbPtr, cbID uintptr
+	if len(onBytes) > 0 && onBytes[0] != nil {
+		cbID = osCopyProgressNextID.Add(1)
+		osCopyProgressStates.Store(cbID, &osCopyProgressState{onBytes: onBytes[0]})
+		defer osCopyProgressStates.Delete(cbID)
+		cbPtr = osCopyProgressRoutinePtr()
+	}
 	r1, _, callErr := procCopyFileExW.Call(
 		uintptr(unsafe.Pointer(srcPtr)),
 		uintptr(unsafe.Pointer(dstPtr)),
-		0,
-		0,
+		cbPtr,
+		cbID,
 		0,
 		uintptr(flags),
 	)
@@ -618,8 +646,8 @@ func stageFileViaOS(src, dst string, info os.FileInfo, cacheMode string) (*fsx.P
 		r1, _, callErr = procCopyFileExW.Call(
 			uintptr(unsafe.Pointer(srcPtr)),
 			uintptr(unsafe.Pointer(dstPtr)),
-			0,
-			0,
+			cbPtr,
+			cbID,
 			0,
 			uintptr(flags),
 		)

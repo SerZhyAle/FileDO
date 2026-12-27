@@ -166,6 +166,7 @@ Partial Public Class CommanderWindow
     Friend Function DiskMenuItem(host As PanelHost, Optional opens As Boolean = False) As MenuItem
         If VirtualDisks.Hidden() OrElse Not DriveBarShows(PanelOptions.DriveBarDisksSetting) Then Return Nothing
         Dim top As New MenuItem() With {.Header = TT("vd.menu"), .Tag = "place.disks"}
+        SetMenuIcon(top, MenuGlyphs.ForRole("place.disks"))
         top.Items.Add(New MenuItem() With {.Header = TT("vd.reading"), .IsEnabled = False})
         DiskTask(Function() VirtualDisks.Run(VirtualDisks.ListArguments(), Nothing, TimeSpan.FromSeconds(30)),
                  Sub(run) FillDiskMenu(top, host, VirtualDisks.Parse(run.Output), opens))
@@ -183,6 +184,7 @@ Partial Public Class CommanderWindow
                            Dim opensThis = opens AndAlso disk.Mounted AndAlso disk.Letter.Length > 0
                            Dim title = If(disk.Mounted, TF(If(opensThis, "vd.open", "vd.unmount"), disk.Letter, disk.Title), TF("vd.mount", disk.Title))
                            Dim item As New MenuItem() With {.Header = title.Replace("_", "__"), .Tag = disk, .IsChecked = disk.Mounted}
+                           SetMenuIcon(item, MenuGlyphs.ForRole(If(opensThis, "vd.open", If(disk.Mounted, "vd.unmount", "vd.mount"))))
                            AddHandler item.Click, Sub()
                                                       If opensThis Then
                                                           OpenPlace(host, disk.Letter & "\")
@@ -194,7 +196,8 @@ Partial Public Class CommanderWindow
                                                   End Sub
                            Return item
                        End Function
-        If disks.Count <= MenuGrouping.MaxFlatItems Then
+        Dim budget = MenuItemBudget()
+        If disks.Count <= budget Then
             For Each d In disks
                 top.Items.Add(makeItem(d))
             Next
@@ -204,12 +207,14 @@ Partial Public Class CommanderWindow
         Dim unmountedItems = disks.Where(Function(d) Not d.Mounted).Select(makeItem).ToList()
         If mountedItems.Count > 0 AndAlso unmountedItems.Count > 0 Then
             Dim mountedTitle = CommanderText.T("menu.group.disksMounted", LanguageCode)
-            top.Items.Add(MenuGrouping.MakeGroup(mountedTitle, MenuGrouping.PartitionItems(mountedItems, LanguageCode, mountedTitle).Cast(Of Control)()))
+            Dim mountedIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.disksMounted"))
+            top.Items.Add(MenuGrouping.MakeGroup(mountedTitle, MenuGrouping.PartitionItems(mountedItems, LanguageCode, mountedTitle, budget, mountedIcon).Cast(Of Control)(), iconFactory:=mountedIcon))
             Dim unmountedTitle = CommanderText.T("menu.group.disksUnmounted", LanguageCode)
-            top.Items.Add(MenuGrouping.MakeGroup(unmountedTitle, MenuGrouping.PartitionItems(unmountedItems, LanguageCode, unmountedTitle).Cast(Of Control)()))
+            Dim unmountedIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.disksUnmounted"))
+            top.Items.Add(MenuGrouping.MakeGroup(unmountedTitle, MenuGrouping.PartitionItems(unmountedItems, LanguageCode, unmountedTitle, budget, unmountedIcon).Cast(Of Control)(), iconFactory:=unmountedIcon))
         Else
             Dim all = mountedItems.Concat(unmountedItems).ToList()
-            MenuGrouping.AddPartitioned(top.Items, all, LanguageCode, TT("vd.menu"))
+            MenuGrouping.AddPartitioned(top.Items, all, LanguageCode, TT("vd.menu"), budget, MenuIconFactory(MenuGlyphs.ForRole("place.disks")))
         End If
     End Sub
 

@@ -185,3 +185,15 @@ func TestOpenFileGrowsWithoutARecord(t *testing.T) {
 		t.Errorf("grown: %q", got)
 	}
 }
+
+func TestOpenedDoesNotRetainUncounted(t *testing.T) {
+	w := watch(t)
+	f := w.v.create(w.v.root, "note.txt", 1)
+	w.poll(t)
+	w.v.log(f, w.v.root, diskvolume.ReasonBasicInfoChange)
+	w.v.log(f, w.v.root, diskvolume.ReasonSecurityChange)
+	w.poll(t)
+	if len(w.f.opened) != 0 {
+		t.Fatalf("opened retained %d uncounted entries: %+v", len(w.f.opened), w.f.opened)
+	}
+}

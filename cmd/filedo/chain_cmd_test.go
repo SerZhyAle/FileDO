@@ -433,3 +433,70 @@ func TestChain_AliasesAndCaps(t *testing.T) {
 		t.Errorf("runModeCapsFor(chain)=%+v, want all true", caps)
 	}
 }
+
+func TestChain_JSONLFileAndStdinAndMaxStepData(t *testing.T) {
+	work, _ := setupUndoTestEnv(t)
+	stage := filepath.Join(work, "stage dir (a & b)'s")
+	src := filepath.Join(work, "src.txt")
+	if err := os.WriteFile(src, []byte(strings.Repeat("payload-", 400)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Build JSONL file with exact args array (spaces and quotes require no shell escaping).
+	jsonlPath := filepath.Join(work, "steps.jsonl")
+	b1, _ := json.Marshal(map[string]interface{}{"id": "clean_stage", "args": []string{"delete", stage, "--allow-missing", "--yes"}})
+	b2, _ := json.Marshal(map[string]interface{}{"id": "make_stage", "args": []string{"mkdir", stage}})
+	b3, _ := json.Marshal(map[string]interface{}{"id": "read_src", "args": []string{"read-text", src}})
+	content := string(b1) + "\n\n# comment\n" + string(b2) + "\n" + string(b3) + "\n"
+	if err := os.WriteFile(jsonlPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ans, raw, code := runJSONDispatch(t, "chain", "--jsonl", jsonlPath, "--max-step-data", "512", "--stop-on-error", "--json")
+	if code != 0 || ans.Status != "done" {
+		t.Fatalf("chain --jsonl file: code=%d status=%s raw=%s", code, ans.Status, raw)
+	}
+	if ans.Data["inputMode"] != "jsonl" {
+		t.Errorf("inputMode=%v, want jsonl", ans.Data["inputMode"])
+	}
+	if ans.Data["dataCut"] != true || int(ans.Data["dataLimitBytes"].(float64)) != 512 {
+		t.Errorf("expected dataCut=true and dataLimitBytes=512, got %s", raw)
+	}
+	if info, err := os.Stat(stage); err != nil || !info.IsDir() {
+		t.Fatalf("expected stage dir created: err=%v info=%v", err, info)
+	}
+	steps := decodeBatchSteps(t, ans.Data)
+	if len(steps) != 3 || steps[0].Name != "clean_stage" || steps[1].Name != "make_stage" || steps[2].Name != "read_src" {
+		t.Fatalf("unexpected steps: %+v", steps)
+	}
+
+	// Stdin form (`--jsonl -`) also works.
+	oldStdin := chainStdin
+	chainStdin = strings.NewReader(string(b1) + "\n")
+	defer func() { chainStdin = oldStdin }()
+	sAns, sRaw, sCode := runJSONDispatch(t, "chain", "--jsonl", "-", "--dry-run", "--json")
+	if sCode != 0 || sAns.Status != "done" || sAns.Data["inputMode"] != "jsonl" {
+		t.Fatalf("chain --jsonl -: code=%d status=%s raw=%s", sCode, sAns.Status, sRaw)
+	}
+
+	// Invalid JSONL row (unknown field) fails with exit 10.
+	badPath := filepath.Join(work, "bad.jsonl")
+	if err := os.WriteFile(badPath, []byte(`{"id":"s1","args":["exists","."],"bogus":true}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, bRaw, bCode := runJSONDispatch(t, "chain", "--jsonl", badPath, "--json"); bCode != 10 {
+		t.Fatalf("bad JSONL: want exit 10, got %d (%s)", bCode, bRaw)
+	}
+
+	// Conflicting flags rejected with exit 10.
+	for _, args := range [][]string{
+		{"chain", "--jsonl", jsonlPath, "--file", jsonlPath, "--json"},
+		{"chain", "--jsonl", jsonlPath, "--stdin", "--json"},
+		{"chain", "--jsonl", jsonlPath, "--with-data=false", "--max-step-data", "1KB", "--json"},
+		{"chain", "--jsonl", jsonlPath, "--max-step-data", "0", "--json"},
+	} {
+		if _, cRaw, cCode := runJSONDispatch(t, args...); cCode != 10 {
+			t.Fatalf("expected exit 10 for %v, got %d (%s)", args, cCode, cRaw)
+		}
+	}
+}

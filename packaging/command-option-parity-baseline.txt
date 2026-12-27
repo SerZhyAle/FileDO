@@ -11,6 +11,5 @@ wait|line
 wait|text
 wait|match
 wait|or
-wait|all
 wait|process
 wait|proc

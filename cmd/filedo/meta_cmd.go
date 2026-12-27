@@ -241,6 +241,10 @@ func readMetaState(path string) (metaState, error) {
 	}, nil
 }
 
+// writeMetaTimesForRun is the seam tests use to force a metadata write failure
+// deterministically (FILE_WRITE_ATTRIBUTES ignores shareMode=0 on Windows).
+var writeMetaTimesForRun = writeMetaTimes
+
 // writeMetaTimes sets the given dates; a zero time leaves that date alone.
 // FILE_WRITE_ATTRIBUTES is allowed on read-only files, and backup semantics
 // opens folders.
@@ -429,7 +433,7 @@ func metaWalkMask(dir, pattern string, recurse bool, add func(string)) error {
 	return nil
 }
 
-func metaJournalLine(seq int, it metaItem) undoJournalLine {
+func metaJournalLine(seq int, it metaItem, phase string) undoJournalLine {
 	newTimes := it.old.times
 	if !it.times.created.IsZero() {
 		newTimes.created = it.times.created
@@ -444,7 +448,7 @@ func metaJournalLine(seq int, it metaItem) undoJournalLine {
 		Kind:     undoJournalEntry,
 		Seq:      seq,
 		Op:       undoOpSetMeta,
-		Phase:    undoPhaseDone,
+		Phase:    phase,
 		Dst:      it.path,
 		IsDir:    it.old.isDir,
 		Attrs:    it.old.attrs & metaAttrMask,
@@ -454,35 +458,6 @@ func metaJournalLine(seq int, it metaItem) undoJournalLine {
 		Mtime:    it.old.times.modified.Format(time.RFC3339Nano),
 		NewMtime: newTimes.modified.Format(time.RFC3339Nano),
 	}
-}
-
-func recordMetaUndoJournal(verb, summary string, changed []metaItem, made []undoJournalLine, status string) (int64, error) {
-	j, err := openUndoJournal(undoRunHeader{
-		Operation:    verb,
-		Summary:      summary,
-		Undoable:     true,
-		Storage:      "in-place",
-		PlannedFiles: int64(len(changed) + len(made)),
-	})
-	if err != nil {
-		return 0, err
-	}
-	lines := make([]undoJournalLine, len(changed), len(changed)+len(made))
-	for i, it := range changed {
-		lines[i] = metaJournalLine(i+1, it)
-	}
-	for _, line := range made {
-		line.Seq = len(lines) + 1
-		lines = append(lines, line)
-	}
-	if err := j.recordEntries(lines); err != nil {
-		_ = j.closeFinish("failed", 0, 0, 0)
-		return 0, err
-	}
-	if err := j.closeFinish(status, int64(len(changed)+len(made)), 0, 0); err != nil {
-		return j.runID, err
-	}
-	return j.runID, nil
 }
 
 // undoSetMetaEntry writes the old attributes and dates back unless the path
@@ -614,28 +589,80 @@ func handleMetaCommand(verb string, args []string, hl *HistoryLogger) error {
 		return nil
 	}
 
+	var j *undoJournalWriter
+	var runID int64
+	if !opts.permanent && len(items)+len(missing) > 0 {
+		opened, jerr := openUndoJournal(undoRunHeader{
+			Operation:    verb,
+			Summary:      targetSummary,
+			Undoable:     true,
+			Storage:      "in-place",
+			PlannedFiles: int64(len(items) + len(missing)),
+		})
+		if jerr != nil {
+			return fmt.Errorf("cannot write undo journal: %w", jerr)
+		}
+		j = opened
+		if len(items) > 0 {
+			intents := make([]undoJournalLine, len(items))
+			for i, it := range items {
+				intents[i] = metaJournalLine(i+1, it, undoPhaseIntent)
+			}
+			if werr := j.recordEntries(intents); werr != nil {
+				_ = j.closeFinish("failed", 0, 0, 0)
+				return fmt.Errorf("cannot write undo journal: %w", werr)
+			}
+		}
+	}
+
 	var changed []metaItem
+	var completions []undoJournalLine
+	if j != nil && len(items) > 0 {
+		completions = make([]undoJournalLine, 0, len(items))
+	}
 	stopped := false
 	made, runErr := opts.createMissing(missing)
-	for _, it := range items {
+	if j != nil && len(made) > 0 {
+		for i := range made {
+			made[i].Seq = len(items) + i + 1
+		}
+		if werr := j.recordCompletions(made); werr != nil && runErr == nil {
+			runErr = fmt.Errorf("cannot write undo journal: %w", werr)
+		}
+	}
+	for i, it := range items {
+		seq := i + 1
 		if runStopRequested() {
 			stopped = true
 			runErr = errRunStopped
+			if j != nil {
+				for k := i; k < len(items); k++ {
+					completions = append(completions, undoJournalLine{Seq: k + 1, Op: undoOpSetMeta, Phase: undoPhaseAborted})
+				}
+			}
 			break
 		}
 		if guardTimeBudgetExpired() {
 			stopped = true
 			runErr = guardBudgetErr(fmt.Sprintf("changed %d of %d item(s)", len(changed), len(items)))
+			if j != nil {
+				for k := i; k < len(items); k++ {
+					completions = append(completions, undoJournalLine{Seq: k + 1, Op: undoOpSetMeta, Phase: undoPhaseAborted})
+				}
+			}
 			break
 		}
 		var werr error
 		if verb == "touch" {
-			werr = writeMetaTimes(it.path, it.times)
+			werr = writeMetaTimesForRun(it.path, it.times)
 		} else {
 			werr = writeMetaAttrs(it.path, it.attrs)
 		}
 		if werr != nil {
 			runItem("failed", it.path, werr.Error())
+			if j != nil {
+				completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpSetMeta, Phase: undoPhaseAborted})
+			}
 			if runErr == nil {
 				runErr = werr
 			}
@@ -647,34 +674,45 @@ func handleMetaCommand(verb string, args []string, hl *HistoryLogger) error {
 			runItem("changed", it.path, "")
 		}
 		changed = append(changed, it)
+		if j != nil {
+			completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpSetMeta, Phase: undoPhaseDone})
+		}
 	}
 
-	var runID int64
 	if len(changed)+len(made) > 0 {
 		if opts.permanent {
 			runData("undoable", false)
 			runData("storage", "none")
 			runUndo(false, "none", 0)
-		} else {
+		} else if j != nil {
 			status := "completed"
 			if stopped {
 				status = "stopped"
 			} else if runErr != nil {
 				status = "partial"
 			}
-			id, jerr := recordMetaUndoJournal(verb, targetSummary, changed, made, status)
-			if jerr != nil && runErr == nil {
-				return fmt.Errorf("cannot write undo journal: %w", jerr)
+			if werr := j.recordCompletions(completions); werr != nil && runErr == nil {
+				runErr = fmt.Errorf("cannot write undo journal: %w", werr)
 			}
-			if id > 0 {
-				runID = id
-				runNumber("runId", runID)
-				runData("runId", runID)
-				runData("undoable", true)
-				runData("storage", "in-place")
-				runUndo(true, "in-place", runID)
+			if cerr := j.closeFinish(status, int64(len(changed)+len(made)), 0, 0); cerr != nil && runErr == nil {
+				runErr = fmt.Errorf("cannot write undo journal: %w", cerr)
 			}
+			runID = j.runID
+			runNumber("runId", runID)
+			runData("runId", runID)
+			runData("undoable", true)
+			runData("storage", "in-place")
+			runUndo(true, "in-place", runID)
 		}
+	} else if j != nil {
+		if len(completions) > 0 {
+			_ = j.recordCompletions(completions)
+		}
+		status := "failed"
+		if stopped {
+			status = "stopped"
+		}
+		_ = j.closeFinish(status, 0, 0, 0)
 	}
 	failed := len(items) - len(changed) + len(missing) - len(made)
 	if stopped {

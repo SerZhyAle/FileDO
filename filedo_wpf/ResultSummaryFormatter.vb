@@ -55,6 +55,7 @@ Public Module ResultSummaryFormatter
         New MetricSpec("knownDamagedFiles", "res_num_known_damaged_files", SummaryUnit.Plain),
         New MetricSpec("unverifiedFiles", "res_num_unverified_files", SummaryUnit.Plain),
         New MetricSpec("onlineOnlyFiles", "res_num_online_only_files", SummaryUnit.Plain),
+        New MetricSpec("onlineOnlyRead", "res_num_online_only_read", SummaryUnit.Plain),
         New MetricSpec("skippedGoodFiles", "res_num_skipped_good_files", SummaryUnit.Plain),
         New MetricSpec("subfolderCount", "res_num_subfolder_count", SummaryUnit.Plain),
         New MetricSpec("shownFolders", "res_num_shown_folders", SummaryUnit.Plain),

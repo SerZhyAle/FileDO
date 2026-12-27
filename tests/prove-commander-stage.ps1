@@ -1677,6 +1677,18 @@ function Start-SweepSession($State, $Combo, $c) {
     return [bool]$State.S
 }
 
+function Test-StageMenuLevelFits([object[]]$Items, [double]$PanelHeight) {
+    if ($Items.Count -le 9) { return @{ Fits = $true; Limit = 9 } }
+    if ($PanelHeight -le 0) { return @{ Fits = $false; Limit = 9 } }
+    $heights = @($Items | ForEach-Object {
+            try { $_.Current.BoundingRectangle.Height } catch { 0.0 }
+        } | Where-Object { $_ -gt 4 -and $_ -lt 200 } | Sort-Object)
+    if ($heights.Count -eq 0) { return @{ Fits = $false; Limit = 9 } }
+    $rowHeight = [double]$heights[[int][Math]::Floor($heights.Count / 2)]
+    $limit = [Math]::Max(4, [int][Math]::Floor($PanelHeight / $rowHeight)) + 2
+    return @{ Fits = ($Items.Count -le $limit); Limit = $limit }
+}
+
 function Invoke-SweepCombo($Combo, $c, [bool]$Menus) {
     $State = [pscustomobject]@{
         S = $null; Lang = $Combo.lang; Dark = ($Combo.theme -eq 'dark'); Starts = 0
@@ -1713,13 +1725,22 @@ function Invoke-SweepCombo($Combo, $c, [bool]$Menus) {
             [void](Start-SweepSession $State $Combo $c)
             $names = $script:ActionNames[$Combo.lang]
             $tops = @(Get-StageElements $State.S.Hwnd 6 3000 | Where-Object { $_.Type -eq 'MenuItem' -and $_.Depth -le 3 } | ForEach-Object { $_.Name })
+            $panelHeight = 0.0
+            $panels = @(Get-StagePanels $State.S.Hwnd 0)
+            if ($panels.Count) {
+                try {
+                    $pr = $panels[0].Element.Current.BoundingRectangle
+                    if (-not [double]::IsInfinity($pr.Height) -and $pr.Height -gt 0) { $panelHeight = [double]$pr.Height }
+                } catch {}
+            }
             $overLimit = [System.Collections.Generic.List[string]]::new()
             foreach ($top in $tops) {
                 $topEl = @(Get-StageElements $State.S.Hwnd 6 3000 | Where-Object { $_.Type -eq 'MenuItem' -and $_.Name -eq $top } | Select-Object -First 1)
                 if (-not $topEl.Count) { continue }
                 [void](Expand-StageElement $topEl[0].Element); Start-Sleep -Milliseconds 400
                 $level1 = @(Get-StageChildren $topEl[0].Element 'MenuItem')
-                if ($level1.Count -ge 10) { $overLimit.Add("menu '$top' has $($level1.Count) direct items") }
+                $fit1 = Test-StageMenuLevelFits $level1 $panelHeight
+                if (-not $fit1.Fits) { $overLimit.Add("menu '$top' has $($level1.Count) direct items (limit $($fit1.Limit))") }
                 foreach ($f in @(Test-StageText $top $Combo.lang)) { $State.Lint.Add("menu '$top': $f") }
                 $targets = [System.Collections.Generic.List[object]]::new()
                 foreach ($el1 in $level1) {
@@ -1728,7 +1749,8 @@ function Invoke-SweepCombo($Combo, $c, [bool]$Menus) {
                     if (Expand-StageElement $el1) {
                         Start-Sleep -Milliseconds 250
                         $level2 = @(Get-StageChildren $el1 'MenuItem')
-                        if ($level2.Count -ge 10) { $overLimit.Add("menu '$top' > '$name1' has $($level2.Count) direct items") }
+                        $fit2 = Test-StageMenuLevelFits $level2 $panelHeight
+                        if (-not $fit2.Fits) { $overLimit.Add("menu '$top' > '$name1' has $($level2.Count) direct items (limit $($fit2.Limit))") }
                         foreach ($el2 in $level2) {
                             $name2 = $el2.Current.Name
                             foreach ($f in @(Test-StageText $name2 $Combo.lang)) { $State.Lint.Add("menu '$top' > '$name1' > '$name2': $f") }

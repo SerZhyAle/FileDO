@@ -29,6 +29,15 @@ $ErrorActionPreference = 'Stop'
 $script:Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $script:KnownTargets = @('cli', 'win', 'commander')
 
+# The shared FileDO wrapper exists only in a repository checkout; the portable package stays native.
+$filedoHelper = Join-Path (Split-Path $PSScriptRoot -Parent) 'filedo-cli.ps1'
+if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\go.mod')) -and (Test-Path -LiteralPath $filedoHelper)) { . $filedoHelper }
+
+function Test-ComparePath([string]$Path) {
+    if (Test-Path Function:\Test-FileDoPath) { return (Test-FileDoPath -Path $Path) }
+    return (Test-Path -LiteralPath $Path)
+}
+
 function Get-PropValue($Obj, [string]$Name, $Default = $null) {
     if ($null -eq $Obj) {
         return $Default
@@ -41,14 +50,14 @@ function Get-PropValue($Obj, [string]$Name, $Default = $null) {
 }
 
 function Resolve-SummaryPath([string]$InputPath) {
-    if (-not (Test-Path -LiteralPath $InputPath)) {
+    if (-not (Test-ComparePath $InputPath)) {
         Write-Host "compare-runs: REFUSED - path not found: $InputPath" -ForegroundColor Yellow
         exit 2
     }
     $item = Get-Item -LiteralPath $InputPath
     if ($item.PSIsContainer) {
         $p = Join-Path $item.FullName 'summary.json'
-        if (-not (Test-Path -LiteralPath $p)) {
+        if (-not (Test-ComparePath $p)) {
             Write-Host "compare-runs: REFUSED - summary.json not found in $InputPath" -ForegroundColor Yellow
             exit 2
         }
@@ -563,9 +572,6 @@ $compareObj = [ordered]@{
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Split-Path -Path $candPath -Parent
 }
-# The shared FileDO wrapper exists only in a repository checkout; the portable package stays native.
-$filedoHelper = Join-Path (Split-Path $PSScriptRoot -Parent) 'filedo-cli.ps1'
-if ((Test-Path -LiteralPath (Join-Path $PSScriptRoot '..\..\go.mod')) -and (Test-Path -LiteralPath $filedoHelper)) { . $filedoHelper }
 if (Test-Path Function:\New-FileDoDirectory) { New-FileDoDirectory -Path $OutDir }
 else { [System.IO.Directory]::CreateDirectory($OutDir) | Out-Null }
 $jsonOut = Join-Path $OutDir 'compare.json'

@@ -87,6 +87,7 @@ Public Module CommanderText
             If SearchTexts.Lookup(key, lang, other) Then Return other
             If JobStripTexts.Lookup(key, lang, other) Then Return other
             If ExternalControlTexts.Lookup(key, lang, other) Then Return other
+            If PersonalTexts.Lookup(key, lang, other) Then Return other
             If DeclaredActionTexts.Lookup(key, lang, other) Then Return other
             Return key
         End If
@@ -144,6 +145,7 @@ Public Module CommanderText
         missing.AddRange(BranchViewTexts.Missing())
         missing.AddRange(SearchTexts.Missing())
         missing.AddRange(ExternalControlTexts.Missing())
+        missing.AddRange(PersonalTexts.Missing())
         missing.AddRange(MultiRenameTexts.Missing())
         missing.AddRange(DuplicateTexts.Missing())
         missing.AddRange(ChecksumTexts.Missing())

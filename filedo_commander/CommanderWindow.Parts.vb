@@ -116,7 +116,7 @@ Partial Public NotInheritable Class CommanderWindow
     Private Function FocusedTabButton() As Button
         Dim button = TryCast(Keyboard.FocusedElement, Button)
         If button Is Nothing Then Return Nothing
-        Return If(ReferenceEquals(button.Parent, ActiveHost.TabStrip), button, Nothing)
+        Return If(ReferenceEquals(button.Parent, LeftHost.TabStrip) OrElse ReferenceEquals(button.Parent, RightHost.TabStrip), button, Nothing)
     End Function
 
     Friend ReadOnly Property TabStripFocused As Boolean
@@ -143,7 +143,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' A key while a tab has the focus: Left and Right step the tabs, Esc returns to the list; Enter and
     ' Space stay with the button. True when the key was used.
-    Private Function TabStripKey(key As Key, modifiers As ModifierKeys) As Boolean
+    Friend Function TabStripKey(key As Key, modifiers As ModifierKeys) As Boolean
         If modifiers = ModifierKeys.None Then
             Select Case key
                 Case Key.Left, Key.Right

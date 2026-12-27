@@ -193,8 +193,8 @@ func TestQueryGitEnrichedAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("queryGit clean: %v", err)
 	}
-	if dirty, _ := data["dirty"].(bool); dirty {
-		t.Errorf("dirty = true on clean committed file, want false")
+	if dirty, ok := data["dirty"].(bool); !ok || dirty || len(data) != 6 || data["gitStatus"] != "history" || data["path"] != sample || len(data["commits"].([]queryGitCommit)) != 1 {
+		t.Errorf("unexpected clean answer: %#v", data)
 	}
 	if root, _ := data["repoRoot"].(string); !strings.EqualFold(filepath.Clean(root), filepath.Clean(dir)) {
 		t.Errorf("repoRoot = %q, want %q", root, dir)
@@ -216,6 +216,34 @@ func TestQueryGitEnrichedAndCounts(t *testing.T) {
 	}
 	if dirty, _ := data["dirty"].(bool); !dirty {
 		t.Errorf("dirty = false on modified file, want true")
+	}
+
+	checkUnknown := func(reason string) {
+		t.Helper()
+		resetRunOutcome()
+		got, lines, err := queryGit(context.Background(), []string{"--", sample})
+		if _, known := got["dirty"]; err != nil || known || got["dirtyReason"] != reason ||
+			got["gitStatus"] != "history" || len(lines) == 0 || strings.Contains(lines[0], "clean") {
+			t.Fatalf("want unknown (%s), got %v %v %v", reason, got, lines, err)
+		}
+	}
+	runGit("config", "status.showUntrackedFiles", "invalid")
+	checkUnknown("status-failed")
+	runGit("config", "--unset", "status.showUntrackedFiles")
+	if err := os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("sample.txt filter=probe\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit("config", "core.fsmonitor", "echo monitor >monitor.marker")
+	runGit("config", "filter.probe.clean", "echo filter >filter.marker; cat")
+	checkUnknown("repository-filter")
+	runGit("config", "--unset", "filter.probe.clean")
+	runGit("config", "--file", ".git/extra", "filter.probe.process", "echo filter >filter.marker")
+	runGit("config", "include.path", "extra")
+	checkUnknown("repository-filter")
+	for _, name := range []string{"monitor.marker", "filter.marker"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("unexpected marker %s: %v", name, err)
+		}
 	}
 }
 

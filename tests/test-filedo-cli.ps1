@@ -52,6 +52,85 @@ $env:FILEDO_CLI_PROBE_CACHE = Join-Path $scratch 'probe-cache.tsv'
 Remove-Item Env:FILEDO_CLI_DISABLE -ErrorAction SilentlyContinue
 Reset-FileDoCliCache
 
+function Start-TestHttpServer {
+    $tcp = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $tcp.Start()
+    $port = $tcp.LocalEndpoint.Port
+    $tcp.Stop()
+
+    $prefix = "http://127.0.0.1:$port/"
+    $listener = [Net.HttpListener]::new()
+    $listener.Prefixes.Add($prefix)
+    $listener.Start()
+
+    $ps = [PowerShell]::Create()
+    $null = $ps.AddScript({
+        param($l)
+        while ($l.IsListening) {
+            try { $ctx = $l.GetContext() } catch { break }
+            try {
+                $path = $ctx.Request.Url.AbsolutePath
+                $res = $ctx.Response
+                if ($path -eq '/ok') {
+                    $bytes = [Text.Encoding]::UTF8.GetBytes("hello-fetch-1598`n")
+                    $res.StatusCode = 200
+                    $res.ContentType = 'text/plain; charset=utf-8'
+                    $res.ContentLength64 = $bytes.Length
+                    if ($ctx.Request.HttpMethod -ne 'HEAD') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
+                } elseif ($path -eq '/bin') {
+                    $bytes = [Text.Encoding]::UTF8.GetBytes("ABCDEF0123456789  FileDO.zip`n")
+                    $res.StatusCode = 200
+                    $res.ContentType = 'application/octet-stream'
+                    $res.ContentLength64 = $bytes.Length
+                    if ($ctx.Request.HttpMethod -ne 'HEAD') { $res.OutputStream.Write($bytes, 0, $bytes.Length) }
+                } elseif ($path -eq '/redir') {
+                    $res.StatusCode = 302
+                    $res.Headers.Add('Location', '/ok')
+                } elseif ($path -eq '/head405') {
+                    if ($ctx.Request.HttpMethod -eq 'HEAD') {
+                        $res.StatusCode = 405
+                    } else {
+                        $bytes = [Text.Encoding]::UTF8.GetBytes('get-only')
+                        $res.StatusCode = 200
+                        $res.ContentType = 'text/plain; charset=utf-8'
+                        $res.ContentLength64 = $bytes.Length
+                        $res.OutputStream.Write($bytes, 0, $bytes.Length)
+                    }
+                } else {
+                    $res.StatusCode = 404
+                }
+                $res.Close()
+            } catch {
+                try { $ctx.Response.Abort() } catch { }
+            }
+        }
+    }).AddArgument($listener)
+    $async = $ps.BeginInvoke()
+
+    return [pscustomobject]@{
+        Prefix   = $prefix
+        Listener = $listener
+        Runspace = $ps
+        Async    = $async
+    }
+}
+
+function Stop-TestHttpServer($Server) {
+    if ($null -eq $Server) { return }
+    try { $Server.Listener.Stop() } catch { }
+    try { $Server.Listener.Close() } catch { }
+    try { $null = $Server.Runspace.EndInvoke($Server.Async) } catch { }
+    try { $Server.Runspace.Dispose() } catch { }
+}
+
+function Get-ClosedLoopbackPort {
+    $tcp = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $tcp.Start()
+    $port = $tcp.LocalEndpoint.Port
+    $tcp.Stop()
+    return $port
+}
+
 try {
     [void][IO.Directory]::CreateDirectory($scratch)
     $srcDir = Join-Path $scratch 'src'
@@ -67,9 +146,10 @@ try {
     # 1. Capability probing
     $cli = Resolve-FileDoCli
     Check 'Resolve-FileDoCli finds filedo.exe' ($null -ne $cli -and (Test-Path -LiteralPath $cli.Exe -PathType Leaf))
-    foreach ($op in @('hash', 'copy', 'delete', 'backup', 'query processes', 'wait')) {
+    foreach ($op in @('hash', 'copy', 'delete', 'backup', 'query processes', 'wait', 'exists', 'archive extract', 'fetch check', 'fetch get')) {
         Check "Capability '$op' discovered" (Test-FileDoCliOperation $op)
     }
+    Check "Option 'exists --resolve' discovered" (Test-FileDoCliOption -Operation 'exists' -Option '--resolve')
 
     # 1b. An existence question is answered by FileDO without a probe (FILEDO-1461)
     Reset-FileDoCliCache
@@ -382,6 +462,76 @@ while ($null -ne ($line = $reader.ReadLine())) {
         $env:PATH = $savedPath
     }
 
+    # 5d. Resolve-FileDoPath, Export-FileDoZipEntry, Get-FileDoUrlStatus, Get-FileDoUrlFile, Get-FileDoUrlText (FILEDO-1598)
+    $savedStats1598 = $env:FILEDO_CLI_STATS_LOG
+    $stats1598 = Join-Path $scratch 'stats-1598.jsonl'
+    $httpSrv = Start-TestHttpServer
+    $closedPort = Get-ClosedLoopbackPort
+    try {
+        $env:FILEDO_CLI_STATS_LOG = $stats1598
+        $relTarget = Join-Path $srcDir 'nested\..\alpha.txt'
+        $savedExit1598 = $global:LASTEXITCODE
+        $global:LASTEXITCODE = 42
+        $resolvedFile = Resolve-FileDoPath -Path $relTarget
+        $exitKept1598 = ($global:LASTEXITCODE -eq 42)
+        $global:LASTEXITCODE = $savedExit1598
+        $nativeResolved = (Resolve-Path -LiteralPath $relTarget).Path
+        Check 'Resolve-FileDoPath matches native on relative path' ($resolvedFile -ceq $nativeResolved) "got=$resolvedFile want=$nativeResolved"
+        Check 'Resolve-FileDoPath resolves folder path' ((Resolve-FileDoPath -Path $srcDir) -ceq (Resolve-Path -LiteralPath $srcDir).Path)
+        Check 'Resolve-FileDoPath preserves LASTEXITCODE' $exitKept1598
+        $resolveMissingThrew = $false
+        try { $null = Resolve-FileDoPath -Path (Join-Path $scratch 'missing-1598.txt') } catch { $resolveMissingThrew = $true }
+        Check 'Resolve-FileDoPath throws on missing path' $resolveMissingThrew
+
+        $extNested = Join-Path $scratch 'ext-1598\deep\beta.txt'
+        Export-FileDoZipEntry -Path $plainZip -Entry 'nested/beta.txt' -Destination $extNested
+        Check 'Export-FileDoZipEntry extracts nested entry creating parent dir' ([IO.File]::Exists($extNested) -and [IO.File]::ReadAllText($extNested).Trim() -ceq 'beta-content')
+        [IO.File]::WriteAllText($extNested, 'stale-1598', [Text.UTF8Encoding]::new($false))
+        Export-FileDoZipEntry -Path $plainZip -Entry 'nested/beta.txt' -Destination $extNested
+        Check 'Export-FileDoZipEntry overwrites existing file (--no-undo --replace)' ([IO.File]::ReadAllText($extNested).Trim() -ceq 'beta-content')
+        $extNupkg = Join-Path $scratch 'sample-1598.nupkg'
+        [IO.File]::Copy($plainZip, $extNupkg)
+        $extNupkgOut = Join-Path $scratch 'ext-1598\from-nupkg.txt'
+        Export-FileDoZipEntry -Path $extNupkg -Entry 'nested/beta.txt' -Destination $extNupkgOut
+        Check 'Export-FileDoZipEntry extracts from .nupkg archive' ([IO.File]::Exists($extNupkgOut) -and [IO.File]::ReadAllText($extNupkgOut).Trim() -ceq 'beta-content')
+        $extMissingOut = Join-Path $scratch 'ext-1598\nope.txt'
+        $extMissingThrew = $false
+        try { Export-FileDoZipEntry -Path $plainZip -Entry 'nope/missing.txt' -Destination $extMissingOut } catch { $extMissingThrew = $true }
+        Check 'Export-FileDoZipEntry throws on missing entry without writing' ($extMissingThrew -and -not [IO.File]::Exists($extMissingOut))
+
+        $p = $httpSrv.Prefix
+        Check 'Get-FileDoUrlStatus HTTP 200' ((Get-FileDoUrlStatus -Url "${p}ok" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Get-FileDoUrlStatus HTTP 404' ((Get-FileDoUrlStatus -Url "${p}404" -MaxRedirects 5 -Timeout '5s') -eq 404)
+        Check 'Get-FileDoUrlStatus follows 302 redirect' ((Get-FileDoUrlStatus -Url "${p}redir" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Get-FileDoUrlStatus retries GET on HEAD 405' ((Get-FileDoUrlStatus -Url "${p}head405" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Get-FileDoUrlStatus returns 0 on unreachable port' ((Get-FileDoUrlStatus -Url "http://127.0.0.1:$closedPort/" -Timeout '2s') -eq 0)
+
+        $dlFile = Join-Path $scratch 'dl-1598\ok.txt'
+        Get-FileDoUrlFile -Url "${p}ok" -Destination $dlFile -MaxRedirects 5 -Timeout '5s'
+        Check 'Get-FileDoUrlFile downloads HTTP 200' ([IO.File]::Exists($dlFile) -and [IO.File]::ReadAllText($dlFile) -ceq "hello-fetch-1598`n")
+        [IO.File]::WriteAllText($dlFile, 'old-download', [Text.UTF8Encoding]::new($false))
+        Get-FileDoUrlFile -Url "${p}ok" -Destination $dlFile -MaxRedirects 5 -Timeout '5s'
+        Check 'Get-FileDoUrlFile overwrites existing file' ([IO.File]::ReadAllText($dlFile) -ceq "hello-fetch-1598`n")
+        $dl404 = Join-Path $scratch 'dl-1598\missing.txt'
+        $dl404Threw = $false
+        try { Get-FileDoUrlFile -Url "${p}404" -Destination $dl404 -MaxRedirects 5 -Timeout '5s' } catch { $dl404Threw = $true }
+        Check 'Get-FileDoUrlFile throws on HTTP 404 without writing' ($dl404Threw -and -not [IO.File]::Exists($dl404))
+
+        Check 'Get-FileDoUrlText downloads text/plain' ((Get-FileDoUrlText -Url "${p}ok" -MaxRedirects 5 -Timeout '5s') -ceq "hello-fetch-1598`n")
+        Check 'Get-FileDoUrlText downloads octet-stream' ((Get-FileDoUrlText -Url "${p}bin" -MaxRedirects 5 -Timeout '5s') -ceq "ABCDEF0123456789  FileDO.zip`n")
+        $txt404Threw = $false
+        try { $null = Get-FileDoUrlText -Url "${p}404" -MaxRedirects 5 -Timeout '5s' } catch { $txt404Threw = $true }
+        Check 'Get-FileDoUrlText throws on HTTP 404' $txt404Threw
+
+        $rows1598 = @(Get-Content -LiteralPath $stats1598 | ForEach-Object { $_ | ConvertFrom-Json })
+        foreach ($st in @('path-resolve', 'archive-extract', 'fetch-check', 'fetch-get')) {
+            Check "Telemetry records step '$st' via filedo" (@($rows1598 | Where-Object { $_.step -eq $st -and $_.way -eq 'filedo' }).Count -gt 0)
+        }
+    } finally {
+        Stop-TestHttpServer $httpSrv
+        $env:FILEDO_CLI_STATS_LOG = $savedStats1598
+    }
+
     # 6. Process detection (must pass without falling back or emitting friction)
     $procProbe = Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--name', 'pwsh.exe')
     Check 'Invoke-FileDoJson query processes succeeds cleanly' ($procProbe.Ok -and -not $procProbe.Friction -and @($procProbe.Json.data.processes).Count -gt 0) $procProbe.Friction
@@ -426,6 +576,63 @@ while ($null -ne ($line = $reader.ReadLine())) {
     Check 'Fallback Test-FileDoProcessRunning detects pwsh' (Test-FileDoProcessRunning -Name 'pwsh')
     Remove-FileDoItem -Path $fbCopy -Permanent
     Check 'Fallback Remove-FileDoItem deletes file' (-not (Test-Path -LiteralPath $fbCopy))
+
+    # 9b. Native fallback for FILEDO-1598 helpers
+    $savedStatsFb = $env:FILEDO_CLI_STATS_LOG
+    $statsFb = Join-Path $scratch 'stats-1598-fb.jsonl'
+    $httpSrvFb = Start-TestHttpServer
+    $closedPortFb = Get-ClosedLoopbackPort
+    try {
+        $env:FILEDO_CLI_STATS_LOG = $statsFb
+        $relTargetFb = Join-Path $srcDir 'nested\..\alpha.txt'
+        Check 'Fallback Resolve-FileDoPath matches native' ((Resolve-FileDoPath -Path $relTargetFb) -ceq (Resolve-Path -LiteralPath $relTargetFb).Path)
+        $fbResMissing = $false
+        try { $null = Resolve-FileDoPath -Path (Join-Path $scratch 'missing-1598-fb.txt') } catch { $fbResMissing = $true }
+        Check 'Fallback Resolve-FileDoPath throws on missing path' $fbResMissing
+
+        $fbExt = Join-Path $scratch 'ext-1598-fb\deep\beta.txt'
+        Export-FileDoZipEntry -Path $plainZip -Entry 'nested/beta.txt' -Destination $fbExt
+        Check 'Fallback Export-FileDoZipEntry extracts nested entry' ([IO.File]::Exists($fbExt) -and [IO.File]::ReadAllText($fbExt).Trim() -ceq 'beta-content')
+        [IO.File]::WriteAllText($fbExt, 'stale-fb', [Text.UTF8Encoding]::new($false))
+        Export-FileDoZipEntry -Path $plainZip -Entry 'nested/beta.txt' -Destination $fbExt
+        Check 'Fallback Export-FileDoZipEntry overwrites existing file' ([IO.File]::ReadAllText($fbExt).Trim() -ceq 'beta-content')
+        $fbExtMiss = Join-Path $scratch 'ext-1598-fb\nope.txt'
+        $fbExtMissThrew = $false
+        try { Export-FileDoZipEntry -Path $plainZip -Entry 'nope/missing.txt' -Destination $fbExtMiss } catch { $fbExtMissThrew = $true }
+        Check 'Fallback Export-FileDoZipEntry throws on missing entry' ($fbExtMissThrew -and -not [IO.File]::Exists($fbExtMiss))
+
+        $pf = $httpSrvFb.Prefix
+        Check 'Fallback Get-FileDoUrlStatus HTTP 200' ((Get-FileDoUrlStatus -Url "${pf}ok" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Fallback Get-FileDoUrlStatus HTTP 404' ((Get-FileDoUrlStatus -Url "${pf}404" -MaxRedirects 5 -Timeout '5s') -eq 404)
+        Check 'Fallback Get-FileDoUrlStatus follows 302 redirect' ((Get-FileDoUrlStatus -Url "${pf}redir" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Fallback Get-FileDoUrlStatus retries GET on HEAD 405' ((Get-FileDoUrlStatus -Url "${pf}head405" -MaxRedirects 5 -Timeout '5s') -eq 200)
+        Check 'Fallback Get-FileDoUrlStatus returns 0 on unreachable port' ((Get-FileDoUrlStatus -Url "http://127.0.0.1:$closedPortFb/" -Timeout '2s') -eq 0)
+
+        $fbDl = Join-Path $scratch 'dl-1598-fb\ok.txt'
+        Get-FileDoUrlFile -Url "${pf}ok" -Destination $fbDl -MaxRedirects 5 -Timeout '5s'
+        Check 'Fallback Get-FileDoUrlFile downloads HTTP 200' ([IO.File]::Exists($fbDl) -and [IO.File]::ReadAllText($fbDl) -ceq "hello-fetch-1598`n")
+        [IO.File]::WriteAllText($fbDl, 'old-fb', [Text.UTF8Encoding]::new($false))
+        Get-FileDoUrlFile -Url "${pf}ok" -Destination $fbDl -MaxRedirects 5 -Timeout '5s'
+        Check 'Fallback Get-FileDoUrlFile overwrites existing file' ([IO.File]::ReadAllText($fbDl) -ceq "hello-fetch-1598`n")
+        $fbDl404 = Join-Path $scratch 'dl-1598-fb\missing.txt'
+        $fbDl404Threw = $false
+        try { Get-FileDoUrlFile -Url "${pf}404" -Destination $fbDl404 -MaxRedirects 5 -Timeout '5s' } catch { $fbDl404Threw = $true }
+        Check 'Fallback Get-FileDoUrlFile throws on HTTP 404' ($fbDl404Threw -and -not [IO.File]::Exists($fbDl404))
+
+        Check 'Fallback Get-FileDoUrlText downloads text/plain' ((Get-FileDoUrlText -Url "${pf}ok" -MaxRedirects 5 -Timeout '5s') -ceq "hello-fetch-1598`n")
+        Check 'Fallback Get-FileDoUrlText downloads octet-stream' ((Get-FileDoUrlText -Url "${pf}bin" -MaxRedirects 5 -Timeout '5s') -ceq "ABCDEF0123456789  FileDO.zip`n")
+        $fbTxt404Threw = $false
+        try { $null = Get-FileDoUrlText -Url "${pf}404" -MaxRedirects 5 -Timeout '5s' } catch { $fbTxt404Threw = $true }
+        Check 'Fallback Get-FileDoUrlText throws on HTTP 404' $fbTxt404Threw
+
+        $rowsFb = @(Get-Content -LiteralPath $statsFb | ForEach-Object { $_ | ConvertFrom-Json })
+        foreach ($st in @('path-resolve', 'archive-extract', 'fetch-check', 'fetch-get')) {
+            Check "Telemetry records step '$st' via fallback (disabled)" (@($rowsFb | Where-Object { $_.step -eq $st -and $_.way -eq 'fallback' -and $_.reason -eq 'disabled' }).Count -gt 0)
+        }
+    } finally {
+        Stop-TestHttpServer $httpSrvFb
+        $env:FILEDO_CLI_STATS_LOG = $savedStatsFb
+    }
     }
     if ($Parity) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -441,6 +648,9 @@ while ($null -ne ($line = $reader.ReadLine())) {
     [IO.File]::WriteAllText((Join-Path $scratch 'new.txt'), 'gamma')
     $cmpZip = Join-Path $scratch 'cmp.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($srcDir, $cmpZip)
+    $parityHttp = Start-TestHttpServer
+    try {
+    $pp = $parityHttp.Prefix
 
     $steps = [ordered]@{
         'list'          = { (Get-FileDoListing -Path $srcDir) -join '|' }
@@ -461,6 +671,20 @@ while ($null -ne ($line = $reader.ReadLine())) {
         }
         'archive-list'  = { (@(Get-FileDoZipEntry -Path $cmpZip) | ForEach-Object { "$($_.Name.Replace('\', '/')):$($_.Length)" } | Sort-Object) -join '|' }
         'archive-text'  = { [string](Get-FileDoZipEntryText -Path $cmpZip -Entry 'alpha.txt') }
+        'path-resolve'  = { [string](Resolve-FileDoPath -Path (Join-Path $srcDir 'nested\..\alpha.txt')) }
+        'archive-extract' = {
+            $out = Join-Path $scratch "extract-$mode\sub\beta.txt"
+            Export-FileDoZipEntry -Path $cmpZip -Entry 'nested/beta.txt' -Destination $out
+            [IO.File]::ReadAllText($out)
+        }
+        'fetch-check-200' = { [string](Get-FileDoUrlStatus -Url "${pp}ok" -MaxRedirects 5 -Timeout '5s') }
+        'fetch-check-404' = { [string](Get-FileDoUrlStatus -Url "${pp}404" -MaxRedirects 5 -Timeout '5s') }
+        'fetch-get-file'  = {
+            $out = Join-Path $scratch "dl-$mode.txt"
+            Get-FileDoUrlFile -Url "${pp}ok" -Destination $out -MaxRedirects 5 -Timeout '5s'
+            [IO.File]::ReadAllText($out)
+        }
+        'fetch-get-text'  = { [string](Get-FileDoUrlText -Url "${pp}bin" -MaxRedirects 5 -Timeout '5s') }
         'text-info'     = { [string]@((Get-FileDoTextInfo -Path $srcDir).files).Count }
         'replace-text'  = {
             $t = Join-Path $scratch "rt-$mode.txt"; [IO.File]::WriteAllText($t, "beta beta`n")
@@ -491,6 +715,9 @@ while ($null -ne ($line = $reader.ReadLine())) {
     $env:FILEDO_CLI_STATS_LOG = Join-Path $scratch 'no-such-dir-is-a-file'
     [void][IO.Directory]::CreateDirectory($env:FILEDO_CLI_STATS_LOG)
     Check 'An unwritable statistics log does not fail the caller' (Wait-FileDoPath -Path $f1 -Condition exists -Timeout '1s')
+    } finally {
+        Stop-TestHttpServer $parityHttp
+    }
     }
 } finally {
     $env:FILEDO_CLI_STATS_LOG = $savedStats

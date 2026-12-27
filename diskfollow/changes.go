@@ -138,7 +138,7 @@ func (f *Follower) count(rec diskvolume.Record) (c FolderChange) {
 		o.moving = true
 		c.MovedOut++
 	}
-	if rec.Reason&diskvolume.ReasonClose != 0 {
+	if rec.Reason&diskvolume.ReasonClose != 0 || o == (openFile{}) {
 		delete(f.opened, rec.File)
 	} else {
 		if f.opened == nil {

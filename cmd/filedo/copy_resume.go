@@ -66,6 +66,7 @@ type copyResumeState struct {
 	PartialPath       string    `json:"partialPath"`
 	SourceSize        int64     `json:"sourceSize"`
 	SourceModUnixNano int64     `json:"sourceModUnixNano"`
+	SourceChangeTime  int64     `json:"sourceChangeTime,omitempty"`
 	SourceVolSerial   uint32    `json:"sourceVolSerial,omitempty"`
 	SourceFileIndex   uint64    `json:"sourceFileIndex,omitempty"`
 	HasSourceID       bool      `json:"hasSourceId,omitempty"`
@@ -234,6 +235,7 @@ func prepareCopyResume(src string, info os.FileInfo, dst string) copyResumePlan 
 		SourceModUnixNano: info.ModTime().UnixNano(),
 	}
 	if fidErr == nil {
+		fresh.SourceChangeTime = fid.ChangeTime
 		fresh.SourceVolSerial = fid.VolSerial
 		fresh.SourceFileIndex = fid.FileIndex
 		fresh.HasSourceID = true
@@ -289,6 +291,8 @@ func prepareCopyResume(src string, info os.FileInfo, dst string) copyResumePlan 
 		srcMismatch = "modification time changed"
 	case st.HasSourceID && fidErr == nil && (st.SourceVolSerial != fid.VolSerial || st.SourceFileIndex != fid.FileIndex):
 		srcMismatch = "file identity changed"
+	case st.SourceChangeTime != 0 && fidErr == nil && fid.ChangeTime != 0 && st.SourceChangeTime != fid.ChangeTime:
+		srcMismatch = "change time changed"
 	}
 	if srcMismatch == "" {
 		headHash, herr := hashFileRange(src, 0, st.HeadSampleLen)

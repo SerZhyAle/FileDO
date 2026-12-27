@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +28,8 @@ import (
 //	            --timeout <dur> [--poll <dur>] [--json] [nohist]
 //	filedo wait --device <text> [--exists | --absent] --timeout <dur> [--poll <dur>]
 //	filedo wait --name <exe> [--exists | --absent] --timeout <dur> [--poll <dur>]
-//	filedo wait --port <host:port|port> [--closed | --absent] [--probe-timeout <dur>] --timeout <dur> [--poll <dur>]
+//	filedo wait --port <host:port|port> [--closed | --absent] [--probe-timeout <dur>] [--while-pid <N>] --timeout <dur> [--poll <dur>]
+//	filedo wait --listen-pid <N> --timeout <dur> [--poll <dur>]
 //	filedo wait --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>] --timeout <dur> [--poll <dur>]
 //	filedo wait --for <dur> [--json] [nohist]
 //
@@ -61,11 +64,15 @@ const (
 
 // Test seams for deterministic unit tests.
 var (
-	waitNowFn            = time.Now
-	waitIsNetworkPathFn  = waitIsNetworkPath
-	waitProbeUnlockedFn  = waitProbeUnlocked
-	waitFindHoldersFn    = waitFindFileHolders
-	waitOpenSharedReadFn = waitOpenSharedRead
+	waitNowFn             = time.Now
+	waitIsNetworkPathFn   = waitIsNetworkPath
+	waitProbeUnlockedFn   = waitProbeUnlocked
+	waitFindHoldersFn     = waitFindFileHolders
+	waitOpenSharedReadFn  = waitOpenSharedRead
+	waitOpenProcessFn     = waitOpenProcess
+	waitProcessExitCodeFn = waitProcessExitCode
+	waitCloseHandleFn     = windows.CloseHandle
+	waitSleepOrSignalFn   = waitSleepOrSignal
 )
 
 type waitFileCond string
@@ -87,6 +94,9 @@ type waitOpts struct {
 	fromStart      bool
 	hasPID         bool
 	pid            uint32
+	pids           []uint32
+	pidAny         bool
+	pidAll         bool
 	device         string
 	name           string
 	portRaw        string
@@ -94,6 +104,10 @@ type waitOpts struct {
 	portClosed     bool
 	probeTimeout   time.Duration
 	hasProbeTO     bool
+	hasWhilePID    bool
+	whilePID       uint32
+	hasListenPID   bool
+	listenPID      uint32
 	url            string
 	statuses       []int
 	hasStatuses    bool
@@ -102,6 +116,7 @@ type waitOpts struct {
 	requestTimeout time.Duration
 	hasRequestTO   bool
 	allowMissing   bool
+	hasDelay       bool
 	delay          time.Duration
 	timeout        time.Duration
 	hasTimeout     bool
@@ -120,6 +135,48 @@ type waitLastState struct {
 	BytesScanned   *int64       `json:"bytesScanned,omitempty"`
 	ProcessRunning *bool        `json:"processRunning,omitempty"`
 	Summary        string       `json:"summary"`
+}
+
+type waitProcessEntry struct {
+	PID      uint32 `json:"pid"`
+	Status   string `json:"status"`
+	ExitCode *int   `json:"exitCode,omitempty"`
+	Error    string `json:"error,omitempty"`
+	handle   windows.Handle
+}
+
+// parseWaitDelay parses a non-negative delay for --for (0, 0s, 0ms, 500ms, 2m, 1d).
+// Other duration options keep parseWaitDuration so they stay strictly positive.
+func parseWaitDelay(raw string) (time.Duration, error) {
+	s := strings.TrimSpace(strings.ToLower(raw))
+	if s == "" {
+		return 0, fmt.Errorf("empty duration")
+	}
+	if strings.HasPrefix(s, "-") {
+		return 0, fmt.Errorf("duration must not be negative, got %q", raw)
+	}
+	if strings.HasSuffix(s, "d") && len(s) > 1 {
+		numStr := strings.TrimSuffix(s, "d")
+		if v, err := strconv.ParseFloat(numStr, 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			if v < 0 {
+				return 0, fmt.Errorf("duration must not be negative, got %q", raw)
+			}
+			return time.Duration(v * float64(24*time.Hour)), nil
+		}
+	}
+	if d, err := time.ParseDuration(s); err == nil {
+		if d < 0 {
+			return 0, fmt.Errorf("duration must not be negative, got %q", raw)
+		}
+		return d, nil
+	}
+	if v, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
+		if v < 0 {
+			return 0, fmt.Errorf("duration must not be negative, got %q", raw)
+		}
+		return time.Duration(v * float64(time.Second)), nil
+	}
+	return 0, fmt.Errorf("invalid duration %q (use e.g. 0s, 500ms, 10s, 2m)", raw)
 }
 
 // parseWaitDuration parses a positive duration. Accepts standard Go durations
@@ -196,11 +253,12 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				if err != nil {
 					return nil, err
 				}
-				d, err := parseWaitDuration(v)
+				d, err := parseWaitDelay(v)
 				if err != nil {
 					return nil, exitClassf(10, "%s: %v", key, err)
 				}
 				o.delay = d
+				o.hasDelay = true
 				continue
 
 			case "--poll", "-poll", "--interval", "-interval":
@@ -304,11 +362,25 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				o.contains = append(o.contains, v)
 				continue
 
-			case "--from-start", "-from-start", "--all", "-all":
+			case "--from-start", "-from-start":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
 				}
 				o.fromStart = true
+				continue
+
+			case "--all", "-all":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.pidAll = true
+				continue
+
+			case "--any", "-any":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.pidAny = true
 				continue
 
 			case "--allow-missing", "-allow-missing":
@@ -327,8 +399,28 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 				if err != nil || n == 0 {
 					return nil, exitClassf(10, "%s expects a positive process id, not %q", key, v)
 				}
+				pid := uint32(n)
+				if !slices.Contains(o.pids, pid) {
+					o.pids = append(o.pids, pid)
+				}
 				o.hasPID = true
-				o.pid = uint32(n)
+				o.pid = o.pids[0]
+				continue
+
+			case "--while-pid", "-while-pid", "--listen-pid", "-listen-pid":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				n, err := strconv.ParseUint(strings.TrimSpace(v), 10, 32)
+				if err != nil || n == 0 {
+					return nil, exitClassf(10, "%s expects a positive process id, not %q", key, v)
+				}
+				if strings.HasSuffix(key, "-while-pid") {
+					o.whilePID, o.hasWhilePID = uint32(n), true
+				} else {
+					o.listenPID, o.hasListenPID = uint32(n), true
+				}
 				continue
 
 			case "--name", "-name":
@@ -449,10 +541,10 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 		positionals = append(positionals, tok)
 	}
 
-	if o.delay > 0 {
-		if o.fileCond != waitCondNone || o.hasPID || o.device != "" || o.name != "" ||
+	if o.hasDelay {
+		if o.fileCond != waitCondNone || o.hasPID || o.pidAny || o.pidAll || o.device != "" || o.name != "" ||
 			o.portRaw != "" || o.url != "" || o.portClosed || o.hasProbeTO ||
-			o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO ||
+			o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO || o.hasWhilePID || o.hasListenPID ||
 			len(positionals) > 0 || o.fromStart || o.allowMissing || o.hasTimeout || o.hasPoll {
 			return nil, exitClassf(10, "wait --for is a plain delay; it takes no path, condition, --timeout or --poll")
 		}
@@ -460,6 +552,17 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 	}
 	if !o.hasTimeout {
 		return nil, exitClassf(10, "wait requires --timeout <duration> (for example --timeout 30s); endless waiting is not allowed")
+	}
+	if o.hasWhilePID && (o.portRaw == "" || o.url != "" || o.hasListenPID) {
+		return nil, exitClassf(10, "--while-pid applies only with --port")
+	}
+	if o.hasListenPID {
+		if o.portRaw != "" || o.url != "" || o.portClosed || o.hasProbeTO || o.hasStatuses || o.method != "" || o.noFollow || o.hasRequestTO ||
+			o.device != "" || o.name != "" || o.hasPID || o.pidAny || o.pidAll || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+			o.fileCond != waitCondNone {
+			return nil, exitClassf(10, "wait --listen-pid goes only with --timeout and --poll")
+		}
+		return o, nil
 	}
 	if o.portRaw != "" && o.url != "" {
 		return nil, exitClassf(10, "wait --port and wait --url cannot be combined")
@@ -471,28 +574,41 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 		return nil, exitClassf(10, "--status, --method, --no-follow and --request-timeout apply only with --url")
 	}
 	if o.portRaw != "" {
-		if o.device != "" || o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+		if o.device != "" || o.name != "" || o.hasPID || o.pidAny || o.pidAll || len(positionals) > 0 || o.fromStart || o.allowMissing ||
 			o.fileCond != waitCondNone && o.fileCond != waitCondAbsent {
-			return nil, exitClassf(10, "wait --port goes only with --closed, --absent, --probe-timeout, --timeout and --poll")
+			return nil, exitClassf(10, "wait --port goes only with --closed, --absent, --probe-timeout, --while-pid, --timeout and --poll")
 		}
 		return o, nil
 	}
 	if o.url != "" {
-		if o.device != "" || o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+		if o.device != "" || o.name != "" || o.hasPID || o.pidAny || o.pidAll || len(positionals) > 0 || o.fromStart || o.allowMissing ||
 			o.fileCond != waitCondNone {
 			return nil, exitClassf(10, "wait --url goes only with --status, --method, --no-follow, --request-timeout, --timeout and --poll")
 		}
 		return o, nil
 	}
 	if o.device != "" || o.name != "" {
-		if o.device != "" && o.name != "" || o.hasPID || len(positionals) > 0 || o.fromStart || o.allowMissing ||
+		if o.device != "" && o.name != "" || o.hasPID || o.pidAny || o.pidAll || len(positionals) > 0 || o.fromStart || o.allowMissing ||
 			o.fileCond != waitCondNone && o.fileCond != waitCondExists && o.fileCond != waitCondAbsent {
 			return nil, exitClassf(10, "wait --device and wait --name go only with --exists, --absent, --timeout and --poll")
 		}
 		return o, nil
 	}
+	if o.pidAny && o.pidAll {
+		return nil, exitClassf(10, "--any and --all cannot be combined")
+	}
+	if o.pidAny && !o.hasPID {
+		return nil, exitClassf(10, "--any applies only with --pid")
+	}
+	if o.pidAll {
+		if o.fileCond == waitCondContains && len(o.pids) <= 1 {
+			o.fromStart = true
+		} else if !o.hasPID {
+			return nil, exitClassf(10, "--all applies only with --pid or --contains")
+		}
+	}
 	if o.fileCond == waitCondNone && !o.hasPID {
-		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, --pid <N>, --name <program>, --device <text>, --port <host:port|port>, --url <http(s)://..>, or --for <duration>)")
+		return nil, exitClassf(10, "wait requires a condition (--exists, --absent, --stable, --unlocked, --contains <text>, --pid <N>, --name <program>, --device <text>, --port <host:port|port>, --url <http(s)://..>, --listen-pid <N>, or --for <duration>)")
 	}
 	if o.fromStart && o.fileCond != waitCondContains {
 		return nil, exitClassf(10, "--from-start applies only with --contains")
@@ -518,8 +634,10 @@ func parseWaitArgs(args []string) (*waitOpts, error) {
 
 func (o *waitOpts) conditionLabel() string {
 	switch {
-	case o.delay > 0:
+	case o.hasDelay:
 		return "delay"
+	case o.hasListenPID:
+		return "listen-pid"
 	case o.portRaw != "" && (o.portClosed || o.fileCond == waitCondAbsent):
 		return "port-closed"
 	case o.portRaw != "":
@@ -543,12 +661,23 @@ func (o *waitOpts) conditionLabel() string {
 	}
 }
 
+func formatWaitPIDList(pids []uint32) string {
+	parts := make([]string, len(pids))
+	for i, p := range pids {
+		parts[i] = strconv.FormatUint(uint64(p), 10)
+	}
+	return strings.Join(parts, ", ")
+}
+
 func (o *waitOpts) targetLabel() string {
-	if o.delay > 0 {
+	if o.hasDelay {
 		return "for:" + o.delay.String()
 	}
 	if o.path != "" {
 		return o.path
+	}
+	if o.hasListenPID {
+		return fmt.Sprintf("listen-pid:%d", o.listenPID)
 	}
 	if o.portRaw != "" {
 		return "port:" + o.portRaw
@@ -561,6 +690,13 @@ func (o *waitOpts) targetLabel() string {
 	}
 	if o.device != "" {
 		return "device:" + o.device
+	}
+	if len(o.pids) > 1 {
+		parts := make([]string, len(o.pids))
+		for i, p := range o.pids {
+			parts[i] = strconv.FormatUint(uint64(p), 10)
+		}
+		return "pids:" + strings.Join(parts, ",")
 	}
 	return fmt.Sprintf("pid:%d", o.pid)
 }
@@ -882,8 +1018,23 @@ func formatWaitDuration(d time.Duration) string {
 	return fmt.Sprintf("%.2fs", d.Seconds())
 }
 
-// waitDelay sleeps for --for; a stop request ends it like any other wait.
+// waitDelay sleeps for --for; a zero delay returns immediately as a no-op, and
+// a stop request ends any delay like any other wait.
 func waitDelay(ctx context.Context, opts *waitOpts) error {
+	if opts.delay == 0 {
+		if inspectStopped() {
+			return context.Canceled
+		}
+		runNumber("elapsedMs", int64(0))
+		runData("condition", opts.conditionLabel())
+		runData("elapsedMs", int64(0))
+		runData("delayMs", int64(0))
+		runData("satisfied", true)
+		if !jsonOutputMode {
+			fmt.Println("Ready: waited 0 ms")
+		}
+		return nil
+	}
 	ce := newWaitCancelEvent(ctx)
 	if ce != nil {
 		defer ce.Close()
@@ -935,7 +1086,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 	}
 	defer restoreModes()
 	ctx := inspectContext()
-	if opts.delay > 0 {
+	if opts.hasDelay {
 		runStep("wait", fmt.Sprintf("Waiting %s", opts.delay))
 		return waitDelay(ctx, opts)
 	}
@@ -943,6 +1094,9 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 
 	if opts.portRaw != "" {
 		return waitForPort(ctx, opts)
+	}
+	if opts.hasListenPID {
+		return waitForListenPID(ctx, opts)
 	}
 	if opts.url != "" {
 		return waitForURL(ctx, opts)
@@ -956,28 +1110,57 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 	start := waitNowFn()
 	deadline := start.Add(opts.timeout)
 
-	// Open process handle up front when --pid is requested.
-	var procHandle windows.Handle
-	procMissing := false
-	if opts.hasPID {
-		h, perr := waitOpenProcess(opts.pid)
-		if perr != nil {
-			if errors.Is(perr, os.ErrNotExist) && opts.allowMissing {
-				procMissing = true
-			} else if errors.Is(perr, os.ErrNotExist) {
-				runNext(outcomeNext{Hint: queryMissingHints["process stop"]})
-				err := exitClassf(11, "process %d is not running (already exited or does not exist)", opts.pid)
-				if !jsonOutputMode {
-					fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-				}
-				return err
-			} else {
-				return perr
+	// Open process handles up front when --pid is requested.
+	var (
+		procEntries     []waitProcessEntry
+		missingPIDs     []uint32
+		firstProcErr    error
+		procBatchCursor int
+	)
+	defer func() {
+		for i := range procEntries {
+			if procEntries[i].handle != 0 {
+				_ = waitCloseHandleFn(procEntries[i].handle)
+				procEntries[i].handle = 0
 			}
 		}
-		if !procMissing {
-			procHandle = h
-			defer windows.CloseHandle(procHandle)
+	}()
+	if opts.hasPID {
+		procEntries = make([]waitProcessEntry, 0, len(opts.pids))
+		for _, pid := range opts.pids {
+			h, perr := waitOpenProcessFn(pid)
+			if perr != nil {
+				if errors.Is(perr, os.ErrNotExist) {
+					procEntries = append(procEntries, waitProcessEntry{PID: pid, Status: "already-gone"})
+					missingPIDs = append(missingPIDs, pid)
+					continue
+				}
+				if len(opts.pids) == 1 {
+					return perr
+				}
+				procEntries = append(procEntries, waitProcessEntry{PID: pid, Status: "error", Error: perr.Error()})
+				if firstProcErr == nil {
+					firstProcErr = perr
+				}
+				continue
+			}
+			procEntries = append(procEntries, waitProcessEntry{PID: pid, Status: "running", handle: h})
+		}
+		if len(missingPIDs) > 0 && !opts.allowMissing {
+			if len(opts.pids) > 1 {
+				runData("processes", procEntries)
+			}
+			runNext(outcomeNext{Hint: queryMissingHints["process stop"]})
+			var err error
+			if len(missingPIDs) == 1 {
+				err = exitClassf(11, "process %d is not running (already exited or does not exist)", missingPIDs[0])
+			} else {
+				err = exitClassf(11, "processes %s are not running (already exited or do not exist)", formatWaitPIDList(missingPIDs))
+			}
+			if !jsonOutputMode {
+				fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			}
+			return err
 		}
 	}
 
@@ -1034,7 +1217,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 		checks        int
 	)
 
-	recordOutcome := func(satisfied bool, matchedCond, matchedPat, matchedLine string, procExit *int, elapsed time.Duration) {
+	recordOutcome := func(satisfied bool, matchedCond, matchedPat, matchedLine string, repPID uint32, procExit *int, elapsed time.Duration) {
 		runNumber("elapsedMs", elapsed.Milliseconds())
 		runNumber("timeoutMs", opts.timeout.Milliseconds())
 		runNumber("checks", checks)
@@ -1049,7 +1232,8 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 			runData("path", opts.path)
 		}
 		if opts.hasPID {
-			runData("pid", opts.pid)
+			runData("pid", repPID)
+			runData("processes", procEntries)
 		}
 		runData("watchMode", watchMode)
 		runData("elapsedMs", elapsed.Milliseconds())
@@ -1083,32 +1267,123 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 		checks++
 
 		// 1. Evaluate PID condition first (if present).
-		if opts.hasPID && procMissing {
-			running := false
-			lastState.ProcessRunning = &running
-			elapsed := waitNowFn().Sub(start)
-			lastState.Summary = fmt.Sprintf("process %d was not running (--allow-missing)", opts.pid)
-			recordOutcome(true, "pid-missing", "", "", nil, elapsed)
-			if !jsonOutputMode {
-				fmt.Printf("Ready: process %d is not running (elapsed %s)\n", opts.pid, formatWaitDuration(elapsed))
-			}
-			return nil
-		}
+		var (
+			exitedCount  int
+			goneCount    int
+			runningCount int
+			errorCount   int
+			firstExited  *waitProcessEntry
+			firstGone    *waitProcessEntry
+			runningPIDs  []uint32
+		)
 		if opts.hasPID {
-			exited, code, perr := waitProcessExitCode(procHandle)
-			if perr != nil {
-				return perr
-			}
-			running := !exited
-			lastState.ProcessRunning = &running
-			if exited {
-				elapsed := waitNowFn().Sub(start)
-				lastState.Summary = fmt.Sprintf("process %d exited with code %d", opts.pid, code)
-				recordOutcome(true, "pid-exit", "", "", &code, elapsed)
-				if !jsonOutputMode {
-					fmt.Printf("Ready: process %d exited with code %d (elapsed %s)\n", opts.pid, code, formatWaitDuration(elapsed))
+			for i := range procEntries {
+				e := &procEntries[i]
+				if e.Status == "running" {
+					exited, code, perr := waitProcessExitCodeFn(e.handle)
+					if perr != nil {
+						_ = waitCloseHandleFn(e.handle)
+						e.handle = 0
+						if len(procEntries) == 1 {
+							return perr
+						}
+						e.Status = "error"
+						e.Error = perr.Error()
+						if firstProcErr == nil {
+							firstProcErr = perr
+						}
+					} else if exited {
+						_ = waitCloseHandleFn(e.handle)
+						e.handle = 0
+						c := code
+						e.Status = "exited"
+						e.ExitCode = &c
+					}
 				}
-				return nil
+				switch e.Status {
+				case "exited":
+					exitedCount++
+					if firstExited == nil {
+						firstExited = e
+					}
+				case "already-gone":
+					goneCount++
+					if firstGone == nil {
+						firstGone = e
+					}
+				case "running":
+					runningCount++
+					runningPIDs = append(runningPIDs, e.PID)
+				case "error":
+					errorCount++
+				}
+			}
+			anyRunning := runningCount > 0
+			lastState.ProcessRunning = &anyRunning
+			doneCount := exitedCount + goneCount
+
+			if len(procEntries) == 1 {
+				e := &procEntries[0]
+				if e.Status == "already-gone" {
+					elapsed := waitNowFn().Sub(start)
+					lastState.Summary = fmt.Sprintf("process %d was not running (--allow-missing)", e.PID)
+					recordOutcome(true, "pid-missing", "", "", e.PID, nil, elapsed)
+					if !jsonOutputMode {
+						fmt.Printf("Ready: process %d is not running (elapsed %s)\n", e.PID, formatWaitDuration(elapsed))
+					}
+					return nil
+				}
+				if e.Status == "exited" {
+					elapsed := waitNowFn().Sub(start)
+					lastState.Summary = fmt.Sprintf("process %d exited with code %d", e.PID, *e.ExitCode)
+					recordOutcome(true, "pid-exit", "", "", e.PID, e.ExitCode, elapsed)
+					if !jsonOutputMode {
+						fmt.Printf("Ready: process %d exited with code %d (elapsed %s)\n", e.PID, *e.ExitCode, formatWaitDuration(elapsed))
+					}
+					return nil
+				}
+			} else {
+				anySatisfied := opts.pidAny && doneCount > 0
+				allDone := !opts.pidAny && runningCount == 0
+				noWaitable := runningCount == 0 && doneCount == 0 && errorCount > 0
+				if anySatisfied || (allDone && errorCount == 0) {
+					elapsed := waitNowFn().Sub(start)
+					rep := firstExited
+					matchedCond := "pid-exit"
+					if rep == nil {
+						rep = firstGone
+						matchedCond = "pid-missing"
+					}
+					var repExit *int
+					repPID := opts.pid
+					if rep != nil {
+						repPID = rep.PID
+						repExit = rep.ExitCode
+					}
+					if opts.pidAny {
+						if repExit != nil {
+							lastState.Summary = fmt.Sprintf("process %d exited with code %d (%d/%d done)", repPID, *repExit, doneCount, len(procEntries))
+						} else {
+							lastState.Summary = fmt.Sprintf("process %d was not running (%d/%d done)", repPID, doneCount, len(procEntries))
+						}
+					} else {
+						lastState.Summary = fmt.Sprintf("all %d processes finished (%d exited, %d already gone)", len(procEntries), exitedCount, goneCount)
+					}
+					recordOutcome(true, matchedCond, "", "", repPID, repExit, elapsed)
+					if !jsonOutputMode {
+						fmt.Printf("Ready: %s (elapsed %s)\n", lastState.Summary, formatWaitDuration(elapsed))
+					}
+					return nil
+				}
+				if (allDone && errorCount > 0) || noWaitable {
+					elapsed := waitNowFn().Sub(start)
+					lastState.Summary = fmt.Sprintf("%d of %d processes failed to inspect (%d exited, %d already gone)", errorCount, len(procEntries), exitedCount, goneCount)
+					recordOutcome(false, "", "", "", opts.pid, nil, elapsed)
+					if !jsonOutputMode {
+						fmt.Fprintf(os.Stderr, "Error: %s: %v\n", lastState.Summary, firstProcErr)
+					}
+					return firstProcErr
+				}
 			}
 		}
 
@@ -1126,7 +1401,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 				}
 				elapsed := waitNowFn().Sub(start)
 				lastState.Summary = "target exists"
-				recordOutcome(true, "exists", "", "", nil, elapsed)
+				recordOutcome(true, "exists", "", "", opts.pid, nil, elapsed)
 				if !jsonOutputMode {
 					fmt.Printf("Ready: %s exists (elapsed %s)\n", opts.path, formatWaitDuration(elapsed))
 				}
@@ -1148,7 +1423,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 				lastState.Exists = false
 				lastState.Size = nil
 				lastState.Summary = "target no longer exists"
-				recordOutcome(true, "absent", "", "", nil, elapsed)
+				recordOutcome(true, "absent", "", "", opts.pid, nil, elapsed)
 				if !jsonOutputMode {
 					fmt.Printf("Ready: %s no longer exists (elapsed %s)\n", opts.path, formatWaitDuration(elapsed))
 				}
@@ -1203,7 +1478,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 				if unchanged >= opts.stableFor {
 					elapsed := waitNowFn().Sub(start)
 					lastState.Summary = fmt.Sprintf("file stable at %d bytes for %s", sz, formatWaitDuration(unchanged))
-					recordOutcome(true, "stable", "", "", nil, elapsed)
+					recordOutcome(true, "stable", "", "", opts.pid, nil, elapsed)
 					if !jsonOutputMode {
 						fmt.Printf("Ready: %s is stable (%d bytes, unchanged for %s; elapsed %s)\n", opts.path, sz, formatWaitDuration(unchanged), formatWaitDuration(elapsed))
 					}
@@ -1243,7 +1518,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 					lastState.Holders = nil
 					elapsed := waitNowFn().Sub(start)
 					lastState.Summary = "file unlocked"
-					recordOutcome(true, "unlocked", "", "", nil, elapsed)
+					recordOutcome(true, "unlocked", "", "", opts.pid, nil, elapsed)
 					if !jsonOutputMode {
 						if len(everHolders) > 0 {
 							fmt.Printf("Ready: %s is unlocked (was held by %s; elapsed %s)\n", opts.path, formatWaitHolders(everHolders), formatWaitDuration(elapsed))
@@ -1293,7 +1568,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 				if matched {
 					elapsed := waitNowFn().Sub(start)
 					lastState.Summary = fmt.Sprintf("matched %q", pat)
-					recordOutcome(true, "contains", pat, line, nil, elapsed)
+					recordOutcome(true, "contains", pat, line, opts.pid, nil, elapsed)
 					if !jsonOutputMode {
 						fmt.Printf("Ready: matched %q in %s (elapsed %s)\n", pat, opts.path, formatWaitDuration(elapsed))
 						if line != "" {
@@ -1310,10 +1585,20 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 			}
 		}
 
-		if opts.hasPID && opts.fileCond == waitCondNone {
-			lastState.Summary = fmt.Sprintf("process %d still running", opts.pid)
-		} else if opts.hasPID && lastState.Summary != "" {
-			lastState.Summary = fmt.Sprintf("%s; process %d still running", lastState.Summary, opts.pid)
+		if opts.hasPID {
+			pidMsg := fmt.Sprintf("process %d still running", opts.pid)
+			if len(procEntries) > 1 {
+				if errorCount > 0 {
+					pidMsg = fmt.Sprintf("%d of %d processes still running (%s; %d error)", runningCount, len(procEntries), formatWaitPIDList(runningPIDs), errorCount)
+				} else {
+					pidMsg = fmt.Sprintf("%d of %d processes still running (%s)", runningCount, len(procEntries), formatWaitPIDList(runningPIDs))
+				}
+			}
+			if opts.fileCond == waitCondNone {
+				lastState.Summary = pidMsg
+			} else if lastState.Summary != "" {
+				lastState.Summary = fmt.Sprintf("%s; %s", lastState.Summary, pidMsg)
+			}
 		}
 
 		// 3. Check timeout.
@@ -1324,7 +1609,7 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 			if lastState.Summary == "" {
 				lastState.Summary = "condition not met"
 			}
-			recordOutcome(false, "", "", "", nil, elapsed)
+			recordOutcome(false, "", "", "", opts.pid, nil, elapsed)
 			waitHint := "Increase --timeout or retry once the condition is ready."
 			if len(lastState.Holders) > 0 || len(everHolders) > 0 {
 				waitHint = "Close the locking process(es) listed in data.holders or increase --timeout and retry."
@@ -1364,17 +1649,36 @@ func handleWaitCommand(args []string, hl *HistoryLogger) error {
 			}
 		}
 
-		var handles []windows.Handle
+		var prefixHandles []windows.Handle
 		dirIdx := -1
 		if watcher != nil && watcher.Handle() != 0 {
-			dirIdx = len(handles)
-			handles = append(handles, watcher.Handle())
+			dirIdx = len(prefixHandles)
+			prefixHandles = append(prefixHandles, watcher.Handle())
 		}
-		if procHandle != 0 {
-			handles = append(handles, procHandle)
+		var procHandles []windows.Handle
+		for i := range procEntries {
+			if procEntries[i].handle != 0 {
+				procHandles = append(procHandles, procEntries[i].handle)
+			}
 		}
+		cancelSlot := 0
+		if ce != nil && ce.handle != 0 {
+			cancelSlot = 1
+		}
+		maxProcHandles := waitMaximumObjects - cancelSlot - len(prefixHandles)
+		if maxProcHandles < 0 {
+			maxProcHandles = 0
+		}
+		if len(procHandles) > maxProcHandles && pollInterval < sleepFor {
+			sleepFor = pollInterval
+		}
+		batchProc, _, nextCursor := waitHandleBatch(procHandles, procBatchCursor, maxProcHandles)
+		procBatchCursor = nextCursor
+		handles := make([]windows.Handle, 0, len(prefixHandles)+len(batchProc))
+		handles = append(handles, prefixHandles...)
+		handles = append(handles, batchProc...)
 
-		sigIdx, canceled := waitSleepOrSignal(ctx, ce, handles, sleepFor)
+		sigIdx, canceled := waitSleepOrSignalFn(ctx, ce, handles, sleepFor)
 		if canceled || inspectStopped() {
 			return context.Canceled
 		}

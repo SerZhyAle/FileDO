@@ -206,6 +206,46 @@ Friend Module SelfTestPanelsPages
               Not FolderWatch.ShouldWatch("D:\a", "local", "D:", kinds) AndAlso
               Not FolderWatch.ShouldWatch("\\nas\share\x", "all", "D:; \\nas\share", kinds) AndAlso
               FolderWatch.ShouldWatch("C:\xy", "local", "C:\x", kinds))
+        Dim defaultOpts = PanelOptions.Read(New SettingsStore.SettingsFile(Path.Combine(folder, "watch-default-empty.json"), "shared"))
+        Check("panelpages:watch-default-all",
+              defaultOpts.Watch = "all" AndAlso
+              FolderWatch.ShouldWatch("\\nas\share\x", defaultOpts.Watch, "", kinds) AndAlso
+              FolderWatch.ShouldWatch("Z:\x", defaultOpts.Watch, "", kinds),
+              defaultOpts.Watch)
+        Using fw As New FolderWatch(w.Dispatcher)
+            fw.DriveKindForTest = kinds
+            fw.PollInterval = TimeSpan.FromMilliseconds(30)
+            Dim pollTicks = 0
+            AddHandler fw.PollTick, Sub() pollTicks += 1
+            fw.Watch(folder)
+            Dim localPolling = fw.IsPolling
+            fw.Watch("Z:\remote")
+            Dim netPolling = fw.IsPolling
+            Dim deadline = DateTime.UtcNow.AddMilliseconds(400)
+            While pollTicks = 0 AndAlso DateTime.UtcNow < deadline
+                Threading.Thread.Sleep(15)
+                Flush()
+            End While
+            fw.Watch(folder)
+            Dim stoppedAfterLeave = Not fw.IsPolling
+            Check("panelpages:network-poll",
+                  FolderWatch.IsNetworkFolder("\\nas\share\x", kinds) AndAlso
+                  FolderWatch.IsNetworkFolder("Z:\x", kinds) AndAlso
+                  Not FolderWatch.IsNetworkFolder("C:\x", kinds) AndAlso
+                  Not localPolling AndAlso netPolling AndAlso pollTicks > 0 AndAlso stoppedAfterLeave,
+                  $"local={localPolling} net={netPolling} ticks={pollTicks} stopped={stoppedAfterLeave}")
+        End Using
+        Dim ts = New DateTime(2026, 12, 26, 12, 0, 0)
+        Dim snapA = New List(Of PanelItem) From {New PanelItem("a.txt", 10, ts, False), New PanelItem("b.txt", 20, ts, False)}
+        Dim snapReordered = New List(Of PanelItem) From {New PanelItem("b.txt", 20, ts, False), New PanelItem("a.txt", 10, ts, False)}
+        Dim snapAdded = New List(Of PanelItem) From {New PanelItem("a.txt", 10, ts, False), New PanelItem("b.txt", 20, ts, False), New PanelItem("c.txt", 30, ts, False)}
+        Dim snapCase = New List(Of PanelItem) From {New PanelItem("A.txt", 10, ts, False), New PanelItem("b.txt", 20, ts, False)}
+        Dim snapSized = New List(Of PanelItem) From {New PanelItem("a.txt", 11, ts, False), New PanelItem("b.txt", 20, ts, False)}
+        Check("panelpages:refresh-same-items",
+              PanelView.SameItems(snapA, snapReordered) AndAlso
+              Not PanelView.SameItems(snapA, snapAdded) AndAlso
+              Not PanelView.SameItems(snapA, snapCase) AndAlso
+              Not PanelView.SameItems(snapA, snapSized))
         w.SetPanelNumber(CommanderWindow.NetworkWaitSetting, 5)
         w.SetPanelNumber(PanelOptions.WaitingAfterSetting, 2)
         Check("panelpages:waiting-times", w.LeftView.WaitingAfter = TimeSpan.FromSeconds(2) AndAlso

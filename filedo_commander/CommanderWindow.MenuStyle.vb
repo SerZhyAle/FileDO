@@ -76,6 +76,7 @@ Partial Public Class CommanderWindow
     </Border>
     <ControlTemplate.Triggers>
       <Trigger Property='IsChecked' Value='True'>
+        <Setter TargetName='Icon' Property='Visibility' Value='Hidden'/>
         <Setter TargetName='Check' Property='Visibility' Value='Visible'/>
       </Trigger>
       <Trigger Property='Role' Value='SubmenuHeader'>
@@ -137,7 +138,9 @@ Partial Public Class CommanderWindow
       <Setter.Value>
         <ControlTemplate TargetType='ContextMenu'>
           <Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' Padding='2'>
-            <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Cycle'/>
+            <ScrollViewer CanContentScroll='True' VerticalScrollBarVisibility='Auto' HorizontalScrollBarVisibility='Disabled'>
+              <ItemsPresenter KeyboardNavigation.DirectionalNavigation='Cycle'/>
+            </ScrollViewer>
           </Border>
         </ControlTemplate>
       </Setter.Value>
@@ -193,11 +196,6 @@ Partial Public Class CommanderWindow
     Friend Const BarMenuPrefix As String = "bar:"
     Private Const MenuIconSize As Double = 16
 
-    Private Shared ReadOnly MenuGlyphs As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
-        {"menu.files", "content.folder"}, {"menu.mark", "action.confirm"}, {"menu.commands", "app.command-line"},
-        {"menu.show", "view.list"}, {"menu.configuration", "app.settings"}, {"menu.options", "app.settings"},
-        {"menu.left", "nav.back"}, {"menu.right", "nav.forward"}}
-
     Private Shared ReadOnly BarMenuGlyphs As String() = {"view.grid", "system.storage", "content.apps", "action.favorite"}
 
     ' The drop-down menus, without the button-bar entries.
@@ -214,10 +212,18 @@ Partial Public Class CommanderWindow
         Return tag IsNot Nothing AndAlso tag.StartsWith(BarMenuPrefix, StringComparison.Ordinal)
     End Function
 
-    Private Sub SetMenuIcon(item As MenuItem, glyphId As String)
+    Friend Sub SetMenuIcon(item As MenuItem, glyphId As String)
+        If item Is Nothing OrElse String.IsNullOrWhiteSpace(glyphId) Then Return
         Dim glyph = BarGlyphs.Find(_store, glyphId)
         If glyph IsNot Nothing Then item.Icon = DrawGlyph(item, glyph, MenuIconSize)
     End Sub
+
+    Friend Function MenuIconFactory(glyphId As String) As Func(Of MenuItem, Object)
+        If String.IsNullOrWhiteSpace(glyphId) Then Return Nothing
+        Dim glyph = BarGlyphs.Find(_store, glyphId)
+        If glyph Is Nothing Then Return Nothing
+        Return Function(owner As MenuItem) DrawGlyph(owner, glyph, MenuIconSize)
+    End Function
 
     ' One menu-bar entry per button bar, the shown one checked. The entries are rebuilt only when the
     ' bars or their names changed: a click must not remove the item it came from.

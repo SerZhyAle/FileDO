@@ -17,7 +17,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' Test seams.
     Friend CornerElevated As Func(Of Boolean) = Function() CommanderPlace.IsElevated()
-    Friend CornerTakesCommands As Func(Of Boolean) = Function() ExchangeCommands.TakesCommands()
+    Friend CornerTakesCommands As Func(Of Boolean) = Function() ExchangeCommands.ListensNow()
 
     Friend Function CornerName(item As BarItem) As String
         If CornerSet.IsLanguage(item) Then Return CommanderText.T("corner.language", LanguageCode)

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +54,109 @@ func TestQueryPathOrderShadowAndBroken(t *testing.T) {
 	}
 	if _, _, err = queryPath(context.Background(), []string{`C:\x\tool`}); failureExitCode(err) != 10 {
 		t.Errorf("a path was accepted: %v", err)
+	}
+}
+
+func TestQueryPathScanMatchesProbes(t *testing.T) {
+	root := t.TempDir()
+	first := filepath.Join(root, "first")
+	aliasDir := filepath.Join(root, "Microsoft", "WindowsApps")
+	linkDir := filepath.Join(root, "links")
+	unlistable := filepath.Join(root, "unlistable")
+	for _, d := range []string{first, aliasDir, linkDir, unlistable} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Duplicate folder, multiple PATHEXT matches, and a zero-byte Store alias.
+	if err := os.WriteFile(filepath.Join(first, "tool.cmd"), []byte("echo ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(first, "tool.exe"), []byte("exe-body"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(aliasDir, "tool.exe"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Hard link grown through the original name so directory metadata can lag.
+	target := filepath.Join(root, "target.bin")
+	if err := os.WriteFile(target, []byte("small"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(linkDir, "tool.exe")
+	if err := os.Link(target, linked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("grown-past-initial-size"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Name containing '~' uses the probe fallback.
+	tilde := filepath.Join(first, "my~1.cmd")
+	if err := os.WriteFile(tilde, []byte("tilde"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Unlistable folder that still allows direct traversal of known names.
+	unlistableTool := filepath.Join(unlistable, "tool.cmd")
+	if err := os.WriteFile(unlistableTool, []byte("hidden"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("icacls", unlistable, "/deny", "*S-1-1-0:(RD)").Run(); err == nil {
+		t.Cleanup(func() { _ = exec.Command("icacls", unlistable, "/remove:d", "*S-1-1-0").Run() })
+		if _, serr := queryPathScanFolder(unlistable, "tool*", map[string]bool{"tool.cmd": true}); serr == nil {
+			t.Errorf("expected scan error for unlistable folder %s", unlistable)
+		}
+	}
+
+	if queryPathCanScan("my~1") || queryPathCanScan("tool.") || queryPathCanScan("tool ") || !queryPathCanScan("tool") {
+		t.Errorf("queryPathCanScan gave unexpected result")
+	}
+	if _, err := queryPathScanFolder(filepath.Join(root, "missing-dir"), "tool*", map[string]bool{"tool.exe": true}); err == nil {
+		t.Errorf("expected error when scanning a missing folder")
+	}
+	// Multi-name scan readiness for FILEDO-1610.
+	if err := os.WriteFile(filepath.Join(first, "other.bat"), []byte("b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	multi, err := queryPathScanFolder(first, "*", map[string]bool{"tool.exe": true, "other.bat": true, "absent.exe": true})
+	if err != nil || !multi["tool.exe"] || !multi["other.bat"] || multi["absent.exe"] {
+		t.Errorf("multi-name scan = %v, err %v", multi, err)
+	}
+
+	t.Setenv("PATH", strings.Join([]string{first, first + `\`, aliasDir, linkDir, unlistable}, ";"))
+	t.Setenv("PATHEXT", ".EXE;.CMD")
+	for _, name := range []string{"tool", "my~1"} {
+		data, _, err := queryPath(context.Background(), []string{name})
+		if err != nil {
+			t.Fatalf("queryPath(%q): %v", name, err)
+		}
+		got := data["matches"].([]queryPathMatch)
+		var causes causeKeeper
+		folders := queryPathFolders(os.Getenv("PATH"), &causes)
+		names := queryProgramNames(name, os.Getenv("PATHEXT"))
+		want := make([]queryPathMatch, 0)
+		for _, f := range folders {
+			if f.State != "ok" || f.DuplicateOf != 0 {
+				continue
+			}
+			queryPathCheckNames(f, names, &causes, &want)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("queryPath(%q) mismatch:\n got: %+v\nwant: %+v", name, got, want)
+		}
+		if name == "tool" {
+			foundAlias, foundLink := false, false
+			for _, m := range got {
+				if strings.EqualFold(m.Path, filepath.Join(aliasDir, "tool.exe")) && m.AppAlias {
+					foundAlias = true
+				}
+				if strings.EqualFold(m.Path, linked) && m.SizeBytes == int64(len("grown-past-initial-size")) {
+					foundLink = true
+				}
+			}
+			if !foundAlias || !foundLink {
+				t.Errorf("tool matches missing alias (%v) or updated hard-link size (%v): %+v", foundAlias, foundLink, got)
+			}
+		}
 	}
 }
 

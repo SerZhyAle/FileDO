@@ -12,20 +12,29 @@ Imports System.Windows.Automation
 Partial Public NotInheritable Class CommanderWindow
 
     Private _commandListener As ExchangeKitCommandListener
+    Private _commandListenerGen As Integer
+    Private _commandStarting As Boolean
+    Private _commandRetryTimer As Threading.DispatcherTimer
+    Private _commandRetryDelaySeconds As Integer
     Private _clipboardBusy As Boolean
+    Private _accessModeWatcher As IO.FileSystemWatcher
+    Private _accessModeWatchedDir As String = ""
+    Private _lastKnownAccessMode As ExchangeKitAccessMode?
 
     ' Raised whenever the rule-8 listening switch changes (Settings or T1), so both views stay in sync.
     Friend Event ExternalControlSwitchChanged As EventHandler(Of Boolean)
+    ' Raised whenever the local Personal/Strict access mode changes (FILEDO-1655).
+    Friend Event AccessModeChanged As EventHandler(Of ExchangeKitAccessMode)
 
     ' The clipboard entries, placed before the sign-out of a signed-in devices section. The old
     ' checkable listening toggle is retired (WINDOW.md 0.25 section 2); External control lives in
     ' ExternalControlMenuItem() so it is reachable in every account state.
     Private Function ShareMenuItems() As List(Of Control)
         Dim items As New List(Of Control)()
-        Dim send = MenuEntry(ExchangeTexts.T("exch.clip.send", LanguageCode), Sub() SendClipboard())
+        Dim send = MenuEntry(ExchangeTexts.T("exch.clip.send", LanguageCode), Sub() SendClipboard(), MenuGlyphs.ForRole("exch.clipSend"))
         send.ToolTip = ExchangeTexts.T("exch.clip.send.tip", LanguageCode)
         items.Add(send)
-        items.Add(MenuEntry(ExchangeTexts.T("exch.clip.take", LanguageCode), Sub() TakeClipboard()))
+        items.Add(MenuEntry(ExchangeTexts.T("exch.clip.take", LanguageCode), Sub() TakeClipboard(), MenuGlyphs.ForRole("exch.clipTake")))
         Return items
     End Function
 
@@ -33,6 +42,7 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Function ExternalControlMenuItem() As MenuItem
         Dim label = ExternalControlTexts.T("name", LanguageCode)
         Dim mi As New MenuItem() With {.Header = label.Replace("_", "__")}
+        SetMenuIcon(mi, MenuGlyphs.ForRole("exch.externalControl"))
         AutomationProperties.SetAutomationId(mi, "open-external-control")
         AutomationProperties.SetName(mi, label)
         AddHandler mi.Click, Sub() OpenExternalControl()
@@ -130,30 +140,207 @@ Partial Public NotInheritable Class CommanderWindow
         OnExternalControlSwitchChanged(isOn)
     End Sub
 
-    ' Stops the listener and starts it again when the switch is on and the PC is signed in.
-    Private Async Sub RestartTakingCommands()
-        StopTakingCommands()
+    Private Function AccessModeNoticeText(mode As ExchangeKitAccessMode) As String
+        Dim valueKey = If(mode = ExchangeKitAccessMode.Personal, "access-mode.personal", "access-mode.strict")
+        Return PersonalTexts.T("access-mode", LanguageCode) & ": " & PersonalTexts.T(valueKey, LanguageCode)
+    End Function
+
+    ' Sets the host-local Personal/Strict access mode and applies it immediately (FILEDO-1655).
+    Friend Function SetAccessMode(mode As ExchangeKitAccessMode) As Boolean
+        If Not ExchangeCircle.SetAccessMode(mode) Then Return False
+        _lastKnownAccessMode = mode
+        ApplyAccessModeNow(mode)
+        Return True
+    End Function
+
+    Private Sub ApplyAccessModeIfChanged(mode As ExchangeKitAccessMode)
+        If _lastKnownAccessMode.HasValue AndAlso _lastKnownAccessMode.Value = mode Then Return
+        _lastKnownAccessMode = mode
+        ApplyAccessModeNow(mode)
+    End Sub
+
+    Private Sub ApplyAccessModeNow(mode As ExchangeKitAccessMode)
         Dim version = If(GetType(CommanderWindow).Assembly.GetName().Version?.ToString(), "")
+        If mode = ExchangeKitAccessMode.Strict AndAlso ExchangeCommands.TakesCommands() Then
+            ExternalControlStore.EnsureLoaded(ExternalControlModel.DeclaredCatalogue(version))
+        End If
+        If Not ExchangeCommands.ListensNow() Then
+            StopTakingCommands()
+        Else
+            RestartTakingCommands()
+        End If
+        ExternalControlWindow.ActiveInstance?.TargetView.RefreshLive()
+        ExternalControlWindow.ActiveInstance?.UpdateT2()
+        UpdateCornerMarks()
+        RaiseEvent AccessModeChanged(Me, mode)
+        ShowNote(ActiveHost, AccessModeNoticeText(mode))
+    End Sub
+
+    Private Sub SyncAccessModeWatcher()
+        If _exchangeClosed OrElse CommanderSettings.HeadlessForTest Then Return
+        If CommanderExchange.State() <> ExchangeState.SignedIn Then
+            StopAccessModeWatcher()
+            Return
+        End If
+        Dim entry = CommanderExchange.Entry()
+        Dim entryId = If(entry?.EntryId, "")
+        If entryId.Length = 0 Then
+            StopAccessModeWatcher()
+            Return
+        End If
+        If ExchangeCommands.IsLinkedNow() Then
+            _lastKnownAccessMode = ExchangeCommands.CurrentAccessMode()
+        Else
+            _lastKnownAccessMode = Nothing
+        End If
+        Dim dir = ExternalControlStore.StoreDirectory(entryId)
+        If String.Equals(_accessModeWatchedDir, dir, StringComparison.OrdinalIgnoreCase) AndAlso _accessModeWatcher IsNot Nothing Then Return
+        StopAccessModeWatcher()
+        If String.IsNullOrEmpty(dir) OrElse Not IO.Directory.Exists(dir) Then Return
+        Try
+            Dim watcher As New IO.FileSystemWatcher(dir, "access-mode") With {
+                .NotifyFilter = IO.NotifyFilters.FileName Or IO.NotifyFilters.LastWrite Or IO.NotifyFilters.Size,
+                .IncludeSubdirectories = False
+            }
+            Dim handler As IO.FileSystemEventHandler = Sub(s, e) OnAccessModeFileChanged()
+            Dim renamed As IO.RenamedEventHandler = Sub(s, e) OnAccessModeFileChanged()
+            AddHandler watcher.Created, handler
+            AddHandler watcher.Changed, handler
+            AddHandler watcher.Deleted, handler
+            AddHandler watcher.Renamed, renamed
+            watcher.EnableRaisingEvents = True
+            _accessModeWatcher = watcher
+            _accessModeWatchedDir = dir
+        Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is ArgumentException OrElse TypeOf ex Is Security.SecurityException
+            StopAccessModeWatcher()
+        End Try
+    End Sub
+
+    Private Sub OnAccessModeFileChanged()
+        Dispatcher.BeginInvoke(Sub()
+                                   If _exchangeClosed OrElse Not ExchangeCommands.IsLinkedNow() Then Return
+                                   ApplyAccessModeIfChanged(ExchangeCommands.CurrentAccessMode())
+                               End Sub)
+    End Sub
+
+    Private Sub StopAccessModeWatcher()
+        Dim watcher = _accessModeWatcher
+        _accessModeWatcher = Nothing
+        _accessModeWatchedDir = ""
+        If watcher IsNot Nothing Then
+            Try
+                watcher.EnableRaisingEvents = False
+                watcher.Dispose()
+            Catch
+            End Try
+        End If
+    End Sub
+
+    Friend Shared Function NextCommandRetrySeconds(currentSeconds As Integer) As Integer
+        If currentSeconds <= 0 Then Return 5
+        If currentSeconds < 15 Then Return 15
+        Return 30
+    End Function
+
+    Private Sub StopCommandRetryTimer()
+        Dim timer = _commandRetryTimer
+        _commandRetryTimer = Nothing
+        timer?.Stop()
+    End Sub
+
+    Private Sub ScheduleCommandRetry(gen As Integer)
+        StopCommandRetryTimer()
+        If _exchangeClosed OrElse gen <> _commandListenerGen Then Return
+        _commandRetryDelaySeconds = NextCommandRetrySeconds(_commandRetryDelaySeconds)
+        Dim timer As New Threading.DispatcherTimer(Threading.DispatcherPriority.Background, Dispatcher) With {
+            .Interval = TimeSpan.FromSeconds(_commandRetryDelaySeconds)}
+        _commandRetryTimer = timer
+        AddHandler timer.Tick, Sub()
+                                   timer.Stop()
+                                   If _commandRetryTimer Is timer Then _commandRetryTimer = Nothing
+                                   If Not _exchangeClosed AndAlso gen = _commandListenerGen Then RestartTakingCommands()
+                               End Sub
+        timer.Start()
+    End Sub
+
+    Private Shared Async Function StopListenerOffUiAsync(listener As ExchangeKitCommandListener) As Task
+        Try
+            Using cts As New Threading.CancellationTokenSource(3000)
+                Await listener.StopAsync(cts.Token).ConfigureAwait(False)
+            End Using
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            ' withdrawal best-effort when server is unreachable or times out
+        Finally
+            listener.Dispose()
+        End Try
+    End Function
+
+    Private Async Function StopTakingCommandsAsync() As Task
+        _commandListenerGen += 1
+        _commandStarting = False
+        StopCommandRetryTimer()
+        _commandRetryDelaySeconds = 0
+        Dim listener = _commandListener
+        _commandListener = Nothing
+        If listener Is Nothing Then Return
+        Await Task.Run(Function() StopListenerOffUiAsync(listener))
+    End Function
+
+    ' Stops the listener and starts it again when this process owns the connection, the switch is on or the PC is
+    ' linked, and the PC is signed in.
+    Private Async Sub RestartTakingCommands()
+        Await StopTakingCommandsAsync()
+        Dim gen = _commandListenerGen
+        If _exchangeClosed OrElse Not ExchangeConnection.IsOwner OrElse Not ExchangeCommands.ListensNow() OrElse
+           CommanderExchange.State() <> ExchangeState.SignedIn Then Return
+        Dim version = If(GetType(CommanderWindow).Assembly.GetName().Version?.ToString(), "")
+        _commandStarting = True
         Try
             Dim listener = Await ExchangeCommands.StartAsync(version, AddressOf OpenFolderForDevice, AddressOf ConfirmDeviceCommand)
             If listener Is Nothing Then Return
-            If Not ExchangeCommands.TakesCommands() Then
-                listener.Dispose()
+            If gen <> _commandListenerGen OrElse _exchangeClosed OrElse Not ExchangeConnection.IsOwner OrElse Not ExchangeCommands.ListensNow() Then
+                Dim stale = listener
+                Dim unused = Task.Run(Function() StopListenerOffUiAsync(stale))
                 Return
             End If
             _commandListener = listener
+            _commandRetryDelaySeconds = 0
             ExternalControlWindow.ActiveInstance?.TargetView.RefreshIfChanged()
         Catch ex As ExchangeKitSignInRequiredException
             CommanderExchange.NoteAsksAgain(ex.Reason)
         Catch ex As Exception When ExchangeClipboard.IsTransient(ex) OrElse TypeOf ex Is Security.SecurityException
-            ' the devices cannot be reached: the next start of the window tries again
+            ' the devices cannot be reached right now: retry with backoff while still owner and enabled
+            If gen = _commandListenerGen AndAlso Not _exchangeClosed AndAlso ExchangeConnection.IsOwner AndAlso
+               ExchangeCommands.ListensNow() AndAlso CommanderExchange.State() = ExchangeState.SignedIn Then
+                ScheduleCommandRetry(gen)
+            End If
+        Finally
+            If gen = _commandListenerGen Then _commandStarting = False
         End Try
     End Sub
 
     Private Sub StopTakingCommands()
+        _commandListenerGen += 1
+        _commandStarting = False
+        StopCommandRetryTimer()
+        _commandRetryDelaySeconds = 0
         Dim listener = _commandListener
         _commandListener = Nothing
-        listener?.Dispose()
+        If listener Is Nothing Then Return
+        Dim unused = Task.Run(Function() StopListenerOffUiAsync(listener))
+    End Sub
+
+    ' A link or its end starts or stops the listener (FILEDO-1653); a listener already as wanted stays connected.
+    Private Sub FollowCommandListening()
+        If _exchangeClosed Then Return
+        Dim wanted = ExchangeCommands.ListensNow()
+        If Not wanted Then
+            If _commandListener IsNot Nothing OrElse _commandStarting OrElse _commandRetryTimer IsNot Nothing Then StopTakingCommands()
+        ElseIf _commandListener Is Nothing AndAlso Not _commandStarting AndAlso _commandRetryTimer Is Nothing AndAlso
+               CommanderExchange.State() = ExchangeState.SignedIn Then
+            RestartTakingCommands()
+        End If
     End Sub
 
     ' open-folder: the folder opens in the active panel (called by the kit off the window's thread).

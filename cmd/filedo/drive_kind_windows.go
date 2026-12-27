@@ -72,8 +72,38 @@ const (
 var (
 	// detectOpDriveKindFn is a test seam allowing unit tests to pin drive kinds deterministically.
 	detectOpDriveKindFn = detectOpDriveKindReal
-	opDriveKindCache    sync.Map // uppercase volume root -> OpDriveKind
+	// volumePathNameFn is a test seam for per-path VolumePathName caching tests.
+	volumePathNameFn = fsx.VolumePathName
+	opDriveKindCache sync.Map // uppercase volume root -> OpDriveKind
+	opVolPathCache   struct {
+		sync.Mutex
+		byPath map[string]string // uppercase abs path -> volume root
+	}
 )
+
+const opVolPathCacheLimit = 4096
+
+func cachedVolumePathName(abs string) (string, error) {
+	key := strings.ToUpper(abs)
+	opVolPathCache.Lock()
+	if vol, ok := opVolPathCache.byPath[key]; ok {
+		opVolPathCache.Unlock()
+		return vol, nil
+	}
+	opVolPathCache.Unlock()
+
+	volRoot, err := volumePathNameFn(abs)
+	if err != nil || volRoot == "" {
+		return volRoot, err
+	}
+	opVolPathCache.Lock()
+	if opVolPathCache.byPath == nil || len(opVolPathCache.byPath) >= opVolPathCacheLimit {
+		opVolPathCache.byPath = make(map[string]string)
+	}
+	opVolPathCache.byPath[key] = volRoot
+	opVolPathCache.Unlock()
+	return volRoot, nil
+}
 
 // detectOpDriveKind classifies the storage backing path without requiring elevation.
 func detectOpDriveKind(path string) OpDriveKind {
@@ -96,7 +126,7 @@ func detectOpDriveKindReal(path string) OpDriveKind {
 	if a, err := filepath.Abs(p); err == nil {
 		abs = a
 	}
-	volRoot, err := fsx.VolumePathName(abs)
+	volRoot, err := cachedVolumePathName(abs)
 	if err != nil || volRoot == "" {
 		if letter := healthDriveLetter(abs); letter != 0 {
 			volRoot = string(letter) + `:\`
@@ -371,4 +401,40 @@ func workersForPaths(workload OpWorkload, paths ...string) int {
 		return workersForDriveKind(OpDriveUnknown, workload, cpus)
 	}
 	return best
+}
+
+// workersPairForPaths returns the most conservative worker counts for two workloads
+// while probing each supplied path's drive kind only once.
+func workersPairForPaths(w1, w2 OpWorkload, paths ...string) (int, int) {
+	if k := activeBenchKnobs(); k != nil {
+		if k.PerSizeClass == benchSizeSequential {
+			return 1, 1
+		}
+		if k.Workers > 0 {
+			return k.Workers, k.Workers
+		}
+	}
+	cpus := runtime.NumCPU()
+	best1, best2 := 0, 0
+	for _, p := range paths {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		kind := detectOpDriveKind(p)
+		n1 := workersForDriveKind(kind, w1, cpus)
+		n2 := workersForDriveKind(kind, w2, cpus)
+		if best1 == 0 || n1 < best1 {
+			best1 = n1
+		}
+		if best2 == 0 || n2 < best2 {
+			best2 = n2
+		}
+	}
+	if best1 <= 0 {
+		best1 = workersForDriveKind(OpDriveUnknown, w1, cpus)
+	}
+	if best2 <= 0 {
+		best2 = workersForDriveKind(OpDriveUnknown, w2, cpus)
+	}
+	return best1, best2
 }

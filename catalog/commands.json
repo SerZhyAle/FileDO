@@ -523,6 +523,7 @@
     { "token": "already-completed", "meaning": "A batch or chain step was skipped because an earlier run already completed it." },
     { "token": "already_exists", "meaning": "An item of a plan was skipped because it already exists." },
     { "token": "ambiguous", "meaning": "More than one object answers to the given name, so none was chosen." },
+    { "token": "archive-missing", "meaning": "The archive to extract from is not there." },
     { "token": "backup-destination-refused", "meaning": "The backup destination as named is not allowed, such as a place inside the packed folder or a name that already exists." },
     { "token": "backup-incomplete", "meaning": "The backup was published without files that stayed in use or kept changing." },
     { "token": "backup-source-refused", "meaning": "The source cannot be packed as named." },
@@ -534,6 +535,9 @@
     { "token": "cannot-undo", "meaning": "The requested change or run cannot be undone, so the operation was refused." },
     { "token": "changed", "meaning": "The item changed after it was planned or recorded, so it was left as it is." },
     { "token": "checksum-mismatch", "meaning": "A file's checksum differs from the recorded one." },
+    { "token": "checksum-missing", "meaning": "An expected checksum names a file that was not hashed, so it cannot be compared." },
+    { "token": "checksum-unexpected", "meaning": "A file was hashed but has no expected checksum to compare it with." },
+    { "token": "config-unavailable", "meaning": "The Git configuration could not be read, so the file status was not asked." },
     { "token": "conflict", "meaning": "Something already stands where the result would be written and the chosen policy does not allow replacing it." },
     { "token": "container-busy", "meaning": "The virtual disk container is mounted, open or locked." },
     { "token": "container-insufficient-space", "meaning": "The volume has no room for the virtual disk container." },
@@ -554,6 +558,7 @@
     { "token": "empty-result-refused", "meaning": "The change would leave a file empty and was refused." },
     { "token": "empty-source-refused", "meaning": "The source is empty and the change was refused." },
     { "token": "encoding-refused", "meaning": "The text encoding of the input cannot be read or written safely." },
+    { "token": "entry-missing", "meaning": "The archive holds no entry with the asked name." },
     { "token": "exceeds-keep-newest", "meaning": "The item is removed because it is beyond the number of newest items to keep." },
     { "token": "excluded", "meaning": "The item is kept because it matches an exclusion." },
     { "token": "excluded-default", "meaning": "A sensitive file was left out of the backup by the default rule." },
@@ -579,6 +584,7 @@
     { "token": "keeper_missing", "meaning": "A duplicate was left alone because the copy to be kept is gone." },
     { "token": "kept", "meaning": "The item was kept in place by the duplicate policy." },
     { "token": "line-endings-refused", "meaning": "The line endings of the input do not allow the change to be made safely." },
+    { "token": "link-entry", "meaning": "An archive entry was refused because it is a link and --reject-links was given." },
     { "token": "locked", "meaning": "The item is kept because another program holds it." },
     { "token": "mbr", "meaning": "The disk uses MBR partitioning, and partition disks need GPT." },
     { "token": "metadata-only", "meaning": "Automatic tuning does not apply to a comparison that reads no file content." },
@@ -608,7 +614,9 @@
     { "token": "nvme-small-no-winner", "meaning": "Automatic tuning kept the defaults because no setting was measured to be better for this delete." },
     { "token": "offline", "meaning": "The disk is offline." },
     { "token": "older-than", "meaning": "The item is removed because it is older than the age limit." },
+    { "token": "online-only", "meaning": "The file is online-only (its data is not on this disk), so it was skipped and not downloaded." },
     { "token": "original", "meaning": "The restore target is the original path, because no remap rule applied." },
+    { "token": "over-file-cap", "meaning": "The item is removed because the total number of items is over the cap." },
     { "token": "over-size-cap", "meaning": "The item is removed because the total size is over the cap." },
     { "token": "packaged", "meaning": "The function is not available in the packaged build of FileDO." },
     { "token": "packaged-menu-installed", "meaning": "Explorer integration was not written because the installed package already provides it." },
@@ -619,13 +627,16 @@
     { "token": "pinned", "meaning": "The item is kept because it is pinned." },
     { "token": "prior-step-failed", "meaning": "A chain step was skipped because an earlier step failed." },
     { "token": "probe-budget-exceeded", "meaning": "Automatic tuning kept the defaults because measuring the files took too long." },
+    { "token": "process-exited", "meaning": "The process the wait depends on exited before the condition was met." },
     { "token": "project", "meaning": "The folder is kept because it looks like a project." },
     { "token": "protected-target", "meaning": "The target is protected and FileDO does not change it." },
+    { "token": "ratio-exceeded", "meaning": "An archive was refused because it expands more than --max-ratio allows." },
     { "token": "read-only", "meaning": "The disk or the mount is read-only." },
     { "token": "receipt-tampered", "meaning": "The receipt itself was altered." },
     { "token": "removable", "meaning": "The disk is removable." },
     { "token": "reparse-link", "meaning": "The entry is a link or junction and is not followed." },
     { "token": "replaced-newer", "meaning": "An existing item was replaced because the restored one is newer." },
+    { "token": "repository-filter", "meaning": "The repository configures a filter program, so the file status was not asked." },
     { "token": "same-volume-move", "meaning": "Automatic tuning does not apply to a move within one volume." },
     { "token": "same_file", "meaning": "The source and the destination are the same file." },
     { "token": "save-failed", "meaning": "Verification was skipped because saving failed." },
@@ -640,6 +651,7 @@
     { "token": "spaces", "meaning": "The disk is a Storage Spaces disk." },
     { "token": "spaces-member", "meaning": "The disk belongs to a Storage Spaces pool." },
     { "token": "start-time-mismatch", "meaning": "The process with the given number started at another time than the one expected, so it was not stopped." },
+    { "token": "status-failed", "meaning": "Git could not report the status of the file." },
     { "token": "stopped", "meaning": "The caller stopped the command before it finished." },
     { "token": "store-build", "meaning": "The Microsoft Store build does not offer this function." },
     { "token": "switch-off", "meaning": "The setting that allows this command is turned off." },
@@ -662,8 +674,10 @@
     { "token": "verify-mismatch", "meaning": "The data read back differs from the data written." },
     { "token": "volume-full", "meaning": "The destination volume ran out of space." },
     { "token": "within-age", "meaning": "The item is kept because it is not older than the age limit." },
+    { "token": "within-file-cap", "meaning": "The item is kept because the total number of items is within the cap." },
     { "token": "within-rules", "meaning": "The item is kept because no removal rule reaches it." },
-    { "token": "within-size-cap", "meaning": "The item is kept because the total size is within the cap." }
+    { "token": "within-size-cap", "meaning": "The item is kept because the total size is within the cap." },
+    { "token": "wrong-owner", "meaning": "The FileDO command pipe belongs to another account, so the command was not sent." }
   ],
   "answerFields": {
     "common": {
@@ -707,6 +721,7 @@
         "newPath": "The new name, when a conflict rule renamed the destination.",
         "policy": "The conflict rule that was applied.",
         "reason": "Why the entry has this kind.",
+        "reasonCode": "Closed reason token for why the entry has this kind.",
         "holders[].pid": "Process id of a program holding the file.",
         "holders[].name": "Name of that program.",
         "holders[].service": "Its Windows service name, when it is a service.",
@@ -714,7 +729,13 @@
       }
     },
     "list": {
+      "repeatedIn": [
+        "queries[]"
+      ],
       "numbers": {
+        "queries": "Queries in the manifest, when --queries-from is used.",
+        "queriesOk": "Queries that finished without error or unreadable entries.",
+        "queriesFailed": "Queries that failed or ended incomplete.",
         "matchedFiles": "Files that pass the filters.",
         "matchedBytes": "Their total size in bytes.",
         "shownFiles": "Entries listed in the answer, after --limit.",
@@ -728,6 +749,7 @@
         "roots[].path": "One asked folder, when several were asked.",
         "roots[].status": "Whether that folder was listed or unreadable.",
         "roots[].reason": "Why that folder was unreadable.",
+        "roots[].reasonCode": "Closed reason token for why that folder was unreadable.",
         "roots[].matchedFiles": "Matching files under that folder.",
         "roots[].matchedBytes": "Their total size in bytes.",
         "roots[].answeredBy": "index or walk, for that folder.",
@@ -742,8 +764,10 @@
         "limit": "The --limit in force, 0 for none.",
         "truncated": "True when more entries matched than are listed.",
         "incomplete": "True when something could not be read.",
+        "rootUnreadable": "True when an asked root folder itself could not be read.",
         "unreadable[].path": "A file or folder that could not be read.",
         "unreadable[].reason": "Why it could not be read.",
+        "unreadable[].reasonCode": "Closed reason token for why it could not be read.",
         "files[].root": "The asked folder it was found in, when several were asked.",
         "files[].path": "Path relative to that folder.",
         "files[].name": "File or folder name, when the entry carries it.",
@@ -759,7 +783,23 @@
         "entries[].sizeBytes": "Size in bytes.",
         "entries[].modTime": "Last change time.",
         "entries[].link": "junction, symlink or other, for a link.",
-        "entries[].target": "Where the link leads, when it says so."
+        "entries[].target": "Where the link leads, when it says so.",
+        "manifest": "The manifest path (or -) when --queries-from is used.",
+        "queries[].queryIndex": "1-based position of the query in the manifest.",
+        "queries[].id": "Caller-supplied query label, when given.",
+        "queries[].status": "Outcome of this query: listed, incomplete, missing, not-a-folder, unreadable or refused.",
+        "queries[].exitCode": "Exit code for this query alone (0 when listed cleanly).",
+        "queries[].reason": "Why this query failed or ended incomplete.",
+        "queries[].reasonCode": "Closed reason token for why this query failed or ended incomplete.",
+        "queries[].matchedFiles": "Files that pass this query's filters.",
+        "queries[].matchedBytes": "Their total size in bytes for this query.",
+        "queries[].shownFiles": "Entries listed in this query's answer, after --limit.",
+        "queries[].scannedFiles": "Files looked at for this query.",
+        "queries[].scannedFolders": "Folders looked at for this query.",
+        "queries[].unreadableEntries": "Files and folders that could not be read for this query.",
+        "queries[].skippedLinks": "Links seen and not entered for this query; absent when the answer cannot say.",
+        "queries[].hashedFiles": "Files hashed for this query, when --hash is used.",
+        "queries[].hashedBytes": "Bytes hashed for this query, when --hash is used."
       }
     },
     "read-text": {
@@ -775,10 +815,15 @@
         "crCount": "CR line ends.",
         "parts": "Parts asked, when there is more than one.",
         "partsRead": "Parts read.",
-        "partsFailed": "Parts not read."
+        "partsFailed": "Parts not read.",
+        "partsMissing": "Files not there, with --if-exists."
       },
       "data": {
         "path": "The file.",
+        "exists": "False for a file that is not there, with --if-exists.",
+        "status": "missing, for such a file.",
+        "modTime": "Last change time, with --include-stat.",
+        "kind": "file, with --include-stat.",
         "sizeBytes": "Its size in bytes.",
         "encoding.name": "The encoding used to read it.",
         "encoding.bom": "True when the file starts with a byte order mark.",
@@ -1399,9 +1444,10 @@
         "root": "The pruned folder.",
         "dryRun": "True for a preview that removed nothing.",
         "units": "What is judged as one item.",
+        "sort": "How items were ordered: mtime or name.",
         "undoFeasible": "In a preview: true when the real run could be undone.",
         "undoStorage": "recycle-bin or none.",
-        "budgetWarning": "A warning about the size budget.",
+        "budgetWarning": "True when protected or locked items exceed a size or file-count cap.",
         "candidates[].path": "An item selected for removal.",
         "candidates[].relativePath": "Its path below the folder.",
         "candidates[].isDir": "True for a folder.",
@@ -1508,7 +1554,10 @@
         "atomic.unrevertedCount": "Changes that could not be undone.",
         "atomic.unreverted[].path": "A change left in place.",
         "atomic.unreverted[].status": "Its state.",
-        "atomic.unreverted[].reason": "Why it stayed."
+        "atomic.unreverted[].reason": "Why it stayed.",
+        "sha256": "SHA-256 of the single file copied with --verified.",
+        "algorithm": "The checksum algorithm (sha256), for a single file copied with --verified.",
+        "sizeBytes": "Size in bytes of the single file copied with --verified."
       }
     },
     "delete": {
@@ -1563,7 +1612,9 @@
         "resumedFiles": "Files taken from an earlier, stopped run.",
         "plannedFiles": "Dry run: files that would be hashed.",
         "plannedBytes": "Dry run: their size in bytes.",
-        "unreadableFiles": "Dry run: files that could not be read."
+        "unreadableFiles": "Dry run: files that could not be read.",
+        "onlineOnlyRead": "Online-only files that were read, and so downloaded.",
+        "onlineOnlyFiles": "Online-only files left unopened by --skip-online-only; the run is incomplete."
       },
       "data": {
         "target": "The file or folder asked about.",
@@ -1592,13 +1643,17 @@
         "outputPath": "Dry run: the checksum file that would be written.",
         "algo": "Dry run: the checksum algorithm.",
         "undoFeasible": "Dry run: the run could be undone.",
-        "undoStorage": "Dry run: where undo data would be held."
+        "undoStorage": "Dry run: where undo data would be held.",
+        "onlineOnly[].path": "A file left unopened by --skip-online-only.",
+        "onlineOnly[].reason": "Always online-only."
       }
     },
     "write-text": {
       "numbers": {
         "bytesWritten": "Bytes written.",
         "files": "Files written, with --writes-from.",
+        "skippedFiles": "Files left alone by --if-changed.",
+        "createdFolders": "Folders made by --create-parents or a dir row.",
         "lines": "Lines of the written text; absent with --base64."
       },
       "data": {
@@ -1617,6 +1672,10 @@
         "sha256": "SHA-256 of the written bytes.",
         "files": "With --writes-from: the files written, and the one that failed.",
         "files[].path": "The file written to.",
+        "files[].status": "written, skipped-unchanged, created-dir or failed.",
+        "files[].appended": "True when the text was added to an existing file; mode append only.",
+        "createdFolders": "The folders that were made, top down.",
+        "status": "written or skipped-unchanged, with --if-changed.",
         "files[].bytesWritten": "Bytes written to it.",
         "files[].sha256": "SHA-256 of its bytes.",
         "files[].created": "True when it was not there before.",
@@ -1634,7 +1693,9 @@
         "skippedBinary": "Binary files left out.",
         "skippedEncoding": "Files that could not be decoded.",
         "skippedTooLarge": "Files over --max-file-bytes.",
-        "unreadableCount": "Files and folders that could not be read."
+        "unreadableCount": "Files and folders that could not be read.",
+        "onlineOnlyRead": "Online-only files that were read, and so downloaded.",
+        "onlineOnlyFiles": "Online-only files left unopened by --skip-online-only; the run is incomplete."
       },
       "data": {
         "target": "What was searched.",
@@ -1684,7 +1745,9 @@
         "results[].blocks[].endLine": "Last line of the block.",
         "results[].blocks[].matchLines": "Numbers of the lines that matched.",
         "results[].blocks[].lines": "The lines of the block.",
-        "results[].blocks[].cut": "True when the block was shortened to the size limit."
+        "results[].blocks[].cut": "True when the block was shortened to the size limit.",
+        "onlineOnly[].path": "A file left unopened by --skip-online-only.",
+        "onlineOnly[].reason": "Always online-only."
       }
     },
     "sizes": {
@@ -1696,7 +1759,8 @@
         "shownFolders": "Folders listed in the answer.",
         "rootFilesCount": "Files directly in the folder.",
         "rootFilesBytes": "Their size in bytes.",
-        "unreadableEntries": "Files and folders that could not be read."
+        "unreadableEntries": "Files and folders that could not be read.",
+        "skippedLinks": "Links seen and not counted; absent when the answer cannot say."
       },
       "data": {
         "root": "The measured folder.",
@@ -1717,6 +1781,7 @@
         "rootFiles.sizeBytes": "Their size in bytes.",
         "unreadable[].path": "A file or folder that could not be read.",
         "unreadable[].reason": "Why it could not be read.",
+        "unreadable[].reasonCode": "Closed reason token for why it could not be read.",
         "answeredBy": "index or walk: where the sizes came from.",
         "index.asOf": "How current the index answer is.",
         "index.filledAt": "When the index was built.",
@@ -1857,6 +1922,9 @@
         "lastState.summary": "The last state in words.",
         "name": "The program name waited for by --name.",
         "processes[].pid": "Process id of a running match.",
+        "processes[].status": "With --pid: running, exited, already-gone or error.",
+        "processes[].exitCode": "With --pid: exit code of an ended process.",
+        "processes[].error": "With --pid: why this process could not be watched.",
         "processes[].name": "Its program name.",
         "processes[].path": "Its file path.",
         "processes[].startedAt": "When it started.",
@@ -1869,7 +1937,13 @@
         "devices[].status": "ok, problem or unknown.",
         "devices[].problemCode": "Device Manager problem code.",
         "devices[].problem": "That problem in words.",
-        "port": "The --port as asked.",
+        "port": "The --port as asked; with --listen-pid, the first listening port as a number.",
+        "localAddress": "With --listen-pid: the address of that port.",
+        "ports[].protocol": "With --listen-pid: tcp.",
+        "ports[].localAddress": "Address the process listens on.",
+        "ports[].localPort": "Port the process listens on.",
+        "ports[].state": "Socket state.",
+        "ports[].pid": "Process id that owns the socket.",
         "host": "Its host.",
         "portNum": "Its port number.",
         "url": "The --url as asked.",
@@ -2023,7 +2097,9 @@
         "freedBytes": "Delete phase: bytes freed.",
         "runId": "The undo run of the delete phase.",
         "atomicRevertedItems": "Changes undone by --atomic after a failure.",
-        "atomicUnrevertedItems": "Changes --atomic could not undo."
+        "atomicUnrevertedItems": "Changes --atomic could not undo.",
+        "onlineOnlyRead": "Online-only files that were read, and so downloaded.",
+        "onlineOnlyFiles": "Online-only files left unopened by --skip-online-only; the run is incomplete."
       },
       "data": {
         "dryRun": "True for a dry run.",
@@ -2046,7 +2122,9 @@
         "atomic.unrevertedCount": "Changes that could not be undone.",
         "atomic.unreverted[].path": "A change left in place.",
         "atomic.unreverted[].status": "Its state.",
-        "atomic.unreverted[].reason": "Why it stayed."
+        "atomic.unreverted[].reason": "Why it stayed.",
+        "onlineOnly[].path": "A file left unopened by --skip-online-only.",
+        "onlineOnly[].reason": "Always online-only."
       }
     },
     "check": {
@@ -2098,7 +2176,9 @@
         "staleSkipped": "Plan run: files skipped because they changed since the plan.",
         "runId": "The undo run of the action.",
         "atomicRevertedItems": "Changes undone by --atomic after a failure.",
-        "atomicUnrevertedItems": "Changes --atomic could not undo."
+        "atomicUnrevertedItems": "Changes --atomic could not undo.",
+        "onlineOnlyRead": "Online-only files that were read, and so downloaded.",
+        "onlineOnlyFiles": "Online-only files left unopened by --skip-online-only; the run is incomplete."
       },
       "data": {
         "dryRun": "True for a dry run.",
@@ -2156,7 +2236,9 @@
         "atomic.unrevertedCount": "Changes that could not be undone.",
         "atomic.unreverted[].path": "A change left in place.",
         "atomic.unreverted[].status": "Its state.",
-        "atomic.unreverted[].reason": "Why it stayed."
+        "atomic.unreverted[].reason": "Why it stayed.",
+        "onlineOnly[].path": "A file left unopened by --skip-online-only.",
+        "onlineOnly[].reason": "Always online-only."
       }
     },
     "split": {
@@ -2396,7 +2478,9 @@
         "crFiles": "Files with CR line endings.",
         "noneEolFiles": "Files without a line ending.",
         "bomFiles": "Files that start with a byte order mark.",
-        "unreadableCount": "Files and folders that could not be read."
+        "unreadableCount": "Files and folders that could not be read.",
+        "onlineOnlyRead": "Online-only files that were read, and so downloaded.",
+        "onlineOnlyFiles": "Online-only files left unopened by --skip-online-only; the run is incomplete."
       },
       "data": {
         "target": "The file or folder asked about.",
@@ -2436,7 +2520,9 @@
         "files[].broken.c1Count": "C1 control characters.",
         "files[].broken.c1Lines[]": "Their lines.",
         "files[].broken.nulCount": "NUL characters.",
-        "files[].broken.nulLines[]": "Their lines."
+        "files[].broken.nulLines[]": "Their lines.",
+        "onlineOnly[].path": "A file left unopened by --skip-online-only.",
+        "onlineOnly[].reason": "Always online-only."
       },
       "open": [
         "encodings"
@@ -2747,6 +2833,22 @@
         "adapters[].isUp": "True when the adapter is up."
       }
     },
+    "query neighbors": {
+      "numbers": {
+        "total": "Entries in the operating system neighbor table.",
+        "matched": "Entries in the answer after any IP filter."
+      },
+      "data": {
+        "neighbors[].address": "IPv4 or IPv6 neighbor address.",
+        "neighbors[].family": "Address family, ipv4 or ipv6.",
+        "neighbors[].mac": "Hardware (MAC) address, when known.",
+        "neighbors[].state": "Neighbor state such as reachable, stale, incomplete or permanent.",
+        "neighbors[].interface": "Network interface alias or description.",
+        "neighbors[].interfaceIndex": "Numeric interface index.",
+        "neighbors[].isRouter": "True when the neighbor is flagged as a router.",
+        "neighbors[].isUnreachable": "True when the neighbor is flagged as unreachable."
+      }
+    },
     "query dns": {
       "data": {
         "dns.host": "The host or address asked.",
@@ -2811,7 +2913,8 @@
         "path": "Full path of the file.",
         "repoRoot": "Top folder of the worktree.",
         "branch": "Checked-out branch.",
-        "dirty": "True when the file has uncommitted changes.",
+        "dirty": "True when the file has uncommitted changes. Omitted when unknown.",
+        "dirtyReason": "When dirty is unknown: repository-filter, config-unavailable or status-failed.",
         "commits[].hash": "Commit id.",
         "commits[].committedAt": "When it was committed.",
         "commits[].subject": "First line of the message."
@@ -3080,8 +3183,8 @@
         "state": "unknown, disabled, queued, ready or running.",
         "enabled": "True when the task is enabled.",
         "lastRunAt": "Last run; absent when it never ran.",
-        "lastResult": "Result code of the last run.",
-        "lastResultCode": "The same code in hex.",
+        "lastResult": "Result code of the last run; a task that never ran reports the Windows never-run code (267011).",
+        "lastResultCode": "The same code in hex (0x00041303 when it never ran).",
         "nextRunAt": "Next planned run.",
         "missedRuns": "Missed runs.",
         "xml": "Registration XML, from the Task element.",
@@ -3090,7 +3193,8 @@
         "actions[].arguments": "Arguments of the program.",
         "actions[].workingFolder": "Folder it starts in.",
         "triggers[].kind": "once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom.",
-        "triggers[].start": "Start boundary as the task holds it."
+        "triggers[].start": "Start boundary as the task holds it.",
+        "triggers[].days": "Weekdays of a weekly trigger, such as sunday."
       }
     },
     "task remove": {
@@ -3110,7 +3214,8 @@
         "actions[].arguments": "Arguments of the program.",
         "actions[].workingFolder": "Folder it starts in.",
         "triggers[].kind": "once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom.",
-        "triggers[].start": "Start boundary as the task holds it."
+        "triggers[].start": "Start boundary as the task holds it.",
+        "triggers[].days": "Weekdays of a weekly trigger, such as sunday."
       }
     },
     "task show": {
@@ -3120,8 +3225,8 @@
         "state": "unknown, disabled, queued, ready or running.",
         "enabled": "True when the task is enabled.",
         "lastRunAt": "Last run; absent when it never ran.",
-        "lastResult": "Result code of the last run.",
-        "lastResultCode": "The same code in hex.",
+        "lastResult": "Result code of the last run; a task that never ran reports the Windows never-run code (267011).",
+        "lastResultCode": "The same code in hex (0x00041303 when it never ran).",
         "nextRunAt": "Next planned run.",
         "missedRuns": "Missed runs.",
         "xml": "Registration XML, from the Task element.",
@@ -3130,7 +3235,8 @@
         "actions[].arguments": "Arguments of the program.",
         "actions[].workingFolder": "Folder it starts in.",
         "triggers[].kind": "once, daily, weekly, monthly, monthly-weekday, logon, boot, event, idle, registration, session-change or custom.",
-        "triggers[].start": "Start boundary as the task holds it."
+        "triggers[].start": "Start boundary as the task holds it.",
+        "triggers[].days": "Weekdays of a weekly trigger, such as sunday."
       }
     },
     "query events": {
@@ -3479,9 +3585,45 @@
     },
     "archive list": {
       "numbers": {
+        "hashedEntries": "With --hash: entries whose checksum was made.",
+        "filesRead": "With --read-entry: entries read in memory.",
+        "filesFailed": "With --read-entry: asked entries that could not be read.",
+        "outputBytes": "With --read-entry: bytes of text the answer carries.",
         "entryCount": "Entries in the archive."
       },
       "data": {
+        "hashAlgorithm": "With --hash: the checksum type used.",
+        "entries[].hash": "With --hash: checksum of the content.",
+        "entries[].sha256": "With --hash of type sha256: the same checksum.",
+        "entries[].error": "With --hash: why an entry was not hashed.",
+        "entries[].reason": "With --hash: the token of that failure.",
+        "entries[].exitCode": "With --hash: the exit code of that failure.",
+        "files[].entry": "With --read-entry: the entry or pattern asked, or the entry matched.",
+        "files[].sizeBytes": "With --read-entry: uncompressed size in bytes.",
+        "files[].encoding.name": "With --read-entry: the encoding used to read it.",
+        "files[].encoding.bom": "With --read-entry: true when it starts with a byte order mark.",
+        "files[].encodingDetected": "With --read-entry: true when the encoding was detected automatically.",
+        "files[].outputEncoding": "With --read-entry: encoding of the text in the answer.",
+        "files[].hasBroken": "With --read-entry: true when the text has damaged characters.",
+        "files[].broken.invalidUtf8Count": "With --read-entry: bytes that are not valid UTF-8.",
+        "files[].broken.invalidUtf8Lines": "With --read-entry: lines where they are.",
+        "files[].broken.replacementCount": "With --read-entry: replacement characters.",
+        "files[].broken.replacementLines": "With --read-entry: lines where they are.",
+        "files[].broken.strayBomCount": "With --read-entry: byte order marks inside the text.",
+        "files[].broken.strayBomLines": "With --read-entry: lines where they are.",
+        "files[].broken.controlCharCount": "With --read-entry: control characters.",
+        "files[].broken.controlCharLines": "With --read-entry: lines where they are.",
+        "files[].broken.loneSurrogateCount": "With --read-entry: unpaired UTF-16 surrogates.",
+        "files[].broken.loneSurrogateLines": "With --read-entry: lines where they are.",
+        "files[].broken.oddUtf16Bytes": "With --read-entry: true when a UTF-16 entry has an odd number of bytes.",
+        "files[].broken.c1Count": "With --read-entry: C1 control characters.",
+        "files[].broken.c1Lines": "With --read-entry: lines where they are.",
+        "files[].broken.nulCount": "With --read-entry: NUL bytes of an entry refused as binary.",
+        "files[].broken.nulLines": "With --read-entry: lines where they are.",
+        "files[].text": "With --read-entry: the decoded UTF-8 text of the entry.",
+        "files[].error": "With --read-entry: why an entry was not read.",
+        "files[].exitCode": "With --read-entry: the exit code of that failure.",
+        "files[].reason": "With --read-entry: the token of that failure.",
         "archive": "The archive listed.",
         "entries[].path": "Name of the entry.",
         "entries[].dir": "True for a folder.",
@@ -3489,6 +3631,10 @@
         "entries[].compressedSize": "Its size inside the zip.",
         "entries[].crc32": "CRC-32 of the content.",
         "entries[].modified": "Time of the entry.",
+        "entries[].isLink": "For a zip: true when the entry is a symbolic link or a reparse point.",
+        "entries[].externalAttributes": "For a zip: the external attributes as stored.",
+        "entries[].encrypted": "For a zip: true when the entry is encrypted.",
+        "entries[].split": "For a zip: true when the archive is one volume of a split set.",
         "entries[].type": "For a tar.gz: kind of the entry.",
         "entries[].mode": "For a tar.gz: its permission bits.",
         "entries[].size": "For a tar.gz: its size in bytes.",
@@ -4152,7 +4298,14 @@
         "refused[].startedAt": "When it started.",
         "refused[].hasWindow": "True when it has a window.",
         "refused[].method": "How it was stopped.",
-        "refused[].reason": "Why it has this state."
+        "refused[].reason": "Why it has this state.",
+        "results[].pid": "Process id.",
+        "results[].name": "Program name.",
+        "results[].path": "Path of the program file.",
+        "results[].status": "Outcome for this PID: stopped, already-gone, refused, failed or planned.",
+        "results[].method": "How it was stopped or planned.",
+        "results[].error": "Why it failed, was refused or was missing.",
+        "settleMs": "Milliseconds spent in the post-stop settle wait."
       }
     },
     "process watch": {
@@ -4382,7 +4535,11 @@
         "tls.valid": "True when the certificate is valid.",
         "tls.expired": "True when it expired.",
         "tls.expiredOn": "Date it expired.",
-        "tls.verifyError": "Why it is not valid."
+        "tls.verifyError": "Why it is not valid.",
+        "tls.fingerprint": "SHA-256 fingerprint of the leaf certificate, lowercase hex.",
+        "tls.fingerprintPin": "SHA-256 fingerprint of the leaf certificate as SHA256:<base64> without padding.",
+        "tls.fingerprintMatched": "True when the certificate matched --fingerprint, false when it did not.",
+        "tls.expectedFingerprint": "Expected SHA-256 fingerprint in lowercase hex, when --fingerprint did not match."
       }
     },
     "fetch get": {
@@ -4403,7 +4560,10 @@
         "expected": "The expected checksum, when the download did not match it.",
         "lastModified": "Last-Modified response header.",
         "etag": "ETag response header.",
-        "elapsedMs": "Time taken, in milliseconds."
+        "elapsedMs": "Time taken, in milliseconds.",
+        "sha256": "SHA-256 of the downloaded file.",
+        "algorithm": "The checksum algorithm (sha256).",
+        "sizeBytes": "Size in bytes of the downloaded file."
       }
     },
     "vm start": {
@@ -4453,6 +4613,7 @@
       }
     },
     "mcp": {},
+    "engine serve": {},
     "vd new": {
       "numbers": {
         "logicalBytes": "Size of the volume inside, in bytes.",
@@ -5176,7 +5337,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json]",
+      "synopsis": "filedo <target> [info|short|health] [--hash[=<algo>]] [--text] [--acl [--also <path>..]] [--json] | filedo info (<path>.. | --items-from <file|->) [--hash[=<algo>]] [--text] [--only <fields>] [--allow-missing] [--json]",
       "targets": [
         {
           "kind": "device",
@@ -5217,6 +5378,57 @@
         "events"
       ],
       "parameters": [
+        {
+          "id": "items-from",
+          "spelling": "--items-from",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "only",
+          "spelling": "--only",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "allow-missing",
+          "spelling": "--allow-missing",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
         {
           "id": "hash",
           "spelling": "--hash",
@@ -5456,7 +5668,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo copy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo copy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -5634,6 +5846,66 @@
           "appliesToTargets": []
         },
         {
+          "id": "map-from",
+          "spelling": "--map-from",
+          "aliases": [
+            "--pairs-from"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "items-from",
+            "keep-tree"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "create-parents",
+          "spelling": "--create-parents",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [
+            "map-from"
+          ],
+          "appliesToTargets": []
+        },
+        {
+          "id": "verify-sha256",
+          "spelling": "--verify-sha256",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [
+            "map-from"
+          ],
+          "appliesToTargets": []
+        },
+        {
           "id": "items-from",
           "spelling": "--items-from",
           "aliases": [],
@@ -5727,6 +5999,10 @@
         "--bg",
         "--verified",
         "--verify-write",
+        "--map-from",
+        "--pairs-from",
+        "--create-parents",
+        "--verify-sha256",
         "--items-from",
         "--keep-folder-dates",
         "--keep-tree",
@@ -5837,7 +6113,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo fastcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo fastcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -6211,7 +6487,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo synccopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo synccopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -6585,7 +6861,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo balanced (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo balanced (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -6960,7 +7236,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo maxcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo maxcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -7334,7 +7610,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo smartcopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo smartcopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -7709,7 +7985,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo safecopy (<src>.. | --items-from <file>) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo safecopy (<src>.. | --items-from <file|->) <dst> [replace] [--keep-empty-dirs|--no-keep-empty-dirs] [--keep-folder-dates] [--keep-tree [--base-root <dir>]] [--exclude-dir <name>] [--exclude-file <glob>] [--keep-dir <glob>] [--permanent] [--precount] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -8082,7 +8358,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--json]",
+      "synopsis": "filedo compare <src> <dst> [--strict] [--by-hash [--skip-online-only]] [--no-report] [del <mode> [source|target] [--allow-mismatch] [--yes]] [--sync-plan [--quick] [--recurse] --plan-out <file>] [--turbo|--fastest|--background|--bg] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -8184,6 +8460,29 @@
           "repeatable": false,
           "conflictsWith": [],
           "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "skip-online-only",
+          "spelling": "--skip-online-only",
+          "aliases": [
+            "-skip-online-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "sync-plan"
+          ],
+          "requires": [
+            "by-hash"
+          ],
           "appliesToTargets": []
         },
         {
@@ -8341,6 +8640,7 @@
       "manifestOptions": [
         "--strict",
         "--by-hash",
+        "--skip-online-only",
         "--no-report",
         "del",
         "--allow-mismatch",
@@ -8760,7 +9060,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--turbo|--fastest|--background|--bg] [--json]",
+      "synopsis": "filedo <target> cd [delete|move <dir>] [-y] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -8900,6 +9200,28 @@
           "appliesToTargets": []
         },
         {
+          "id": "skip-online-only",
+          "spelling": "--skip-online-only",
+          "aliases": [
+            "-skip-online-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "from-list",
+            "from-plan"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
           "id": "rule",
           "spelling": "old|new|abc|xyz",
           "aliases": [
@@ -8934,6 +9256,7 @@
         "from list",
         "from plan",
         "--require-unchanged",
+        "--skip-online-only",
         "--turbo",
         "--fastest",
         "--background",
@@ -9037,7 +9360,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo backup <src> [to <dst>] [level <0-9>] [sec] [root] [--include-root] [skip-links] [gen <N>] [keep-days <N>] [keep-monthly] [--exclude-dir <name>] [--exclude-file <glob>] [y] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -9319,6 +9642,25 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "hash",
+          "spelling": "--hash",
+          "aliases": [
+            "-hash"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -9341,6 +9683,7 @@
         "--bg",
         "--verified",
         "--verify-write",
+        "--hash",
         "--json",
         "nohist"
       ],
@@ -9787,7 +10130,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo archive (<source>.. | --items-from <file>) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo archive (<source>.. | --items-from <file|->) [to <dir-or-file>|<file>.tar.gz [mode <glob>=<octal>]..] [mtime <rfc3339>] [level <0-9>] [gen <1-999> [stem <name>] | keep-days <1-999> [keep-monthly] [stem <name>]] [sec] [keep-zip] [verify] [del|wipe] [--permanent] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--hash] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -10141,6 +10484,25 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "hash",
+          "spelling": "--hash",
+          "aliases": [
+            "-hash"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -10167,6 +10529,7 @@
         "--bg",
         "--verified",
         "--verify-write",
+        "--hash",
         "--items-from",
         "--json",
         "nohist"
@@ -10284,7 +10647,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo archive list <zip|tar.gz> [--json]",
+      "synopsis": "filedo archive list <zip> [--hash[=<algo>]] [--read-entry <name-or-glob>].. [--ignore-case] [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive list <file>.tar.gz [--json]",
       "targets": [
         {
           "kind": "file",
@@ -10298,11 +10661,101 @@
         "json",
         "nohist",
         "quiet",
+        "max-bytes",
         "events"
       ],
-      "parameters": [],
+      "parameters": [
+        {
+          "id": "hash",
+          "spelling": "--hash",
+          "aliases": [
+            "-hash"
+          ],
+          "position": "flag",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "sha256",
+            "sha384",
+            "sha512",
+            "sha1",
+            "md5",
+            "crc32"
+          ],
+          "default": "sha256",
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "read-entry",
+          "spelling": "--read-entry",
+          "aliases": [
+            "-read-entry"
+          ],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "ignore-case",
+          "spelling": "--ignore-case",
+          "aliases": [
+            "-ignore-case"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "encoding",
+          "spelling": "--encoding",
+          "aliases": [
+            "-encoding"
+          ],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
       "manifestOptions": [
         "--json",
+        "--hash",
+        "--read-entry",
+        "--ignore-case",
+        "--encoding",
+        "--max-bytes",
         "nohist"
       ],
       "capabilities": {
@@ -10393,7 +10846,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo]",
+      "synopsis": "filedo archive extract <zip> --entry <path> --out <file> [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> to <dir> [--entry <path>].. [--entries-from <list>] [--replace] [--reject-links] [--max-ratio <N>] [--permanent|--no-undo] [--max-files <N>] [--max-bytes <size>] [--dry-run] [--json] | filedo archive extract <zip> --ignore-case (with --entry or --entries-from, any zip form) | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --text [--encoding <name>] [--max-bytes <size>] [--json] | filedo archive extract <zip> (--entry <path>.. | --entries-from <list>) --base64 [--max-bytes <size>] [--json] | filedo archive extract <file>.tar.gz to <dir> [--replace] [--permanent|--no-undo]",
       "targets": [
         {
           "kind": "file",
@@ -10414,6 +10867,69 @@
         "events"
       ],
       "parameters": [
+        {
+          "id": "reject-links",
+          "spelling": "--reject-links",
+          "aliases": [
+            "-reject-links"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "text",
+            "base64"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "max-ratio",
+          "spelling": "--max-ratio",
+          "aliases": [
+            "-max-ratio"
+          ],
+          "position": "flag",
+          "kind": "int",
+          "min": 1,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "text",
+            "base64"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "ignore-case",
+          "spelling": "--ignore-case",
+          "aliases": [
+            "-ignore-case"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
         {
           "id": "entry",
           "spelling": "--entry",
@@ -10582,6 +11098,9 @@
         }
       ],
       "manifestOptions": [
+        "--reject-links",
+        "--max-ratio",
+        "--ignore-case",
         "--entry",
         "--entries-from",
         "--out",
@@ -11914,7 +12433,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo (<target> wipe | wipe --items-from <file>) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo (<target> wipe | wipe --items-from <file|->) [--yes] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -12086,7 +12605,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo delete (<target>.. | --items-from <file>) [--empty-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
+      "synopsis": "filedo delete (<target>.. | --items-from <file|->) [--empty-only] [--allow-missing] [--contents-only] [--yes] [--permanent] [--turbo|--fastest|--background|--bg] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -12161,7 +12680,48 @@
           "default": false,
           "required": false,
           "repeatable": false,
+          "conflictsWith": [
+            "contents-only"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "allow-missing",
+          "spelling": "--allow-missing",
+          "aliases": [
+            "--if-exists",
+            "--ignore-missing"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
           "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "contents-only",
+          "spelling": "--contents-only",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "empty-only"
+          ],
           "requires": [],
           "appliesToTargets": []
         }
@@ -12177,6 +12737,10 @@
         "--bg",
         "--items-from",
         "--empty-only",
+        "--allow-missing",
+        "--if-exists",
+        "--ignore-missing",
+        "--contents-only",
         "--json",
         "nohist"
       ],
@@ -12271,7 +12835,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-size <size>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]",
+      "synopsis": "filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name|mtime>] [--units] [--dated-only] [--exclude <glob>].. [--pin <name>].. [--depth <N>] [--apply] [--permanent] [--yes] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -12331,6 +12895,23 @@
           "appliesToTargets": []
         },
         {
+          "id": "max-files",
+          "spelling": "--max-files",
+          "aliases": [],
+          "position": "flag",
+          "kind": "int",
+          "min": 0,
+          "max": null,
+          "unit": "items",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
           "id": "max-size",
           "spelling": "--max-size",
           "aliases": [],
@@ -12341,6 +12922,26 @@
           "unit": null,
           "values": [],
           "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "sort",
+          "spelling": "--sort",
+          "aliases": [],
+          "position": "flag",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "mtime",
+            "name"
+          ],
+          "default": "mtime",
           "required": false,
           "repeatable": false,
           "conflictsWith": [],
@@ -12453,7 +13054,9 @@
       "manifestOptions": [
         "--older",
         "--keep-newest",
+        "--max-files",
         "--max-size",
+        "--sort",
         "--units",
         "--dated-only",
         "--exclude",
@@ -12558,7 +13161,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo mkdir <path>.. [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
+      "synopsis": "filedo mkdir (<path>.. | --items-from <file|->) [--dry-run] [--plan-out <plan.json>] [--atomic] [--permanent|--no-undo] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -12584,13 +13187,32 @@
         "permanent",
         "events"
       ],
-      "parameters": [],
+      "parameters": [
+        {
+          "id": "items-from",
+          "spelling": "--items-from",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
       "manifestOptions": [
         "--dry-run",
         "--plan-out",
         "--atomic",
         "--permanent",
         "--no-undo",
+        "--items-from",
         "--turbo",
         "--fastest",
         "--background",
@@ -14055,7 +14677,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo move (<src>.. | --items-from <file>) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo move (<src>.. | --items-from <file|->) [to] <dst> [--replace] [--exact|--no-nest] [--yes] [--permanent] [--keep-folder-dates] [--resume] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -14125,6 +14747,65 @@
           "repeatable": false,
           "conflictsWith": [],
           "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "map-from",
+          "spelling": "--map-from",
+          "aliases": [
+            "--pairs-from"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "items-from"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "create-parents",
+          "spelling": "--create-parents",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [
+            "map-from"
+          ],
+          "appliesToTargets": []
+        },
+        {
+          "id": "verify-sha256",
+          "spelling": "--verify-sha256",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [
+            "map-from"
+          ],
           "appliesToTargets": []
         },
         {
@@ -14198,6 +14879,10 @@
         "--bg",
         "--verified",
         "--verify-write",
+        "--map-from",
+        "--pairs-from",
+        "--create-parents",
+        "--verify-sha256",
         "--items-from",
         "--resume",
         "--keep-folder-dates",
@@ -14632,7 +15317,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo list (<path>.. | --items-from <file>) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--links] [--exclude-hidden] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
+      "synopsis": "filedo list (<path>.. | --items-from <file|-> | --queries-from <manifest.json|->) [--name <glob>] [--newer <age|date>] [--older <age|date>] [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>] [--asc|--desc] [--limit <N>] [--depth <N>] [--type <file|dir|all>|--dirs] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint] [--links] [--exclude-hidden] [--turbo|--fastest|--background|--bg] [--full-walk] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -14684,9 +15369,34 @@
           "appliesToTargets": []
         },
         {
+          "id": "queries-from",
+          "spelling": "--queries-from",
+          "aliases": [
+            "-queries-from"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "items-from"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
           "id": "full-walk",
           "spelling": "--full-walk",
-          "aliases": [],
+          "aliases": [
+            "-full-walk",
+            "--fresh",
+            "-fresh"
+          ],
           "position": "flag",
           "kind": "bool",
           "min": null,
@@ -15026,6 +15736,91 @@
           "appliesToTargets": []
         },
         {
+          "id": "exclude-path",
+          "spelling": "--exclude-path",
+          "aliases": [
+            "-exclude-path"
+          ],
+          "position": "flag",
+          "kind": "glob",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "summary-only",
+          "spelling": "--summary-only",
+          "aliases": [
+            "-summary-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "hash",
+          "spelling": "--hash",
+          "aliases": [
+            "-hash"
+          ],
+          "position": "flag",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "sha256",
+            "sha384",
+            "sha512",
+            "sha1",
+            "md5",
+            "crc32"
+          ],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "summary-only"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "fingerprint",
+          "spelling": "--fingerprint",
+          "aliases": [
+            "-fingerprint"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
           "id": "exclude-hidden",
           "spelling": "--exclude-hidden",
           "aliases": [
@@ -15043,10 +15838,31 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "recursive",
+          "spelling": "--recursive",
+          "aliases": [
+            "-recursive",
+            "-r"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
         "--items-from",
+        "--queries-from",
         "--full-walk",
         "--name",
         "--newer",
@@ -15064,7 +15880,12 @@
         "--exclude-file",
         "--keep-dir",
         "--links",
+        "--exclude-path",
+        "--summary-only",
+        "--hash",
+        "--fingerprint",
         "--exclude-hidden",
+        "--recursive",
         "--turbo",
         "--fastest",
         "--background",
@@ -15156,7 +15977,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text> [<action-args..>]",
+      "synopsis": "filedo select <root> [<list-filters..>] [--strict] [--detail-file <path> [--overwrite]] [--yes] --then <archive|copy|move|delete|hash|replace-text|read-text|text-info> [<action-args..>]",
       "targets": [
         {
           "kind": "folder",
@@ -15481,7 +16302,9 @@
             "move",
             "delete",
             "hash",
-            "replace-text"
+            "replace-text",
+            "read-text",
+            "text-info"
           ],
           "default": null,
           "required": true,
@@ -15801,7 +16624,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo exists (<path>.. | --items-from <file>) [--resolve] [--json]",
+      "synopsis": "filedo exists (<path>.. | --items-from <file|->) [--resolve] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -17175,7 +17998,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo process stop --pid <N> (--name <exe> | --started <rfc3339>) [--tree] [--force] [--wait <dur>] [--dry-run] [--json]",
+      "synopsis": "filedo process stop --pid <N>.. (--name <exe>.. | --started <rfc3339>) [--path-under <dir>..] [--cmdline-contains <text>] [--tree] [--force] [--wait [<dur>]] [--settle <dur>] [--allow-missing] [--dry-run] [--json]",
       "targets": [
         {
           "kind": "none",
@@ -17205,7 +18028,7 @@
           "values": [],
           "default": null,
           "required": false,
-          "repeatable": false,
+          "repeatable": true,
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
@@ -17222,7 +18045,7 @@
           "values": [],
           "default": null,
           "required": false,
-          "repeatable": false,
+          "repeatable": true,
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
@@ -17230,6 +18053,40 @@
         {
           "id": "started",
           "spelling": "--started",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "path-under",
+          "spelling": "--path-under",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "cmdline-contains",
+          "spelling": "--cmdline-contains",
           "aliases": [],
           "position": "flag",
           "kind": "string",
@@ -17294,15 +18151,53 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "settle",
+          "spelling": "--settle",
+          "aliases": [],
+          "position": "flag",
+          "kind": "duration",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "allow-missing",
+          "spelling": "--allow-missing",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
         "--pid",
         "--name",
         "--started",
+        "--path-under",
+        "--cmdline-contains",
         "--tree",
         "--force",
         "--wait",
+        "--settle",
+        "--allow-missing",
         "--dry-run",
         "--json",
         "nohist"
@@ -17357,7 +18252,7 @@
         },
         {
           "code": 11,
-          "meaning": "There is no such process, or it has already ended"
+          "meaning": "There is no such process, it has already ended, or none matches --path-under and --cmdline-contains"
         },
         {
           "code": 12,
@@ -17377,6 +18272,11 @@
           "shell": "cmd",
           "line": "filedo process stop --pid 1234 --name worker.exe --force --json",
           "expect": "exit 0; stops only PID 1234 after verifying its name on the open handle"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo process stop --name worker.exe --path-under C:\\work\\build --dry-run --json",
+          "expect": "exit 0; plans only the worker.exe processes that run from that folder"
         }
       ],
       "ui": {
@@ -17687,7 +18587,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo hash (<path> | --items-from <file>) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--turbo|--fastest|--background|--bg] [--resume] [--json]",
+      "synopsis": "filedo hash (<path>.. | --items-from <file|->) [--algo <sha256|sha384|sha512|sha1|md5|crc32>] [--sha256|--sha384|--sha512|--sha1|--md5|--crc32] [--expect <hex> | --expect-from <file|-> | --write <file> [--force] [--verified] | --check <file>] [--exclude-dir <glob>] [--exclude-file <glob>] [--eol lf] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--resume] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -17727,6 +18627,46 @@
         "events"
       ],
       "parameters": [
+        {
+          "id": "expect-from",
+          "spelling": "--expect-from",
+          "aliases": [
+            "-expect-from"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "eol",
+          "spelling": "--eol",
+          "aliases": [
+            "-eol"
+          ],
+          "position": "flag",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "lf"
+          ],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
         {
           "id": "algo",
           "spelling": "--algo",
@@ -17893,6 +18833,25 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "skip-online-only",
+          "spelling": "--skip-online-only",
+          "aliases": [
+            "-skip-online-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -17909,6 +18868,7 @@
         "--exclude-dir",
         "--exclude-file",
         "--force",
+        "--skip-online-only",
         "--turbo",
         "--fastest",
         "--background",
@@ -18019,7 +18979,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--json]",
+      "synopsis": "filedo replace-text <target>.. (--old-file <path> --new-file <path> | --pairs <file.json> | --insert-after <text|line> --new-file <path> | --insert-before <text|line> --new-file <path> | --append --new-file <path> | --delete-lines <from>-<to>) [--regex] [--expect <N|all>] [--dry-run] [--summary|--no-hunks] [--allow-shrink] [--allow-empty] [--encoding <name>] [--literal-newlines] [--no-undo] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json] | filedo replace-text --plan <file|-> [--dry-run] [--no-undo] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -18053,6 +19013,27 @@
         "events"
       ],
       "parameters": [
+        {
+          "id": "summary",
+          "spelling": "--summary",
+          "aliases": [
+            "-summary",
+            "--no-hunks",
+            "-no-hunks"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
         {
           "id": "old-file",
           "spelling": "--old-file",
@@ -18541,7 +19522,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--turbo|--fastest|--background|--bg] [--json]",
+      "synopsis": "filedo text-info <path>.. [--name <glob>] [--depth <N>] [--only-mixed] [--only-issues] [--include-binary] [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -18721,6 +19702,25 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "skip-online-only",
+          "spelling": "--skip-online-only",
+          "aliases": [
+            "-skip-online-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -18732,6 +19732,7 @@
         "--include-git",
         "--limit",
         "--encoding",
+        "--skip-online-only",
         "--turbo",
         "--fastest",
         "--background",
@@ -18826,7 +19827,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo read-text (<file>.. | --items-from <file>) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--json]",
+      "synopsis": "filedo read-text (<file>.. | --items-from <file|->) [--lines <from>-<to>[,<from>-<to>] | --head <N> | --tail <N> | --offset <N> [--length <size>]] [--base64] [--keep-eol] [--only text|lines] [--max-bytes <size>] [--encoding <name>] [--if-exists] [--include-stat] [--from-dir <dir>.. [--name <glob>].. [--exclude-dir <glob>].. [--exclude-file <glob>].. [--exclude-hidden] [--depth <N>] [--max-file-bytes <size>] [--max-files <N>]] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -18841,6 +19842,7 @@
         "nohist",
         "quiet",
         "max-bytes",
+        "max-files",
         "receipt",
         "events"
       ],
@@ -19059,6 +20061,180 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "if-exists",
+          "spelling": "--if-exists",
+          "aliases": [
+            "-if-exists",
+            "--allow-missing",
+            "-allow-missing"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "include-stat",
+          "spelling": "--include-stat",
+          "aliases": [
+            "-include-stat"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "from-dir",
+          "spelling": "--from-dir",
+          "aliases": [
+            "-from-dir"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "name",
+          "spelling": "--name",
+          "aliases": [
+            "-name"
+          ],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "exclude-dir",
+          "spelling": "--exclude-dir",
+          "aliases": [
+            "-exclude-dir"
+          ],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "exclude-file",
+          "spelling": "--exclude-file",
+          "aliases": [
+            "-exclude-file"
+          ],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "exclude-hidden",
+          "spelling": "--exclude-hidden",
+          "aliases": [
+            "-exclude-hidden"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "depth",
+          "spelling": "--depth",
+          "aliases": [
+            "-depth",
+            "--max-depth"
+          ],
+          "position": "flag",
+          "kind": "int",
+          "min": 0,
+          "max": null,
+          "unit": "levels",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "max-file-bytes",
+          "spelling": "--max-file-bytes",
+          "aliases": [
+            "-max-file-bytes"
+          ],
+          "position": "flag",
+          "kind": "size",
+          "min": null,
+          "max": null,
+          "unit": "bytes",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -19071,6 +20247,16 @@
         "--base64",
         "--keep-eol",
         "--only",
+        "--if-exists",
+        "--include-stat",
+        "--from-dir",
+        "--name",
+        "--exclude-dir",
+        "--exclude-file",
+        "--exclude-hidden",
+        "--depth",
+        "--max-file-bytes",
+        "--max-files",
         "--max-bytes",
         "--encoding",
         "--json",
@@ -19084,7 +20270,7 @@
           "verified": false
         },
         "guardrails": {
-          "maxFiles": false,
+          "maxFiles": true,
           "maxBytes": true,
           "maxDuration": false
         },
@@ -19149,6 +20335,11 @@
           "shell": "cmd",
           "line": "filedo read-text --items-from D:\\Out\\files.txt --head 40 --json",
           "expect": "exit 0; the first 40 lines of every file of the list in data.parts"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo read-text --from-dir D:\\Project --name *.md --depth 2 --max-files 100 --json",
+          "expect": "exit 0; every matched text file in data.parts, with data.truncated and data.skipped"
         }
       ],
       "ui": {
@@ -19173,7 +20364,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--max-bytes <size>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--json]",
+      "synopsis": "filedo write-text <file>[:<stream>] (--text <string> | --stdin) [--replace | --append] [--at <offset> [--truncate]] [--encoding <name>] [--bom] [--base64] [--create-parents] [--if-changed] [--max-bytes <size>] [--json] | filedo write-text --writes-from <manifest|-> [--replace] [--encoding <name>] [--bom] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -19384,6 +20575,50 @@
           "appliesToTargets": []
         },
         {
+          "id": "create-parents",
+          "spelling": "--create-parents",
+          "aliases": [
+            "-create-parents",
+            "--mkdir",
+            "-p"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "at"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "if-changed",
+          "spelling": "--if-changed",
+          "aliases": [
+            "-if-changed"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "at"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
           "id": "writes-from",
           "spelling": "--writes-from",
           "aliases": [
@@ -19421,6 +20656,8 @@
         "--bom",
         "--base64",
         "--writes-from",
+        "--create-parents",
+        "--if-changed",
         "--max-bytes",
         "--retry-locked",
         "--json",
@@ -19534,7 +20771,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--turbo|--fastest|--background|--bg] [--json]",
+      "synopsis": "filedo find-text <path>.. --pattern <text>.. [--context <N>] [--regex] [--ignore-case] [--name <glob>] [--exclude <glob>] [--exclude-dir <glob>] [--exclude-file <glob>] [--keep-dir <glob>] [--depth <N>] [--min-size <size>] [--max-size <size>] [--newer <dur|date>] [--older <dur|date>] [--encoding <name>] [--max-matches <N>] [--max-file-bytes <size>] [--files-only] [--binary] [--include-git] [--list-out <path>] [--overwrite] [--skip-online-only] [--turbo|--fastest|--background|--bg] [--json]",
       "targets": [
         {
           "kind": "folder",
@@ -19996,6 +21233,25 @@
             "list-out"
           ],
           "appliesToTargets": []
+        },
+        {
+          "id": "skip-online-only",
+          "spelling": "--skip-online-only",
+          "aliases": [
+            "-skip-online-only"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -20021,6 +21277,7 @@
         "--include-git",
         "--list-out",
         "--overwrite",
+        "--skip-online-only",
         "--turbo",
         "--fastest",
         "--background",
@@ -20115,7 +21372,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N> [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] | filedo wait --for <dur> [--json]",
+      "synopsis": "filedo wait [<path>] (--exists | --absent | --stable [<dur>] | --unlocked | --contains <text>.. [--from-start] | --pid <N>.. [--any | --all] [--allow-missing] | --name <program> [--absent] | --device <text> [--absent] | --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] | --listen-pid <N> | --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>]) --timeout <dur> [--poll <dur>] [--json] | filedo wait --for <dur> [--json]",
       "targets": [
         {
           "kind": "file",
@@ -20271,10 +21528,64 @@
           "values": [],
           "default": null,
           "required": false,
-          "repeatable": false,
+          "repeatable": true,
           "conflictsWith": [
             "exists",
             "absent"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "any",
+          "spelling": "--any",
+          "aliases": [
+            "-any"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "all",
+            "for",
+            "port",
+            "url",
+            "device",
+            "name"
+          ],
+          "requires": [
+            "pid"
+          ],
+          "appliesToTargets": []
+        },
+        {
+          "id": "all",
+          "spelling": "--all",
+          "aliases": [
+            "-all"
+          ],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "any",
+            "for",
+            "port",
+            "url",
+            "device",
+            "name"
           ],
           "requires": [],
           "appliesToTargets": []
@@ -20349,7 +21660,7 @@
           "aliases": [],
           "position": "flag",
           "kind": "duration",
-          "min": "1ms",
+          "min": "0ms",
           "max": null,
           "unit": "duration",
           "values": [],
@@ -20363,6 +21674,8 @@
             "unlocked",
             "contains",
             "pid",
+            "any",
+            "all",
             "device",
             "timeout",
             "poll"
@@ -20481,6 +21794,64 @@
           "requires": [
             "port"
           ],
+          "appliesToTargets": []
+        },
+        {
+          "id": "while-pid",
+          "spelling": "--while-pid",
+          "aliases": [
+            "-while-pid"
+          ],
+          "position": "flag",
+          "kind": "int",
+          "min": 1,
+          "max": null,
+          "unit": "pid",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "url",
+            "pid",
+            "listen-pid",
+            "for"
+          ],
+          "requires": [
+            "port"
+          ],
+          "appliesToTargets": []
+        },
+        {
+          "id": "listen-pid",
+          "spelling": "--listen-pid",
+          "aliases": [
+            "-listen-pid"
+          ],
+          "position": "flag",
+          "kind": "int",
+          "min": 1,
+          "max": null,
+          "unit": "pid",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "port",
+            "url",
+            "pid",
+            "device",
+            "name",
+            "exists",
+            "absent",
+            "stable",
+            "unlocked",
+            "contains",
+            "for",
+            "while-pid"
+          ],
+          "requires": [],
           "appliesToTargets": []
         },
         {
@@ -20610,12 +21981,16 @@
         "--contains",
         "--from-start",
         "--pid",
+        "--any",
+        "--all",
         "--allow-missing",
         "--name",
         "--device",
         "--port",
         "--closed",
         "--probe-timeout",
+        "--while-pid",
+        "--listen-pid",
         "--url",
         "--status",
         "--method",
@@ -22384,7 +23759,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]",
+      "synopsis": "filedo fetch check <url> [--method <HEAD|GET>] [--fingerprint <pin>] [--timeout <dur>] [--max-redirects <N>] [--no-follow] [--json]",
       "targets": [
         {
           "kind": "none",
@@ -22432,6 +23807,23 @@
             "GET"
           ],
           "default": "HEAD",
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "fingerprint",
+          "spelling": "--fingerprint",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
           "required": false,
           "repeatable": false,
           "conflictsWith": [],
@@ -22492,6 +23884,7 @@
       ],
       "manifestOptions": [
         "--method",
+        "--fingerprint",
         "--timeout",
         "--max-redirects",
         "--no-follow",
@@ -22536,7 +23929,7 @@
         },
         {
           "code": 1,
-          "meaning": "The certificate has expired or is not valid"
+          "meaning": "The certificate has expired, is not valid, or does not match --fingerprint"
         },
         {
           "code": 2
@@ -22556,6 +23949,11 @@
           "shell": "cmd",
           "line": "filedo fetch check https://example.com --json",
           "expect": "exit 0 on a valid certificate and any HTTP answer; exit 1 on an invalid or expired certificate"
+        },
+        {
+          "shell": "cmd",
+          "line": "filedo fetch check https://127.0.0.1:8443/ --fingerprint SHA256:<base64> --json",
+          "expect": "exit 0 (Passed) when the leaf certificate matches the pin and is not expired; exit 1 on a mismatch"
         }
       ],
       "ui": {
@@ -23261,7 +24659,7 @@
       "audience": "user",
       "since": "1.1",
       "deprecated": null,
-      "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path>) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo chain (<step-cmd>.. | --step <cmd> [--as <name>] [--require <gate>] | - | --stdin | --file <path> | --jsonl <file|->) [--items-from <file>] [--detail-file <path> [--overwrite]] [--with-data] [--max-step-data <size>] [--continue-on-error|--stop-on-error] [--no-undo] [--dry-run] [--atomic] [--max-duration <dur>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "list-file",
@@ -23521,6 +24919,48 @@
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
+        },
+        {
+          "id": "jsonl",
+          "spelling": "--jsonl",
+          "aliases": [
+            "-jsonl"
+          ],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "stdin",
+            "file",
+            "step"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "max-step-data",
+          "spelling": "--max-step-data",
+          "aliases": [
+            "-max-step-data"
+          ],
+          "position": "flag",
+          "kind": "size",
+          "min": "1B",
+          "max": "64MB",
+          "unit": "bytes",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
         }
       ],
       "manifestOptions": [
@@ -23529,9 +24969,11 @@
         "--require",
         "--stdin",
         "--file",
+        "--jsonl",
         "--detail-file",
         "--overwrite",
         "--with-data",
+        "--max-step-data",
         "--continue-on-error",
         "--stop-on-error",
         "--no-undo",
@@ -24086,7 +25528,7 @@
       "audience": "user",
       "since": "1.0",
       "deprecated": null,
-      "synopsis": "filedo (<target> secure | secure --items-from <file>) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
+      "synopsis": "filedo (<target> secure | secure --items-from <file|->) [to <dst>] [rename] [suite2] [del|wipe] [-y] [pe:<VAR>|pf:<file>|k:<key>] [--turbo|--fastest|--background|--bg] [--verified|--verify-write] [--json]",
       "targets": [
         {
           "kind": "file",
@@ -31924,6 +33366,130 @@
       }
     },
     {
+      "id": "query.neighbors",
+      "name": "query neighbors",
+      "family": "query",
+      "group": "tools",
+      "grammar": "subcommand",
+      "dispatchVerb": "query",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo query neighbors [<ip>..] [--json]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json",
+        "nohist",
+        "quiet",
+        "receipt",
+        "events"
+      ],
+      "parameters": [
+        {
+          "id": "ip",
+          "spelling": "<ip>",
+          "aliases": [],
+          "position": "positional",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": true,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [
+        "--json",
+        "nohist"
+      ],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": true,
+        "undoable": false,
+        "resume": false,
+        "nohist": true,
+        "judges": false
+      },
+      "safety": {
+        "risk": "reads-user-data",
+        "reversibility": "read-only",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0
+        },
+        {
+          "code": 2
+        },
+        {
+          "code": 10
+        },
+        {
+          "code": 11
+        },
+        {
+          "code": 12
+        },
+        {
+          "code": 14
+        },
+        {
+          "code": 15
+        },
+        {
+          "code": 16
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo query neighbors --json",
+          "expect": "exit 0; prints live Windows IPv4 and IPv6 neighbor entries"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": "query"
+      }
+    },
+    {
       "id": "query.dns",
       "name": "query dns",
       "family": "query",
@@ -32849,7 +34415,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo query path [<program>] [--json]",
+      "synopsis": "filedo query path [<program>..] [--json]",
       "targets": [
         {
           "kind": "none",
@@ -32879,7 +34445,7 @@
           "values": [],
           "default": null,
           "required": false,
-          "repeatable": false,
+          "repeatable": true,
           "conflictsWith": [],
           "requires": [],
           "appliesToTargets": []
@@ -34242,7 +35808,7 @@
       "audience": "user",
       "since": "1.2",
       "deprecated": null,
-      "synopsis": "filedo task register <name> (--daily <HH:mm> | --logon) [--start-in <folder>] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]",
+      "synopsis": "filedo task register <name> (--daily <HH:mm> [--days <day>[,<day>..]] | --logon) [--start-in <folder>] [--start-when-available] [--time-limit <dur>] [--priority <0-10>] [--description <text>] [--run-level <limited|highest>] [--run-only-if-idle] [--idle-duration <dur>] [--idle-wait <dur>] [--stop-on-idle-end | --no-stop-on-idle-end] [--restart-on-idle | --no-restart-on-idle] [--replace] [--permanent] [--dry-run] [--json] -- <program> [args..]",
       "targets": [
         {
           "kind": "none",
@@ -34299,6 +35865,25 @@
           "appliesToTargets": []
         },
         {
+          "id": "days",
+          "spelling": "--days",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [
+            "daily"
+          ],
+          "appliesToTargets": []
+        },
+        {
           "id": "logon",
           "spelling": "--logon",
           "aliases": [],
@@ -34331,6 +35916,221 @@
           "required": false,
           "repeatable": false,
           "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "start-when-available",
+          "spelling": "--start-when-available",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "time-limit",
+          "spelling": "--time-limit",
+          "aliases": [],
+          "position": "flag",
+          "kind": "duration",
+          "min": "0s",
+          "max": null,
+          "unit": "duration",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "priority",
+          "spelling": "--priority",
+          "aliases": [],
+          "position": "flag",
+          "kind": "int",
+          "min": 0,
+          "max": 10,
+          "unit": null,
+          "values": [],
+          "default": 7,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "description",
+          "spelling": "--description",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "run-level",
+          "spelling": "--run-level",
+          "aliases": [],
+          "position": "flag",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "limited",
+            "highest"
+          ],
+          "default": "limited",
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "run-only-if-idle",
+          "spelling": "--run-only-if-idle",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "idle-duration",
+          "spelling": "--idle-duration",
+          "aliases": [],
+          "position": "flag",
+          "kind": "duration",
+          "min": "1s",
+          "max": null,
+          "unit": "duration",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "idle-wait",
+          "spelling": "--idle-wait",
+          "aliases": [],
+          "position": "flag",
+          "kind": "duration",
+          "min": "0s",
+          "max": null,
+          "unit": "duration",
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "stop-on-idle-end",
+          "spelling": "--stop-on-idle-end",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "no-stop-on-idle-end"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "no-stop-on-idle-end",
+          "spelling": "--no-stop-on-idle-end",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "stop-on-idle-end"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "restart-on-idle",
+          "spelling": "--restart-on-idle",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "no-restart-on-idle"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "no-restart-on-idle",
+          "spelling": "--no-restart-on-idle",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "restart-on-idle"
+          ],
           "requires": [],
           "appliesToTargets": []
         },
@@ -34388,8 +36188,21 @@
       ],
       "manifestOptions": [
         "--daily",
+        "--days",
         "--logon",
         "--start-in",
+        "--start-when-available",
+        "--time-limit",
+        "--priority",
+        "--description",
+        "--run-level",
+        "--run-only-if-idle",
+        "--idle-duration",
+        "--idle-wait",
+        "--stop-on-idle-end",
+        "--no-stop-on-idle-end",
+        "--restart-on-idle",
+        "--no-restart-on-idle",
         "--replace",
         "--permanent",
         "--no-undo",
@@ -35671,6 +37484,111 @@
           "shell": "cmd",
           "line": "filedo mcp",
           "expect": "no console output; the program waits for JSON-RPC lines on stdin until stdin is closed"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      }
+    },
+    {
+      "id": "engine.serve",
+      "name": "engine serve",
+      "family": "target-first",
+      "group": "tools",
+      "grammar": "subcommand",
+      "dispatchVerb": "engine",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo engine serve [--idle-timeout <duration>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [],
+      "parameters": [
+        {
+          "id": "idle_timeout",
+          "spelling": "--idle-timeout",
+          "aliases": [],
+          "position": "flag",
+          "kind": "duration",
+          "min": "1ms",
+          "max": null,
+          "unit": "duration",
+          "values": [],
+          "default": "60s",
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [
+        "--idle-timeout"
+      ],
+      "capabilities": {
+        "supportsJson": false,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "writes-user-data",
+        "reversibility": "partly-reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the session ended cleanly on stdin EOF or idle timeout"
+        },
+        {
+          "code": 2,
+          "meaning": "the session could not start, or reading stdin failed"
+        },
+        {
+          "code": 10,
+          "meaning": "an argument or option passed to engine serve was refused"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo engine serve --idle-timeout 60s",
+          "expect": "no console output; the program waits for schemaVersion 1 NDJSON frames on stdin until EOF or idle timeout"
         }
       ],
       "ui": {
@@ -38125,6 +40043,1545 @@
             "required": false,
             "default": false,
             "description": "Print the response line itself."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_status",
+      "name": "exchange status",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange status",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange status [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "safe",
+        "reversibility": "read-only",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found or --result file could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange status",
+          "expect": "exit 0 and one sentence reporting whether FileDO Commander has an exchange account configured"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange status --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and an object holding accountConfigured, state, connected, server, since and functions"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 5000,
+        "interactive": false,
+        "idempotent": true,
+        "returns": [
+          {
+            "name": "accountConfigured",
+            "kind": "bool",
+            "description": "whether an exchange account entry is configured in FileDO Commander"
+          },
+          {
+            "name": "state",
+            "kind": "string",
+            "description": "not-configured, stopped or sign-in-again; never includes account name, login, device id, key, token or certificate fingerprint"
+          },
+          {
+            "name": "connected",
+            "kind": "bool",
+            "description": "whether a live exchange control stream is open (false in offline CLI mode)"
+          },
+          {
+            "name": "server",
+            "kind": "string",
+            "description": "configured server endpoint as <host>:<port> (IPv6 in square brackets), or empty when none"
+          },
+          {
+            "name": "since",
+            "kind": "string",
+            "description": "UTC ISO 8601 session start ending in Z, or empty while disconnected"
+          },
+          {
+            "name": "functions",
+            "kind": "string",
+            "description": "comma-separated active function tokens without spaces (such as commands, clipboard), or empty when none"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_sign-in",
+      "name": "exchange sign-in",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange sign-in",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "server",
+          "spelling": "--server",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "connection-file"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "connection-file",
+          "spelling": "--connection-file",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "server"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "login",
+          "spelling": "--login",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "secret-file",
+          "spelling": "--secret-file",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": true,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "code",
+          "spelling": "--code",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "invitation-word-file"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "invitation-word-file",
+          "spelling": "--invitation-word-file",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "code"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "fingerprint",
+          "spelling": "--fingerprint",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "device-name",
+          "spelling": "--device-name",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "replace",
+          "spelling": "--replace",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "leaves-machine",
+        "reversibility": "reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "signed in, registered, or already signed in to that account"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server refused the sign-in"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before an answer arrived"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid, missing or conflicting option, another account exists without --replace, weak registration password, or untrusted certificate (needs --fingerprint or pin mismatch)"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, or a named secret, connection, invitation or result file cannot be read or written"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached or TLS handshake failed"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange sign-in --server exchange.example.org:443 --login anna --secret-file C:\\temp\\pass.txt",
+          "expect": "exit 0 when FileDO Commander signs in or is already signed in to that account"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange sign-in --connection-file C:\\temp\\conn.txt --secret-file C:\\temp\\pass.txt --json | ConvertFrom-Json).data.outcome",
+          "expect": "signed-in, registered, already, or exit 10 with outcome untrusted and data.fingerprint"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 30000,
+        "interactive": false,
+        "idempotent": true,
+        "returns": [
+          {
+            "name": "outcome",
+            "kind": "string",
+            "description": "signed-in, registered, already (already signed in to the same server and login without --replace; nothing was sent) or untrusted (refused before credentials were sent)"
+          },
+          {
+            "name": "fingerprint",
+            "kind": "string",
+            "description": "only with untrusted: the SHA256 certificate fingerprint presented by the server, to verify and pass via --fingerprint"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "server",
+            "kind": "string",
+            "required": false,
+            "description": "Address of the exchange server, host:port; requires --login."
+          },
+          {
+            "name": "connection-file",
+            "kind": "path",
+            "required": false,
+            "description": "UTF-8 file holding one connection string; an invitation registers a new account."
+          },
+          {
+            "name": "login",
+            "kind": "string",
+            "required": false,
+            "description": "Account login; may be omitted when the connection string carries it."
+          },
+          {
+            "name": "secret-file",
+            "kind": "path",
+            "required": true,
+            "description": "UTF-8 file holding the password or one-time pairing code (with --code); read once, never logged or returned."
+          },
+          {
+            "name": "code",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Treat --secret-file as a one-time pairing code instead of a password."
+          },
+          {
+            "name": "invitation-word-file",
+            "kind": "path",
+            "required": false,
+            "description": "UTF-8 file holding the shared invitation word for registering a new account; read once, never logged or returned."
+          },
+          {
+            "name": "fingerprint",
+            "kind": "string",
+            "required": false,
+            "description": "Expected server certificate fingerprint (SHA256:..)."
+          },
+          {
+            "name": "device-name",
+            "kind": "string",
+            "required": false,
+            "description": "Display name of this device in the exchange account."
+          },
+          {
+            "name": "replace",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Sign out of a different existing account before signing in."
+          },
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_sign-out",
+      "name": "exchange sign-out",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange sign-out",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange sign-out --yes [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "yes",
+          "spelling": "--yes",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": true,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "leaves-machine",
+        "reversibility": "reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "signed out, or no exchange account was configured"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before sign-out completed"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or --yes was not given"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found or --result file could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange sign-out --yes",
+          "expect": "exit 0 after FileDO Commander unpublishes folders, clears grants and signs out (or when no account was configured)"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange sign-out --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and an object holding outcome (signed-out or none) and serverTold"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 30000,
+        "interactive": false,
+        "idempotent": true,
+        "returns": [
+          {
+            "name": "outcome",
+            "kind": "string",
+            "description": "signed-out or none (no exchange account was configured)"
+          },
+          {
+            "name": "serverTold",
+            "kind": "bool",
+            "description": "true when the server acknowledged device revocation (or when no account was configured); false when signed out locally because the server could not be reached"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "yes",
+            "kind": "bool",
+            "required": true,
+            "default": false,
+            "description": "Confirm sign-out; signing in again needs the password or pairing code."
+          },
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_link",
+      "name": "exchange link",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange link",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "out",
+          "spelling": "--out",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "from"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "overwrite",
+          "spelling": "--overwrite",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "from",
+          "spelling": "--from",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [
+            "out"
+          ],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "device-name",
+          "spelling": "--device-name",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "leaves-machine",
+        "reversibility": "reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the other device joined (--out) or this computer is linked (--from)"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 2,
+          "meaning": "the link expired or the server did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or the link is expired, malformed or untrusted"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, the --out file exists without --overwrite, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange link --out device-link.fmslink",
+          "expect": "waits until the other device joins or the link expires; exit 0 after it joined"
+        },
+        {
+          "shell": "powershell",
+          "line": "filedo exchange link --from device-link.fmslink --json | ConvertFrom-Json",
+          "expect": "exit 0 and data.outcome joined after this computer is linked"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 600000,
+        "interactive": false,
+        "idempotent": false,
+        "returns": [
+          {
+            "name": "outcome",
+            "kind": "string",
+            "description": "joined, or why not: expired, bad-link, untrusted or another refusal token"
+          },
+          {
+            "name": "fingerprint",
+            "kind": "string",
+            "description": "the server certificate fingerprint when it is not trusted"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "out",
+            "kind": "path",
+            "required": false,
+            "description": "Make a one-time link file for another device and wait until it joins."
+          },
+          {
+            "name": "overwrite",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Replace an existing --out file."
+          },
+          {
+            "name": "from",
+            "kind": "path",
+            "required": false,
+            "description": "Link this computer with a link file or a picture of its QR code."
+          },
+          {
+            "name": "device-name",
+            "kind": "string",
+            "required": false,
+            "description": "Device name shown to the other devices (--from)."
+          },
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_devices",
+      "name": "exchange devices",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange devices",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange devices [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "reads-user-data",
+        "reversibility": "read-only",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device list was returned (empty when not signed in)"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange devices",
+          "expect": "one line per device: id, category and name"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange devices --json | ConvertFrom-Json).data.devices",
+          "expect": "exit 0 and an array of devices with deviceId, name, online and linked"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 30000,
+        "interactive": false,
+        "idempotent": true,
+        "returns": [
+          {
+            "name": "state",
+            "kind": "string",
+            "description": "signed-in or signed-out"
+          },
+          {
+            "name": "streamOnline",
+            "kind": "bool",
+            "description": "false: this one-shot run holds no live stream"
+          },
+          {
+            "name": "linked",
+            "kind": "bool",
+            "description": "true when this computer is linked"
+          },
+          {
+            "name": "serverSupportsLinking",
+            "kind": "bool",
+            "description": "false when the server does not offer device linking"
+          },
+          {
+            "name": "devices",
+            "kind": "array",
+            "description": "deviceId, name, product, online, thisDevice, linked, circleEpoch and category (this-device, linked, unlinked, update-needed or key-changed)"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_device-remove",
+      "name": "exchange device-remove",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange device-remove",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange device-remove --device <id> --yes [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "device",
+          "spelling": "--device",
+          "aliases": [],
+          "position": "flag",
+          "kind": "string",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": true,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "yes",
+          "spelling": "--yes",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": true,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "leaves-machine",
+        "reversibility": "reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device was removed"
+        },
+        {
+          "code": 1,
+          "meaning": "the exchange server or the device linking refused the operation"
+        },
+        {
+          "code": 2,
+          "meaning": "timed out before the removal completed"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, or --device or --yes was not given"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no account or linked devices exist, a file could not be read or written, or the account connection is busy"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange device-remove --device <id> --yes",
+          "expect": "exit 0 after the device is no longer linked; take the id from exchange devices"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange device-remove --device <id> --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 and outcome removed"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 30000,
+        "interactive": false,
+        "idempotent": false,
+        "returns": [
+          {
+            "name": "outcome",
+            "kind": "string",
+            "description": "removed, or the refusal token"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "device",
+            "kind": "string",
+            "required": true,
+            "description": "Device id, as exchange devices lists it."
+          },
+          {
+            "name": "yes",
+            "kind": "bool",
+            "required": true,
+            "default": false,
+            "description": "Confirm removing the device from the linked devices."
+          },
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
+          }
+        ]
+      }
+    },
+    {
+      "id": "app.exchange_mode",
+      "name": "exchange mode",
+      "family": "app",
+      "group": "tools",
+      "grammar": "no-target",
+      "dispatchVerb": "exchange mode",
+      "aliases": [],
+      "exe": "filedo.exe",
+      "audience": "user",
+      "since": "1.2",
+      "deprecated": null,
+      "synopsis": "filedo exchange mode personal|strict [--yes] [--json] [--result <path>]",
+      "targets": [
+        {
+          "kind": "none",
+          "role": "none",
+          "cardinality": "0",
+          "required": false,
+          "constraints": []
+        }
+      ],
+      "sharedOptionRefs": [
+        "json"
+      ],
+      "parameters": [
+        {
+          "id": "mode",
+          "spelling": "personal|strict",
+          "aliases": [],
+          "position": "positional",
+          "kind": "enum",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [
+            "personal",
+            "strict"
+          ],
+          "default": null,
+          "required": true,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "yes",
+          "spelling": "--yes",
+          "aliases": [],
+          "position": "flag",
+          "kind": "bool",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": false,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        },
+        {
+          "id": "result",
+          "spelling": "--result",
+          "aliases": [],
+          "position": "flag",
+          "kind": "path",
+          "min": null,
+          "max": null,
+          "unit": null,
+          "values": [],
+          "default": null,
+          "required": false,
+          "repeatable": false,
+          "conflictsWith": [],
+          "requires": [],
+          "appliesToTargets": []
+        }
+      ],
+      "manifestOptions": [],
+      "capabilities": {
+        "supportsJson": true,
+        "runModes": {
+          "turbo": false,
+          "background": false,
+          "verified": false
+        },
+        "guardrails": {
+          "maxFiles": false,
+          "maxBytes": false,
+          "maxDuration": false
+        },
+        "dryRun": false,
+        "planOut": false,
+        "lockRetry": false,
+        "atomic": false,
+        "conflictPolicy": false,
+        "receipt": false,
+        "undoable": false,
+        "resume": false,
+        "nohist": false,
+        "judges": false
+      },
+      "safety": {
+        "risk": "leaves-machine",
+        "reversibility": "reversible",
+        "isDestructive": false,
+        "destructiveWhen": [],
+        "needsElevation": false,
+        "confirmationWord": null,
+        "storeHidden": false
+      },
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the access mode was changed or was already set"
+        },
+        {
+          "code": 1,
+          "meaning": "the access mode could not be saved"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown or invalid option, invalid mode value, or personal was asked without --yes"
+        },
+        {
+          "code": 11,
+          "meaning": "filedo_commander.exe was not found, no signed-in account or linked devices exist, or --result could not be written"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "cmd",
+          "line": "filedo exchange mode strict --yes",
+          "expect": "exit 0 after switching back to Strict mode and restoring stored permissions"
+        },
+        {
+          "shell": "powershell",
+          "line": "(filedo exchange mode personal --yes --json | ConvertFrom-Json).data",
+          "expect": "exit 0 with mode personal and changed true or false"
+        }
+      ],
+      "ui": {
+        "railJobId": null,
+        "showInCommandPage": false,
+        "showInGuide": true,
+        "customPanel": null
+      },
+      "appCommand": {
+        "forward": "never",
+        "defaultFor": null,
+        "coldStart": "oneshot",
+        "wait": "done",
+        "timeoutMs": 15000,
+        "interactive": false,
+        "idempotent": true,
+        "returns": [
+          {
+            "name": "mode",
+            "kind": "string",
+            "description": "personal or strict"
+          },
+          {
+            "name": "changed",
+            "kind": "bool",
+            "description": "true when the stored mode changed"
+          }
+        ],
+        "manifestArgs": [
+          {
+            "name": "mode",
+            "kind": "string",
+            "required": true,
+            "description": "Target access mode: personal or strict."
+          },
+          {
+            "name": "yes",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Required when widening to personal."
+          },
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false,
+            "default": false,
+            "description": "Print the response line itself."
+          },
+          {
+            "name": "result",
+            "kind": "path",
+            "required": false,
+            "description": "Write the returned data object to this UTF-8 JSON file atomically."
           }
         ]
       }

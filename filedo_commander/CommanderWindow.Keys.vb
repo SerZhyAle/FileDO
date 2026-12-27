@@ -15,6 +15,8 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Property FKeyModifiers As Func(Of ModifierKeys) = Function() Keyboard.Modifiers
     ' True after typing sent the focus to the command line (focus itself needs a shown window).
     Friend Property CommandLineWanted As Boolean
+    ' Last panel explicitly given focus by keyboard/flow return helpers (observable in headless self-tests).
+    Friend Property LastFocusedHost As PanelHost
 
     Private _filterArmed As Boolean
     Private _lastFilter As String = ""
@@ -40,6 +42,10 @@ Partial Public NotInheritable Class CommanderWindow
     Private Shared ReadOnly _fkeyWindows As New List(Of WeakReference(Of CommanderWindow))()
     Private Shared _contextMenuClosedRegistered As Boolean
 
+    Private Shared Function IsTextFieldFocused() As Boolean
+        Return TypeOf Keyboard.FocusedElement Is TextBox OrElse TypeOf Keyboard.FocusedElement Is PasswordBox
+    End Function
+
     Private Sub OnWindowKey(sender As Object, e As KeyEventArgs)
         If RouteHelpKey(e) Then
             e.Handled = True
@@ -50,7 +56,7 @@ Partial Public NotInheritable Class CommanderWindow
             UpdateFKeyBar(Keyboard.Modifiers)
             Return
         End If
-        If RouteKey(pressed, Keyboard.Modifiers, TypeOf Keyboard.FocusedElement Is TextBox) Then e.Handled = True
+        If RouteKey(pressed, Keyboard.Modifiers, IsTextFieldFocused()) Then e.Handled = True
     End Sub
 
     Private Sub OnWindowKeyUp(sender As Object, e As KeyEventArgs)
@@ -58,7 +64,7 @@ Partial Public NotInheritable Class CommanderWindow
     End Sub
 
     Private Sub OnWindowText(sender As Object, e As TextCompositionEventArgs)
-        If TypeOf Keyboard.FocusedElement Is TextBox Then Return
+        If IsTextFieldFocused() Then Return
         If StripFocused OrElse BarFocused OrElse CornersFocused Then
             e.Handled = True
             Return
@@ -267,6 +273,7 @@ Partial Public NotInheritable Class CommanderWindow
         ActiveHost.View.NameFilter = ""
         ActiveHost.View.JumpText = ""
         ActiveHost.UpdateTyping()
+        FocusPanel(ActiveHost)
     End Sub
 
     Private Sub ShortenTyping()
@@ -323,10 +330,16 @@ Partial Public NotInheritable Class CommanderWindow
         Return Quoted(If(full, IO.Path.Combine(If(ActiveHost.View.Folder, ""), item.Name), item.Name))
     End Function
 
-    Friend Sub ReturnToPanel()
+    Friend Sub FocusPanel(Optional host As PanelHost = Nothing)
+        Dim target = If(host, ActiveHost)
         CommandLineWanted = False
         Commands.ResetStep()
-        ActiveHost.View.List.Focus()
+        LastFocusedHost = target
+        target?.View.List.Focus()
+    End Sub
+
+    Friend Sub ReturnToPanel()
+        FocusPanel(ActiveHost)
     End Sub
 
     Private Sub OnCommandLineKey(sender As Object, e As KeyEventArgs)
@@ -478,9 +491,11 @@ Partial Public NotInheritable Class CommanderWindow
         Dim menu As New ContextMenu()
         AutomationProperties.SetName(menu, CommanderText.T("act.cmdline.history", LanguageCode))
         Dim items As New List(Of MenuItem)()
+        Dim cmdGlyph = MenuGlyphs.ForRole("cmd.history")
         For Each line In Commands.Lines
             Dim l = line
             Dim mi As New MenuItem() With {.Header = l.Replace("_", "__"), .Tag = l}
+            SetMenuIcon(mi, cmdGlyph)
             AddHandler mi.Click, Sub()
                                      CommandLine.Text = l
                                      CommandLine.CaretIndex = l.Length
@@ -492,7 +507,7 @@ Partial Public NotInheritable Class CommanderWindow
         If items.Count = 0 Then
             menu.Items.Add(New MenuItem() With {.Header = CommanderText.T("history.commands.empty", LanguageCode), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
         Else
-            MenuGrouping.AddPartitioned(menu.Items, items, LanguageCode, CommanderText.T("act.cmdline.history", LanguageCode))
+            MenuGrouping.AddPartitioned(menu.Items, items, LanguageCode, CommanderText.T("act.cmdline.history", LanguageCode), MenuItemBudget(), MenuIconFactory(cmdGlyph))
         End If
         Return menu
     End Function

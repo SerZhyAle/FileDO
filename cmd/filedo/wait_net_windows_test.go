@@ -8,12 +8,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"filedo/netdiag"
+	"golang.org/x/sys/windows"
 )
 
 func TestWaitNet_ParseArgsAndConflicts(t *testing.T) {
@@ -215,5 +217,81 @@ func TestWaitNet_LastShortProbeSaysNothing(t *testing.T) {
 		if sum, _ := state["summary"].(string); code != 2 || ans.Data["satisfied"] != false || !strings.Contains(sum, want) {
 			t.Errorf("%v: code=%d %+v", args[:2], code, ans.Data)
 		}
+	}
+}
+
+func TestWaitNet_PIDGuardArgs(t *testing.T) {
+	for _, tc := range [][]string{
+		{"--while-pid", "1", "--timeout", "1s"},
+		{"--url", "http://127.0.0.1/", "--while-pid", "1", "--timeout", "1s"},
+		{"--pid", "2", "--while-pid", "1", "--timeout", "1s"},
+		{"--for", "1s", "--while-pid", "1"},
+		{"--port", "8080", "--while-pid", "0", "--timeout", "1s"},
+		{"--listen-pid", "1", "--while-pid", "2", "--timeout", "1s"},
+		{"--listen-pid", "1", "--port", "8080", "--timeout", "1s"},
+		{"--listen-pid", "1", "--pid", "2", "--timeout", "1s"},
+		{"--listen-pid", "1", "--closed", "--timeout", "1s"},
+		{"--listen-pid", "1", "a.txt", "--timeout", "1s"},
+		{"--listen-pid", "1"},
+	} {
+		if _, err := parseWaitArgs(tc); failureExitCode(err) != 10 {
+			t.Errorf("%v: want exit 10, got %v", tc, err)
+		}
+	}
+}
+
+func TestWaitNet_PIDGuard(t *testing.T) {
+	savedOpen, savedExit, savedClose := waitOpenProcessFn, waitProcessExitCodeFn, waitCloseHandleFn
+	savedList, savedProbe := waitListPortsFn, waitProbePortsFn
+	t.Cleanup(func() {
+		waitOpenProcessFn, waitProcessExitCodeFn, waitCloseHandleFn = savedOpen, savedExit, savedClose
+		waitListPortsFn, waitProbePortsFn = savedList, savedProbe
+	})
+	exited := false
+	var listening []netdiag.PortEntry
+	waitOpenProcessFn = func(pid uint32) (windows.Handle, error) {
+		if pid == 9 {
+			return 0, os.ErrNotExist
+		}
+		return 0, nil
+	}
+	waitProcessExitCodeFn = func(windows.Handle) (bool, int, error) { return exited, 7, nil }
+	waitCloseHandleFn = func(windows.Handle) error { return nil }
+	waitListPortsFn = func(context.Context, netdiag.PortFilter) ([]netdiag.PortEntry, error) { return listening, nil }
+	waitProbePortsFn = func(context.Context, []netdiag.Target, netdiag.ProbeOptions) ([]netdiag.ProbeResult, error) {
+		return []netdiag.ProbeResult{{Verdict: "refused"}}, nil
+	}
+	listen := []string{"--listen-pid", "5", "--timeout", "60ms", "--poll", "10ms", "nohist"}
+	port := []string{"--port", "127.0.0.1:9", "--while-pid", "5", "--timeout", "60ms", "--poll", "10ms", "nohist"}
+
+	for _, args := range [][]string{{"--listen-pid", "9", "--timeout", "1s", "nohist"}, {"--port", "9", "--while-pid", "9", "--timeout", "1s", "nohist"}} {
+		if _, code := runWaitJSONForTest(t, args); code != 11 {
+			t.Errorf("%v: want exit 11, got %d", args, code)
+		}
+	}
+	for _, args := range [][]string{listen, port} {
+		if ans, code := runWaitJSONForTest(t, args); code != 2 || ans.Reason != reasonTimeout {
+			t.Errorf("%v: want timeout, got %d %+v", args, code, ans)
+		}
+	}
+
+	exited = true
+	for _, args := range [][]string{listen, port} {
+		ans, code := runWaitJSONForTest(t, args)
+		if code != 1 || ans.Status != "not-proven" || ans.Reason != reasonProcessExited || ans.Data["processExitCode"] != float64(7) || ans.Data["satisfied"] != false {
+			t.Errorf("%v: want process-exited, got %d %+v", args, code, ans)
+		}
+	}
+	// The exit that closes the port satisfies --closed.
+	if ans, code := runWaitJSONForTest(t, append([]string{"--closed"}, port...)); code != 0 {
+		t.Errorf("--closed after exit: %d %+v", code, ans)
+	}
+
+	exited = false
+	listening = []netdiag.PortEntry{{Protocol: "tcp", LocalAddress: "127.0.0.1", LocalPort: 4321, PID: 5}}
+	ans, code := runWaitJSONForTest(t, listen)
+	ports, _ := ans.Data["ports"].([]any)
+	if code != 0 || ans.Data["port"] != float64(4321) || ans.Data["localAddress"] != "127.0.0.1" || ans.Data["pid"] != float64(5) || len(ports) != 1 {
+		t.Errorf("listen-pid found: %d %+v", code, ans)
 	}
 }

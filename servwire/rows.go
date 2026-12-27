@@ -151,3 +151,115 @@ func (l *List) Entries() []inspectrule.Entry {
 	}
 	return out
 }
+
+func intDigits(n int64) int {
+	if n < 0 {
+		if n <= -10 {
+			u := uint64(-(n + 1)) + 1
+			d := 1
+			for u >= 10 {
+				u /= 10
+				d++
+			}
+			return d + 1
+		}
+		return 2
+	}
+	d := 1
+	for n >= 10 {
+		n /= 10
+		d++
+	}
+	return d
+}
+
+// appendJSONString appends s as a JSON string matching encoding/json.Marshal
+// (HTML-escaped) bit-for-bit.
+func appendJSONString(dst []byte, s string) []byte {
+	for i := range len(s) {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			b, _ := json.Marshal(s)
+			return append(dst, b...)
+		}
+	}
+	dst = append(dst, '"')
+	dst = append(dst, s...)
+	return append(dst, '"')
+}
+
+// encodeAnswerBounded serializes a with a trailing newline, stopping without
+// large allocations when the result would exceed limit bytes.
+func encodeAnswerBounded(a *Answer, limit int) (data []byte, whole bool, err error) {
+	if a.List != nil && len(a.List.Shown) > 0 {
+		listCopy := *a.List
+		listCopy.Shown = []Entry{}
+		aCopy := *a
+		aCopy.List = &listCopy
+		env, err := json.Marshal(&aCopy)
+		if err != nil {
+			return nil, false, err
+		}
+		i := bytes.Index(env, rowsKey)
+		if i >= 0 {
+			open := i + len(rowsKey)
+			if open < len(env) && env[open] == ']' {
+				head := env[:open]
+				tail := env[open:]
+				est := len(head) + len(tail) + 1
+				for idx := range a.List.Shown {
+					e := &a.List.Shown[idx]
+					if idx > 0 {
+						est++
+					}
+					est += 36 + len(e.Path) + intDigits(e.SizeBytes) + intDigits(e.ModNanos)
+					if e.Name != "" {
+						est += 10 + len(e.Name)
+					}
+					if e.IsDir {
+						est += 13
+					}
+					if est > limit {
+						return nil, false, nil
+					}
+				}
+				buf := make([]byte, 0, min(est, limit+1))
+				buf = append(buf, head...)
+				for idx := range a.List.Shown {
+					e := &a.List.Shown[idx]
+					if idx > 0 {
+						buf = append(buf, ',')
+					}
+					buf = append(buf, `{"path":`...)
+					buf = appendJSONString(buf, e.Path)
+					if e.Name != "" {
+						buf = append(buf, `,"name":`...)
+						buf = appendJSONString(buf, e.Name)
+					}
+					if e.IsDir {
+						buf = append(buf, `,"isDir":true`...)
+					}
+					buf = append(buf, `,"sizeBytes":`...)
+					buf = strconv.AppendInt(buf, e.SizeBytes, 10)
+					buf = append(buf, `,"modNanos":`...)
+					buf = strconv.AppendInt(buf, e.ModNanos, 10)
+					buf = append(buf, '}')
+					if len(buf)+len(tail)+1 > limit {
+						return nil, false, nil
+					}
+				}
+				buf = append(buf, tail...)
+				buf = append(buf, '\n')
+				return buf, true, nil
+			}
+		}
+	}
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(raw)+1 > limit {
+		return nil, false, nil
+	}
+	return append(raw, '\n'), true, nil
+}

@@ -116,7 +116,7 @@ Public Module ExchangePublish
     Friend Function IsPublishable(folder As String, secretsFolder As String) As Boolean
         If String.IsNullOrWhiteSpace(folder) Then Return False
         If folder.StartsWith("\\", StringComparison.Ordinal) OrElse Not Path.IsPathFullyQualified(folder) Then Return False
-        If QuickViewContent.IsVirtualPath(folder) OrElse DevicePlace.IsDevicePath(folder) OrElse AddonPlace.IsAddonPath(folder) OrElse
+        If QuickViewContent.IsVirtualPath(folder) OrElse DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) OrElse AddonPlace.IsAddonPath(folder) OrElse
            NetworkDevices.IsDevicesPath(folder) Then Return False
         Try
             If Places.IsInsideArchive(folder) OrElse SecretPlace.IsInside(folder) Then Return False

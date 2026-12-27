@@ -14,6 +14,9 @@
     "keybar.surface": "system:Control", "keybar.text": "system:ControlText",
     "cmdline.surface": "system:Window", "cmdline.text": "system:WindowText",
     "jobs.surface": "system:Control", "jobs.text": "system:ControlText",
+    "panel.active": "#004C99", "panel.inactive": "#B8B8B8",
+    "title.active.surface": "#004C99", "title.active.text": "#FFFFFF",
+    "title.inactive.surface": "#D8D8D8", "title.inactive.text": "#1A1A1A",
     "age.minutes": "#B0006A", "age.hour": "#A0306E", "age.day": "#8A4A6E"
   },
   "lifted": { "mark.text": "#FF0000", "mark.cursor": "#FF0000" }

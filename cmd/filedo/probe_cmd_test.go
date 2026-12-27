@@ -178,3 +178,56 @@ func TestProbe_GuardsAndDiskProbeCompat(t *testing.T) {
 		t.Fatalf("readVerbFirst rewrote D: probe to %v", rw)
 	}
 }
+
+func TestProbe_PortFlagAlias(t *testing.T) {
+	opts, err := parseProbeArgs([]string{"--port", "8080", "--port=9222", "nohist"})
+	if err != nil {
+		t.Fatalf("parseProbeArgs(--port) failed: %v", err)
+	}
+	if len(opts.targets) != 2 || opts.targets[0].Host != "127.0.0.1" || opts.targets[0].Port != 8080 || opts.targets[1].Port != 9222 {
+		t.Fatalf("unexpected --port targets: %+v", opts.targets)
+	}
+	for _, bad := range [][]string{
+		{"--port", "0"},
+		{"--port", "99999"},
+		{"--port", "abc"},
+		{"--port", "127.0.0.1:8080"},
+		{"--port"},
+	} {
+		if _, err := parseProbeArgs(bad); failureExitCode(err) != 10 {
+			t.Fatalf("%v: want exit 10, got %v", bad, err)
+		}
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	_, openPort, _ := net.SplitHostPort(ln.Addr().String())
+	_, closedPort, _ := net.SplitHostPort(freeClosedLoopbackAddr(t))
+
+	// Dispatch via probe-port alias with --port flag.
+	resetRunOutcome()
+	oldJSON, oldOut, oldIH := jsonOutputMode, jsonAnswerOut, globalInterruptHandler
+	var buf bytes.Buffer
+	jsonOutputMode, jsonAnswerOut, globalInterruptHandler = true, &buf, newInterruptHandlerNoSignals()
+	defer func() {
+		jsonOutputMode, jsonAnswerOut, globalInterruptHandler = oldJSON, oldOut, oldIH
+		resetRunOutcome()
+	}()
+	hl := NewHistoryLogger([]string{"filedo", "probe-port", "--port", openPort})
+	_ = dispatchLine([]string{"probe-port", "--port", openPort, "--timeout", "1s", "nohist"}, hl, false)
+	finishRun()
+	if globalExitCode != 0 {
+		t.Fatalf("probe-port --port %s: want exit 0, got %d (%s)", openPort, globalExitCode, buf.String())
+	}
+
+	resetRunOutcome()
+	buf.Reset()
+	_ = dispatchLine([]string{"probe-port", "--port", closedPort, "--timeout", "1s", "nohist"}, hl, false)
+	finishRun()
+	if globalExitCode != 1 {
+		t.Fatalf("probe-port --port %s: want exit 1, got %d (%s)", closedPort, globalExitCode, buf.String())
+	}
+}

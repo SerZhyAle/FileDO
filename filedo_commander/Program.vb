@@ -19,7 +19,16 @@ Imports System.Windows.Threading
 '   filedo_commander.exe --selftest tc-diff      the repeatable TC diff and Open-in-TC suite alone (FILEDO-1537)
 '   filedo_commander.exe --selftest col-integration the column-value integration suite alone (FILEDO-1533)
 '   filedo_commander.exe --selftest declared-actions the APP-COMMANDS 0.9 fileAction suite alone (FILEDO-1544)
+'   filedo_commander.exe --selftest exchange-connection the exchange single-owner connection lifecycle suite alone (FILEDO-1564)
+'   filedo_commander.exe --selftest exchange-cli the headless exchange CLI verbs suite alone (FILEDO-1590)
+'   filedo_commander.exe --selftest exchange-circle the personal-access circle core and words suite alone (FILEDO-1648)
+'   filedo_commander.exe --selftest exchange-link the single-act link window, SAS prompt, ids and words suite alone (FILEDO-1649)
+'   filedo_commander.exe --selftest my-devices   the My devices window, removal and join-notice suite alone (FILEDO-1650)
+'   filedo_commander.exe --selftest exchange-local-handover the same-PC auto-join, handover server and persistent Undo suite alone (FILEDO-1651)
+'   filedo_commander.exe --selftest exchange-remote the remote exchange rename and probe checks alone (FILEDO-1624)
+'   filedo_commander.exe --probe-remote-exchange --out <report.json> ...   headless remote exchange resource probe (FILEDO-1624)
 '   filedo_commander.exe commands --json [--lang <tag>]   the embedded remote verb manifest (CommanderManifest.vb, FILEDO-0787)
+'   filedo_commander.exe exchange status|sign-in|sign-out ...   local-only headless exchange CLI (ExchangeCli.vb, FILEDO-1590)
 '   filedo_commander.exe show --page external-control   open External control (WINDOW.md section 2 item 9, FILEDO-0791)
 '   filedo_commander.exe --measure <out.json> ...   the measured list scene (MeasureScene.vb, FILEDO-0400)
 '   filedo_commander.exe --measure-start <out.json> time from start to the first drawn window
@@ -32,6 +41,7 @@ Imports System.Windows.Threading
 '   filedo_commander.exe --addon-doc            starter document facts column add-on (StarterColumnAddons.vb, FILEDO-1534)
 '   filedo_commander.exe --addon-phone [--fake-device <folder>]   the phone add-on (PhoneAddon.vb, FILEDO-0450)
 '   filedo_commander.exe --help-capture <page> --out <file.png> ...   one help picture (HelpCaptureScene.vb, FILEDO-0500)
+'   filedo_commander.exe --help-capture-batch <manifest.json>   many help pictures in one run (HelpCaptureScene.vb, FILEDO-1772)
 '   filedo_commander.exe --help-walk <log>   F1 on the jobs surfaces, real windows (HelpWalk.vb, FILEDO-0564)
 Public Module Program
 
@@ -82,7 +92,7 @@ Public Module Program
 
     <STAThread>
     Public Function Main(args As String()) As Integer
-        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"))
+        If IsSelfTest(args) Then Return SelfTest.Run(args.Contains("colour-lab"), args.Contains("addons"), args.Contains("schemes"), args.Contains("fact-columns"), args.Contains("declared-actions"), args.Contains("m7-settings"), args.Contains("tc-diff"), args.Contains("col-integration"), args.Contains("exchange-connection"), args.Contains("exchange-remote"), args.Contains("exchange-cli"), args.Contains("exchange-circle"), args.Contains("exchange-link"), args.Contains("my-devices"), args.Contains("exchange-local-handover"))
         ' FILEDO-0432: the self-test's fake program records the arguments it receives.
         If args.Length >= 2 AndAlso String.Equals(args(0), "--record-args", StringComparison.Ordinal) Then Return SelfTestUserCommands.RecordArgs(args)
         ' FILEDO-0445: the self-test's fake 7-Zip records its arguments and answers a recorded listing.
@@ -98,9 +108,12 @@ Public Module Program
         If StarterColumnAddons.TryRun(args, starterExit) Then Return starterExit
         If MeasureScene.IsMeasure(args) Then Return MeasureScene.Run(args)
         If HelpCaptureScene.IsCapture(args) Then Return HelpCaptureScene.Run(args)
+        If HelpCaptureScene.IsBatch(args) Then Return HelpCaptureScene.RunBatch(args)
         If args.Length > 0 AndAlso String.Equals(args(0), HelpCaptureScene.WalkSwitch, StringComparison.Ordinal) Then Return HelpCaptureScene.RunWalk(args)
         ' FILEDO-0787: the local read-only manifest listing (commands --json [--lang <tag>]); no settings written, no window.
         If args.Length >= 1 AndAlso String.Equals(args(0), "commands", StringComparison.OrdinalIgnoreCase) Then Return CommanderManifest.Run(args)
+        ' FILEDO-1590: local-only headless exchange CLI verbs (status, sign-in, sign-out); no window created.
+        If ExchangeCli.IsExchangeCommand(args) Then Return ExchangeCli.Run(args)
         ' FILEDO-0791: "show --page external-control" (WINDOW.md section 2 item 9); changes no setting.
         Dim showPage = ParseShowPage(args)
         If showPage.Handled AndAlso showPage.ExitCode <> 0 Then
@@ -110,6 +123,8 @@ Public Module Program
         Dim openExternalControl = showPage.Handled AndAlso String.Equals(showPage.Page, ShowPageExternalControl, StringComparison.Ordinal)
         If args.Length = 2 AndAlso String.Equals(args(0), "--find-programs", StringComparison.OrdinalIgnoreCase) Then Return FindPrograms(args(1))
         If args.Length >= 2 AndAlso args.Length <= 3 AndAlso String.Equals(args(0), "--tc-preview", StringComparison.OrdinalIgnoreCase) Then Return TcPreview(args(1), If(args.Length = 3, args(2), Nothing))
+        ' FILEDO-1624: headless remote exchange resource probe (zero visible windows, PIN via env only).
+        If ExchangeRemoteProbe.IsProbe(args) Then Return ExchangeRemoteProbe.Run(args)
 
         Dim app As New Application() With {.ShutdownMode = ShutdownMode.OnMainWindowClose}
         AddHandler app.DispatcherUnhandledException, AddressOf OnUnhandled
@@ -133,6 +148,8 @@ Public Module Program
         Try
             Return app.Run(window)
         Finally
+            ExchangeLocalHandover.StopForExit()
+            ExchangeConnection.StopForExit()
             AddonRegistry.StopAll()
         End Try
     End Function

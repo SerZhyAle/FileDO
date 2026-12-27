@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -73,6 +74,7 @@ func seedResumeCheckpointForTest(t *testing.T, src, dst string, confirmed int64)
 		UpdatedAt:         resumeNow().UTC(),
 	}
 	if fidErr == nil {
+		st.SourceChangeTime = fid.ChangeTime
 		st.SourceVolSerial = fid.VolSerial
 		st.SourceFileIndex = fid.FileIndex
 		st.HasSourceID = true
@@ -234,6 +236,29 @@ func TestCopyResume_SourceModifiedDiscardsPartialAndCopiesFresh(t *testing.T) {
 				return updated
 			},
 		},
+		{
+			name: "same size and mtime but middle content changed (change time)",
+			mutateSrc: func(t *testing.T, src string, orig []byte, origTime time.Time) []byte {
+				updated := append([]byte(nil), orig...)
+				// Write at offset 65536 (past head sample) with size and mtime restored.
+				updated[resumeSampleSize] ^= 0xAA
+				f, err := os.OpenFile(src, os.O_WRONLY, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := f.WriteAt([]byte{updated[resumeSampleSize]}, int64(resumeSampleSize)); err != nil {
+					f.Close()
+					t.Fatal(err)
+				}
+				if err := f.Close(); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chtimes(src, origTime, origTime); err != nil {
+					t.Fatal(err)
+				}
+				return updated
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -282,6 +307,54 @@ func TestCopyResume_SourceModifiedDiscardsPartialAndCopiesFresh(t *testing.T) {
 				t.Errorf("stale checkpoint should be deleted, stat err = %v", serr)
 			}
 		})
+	}
+}
+
+func TestCopyResume_StateBackwardCompatibleWithOldShape(t *testing.T) {
+	isolateState(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "compat.bin")
+	dst := filepath.Join(dir, "out", "compat.bin")
+	writeFile(t, src, patternBytes(256<<10, 0x31))
+
+	statePath := seedResumeCheckpointForTest(t, src, dst, 128<<10)
+	data, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an older build's struct without SourceChangeTime.
+	type oldCopyResumeState struct {
+		Schema            string    `json:"schema"`
+		Version           int       `json:"version"`
+		SourcePath        string    `json:"sourcePath"`
+		TargetPath        string    `json:"targetPath"`
+		PartialPath       string    `json:"partialPath"`
+		SourceSize        int64     `json:"sourceSize"`
+		SourceModUnixNano int64     `json:"sourceModUnixNano"`
+		SourceVolSerial   uint32    `json:"sourceVolSerial,omitempty"`
+		SourceFileIndex   uint64    `json:"sourceFileIndex,omitempty"`
+		HasSourceID       bool      `json:"hasSourceId,omitempty"`
+		HeadSampleLen     int       `json:"headSampleLen"`
+		HeadSHA256        string    `json:"headSha256"`
+		ConfirmedBytes    int64     `json:"confirmedBytes"`
+		TailOffset        int64     `json:"tailOffset"`
+		TailLen           int       `json:"tailLen"`
+		TailSHA256        string    `json:"tailSha256"`
+		UpdatedAt         time.Time `json:"updatedAt"`
+	}
+	var old oldCopyResumeState
+	if err := json.Unmarshal(data, &old); err != nil {
+		t.Fatalf("old shape failed to unmarshal new state: %v", err)
+	}
+	if old.Version != 1 {
+		t.Fatalf("Version = %d, want 1", old.Version)
+	}
+	if old.Schema != copyResumeSchema {
+		t.Fatalf("Schema = %q, want %q", old.Schema, copyResumeSchema)
+	}
+	if old.ConfirmedBytes != 128<<10 {
+		t.Fatalf("ConfirmedBytes = %d, want %d", old.ConfirmedBytes, 128<<10)
 	}
 }
 

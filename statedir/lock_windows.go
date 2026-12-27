@@ -29,7 +29,7 @@ func Lock(path string, timeout time.Duration) (unlock func(), err error) {
 	lockPath := path + ".lock"
 	defer callstat.Start("lock.state")()
 	deadline := time.Now().Add(timeout)
-	for {
+	for attempt := 0; ; attempt++ {
 		unlock, err := createLock(lockPath)
 		if err == nil {
 			return unlock, nil
@@ -52,8 +52,23 @@ func Lock(path string, timeout time.Duration) (unlock func(), err error) {
 			}
 			return nil, fmt.Errorf("timed out waiting for %s", lockPath)
 		}
-		time.Sleep(25 * time.Millisecond)
+		time.Sleep(lockWait(attempt))
 	}
+}
+
+// lockWaits are the sleeps after the first failed attempts, in milliseconds. A
+// lock released after a few ms is taken within a few ms; a lock held longer is
+// polled every lockWaitMax, as it was before.
+var lockWaits = [...]time.Duration{1, 2, 4, 8, 16}
+
+const lockWaitMax = 25 * time.Millisecond
+
+// lockWait returns the sleep after the attempt-th failed attempt (counted from 0).
+func lockWait(attempt int) time.Duration {
+	if attempt < len(lockWaits) {
+		return lockWaits[attempt] * time.Millisecond
+	}
+	return lockWaitMax
 }
 
 func createLock(lockPath string) (unlock func(), err error) {

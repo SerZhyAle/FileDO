@@ -12,14 +12,27 @@
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 $work = Join-Path $root 'temp\check-commander-tempdir'
-New-Item -ItemType Directory -Force $work | Out-Null
+New-FileDoDirectory -Path $work
 
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet) { Write-Host 'check-commander-tempdir: the .NET SDK is not installed'; exit 2 }
 $home_ = Split-Path $dotnet
-$vbc = Get-ChildItem "$home_\sdk\*\Roslyn\bincore\vbc.dll" | Sort-Object { $_.FullName } | Select-Object -Last 1
-$refs = Get-Item "$home_\packs\Microsoft.NETCore.App.Ref\10.*\ref\net10.0" | Sort-Object { $_.FullName } | Select-Object -Last 1
+$sdkRoot = Join-Path $home_ 'sdk'
+$vbc = if (Test-FileDoPath -Path $sdkRoot -PathType Container) {
+    Get-FileDoListing -Path $sdkRoot -Type dir |
+        ForEach-Object { Join-Path $_ 'Roslyn\bincore\vbc.dll' } |
+        Where-Object { Test-FileDoPath -Path $_ -PathType Leaf } |
+        Sort-Object | Select-Object -Last 1
+}
+$refPackRoot = Join-Path $home_ 'packs\Microsoft.NETCore.App.Ref'
+$refs = if (Test-FileDoPath -Path $refPackRoot -PathType Container) {
+    Get-FileDoListing -Path $refPackRoot -Name '10.*' -Type dir |
+        ForEach-Object { Join-Path $_ 'ref\net10.0' } |
+        Where-Object { Test-FileDoPath -Path $_ -PathType Container } |
+        Sort-Object | Select-Object -Last 1
+}
 if (-not $vbc -or -not $refs) { Write-Host 'check-commander-tempdir: vbc or the .NET 10 reference pack is missing'; exit 2 }
 
 # The rows report through SelfTest.Check; this stands in for the program's one.
@@ -44,12 +57,12 @@ End Module
 $out = "$work\rows-$PID.dll"
 $lines = @('/nologo', '/target:library', '/nostdlib', '/vbruntime*', '/optionstrict+', '/optioninfer+',
     '/imports:Microsoft.VisualBasic,System,System.Collections.Generic,System.Linq,System.Threading.Tasks', "/out:`"$out`"")
-$lines += Get-ChildItem "$($refs.FullName)\*.dll" | Where-Object Name -ne 'WindowsBase.dll' | ForEach-Object { "/r:`"$($_.FullName)`"" }
+$lines += Get-FileDoListing -Path $refs -Name '*.dll' | Where-Object { [IO.Path]::GetFileName($_) -ne 'WindowsBase.dll' } | ForEach-Object { "/r:`"$_`"" }
 $lines += 'TempDirModel.vb', 'TempDirTexts.vb', 'SelfTestTempDir.vb' | ForEach-Object { "`"$root\filedo_commander\$_`"" }
 $lines += "`"$work\Stub.vb`""
 Set-Content -LiteralPath "$work\rows.rsp" -Value $lines -Encoding utf8
 
-& $dotnet $vbc.FullName "@$work\rows.rsp"
+& $dotnet $vbc "@$work\rows.rsp"
 if ($LASTEXITCODE -ne 0) { Write-Host 'check-commander-tempdir: FAIL (does not compile)'; exit 1 }
 
 $module = [Reflection.Assembly]::LoadFile($out).GetType('SelfTest')

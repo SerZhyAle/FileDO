@@ -60,7 +60,7 @@ Partial Public Class CommanderWindow
         End If
         Dim what = ItemsText(names)
         If Not ConfirmPrompt.Ask(Me, TT("fkey.f8"), TF("phone.ask.delete", what), TT("fkey.f8"), LanguageCode, AddressOf Role,
-                                 helpSurface:=CommanderHelpContent.Delete) Then Return
+                                 helpSurface:=CommanderHelpContent.Delete, confirmIsDefault:=True) Then Return
         Dim host = c.Host
         StartAddonJob(TF("phone.run.delete", what), c.Folder,
             Function(job, token)
@@ -116,7 +116,7 @@ Partial Public Class CommanderWindow
                     Directory.CreateDirectory(target)
                     transfer.CopyOut(id, inner, names, target, token)
                     Return Summary(transfer, token)
-                End Function, OtherHost)
+                End Function, OtherHost, released:=ReleaseSourceMarks(c.Paths))
             Return True
         End If
         Dim toId As String = Nothing, toInner As String = Nothing
@@ -141,7 +141,7 @@ Partial Public Class CommanderWindow
                 Watch(job, transfer)
                 transfer.CopyIn(sources, toId, toInner, token)
                 Return Summary(transfer, token)
-            End Function, OtherHost)
+            End Function, OtherHost, released:=ReleaseSourceMarks(c.Paths))
         Return True
     End Function
 
@@ -173,7 +173,8 @@ Partial Public Class CommanderWindow
     ' One add-on job on the strip, off the window's thread; the panel showing the result is read again.
     ' FILEDO-0453: sending to a device runs here too, with its own verb and words for a job that went well.
     Private Sub StartAddonJob(what As String, place As String, work As Func(Of StripJob, CancellationToken, String), reread As PanelHost,
-                              Optional verb As String = "phone", Optional done As Func(Of String) = Nothing)
+                              Optional verb As String = "phone", Optional done As Func(Of String) = Nothing,
+                              Optional released As List(Of String) = Nothing)
         Dim job As New StripJob() With {.RunId = "addon-" & Guid.NewGuid().ToString("N").Substring(0, 8), .Verb = verb,
                                         .CardState = "running", .StartedAt = Feed.Clock.Invoke(), .Describe = what,
                                         .Cancel = New CancellationTokenSource()}
@@ -201,6 +202,8 @@ Partial Public Class CommanderWindow
                     ElseIf done IsNot Nothing AndAlso Not token.IsCancellationRequested Then
                         ShowNote(ActiveHost, done())
                     End If
+                    ' FILEDO-1615: a transfer does not say what it left behind, so a failed or stopped copy marks all again.
+                    If released IsNot Nothing AndAlso job.ExitCode <> 0 Then SetSourceMarks(released, True)
                     reread?.Reread()
                     RefreshStrip()
                 End Sub))

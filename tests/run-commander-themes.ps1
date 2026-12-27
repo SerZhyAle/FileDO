@@ -30,12 +30,12 @@ Set-Location -LiteralPath $repo
 . (Join-Path $repo 'scripts\filedo-cli.ps1')
 
 $cache = Join-Path $env:USERPROFILE '.claude\plugins\cache\sza-unified-rules\sza'
-$versions = @(if (Test-Path -LiteralPath $cache) { Get-FileDoListing -Path $cache -Type dir | ForEach-Object { [IO.DirectoryInfo]$_ } })
+$versions = @(if (Test-FileDoPath -Path $cache) { Get-FileDoListing -Path $cache -Type dir | ForEach-Object { [IO.DirectoryInfo]$_ } })
 $newest = $versions | Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
 $stageScript = @($(if ($newest) { Join-Path $newest.FullName 'tools\harness\devices\windows-stage.ps1' }), 'P:\WEB\sza-unified-rules\tools\harness\devices\windows-stage.ps1') |
-    Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    Where-Object { $_ -and (Test-FileDoPath -Path $_) } | Select-Object -First 1
 if (-not $stageScript) { Write-Host 'run-commander-themes: COULD NOT VERIFY (windows-stage.ps1 not found)'; exit 2 }
-if (-not (Test-Path -LiteralPath (Join-Path $BinDir 'filedo_commander.exe'))) { Write-Host "run-commander-themes: COULD NOT VERIFY (no filedo_commander.exe in $BinDir)"; exit 2 }
+if (-not (Test-FileDoPath -Path (Join-Path $BinDir 'filedo_commander.exe'))) { Write-Host "run-commander-themes: COULD NOT VERIFY (no filedo_commander.exe in $BinDir)"; exit 2 }
 
 $evidence = Join-Path $repo "temp\evidence\commander-themes-$Version"
 $push = Join-Path $evidence 'push'
@@ -43,11 +43,11 @@ $pushBin = Join-Path $push 'bin'
 $pushTc = Join-Path $push 'tc'
 New-FileDoDirectory -Path $pushBin
 New-FileDoDirectory -Path $pushTc
-Copy-FileDoItem -Source (Join-Path $BinDir 'filedo_commander.exe') -Destination $pushBin -Replace
-if (Test-Path -LiteralPath (Join-Path $BinDir 'filedo.exe')) { Copy-FileDoItem -Source (Join-Path $BinDir 'filedo.exe') -Destination $pushBin -Replace }
-Copy-FileDoItem -Source (Join-Path $BinDir 'schemes') -Destination (Join-Path $pushBin 'schemes') -Replace
+Copy-FileDoItem -Source (Join-Path $BinDir 'filedo_commander.exe') -Destination $pushBin -Replace -Permanent
+if (Test-FileDoPath -Path (Join-Path $BinDir 'filedo.exe')) { Copy-FileDoItem -Source (Join-Path $BinDir 'filedo.exe') -Destination $pushBin -Replace -Permanent }
+Copy-FileDoItem -Source (Join-Path $BinDir 'schemes') -Destination (Join-Path $pushBin 'schemes') -Replace -Permanent
 New-FileDoDirectory -Path (Join-Path $push 'tests')
-foreach ($script in 'tests\prove-commander-themes.ps1', 'tests\commander-stage-lib.ps1') { Copy-FileDoItem -Source $script -Destination (Join-Path $push 'tests') -Replace }
+foreach ($script in 'tests\prove-commander-themes.ps1', 'tests\commander-stage-lib.ps1') { Copy-FileDoItem -Source $script -Destination (Join-Path $push 'tests') -Replace -Permanent }
 
 # ---- the cut-down Total Commander settings ----------------------------------------------------------
 
@@ -77,14 +77,14 @@ function Get-Section($Ini, [string]$Name, [string]$Folder) {
     $target = ($redirect[0] -split '=', 2)[1].Trim() -ireplace '%COMMANDER_PATH%', $Folder.Replace('$', '$$')
     $target = [Environment]::ExpandEnvironmentVariables($target)
     if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path $Folder $target }
-    if (-not (Test-Path -LiteralPath $target)) { return @() }
+    if (-not (Test-FileDoPath -Path $target)) { return @() }
     $other = Read-Ini $target
     return @(if ($other.Contains($Name)) { $other[$Name] })
 }
 
 if ($TcIni) {
-    if (-not (Test-Path -LiteralPath $TcIni -PathType Leaf)) { Write-Host "run-commander-themes: COULD NOT VERIFY (no file $TcIni)"; exit 2 }
-    $folder = Split-Path (Resolve-Path -LiteralPath $TcIni).Path
+    if (-not (Test-FileDoPath -Path $TcIni -PathType Leaf)) { Write-Host "run-commander-themes: COULD NOT VERIFY (no file $TcIni)"; exit 2 }
+    $folder = Split-Path (Resolve-FileDoPath -Path $TcIni)
     $ini = Read-Ini $TcIni
     $colourKey = '^(BackColor2?|ForeColor|CursorColor|CursorText|MarkColor|ColorFilter\d+(Color)?)\s*='
     $fontKey = '^(FontName|FontSize|FontWeight)\s*='
@@ -123,7 +123,7 @@ $a = @('-NoProfile', '-File', $stageScript, 'run', '-Base', $push, '-Work', $Wor
 if ($Stage) { $a += @('-Stage', $Stage) }
 & pwsh @a 2>&1 | Tee-Object -FilePath (Join-Path $evidence 'run.log') | Out-Host
 $code = $LASTEXITCODE
-if (-not (Test-Path -LiteralPath (Join-Path $evidence 'out\cases.json'))) {
+if (-not (Test-FileDoPath -Path (Join-Path $evidence 'out\cases.json'))) {
     Write-Host "run-commander-themes: COULD NOT VERIFY (no result came back, stage exit $code; $evidence)"
     exit 2
 }

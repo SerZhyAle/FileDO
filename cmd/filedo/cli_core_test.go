@@ -519,7 +519,7 @@ func TestSecureRenameHistoryHidesNames(t *testing.T) {
 	if out, code := run(t, dir, "salary-2026.xlsx", "secure", "rename", "p:pw"); code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
-	hist := string(mustRead(t, filepath.Join(dir, "history.json")))
+	hist := string(rawTestHistory(t, dir))
 	if strings.Contains(hist, "salary-2026") {
 		t.Fatalf("history links the blob to the original's name:\n%s", hist)
 	}

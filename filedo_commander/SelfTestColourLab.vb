@@ -162,6 +162,102 @@ Friend Module SelfTestColourLab
             CommanderWindow.HighContrastForTest = False
         End Try
         SelfTest.Check(Prefix & "rows", rows > 0, rows & " rows run")
+        CheckClassicHierarchyAndCursor(scratch)
+    End Sub
+
+    ' FILEDO-1625: verify populated active/inactive PathCrumbs meet >= 4.5:1 at rest and under
+    ' FlatButtons hover/pressed veils, and focused vs unfocused PanelList cursor drawing differs.
+    Private Sub CheckClassicHierarchyAndCursor(scratch As String)
+        Dim classic = {"total-commander-light", "total-commander-dark", "dos-navigator-light", "dos-navigator-dark", "norton-commander"}
+        Dim w = Build(scratch, "light")
+        Try
+            w.LeftHost.View.Folder = scratch
+            w.RightHost.View.Folder = scratch
+            w.LeftHost.IsActivePanel = True
+            w.RightHost.IsActivePanel = False
+            Dim list = w.LeftView.List
+            list.SetItems(SampleRows())
+            Dim issues As New List(Of String)()
+            For Each id In classic
+                w.ChooseScheme(id)
+                Dim scheme = w.Look
+                Layout(DirectCast(w.Content, FrameworkElement), 1280, 800)
+                For Each side In {Tuple.Create("active", w.LeftHost), Tuple.Create("inactive", w.RightHost)}
+                    Dim bgBrush = TryCast(DirectCast(side.Item2.LabPathRow, Grid).Background, SolidColorBrush)
+                    Dim crumb = side.Item2.PathCrumbs.Children.OfType(Of Button)().FirstOrDefault()
+                    Dim fgBrush = TryCast(crumb?.Foreground, SolidColorBrush)
+                    If bgBrush Is Nothing OrElse fgBrush Is Nothing Then
+                        issues.Add($"{id}:{side.Item1}:missing-path-brush")
+                    Else
+                        For Each veil In {0.0, FlatButtons.HoverVeil, FlatButtons.PressedVeil}
+                            Dim surf = Mix(fgBrush.Color, bgBrush.Color, veil)
+                            Dim ratio = ThemePalette.ContrastRatio(fgBrush.Color, surf)
+                            If ratio + 0.0001 < ColourElement.TextFloor Then
+                                issues.Add($"{id}:{side.Item1}:veil={veil:0.00}:ratio={ratio:0.00}")
+                            End If
+                        Next
+                    End If
+                Next
+
+                list.MoveCursor(Math.Min(1, list.Items.Count - 1))
+                Dim hasSolidBar As Boolean = False
+                Dim hasSolidFrame As Boolean = False
+                Dim hasDottedFrame As Boolean = False
+                Dim frameContrastOk As Boolean = True
+                Dim scanDraw As Action(Of Drawing, Boolean) = Nothing
+                scanDraw = Sub(d As Drawing, focused As Boolean)
+                               Dim grp = TryCast(d, DrawingGroup)
+                               If grp IsNot Nothing Then
+                                   For Each ch In grp.Children
+                                       scanDraw(ch, focused)
+                                   Next
+                                   Return
+                               End If
+                               Dim gd = TryCast(d, GeometryDrawing)
+                               If gd Is Nothing Then Return
+                               Dim area = gd.Geometry.Bounds
+                               Dim fill = TryCast(gd.Brush, SolidColorBrush)
+                               If focused AndAlso fill IsNot Nothing AndAlso area.Width > 50 AndAlso area.Height > 8 AndAlso area.Height <= list.RowHeight + 1 AndAlso fill.Color = scheme.ColorOf("cursor.bar") Then
+                                   hasSolidBar = True
+                               End If
+                               If gd.Pen IsNot Nothing AndAlso area.Width > 50 AndAlso area.Height > 8 AndAlso area.Height <= list.RowHeight + 1 Then
+                                   Dim penBrush = TryCast(gd.Pen.Brush, SolidColorBrush)
+                                   Dim isDot = gd.Pen.DashStyle IsNot Nothing AndAlso gd.Pen.DashStyle.Dashes.Count > 0
+                                   If focused AndAlso Not isDot Then hasSolidFrame = True
+                                   If Not focused AndAlso isDot Then
+                                       hasDottedFrame = True
+                                       If penBrush IsNot Nothing AndAlso ThemePalette.ContrastRatio(penBrush.Color, scheme.ColorOf("surface")) + 0.0001 < ColourElement.MarkFloor Then
+                                           frameContrastOk = False
+                                       End If
+                                   End If
+                               End If
+                           End Sub
+
+                list.DrawFocusedForTest = True
+                list.InvalidateVisual()
+                Layout(DirectCast(w.Content, FrameworkElement), 1280, 800)
+                Dim drawnFocused = VisualTreeHelper.GetDrawing(list)
+                If drawnFocused IsNot Nothing Then scanDraw(drawnFocused, True)
+
+                list.DrawFocusedForTest = False
+                list.InvalidateVisual()
+                Layout(DirectCast(w.Content, FrameworkElement), 1280, 800)
+                Dim drawnUnfocused = VisualTreeHelper.GetDrawing(list)
+                If drawnUnfocused IsNot Nothing Then scanDraw(drawnUnfocused, False)
+
+                If scheme.CursorFrame Then
+                    If Not hasSolidFrame Then issues.Add(id & ":missing-solid-frame")
+                Else
+                    If Not hasSolidBar Then issues.Add(id & ":missing-solid-bar")
+                End If
+                If Not hasDottedFrame Then issues.Add(id & ":missing-dotted-unfocused-frame")
+                If Not frameContrastOk Then issues.Add(id & ":low-unfocused-frame-contrast")
+            Next
+            SelfTest.Check(Prefix & "classic-hierarchy-and-cursor", issues.Count = 0, String.Join(", ", issues))
+        Finally
+            w.LeftView.List.DrawFocusedForTest = False
+            w.Close()
+        End Try
     End Sub
 
     Private Function Report(sheet As Sheet, scheme As String, mode As String) As Integer

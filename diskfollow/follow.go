@@ -101,10 +101,14 @@ type Follower struct {
 
 	tail tail
 
-	mu    hold // guards everything below
-	ix    *diskindex.Index
-	table *diskvolume.Table
-	mark  diskindex.Mark
+	saveMu    sync.Mutex // serializes Save temp file writes; never acquired while holding mu
+	saveWrite func(path string, image []byte) error
+
+	mu       hold // guards everything below
+	watching []*checkWatch
+	ix       *diskindex.Index
+	table    *diskvolume.Table
+	mark     diskindex.Mark
 	// consistent: the index follows from mark; false means walk again.
 	consistent bool
 	changed    bool

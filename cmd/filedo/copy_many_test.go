@@ -777,3 +777,123 @@ func TestCopyManyDryRunPreview(t *testing.T) {
 		t.Fatalf("dry-run created %s", dst)
 	}
 }
+
+// FILEDO-1736: single-file copy --verified emits data.sha256, data.algorithm
+// and data.sizeBytes matching filedo hash; without --verified, for folders, and
+// for many-item copies those fields are omitted.
+func TestCopyVerifiedAnswerHash(t *testing.T) {
+	wd := manyIsolate(t)
+	src := filepath.Join(wd, "one.txt")
+	body := "hello verified copy"
+	manyWrite(t, src, body)
+
+	hashAns, hashCode := manyDispatch(t, "hash", src)
+	if hashCode != 0 {
+		t.Fatalf("hash exit %d: %+v", hashCode, hashAns)
+	}
+	wantSHA, _ := hashAns.Data["hash"].(string)
+	if wantSHA == "" {
+		t.Fatalf("hash returned empty hash: %+v", hashAns.Data)
+	}
+	wantSize := float64(len(body))
+
+	checkHashFields := func(label string, ans machineAnswer, code int) {
+		t.Helper()
+		if code != 0 {
+			t.Fatalf("%s exit %d: %+v", label, code, ans)
+		}
+		if ans.Data["sha256"] != wantSHA || ans.Data["algorithm"] != "sha256" || ans.Data["sizeBytes"] != wantSize {
+			t.Fatalf("%s data=%+v, want sha256=%q algorithm=sha256 sizeBytes=%v", label, ans.Data, wantSHA, wantSize)
+		}
+	}
+	checkNoHashFields := func(label string, ans machineAnswer, code int) {
+		t.Helper()
+		if code != 0 {
+			t.Fatalf("%s exit %d: %+v", label, code, ans)
+		}
+		for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+			if _, ok := ans.Data[k]; ok {
+				t.Fatalf("%s unexpectedly reported data.%s=%v (data=%+v)", label, k, ans.Data[k], ans.Data)
+			}
+		}
+	}
+
+	// Helper matching main(): strip --verified via extractRunModeFlags before dispatch.
+	runWithModes := func(rawArgs ...string) (machineAnswer, int) {
+		filtered, modes, ferr := extractRunModeFlags(rawArgs)
+		if ferr != nil {
+			t.Fatalf("extractRunModeFlags(%v): %v", rawArgs, ferr)
+		}
+		savedPending := pendingRunModes
+		pendingRunModes = modes
+		defer func() {
+			pendingRunModes = savedPending
+			setActiveRunModes(RunModes{})
+		}()
+		return manyDispatch(t, filtered...)
+	}
+
+	// Single file copy --verified (auto copy engine).
+	dst1 := filepath.Join(wd, "dst1.txt")
+	ans, code := runWithModes("copy", src, dst1, "--verified")
+	checkHashFields("single copy --verified", ans, code)
+
+	// Single file copy --verified via conflict policy (replace).
+	manyWrite(t, dst1, "old content to replace")
+	ans, code = runWithModes("copy", src, dst1, "replace", "--verified")
+	checkHashFields("single copy replace --verified", ans, code)
+
+	// Single file copy without --verified omits the fields.
+	dstNoVfy := filepath.Join(wd, "dst-plain.txt")
+	ans, code = runWithModes("copy", src, dstNoVfy)
+	checkNoHashFields("single copy plain", ans, code)
+
+	// Direct plain copyFile path with --verified emits the fields; without omits.
+	oldMode, oldOut, oldIH := jsonOutputMode, jsonAnswerOut, globalInterruptHandler
+	oldNoHist := noHistoryFlag
+	runDirectCopyFile := func(dst string, verified bool) (machineAnswer, int) {
+		var buf bytes.Buffer
+		resetRunOutcome()
+		globalInterruptHandler = NewInterruptHandler()
+		noHistoryFlag = true
+		jsonOutputMode = true
+		jsonAnswerOut = &buf
+		setActiveRunModes(RunModes{Verified: verified})
+		defer func() {
+			setActiveRunModes(RunModes{})
+			jsonOutputMode, jsonAnswerOut, globalInterruptHandler, noHistoryFlag = oldMode, oldOut, oldIH, oldNoHist
+			resetRunOutcome()
+		}()
+		beginRun(runActs, "copy", src, nil)
+		if err := copyFile("copy", src, dst, nil); err != nil {
+			reportRunError(err, nil)
+		}
+		finishRun()
+		var out machineAnswer
+		if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &out); err != nil {
+			t.Fatalf("invalid JSON %q: %v", buf.String(), err)
+		}
+		return out, globalExitCode
+	}
+	ans, code = runDirectCopyFile(filepath.Join(wd, "direct-vfy.txt"), true)
+	checkHashFields("copyFile --verified", ans, code)
+	ans, code = runDirectCopyFile(filepath.Join(wd, "direct-plain.txt"), false)
+	checkNoHashFields("copyFile plain", ans, code)
+
+	// Identical repeat with --verified (skipped, nothing written) omits the fields.
+	ans, code = runWithModes("copy", src, dst1, "--verified")
+	checkNoHashFields("identical repeat --verified", ans, code)
+
+	// Folder copy --verified never reports one hash for the whole tree.
+	dirSrc := filepath.Join(wd, "tree-src")
+	manyWrite(t, filepath.Join(dirSrc, "a.txt"), "alpha")
+	manyWrite(t, filepath.Join(dirSrc, "b.txt"), "bravo")
+	ans, code = runWithModes("copy", dirSrc, filepath.Join(wd, "tree-dst"), "--verified")
+	checkNoHashFields("folder copy --verified", ans, code)
+
+	// Many-item copy --verified never reports one hash for the set.
+	b := filepath.Join(wd, "two.txt")
+	manyWrite(t, b, "second file")
+	ans, code = runWithModes("copy", src, b, filepath.Join(wd, "many-dst"), "--verified")
+	checkNoHashFields("many copy --verified", ans, code)
+}

@@ -57,8 +57,9 @@ func openSharedRead(path string) (*os.File, error) {
 
 // unreadableEntry records one folder or file that could not be opened or read.
 type unreadableEntry struct {
-	Path   string `json:"path"`
-	Reason string `json:"reason"`
+	Path       string `json:"path"`
+	Reason     string `json:"reason"`
+	ReasonCode string `json:"reasonCode,omitempty"`
 }
 
 // inspectContext returns the interrupt handler's cancellable context, or Background.
@@ -80,6 +81,9 @@ func normalizeInspectTarget(raw string) (string, error) {
 	p := fsx.Typed(raw)
 	if p == "" {
 		return "", exitClassf(10, "target path is empty")
+	}
+	if strings.ContainsRune(p, 0) {
+		return "", exitClassf(10, "target path syntax is not valid")
 	}
 	if err := refuseRawDevicePath(p); err != nil {
 		return "", err

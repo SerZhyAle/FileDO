@@ -30,6 +30,8 @@ Partial Public NotInheritable Class CommanderWindow
         ' FILEDO-1286: what the clash decisions leave behind, and whether the command is more than one copy.
         Public Held As List(Of String)
         Public SeveralSteps As Boolean
+        ' FILEDO-1615, FILEDO-1713: the marks a copy or move released when it started.
+        Public Released As List(Of String)
         Public CardWaits As Integer
         ' FILEDO-0434: owning installed program for external program jobs, so switch-off refusals open its settings.
         Public ProgramOwner As FoundProgram
@@ -475,6 +477,7 @@ Partial Public NotInheritable Class CommanderWindow
         LogRunStart(record, plan.Sources)
         _jobs.Add(New TrackedJob() With {
             .Record = record, .Describe = Describe(plan), .After = after, .Sources = plan.Sources.ToList(),
+            .Released = If(plan.Kind = RunKind.Copy OrElse plan.Kind = RunKind.Move, ReleaseSourceMarks(plan.Sources), Nothing),
             .SeveralSteps = handed IsNot Nothing OrElse plan.Settled IsNot Nothing,
             .Held = plan.Settled?.Where(Function(s) s.Decision = ClashDecision.Skip OrElse s.Decision = ClashDecision.Newer).Select(Function(s) s.Item).ToList()
         })
@@ -485,6 +488,7 @@ Partial Public NotInheritable Class CommanderWindow
         _jobTimer.Start()
         ShowJobLine()
         SyncCyrFlipKeepAwake(True)
+        OpenProgressLater(record, choice.Place, plan.Kind)
         onStarted?.Invoke()
     End Sub
 
@@ -571,7 +575,7 @@ Partial Public NotInheritable Class CommanderWindow
             End If
             OfferAsAdmin(r, job.Sources)
             If _lastRecord Is r Then OfferHolders(r, job.Sources, lists.Problems)
-            ClearCopiedMarks(r, job.Sources, r.EventsPath, job.Held, job.SeveralSteps)
+            SettleSourceMarks(r, job.Released, r.EventsPath, job.Held, job.SeveralSteps)
             If job.DeclaredAction Is Nothing Then
                 LeftHost.RereadKeepingMarks()
                 RightHost.RereadKeepingMarks()

@@ -358,8 +358,9 @@ Public NotInheritable Class PanelScheme
             For Each back In backs
                 result.Add(("mark.cursor", back, TextFloor))
             Next
-            result.Add(("cursor.frame", "surface", GlyphFloor))
         End If
+        ' cursor.frame is also drawn dotted on the unfocused panel under bar-cursor schemes.
+        result.Add(("cursor.frame", "surface", GlyphFloor))
         ' Under a frame cursor cursor.bar and cursor.text still paint the chrome.
         result.Add(("cursor.text", "cursor.bar", TextFloor))
         If Not CursorFrame Then result.Add(("mark.cursor", "cursor.bar", TextFloor))

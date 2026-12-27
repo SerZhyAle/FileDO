@@ -13,11 +13,13 @@ import (
 	"time"
 
 	"filedo/netdiag"
+	"golang.org/x/sys/windows"
 )
 
 // Network readiness waiting (FILEDO-1242):
 //
-//	filedo wait --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] --timeout <dur> [--poll <dur>] [--json] [nohist]
+//	filedo wait --port <host:port|port> [--closed|--absent] [--probe-timeout <dur>] [--while-pid <N>] --timeout <dur> [--poll <dur>] [--json] [nohist]
+//	filedo wait --listen-pid <N> --timeout <dur> [--poll <dur>] [--json] [nohist]
 //	filedo wait --url <http(s)://..> [--status <codes>] [--method <HEAD|GET>] [--no-follow] [--request-timeout <dur>] --timeout <dur> [--poll <dur>] [--json] [nohist]
 
 const (
@@ -29,6 +31,7 @@ const (
 var (
 	waitProbePortsFn = netdiag.ProbePorts
 	waitProbeHTTPFn  = netdiag.ProbeHTTP
+	waitListPortsFn  = netdiag.ListPorts
 )
 
 func validateWaitHTTPURL(raw string) (string, error) {
@@ -97,6 +100,106 @@ func parseHTTPStatusCode(raw string) (int, error) {
 	return n, nil
 }
 
+// waitGuardOpen takes a handle to the process a network wait depends on. A PID
+// that is not running is refused up front, as with wait --pid.
+func waitGuardOpen(pid uint32) (windows.Handle, error) {
+	h, err := waitOpenProcessFn(pid)
+	if errors.Is(err, os.ErrNotExist) {
+		runNext(outcomeNext{Hint: queryMissingHints["process stop"]})
+		err = exitClassf(11, "process %d is not running (already exited or does not exist)", pid)
+		if !jsonOutputMode {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
+	}
+	return h, err
+}
+
+// waitProcessExited ends a network wait whose process ended first: exit 1.
+func waitProcessExited(opts *waitOpts, pid uint32, code int, elapsed time.Duration) error {
+	runNumber("processExitCode", code)
+	runData("processExitCode", code)
+	msg := fmt.Sprintf("process %d exited with code %d after %s before %s was met", pid, code, formatWaitDuration(elapsed), opts.conditionLabel())
+	if !jsonOutputMode {
+		fmt.Fprintln(os.Stderr, "Error: "+msg)
+	}
+	return &jsonRefusalError{code: 1, reason: reasonProcessExited, err: errors.New(msg)}
+}
+
+// waitForListenPID waits until the process owns a listening TCP socket.
+func waitForListenPID(ctx context.Context, opts *waitOpts) error {
+	poll := defaultWaitNetPoll
+	if opts.hasPoll {
+		poll = opts.poll
+	}
+	pid := opts.listenPID
+	h, err := waitGuardOpen(pid)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = waitCloseHandleFn(h) }()
+
+	ce := newWaitCancelEvent(ctx)
+	if ce != nil {
+		defer ce.Close()
+	}
+
+	start := waitNowFn()
+	for checks := 1; ; checks++ {
+		if inspectStopped() || ctx.Err() != nil {
+			return context.Canceled
+		}
+		exited, code, perr := waitProcessExitCodeFn(h)
+		if perr != nil {
+			return perr
+		}
+		ports, err := waitListPortsFn(ctx, netdiag.PortFilter{ListenOnly: true, Protocol: "tcp", PID: pid})
+		if inspectStopped() || ctx.Err() != nil {
+			return context.Canceled
+		}
+		if err != nil {
+			return preRunError(err)
+		}
+		elapsed := waitNowFn().Sub(start)
+		satisfied := !exited && len(ports) > 0
+
+		if satisfied || exited || elapsed >= opts.timeout {
+			runNumber("elapsedMs", elapsed.Milliseconds())
+			runNumber("timeoutMs", opts.timeout.Milliseconds())
+			runNumber("checks", checks)
+			runData("condition", opts.conditionLabel())
+			runData("pid", pid)
+			runData("elapsedMs", elapsed.Milliseconds())
+			runData("timeoutMs", opts.timeout.Milliseconds())
+			runData("satisfied", satisfied)
+			runData("watchMode", "poll")
+		}
+		if satisfied {
+			first := ports[0]
+			runData("port", first.LocalPort)
+			runData("localAddress", first.LocalAddress)
+			runData("ports", ports)
+			if !jsonOutputMode {
+				fmt.Printf("Ready: process %d listens on %s port %d (elapsed %s)\n", pid, first.LocalAddress, first.LocalPort, formatWaitDuration(elapsed))
+			}
+			return nil
+		}
+		if exited {
+			return waitProcessExited(opts, pid, code, elapsed)
+		}
+		if elapsed >= opts.timeout {
+			runNext(outcomeNext{Retryable: true, AllowOption: "--timeout", Hint: "Increase --timeout or retry once the process listens."})
+			msg := fmt.Sprintf("timed out after %s waiting for process %d to listen on a TCP port", formatWaitDuration(elapsed), pid)
+			if !jsonOutputMode {
+				fmt.Fprintln(os.Stderr, "Error: "+msg)
+			}
+			return &jsonRefusalError{code: 2, reason: reasonTimeout, err: errors.New(msg)}
+		}
+		if _, canceled := waitSleepOrSignal(ctx, ce, []windows.Handle{h}, min(poll, opts.timeout-elapsed)); canceled || inspectStopped() {
+			return context.Canceled
+		}
+	}
+}
+
 func waitForPort(ctx context.Context, opts *waitOpts) error {
 	poll := defaultWaitNetPoll
 	if opts.hasPoll {
@@ -107,6 +210,16 @@ func waitForPort(ctx context.Context, opts *waitOpts) error {
 		baseProbeTimeout = opts.probeTimeout
 	}
 	wantClosed := opts.portClosed || opts.fileCond == waitCondAbsent
+
+	var guard []windows.Handle
+	if opts.hasWhilePID {
+		h, err := waitGuardOpen(opts.whilePID)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = waitCloseHandleFn(h) }()
+		guard = []windows.Handle{h}
+	}
 
 	ce := newWaitCancelEvent(ctx)
 	if ce != nil {
@@ -126,6 +239,16 @@ func waitForPort(ctx context.Context, opts *waitOpts) error {
 		probeTimeout := baseProbeTimeout
 		if remaining > 0 && probeTimeout > remaining {
 			probeTimeout = remaining
+		}
+		// Read before the probe: an exit that itself meets the condition
+		// (--closed) is seen by the probe that follows it.
+		var exited bool
+		var exitCode int
+		if len(guard) > 0 {
+			var perr error
+			if exited, exitCode, perr = waitProcessExitCodeFn(guard[0]); perr != nil {
+				return perr
+			}
 		}
 		results, err := waitProbePortsFn(ctx, []netdiag.Target{opts.portTarget}, netdiag.ProbeOptions{
 			Timeout:     probeTimeout,
@@ -155,7 +278,7 @@ func waitForPort(ctx context.Context, opts *waitOpts) error {
 			summary = fmt.Sprintf("%s is %s", opts.portRaw, res.Verdict)
 		}
 
-		if satisfied || elapsed >= opts.timeout {
+		if satisfied || exited || elapsed >= opts.timeout {
 			runNumber("elapsedMs", elapsed.Milliseconds())
 			runNumber("timeoutMs", opts.timeout.Milliseconds())
 			runNumber("checks", checks)
@@ -171,12 +294,18 @@ func waitForPort(ctx context.Context, opts *waitOpts) error {
 				"watchMode": "poll",
 				"lastState": waitLastState{Exists: isOpen, Summary: summary},
 			})
+			if opts.hasWhilePID {
+				runData("pid", opts.whilePID)
+			}
 		}
 		if satisfied {
 			if !jsonOutputMode {
 				fmt.Printf("Ready: %s (elapsed %s)\n", summary, formatWaitDuration(elapsed))
 			}
 			return nil
+		}
+		if exited {
+			return waitProcessExited(opts, opts.whilePID, exitCode, elapsed)
 		}
 		if elapsed >= opts.timeout {
 			runNext(outcomeNext{Retryable: true, AllowOption: "--timeout", Hint: "Increase --timeout or retry once the port opens or closes."})
@@ -186,7 +315,7 @@ func waitForPort(ctx context.Context, opts *waitOpts) error {
 			}
 			return &jsonRefusalError{code: 2, reason: reasonTimeout, err: errors.New(msg)}
 		}
-		if _, canceled := waitSleepOrSignal(ctx, ce, nil, min(poll, opts.timeout-elapsed)); canceled || inspectStopped() {
+		if _, canceled := waitSleepOrSignal(ctx, ce, guard, min(poll, opts.timeout-elapsed)); canceled || inspectStopped() {
 			return context.Canceled
 		}
 	}

@@ -8,6 +8,8 @@
                minute for the file call-statistics.on in its data folder, which only an administrator may write.
     status     What is switched on, where the lines are and how many there are.
     report     Total and tail time per verb, the stages it went to, and the places slow calls were seen waiting in.
+               "process start" counts real starts only. A pre-started spare and a line of an older build (no launch
+               field, "unknown") are counted apart, with medians per launch kind and per console kind.
 
     A line holds no path and no file name. Lines are kept for 14 days, 2 GB a day and
     6 GB in all, and never leave this PC.
@@ -68,10 +70,22 @@ switch ($Action) {
     'status' {
         $on = (Get-ItemProperty $key -ErrorAction SilentlyContinue).CallStatistics -eq 1
         "filedo: $($on ? 'on' : 'off'); lines in $Path"
-        Get-ChildItem -LiteralPath $Path -Filter 'calls-*.jsonl' -ErrorAction SilentlyContinue | ForEach-Object {
-            # dayLimit in callstat/callstat.go: a full day takes no more lines.
-            '  {0}  {1:n0} bytes{2}' -f $_.Name, $_.Length, ($_.Length -gt 2GB ? ('; full since {0:t}, later calls of this day are not recorded' -f $_.LastWriteTime) : '')
-        }
+        Get-ChildItem -LiteralPath $Path -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'calls-*.jsonl' -or $_.Name -like 'calls-*.jsonl.gz' } |
+            Group-Object { if ($_.Name -match '^calls-(\d{8})\.') { $Matches[1] } else { $_.Name } } |
+            Sort-Object Name |
+            ForEach-Object {
+                # dayLimit in callstat/callstat.go: a full day takes no more lines.
+                $sum = ($_.Group | Measure-Object -Property Length -Sum).Sum
+                $lastWrite = ($_.Group | Sort-Object LastWriteTime | Select-Object -Last 1).LastWriteTime
+                $gzCount = @($_.Group | Where-Object { $_.Name -like '*.gz' }).Count
+                $fullNote = $sum -ge 2GB ? ('; full since {0:t}, later calls of this day are not recorded' -f $lastWrite) : ''
+                if ($gzCount -eq 0 -and $_.Group.Count -eq 1) {
+                    '  {0}  {1:n0} bytes{2}' -f $_.Group[0].Name, $sum, $fullNote
+                } else {
+                    '  calls-{0}  {1:n0} bytes ({2} gz, {3} active){4}' -f $_.Name, $sum, $gzCount, ($_.Group.Count - $gzCount), $fullNote
+                }
+            }
         "filedoserv: switch $flag, lines in $ServicePath (administrator rights to read)"
         exit 0
     }
@@ -81,7 +95,7 @@ if ($Service) {
     $copy = Join-Path ([IO.Path]::GetTempPath()) "callstat-$PID"
     $null = New-Item -ItemType Directory -Force $copy
     try {
-        if (Invoke-Elevated "Copy-Item -Path '$ServicePath\calls-*.jsonl' -Destination '$copy'") { 'the lines of the service could not be read'; exit 2 }
+        if (Invoke-Elevated "Copy-Item -Path '$ServicePath\*' -Include 'calls-*.jsonl','calls-*.jsonl.gz' -Destination '$copy'") { 'the lines of the service could not be read'; exit 2 }
         Show-Report $copy '-service'
     } finally { Remove-Item -LiteralPath $copy -Recurse -Force }
     exit ($LASTEXITCODE ? 2 : 0)

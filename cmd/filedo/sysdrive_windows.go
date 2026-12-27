@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"filedo/sysfolders"
 )
 
 // The system-drive guard (CLI-18, CLI-09; SP-0026 CAP-06/CAP-12 point here).
@@ -35,22 +37,20 @@ var (
 	sysVolErr  error
 )
 
+// resolveSystemVolume resolves the root of the volume holding Windows using
+// authoritative OS discovery before falling back to environment or C:\Windows.
+func resolveSystemVolume() (PathIdentity, error) {
+	id, err := pathIdentityOf(sysfolders.WindowsDir())
+	if err != nil {
+		return PathIdentity{}, err
+	}
+	return pathIdentityOf(id.Volume)
+}
+
 // systemVolume is the identity of the root of the volume holding Windows.
 func systemVolume() (PathIdentity, error) {
 	sysVolOnce.Do(func() {
-		root := os.Getenv("SystemRoot")
-		if root == "" {
-			root = os.Getenv("windir")
-		}
-		if root == "" {
-			root = `C:\Windows`
-		}
-		id, err := pathIdentityOf(root)
-		if err != nil {
-			sysVolErr = err
-			return
-		}
-		sysVolID, sysVolErr = pathIdentityOf(id.Volume)
+		sysVolID, sysVolErr = resolveSystemVolume()
 	})
 	return sysVolID, sysVolErr
 }

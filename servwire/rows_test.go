@@ -1,6 +1,7 @@
 package servwire
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -97,6 +98,39 @@ func TestListModTimeKeepsFraction(t *testing.T) {
 	}
 	if e := (Entry{Path: "a.md", ModNanos: frac.UnixNano()}).Entry(); e.ModTime != frac.Format(time.RFC3339Nano) {
 		t.Errorf("Entry.Entry modTime: got %q, want %q", e.ModTime, frac.Format(time.RFC3339Nano))
+	}
+}
+
+func TestEncodeAnswerBoundedParityAndLimit(t *testing.T) {
+	for _, n := range []int{0, 1, 2, 50} {
+		a := listAnswer(n)
+		want, err := json.Marshal(a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, '\n')
+
+		got, whole, err := encodeAnswerBounded(a, len(want))
+		if err != nil || !whole {
+			t.Fatalf("n=%d exact limit %d: whole=%v err=%v", n, len(want), whole, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("n=%d mismatch:\n got %s\nwant %s", n, got, want)
+		}
+
+		// Decoding the bounded output yields the same Answer struct.
+		decoded := &Answer{}
+		if err := decodeAnswer(got[:len(got)-1], decoded); err != nil {
+			t.Fatalf("n=%d decodeAnswer: %v", n, err)
+		}
+		if !reflect.DeepEqual(decoded, a) {
+			t.Fatalf("n=%d decoded mismatch:\n got %+v\nwant %+v", n, decoded, a)
+		}
+
+		// One byte below exact length must refuse with whole=false.
+		if _, whole, err := encodeAnswerBounded(a, len(want)-1); err != nil || whole {
+			t.Fatalf("n=%d limit-1 %d: whole=%v err=%v", n, len(want)-1, whole, err)
+		}
 	}
 }
 

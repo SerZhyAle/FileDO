@@ -18,8 +18,8 @@ func TestReplaceTextReadErrorNamesOption(t *testing.T) {
 	}
 	missing := filepath.Join(dir, "missing.txt")
 	for option, args := range map[string][]string{
-		"--old-file": {"--old", missing, "--new", present},
-		"--new-file": {"--old", present, "--new", missing},
+		"--old-file": {"--old-file", missing, "--new-file", present},
+		"--new-file": {"--old-file", present, "--new-file", missing},
 	} {
 		_, raw, code := runJSONDispatch(t, append([]string{"replace-text", present, "--json"}, args...)...)
 		if code != 11 || !strings.Contains(raw, option+": cannot read") {

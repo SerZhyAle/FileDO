@@ -269,6 +269,9 @@ func handleMirrorCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
+	if !o.permanent && envNoRecycle() {
+		o.permanent = true
+	}
 	return runMirror(o, hl)
 }
 

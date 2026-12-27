@@ -35,6 +35,8 @@ func TestClassifyIOError(t *testing.T) {
 		{wrap(errFileTooLarge), ioErrEnvironment},
 		{wrap(errSharingViolation), ioErrEnvironment},
 		{wrap(errFileNotFound), ioErrEnvironment},
+		{wrap(errInvalidName), ioErrEnvironment},
+		{wrap(errBadPathname), ioErrEnvironment},
 		{wrap(errIODevice), ioErrDevice},
 		{wrap(errCRC), ioErrDevice},
 		{wrap(errWriteFault), ioErrDevice},

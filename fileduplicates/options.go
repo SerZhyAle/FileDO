@@ -72,6 +72,7 @@ func isReservedWord(w string) bool {
 		"--prefer-dir", "-prefer-dir", "--prune-empty-dirs", "-prune-empty-dirs",
 		"--root", "-root", "--dir", "-dir",
 		"-y", "--yes", "--permanent", "--no-undo", "--require-unchanged",
+		"--skip-online-only", "-skip-online-only",
 		"old", "new", "abc", "xyz", "nohist", "no_history":
 		return true
 	}
@@ -233,6 +234,9 @@ func ParseArguments(args []string) DuplicateOptions {
 		case "--prune-empty-dirs", "-prune-empty-dirs":
 			options.PruneEmptyDirs = true
 
+		case "--skip-online-only", "-skip-online-only":
+			options.SkipOnlineOnly = true
+
 		case "--require-unchanged":
 			options.RequireUnchanged = true
 
@@ -363,7 +367,7 @@ func ParseArguments(args []string) DuplicateOptions {
 func (o DuplicateOptions) Validate() error {
 	if len(o.problems) > 0 {
 		return &UsageError{Msg: "check-duplicates: " + strings.Join(o.problems, "; ") +
-			". Words: old|new|abc|xyz, del | move <folder> | archive-del [dest] [sec] [keep-zip] [level <0-9>], --prefer-dir <folder>, --root <folder>, --prune-empty-dirs, --on-conflict <keep|replace|newer|rename|fail>, list <file>, quiet, -y, --permanent, --dry-run, --plan-out <file>"}
+			". Words: old|new|abc|xyz, del | move <folder> | archive-del [dest] [sec] [keep-zip] [level <0-9>], --prefer-dir <folder>, --root <folder>, --prune-empty-dirs, --on-conflict <keep|replace|newer|rename|fail>, list <file>, quiet, -y, --permanent, --dry-run, --plan-out <file>, --skip-online-only"}
 	}
 	if o.ConflictPolicy != ConflictDefault && o.Action != MoveAction {
 		return &UsageError{Msg: "check-duplicates: '--on-conflict' applies only to 'move <folder>'"}

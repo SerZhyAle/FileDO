@@ -26,29 +26,33 @@ import (
 //	filedo list (<folder|drive|share>.. | --items-from <file>) [--name <glob>] [--newer <dur|date>] [--older <dur|date>]
 //	            [--min-size <size>] [--max-size <size>] [--sort <name|size|mtime>]
 //	            [--asc|--desc] [--limit <N>] [--depth <N>] [--exclude-dir <glob>] [--exclude-file <glob>]
-//	            [--keep-dir <glob>] [--links] [--exclude-hidden] [--full-walk] [--json] [nohist]
+//	            [--keep-dir <glob>] [--exclude-path <glob>] [--summary-only] [--hash[=<algo>]] [--fingerprint]
+//	            [--links] [--exclude-hidden] [--full-walk] [--json] [nohist]
 
 type listOpts struct {
-	target     string
-	targets    []string // every folder, when the answer is one over many
-	names      []string
-	hasNewer   bool
-	newerCut   time.Time
-	hasOlder   bool
-	olderCut   time.Time
-	hasMinSize bool
-	minSize    int64
-	hasMaxSize bool
-	maxSize    int64
-	sortBy     string // "name", "size", "mtime"
-	desc       bool
-	limit      int
-	maxDepth   int
-	kind       string // "file" (default), "dir", "all"
-	excludes   *copyExcludeFilter
-	fullWalk   bool // --full-walk: never ask the index
-	links      bool // --links: name the links too, without entering them
-	noHidden   bool // --exclude-hidden: leave out what carries the Hidden attribute
+	target      string
+	targets     []string // every folder, when the answer is one over many
+	names       []string
+	hasNewer    bool
+	newerCut    time.Time
+	hasOlder    bool
+	olderCut    time.Time
+	hasMinSize  bool
+	minSize     int64
+	hasMaxSize  bool
+	maxSize     int64
+	sortBy      string // "name", "size", "mtime"
+	desc        bool
+	limit       int
+	maxDepth    int
+	kind        string // "file" (default), "dir", "all"
+	excludes    *copyExcludeFilter
+	fullWalk    bool   // --full-walk: never ask the index
+	links       bool   // --links: name the links too, without entering them
+	noHidden    bool   // --exclude-hidden: leave out what carries the Hidden attribute
+	summaryOnly bool   // --summary-only: totals and unreadable entries, no rows
+	hashAlgo    string // --hash[=<algo>]: a checksum on every file row; "" none
+	fingerprint bool   // --fingerprint: deterministic fp1: SHA-256 over sorted matched rows
 }
 
 type listFileEntry = inspectrule.Entry
@@ -86,11 +90,17 @@ func parseListArgs(args []string, now time.Time) (*listOpts, error) {
 			}
 			key, inlineVal, hasEq := splitFlagToken(tok)
 			switch key {
-			case "--full-walk":
+			case "--full-walk", "-full-walk", "--fresh", "-fresh":
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
 				}
 				o.fullWalk = true
+				continue
+
+			case "--recursive", "-recursive", "-r":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
 				continue
 
 			case "--exclude-hidden", "-exclude-hidden":
@@ -181,6 +191,44 @@ func parseListArgs(args []string, now time.Time) (*listOpts, error) {
 					err = o.excludes.addFile("--exclude-file", v)
 				}
 				if err != nil {
+					return nil, err
+				}
+				continue
+
+			case "--summary-only", "-summary-only":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.summaryOnly = true
+				continue
+
+			case "--hash", "-hash":
+				algo := "sha256"
+				if hasEq {
+					var err error
+					if algo, err = normalizeHashAlgo(inlineVal); err != nil {
+						return nil, err
+					}
+				}
+				o.hashAlgo = algo
+				continue
+
+			case "--fingerprint", "-fingerprint":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.fingerprint = true
+				continue
+
+			case "--exclude-path", "-exclude-path":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				if o.excludes == nil {
+					o.excludes = newCopyExcludeFilter()
+				}
+				if err := o.excludes.addPath("--exclude-path", v); err != nil {
 					return nil, err
 				}
 				continue
@@ -307,6 +355,9 @@ func parseListArgs(args []string, now time.Time) (*listOpts, error) {
 	if o.hasMinSize && o.hasMaxSize && o.minSize > o.maxSize {
 		return nil, exitClassf(10, "--min-size (%d B) cannot be larger than --max-size (%d B)", o.minSize, o.maxSize)
 	}
+	if o.hashAlgo != "" && o.summaryOnly && !o.fingerprint {
+		return nil, exitClassf(10, "--hash puts a checksum on each file row; it cannot be combined with --summary-only")
+	}
 	if sortSet && !dirSet {
 		// Natural defaults: largest first for size, newest first for mtime, A-Z for name.
 		o.desc = (o.sortBy == "size" || o.sortBy == "mtime")
@@ -372,8 +423,9 @@ func reportUnreadable(raw []rawUnreadable, causes *causeKeeper) []unreadableEntr
 	unreadable := []unreadableEntry{}
 	for _, u := range raw {
 		reason := u.err.Error()
-		unreadable = append(unreadable, unreadableEntry{Path: u.path, Reason: reason})
-		runItem("unreadable", u.path, reason)
+		reasonCode := errorReasonToken(u.err)
+		unreadable = append(unreadable, unreadableEntry{Path: u.path, Reason: reason, ReasonCode: reasonCode})
+		runItemWithReasonCode("unreadable", u.path, reason, reasonCode)
 		causes.keep(u.err)
 	}
 	return unreadable
@@ -388,7 +440,16 @@ type listResult struct {
 	scannedFolders int64
 	skippedLinks   *int64 // links met and not listed; nil when the service does not say
 	unreadable     []rawUnreadable
+	rootUnreadable bool         // true when an asked root folder itself could not be read
 	index          *indexSource // nil after a walk
+
+	// Set by --hash: what was read, and the rows left out for want of a hash.
+	hashedFiles, hashedBytes, unhashed int64
+
+	// Set by --fingerprint when the listing is complete.
+	fingerprint            string
+	fingerprintWeak        bool
+	fingerprintWeakReasons []string
 }
 
 func runList(o *listOpts, hl *HistoryLogger) error {
@@ -409,7 +470,7 @@ func runList(o *listOpts, hl *HistoryLogger) error {
 		return preRunError(fmt.Errorf("list: %q cannot be opened: %w", absRoot, err))
 	}
 	if !rootInfo.IsDir() {
-		return exitClassf(10, "list expects a folder, drive or share; %q is a file", absRoot)
+		return runListSingleFile(o, absRoot, rootInfo)
 	}
 
 	runStep("scan", fmt.Sprintf("Listing files in %s", absRoot))
@@ -420,6 +481,51 @@ func runList(o *listOpts, hl *HistoryLogger) error {
 		return nil
 	}
 	return reportList(o, absRoot, res)
+}
+
+func gatherListSingleFile(o *listOpts, absFile string, info os.FileInfo) (*listResult, string, error) {
+	if !isInspectRegularFile(absFile, info) {
+		return nil, "", exitClassf(10, "list expects a folder, drive or share; %q is not a regular file", absFile)
+	}
+	if o.kind == "dir" {
+		return nil, "", exitClassf(10, "list --type dir / --dirs expects a folder, drive or share; %q is a file", absFile)
+	}
+	if o.maxDepth > 0 {
+		return nil, "", exitClassf(10, "list --depth expects a folder, drive or share; %q is a file", absFile)
+	}
+	if !o.excludes.empty() {
+		return nil, "", exitClassf(10, "list --exclude-dir, --exclude-file, --exclude-path and --keep-dir apply to a folder; %q is a file", absFile)
+	}
+
+	parentDir := filepath.Dir(absFile)
+	name := filepath.Base(absFile)
+	relS := slashRel(name)
+	bounds := o.bounds()
+	sz := info.Size()
+	mt := info.ModTime()
+	zero := int64(0)
+	res := &listResult{scannedFiles: 1, skippedLinks: &zero}
+	if !(o.noHidden && hiddenEntry(info)) && inspectrule.MatchName(o.names, name, relS) && bounds.SizeFits(sz) && bounds.TimeFits(mt) {
+		res.matchedCount = 1
+		res.matchedBytes = sz
+		res.shown = []listFileEntry{{
+			Path:      relS,
+			SizeBytes: sz,
+			ModTime:   mt.Format(time.RFC3339Nano),
+			ModAt:     mt,
+			LowerPath: strings.ToLower(relS),
+		}}
+	}
+	return res, parentDir, nil
+}
+
+func runListSingleFile(o *listOpts, absFile string, info os.FileInfo) error {
+	res, parentDir, err := gatherListSingleFile(o, absFile, info)
+	if err != nil {
+		return err
+	}
+	runStep("scan", fmt.Sprintf("Listing file %s", absFile))
+	return reportList(o, parentDir, res)
 }
 
 // listHeadStart is how long a walk may take before the index is asked as well;
@@ -491,6 +597,11 @@ type listWalk struct {
 	resting   atomic.Pointer[chan struct{}]
 	folders   atomic.Int64
 	wide      chan struct{} // closed when the walk has listWide folders before it; may be nil
+
+	// For a call answered inside a resident process (FILEDO-1634, FILEDO-1698).
+	read           func(string) ([]os.DirEntry, error) // reads a folder on one worker; nil: inspectReadDir on the volume's
+	cancelled      func() bool                         // the call's own cancel; may be nil
+	abortOnReadErr bool                                // abort on a folder read error before leaveOutWindowsOwn
 }
 
 func (w *listWalk) found(folders int) {
@@ -514,7 +625,7 @@ func (w *listWalk) stopped() bool {
 	if end := w.resting.Load(); end != nil {
 		<-*end
 	}
-	return w.abandoned.Load() || inspectStopped()
+	return w.abandoned.Load() || (w.cancelled != nil && w.cancelled()) || inspectStopped()
 }
 
 // exactly asks the entry itself for what its folder has said about it. Only an
@@ -540,13 +651,28 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 		scannedFolders int64
 		skippedLinks   int64
 		rawUnreadables []rawUnreadable
+		rootUnreadable bool
 	)
-	top := inspectrule.NewTopN(o.limit, o.sortBy, o.desc)
+	gatherLimit := o.limit
+	if o.fingerprint {
+		gatherLimit = 0
+	}
+	top := inspectrule.NewTopN(gatherLimit, o.sortBy, o.desc)
 	bounds := o.bounds()
 
-	workers := workersForPaths(WorkloadMetadataWalk, absRoot)
-	werr := walkDirParallel(workers, walkDirTask{dir: absRoot, rel: "", depth: 1}, w.stopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+	read := w.read
+	if read == nil {
+		read = inspectReadDir
+	}
+	var chooseWorkers func() int
+	if w.read == nil && o.maxDepth != 1 {
+		chooseWorkers = func() int { return workersForPaths(WorkloadMetadataWalk, absRoot) }
+	}
+	visit := func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 		if rerr != nil {
+			if w.abortOnReadErr {
+				return nil, rerr
+			}
 			if leaveOutWindowsOwn(absRoot, task.dir) {
 				return nil, nil
 			}
@@ -556,6 +682,9 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 			}
 			mu.Lock()
 			rawUnreadables = append(rawUnreadables, rawUnreadable{path: p, err: rerr})
+			if task.rel == "" {
+				rootUnreadable = true
+			}
 			mu.Unlock()
 			return nil, nil
 		}
@@ -684,16 +813,28 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 			matchedCount += int64(len(localMatched))
 			matchedBytes += localBytes
 			rawUnreadables = append(rawUnreadables, localUnr...)
-			for _, entry := range localMatched {
-				top.Offer(entry)
+			if !o.summaryOnly || o.fingerprint {
+				for _, entry := range localMatched {
+					top.Offer(entry)
+				}
 			}
 			mu.Unlock()
 		}
 		w.found(len(subs))
 		return subs, nil
-	})
+	}
+	var werr error
+	rootTask := walkDirTask{dir: absRoot, rel: "", depth: 1}
+	if chooseWorkers == nil {
+		werr = walkDirParallel(1, rootTask, w.stopped, read, visit)
+	} else {
+		werr = walkDirParallelLazy(chooseWorkers, rootTask, w.stopped, read, visit)
+	}
 	if errors.Is(werr, errRunStopped) {
 		return nil, errRunStopped
+	}
+	if w.abortOnReadErr && werr != nil {
+		return nil, werr
 	}
 	return &listResult{
 		shown:          top.Items(),
@@ -703,6 +844,7 @@ func (w *listWalk) gather(o *listOpts, absRoot string) (*listResult, error) {
 		scannedFolders: scannedFolders,
 		skippedLinks:   &skippedLinks,
 		unreadable:     rawUnreadables,
+		rootUnreadable: rootUnreadable,
 	}, nil
 }
 
@@ -737,53 +879,102 @@ func listedLink(full, rel, name string, fi os.FileInfo) listFileEntry {
 
 // reportList orders, records and prints a gathered listing.
 func reportList(o *listOpts, absRoot string, res *listResult) error {
+	if o.hashAlgo != "" {
+		if err := hashListRows(o, absRoot, res); err != nil {
+			return listHashStopped(res)
+		}
+	}
 	var causes causeKeeper
 	unreadable := reportUnreadable(res.unreadable, &causes)
 	sort.Slice(res.shown, func(i, j int) bool {
 		return inspectrule.Less(res.shown[i], res.shown[j], o.sortBy, o.desc)
 	})
+	if o.fingerprint && len(unreadable) == 0 {
+		applyListFingerprint(o, absRoot, []string{absRoot}, res)
+	}
+	if o.fingerprint && o.limit > 0 && len(res.shown) > o.limit {
+		res.shown = res.shown[:o.limit]
+	}
 	listData := map[string]interface{}{"root": absRoot}
 	setAnsweredBy(listData, res.index)
 	return publishList(o, absRoot, res, unreadable, &causes, listData)
 }
 
-// publishList records and prints an ordered listing; listData holds what it says
-// about the folder or folders themselves.
-func publishList(o *listOpts, title string, res *listResult, unreadable []unreadableEntry, causes *causeKeeper, listData map[string]interface{}) error {
-	matchedCount, matchedBytes := res.matchedCount, res.matchedBytes
-	scannedFiles, scannedFolders := res.scannedFiles, res.scannedFolders
+// listAnswer is what an ordered listing says: its numbers, and listData filled
+// in. It touches no run state, so a resident process answers with it too.
+func listAnswer(o *listOpts, res *listResult, unreadable []unreadableEntry, listData map[string]interface{}) (numbers map[string]interface{}, truncated bool) {
 	shown := res.shown
-	truncated := o.limit > 0 && matchedCount > int64(len(shown))
+	truncated = !o.summaryOnly && o.limit > 0 && res.matchedCount-res.unhashed > int64(len(shown))
+	if o.summaryOnly {
+		shown = nil // a single file and the index still hand their rows over
+	}
 	if shown == nil {
 		shown = []listFileEntry{}
 	}
-	incomplete := len(unreadable) > 0
 
-	runNumber("matchedFiles", matchedCount)
-	runNumber("matchedBytes", matchedBytes)
-	runNumber("shownFiles", len(shown))
-	runNumber("scannedFiles", scannedFiles)
-	runNumber("scannedFolders", scannedFolders)
-	runNumber("unreadableEntries", len(unreadable))
+	numbers = map[string]interface{}{
+		"matchedFiles":      res.matchedCount,
+		"matchedBytes":      res.matchedBytes,
+		"shownFiles":        len(shown),
+		"scannedFiles":      res.scannedFiles,
+		"scannedFolders":    res.scannedFolders,
+		"unreadableEntries": len(unreadable),
+	}
 	if res.skippedLinks != nil {
-		runNumber("skippedLinks", *res.skippedLinks)
+		numbers["skippedLinks"] = *res.skippedLinks
+	}
+	if o.hashAlgo != "" {
+		numbers["hashedFiles"] = res.hashedFiles
+		numbers["hashedBytes"] = res.hashedBytes
+		listData["algorithm"] = o.hashAlgo
+	}
+	if res.fingerprint != "" && len(unreadable) == 0 {
+		listData["fingerprint"] = res.fingerprint
+		if res.fingerprintWeak {
+			listData["fingerprintWeak"] = true
+			listData["fingerprintWeakReasons"] = res.fingerprintWeakReasons
+		}
 	}
 	listData["type"] = o.kind
 	listData["sort"] = o.sortBy
 	listData["descending"] = o.desc
 	listData["limit"] = o.limit
 	listData["truncated"] = truncated
-	listData["incomplete"] = incomplete
+	listData["incomplete"] = len(unreadable) > 0
+	listData["rootUnreadable"] = res.rootUnreadable
 	listData["unreadable"] = unreadable
-	if o.kind == "file" {
+	if o.summaryOnly {
+		listData["summaryOnly"] = true
+	} else if o.kind == "file" {
 		listData["files"] = shown
 	} else {
 		// Folders and files share one list; folder entries carry isDir:true.
 		listData["entries"] = shown
 	}
+	return numbers, truncated
+}
+
+// publishList records and prints an ordered listing; listData holds what it says
+// about the folder or folders themselves.
+func publishList(o *listOpts, title string, res *listResult, unreadable []unreadableEntry, causes *causeKeeper, listData map[string]interface{}) error {
+	matchedCount, matchedBytes := res.matchedCount, res.matchedBytes
+	incomplete := len(unreadable) > 0
+	numbers, truncated := listAnswer(o, res, unreadable, listData)
+	for key, value := range numbers {
+		runNumber(key, value)
+	}
 	runSetData(listData)
 	if !jsonOutputMode {
-		printList(title, res, unreadable, truncated)
+		if o.summaryOnly {
+			bare := *res
+			bare.shown = nil
+			printList(title, &bare, unreadable, truncated)
+		} else {
+			printList(title, res, unreadable, truncated)
+		}
+		if o.fingerprint && incomplete {
+			fmt.Println("Fingerprint: not computed (incomplete listing)")
+		}
 	}
 
 	summary := fmt.Sprintf("Matched: %d file(s), %s", matchedCount, formatBytesInt64(matchedBytes))
@@ -827,10 +1018,13 @@ func printList(title string, res *listResult, unreadable []unreadableEntry, trun
 			fmt.Fprintf(lines, "  %10s  %s  %s\\\n", "<dir>", f.ModAt.Format("2006-01-02 15:04:05"), f.Path)
 			continue
 		}
+		if f.Hash != "" {
+			f.Path = f.Hash + "  " + f.Path
+		}
 		fmt.Fprintf(lines, "  %10s  %s  %s\n", formatBytesShortInt64(f.SizeBytes), f.ModAt.Format("2006-01-02 15:04:05"), f.Path)
 	}
 	_ = lines.Flush()
-	if len(shown) == 0 {
+	if len(shown) == 0 && matchedCount == 0 {
 		fmt.Println("  (no matching files)")
 	}
 	if incomplete {
@@ -852,6 +1046,13 @@ func printList(title string, res *listResult, unreadable []unreadableEntry, trun
 	}
 	if res.skippedLinks != nil && *res.skippedLinks > 0 {
 		fmt.Printf("Not listed: %d link(s) to other folders or files; --links names them\n", *res.skippedLinks)
+	}
+	if res.fingerprint != "" && !incomplete {
+		fmt.Printf("Fingerprint: %s\n", res.fingerprint)
+		if res.fingerprintWeak {
+			fmt.Printf("Fingerprint warning: weak on %s (size and mtime can miss restored or in-place edits); use --hash\n",
+				strings.Join(res.fingerprintWeakReasons, ", "))
+		}
 	}
 	printAnsweredBy(res.index)
 }

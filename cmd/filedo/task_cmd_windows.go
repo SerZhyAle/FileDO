@@ -119,8 +119,9 @@ type taskAction struct {
 }
 
 type taskTrigger struct {
-	Kind  string `json:"kind"`
-	Start string `json:"start,omitempty"` // as the task holds it
+	Kind  string   `json:"kind"`
+	Start string   `json:"start,omitempty"` // as the task holds it
+	Days  []string `json:"days,omitempty"`  // of a weekly trigger
 }
 
 type taskDetails struct {
@@ -226,10 +227,9 @@ func readTask(rel string) (*taskDetails, error) {
 	t.MissedRuns = int64(r.number(obj, "NumberOfMissedRuns"))
 	t.LastRunAt = queryOleDate(r.get(obj, "LastRunTime"))
 	t.NextRunAt = queryOleDate(r.get(obj, "NextRunTime"))
-	if result := r.number(obj, "LastTaskResult"); t.LastRunAt != "" {
-		n := int64(uint32(result))
-		t.LastResult, t.ResultCode = &n, fmt.Sprintf("0x%08X", n)
-	}
+	result := r.number(obj, "LastTaskResult")
+	n := int64(uint32(result))
+	t.LastResult, t.ResultCode = &n, fmt.Sprintf("0x%08X", n)
 	t.XML = trimXMLDeclaration(r.text(obj, "Xml"))
 
 	def := r.get(obj, "Definition")
@@ -246,7 +246,12 @@ func readTask(rel string) (*taskDetails, error) {
 			t.Actions = append(t.Actions, action)
 		})
 		r.each(d, "Triggers", func(g *ole.IDispatch) {
-			t.Triggers = append(t.Triggers, taskTrigger{Kind: taskTriggerKinds[r.number(g, "Type")], Start: r.text(g, "StartBoundary")})
+			kind := r.number(g, "Type")
+			trigger := taskTrigger{Kind: taskTriggerKinds[kind], Start: r.text(g, "StartBoundary")}
+			if kind == 3 { // weekly
+				trigger.Days = taskWeekdayNames(r.number(g, "DaysOfWeek"))
+			}
+			t.Triggers = append(t.Triggers, trigger)
 		})
 	}
 	if r.err != nil {
@@ -262,6 +267,8 @@ func (t *taskDetails) lines() []string {
 	}
 	if t.LastRunAt != "" {
 		lines = append(lines, fmt.Sprintf("last run  %s result %s", t.LastRunAt, t.ResultCode))
+	} else if t.LastResult != nil {
+		lines = append(lines, fmt.Sprintf("last run  never result %s", t.ResultCode))
 	}
 	if t.NextRunAt != "" {
 		lines = append(lines, "next run  "+t.NextRunAt)
@@ -278,7 +285,11 @@ func (t *taskDetails) lines() []string {
 		lines = append(lines, line)
 	}
 	for _, g := range t.Triggers {
-		lines = append(lines, strings.TrimRight("trigger   "+g.Kind+" "+g.Start, " "))
+		line := strings.TrimRight("trigger   "+g.Kind+" "+g.Start, " ")
+		if len(g.Days) > 0 {
+			line += " " + strings.Join(g.Days, ",")
+		}
+		lines = append(lines, line)
 	}
 	return lines
 }
@@ -353,9 +364,12 @@ func (t *taskDetails) answer(extra ...map[string]any) {
 		"path": t.Path, "name": t.Name, "state": t.State, "enabled": t.Enabled, "missedRuns": t.MissedRuns,
 		"xml": t.XML, "actions": t.Actions, "triggers": t.Triggers,
 	}
-	// Absent, as in `query tasks`: never run, or no run planned.
+	// Keep lastRunAt absent when the task never ran; lastResult still carries Windows's result code (e.g. 0x00041303).
+	if t.LastRunAt != "" {
+		data["lastRunAt"] = t.LastRunAt
+	}
 	if t.LastResult != nil {
-		data["lastRunAt"], data["lastResult"], data["lastResultCode"] = t.LastRunAt, *t.LastResult, t.ResultCode
+		data["lastResult"], data["lastResultCode"] = *t.LastResult, t.ResultCode
 	}
 	if t.NextRunAt != "" {
 		data["nextRunAt"] = t.NextRunAt

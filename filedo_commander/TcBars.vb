@@ -212,6 +212,29 @@ Public NotInheritable Class TcBarReader
         Return r._set
     End Function
 
+    ' Reads a single Total Commander .bar file into BarItem entries (FILEDO-1622). Nothing with a plain
+    ' reason in problem when the file cannot be read or is not a Total Commander bar file.
+    Public Shared Function ReadBarItems(barFile As String, ByRef problem As String,
+                                        Optional inUse As IDictionary(Of String, String) = Nothing,
+                                        Optional exists As Func(Of String, Boolean) = Nothing) As List(Of BarItem)
+        problem = Nothing
+        If String.IsNullOrWhiteSpace(barFile) Then
+            problem = NotReadLine("", Nothing, "tc.bars.notRead.notThere")
+            Return Nothing
+        End If
+        Dim full = SafeFull(barFile)
+        Dim folder = If(Path.GetDirectoryName(full), "")
+        Dim r As New TcBarReader(folder, inUse, exists)
+        r.ReadUserCommands()
+        r._placed.Add(full)
+        Dim items = r.ReadBarFile(full, 0, New HashSet(Of String)(StringComparer.OrdinalIgnoreCase))
+        If items Is Nothing Then
+            problem = If(r._set.NotRead.FirstOrDefault(), NotReadLine(Path.GetFileName(full), Nothing, "tc.bars.notRead.notBar"))
+            Return Nothing
+        End If
+        Return items
+    End Function
+
     ' ---- user commands ----------------------------------------------------------------------------
 
     Private Sub ReadUserCommands()
@@ -238,18 +261,27 @@ Public NotInheritable Class TcBarReader
             ' become sub-bars or actions.
             If OpenBarTarget(cmd) IsNot Nothing OrElse cmd.StartsWith("cm_", StringComparison.OrdinalIgnoreCase) Then Continue For
             Dim admin = cmd.StartsWith("*", StringComparison.Ordinal)
-            If admin Then cmd = cmd.Substring(1)
-            If cmd.Length = 0 Then
+            If admin Then cmd = cmd.Substring(1).Trim()
+            Dim extra As String = Nothing
+            Dim rawProgram = SplitCommand(cmd, extra)
+            Dim program = ExpandProgram(rawProgram)
+            If String.IsNullOrWhiteSpace(program) Then
                 _set.Dropped.Add(pair.Key & " - runs nothing")
+                Continue For
+            End If
+            Dim params = Value(pair.Value, "param")
+            If extra IsNot Nothing Then params = (extra & " " & params).Trim()
+            If BarSecrets.HasPassword(params, program) Then
+                _set.Dropped.Add(pair.Key & " - holds a password")
                 Continue For
             End If
             Dim caption = Value(pair.Value, "menu")
             Dim ucmd As New UserCommand() With {
                 .Id = pair.Key, .Name = If(caption.Length > 0, caption, pair.Key),
-                .Program = ExpandProgram(cmd), .Parameters = Value(pair.Value, "param"),
+                .Program = program, .Parameters = params,
                 .WorkingFolder = Expand(Value(pair.Value, "path")), .RunAsAdmin = admin}
             _set.UserCommands.Add(ucmd)
-            _set.Applications.Add(ClassifyApplication(ucmd.Name, cmd, ucmd.Program, ucmd.Parameters, ucmd.WorkingFolder, admin))
+            _set.Applications.Add(ClassifyApplication(ucmd.Name, cmd, program, params, ucmd.WorkingFolder, admin))
         Next
     End Sub
 
@@ -404,6 +436,30 @@ Public NotInheritable Class TcBarReader
         Return items
     End Function
 
+    Private Function ExpandIconSpec(rawIcon As String) As String
+        Dim trimmed = If(rawIcon, "").Trim()
+        If trimmed.Length = 0 Then Return ""
+        Dim comma = trimmed.LastIndexOf(","c)
+        Dim pathPart = trimmed
+        Dim indexSuffix = ""
+        If comma > 0 Then
+            Dim rawIdx = trimmed.Substring(comma + 1).Trim()
+            Dim idx As Integer
+            If Integer.TryParse(rawIdx, Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, idx) Then
+                pathPart = trimmed.Substring(0, comma).Trim()
+                indexSuffix = "," & idx.ToString(Globalization.CultureInfo.InvariantCulture)
+            End If
+        End If
+        Dim expanded = Expand(pathPart)
+        Dim bare = pathPart.Trim(""""c)
+        If bare.IndexOfAny({"\"c, "/"c}) < 0 AndAlso Not bare.StartsWith("%", StringComparison.Ordinal) AndAlso
+           Not IO.File.Exists(expanded) Then
+            Dim sysCandidate = Path.Combine(Environment.SystemDirectory, bare)
+            If IO.File.Exists(sysCandidate) Then expanded = sysCandidate
+        End If
+        Return expanded & indexSuffix
+    End Function
+
     Private Function ReadButton(values As Dictionary(Of String, String), n As String, depth As Integer, open As HashSet(Of String)) As BarItem
         Dim icon = Value(values, "button" & n)
         Dim cmd = Value(values, "cmd" & n)
@@ -412,9 +468,13 @@ Public NotInheritable Class TcBarReader
             _set.Separators += 1
             Return BarItem.Separator()
         End If
-        Dim iconFile = Expand(If(icon.LastIndexOf(","c) > 0, icon.Substring(0, icon.LastIndexOf(","c)), icon))
+        Dim iconFile = ExpandIconSpec(icon)
         Dim admin = cmd.StartsWith("*", StringComparison.Ordinal)
         If admin Then cmd = cmd.Substring(1).Trim()
+        If cmd.Length = 0 Then
+            _set.Dropped.Add(If(tip.Length > 0, tip, "button" & n) & " - runs nothing")
+            Return Nothing
+        End If
 
         Dim barFile = OpenBarTarget(cmd)
         If barFile IsNot Nothing Then
@@ -455,13 +515,26 @@ Public NotInheritable Class TcBarReader
                 Return Nothing
             End If
             item = BarItem.Button(ButtonKind.UserCommand, cmd, caption:=tip)
-        ElseIf cmd.StartsWith("cd ", StringComparison.OrdinalIgnoreCase) Then
-            item = BarItem.Button(ButtonKind.Folder, Expand(cmd.Substring(3)), caption:=tip)
+        ElseIf String.Equals(cmd, "cd", StringComparison.OrdinalIgnoreCase) OrElse cmd.StartsWith("cd ", StringComparison.OrdinalIgnoreCase) Then
+            Dim folder = If(cmd.Length <= 3, "", Expand(cmd.Substring(3)))
+            If folder.Length = 0 Then
+                _set.Dropped.Add(If(tip.Length > 0, tip, "button" & n) & " - runs nothing")
+                Return Nothing
+            End If
+            item = BarItem.Button(ButtonKind.Folder, folder, caption:=tip)
         Else
             Dim extra As String = Nothing
             Dim program = ExpandProgram(SplitCommand(cmd, extra))
+            If String.IsNullOrWhiteSpace(program) Then
+                _set.Dropped.Add(If(tip.Length > 0, tip, "button" & n) & " - runs nothing")
+                Return Nothing
+            End If
             Dim params = Value(values, "param" & n)
             If extra IsNot Nothing Then params = (extra & " " & params).Trim()
+            If BarSecrets.HasPassword(params, program) Then
+                _set.Dropped.Add(If(tip.Length > 0, tip, Path.GetFileName(program)) & " - holds a password")
+                Return Nothing
+            End If
             item = BarItem.Button(ButtonKind.Program, program, caption:=tip, parameters:=params)
             item.Run.WorkingFolder = Expand(Value(values, "path" & n))
             Dim exe = Path.GetFileName(program)
@@ -537,12 +610,31 @@ Public NotInheritable Class TcBarReader
         Return value.IndexOf("%"c, first + 1) > first + 1
     End Function
 
+    ' Unwraps Windows INI outer-quote wrapping (for example ""%P%\app.exe"" -> "%P%\app.exe").
+    Private Shared Function UnwrapIniQuotes(value As String) As String
+        Dim c = If(value, "").Trim()
+        While c.Length >= 3 AndAlso c.StartsWith("""""", StringComparison.Ordinal) AndAlso c.EndsWith("""", StringComparison.Ordinal)
+            c = c.Substring(1, c.Length - 2).Trim()
+        End While
+        If c = """""" Then Return ""
+        Return c
+    End Function
+
     ' A command field may carry arguments after the program: a quoted program ends at its closing quote;
     ' else the program ends after the first word ending in a program extension or a lone %VARIABLE%.
     ' extra = the arguments, or Nothing.
     Private Shared Function SplitCommand(cmd As String, ByRef extra As String) As String
         extra = Nothing
-        Dim c = cmd.Trim()
+        Dim c = UnwrapIniQuotes(cmd)
+        If c.Length = 0 Then Return ""
+        If c.StartsWith("""""", StringComparison.Ordinal) Then
+            Dim close2 = c.IndexOf("""""", 2, StringComparison.Ordinal)
+            If close2 > 2 Then
+                Dim rest2 = c.Substring(close2 + 2).Trim()
+                If rest2.Length > 0 Then extra = rest2
+                Return c.Substring(2, close2 - 2)
+            End If
+        End If
         If c.StartsWith("""", StringComparison.Ordinal) Then
             Dim close = c.IndexOf(""""c, 1)
             If close < 0 Then Return c.Trim(""""c)

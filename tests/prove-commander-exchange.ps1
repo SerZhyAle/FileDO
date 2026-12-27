@@ -28,13 +28,13 @@ $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'scripts\filedo-cli.ps1')
 if (-not $Commander) { $Commander = Join-Path $root 'dist\bin\filedo_commander.exe' }
 $fixtureSource = Join-Path $FmsRoot 'exchange-server'
-if (-not (Test-Path -LiteralPath $Commander -PathType Leaf)) { Write-Host "prove-commander-exchange: COULD NOT VERIFY (no $Commander; run build.ps1 first)"; exit 2 }
-if (-not (Test-Path -LiteralPath (Join-Path $fixtureSource 'cmd\exchange-fault-fixture'))) {
+if (-not (Test-FileDoPath -Path $Commander -PathType Leaf)) { Write-Host "prove-commander-exchange: COULD NOT VERIFY (no $Commander; run build.ps1 first)"; exit 2 }
+if (-not (Test-FileDoPath -Path (Join-Path $fixtureSource 'cmd\exchange-fault-fixture'))) {
   Write-Host "prove-commander-exchange: COULD NOT VERIFY (no fixture source under $fixtureSource)"; exit 2
 }
 $go = @(@($env:ProgramW6432, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Go\bin\go.exe' }) +
       @(Get-Command go -All -ErrorAction SilentlyContinue | ForEach-Object Source) |
-      Where-Object { (Test-Path -LiteralPath $_) -and ((& $_ env GOHOSTARCH) -eq 'amd64') } | Select-Object -First 1
+      Where-Object { (Test-FileDoPath -Path $_) -and ((& $_ env GOHOSTARCH) -eq 'amd64') } | Select-Object -First 1
 if (-not $go) { Write-Host 'prove-commander-exchange: COULD NOT VERIFY (no 64-bit Go toolchain)'; exit 2 }
 
 $run = Join-Path $root ('temp\evidence\commander-exchange-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -52,15 +52,15 @@ try {
   $env:GOARCH = $saved.GOARCH; $env:CGO_ENABLED = $saved.CGO_ENABLED
 }
 
-Copy-FileDoItem -Source $Commander -Destination $run -Replace
+Copy-FileDoItem -Source $Commander -Destination $run -Replace -Permanent
 $schemes = Join-Path (Split-Path $Commander) 'schemes'
-if (Test-Path -LiteralPath $schemes) { Copy-FileDoItem -Source $schemes -Destination (Join-Path $run 'schemes') -Replace }
+if (Test-FileDoPath -Path $schemes) { Copy-FileDoItem -Source $schemes -Destination (Join-Path $run 'schemes') -Replace -Permanent }
 $worker = Join-Path (Split-Path $Commander) 'fms-share-worker'
-if (-not (Test-Path -LiteralPath (Join-Path $worker 'fms-share-worker.exe') -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path (Join-Path $worker 'fms-share-worker.exe') -PathType Leaf)) {
   Write-Host "prove-commander-exchange: COULD NOT VERIFY (no fms-share-worker\fms-share-worker.exe beside $Commander; run build.ps1 first)"
   exit 2
 }
-Copy-FileDoItem -Source $worker -Destination (Join-Path $run 'fms-share-worker') -Replace
+Copy-FileDoItem -Source $worker -Destination (Join-Path $run 'fms-share-worker') -Replace -Permanent
 $env:FILEDO_EXCHANGE_FIXTURE = Join-Path $run 'fixture.exe'
 try {
   $test = Start-Process (Join-Path $run 'filedo_commander.exe') -ArgumentList '--selftest' -PassThru -Wait -WindowStyle Hidden
@@ -68,7 +68,7 @@ try {
   $env:FILEDO_EXCHANGE_FIXTURE = $saved.FIX
 }
 $log = Join-Path $run 'filedo_commander_selftest.log'
-if (-not (Test-Path -LiteralPath $log)) { Write-Host "prove-commander-exchange: COULD NOT VERIFY (no self-test log, exit $($test.ExitCode))"; exit 2 }
+if (-not (Test-FileDoPath -Path $log)) { Write-Host "prove-commander-exchange: COULD NOT VERIFY (no self-test log, exit $($test.ExitCode))"; exit 2 }
 $lines = Get-Content -LiteralPath $log
 $exch = @($lines | Where-Object { $_ -match '^(PASS|FAIL)\s+exch:' })
 $server = @($exch | Where-Object { $_ -match 'exch:(server|fixture)-' })
@@ -80,7 +80,7 @@ if (@($exch | Where-Object { $_ -like 'FAIL*' }).Count -gt 0 -or $test.ExitCode 
   Write-Host "prove-commander-exchange: FAIL (self-test exit $($test.ExitCode); log $log)"; exit 1
 }
 if ($server.Count -lt 21) { Write-Host "prove-commander-exchange: COULD NOT VERIFY (only $($server.Count) server rows ran)"; exit 2 }
-$requiredFolders = @('peer','directory','direct-list','tunnel-list','copy-out','copy-in','archive-bridge','mkdir-delete','stop',
+$requiredFolders = @('peer','directory','direct-list','tunnel-list','copy-out','copy-in','archive-bridge','mkdir-delete','rename','stop',
   'dropped-copy','reconnect','direct-key-refused','tunnel-key-refused','unsupported','wrong-pin','pin-once',
   'temporary-copy','credentials-not-stored','removed-forgets-pin')
 $missingFolders = @($requiredFolders | Where-Object { "PASS  exch:server-folder-$_" -notin $server })

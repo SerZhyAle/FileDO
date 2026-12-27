@@ -63,7 +63,7 @@ if (-not $Exe) {
 } else {
     $Exe = Resolve-CallerPath $Exe $basePwd
 }
-$Exe = (Resolve-Path -LiteralPath $Exe).Path
+$Exe = if ($useFileDo) { Resolve-FileDoPath -Path $Exe } else { (Resolve-Path -LiteralPath $Exe).Path }
 $OutDir = Resolve-CallerPath $OutDir $basePwd
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -TypeDefinition @'

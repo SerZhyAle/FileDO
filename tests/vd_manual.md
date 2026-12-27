@@ -165,7 +165,7 @@ Elevated where the step says so; otherwise a normal console (the consent prompt 
 5. [ ] **history.json after a vault mount.** Mount `vault.fdd` from the window with its password, unmount,
    then search the state folder for the password:
    `Select-String -Path "$env:LOCALAPPDATA\FileDO\state\*","$env:LOCALAPPDATA\FileDO\reports\*","$env:LOCALAPPDATA\FileDO\runs\*" -Pattern '<the test password>' -SimpleMatch`
-   finds nothing, and the `history.json` entry of that run shows `pe:FILEDO_SHELL_CRED` in its command.
+   finds nothing, and the entry of that run (in `history.pending.jsonl` or `history.json`) shows `pe:FILEDO_SHELL_CRED` in its command.
    Attach the entry.
 
 ## 5b. The Disk manager (SP-0063)
@@ -212,7 +212,7 @@ The second window of `filedo_win.exe`. Run it with the containers of the top of 
     with the container chosen and still ask for the typed `FORMAT` / `DESTROY`; Delete only removes the name
     from the list; double-click, Enter and Backspace never reach either.
 12. [ ] **No credential anywhere.** Mount `vault.fdd` from the manager with its password, unmount, then repeat
-    the search of step 5.5: nothing in the run report, `history.json` or the event stream.
+    the search of step 5.5: nothing in the run report, `history.json`, `history.pending.jsonl` or the event stream.
 13. [ ] **Keyboard only (SP-0171 W11, INPUT-PARITY 0.4 rules 1 and 5).** Without the mouse: F6 moves the focus toolbar,
     filter, list, details (a detail action, not the close cross), status line, and back to the toolbar; Shift+F6 goes
     the other way; an area that is hidden (the details pane after its cross) is skipped and the focus ring is

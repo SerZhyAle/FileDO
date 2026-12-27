@@ -200,6 +200,7 @@ Partial Public Class CommanderWindow
         For Each entryName In saved
             Dim listName = entryName
             Dim mi As New MenuItem() With {.Header = listName.Replace("_", "__"), .Tag = listName}
+            SetMenuIcon(mi, MenuGlyphs.ForRole("wl.savedItem"))
             AddHandler mi.Click, Sub()
                                      Dim loaded = WorkingLists.LoadNamed(listName)
                                      If loaded IsNot Nothing Then
@@ -210,6 +211,7 @@ Partial Public Class CommanderWindow
             savedItems.Add(mi)
         Next
         Dim openFile As New MenuItem() With {.Header = CommanderText.T("wl.load", LanguageCode)}
+        SetMenuIcon(openFile, MenuGlyphs.ForRole("wl.load"))
         AddHandler openFile.Click, Sub()
                                        Dim dlg As New Microsoft.Win32.OpenFileDialog() With {.Filter = "JSON (*.json)|*.json"}
                                        If dlg.ShowDialog(Me) <> True Then Return
@@ -226,7 +228,7 @@ Partial Public Class CommanderWindow
                 menu.Items.Add(c)
             Next
         Else
-            MenuGrouping.AppendWithTail(menu.Items, savedItems, tail, LanguageCode, CommanderText.T("menu.group.savedLists", LanguageCode))
+            MenuGrouping.AppendWithTail(menu.Items, savedItems, tail, LanguageCode, CommanderText.T("menu.group.savedLists", LanguageCode), maxItems:=MenuItemBudget(), groupIconFactory:=MenuIconFactory(MenuGlyphs.ForGroup("menu.group.savedLists")))
         End If
         Return menu
     End Function
@@ -293,6 +295,9 @@ Partial Public Class CommanderWindow
         AddHandler watch.Changed, Sub()
                                       Dim refreshed = host.View.Refresh()
                                   End Sub
+        AddHandler watch.PollTick, Sub()
+                                       Dim refreshed = host.View.Refresh(skipIfBusy:=True)
+                                   End Sub
         AddHandler host.StateChanged, Sub() UpdateWatch(host, watch)
         ' A folder that did not answer or cannot be read replaces the one watched before.
         AddHandler host.View.MessageChanged, Sub() UpdateWatch(host, watch)

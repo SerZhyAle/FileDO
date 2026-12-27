@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,9 +9,6 @@ import (
 	"sync"
 	"time"
 )
-
-//go:embed command-help.json
-var commandHelpCatalogBytes []byte
 
 type helpTargetKind struct {
 	ID            string   `json:"id"`
@@ -190,7 +186,7 @@ var (
 func loadHelpCatalog() (*helpCatalog, error) {
 	helpCatalogOnce.Do(func() {
 		var cat helpCatalog
-		if err := json.Unmarshal(commandHelpCatalogBytes, &cat); err != nil {
+		if err := json.Unmarshal(commandHelpCatalogBytes(), &cat); err != nil {
 			helpCatalogErr = err
 			return
 		}
@@ -403,6 +399,22 @@ func lookupHelpEntry(cat *helpCatalog, tokens []string) (*helpCommand, *helpFami
 					}
 				}
 			}
+		}
+	}
+
+	// 5b. Unambiguous shorthand aliases (FILEDO-1559) kept out of primary catalog listings.
+	switch query {
+	case "processes":
+		return lookupHelpEntry(cat, []string{"query", "processes"})
+	case "query load":
+		return lookupHelpEntry(cat, []string{"query", "past"})
+	case "dir":
+		return lookupHelpEntry(cat, []string{"list"})
+	}
+	if len(tokens) == 1 {
+		if v := verbOf(query); v != "" && !strings.EqualFold(v, query) &&
+			v != "device" && v != "folder" && v != "file" && v != "network" {
+			return lookupHelpEntry(cat, []string{v})
 		}
 	}
 
@@ -683,6 +695,30 @@ func renderFamilyHelpCard(fam *helpFamily, cmds []helpCommand) string {
 	return b.String()
 }
 
+// sameWordSiblingCommands finds separate verb-first commands invoked with the
+// same bare CLI word as a single-word target-first command (e.g. `probe` ->
+// `probe-port`, whose synopsis is `filedo probe <host:port>..`).
+func sameWordSiblingCommands(cat *helpCatalog, cmd *helpCommand) []helpCommand {
+	if cat == nil || cmd == nil || strings.Contains(cmd.Name, " ") {
+		return nil
+	}
+	synPrefix := "filedo " + strings.ToLower(cmd.Name) + " "
+	namePrefix := strings.ToLower(cmd.Name) + " "
+	var out []helpCommand
+	for _, other := range cat.Commands {
+		if strings.EqualFold(other.Name, cmd.Name) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(other.Name), namePrefix) {
+			continue
+		}
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(other.Synopsis)), synPrefix) {
+			out = append(out, other)
+		}
+	}
+	return out
+}
+
 func renderHelpForQuery(tokens []string) (string, bool) {
 	cat, err := loadHelpCatalog()
 	if err != nil {
@@ -699,7 +735,21 @@ func renderHelpForQuery(tokens []string) (string, bool) {
 		return "", false
 	}
 	if cmd != nil {
-		return renderCommandHelpCard(cmd, cat), true
+		siblings := sameWordSiblingCommands(cat, cmd)
+		if len(siblings) == 0 {
+			return renderCommandHelpCard(cmd, cat), true
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "\nNote: %q names %d commands:\n", cmd.Name, 1+len(siblings))
+		fmt.Fprintf(&b, "  %s  -> %s\n", cmd.Synopsis, cmd.Short)
+		for _, sib := range siblings {
+			fmt.Fprintf(&b, "  %s  -> %s (also: 'filedo help %s')\n", sib.Synopsis, sib.Short, sib.Name)
+		}
+		b.WriteString(renderCommandHelpCard(cmd, cat))
+		for i := range siblings {
+			b.WriteString(renderCommandHelpCard(&siblings[i], cat))
+		}
+		return b.String(), true
 	}
 	return renderFamilyHelpCard(fam, famCmds), true
 }
@@ -946,6 +996,13 @@ func buildHelpQueryPayload(tokens []string) (map[string]interface{}, map[string]
 			"command":       cmd,
 			"sharedOptions": sharedOpts,
 			"targetKinds":   targetKinds,
+		}
+		if siblings := sameWordSiblingCommands(cat, cmd); len(siblings) > 0 {
+			related := make([]helpCommandSummary, 0, len(siblings))
+			for i := range siblings {
+				related = append(related, summarizeHelpCommand(&siblings[i]))
+			}
+			data["relatedCommands"] = related
 		}
 		numbers := map[string]interface{}{
 			"parameterCount":    len(cmd.Parameters),

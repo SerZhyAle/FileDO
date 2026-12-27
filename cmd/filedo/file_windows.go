@@ -37,6 +37,12 @@ const (
 )
 
 func getFileInfo(path string, fullScan bool) (FileInfo, error) {
+	return getFileInfoWanted(path, func(string) bool { return true })
+}
+
+// getFileInfoWanted collects the file facts whose answer keys want accepts and
+// does not compute the costly ones it refuses (`info --only`, FILEDO-1610).
+func getFileInfoWanted(path string, want func(key string) bool) (FileInfo, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return FileInfo{}, fmt.Errorf("failed to get file information for '%s': %w", path, err)
@@ -48,23 +54,35 @@ func getFileInfo(path string, fullScan bool) (FileInfo, error) {
 
 	creationTime := getFileCreationTime(info)
 	extension := strings.ToLower(filepath.Ext(path))
-	mimeType := lookupWindowsMimeType(extension)
+	mimeType := ""
+	if want("mimeType") {
+		mimeType = lookupWindowsMimeType(extension)
+	}
 
 	// Check if file is executable
 	isExecutable := isExecutableFile(extension)
 
 	// Get Windows file attributes
 	attrs := getWindowsFileAttributes(path)
-	isLink, linkKind, linkTarget := inspectPathLink(path)
+	var isLink bool
+	var linkKind, linkTarget string
+	if want("isLink") || want("linkKind") || want("linkTarget") {
+		isLink, linkKind, linkTarget = inspectPathLink(path)
+	}
 
 	var facts fileident.Facts
 	if info.Mode().IsRegular() {
-		facts = fileident.Read(path, longPathForAPI(path))
+		facts = fileident.ReadSelected(path, longPathForAPI(path), fileident.Want{
+			Binary:    want("binary") || want("version"),
+			Signature: want("signature"),
+			Mark:      want("downloadMark"),
+			Access:    want("access"),
+		})
 	}
 
 	// A cloud placeholder is left alone: reading its header would download it.
 	var image *imageSize
-	if info.Mode().IsRegular() && attrs&(FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) == 0 {
+	if want("image") && info.Mode().IsRegular() && attrs&(FILE_ATTRIBUTE_OFFLINE|windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) == 0 {
 		image = readImageSize(path)
 	}
 

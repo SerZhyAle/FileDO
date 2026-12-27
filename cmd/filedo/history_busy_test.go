@@ -13,7 +13,7 @@ import (
 func TestHistoryBusyFileKeepsEveryLine(t *testing.T) {
 	isolateRunCards(t)
 	save := func(command string) error {
-		return saveToHistory(HistoryEntry{Timestamp: time.Now(), Command: command})
+		return saveToHistory(HistoryEntry{Timestamp: time.Now(), Command: command, Undo: &outcomeUndo{Available: true, RunID: 1}})
 	}
 	for _, c := range []string{"one", "two"} {
 		if err := save(c); err != nil {

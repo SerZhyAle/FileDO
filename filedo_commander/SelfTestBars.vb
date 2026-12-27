@@ -328,8 +328,24 @@ Friend Module SelfTestBars
                                         Return first IsNot Nothing AndAlso first.Text.StartsWith(item.DisplayName("en"), StringComparison.Ordinal)
                                     End Function)
             Check("bars-screen:full-tooltip", fullTips)
-            Dim captionKept = w.MakeBarButton(BarItem.Button(ButtonKind.Program, "C:\no-such-folder-0576\tool.exe", caption:="Tool"), False)
-            Check("bars-screen:no-glyph-keeps-caption", TypeOf captionKept.Content Is TextBlock)
+            Dim captionKept = w.MakeBarButton(BarItem.Button(ButtonKind.Program, "C:\no-such-folder-0576\tool.exe", caption:="Very Long Tool Name|Ctrl hint"), False)
+            Dim captionTipLines = TryCast(captionKept.ToolTip, StackPanel)?.Children.OfType(Of TextBlock)().Select(Function(t) t.Text).ToList()
+            Dim subNoIcon = w.MakeBarButton(New BarItem() With {.Type = BarItemType.SubBar, .Caption = "Network settings"}, False)
+            Dim subStack = TryCast(subNoIcon.Content, StackPanel)
+            Dim actionFallback = w.MakeBarButton(BarItem.Button(ButtonKind.Action, "file.newText"), False)
+            Dim hintSubBar As New BarItem() With {.Type = BarItemType.SubBar, .Caption = "Hints"}
+            hintSubBar.Items.Add(BarItem.Button(ButtonKind.Program, "notepad.exe", caption:="PE Network|Ctrl-click updates"))
+            Dim hintMenu = w.BuildSubBarMenu(hintSubBar)
+            Dim hintItem = hintMenu.Items.OfType(Of MenuItem)().FirstOrDefault()
+            Dim hintOk = hintItem IsNot Nothing AndAlso CStr(hintItem.Header) = "PE Network" AndAlso
+                         CStr(hintItem.ToolTip).Contains("Ctrl-click updates")
+            Check("bars-screen:always-icon-with-tooltip",
+                  Not TypeOf captionKept.Content Is TextBlock AndAlso
+                  captionTipLines IsNot Nothing AndAlso captionTipLines.Any(Function(l) l.Contains("Very Long Tool Name")) AndAlso
+                  captionTipLines.Any(Function(l) l.Contains("Ctrl hint")) AndAlso
+                  Not TypeOf subNoIcon.Content Is TextBlock AndAlso subStack IsNot Nothing AndAlso subStack.Children.Count = 2 AndAlso
+                  Not TypeOf actionFallback.Content Is TextBlock AndAlso hintOk,
+                  $"prog={captionKept.Content?.GetType().Name} sub={subNoIcon.Content?.GetType().Name} act={actionFallback.Content?.GetType().Name} hint={hintOk}")
             Dim backButton = w.CenterBar.Children.OfType(Of Button)().FirstOrDefault(Function(b) DirectCast(b.Tag, BarItem).Run?.Target = "nav.back")
             Dim smallSize = If(TryCast(backButton?.Content, System.Windows.Shapes.Path)?.Width, 0.0)
             w.RunAction(w.Actions.Find("view.barLargeIcons"))

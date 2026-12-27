@@ -435,7 +435,7 @@ $optionParityRows = @(
     [pscustomobject]@{ Command = 'query processes'; File = 'cmd\filedo\query_inventory_windows.go'; Func = 'parseQueryProcessArgs'; Table = '' }
     [pscustomobject]@{ Command = 'query memory';    File = 'cmd\filedo\query_memory_windows.go';     Func = 'parseQueryMemoryArgs';   Table = '' }
     [pscustomobject]@{ Command = 'process watch';   File = 'cmd\filedo\process_watch_cmd.go';        Func = 'parseProcessWatchArgs';  Table = '' }
-    [pscustomobject]@{ Command = 'restore';         File = 'cmd\filedo\backup_cmd.go';              Func = 'parseBackupArgs';        Table = 'backupOptionWords'; Refused = @('sec','keep-zip','keep-monthly','root','include-root','skip-links') }
+    [pscustomobject]@{ Command = 'restore';         File = 'cmd\filedo\backup_cmd.go';              Func = 'parseBackupArgs';        Table = 'backupOptionWords'; Refused = @('sec','keep-zip','keep-monthly','root','include-root','skip-links','hash') }
 )
 function ConvertTo-OptionWord([string]$word) { return $word.Trim().TrimStart('-').ToLowerInvariant() }
 

@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -612,61 +611,21 @@ func historyFilePath() (string, error) {
 	return statedir.Path("history.json", statedir.LegacyInCwd("history.json"), statedir.LegacyBesideExe("history.json"))
 }
 
-// saveToHistory appends one entry. The read-modify-write runs under a lock
-// file, so two FileDO processes never lose each other's entries; the write
-// goes through a temporary file and a rename, so a crash never leaves half a
-// file; and a file that does not parse is set aside as
-// history.json.corrupt-<time>, never overwritten - it is the user's record
-// (CLI-16).
+// saveToHistory commits undoable runs before the GUI reads history.json.
+// Other runs share the cost of rewriting history when the journal is due.
 func saveToHistory(entry HistoryEntry) error {
 	historyFile, err := historyFilePath()
 	if err != nil {
 		return err
 	}
-	unlock, err := statedir.Lock(historyFile, 5*time.Second)
-	if err != nil {
+	if entry.Undo != nil && entry.Undo.Available && entry.Undo.RunID > 0 {
+		return foldPendingHistory(historyFile, &entry, true)
+	}
+	due, err := appendPendingHistory(historyFile, entry)
+	if err != nil || !due {
 		return err
 	}
-	defer unlock()
-
-	var history []HistoryEntry
-	data, rerr := statedir.ReadFile(historyFile)
-	if rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
-		// Unread is not empty: a new list here would replace the whole record.
-		return fmt.Errorf("history.json could not be read, this run is not recorded: %w", rerr)
-	}
-	if rerr == nil {
-		out, ok, err := appendToHistoryBytes(data, entry, historyLimit())
-		if err != nil {
-			return err
-		}
-		if ok {
-			return statedir.WriteFileAtomic(historyFile, out, 0o644)
-		}
-	}
-	if rerr == nil && len(bytes.TrimSpace(data)) > 0 {
-		if uerr := json.Unmarshal(data, &history); uerr != nil {
-			kept := historyFile + ".corrupt-" + time.Now().Format("20060102-150405")
-			if rerr := os.Rename(historyFile, kept); rerr != nil {
-				return fmt.Errorf("history.json does not parse (%v) and could not be set aside: %w", uerr, rerr)
-			}
-			fmt.Fprintf(os.Stderr, "Warning: history.json did not parse (%v); kept it as %s and started a new one.\n", uerr, kept)
-			history = nil
-		}
-	}
-
-	history = append(history, entry)
-
-	if limit := historyLimit(); len(history) > limit {
-		history = history[len(history)-limit:]
-	}
-
-	data, err = json.MarshalIndent(history, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	return statedir.WriteFileAtomic(historyFile, data, 0o644)
+	return foldPendingHistory(historyFile, nil, false)
 }
 
 var shortUsage = fmt.Sprintf(catalogShortUsageTemplate, version)
@@ -707,11 +666,11 @@ var list_of_flags_for_hash = []string{"hash", "checksum"}
 var list_of_flags_for_delete = []string{"delete", "del", "rm"}
 var list_of_flags_for_move = []string{"move", "mv"}
 var list_of_flags_for_undo = []string{"undo"}
-var list_of_flags_for_replace_text = []string{"replace-text", "text-replace", "treplace"}
+var list_of_flags_for_replace_text = []string{"replace-text", "text-replace", "treplace", "replace"}
 var list_of_flags_for_text_info = []string{"text-info", "textinfo", "tinfo"}
 var list_of_flags_for_read_text = []string{"read-text", "readtext", "rtext"}
 var list_of_flags_for_write_text = []string{"write-text", "writetext", "wtext"}
-var list_of_flags_for_find_text = []string{"find-text", "search-text", "findtext", "ftext"}
+var list_of_flags_for_find_text = []string{"find-text", "search-text", "findtext", "ftext", "find", "search"}
 var list_of_flags_for_data = []string{"data", "struct", "sdata"}
 var list_of_flags_for_wait = []string{"wait", "wait-for", "waitfor"}
 var list_of_flags_for_probe = []string{"probe", "probe-port"}
@@ -824,24 +783,17 @@ func ShowLastHistory(count int) error {
 		return perr
 	}
 
-	if _, err := os.Stat(historyFile); os.IsNotExist(err) {
-		fmt.Println("No history found")
-		return nil
-	}
-
-	data, err := statedir.ReadFile(historyFile)
+	history, err := readMergedHistory(historyFile)
 	if err != nil {
 		fmt.Printf("Error reading history: %v\n", err)
 		return err
 	}
 
-	var history []HistoryEntry
-	if err := json.Unmarshal(data, &history); err != nil {
-		fmt.Printf("Error parsing history: %v\n", err)
-		return err
-	}
-
 	if len(history) == 0 {
+		if _, err := os.Stat(historyFile); os.IsNotExist(err) {
+			fmt.Println("No history found")
+			return nil
+		}
 		fmt.Println("No history entries found")
 		return nil
 	}
@@ -970,6 +922,9 @@ func main() {
 	if len(os.Args) == 2 && os.Args[1] == mcpSpareWord && !becomeMcpCall() {
 		os.Exit(0)
 	}
+	if len(os.Args) == 2 && os.Args[1] == engineSpareWord && !becomeEngineCall() {
+		os.Exit(0)
+	}
 	start_time = time.Now()
 	if code, refused := refuseTooLittleMemory(os.Args[1:]); refused {
 		os.Exit(code)
@@ -979,9 +934,10 @@ func main() {
 	early := callstat.Start("early")
 	rememberCredentialValues(os.Args[1:])
 
-	// Optimize GC settings for better performance and less memory overhead
-	debug.SetGCPercent(savingGCPercent) // More frequent GC to reduce memory usage
-	runtime.GOMAXPROCS(0)                // Use all available CPUs
+	// Default GC target for one-shot processes, spares, children, and background runs;
+	// resident sessions (mcp, engine serve) switch to sessionGCPercent while active.
+	debug.SetGCPercent(savingGCPercent)
+	runtime.GOMAXPROCS(0) // Use all available CPUs
 
 	// Initialize global interrupt handler first
 	globalInterruptHandler = NewInterruptHandler()
@@ -997,8 +953,11 @@ func main() {
 	}
 	// The MCP server for agent programs (mcp_server.go) owns stdin and stdout: not a run either. Only the bare
 	// word, so a folder of this name stays reachable as `.\mcp` or `mcp info`.
-	if len(os.Args) == 2 && os.Args[1] == mcpWord {
-		os.Exit(mcpMain())
+	if code, handled := mcpVerbMain(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if code, handled := engineVerbMain(os.Args[1:]); handled {
+		os.Exit(code)
 	}
 	// The developer strategy bench (strategy_bench.go) is not a verb either.
 	if len(os.Args) > 1 && os.Args[1] == strategyBenchWord {
@@ -1018,7 +977,7 @@ func main() {
 	// One registry read when nothing changes; never fails a start; skipped for the `commands` probe.
 	early()
 	ended := callstat.Start("sibling-record")
-	ensureSiblingRecord(os.Args[1:])
+	ensureSiblingRecord(os.Args[1:], housekeepingTurnDue(os.Args[1:], statedir.Dir, time.Now()))
 	ended()
 
 	// An app command (APP-COMMANDS 0.1, appcmd.go) decides its role before
@@ -1055,14 +1014,6 @@ func main() {
 	}
 
 	table()
-
-	// Lifetime mechanism 3 (spec 8.2): FileDO starts reclaim any reveal
-	// sandbox left behind by a previous one, before anything else runs. This
-	// is the only remedy for a handler that never locks its input and for a
-	// power loss while a copy exists - stage S0's probe P2 established that
-	// the OS itself will not tidy %LOCALAPPDATA% up for us. A sandbox that is
-	// in use right now, in another FileDO, holds a lock and is stepped around.
-	tidyUp(os.Args[1:])
 
 	ended = callstat.Start("flags")
 	rawArgs := os.Args
@@ -1103,6 +1054,10 @@ func main() {
 	}
 	pauseOnExit = pause
 	ended()
+
+	// Use the same filtered words as dispatch. Sweep notices must stay off JSON
+	// stdout, and recovery must finish before this run creates its own card.
+	tidyUp(args[min(1, len(args)):])
 
 	// A document for a program (`--json`, FILEDO-0297; `vd status json`, SP-0063 8.1;
 	// `<drive> info json`, FILEDO-0295) is the whole of stdout: no banner before it
@@ -1165,6 +1120,7 @@ func main() {
 		ended := callstat.Start("history")
 		historyLogger.Finish()
 		ended()
+		callstat.Exiting()
 		if globalEventManager != nil {
 			globalEventManager.Close()
 		}
@@ -1233,13 +1189,20 @@ func exitAppCommand(e *appCmdEntry, rest []string) {
 	code := appCommandMain(e, rest)
 	tell()
 	ended()
+	callstat.Exiting()
 	exitMeasured(code)
 }
 
-// catalogWord reports whether the command catalog spells w exactly so. The statistics record no
-// other word: it could be a name or a password.
+// catalogWord reports whether the command catalog spells w exactly so, as the byte scan `"w"` of
+// command-help.json did. The statistics record no other word: it could be a name or a password.
+// A word without a double quote is answered from catalogWordList by binary search (FILEDO-1683). A
+// word with one keeps the scan: its match may run across two texts of the catalogue.
 func catalogWord(w string) bool {
-	return bytes.Contains(commandHelpCatalogBytes, []byte(`"`+w+`"`))
+	if strings.Contains(w, `"`) {
+		return bytes.Contains(commandHelpCatalogBytes(), []byte(`"`+w+`"`))
+	}
+	i := sort.SearchStrings(catalogWordList, w)
+	return i < len(catalogWordList) && catalogWordList[i] == w
 }
 
 // exitMeasured ends the process after writing its statistics line, when the mode is on.

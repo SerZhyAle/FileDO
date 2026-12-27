@@ -14,7 +14,8 @@ Friend Module DeviceBridge
     End Function
 
     Friend Function Refusal(source As String, target As String, move As Boolean) As String
-        If String.IsNullOrEmpty(target) OrElse NetworkDevices.IsDevicesPath(source) OrElse NetworkDevices.IsDevicesPath(target) Then Return "exch.folder.copyFirst"
+        If String.IsNullOrEmpty(target) OrElse NetworkDevices.IsDevicesPath(source) OrElse NetworkDevices.IsDevicesPath(target) OrElse
+           DevicePlace.IsListPath(source) OrElse DevicePlace.IsListPath(target) Then Return "exch.folder.copyFirst"
         If SecretPlace.IsInside(target) OrElse (move AndAlso SecretPlace.IsInside(source)) Then Return "sec.sealed"
         Dim archive = Places.ArchiveOf(target)
         If archive IsNot Nothing AndAlso Not Places.CanAddTo(archive) Then Return "arc.readOnly"
@@ -148,7 +149,7 @@ Friend Module DeviceBridge
         End If
         Dim archive = Places.ArchiveOf(target)
         Dim listed = If(archive IsNot Nothing, ArchivePlace.Current.Read(target, token), AddonPlace.Read(target, token))
-        If listed Is Nothing OrElse listed.ErrorCode <> 0 Then Throw New DeviceFailure(DeviceFailureKind.NoAccess)
+        If listed Is Nothing OrElse listed.ErrorCode <> 0 Then Throw New DeviceFailure(DeviceFailureKind.Failed)
         Dim name = DeviceTransfer.FreeName(Path.GetFileName(local), Function(n) listed.Items.Any(Function(r) String.Equals(r.Name, n, StringComparison.OrdinalIgnoreCase)))
         If name <> Path.GetFileName(local) Then
             Dim renamed = Path.Combine(Path.GetDirectoryName(local), name)
@@ -167,7 +168,7 @@ Friend Module DeviceBridge
         inner = Places.InnerOf(target, archive)
         If Places.IsZipName(archive) Then
             Dim cli = Places.FindCli()
-            If cli Is Nothing Then Throw New DeviceFailure(DeviceFailureKind.NoAccess)
+            If cli Is Nothing Then Throw New DeviceFailure(DeviceFailureKind.Failed)
             Dim plan = ArchivePlans.Add(archive, inner, {local})
             For Each step_ In plan.Steps
                 Dim code = 0

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -110,7 +111,7 @@ func analyzeLocation(path string) (os.FileInfo, string) {
 		}
 		if len(path) >= 2 && path[1] == ':' {
 			driveLetter := strings.ToUpper(string(path[0]))
-			driveType := analyzeDriveType(driveLetter)
+			driveType := analyzeDriveTypeForPath(driveLetter, path)
 			return nil, driveType
 		}
 		return nil, "Unknown Location"
@@ -125,14 +126,14 @@ func analyzeLocation(path string) (os.FileInfo, string) {
 	absPath, _ := fsx.Abs(path)
 	if len(absPath) >= 2 && absPath[1] == ':' {
 		driveLetter := strings.ToUpper(string(absPath[0]))
-		driveType := analyzeDriveType(driveLetter)
+		driveType := analyzeDriveTypeForPath(driveLetter, absPath)
 		return info, driveType
 	}
 
 	// Explicit drive path (like D:\file.txt)
 	if len(path) >= 2 && path[1] == ':' {
 		driveLetter := strings.ToUpper(string(path[0]))
-		driveType := analyzeDriveType(driveLetter)
+		driveType := analyzeDriveTypeForPath(driveLetter, path)
 		return info, driveType
 	}
 
@@ -147,6 +148,65 @@ func AnalyzeCopyStrategyAdvanced(sourcePath, targetPath string) (*CopyAnalysis, 
 // AnalyzeCopyStrategyQuiet performs quiet copy strategy analysis for basic copy command
 func AnalyzeCopyStrategyQuiet(sourcePath, targetPath string) (*CopyAnalysis, error) {
 	return analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath, false)
+}
+
+// copyAnalyzeDriveFn is a test seam for DriveInfo lookup on the copy path.
+var copyAnalyzeDriveFn = AnalyzeDrive
+
+// applyCopyDriveKind overlays Windows' real drive classification onto the copy
+// path's DriveInfo without mutating the input or changing the shared AnalyzeDrive.
+// OpDriveRemovable maps to DriveTypeUSB so copy_optimal keeps per-file ForceFlush on.
+func applyCopyDriveKind(info *DriveInfo, kind OpDriveKind) *DriveInfo {
+	if info == nil || kind == OpDriveUnknown {
+		return info
+	}
+	out := *info
+	switch kind {
+	case OpDriveNVMe, OpDriveSSD:
+		out.DriveType = DriveTypeSSD
+		out.IsRemovable = false
+	case OpDriveHDD:
+		out.DriveType = DriveTypeHDD
+		out.IsRemovable = false
+	case OpDriveRemovable:
+		out.DriveType = DriveTypeUSB
+		out.IsRemovable = true
+	case OpDriveNetwork:
+		out.DriveType = DriveTypeNetwork
+		out.IsRemovable = false
+	case OpDriveRAM:
+		out.DriveType = DriveTypeRAM
+		out.IsRemovable = false
+	case OpDriveOptical:
+		out.DriveType = DriveTypeOptical
+		out.IsRemovable = false
+	}
+	return &out
+}
+
+// copyWorkersForKinds delegates HDD and removable worker counts to the shared
+// workersForDriveKind policy while preserving fallback for other/unknown kinds.
+func copyWorkersForKinds(srcKind, dstKind OpDriveKind, fallback int) int {
+	cpus := runtime.NumCPU()
+	best := 0
+	for _, kind := range []OpDriveKind{srcKind, dstKind} {
+		if kind == OpDriveHDD || kind == OpDriveRemovable {
+			w := workersForDriveKind(kind, WorkloadWriteModify, cpus)
+			if best == 0 || w < best {
+				best = w
+			}
+		}
+	}
+	if best > 0 {
+		return best
+	}
+	return fallback
+}
+
+func buildCopyOptimalConfig(sourceInfo, targetInfo *DriveInfo, sourceKind, targetKind OpDriveKind) OptimalCopyConfig {
+	cfg := GetOptimalCopyConfig(sourceInfo, targetInfo)
+	cfg.OptimalThreadCount = copyWorkersForKinds(sourceKind, targetKind, cfg.OptimalThreadCount)
+	return cfg
 }
 
 // analyzeCopyStrategyAdvancedWithOutput performs comprehensive analysis with optional output
@@ -170,7 +230,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	}
 
 	// Analyze source drive
-	sourceInfo, err := AnalyzeDrive(sourceDrive)
+	sourceInfo, err := copyAnalyzeDriveFn(sourceDrive)
 	if err != nil {
 		if verbose {
 			notef("⚠️ Failed to analyze source drive %s: %v, using basic analysis\n", sourceDrive, err)
@@ -179,7 +239,7 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 	}
 
 	// Analyze target drive
-	targetInfo, err := AnalyzeDrive(targetDrive)
+	targetInfo, err := copyAnalyzeDriveFn(targetDrive)
 	if err != nil {
 		if verbose {
 			notef("⚠️ Failed to analyze target drive %s: %v, using basic analysis\n", targetDrive, err)
@@ -187,36 +247,32 @@ func analyzeCopyStrategyAdvancedWithOutput(sourcePath, targetPath string, verbos
 		return AnalyzeCopyStrategy(sourcePath, targetPath)
 	}
 
+	sourceKind := detectOpDriveKind(sourcePath)
+	targetKind := detectOpDriveKind(targetPath)
+	sourceInfo = applyCopyDriveKind(sourceInfo, sourceKind)
+	targetInfo = applyCopyDriveKind(targetInfo, targetKind)
+
 	// Display drive analysis results only if verbose
 	if verbose {
 		displayDriveAnalysis(sourceInfo, targetInfo)
 	}
 
 	// Get optimal configuration
-	optimalConfig := GetOptimalCopyConfig(sourceInfo, targetInfo)
-
-	// Quick size estimation (limit to 3 seconds for quiet mode, 5 for verbose)
-	estimationTime := 3 * time.Second
-	if verbose {
-		estimationTime = 5 * time.Second
-	}
-	estimatedSize, estimatedFiles := quickDirectorySizeEstimate(sourcePath, estimationTime)
+	optimalConfig := buildCopyOptimalConfig(sourceInfo, targetInfo, sourceKind, targetKind)
 
 	// Determine strategy based on comprehensive analysis
-	strategy, strategyName, reason := determineAdvancedStrategy(&optimalConfig, sourceInfo, targetInfo, estimatedSize)
+	strategy, strategyName, reason := determineAdvancedStrategy(&optimalConfig, sourceInfo, targetInfo)
 
 	analysis := &CopyAnalysis{
-		Strategy:           strategy,
-		StrategyName:       strategyName,
-		Reason:             reason,
-		SourceType:         fmt.Sprintf("%s (%s, %s)", sourceInfo.DriveType, sourceInfo.FileSystem, formatSize(sourceInfo.TotalSize)),
-		TargetType:         fmt.Sprintf("%s (%s, %s)", targetInfo.DriveType, targetInfo.FileSystem, formatSize(targetInfo.TotalSize)),
-		SourceDriveInfo:    sourceInfo,
-		TargetDriveInfo:    targetInfo,
-		OptimalConfig:      &optimalConfig,
-		EstimatedFileCount: estimatedFiles,
-		EstimatedSize:      estimatedSize,
-		AnalysisDuration:   time.Since(startTime),
+		Strategy:         strategy,
+		StrategyName:     strategyName,
+		Reason:           reason,
+		SourceType:       fmt.Sprintf("%s (%s, %s)", sourceInfo.DriveType, sourceInfo.FileSystem, formatSize(sourceInfo.TotalSize)),
+		TargetType:       fmt.Sprintf("%s (%s, %s)", targetInfo.DriveType, targetInfo.FileSystem, formatSize(targetInfo.TotalSize)),
+		SourceDriveInfo:  sourceInfo,
+		TargetDriveInfo:  targetInfo,
+		OptimalConfig:    &optimalConfig,
+		AnalysisDuration: time.Since(startTime),
 	}
 
 	if verbose {
@@ -251,7 +307,7 @@ func displayDriveAnalysis(source, target *DriveInfo) {
 }
 
 // determineAdvancedStrategy selects strategy based on comprehensive drive analysis
-func determineAdvancedStrategy(config *OptimalCopyConfig, source, target *DriveInfo, estimatedSize int64) (CopyStrategy, string, string) {
+func determineAdvancedStrategy(config *OptimalCopyConfig, source, target *DriveInfo) (CopyStrategy, string, string) {
 	sourceType := source.DriveType
 	targetType := target.DriveType
 
@@ -332,7 +388,30 @@ func extractDriveLetter(path string) string {
 	return ""
 }
 func analyzeDriveType(driveLetter string) string {
-	// Enhanced drive type detection with better heuristics
+	return analyzeDriveTypeForPath(driveLetter, driveLetter+`:\`)
+}
+
+func analyzeDriveTypeForPath(driveLetter, path string) string {
+	switch detectOpDriveKind(path) {
+	case OpDriveNVMe, OpDriveSSD:
+		return fmt.Sprintf("Drive %s: (SSD)", driveLetter)
+	case OpDriveHDD:
+		return fmt.Sprintf("Drive %s: (HDD)", driveLetter)
+	case OpDriveRemovable:
+		return fmt.Sprintf("External Drive %s: (USB)", driveLetter)
+	case OpDriveNetwork:
+		return fmt.Sprintf("Network Drive %s: (Network)", driveLetter)
+	case OpDriveRAM:
+		return fmt.Sprintf("RAM Drive %s: (RAM)", driveLetter)
+	case OpDriveOptical:
+		return fmt.Sprintf("Optical Drive %s: (Optical)", driveLetter)
+	default:
+		return guessDriveTypeByLetter(driveLetter)
+	}
+}
+
+func guessDriveTypeByLetter(driveLetter string) string {
+	// Fallback heuristics when Windows cannot classify the drive kind.
 
 	// System drive (C:) is usually SSD in modern systems
 	if driveLetter == "C" {

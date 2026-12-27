@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
+	"compress/gzip"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -15,7 +16,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -40,7 +40,22 @@ type line struct {
 		KernelMs float64 `json:"kernelMs"`
 		PeakMB   float64 `json:"peakMB"`
 	} `json:"process"`
-	Hot []callstat.Hot `json:"hot"`
+	Hot     []callstat.Hot `json:"hot"`
+	Spare   bool           `json:"spare"`
+	Console string         `json:"console"`
+	Route   string         `json:"route"`
+}
+
+// launch is how the call was started. Only a line that says so is counted as a
+// real start or a spare: an older build wrote neither.
+func (l *line) launch() string {
+	switch {
+	case l.Spare:
+		return "spare"
+	case l.Console != "":
+		return "real"
+	}
+	return "unknown"
 }
 
 type options struct {
@@ -88,19 +103,47 @@ func main() {
 }
 
 // files are the lines asked for: one file, or the days of a folder that can hold a line after since.
+// Supports both legacy uncompressed calls-*.jsonl and rotated calls-*.jsonl.gz files.
 func files(o options) ([]string, error) {
 	if st, err := os.Stat(o.path); err != nil {
 		return nil, err
 	} else if !st.IsDir() {
 		return []string{o.path}, nil
 	}
-	all, err := filepath.Glob(filepath.Join(o.path, "calls-*.jsonl"))
+	entries, err := os.ReadDir(o.path)
+	if err != nil {
+		return nil, err
+	}
 	first := o.since.Local().Format("20060102")
-	return slices.DeleteFunc(all, func(f string) bool {
-		day := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "calls-"), ".jsonl")
-		_, notADay := strconv.Atoi(day)
-		return !o.since.IsZero() && notADay == nil && len(day) == len(first) && day < first
-	}), err
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "calls-") || (!strings.HasSuffix(name, ".jsonl") && !strings.HasSuffix(name, ".jsonl.gz")) {
+			continue
+		}
+		rest := strings.TrimPrefix(name, "calls-")
+		day, _, _ := strings.Cut(rest, ".")
+		if !o.since.IsZero() && len(day) == len(first) && isDigits(day) && day < first {
+			continue
+		}
+		out = append(out, filepath.Join(o.path, name))
+	}
+	return out, nil
+}
+
+func isDigits(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := range len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (o options) wants(l *line) bool {
@@ -142,32 +185,66 @@ func read(o options, add func(*line)) error {
 			}
 		})
 	}
+	fileCh := make(chan string, len(names))
 	for _, name := range names {
-		if err = split(name, blocks); err != nil {
-			break
-		}
+		fileCh <- name
 	}
+	close(fileCh)
+	readerCount := min(len(names), max(1, runtime.NumCPU()/2))
+	var errMu sync.Mutex
+	var firstErr error
+	var readers sync.WaitGroup
+	for range readerCount {
+		readers.Go(func() {
+			for name := range fileCh {
+				if err := split(name, blocks); err != nil {
+					errMu.Lock()
+					if firstErr == nil {
+						firstErr = err
+					}
+					errMu.Unlock()
+					return
+				}
+			}
+		})
+	}
+	readers.Wait()
 	close(blocks)
 	workers.Wait()
-	return err
+	return firstErr
 }
 
-// split sends the file in blocks of whole lines. The programs append while this reads.
+// split sends the file in blocks of whole lines, transparently decompressing .gz segments.
+// The programs append to active .jsonl files while this reads.
 func split(name string, blocks chan<- []byte) error {
 	f, err := os.Open(name)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	var r io.Reader = f
+	if strings.HasSuffix(strings.ToLower(name), ".gz") {
+		gz, err := gzip.NewReader(f)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		defer gz.Close()
+		r = gz
+	}
 	const size = 4 << 20
 	var rest []byte
 	for {
 		block := make([]byte, len(rest)+size)
 		copy(block, rest)
-		n, err := io.ReadFull(f, block[len(rest):])
+		n, err := io.ReadFull(r, block[len(rest):])
 		block = block[:len(rest)+n]
 		if err == io.EOF || err == io.ErrUnexpectedEOF {
-			blocks <- block
+			if len(block) > 0 {
+				blocks <- block
+			}
 			return nil
 		}
 		if err != nil {
@@ -189,6 +266,9 @@ type series struct {
 	cpu      float64
 	bad      int
 	times    int64
+	starts   []float64 // process start of the calls of this row
+	real     []float64 // whole time of the calls that were real starts
+	spare    []float64 // and of those a spare answered
 }
 
 func (s *series) add(ms float64) {
@@ -225,6 +305,7 @@ func bySum(a, b *series) int { return cmp.Compare(b.sum, a.sum) }
 
 func report(o options, out io.Writer) (bool, error) {
 	calls, stages, hot := table{}, table{}, map[string]int{}
+	launches, consoles := table{}, table{}
 	var load []*line
 	var n int
 	var total, named float64
@@ -243,21 +324,48 @@ func report(o options, out io.Writer) (bool, error) {
 		} else if len(o.versions) > 1 {
 			name += " " + l.Version
 		}
+		// An answer the resident server gave itself (FILEDO-1682) has no process: its own rows, no process start.
+		inproc := l.Route == callstat.RouteInproc
+		if inproc {
+			name += " (inproc)"
+		}
 		s := calls.row(name)
 		s.add(l.Ms)
-		s.cpu += l.Process.UserMs + l.Process.KernelMs
+		if !inproc {
+			s.cpu += l.Process.UserMs + l.Process.KernelMs
+		}
 		if l.Exit != 0 || l.Refusal != "" {
 			s.bad++
 		}
-		if o.service {
+		if o.service || inproc {
 			return
 		}
 		// A stage without a dot is a part of the call; a name with a dot is a detail inside one.
 		total += l.Ms
 		named += l.StartMs
-		start := stages.row("process start")
-		start.add(l.StartMs)
-		start.times++
+		kind := l.launch()
+		row := launches.row(kind)
+		row.add(l.Ms)
+		row.starts = append(row.starts, l.StartMs)
+		switch kind {
+		case "real":
+			s.real = append(s.real, l.Ms)
+			row = consoles.row(l.Console)
+			row.add(l.Ms)
+			row.starts = append(row.starts, l.StartMs)
+		case "spare":
+			s.spare = append(s.spare, l.Ms)
+		}
+		// The wait of a spare is no process start, and an older line cannot say which it was.
+		if kind != "spare" {
+			name := "process start"
+			if kind == "unknown" {
+				name += ", unknown"
+			}
+			start := stages.row(name)
+			start.add(l.StartMs)
+			start.times++
+		}
 		for name, st := range l.Stages {
 			row := stages.row(name)
 			row.all = append(row.all, st.Ms)
@@ -281,6 +389,8 @@ func report(o options, out io.Writer) (bool, error) {
 		fmt.Fprintln(out, "\nslow questions were seen in (samples):")
 	} else {
 		callTables(o, out, calls, stages, n, total, named)
+		launchTable(out, "launch", launches)
+		launchTable(out, "console of real starts", consoles)
 		fmt.Fprintln(out, "\nslow calls were seen in (samples):")
 	}
 	places := make([]string, 0, len(hot))
@@ -299,12 +409,12 @@ func callTables(o options, out io.Writer, calls, stages table, n int, total, nam
 	if len(o.versions) > 1 {
 		order = func(a, b *series) int { return strings.Compare(a.name, b.name) }
 	}
-	fmt.Fprintf(out, "%-34s %6s %9s %8s %8s %9s %7s %5s\n", "verb", "n", "sum s", "median", "p95", "max ms", "cpu ms", "fail")
+	fmt.Fprintf(out, "%-34s %6s %9s %8s %8s %9s %7s %5s %8s %9s\n", "verb", "n", "sum s", "median", "p95", "max ms", "cpu ms", "fail", "real med", "spare med")
 	rows := calls.sorted(order)
 	for _, s := range rows[:min(o.top, len(rows))] {
 		count := float64(len(s.all))
-		fmt.Fprintf(out, "%-34s %6d %9.2f %8.1f %8.1f %9.1f %7.0f %5d\n",
-			s.name, len(s.all), s.sum/1000, s.part(.5), s.part(.95), s.max, s.cpu/count, s.bad)
+		fmt.Fprintf(out, "%-34s %6d %9.2f %8.1f %8.1f %9.1f %7.0f %5d %8s %9s\n",
+			s.name, len(s.all), s.sum/1000, s.part(.5), s.part(.95), s.max, s.cpu/count, s.bad, median(s.real), median(s.spare))
 	}
 	// p95 is over the calls (all runs of the stage in one call together), the maximum over the single runs.
 	order = bySum
@@ -314,11 +424,34 @@ func callTables(o options, out io.Writer, calls, stages table, n int, total, nam
 	fmt.Fprintf(out, "\n%-24s %8s %10s %9s %8s %9s %6s\n", "stage", "times", "sum ms", "per call", "p95 call", "max once", "%")
 	rows = stages.sorted(order)
 	for _, s := range rows[:min(o.top+5, len(rows))] {
+		per := float64(n)
+		if strings.HasPrefix(s.name, "process start") {
+			per = float64(s.times) // of the calls that had one
+		}
 		fmt.Fprintf(out, "%-24s %8d %10.1f %9.2f %8.1f %9.1f %6.1f\n",
-			s.name, s.times, s.sum, s.sum/float64(n), s.part(.95), s.max, 100*s.sum/total)
+			s.name, s.times, s.sum, s.sum/per, s.part(.95), s.max, 100*s.sum/total)
 	}
 	fmt.Fprintf(out, "%-24s %8s %10.1f %9.2f %8s %9s %6.1f\n",
 		"outside every stage", "", total-named, (total-named)/float64(n), "", "", 100*(total-named)/total)
+}
+
+// median sorts v; "-" says that no call was of this kind.
+func median(v []float64) string {
+	if len(v) == 0 {
+		return "-"
+	}
+	slices.Sort(v)
+	return fmt.Sprintf("%.1f", v[int(float64(len(v)-1)*.5)])
+}
+
+func launchTable(out io.Writer, title string, t table) {
+	if len(t) == 0 {
+		return
+	}
+	fmt.Fprintf(out, "\n%-24s %8s %9s %8s %8s\n", title, "n", "start med", "median", "p95")
+	for _, s := range t.sorted(func(a, b *series) int { return cmp.Compare(len(b.all), len(a.all)) }) {
+		fmt.Fprintf(out, "%-24s %8d %9s %8.1f %8.1f\n", s.name, len(s.all), median(s.starts), s.part(.5), s.part(.95))
+	}
 }
 
 func serviceTables(out io.Writer, calls table, load []*line) {

@@ -61,6 +61,8 @@ type runState struct {
 	eof    bool
 	roots  []string
 	prefer *preferDirMatcher
+	// onlineRead collects the online-only files this run read; nil elsewhere.
+	onlineRead map[string]bool
 }
 
 func newRunState(opts *DuplicateOptions) *runState {

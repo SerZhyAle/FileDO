@@ -481,24 +481,136 @@ func canPrintShortHelp(w io.Writer, usage string, options []string) {
 	}
 }
 
-// probeVerbMain runs `can` or `copies` when the command line asks for one of
-// them, before anything else loads. A leading --json is allowed.
-func probeVerbMain(args []string) (int, bool) {
-	for i, a := range args {
-		if strings.EqualFold(a, "--json") || strings.EqualFold(a, quietFlag) {
-			continue
+// leadingSharedOpts holds the shared switches recognised ahead of `can`,
+// `copies` and `mcp` (and after `mcp` when bare).
+type leadingSharedOpts struct {
+	noHistory   bool
+	quiet       bool
+	jsonSeen    bool
+	jsonEnabled bool
+	jsonBad     string
+	eventsSeen  bool
+	eventsPath  string
+}
+
+func scanLeadingSharedOptions(args []string) (leadingSharedOpts, []string) {
+	var opts leadingSharedOpts
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if a == "--" {
+			break
 		}
-		if !isProbeWord(a) {
-			return 0, false
+		lower := strings.ToLower(a)
+		switch {
+		case isNoHistSwitch(a):
+			opts.noHistory = true
+		case lower == quietFlag:
+			opts.quiet = true
+		case lower == "--events":
+			if i+1 >= len(args) {
+				return opts, args[i:]
+			}
+			opts.eventsSeen = true
+			opts.eventsPath = args[i+1]
+			i++
+		case strings.HasPrefix(lower, "--events="):
+			opts.eventsSeen = true
+			opts.eventsPath = a[len("--events="):]
+		default:
+			if isFlag, enabled, invalid, badVal := parseOptionalJSONFlag(a); isFlag {
+				opts.jsonSeen = true
+				opts.jsonEnabled = enabled
+				if invalid && opts.jsonBad == "" {
+					opts.jsonBad = badVal
+				}
+			} else {
+				return opts, args[i:]
+			}
 		}
-		rest := args[i+1:]
-		jsonOut := wantsJSON(args)
-		if strings.EqualFold(a, canWord) {
-			return canMain(rest, jsonOut), true
-		}
-		return copiesMain(rest), true
+		i++
 	}
-	return 0, false
+	return opts, args[i:]
+}
+
+func mergeLeadingSharedOpts(a, b leadingSharedOpts) leadingSharedOpts {
+	out := a
+	if b.noHistory {
+		out.noHistory = true
+	}
+	if b.quiet {
+		out.quiet = true
+	}
+	if b.jsonSeen {
+		out.jsonSeen = true
+		out.jsonEnabled = b.jsonEnabled
+	}
+	if out.jsonBad == "" && b.jsonBad != "" {
+		out.jsonBad = b.jsonBad
+	}
+	if b.eventsSeen {
+		out.eventsSeen = true
+		out.eventsPath = b.eventsPath
+	}
+	return out
+}
+
+// probeVerbMain runs `can` or `copies` when the command line asks for one of
+// them, before anything else loads. Leading shared options are accepted when
+// they apply and refused clearly when they do not.
+func probeVerbMain(args []string) (int, bool) {
+	opts, rest := scanLeadingSharedOptions(args)
+	if len(rest) == 0 || !isProbeWord(rest[0]) {
+		return 0, false
+	}
+	cmdWord := strings.ToLower(rest[0])
+	tail := rest[1:]
+	jsonOut := opts.jsonEnabled
+	if cmdWord == canWord {
+		if wantsJSON(tail) {
+			jsonOut = true
+		}
+	} else {
+		for _, a := range tail {
+			if a == "--" {
+				break
+			}
+			if isFlag, enabled, invalid, badVal := parseOptionalJSONFlag(a); isFlag {
+				jsonOut = enabled
+				if invalid && opts.jsonBad == "" {
+					opts.jsonBad = badVal
+				}
+			}
+		}
+	}
+	if opts.jsonBad != "" {
+		return printAppCmdResponse(appCmdResponse{
+			SchemaVersion: appCmdSchemaVersion,
+			RequestID:     newRequestID(),
+			Command:       cmdWord,
+			Status:        "refused",
+			Verdict:       appCmdVerdict("refused", 10),
+			ExitCode:      10,
+			Reason:        reasonBadArgument,
+			Message:       fmt.Sprintf("--json takes true or false, not %q", opts.jsonBad),
+		}, true), true
+	}
+	if opts.eventsSeen {
+		return printAppCmdResponse(appCmdResponse{
+			SchemaVersion: appCmdSchemaVersion,
+			RequestID:     newRequestID(),
+			Command:       cmdWord,
+			Status:        "refused",
+			Verdict:       appCmdVerdict("refused", 10),
+			ExitCode:      10,
+			Reason:        reasonBadArgument,
+			Message:       fmt.Sprintf("%s does not write an event stream; remove --events", cmdWord),
+		}, jsonOut), true
+	}
+	if cmdWord == canWord {
+		return canMain(tail, jsonOut), true
+	}
+	return copiesMain(tail, jsonOut), true
 }
 
 // isProbeWord reports whether a first word is `can` or `copies`. A folder of

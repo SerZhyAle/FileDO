@@ -80,11 +80,61 @@ func walkDirParallel(
 	readDir func(string) ([]os.DirEntry, error),
 	visitDir func(task walkDirTask, des []os.DirEntry, readErr error) ([]walkDirTask, error),
 ) error {
+	return walkDirParallelStack(workers, []walkDirTask{root}, stopped, readDir, visitDir)
+}
+
+// walkDirParallelLazy reads and visits root on the calling goroutine first, and calls
+// chooseWorkers only if root returned subdirectories to descend into. Flat folders
+// therefore never trigger a drive-kind probe or spawn worker goroutines.
+func walkDirParallelLazy(
+	chooseWorkers func() int,
+	root walkDirTask,
+	stopped func() bool,
+	readDir func(string) ([]os.DirEntry, error),
+	visitDir func(task walkDirTask, des []os.DirEntry, readErr error) ([]walkDirTask, error),
+) error {
+	if readDir == nil {
+		readDir = os.ReadDir
+	}
+	if stopped != nil && stopped() {
+		return errRunStopped
+	}
+	des, rerr := readDir(root.dir)
+	if stopped != nil && stopped() {
+		return errRunStopped
+	}
+	subs, verr := visitDir(root, des, rerr)
+	if verr != nil {
+		return verr
+	}
+	if stopped != nil && stopped() {
+		return errRunStopped
+	}
+	if len(subs) == 0 {
+		return nil
+	}
+	workers := 1
+	if chooseWorkers != nil {
+		workers = chooseWorkers()
+	}
+	stack := make([]walkDirTask, len(subs))
+	for i := range subs {
+		stack[len(subs)-1-i] = subs[i]
+	}
+	return walkDirParallelStack(workers, stack, stopped, readDir, visitDir)
+}
+
+func walkDirParallelStack(
+	workers int,
+	stack []walkDirTask,
+	stopped func() bool,
+	readDir func(string) ([]os.DirEntry, error),
+	visitDir func(task walkDirTask, des []os.DirEntry, readErr error) ([]walkDirTask, error),
+) error {
 	if readDir == nil {
 		readDir = os.ReadDir
 	}
 	if workers <= 1 {
-		stack := []walkDirTask{root}
 		for len(stack) > 0 {
 			if stopped != nil && stopped() {
 				return errRunStopped
@@ -108,7 +158,6 @@ func walkDirParallel(
 
 	var (
 		mu       sync.Mutex
-		stack    = []walkDirTask{root}
 		active   int
 		firstErr error
 		aborted  bool

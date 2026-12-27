@@ -48,7 +48,7 @@ func optimalFastCopyConfig(optimalConfig *OptimalCopyConfig) FastCopyConfig {
 	forceFlush := false
 	if optimalConfig.SourceInfo != nil && optimalConfig.TargetInfo != nil {
 		directIO = optimalConfig.SourceInfo.DriveType == DriveTypeHDD || optimalConfig.TargetInfo.DriveType == DriveTypeHDD
-		forceFlush = optimalConfig.TargetInfo.DriveType == DriveTypeUSB
+		forceFlush = isRemovableDriveInfo(optimalConfig.TargetInfo)
 	}
 	return applyBenchCopyConfig(FastCopyConfig{
 		MaxConcurrentFiles: threads,
@@ -64,4 +64,8 @@ func optimalFastCopyConfig(optimalConfig *OptimalCopyConfig) FastCopyConfig {
 		ForceFlush:         forceFlush,
 		SyncReadWrite:      false,
 	})
+}
+
+func isRemovableDriveInfo(info *DriveInfo) bool {
+	return info != nil && (info.DriveType == DriveTypeUSB || info.DriveType == DriveTypeRemovable || info.IsRemovable)
 }

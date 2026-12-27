@@ -8,11 +8,20 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
-const queryMachineEnvKey = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+const (
+	queryMachineEnvKey         = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
+	queryFindExInfoBasic       = 1
+	queryFindExSearchNameMatch = 0
+	queryFindFirstExLargeFetch = 2
+)
+
+var procQueryFindFirstFileExW = windows.NewLazySystemDLL("kernel32.dll").NewProc("FindFirstFileExW")
 
 type queryPathFolder struct {
 	Position    int    `json:"position"`
@@ -32,20 +41,37 @@ type queryPathMatch struct {
 	AppAlias   bool   `json:"appAlias,omitempty"` // a zero-byte Store alias, not a program file
 }
 
+// queryPathMaxNames bounds the program names of one `query path`.
+const queryPathMaxNames = 1000
+
+// queryPathProgram is the answer about one of several program names.
+type queryPathProgram struct {
+	Name    string           `json:"name"`
+	Found   bool             `json:"found"`
+	Matches []queryPathMatch `json:"matches"`
+	names   []string         // the file names that would run it
+	canScan bool
+}
+
 // queryPath answers which file a program name runs: every match over the search
 // path in order, the first one marked, with the folders that are not there.
-// Without a name it lists the folders of the search path.
+// Several names are answered one by one over one scan of each folder. Without a
+// name it lists the folders of the search path.
 func queryPath(ctx context.Context, args []string) (map[string]any, []string, error) {
-	set, err := parseQueryArgs("path", args, nil, nil, 1)
+	set, err := parseQueryArgs("path", args, nil, nil, queryPathMaxNames)
 	if err != nil {
 		return nil, nil, err
 	}
-	name := ""
-	if len(set.rest) == 1 {
-		name = strings.TrimSpace(set.rest[0])
+	programs := make([]*queryPathProgram, 0, len(set.rest))
+	for _, arg := range set.rest {
+		name := strings.TrimSpace(arg)
 		if strings.ContainsAny(name, `\/:*?"<>|`) {
 			return nil, nil, exitClassf(10, "query path takes a program name such as git, not a path: %q", name)
 		}
+		programs = append(programs, &queryPathProgram{
+			Name: name, Matches: make([]queryPathMatch, 0),
+			names: queryProgramNames(name, os.Getenv("PATHEXT")), canScan: queryPathCanScan(name),
+		})
 	}
 	var causes causeKeeper
 	folders := queryPathFolders(os.Getenv("PATH"), &causes)
@@ -59,57 +85,44 @@ func queryPath(ctx context.Context, args []string) (map[string]any, []string, er
 	runNumber("folders", len(folders))
 	runNumber("broken", len(broken))
 	var lines []string
-	if name == "" {
+	if len(programs) == 0 {
 		data["folders"] = folders
 		lines = append(lines, fmt.Sprintf("%d folders on the search path, %d broken", len(folders), len(broken)))
 		for _, f := range folders {
 			lines = append(lines, queryPathFolderLine(f))
 		}
 	} else {
-		matches := make([]queryPathMatch, 0)
-		names := queryProgramNames(name, os.Getenv("PATHEXT"))
-		for _, f := range folders {
-			if ctx.Err() != nil {
-				return nil, nil, ctx.Err()
-			}
-			if f.State != "ok" || f.DuplicateOf != 0 {
+		if err := queryPathFind(ctx, folders, programs, &causes); err != nil {
+			return nil, nil, err
+		}
+		matched, found := 0, 0
+		for _, p := range programs {
+			p.Found = len(p.Matches) > 0
+			matched += len(p.Matches)
+			if !p.Found {
+				lines = append(lines, fmt.Sprintf("%s is not on the search path", p.Name))
 				continue
 			}
-			for _, n := range names {
-				full := filepath.Join(f.Folder, n)
-				// Lstat: a Store alias is a link that cannot be followed.
-				fi, serr := os.Lstat(full)
-				if serr != nil {
-					if !errors.Is(serr, os.ErrNotExist) {
-						causes.keep(serr)
-					}
-					continue
+			found++
+			for _, m := range p.Matches {
+				word := "shadowed"
+				if m.Wins {
+					word = "runs"
 				}
-				if fi.IsDir() {
-					continue
+				note := ""
+				if m.AppAlias {
+					note = "  (Store app alias)"
 				}
-				matches = append(matches, queryPathMatch{
-					Path: full, Position: f.Position, Wins: len(matches) == 0,
-					SizeBytes: fi.Size(), ModifiedAt: queryTime(fi.ModTime()),
-					AppAlias: fi.Size() == 0 && strings.Contains(strings.ToLower(full), `\microsoft\windowsapps\`),
-				})
+				lines = append(lines, fmt.Sprintf("%-12s  %3d  %s%s", word, m.Position, m.Path, note))
 			}
 		}
-		data["name"], data["matches"] = name, matches
-		runNumber("matched", len(matches))
-		if len(matches) == 0 {
-			lines = append(lines, fmt.Sprintf("%s is not on the search path", name))
-		}
-		for _, m := range matches {
-			word := "shadowed"
-			if m.Wins {
-				word = "runs"
-			}
-			note := ""
-			if m.AppAlias {
-				note = "  (Store app alias)"
-			}
-			lines = append(lines, fmt.Sprintf("%-12s  %3d  %s%s", word, m.Position, m.Path, note))
+		runNumber("matched", matched)
+		if len(programs) == 1 {
+			data["name"], data["matches"] = programs[0].Name, programs[0].Matches
+		} else {
+			data["programs"] = programs
+			runNumber("found", found)
+			runNumber("missing", len(programs)-found)
 		}
 		for _, f := range broken {
 			lines = append(lines, queryPathFolderLine(f))
@@ -120,6 +133,133 @@ func queryPath(ctx context.Context, args []string) (map[string]any, []string, er
 		return data, lines, causes.classify(errors.New("one or more folders of the search path could not be read"))
 	}
 	return data, lines, nil
+}
+
+// queryPathFind collects the matches of every program, reading each folder of
+// the search path once: with the name as the prefix for one program, whole for
+// several.
+func queryPathFind(ctx context.Context, folders []queryPathFolder, programs []*queryPathProgram, causes *causeKeeper) error {
+	want := map[string]bool{}
+	pattern := "*"
+	for _, p := range programs {
+		if !p.canScan {
+			continue
+		}
+		for _, n := range p.names {
+			want[strings.ToLower(n)] = true
+		}
+		if len(programs) == 1 {
+			pattern = p.Name + "*"
+		}
+	}
+	for _, f := range folders {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if f.State != "ok" || f.DuplicateOf != 0 {
+			continue
+		}
+		var found map[string]bool
+		scanned := false
+		if len(want) > 0 {
+			var serr error
+			found, serr = queryPathScanFolder(f.Folder, pattern, want)
+			scanned = serr == nil
+		}
+		for _, p := range programs {
+			candidates := p.names
+			if scanned && p.canScan {
+				candidates = nil
+				for _, n := range p.names {
+					if found[strings.ToLower(n)] {
+						candidates = append(candidates, n)
+					}
+				}
+			}
+			queryPathCheckNames(f, candidates, causes, &p.Matches)
+		}
+	}
+	return nil
+}
+
+func queryPathCanScan(name string) bool {
+	return !strings.ContainsRune(name, '~') &&
+		!strings.HasSuffix(name, ".") &&
+		!strings.HasSuffix(name, " ")
+}
+
+// queryPathScanFolder enumerates dir once with pattern and returns the
+// lowercase entry names present in want. Callers still Lstat each match so
+// size, time and reparse-point checks never trust stale directory entries.
+// Multiple names can share one scan by passing a broader pattern and want set.
+func queryPathScanFolder(dir, pattern string, want map[string]bool) (map[string]bool, error) {
+	if len(want) == 0 {
+		return nil, nil
+	}
+	pat, err := windows.UTF16PtrFromString(filepath.Join(dir, pattern))
+	if err != nil {
+		return nil, err
+	}
+	var fd windows.Win32finddata
+	r1, _, e1 := procQueryFindFirstFileExW.Call(
+		uintptr(unsafe.Pointer(pat)),
+		queryFindExInfoBasic,
+		uintptr(unsafe.Pointer(&fd)),
+		queryFindExSearchNameMatch,
+		0,
+		queryFindFirstExLargeFetch,
+	)
+	h := windows.Handle(r1)
+	if h == windows.InvalidHandle {
+		if errors.Is(e1, windows.ERROR_FILE_NOT_FOUND) {
+			return nil, nil
+		}
+		return nil, e1
+	}
+	defer windows.FindClose(h)
+	var found map[string]bool
+	for {
+		lower := strings.ToLower(windows.UTF16ToString(fd.FileName[:]))
+		if want[lower] {
+			if found == nil {
+				found = make(map[string]bool, len(want))
+			}
+			found[lower] = true
+			if len(found) == len(want) {
+				break
+			}
+		}
+		if err := windows.FindNextFile(h, &fd); err != nil {
+			if errors.Is(err, windows.ERROR_NO_MORE_FILES) {
+				break
+			}
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+func queryPathCheckNames(f queryPathFolder, names []string, causes *causeKeeper, matches *[]queryPathMatch) {
+	for _, n := range names {
+		full := filepath.Join(f.Folder, n)
+		// Lstat: a Store alias is a link that cannot be followed, and directory
+		// entry size/time can be stale for hard-linked or open files.
+		fi, serr := os.Lstat(full)
+		if serr != nil {
+			if !errors.Is(serr, os.ErrNotExist) {
+				causes.keep(serr)
+			}
+			continue
+		}
+		if fi.IsDir() {
+			continue
+		}
+		*matches = append(*matches, queryPathMatch{
+			Path: full, Position: f.Position, Wins: len(*matches) == 0,
+			SizeBytes: fi.Size(), ModifiedAt: queryTime(fi.ModTime()),
+			AppAlias: fi.Size() == 0 && strings.Contains(strings.ToLower(full), `\microsoft\windowsapps\`),
+		})
+	}
 }
 
 func queryPathFolderLine(f queryPathFolder) string {

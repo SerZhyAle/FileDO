@@ -199,24 +199,50 @@ cleans that folder. A folder below the root is the user's explicit choice and is
 **The MCP server** (FILEDO-1001, `mcp_server.go`, `mcp_run_windows.go`) is a third entry, not a verb: `main()`
 takes exactly `filedo mcp` before the banner, history and events (a folder of that name is `.\mcp` or `mcp info`).
 It speaks JSON-RPC on stdin/stdout, one message per line, in the `initialize` form (2025-11-25) and the current
-one (2026-07-28, version in `params._meta`). Each call is a child `filedo --json --stop-file <tmp> ..` with no
-stdin and at most 8 at once, because the run state belongs to one process. The server joins a kill-on-close job
-object first, so no child outlives it. Its fifteen functions are the allow list `mcpFuncs` (`mcp_tools.go`,
+one (2026-07-28, version in `params._meta`). An answer goes twice, as `structuredContent` and as its text in `content`; a script client sets
+`_meta["filedo/answerOnce"]: true` on a call and gets a one-line text instead (FILEDO-1637), except with `isError`.
+`initialize` and `server/discover` name the key in `capabilities.experimental`; `engine serve` sends one frame and needs
+no such key. A call is a child `filedo --json --stop-file <tmp> ..` with no
+stdin and at most 8 at once, because the run state belongs to one process; only the pure reads `exists` and
+`processes` (not its `modules` and `threads`) are answered inside the server, and so is a clean `list` of one
+local folder at depth 1 (FILEDO-1634, `list_session.go`, also in `engine serve`): a fixed drive, no reparse point
+on the way, at most 1,000 entries; anything else, every error included, is a child. The same rule holds for
+`read_text`, `file_info` and `checksum` of a small file (FILEDO-1604, FILEDO-1636, `session_file.go`, one code for
+`filedo mcp` and `engine serve`): at most 1 MiB read of a file and 4 MiB of a call; programs, folders, `--expect`
+and `--write` are a child, and a panic is left to one too. `archive extract` of named entries with `--text` or `--base64`
+(`read_archive` in `filedo mcp`, FILEDO-1662, `archive_session.go`) has the same limits for the bytes it unpacks, and an
+archive over 4 MiB is a child, because opening reads the whole list of entries; `read_archive` always carries one of the
+two flags, so it cannot write. Such a call leaves no history entry. Children are started ahead
+(`mcp_spare_windows.go`): two while working, one after 90 s without a child at work, none after 15 minutes
+(FILEDO-1556). The server joins a kill-on-close job
+object first, so no child outlives it. Its functions are the allow list `mcpFuncs` (`mcp_tools.go`,
 FILEDO-1002): command, path targets and parameter ids; types and texts come from `command-help.json`, and a
 parameter outside the row is -32602. A path is made absolute and every other value is glued to its flag
 (`--name=<v>`), so no value becomes an option, and a raw device path is refused;
-`permanent`, `no-undo`, wiping and disk operations are never in a row. Not in `catalog/commands.json` on purpose
+`permanent`, `no-undo`, wiping and disk operations are never in a row. `list` takes `links` and `exclude-hidden` as
+the command does (FILEDO-1635); a caller finds them in its schema. Not in `catalog/commands.json` on purpose
 until it has proved itself.
 
 **Call statistics** (`callstat/`, `scripts/call-statistics.ps1`) show where the time of a call goes: one local JSON
 line per `filedo` call and per `filedoserv` question, stages, waits and stack samples included. Off unless the PC
 switched it on with `call-statistics.ps1 on`. Mark a new stage with `callstat.Start`, flush with `callstat.Sync`;
-a word the command catalog does not know is never recorded, because it can be a name or a password.
+a word the command catalog does not know is never recorded, because it can be a name or a password. A hosted
+call is measured too, on purpose (FILEDO-1645): `FILEDO_STATE_DIR` does not move the lines, so one switch shows
+every call of the PC and `report` reads one folder. A host opts its child out with `FILEDO_CALL_STATISTICS=0` or
+moves the lines with `FILEDO_CALL_STATISTICS_DIR`.
 
 **The start of `filedo.exe` is paid by every call**, and scripts make thousands (FILEDO-1182). So nothing at package level
 compiles a pattern (`newLazyRegexp`), reads a file or loads a library; a value of the registry that every start needs is
 read with `regread/`, not with the registry package, which loads `advapi32.dll` (about 1 ms); a state file read at every
 start is plain lines, not JSON.
+
+**How long a small call takes is gated** (FILEDO-1638): `tests\check-speed-budget.ps1` times one-shot `exists`,
+`read-text` and `list` beside `cmd /c exit`, and the reads, lists, facts, hash, processes and small write of one
+`filedo mcp` and one `filedo engine serve` session beside their native equivalents, in alternating order
+(`tests\speedgate`, budgets in `tests\speed-budget.json`). A session limit grows with the control of the same run;
+unstable control rows give `INCONCLUSIVE` (exit 2). `-Short` takes a few seconds, on the real host only; the full
+form runs in `release.ps1` before the tag. `-ProveFailure` shows that a 20 ms delay in the session read (build tag
+`speedproof`) is refused. A new in-process answer lowers its row's budget to what it now measures.
 
 **Shared mechanisms every verb uses** (SP-0023 themes; build on them, never beside them):
 - **Stop** - `interrupt.go`. State is read through atomics, cleanups run outside the lock after the
@@ -272,7 +298,10 @@ start is plain lines, not JSON.
   `FILEDO_STATE_DIR` moves it and is the tests' seam (an overridden state root imports nothing unless
   `FILEDO_STATE_LEGACY=1` is set); the black-box harness points it at each test's
   working directory. history.json is written under a lock, atomically, only by a run that did something,
-  and a file that does not parse is kept as `history.json.corrupt-<time>`.
+  and a file that does not parse is kept as `history.json.corrupt-<time>`. A run with an undo id writes it at
+  once; any other run only appends a line to `history.pending.jsonl` beside it, without a flush, and a later run
+  folds the lines in once they are 10 s old or 512 KiB. Read the history through `readMergedHistory`, and make
+  a check of what a run recorded look in both files.
 - **Shared install folder** - copy and mkdir can use the directory FileDO runs from. Their
   creation guards keep the executable, deployed companions and install-side runtime files
   protected. Delete, wipe and mirror still use the existing protection for the whole folder.
@@ -292,8 +321,10 @@ start is plain lines, not JSON.
   `-Name` (it takes wildcards). The state changes are refused (exit 12, reason `switch-off`) before any script runs unless
   the owner's Settings switch (`HKCU\Software\FileDO`, `ShellCommandsRestricted` = 1) is on: the CLI only reads it, an
   agent never turns it on. When Hyper-V refuses `query vm` for lack of rights, the list comes from `filedoserv`
-  (operation `vms`, FILEDO-1107: an administrator question, noted and switched off with the others; the script is
-  `hvguests`; no name travels to the service for the list). A state change Hyper-V refuses goes to it as `vm-change`
+  (operation `vms`, FILEDO-1107: an administrator question, noted and switched off with the others; `hvguests.Read`
+  asks Hyper-V's WMI classes, about 0.1 s against over 3 s for the script (FILEDO-1558), and runs the script when
+  WMI fails or the order of disks or addresses is not certain; nothing is kept between questions; no name travels to
+  the service for the list). A state change Hyper-V refuses goes to it as `vm-change`
   (FILEDO-1440): guest name, change and wait; the script is `hvguests.ChangeScript`, the one the client runs. The
   service reads the switch of the calling account itself (`HKU\<sid>`, refusal `not-allowed`) - the client's check can
   be skipped by writing to the pipe - is off with `--no-admin-queries`, writes `vm-<change> asked` before it acts (no
@@ -671,7 +702,7 @@ before launch; `run.bat` keeps the console open on failure.
   through `env:`, must be `v` + a real `yyMMddHHmm` date whose commit is on `origin/main`, and there is no
   `0.0.0.0` fallback; the release becomes Latest only when its stamp is newer than the current Latest's.
   Every action is pinned by commit SHA (version in a comment), checkout does not persist the token, WiX is
-  `5.0.2`, Go is `1.26.12` with `GOTOOLCHAIN=local` and checked against `go.mod`, `govulncheck
+  `5.0.2`, Go is `1.27.4` with `GOTOOLCHAIN=local` and checked against `go.mod`, `govulncheck
   -mode=binary` reads every Go exe, and the Windows build job has `contents: read` - only a separate
   publish job, which runs no project code, may write the release. Bumping Go means `go.mod`'s toolchain
   line and the workflow's `go-version` together; the gate fails when they differ.
@@ -1402,8 +1433,10 @@ only, to keep this system preference outside package registry virtualization.
 (SP-0215 research; SP-0216 to SP-0219 build; SP-0220 documents). The pieces, so the next verb is one pass:
 
 - **The manifest is the source.** `docs/cli-commands.json` lists every command with its risk class, cold start,
-  time bound, options, exit codes and examples. `cmd/filedo/cli-commands.json` is its byte copy for `go:embed`
-  and `filedo_win.exe` embeds the docs file itself (`FileDOWpf.vbproj`); case C1 and the `internal-docs` step
+  time bound, options, exit codes and examples. `cmd/filedo/cli-commands.json` is its byte copy; `filedo.exe`
+  embeds the gzip copy beside it (`cli-commands.json.gz`, and `command-help.json.gz` for the help catalogue,
+  FILEDO-1643), written by `packaging/build-command-artifacts.ps1` and unpacked on first use
+  (`embedded_catalogs.go`). `filedo_win.exe` embeds the docs file itself (`FileDOWpf.vbproj`); case C1 and the `internal-docs` step
   hold the copies equal. A new command is a manifest row first.
 - **The front is Go** (`appcmd.go`, `appcmd_pipe_windows.go`): `main()` hands the command line to
   `appCommandMain` before anything loads; the manifest's verbs are reserved first words and win over a path
@@ -1550,7 +1583,7 @@ release, one tag, a companion binary, *not* a separate edition. Distributed on t
 - **Source root.** Four `cmd/<binary>/` mains (`filedo`, `filedo-check`, `filedo-fill`, `filedo-test`) +
   shared top-level packages `fileduplicates/`, `helpers/`, `fsx/`, `statedir/`. **Multi-module**: 4
   separate `go.mod`/`go.sum`, mixed `go` language lines (1.25.0 / 1.21) but **one toolchain**: the root
-  `go.mod`'s `toolchain go1.26.12` is what every channel builds with - `release.yml` installs it,
+  `go.mod`'s `toolchain go1.27.4` is what every channel builds with - `release.yml` installs it,
   `build.ps1` and `msix/build-msix.ps1` run go under `GOTOOLCHAIN=<pin>` (whatever Go is installed) and
   refuse to go on unless `go env GOVERSION` then reports the pin. Module path `filedo` (a frozen anchor).
 - **Version shape.** Separator-less `yyMMddHHmm` (e.g. `2606120121`) - a sortable 10-digit integer. Git

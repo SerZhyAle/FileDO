@@ -25,7 +25,7 @@ import (
 // Filter-and-act file pipelines (FILEDO-0330):
 //
 //	filedo select <root> [<list-filters...>] [--strict] [--detail-file <path> [--overwrite]]
-//	              [--yes] --then <archive|copy|move|delete|hash|replace-text> [<action-args...>]
+//	              [--yes] --then <archive|copy|move|delete|hash|replace-text|read-text|text-info> [<action-args...>]
 
 const maxSelectInlineItems = 50
 
@@ -58,14 +58,16 @@ type selectOpts struct {
 	overwrite  bool
 	yes        bool
 
-	action      string
-	dstDir      string
-	flat        bool
-	policy      ConflictPolicy
-	permanent   bool
-	archiveOpts *archiveOpts
-	hashOpts    *selectHashOpts
-	replaceOpts *replaceTextOpts
+	action       string
+	dstDir       string
+	flat         bool
+	policy       ConflictPolicy
+	permanent    bool
+	archiveOpts  *archiveOpts
+	hashOpts     *selectHashOpts
+	replaceOpts  *replaceTextOpts
+	readTextOpts *readTextOpts
+	textInfoOpts *textInfoOpts
 }
 
 type selectPreviewItem struct {
@@ -141,6 +143,10 @@ func canonicalSelectAction(word string) string {
 		return "hash"
 	case "replace-text", "text-replace", "treplace":
 		return "replace-text"
+	case "read-text", "readtext", "rtext":
+		return "read-text"
+	case "text-info", "textinfo", "tinfo":
+		return "text-info"
 	default:
 		return ""
 	}
@@ -192,7 +198,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 		return nil, err
 	}
 	if len(rightArgs) == 0 {
-		return nil, exitClassf(10, "select --then requires an action (archive, copy, move, delete, hash, or replace-text)")
+		return nil, exitClassf(10, "select --then requires an action (archive, copy, move, delete, hash, replace-text, read-text, or text-info)")
 	}
 
 	o := &selectOpts{
@@ -409,7 +415,7 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 	actionRest := rightArgs[1:]
 	action := canonicalSelectAction(actionWord)
 	if action == "" {
-		return nil, exitClassf(10, "select --then: unknown action %q (supported: archive, copy, move, delete, hash, replace-text)", actionWord)
+		return nil, exitClassf(10, "select --then: unknown action %q (supported: archive, copy, move, delete, hash, replace-text, read-text, text-info)", actionWord)
 	}
 	o.action = action
 
@@ -586,6 +592,20 @@ func parseSelectArgs(args []string, now time.Time) (*selectOpts, error) {
 			return nil, rerr
 		}
 		o.replaceOpts = ro
+
+	case "read-text":
+		ro, rerr := parseSelectReadTextArgs(actionRest)
+		if rerr != nil {
+			return nil, rerr
+		}
+		o.readTextOpts = ro
+
+	case "text-info":
+		to, terr := parseSelectTextInfoArgs(actionRest)
+		if terr != nil {
+			return nil, terr
+		}
+		o.textInfoOpts = to
 	}
 
 	return o, nil
@@ -634,6 +654,10 @@ func selectCheckAtomicCompatibility(o *selectOpts) error {
 	switch o.action {
 	case "hash":
 		return refuseAtomicOnReadOnly("select hash", "hashing matched files is read-only")
+	case "read-text":
+		return refuseAtomicOnReadOnly("select read-text", "reading matched text files is read-only")
+	case "text-info":
+		return refuseAtomicOnReadOnly("select text-info", "inspecting text encoding and line endings is read-only")
 	case "archive":
 		return refuseAtomicIrreversible("select archive", "archive creation already stages writes via partial files and keeps verified archives on partial source deletion")
 	case "delete", "move", "copy":
@@ -673,6 +697,16 @@ func handleSelectCommand(args []string, hl *HistoryLogger) error {
 		return rmErr
 	}
 	defer restoreModes()
+	if envNoRecycle() {
+		switch o.action {
+		case "delete", "move", "copy":
+			o.permanent = true
+		case "replace-text":
+			if o.replaceOpts != nil {
+				o.replaceOpts.noUndo = true
+			}
+		}
+	}
 
 	var detailPath string
 	if o.detailFile != "" {
@@ -741,7 +775,12 @@ func handleSelectCommand(args []string, hl *HistoryLogger) error {
 		return scan.causes.classify(fmt.Errorf("select aborted (--strict): %d unreadable folder(s) or entry(ies); nothing was modified", len(scan.unreadable)))
 	}
 
-	if gerr := refuseGuardrailPreflight("select "+o.action, int64(len(scan.matched)), scan.selectedBytes, activeGuardrails().scope()); gerr != nil {
+	scopeCaps := activeGuardrails().scope()
+	if o.action == "read-text" {
+		// read-text owns --max-bytes as a per-item/output budget (matching standalone read-text).
+		scopeCaps.MaxBytes = 0
+	}
+	if gerr := refuseGuardrailPreflight("select "+o.action, int64(len(scan.matched)), scan.selectedBytes, scopeCaps); gerr != nil {
 		return gerr
 	}
 
@@ -775,6 +814,10 @@ func handleSelectCommand(args []string, hl *HistoryLogger) error {
 		return runSelectHash(o, scan, detailPath, hl)
 	case "replace-text":
 		return runSelectReplaceText(o, scan, detailPath, hl)
+	case "read-text":
+		return runSelectReadText(o, scan, detailPath, hl)
+	case "text-info":
+		return runSelectTextInfo(o, scan, detailPath, hl)
 	default:
 		return exitClassf(10, "unsupported select action %q", o.action)
 	}
@@ -860,8 +903,7 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 		HasOlder: o.hasOlder, OlderCut: o.olderCut,
 	}
 
-	workers := workersForPaths(WorkloadMetadataWalk, absRoot)
-	werr := walkDirParallel(workers, walkDirTask{dir: absRoot, rel: "", depth: 1}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+	werr := walkDirParallelLazy(func() int { return workersForPaths(WorkloadMetadataWalk, absRoot) }, walkDirTask{dir: absRoot, rel: "", depth: 1}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 		if rerr != nil {
 			if leaveOutWindowsOwn(absRoot, task.dir) {
 				return nil, nil
@@ -900,7 +942,9 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 			if isExcluded(full) {
 				continue
 			}
-			fi, lerr := inspectLstat(full)
+			// The folder entry filters; a matched file is always asked,
+			// because move and delete act on it.
+			fi, lerr := inspectEntryInfo(de)
 			if lerr != nil {
 				localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
 				continue
@@ -923,6 +967,13 @@ func scanSelectFiles(o *selectOpts, excludePaths []string) (*selectScanResult, e
 
 			if !inspectrule.MatchName(o.names, name, relS) {
 				continue
+			}
+			if fi, lerr = inspectLstat(full); lerr != nil {
+				localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
+				continue
+			}
+			if isInspectReparseLink(full, fi) || !isInspectRegularFile(full, fi) {
+				continue // replaced since the folder was read
 			}
 			sz := fi.Size()
 			mt := fi.ModTime()
@@ -1743,6 +1794,19 @@ func resolveSelectTransferPlans(o *selectOpts, scan *selectScanResult) (dstRoot 
 	return dstTrim, plans, skippedIdentical, keptFiles, skippedOlder, skippedTie, conflicts, rbByVol, preview, detailSkip, nil
 }
 
+func selectLeftFiles(detailSkip []selectDetailItem) ([]leftFile, int64) {
+	var left []leftFile
+	var leftBytes int64
+	for _, d := range detailSkip {
+		if d.Status != "skipped" && d.Status != "kept" {
+			continue
+		}
+		left = append(left, leftFile{path: d.Path, size: d.SizeBytes})
+		leftBytes += d.SizeBytes
+	}
+	return left, leftBytes
+}
+
 func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl *HistoryLogger) error {
 	dstRoot, plans, _, keptFiles, skippedOlder, skippedTie, conflicts, rbByVol, preview, detailSkip, err := resolveSelectTransferPlans(o, scan)
 	if err != nil {
@@ -1861,6 +1925,9 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			runDetailFile(detailPath)
 		}
 		recordAtomicSuccess()
+		left, leftBytes := selectLeftFiles(detailSkip)
+		job, _ := openPolicyJob("select move", scan.absRoot, left)
+		job.Finish(copyJobCounts{skipped: int64(len(left)), skippedBytes: leftBytes})
 		fmt.Printf("Nothing moved (%d kept, %d older skipped, %d equal-mtime tie skipped).\n", keptFiles, skippedOlder, skippedTie)
 		return selectIncompleteErr(scan)
 	}
@@ -1933,11 +2000,24 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	seenCreatedDirs := make(map[string]bool)
 	actionCauses := &causeKeeper{}
 
+	// FILEDO-1770: `progress` stream with per-file entries (CLI-EVENT-STREAM rule 20).
+	left, leftBytes := selectLeftFiles(detailSkip)
+	job, listed := openPolicyJob("select move", scan.absRoot, left)
+	progressCounts := func() copyJobCounts {
+		return copyJobCounts{
+			done: movedFiles, doneBytes: movedBytes,
+			total: int64(len(plans)), totalBytes: plannedBytes,
+			skipped: int64(len(left)), skippedBytes: leftBytes,
+		}
+	}
+	job.Step(progressCounts, true)
+
 	for i, pl := range plans {
 		if guardBudgetStop()() {
 			stopped = true
 			status = "stopped"
 			for k := i; k < len(plans); k++ {
+				listed.ended(plans[k].src.Path, "skipped", plans[k].src.Size)
 				detailDoc.Items = append(detailDoc.Items, selectDetailItem{
 					Path: plans[k].src.Path, RelativePath: plans[k].rel, Destination: plans[k].dst,
 					SizeBytes: plans[k].src.Size, ModTime: formatUndoTime(plans[k].src.Mtime), Status: "skipped", Reason: "stopped",
@@ -1953,6 +2033,8 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		}
 		if merr := makeFolder(parent); merr != nil {
 			failedFiles++
+			listed.ended(pl.src.Path, "failed", pl.src.Size)
+			job.Step(progressCounts, true)
 			runItem("failed", pl.src.Path, merr.Error())
 			actionCauses.keep(merr)
 			if firstErr == nil {
@@ -1988,6 +2070,16 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		nextSeq++
 		seq := nextSeq
 		var itemErr error
+		var pf *fileProgress
+		fileSize := pl.src.Size
+		endFile := func(state string) {
+			if pf != nil {
+				pf.end(state, fileSize)
+				pf = nil
+			} else {
+				listed.ended(pl.src.Path, state, fileSize)
+			}
+		}
 
 		if pl.sameVolume && !pl.replace {
 			_ = j.recordEntry(undoJournalLine{
@@ -2081,13 +2173,25 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			if lerr != nil {
 				itemErr = lerr
 			} else {
-				partial, shaHex, sterr := copyFileStageVerified(pl.src.Path, pl.dst, srcInfo)
+				fileSize = srcInfo.Size()
+				pf = listed.start(pl.src.Path, fileSize)
+				stageLogged := false
+				partial, shaHex, sterr := copyFileStageOwned(pl.src.Path, pl.dst, srcInfo, func(partialPath string) {
+					stageLogged = true
+					_ = j.recordCompletions([]undoJournalLine{{
+						Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseIntent,
+						Src: pl.src.Path, Dst: pl.dst, PartialPath: partialPath, FileCount: 1,
+					}})
+				}, listed.onBytes(pf))
 				if sterr == nil && canUndo {
 					if shaHex, sterr = proveStagedCopy(partial, pl.src.Path, shaHex, srcInfo, false); sterr != nil {
 						partial.Abort()
 					}
 				}
 				if sterr != nil {
+					if stageLogged {
+						_ = j.recordCompletions([]undoJournalLine{{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted}})
+					}
 					itemErr = sterr
 				} else {
 					_ = j.recordEntry(undoJournalLine{
@@ -2095,6 +2199,7 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 						Src: pl.src.Path, Dst: pl.dst, Size: pl.src.Size,
 						Mtime: formatUndoTime(pl.src.Mtime), Mode: pl.src.Mode, FileCount: 1,
 						VolumeRoot: pl.src.VolumeRoot, DstVolumeRoot: pl.dstVolRoot, CopyBack: canUndo,
+						PartialPath: partial.PartialPath(),
 					})
 					var rec recycleRecord
 					if pl.replace && canUndo {
@@ -2158,6 +2263,8 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 
 		if itemErr != nil {
 			failedFiles++
+			endFile("failed")
+			job.Step(progressCounts, true)
 			runItem("failed", pl.src.Path, itemErr.Error())
 			actionCauses.keep(itemErr)
 			if firstErr == nil {
@@ -2176,6 +2283,8 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 
 		movedFiles++
 		movedBytes += pl.src.Size
+		endFile("done")
+		job.Step(progressCounts, true)
 		if pl.renamed {
 			renamedFiles++
 			runConflictItem("renamed", pl.origDst, pl.dst, string(ConflictRename), "destination existed; moved to numbered path")
@@ -2192,6 +2301,7 @@ func runSelectMove(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	if !stopped && failedFiles > 0 && status == "completed" {
 		status = moveStatusOnErr(movedFiles)
 	}
+	job.Finish(progressCounts())
 	_ = j.closeFinish(status, movedFiles, movedBytes, displacedBytes)
 
 	if isAtomicMode() && (firstErr != nil || stopped) {
@@ -2401,6 +2511,9 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			runDetailFile(detailPath)
 		}
 		recordAtomicSuccess()
+		left, leftBytes := selectLeftFiles(detailSkip)
+		job, _ := openPolicyJob("select copy", scan.absRoot, left)
+		job.Finish(copyJobCounts{skipped: int64(len(left)), skippedBytes: leftBytes})
 		fmt.Printf("Nothing copied (%d identical, %d kept, %d older skipped, %d equal-mtime tie skipped).\n",
 			skippedIdentical, keptFiles, skippedOlder, skippedTie)
 		return selectIncompleteErr(scan)
@@ -2474,11 +2587,24 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	seenCreatedDirs := make(map[string]bool)
 	actionCauses := &causeKeeper{}
 
+	// FILEDO-1770: `progress` stream with per-file entries (CLI-EVENT-STREAM rule 20).
+	left, leftBytes := selectLeftFiles(detailSkip)
+	job, listed := openPolicyJob("select copy", scan.absRoot, left)
+	progressCounts := func() copyJobCounts {
+		return copyJobCounts{
+			done: copiedFiles, doneBytes: copiedBytes,
+			total: int64(len(plans)), totalBytes: plannedBytes,
+			skipped: int64(len(left)), skippedBytes: leftBytes,
+		}
+	}
+	job.Step(progressCounts, true)
+
 	for i, pl := range plans {
 		if guardBudgetStop()() {
 			stopped = true
 			status = "stopped"
 			for k := i; k < len(plans); k++ {
+				listed.ended(plans[k].src.Path, "skipped", plans[k].src.Size)
 				detailDoc.Items = append(detailDoc.Items, selectDetailItem{
 					Path: plans[k].src.Path, RelativePath: plans[k].rel, Destination: plans[k].dst,
 					SizeBytes: plans[k].src.Size, Status: "skipped", Reason: "stopped",
@@ -2494,6 +2620,8 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		}
 		if merr := makeFolder(parent); merr != nil {
 			failedFiles++
+			listed.ended(pl.src.Path, "failed", pl.src.Size)
+			job.Step(progressCounts, true)
 			runItem("failed", pl.dst, merr.Error())
 			actionCauses.keep(merr)
 			if firstErr == nil {
@@ -2526,6 +2654,8 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 		srcInfo, serr := os.Lstat(pl.src.Path)
 		if serr != nil {
 			failedFiles++
+			listed.ended(pl.src.Path, "failed", pl.src.Size)
+			job.Step(progressCounts, true)
 			runItem("failed", pl.src.Path, serr.Error())
 			actionCauses.keep(serr)
 			if firstErr == nil {
@@ -2542,9 +2672,26 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			continue
 		}
 
-		partial, shaHex, sterr := copyFileStageVerified(pl.src.Path, pl.dst, srcInfo)
+		stageOp := undoOpCreate
+		if pl.replace {
+			stageOp = undoOpReplace
+		}
+		pf := listed.start(pl.src.Path, srcInfo.Size())
+		stageLogged := false
+		partial, shaHex, sterr := copyFileStageOwned(pl.src.Path, pl.dst, srcInfo, func(partialPath string) {
+			stageLogged = true
+			_ = j.recordCompletions([]undoJournalLine{{
+				Seq: seq, Op: stageOp, Phase: undoPhaseIntent,
+				Src: pl.src.Path, Dst: pl.dst, PartialPath: partialPath, FileCount: 1,
+			}})
+		}, listed.onBytes(pf))
 		if sterr != nil {
+			if stageLogged {
+				_ = j.recordCompletions([]undoJournalLine{{Seq: seq, Op: stageOp, Phase: undoPhaseAborted}})
+			}
 			failedFiles++
+			pf.end("failed", srcInfo.Size())
+			job.Step(progressCounts, true)
 			runItem("failed", pl.dst, sterr.Error())
 			actionCauses.keep(sterr)
 			if firstErr == nil {
@@ -2567,6 +2714,7 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 				Seq: seq, Op: undoOpReplace, Phase: undoPhaseIntent,
 				Src: pl.src.Path, Dst: pl.dst, Size: pl.dstSize,
 				Mtime: formatUndoTime(pl.dstMtime), Mode: pl.dstMode, FileCount: 1, VolumeRoot: pl.dstVolRoot,
+				PartialPath: partial.PartialPath(),
 			})
 			if canUndo {
 				rec, rerr := recycleWithLockRetry(nil, pl.dst)
@@ -2607,6 +2755,7 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			_ = j.recordEntry(undoJournalLine{
 				Seq: seq, Op: undoOpCreate, Phase: undoPhaseIntent,
 				Src: pl.src.Path, Dst: pl.dst, Size: srcInfo.Size(), FileCount: 1,
+				PartialPath: partial.PartialPath(),
 			})
 			if cerr := commitPartialWithLockRetry(nil, partial, pl.dst, fsx.ModTimeOf(srcInfo), false, nil); cerr != nil {
 				_ = j.recordEntry(undoJournalLine{Seq: seq, Op: undoOpCreate, Phase: undoPhaseAborted})
@@ -2631,6 +2780,8 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 
 		if itemErr != nil {
 			failedFiles++
+			pf.end("failed", srcInfo.Size())
+			job.Step(progressCounts, true)
 			runItem("failed", pl.dst, itemErr.Error())
 			actionCauses.keep(itemErr)
 			if firstErr == nil {
@@ -2646,6 +2797,8 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 			}
 			continue
 		}
+		pf.end("done", srcInfo.Size())
+		job.Step(progressCounts, true)
 		detailDoc.Items = append(detailDoc.Items, selectDetailItem{
 			Path: pl.src.Path, RelativePath: pl.rel, Destination: pl.dst,
 			SizeBytes: srcInfo.Size(), Status: "copied",
@@ -2655,6 +2808,7 @@ func runSelectCopy(o *selectOpts, scan *selectScanResult, detailPath string, hl 
 	if !stopped && failedFiles > 0 && status == "completed" {
 		status = moveStatusOnErr(copiedFiles)
 	}
+	job.Finish(progressCounts())
 	_ = j.closeFinish(status, copiedFiles, copiedBytes, displacedBytes)
 
 	if isAtomicMode() && (firstErr != nil || stopped) {

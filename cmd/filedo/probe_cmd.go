@@ -69,6 +69,17 @@ func parseProbeArgs(args []string) (*probeOpts, error) {
 				}
 				o.concurrency = n
 				continue
+			case "--port", "-port":
+				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
+				if err != nil {
+					return nil, err
+				}
+				v = strings.TrimSpace(v)
+				if !isAllASCIIDigits(v) {
+					return nil, exitClassf(10, "%s must be a port number in 1..65535, got %q", key, v)
+				}
+				positionals = append(positionals, v)
+				continue
 			}
 			if strings.HasPrefix(tok, "-") {
 				return nil, exitClassf(10, "unknown option %q for probe", tok)

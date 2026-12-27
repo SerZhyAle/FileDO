@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -133,9 +135,34 @@ func addName(names *[]string, more *int, name string) {
 
 var lookupLocal = windows.NewLazySystemDLL("sechost.dll").NewProc("LookupAccountSidLocalW")
 
-// accountName asks this computer only, so a domain that does not answer is never
-// waited for; an account it does not know is shown as its SID.
+// accountNames keeps the names Windows gave, for a resident process: asking is
+// most of the cost of the facts of one file. A renamed account shows its old name
+// for that long.
+var accountNames sync.Map // SID text -> knownAccount
+
+const accountNameTTL = time.Minute
+
+type knownAccount struct {
+	name  string
+	asked time.Time
+}
+
 func accountName(sid *windows.SID) string {
+	id := sid.String()
+	if known, ok := accountNames.Load(id); ok && time.Since(known.(knownAccount).asked) < accountNameTTL {
+		return known.(knownAccount).name
+	}
+	name, ok := askAccountName(sid)
+	if !ok {
+		return id
+	}
+	accountNames.Store(id, knownAccount{name: name, asked: time.Now()})
+	return name
+}
+
+// askAccountName asks this computer only, so a domain that does not answer is never
+// waited for; an account it does not know is shown as its SID.
+func askAccountName(sid *windows.SID) (string, bool) {
 	if lookupLocal.Find() == nil {
 		name, domain := make([]uint16, 257), make([]uint16, 257)
 		nameLen, domainLen := uint32(len(name)), uint32(len(domain))
@@ -146,10 +173,10 @@ func accountName(sid *windows.SID) string {
 			uintptr(unsafe.Pointer(&use)))
 		if ok != 0 && windows.UTF16ToString(name) != "" {
 			if d := windows.UTF16ToString(domain); d != "" {
-				return d + `\` + windows.UTF16ToString(name)
+				return d + `\` + windows.UTF16ToString(name), true
 			}
-			return windows.UTF16ToString(name)
+			return windows.UTF16ToString(name), true
 		}
 	}
-	return sid.String()
+	return "", false
 }

@@ -29,6 +29,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+. (Join-Path $root 'scripts\filedo-cli.ps1')
 
 if ($RenderOnly -and $Push) { Write-Host 'Choose either -RenderOnly or -Push.'; exit 1 }
 $stampDate = [datetime]::MinValue
@@ -43,6 +44,18 @@ function ConvertTo-ChocoVersion([string]$Stamp) {
     "$yy.$mmdd.$hhmm"
 }
 
+# choco.exe from PATH, else from its default folder: a session started before the install has no PATH entry.
+function Find-Choco {
+    $onPath = Get-Command choco -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($onPath) { return $onPath.Source }
+    foreach ($base in @($env:ChocolateyInstall, $(if ($env:ProgramData) { Join-Path $env:ProgramData 'chocolatey' }))) {
+        if (-not $base) { continue }
+        $exe = Join-Path $base 'bin\choco.exe'
+        if ([IO.File]::Exists($exe)) { return $exe }
+    }
+    return $null
+}
+
 $nuget = ConvertTo-ChocoVersion $Version
 $zip = "FileDO-$Version-windows-x64.zip"
 $url = "https://github.com/SerZhyAle/FileDO/releases/download/v$Version/$zip"
@@ -54,7 +67,7 @@ if ($LASTEXITCODE -ne 0 -or -not $releaseJson) { Write-Host "release v$Version c
 $assets = $releaseJson | ConvertFrom-Json
 $asset = @($assets.assets | Where-Object name -ceq $zip)
 if ($asset.Count -ne 1) { Write-Host "expected one release asset named $zip"; exit 2 }
-$sidecar = (Invoke-RestMethod "$url.sha256" -ErrorAction SilentlyContinue)
+try { $sidecar = Get-FileDoUrlText -Url "$url.sha256" } catch { $sidecar = $null }
 $sideHash = (([string]$sidecar).Trim() -split '\s+')[0].ToUpperInvariant()
 $digest = [string]$asset[0].digest
 if ($sideHash -notmatch '^[0-9A-F]{64}$' -or $digest -notmatch '^sha256:[0-9A-F]{64}$') {
@@ -66,7 +79,6 @@ if ($sideHash -ne $ghHash) { Write-Host "hash mismatch: sidecar $sideHash, githu
 
 $source = Join-Path $PSScriptRoot 'chocolatey'
 $out = Join-Path $root "temp\chocolatey\$Version\$([guid]::NewGuid().ToString('N'))"
-. (Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts\filedo-cli.ps1')
 New-FileDoDirectory -Path (Join-Path $out 'tools')
 $map = @{ '__NUGET_VERSION__' = $nuget; '__STAMP__' = $Version; '__URL64__' = $url; '__SHA256__' = $sideHash }
 foreach ($file in @('filedo.nuspec', 'tools\chocolateyinstall.ps1')) {
@@ -78,23 +90,20 @@ foreach ($file in @('filedo.nuspec', 'tools\chocolateyinstall.ps1')) {
 Write-Host "  rendered: $out (sha256 $sideHash)"
 if ($RenderOnly) { exit 0 }
 
-if (-not (Get-Command choco -ErrorAction SilentlyContinue)) { Write-Host "choco not found - rendered only"; exit 2 }
+$choco = Find-Choco
+if (-not $choco) { Write-Host "choco not found - rendered only"; exit 2 }
 Push-Location $out
 try {
-    choco pack filedo.nuspec | Out-Host
+    & $choco pack filedo.nuspec | Out-Host
     if ($LASTEXITCODE -ne 0) { Write-Host "choco pack exited $LASTEXITCODE"; exit 1 }
 } finally { Pop-Location }
 $nupkg = Join-Path $out "filedo.$nuget.nupkg"
 if (-not (Test-FileDoPath -Path $nupkg)) { Write-Host "missing $nupkg"; exit 1 }
 # PACKAGE-VERSIONING 0.13 B (P5, W4): read the version back from the produced package's own metadata.
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zipArchive = [IO.Compression.ZipFile]::OpenRead($nupkg)
-try {
-    $entry = $zipArchive.Entries | Where-Object { $_.FullName -eq 'filedo.nuspec' } | Select-Object -First 1
-    if (-not $entry) { Write-Host "filedo.nuspec missing inside $nupkg"; exit 1 }
-    $reader = [IO.StreamReader]::new($entry.Open())
-    try { [xml]$packed = $reader.ReadToEnd() } finally { $reader.Dispose() }
-} finally { $zipArchive.Dispose() }
+$nupkgEntries = @(Get-FileDoZipEntry -Path $nupkg)
+$nuspecText = Get-FileDoZipEntryText -Path $nupkg -Entry 'filedo.nuspec' -IgnoreCase -Listed $nupkgEntries
+if ($null -eq $nuspecText) { Write-Host "filedo.nuspec missing inside $nupkg"; exit 1 }
+[xml]$packed = $nuspecText
 $packedVersion = $packed.package.metadata.version
 if ($packedVersion -ne $nuget) { Write-Host "read-back mismatch: package says $packedVersion, expected $nuget"; exit 1 }
 Write-Host "  packed: $nupkg (read-back version $packedVersion)"
@@ -102,7 +111,7 @@ if (-not $Push) { exit 0 }
 
 # PACKAGE-VERSIONING 0.13 B (W2): refuse a pin that does not strictly exceed the last version on this channel.
 $feed = 'https://community.chocolatey.org/api/v2/'
-$listed = choco search filedo --exact --all-versions --limit-output --source $feed 2>&1
+$listed = & $choco search filedo --exact --all-versions --limit-output --source $feed 2>&1
 if ($LASTEXITCODE -ne 0) { Write-Host "community feed could not be read (exit $LASTEXITCODE)"; exit 2 }
 $published = @($listed | ForEach-Object { if ("$_" -match '^filedo\|(\d+(\.\d+){1,3})$') { [version]$Matches[1] } })
 if ($published.Count -gt 0) {
@@ -110,7 +119,7 @@ if ($published.Count -gt 0) {
     if ([version]$nuget -le $last) { Write-Host "refused: $nuget does not exceed published $last"; exit 1 }
 }
 
-choco push $nupkg --source https://push.chocolatey.org/ | Out-Host
+& $choco push $nupkg --source https://push.chocolatey.org/ | Out-Host
 if ($LASTEXITCODE -ne 0) { Write-Host "choco push exited $LASTEXITCODE"; exit 1 }
 Write-Host "  pushed $nupkg (moderation follows on chocolatey.org)"
 exit 0

@@ -1,20 +1,42 @@
 SZA.UIKIT VENDORED PACKAGE PROVENANCE
 PackageId: Sza.UiKit
-Version: 0.19.1
+Version: 0.19.2
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.19.1.nupkg
-RepositoryCommit: FMS_Win kit 0.19.1 (FMSWIN-1217 Settings reset command state re-evaluation and page search hit focus)
-Taken: 2026-12-24 (FILEDO-1409)
-SHA-256: 12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.UiKit.0.19.2.nupkg
+RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (FMS_Win kit 0.19.2, FMSWIN-1257 KitWindow minimum size clamped to the work area)
+Taken: 2026-12-27 (FILEDO-1776)
+SHA-256: 3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c
 
 SZA.EXCHANGEKIT VENDORED PACKAGE PROVENANCE (FILEDO-0451, used by filedo_commander only)
 PackageId: Sza.ExchangeKit
-Version: 0.8.0
+Version: 0.13.0
 TargetFramework: net10.0-windows7.0
 License: MIT
-Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.0.8.0.nupkg
-RepositoryCommit: FMS_Win kit 0.8.0 (FMSWIN-1211 public connection state, over FMSWIN-0981 session-replaced), packed 2026-12-24
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.ExchangeKit.0.13.0.nupkg
+RepositoryCommit: FMS_Win kit 0.13.0 (FMSWIN-1373 retained peers for sealedAccess, FMSWIN-1374 StrictListeningOn, FMSWIN-1375 mixed-account files, clipboard and command targets), packed 2026-12-27
 Dependencies: ZXing.Net 0.16.11, ZXing.Net.Bindings.Windows.Compatibility 0.16.16 (nuget.org)
-Taken: 2026-12-24 (FILEDO-1283)
-SHA-256: 55b49e90f12b047295d7a4e8506c9e7e5535280b1f6fc101f4bb36c1d601cc41
+Taken: 2026-12-27 (FILEDO-1764)
+SHA-256: c7b5a0fdcd21aad7ec862ade0d5b0131919a22e55a8da46aa6efc9c4fd58e846
+
+SZA.ACTIVATIONKIT VENDORED PACKAGE PROVENANCE (FILEDO-1754, used by filedo_wpf and filedo_commander)
+PackageId: Sza.ActivationKit
+Version: 26.1227.1030
+TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0)
+License: MIT
+Source: P:\WINDOWS\Streams_Player\packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg
+RepositoryCommit: d8716a0e718066cdd49170f1e8f227256501e0f5 (STRWIN-0683, packed 2026-12-27)
+Dependencies: none
+Taken: 2026-12-27 (FILEDO-1754)
+SHA-256: 33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8
+
+SZA.FILEENGINEKIT VENDORED PACKAGE PROVENANCE (FILEDO-1758, used by filedo_commander only)
+PackageId: Sza.FileEngineKit
+Version: 26.1227.1036
+TargetFramework: net10.0-windows7.0 (also ships net48, net8.0-windows7.0)
+License: MIT
+Source: P:\WINDOWS\FastMediaSorter_Lite\dist\nuget\Sza.FileEngineKit.26.1227.1036.nupkg
+RepositoryCommit: 1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0 (FMSWIN-1377, packed 2026-12-27, SIBLING-INVOCATION 0.7)
+Dependencies: none
+Taken: 2026-12-27 (FILEDO-1758)
+SHA-256: fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91

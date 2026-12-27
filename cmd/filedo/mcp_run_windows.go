@@ -41,6 +41,8 @@ func mcpJoinJob() error {
 // exit code. Its stdin is the null device, so no question can hang. err means there is no exit code at all. After
 // cancel is closed the child has mcpKillAfter to obey its stop file.
 func (s *mcpServer) runChild(args []string, cancel <-chan struct{}) ([]byte, int, error) {
+	s.childStarted()
+	defer s.childDone()
 	cmd, out, err := s.childFor(args)
 	if err != nil {
 		return nil, 0, err

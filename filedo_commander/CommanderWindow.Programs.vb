@@ -463,7 +463,7 @@ Partial Public Class CommanderWindow
         Dim other = If(If(c.OtherHost, OtherHost)?.View.Folder, "")
         If Not String.IsNullOrEmpty(other) AndAlso Directory.Exists(other) AndAlso
            Not Places.IsInsideArchive(other) AndAlso Not SecretPlace.IsInside(other) AndAlso
-           Not DevicePlace.IsDevicePath(other) AndAlso Not AddonPlace.IsAddonPath(other) Then
+           Not DevicePlace.IsDevicePath(other) AndAlso Not DevicePlace.IsListPath(other) AndAlso Not AddonPlace.IsAddonPath(other) Then
             Return other
         End If
         Return c.Folder
@@ -732,7 +732,7 @@ Partial Public Class CommanderWindow
     Private Shared Function IsVirtualProgramContext(c As ActionContext) As Boolean
         If c Is Nothing OrElse String.IsNullOrWhiteSpace(c.Folder) Then Return True
         Return Places.IsInsideArchive(c.Folder) OrElse SecretPlace.IsInside(c.Folder) OrElse
-               DevicePlace.IsDevicePath(c.Folder) OrElse AddonPlace.IsAddonPath(c.Folder)
+               DevicePlace.IsDevicePath(c.Folder) OrElse DevicePlace.IsListPath(c.Folder) OrElse AddonPlace.IsAddonPath(c.Folder)
     End Function
 
     ' Selection-fitting program functions for the right-click menu, grouped by installed program in table order,
@@ -1193,7 +1193,7 @@ Partial Public Class CommanderWindow
     Private Shared Function ResolveAssistantFolder(c As ActionContext) As String
         If c Is Nothing OrElse String.IsNullOrWhiteSpace(c.Folder) Then Return Nothing
         If Places.IsInsideArchive(c.Folder) OrElse SecretPlace.IsInside(c.Folder) OrElse
-           DevicePlace.IsDevicePath(c.Folder) OrElse AddonPlace.IsAddonPath(c.Folder) OrElse
+           DevicePlace.IsDevicePath(c.Folder) OrElse DevicePlace.IsListPath(c.Folder) OrElse AddonPlace.IsAddonPath(c.Folder) OrElse
            WorkingListStore.IsWorkingListPath(c.Folder) Then
             Return Nothing
         End If

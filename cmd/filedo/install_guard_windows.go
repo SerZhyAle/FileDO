@@ -13,6 +13,9 @@ var runningFileDOExecutable = sync.OnceValue(func() string {
 	if err != nil {
 		return ""
 	}
+	if id, err := pathIdentityOf(exe); err == nil && id.Final != "" {
+		return id.Final
+	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		return real
 	}

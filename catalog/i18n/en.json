@@ -228,6 +228,20 @@
       "whatItChanges": "It changes nothing itself. The commands it runs keep their own effects and their own safety checks. Ending stdin stops the server and its children.",
       "params": {}
     },
+    "engine.serve": {
+      "short": "Starts a resident stdio NDJSON engine session for Windows apps, with nohist defaults and idle shutdown.",
+      "summary": "Start a resident NDJSON engine session over private stdin and stdout pipes.",
+      "whatItDoes": "Reads UTF-8 NDJSON call frames carrying schemaVersion 1 from stdin and writes result frames to stdout while sending diagnostics to stderr. Fast read-only checks run in-process; other commands run in a child inside a kill-on-close job object with nohist enabled by default.",
+      "whenToUse": "Use it from a host program that makes many small FileDO calls without starting a new process for each call.",
+      "whatItChanges": "Opens no network port and requests no elevation. The commands called through it keep their own effects and safety checks. Ending stdin or reaching the idle timeout stops the session and its children.",
+      "params": {
+        "idle_timeout": {
+          "label": "Idle timeout",
+          "tooltip": "Stop the session after this long without requests.",
+          "help": "Positive Go duration (default 60s). When no request arrives within this time, the session exits cleanly with code 0."
+        }
+      }
+    },
     "info": {
       "short": "Shows a drive's, folder's or file's size, free space and file system. Changes nothing.",
       "summary": "Show device, folder, file or share information (with drive health counters on devices, link targets on symlinks/junctions, and optional --hash/--text probes on files).",
@@ -264,6 +278,21 @@
           "label": "Health counters only (health)",
           "tooltip": "Drive health counters only, without counting files.",
           "help": "The word health after a drive prints only its health counters and does not count files; add json for a machine-readable line."
+        },
+        "items-from": {
+          "label": "List file (--items-from)",
+          "tooltip": "A file that names the items, one per line.",
+          "help": "Reads the items from a UTF-8 file, one path per line; - reads them from standard input."
+        },
+        "only": {
+          "label": "Only these facts (--only)",
+          "tooltip": "Answer with these facts only (--only).",
+          "help": "A comma-separated list of answer fields such as size,modTime,version. A fact that is not asked for is not computed."
+        },
+        "allow-missing": {
+          "label": "Allow missing items (--allow-missing)",
+          "tooltip": "A missing item is an answer (--allow-missing).",
+          "help": "A missing item answers with exists: false and does not make the exit code non-zero."
         }
       }
     },
@@ -304,10 +333,25 @@
           "tooltip": "Keep matching folders and their subfolders when --exclude-dir would skip them (repeatable).",
           "help": "Override --exclude-dir for folders matching this name or relative-path glob (supports **) and everything below them; you can repeat it."
         },
+        "map-from": {
+          "label": "Pair manifest (--map-from)",
+          "tooltip": "Copy or move each source to its own exact destination, from a JSON Lines manifest.",
+          "help": "Read one {\"src\",\"dst\",\"expectSha256\"} object per line from a file, or - for standard input; the whole manifest is checked before anything is written."
+        },
+        "create-parents": {
+          "label": "Make missing folders (--create-parents)",
+          "tooltip": "Make the missing folders of every destination in the manifest.",
+          "help": "Without it a pair whose destination folder does not exist stops the run before it starts."
+        },
+        "verify-sha256": {
+          "label": "Check SHA-256 (--verify-sha256)",
+          "tooltip": "Compare the SHA-256 of every written file with its source.",
+          "help": "Hash each source before and each destination after; a difference fails that pair, and the answer carries the hashes."
+        },
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -366,7 +410,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -425,7 +469,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -484,7 +528,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -543,7 +587,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -602,7 +646,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -661,7 +705,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -687,6 +731,11 @@
       "whenToUse": "Use it to check that a copy or a backup is complete. You can also give it a rule, for example delete the older file of each matched pair, or the files in the source that also exist in the target.",
       "whatItChanges": "Without a delete rule it changes nothing. A delete rule shows how many files it will remove and asks first. Removed files go to the Recycle Bin and undo brings them back; with --permanent they are gone for good.",
       "params": {
+        "skip-online-only": {
+          "label": "Skip online-only files (--skip-online-only)",
+          "tooltip": "Do not open online-only cloud files (--skip-online-only).",
+          "help": "Leaves cloud files whose data is not on this disk unopened, so nothing is downloaded; they are listed and the run ends incomplete. A file named directly is still read."
+        },
         "strict": {
           "label": "Strict exit 1 (--strict)",
           "tooltip": "Strict exit 1 (--strict).",
@@ -790,6 +839,11 @@
       "whenToUse": "To clean up, you choose which copy is the original - the newest, the oldest, or the first or last name alphabetically - and whether the others are deleted or moved to a folder you name. It asks before each file, and compares each copy byte for byte with the one it keeps just before it goes.",
       "whatItChanges": "Until you ask it to delete or move the other copies, it changes nothing. A drive root and system folders always need a typed confirmation.",
       "params": {
+        "skip-online-only": {
+          "label": "Skip online-only files (--skip-online-only)",
+          "tooltip": "Do not open online-only cloud files (--skip-online-only).",
+          "help": "Leaves cloud files whose data is not on this disk unopened, so nothing is downloaded; they are listed and the run ends incomplete. A file named directly is still read."
+        },
         "action": {
           "label": "Action",
           "tooltip": "Action (values: `list, delete, move, archive-del`).",
@@ -825,7 +879,7 @@
     "backup": {
       "short": "Packs a folder, drive or share into one zip any program can open, named source-date-time: Photos-2611171652.zip.",
       "summary": "Pack a folder, drive or share into a zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or sealed .fd-sec archive, or verify an existing backup.",
-      "whatItDoes": "Packs a folder, a drive or a network share into one ordinary zip file that any zip program can open. FileDO looks at a sample of your data first to choose how hard to compress it. A plain zip may also be named .apk, .apks, .aab, .jar, .msix or .appx when to names such a file; the answer then says ZIP format (data.format = zip with --json). A sealed backup is always .fd-sec. Folders and files you name with --exclude-dir and --exclude-file stay out. A file another program holds or keeps changing is tried twice, then left out and listed; the backup is then published as incomplete and ends with exit code 2. The zip holds one entry for every folder as well as one for every file (a folder entry ends with /), so empty folders and folder dates come back; a program that counts files must leave the folder entries out (archive list --json marks them with dir).",
+      "whatItDoes": "Packs a folder, a drive or a network share into one ordinary zip file that any zip program can open. FileDO looks at a sample of your data first to choose how hard to compress it. A plain zip may also be named .apk, .apks, .aab, .jar, .msix or .appx when to names such a file; the answer then says ZIP format (data.format = zip with --json). A sealed backup is always .fd-sec. With --hash or --verified and --json, a run that produces one file also reports data.sha256, data.algorithm (sha256) and data.sizeBytes; when sec and keep-zip produce two files, those fields are omitted. Folders and files you name with --exclude-dir and --exclude-file stay out. A file another program holds or keeps changing is tried twice, then left out and listed; the backup is then published as incomplete and ends with exit code 2. The zip holds one entry for every folder as well as one for every file (a folder entry ends with /), so empty folders and folder dates come back; a program that counts files must leave the folder entries out (archive list --json marks them with dir).",
       "whenToUse": "Use it for a restorable copy in one file. The file is named after the source, then the date and time: Photos-2611171652.zip is a backup of the folder Photos made on 17 November 2026 at 16:52. By default it is written next to the folder; you can name another folder, and the zip gets the same kind of name there.",
       "whatItChanges": "It only reads the folder and writes the zip. For a whole drive it shows the size and asks first, and the Windows drive itself is refused.",
       "params": {
@@ -888,6 +942,11 @@
           "label": "Exclude file (--exclude-file)",
           "tooltip": "Leave out matching files by name or glob (repeatable).",
           "help": "Leaves out files that match this mask; you can repeat it."
+        },
+        "hash": {
+          "label": "Report SHA-256 (--hash)",
+          "tooltip": "Emit data.sha256, data.algorithm and data.sizeBytes in --json output for one produced file.",
+          "help": "Reports the SHA-256 digest, algorithm and byte size of the single produced archive in --json output (also done automatically with --verified); omitted when sec and keep-zip produce two files."
         }
       }
     },
@@ -910,7 +969,7 @@
     "archive": {
       "short": "Archive files with optional encryption, retention and verified deletion.",
       "summary": "Create a verified zip (.zip, .apk, .apks, .aab, .jar, .msix or .appx) or .fd-sec archive and optionally delete or wipe sources after proof.",
-      "whatItDoes": "Packs one or more files, folders or masks into a zip or .fd-sec archive, verifies every member, and can delete or wipe the originals only after verification passes. A plain zip may be named .zip, .apk, .apks, .aab, .jar, .msix or .appx; the answer then says ZIP format (data.format = zip with --json). A sealed archive is always .fd-sec. The words list, extract and add after archive are commands of their own (archive list, archive extract, archive add); a source with one of those names is written .\\list.",
+      "whatItDoes": "Packs one or more files, folders or masks into a zip or .fd-sec archive, verifies every member, and can delete or wipe the originals only after verification passes. A plain zip may be named .zip, .apk, .apks, .aab, .jar, .msix or .appx; the answer then says ZIP format (data.format = zip with --json). A sealed archive is always .fd-sec. With --hash or --verified and --json, a run that produces one file also reports data.sha256, data.algorithm (sha256) and data.sizeBytes; when sec and keep-zip produce two files, those fields are omitted. The words list, extract and add after archive are commands of their own (archive list, archive extract, archive add); a source with one of those names is written .\\list.",
       "whenToUse": "Use it to free space safely by archiving old folders with retention rules (gen or keep-days) and automatic cleanup.",
       "whatItChanges": "Creates the archive first via a partial file; sources are touched only if del or wipe is given and verification succeeds.",
       "params": {
@@ -987,7 +1046,12 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Reads the sources from a UTF-8 file, one path per line, as one run with one undo."
+          "help": "Reads the sources from a UTF-8 file, one path per line, as one run with one undo. Give - instead of a file to read the list from standard input."
+        },
+        "hash": {
+          "label": "Report SHA-256 (--hash)",
+          "tooltip": "Emit data.sha256, data.algorithm and data.sizeBytes in --json output for one produced file.",
+          "help": "Reports the SHA-256 digest, algorithm and byte size of the single produced archive in --json output (also done automatically with --verified); omitted when sec and keep-zip produce two files."
         }
       }
     },
@@ -997,7 +1061,28 @@
       "whatItDoes": "Reads a zip archive - a plain .zip or a package file such as .apk, .apks, .aab, .jar, .msix or .appx - and prints one line per entry: the uncompressed size, the compressed size, the CRC-32 checksum and the path. With --json the answer carries entryCount and an entries list with the path, the folder flag, both sizes, the checksum and the modification time of each entry.",
       "whenToUse": "Use it to see what a build output or a backup holds, and to find the exact entry name that archive extract needs, without unpacking anything.",
       "whatItChanges": "It only reads the archive. Nothing is unpacked and nothing is written. A sealed .fd-sec container is not a zip, and the command answers that the archive cannot be read.",
-      "params": {}
+      "params": {
+        "hash": {
+          "label": "Checksum of every entry (--hash)",
+          "tooltip": "Checksum of every entry (--hash).",
+          "help": "Puts a checksum on every file row: sha256 (default), sha384, sha512, sha1, md5 or crc32."
+        },
+        "read-entry": {
+          "label": "Entry to read (--read-entry)",
+          "tooltip": "Entry to read (--read-entry).",
+          "help": "Reads the entry with this name, or every entry a pattern with * or ? matches, as UTF-8 text in the same answer; you can repeat it."
+        },
+        "ignore-case": {
+          "label": "Ignore letter case (--ignore-case)",
+          "tooltip": "Ignore letter case (--ignore-case).",
+          "help": "Matches entry names without regard to letter case; an exact name still wins."
+        },
+        "encoding": {
+          "label": "Text encoding (--encoding)",
+          "tooltip": "Text encoding (--encoding).",
+          "help": "Reads the asked entries with this encoding instead of detecting it."
+        }
+      }
     },
     "archive.extract": {
       "short": "Takes entries, a selection or the whole of a zip archive out and checks every CRC-32.",
@@ -1006,6 +1091,21 @@
       "whenToUse": "Use it to pull one file out of a large archive - for example the base.apk of an .apks bundle - without unpacking the rest, or with --text to read several text entries from a zip archive in one call without creating temp files. archive list shows the entry names.",
       "whatItChanges": "It creates the file named by --out, and its folder if needed. An existing file is left alone and the command refuses (exit 10) unless --replace is given; with --replace the old file is removed, not sent to the Recycle Bin. The archive is only read. With to <dir> a name already taken is skipped, or with --replace the old file goes to the Recycle Bin; filedo undo removes what the run wrote. With --text nothing is written and no undo record is kept.",
       "params": {
+        "reject-links": {
+          "label": "Refuse link entries (--reject-links)",
+          "tooltip": "Refuse link entries (--reject-links).",
+          "help": "Writes nothing when a picked entry is a symbolic link or a reparse point."
+        },
+        "max-ratio": {
+          "label": "Expansion limit (--max-ratio)",
+          "tooltip": "Expansion limit (--max-ratio).",
+          "help": "Writes nothing when a picked entry, or all of them together, expands more than this many times."
+        },
+        "ignore-case": {
+          "label": "Ignore letter case (--ignore-case)",
+          "tooltip": "Ignore letter case (--ignore-case).",
+          "help": "Matches entry names without regard to letter case; an exact name still wins."
+        },
         "entry": {
           "label": "Entry path in the archive (--entry)",
           "tooltip": "Entry path in the archive (--entry).",
@@ -1212,7 +1312,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Confirms the whole selection with one typed WIPE. Protected items are refused."
+          "help": "Confirms the whole selection with one typed WIPE. Protected items are refused. Give - instead of a file to read the list from standard input."
         }
       }
     },
@@ -1226,12 +1326,22 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the items to delete from a UTF-8 text file, one path per line."
+          "help": "Take the items to delete from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "empty-only": {
           "label": "Only empty folders (--empty-only)",
           "tooltip": "Remove a folder only if nothing is in it.",
           "help": "Removes the named folders only if they are empty at that moment and touches nothing inside the others; with one that is not empty the exit code is 10."
+        },
+        "allow-missing": {
+          "label": "Allow missing items (--allow-missing)",
+          "tooltip": "Skip missing items or empty patterns instead of failing.",
+          "help": "Reports missing paths or unmatched masks as skippedMissing and exits 0; protected roots and reparse points are still refused. Aliases: --if-exists, --ignore-missing."
+        },
+        "contents-only": {
+          "label": "Delete folder contents only (--contents-only)",
+          "tooltip": "Remove a folder's immediate children and keep the folder itself.",
+          "help": "Deletes the immediate children of each target folder (via the Recycle Bin unless --permanent is passed) while leaving the folder itself in place. Cannot be combined with --empty-only."
         }
       }
     },
@@ -1252,10 +1362,20 @@
           "tooltip": "Always keep this many newest items.",
           "help": "--keep-newest: Always keep this many newest items."
         },
+        "max-files": {
+          "label": "Max files (--max-files)",
+          "tooltip": "Remove the oldest items until at most this many remain.",
+          "help": "--max-files: Remove the oldest items until at most this many remain."
+        },
         "max-size": {
           "label": "Max total size (--max-size)",
           "tooltip": "Remove the oldest items until the folder fits this size.",
           "help": "--max-size: Remove the oldest items until the folder fits this size."
+        },
+        "sort": {
+          "label": "Order by (--sort)",
+          "tooltip": "Order items by modification time (mtime) or name (name).",
+          "help": "--sort: Order items by modification time (mtime, default) or filename (name, lowest removed first)."
         },
         "units": {
           "label": "Folders as units (--units)",
@@ -1295,7 +1415,13 @@
       "whatItDoes": "Creates one or several folder paths along with every missing parent folder and prints a single answer line listing what was created and what was already there. Existing files at a path or parent, drive and share roots, reparse points, and protected system folders are refused before anything changes.",
       "whenToUse": "Use it in scripts, chains, or plans to prepare output, scratch, or evidence folders with FileDO's uniform --json output, path-safety guards, and undo support.",
       "whatItChanges": "Creates only the missing folders on disk and records an undo run that removes created folders if they are still empty, unless --no-undo or --permanent is given.",
-      "params": {}
+      "params": {
+        "items-from": {
+          "label": "List file of items (--items-from)",
+          "tooltip": "Read the items from a UTF-8 file, one path per line.",
+          "help": "Take the folders to create from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
+        }
+      }
     },
     "link": {
       "short": "Makes a junction or a symbolic link with a preview and a numbered undo run.",
@@ -1459,10 +1585,25 @@
           "tooltip": "Replace existing.",
           "help": "Overwrite destination files that differ; the old files go to the Recycle Bin (default: off)."
         },
+        "map-from": {
+          "label": "Pair manifest (--map-from)",
+          "tooltip": "Copy or move each source to its own exact destination, from a JSON Lines manifest.",
+          "help": "Read one {\"src\",\"dst\",\"expectSha256\"} object per line from a file, or - for standard input; the whole manifest is checked before anything is written."
+        },
+        "create-parents": {
+          "label": "Make missing folders (--create-parents)",
+          "tooltip": "Make the missing folders of every destination in the manifest.",
+          "help": "Without it a pair whose destination folder does not exist stops the run before it starts."
+        },
+        "verify-sha256": {
+          "label": "Check SHA-256 (--verify-sha256)",
+          "tooltip": "Compare the SHA-256 of every written file with its source.",
+          "help": "Hash each source before and each destination after; a difference fails that pair, and the answer carries the hashes."
+        },
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Take the source items from a UTF-8 text file, one path per line."
+          "help": "Take the source items from a UTF-8 text file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "keep-folder-dates": {
           "label": "Keep folder dates (--keep-folder-dates)",
@@ -1523,7 +1664,12 @@
         "items-from": {
           "label": "Folders from a list (--items-from)",
           "tooltip": "Read the folders from a UTF-8 file, one path per line.",
-          "help": "Take the folders from a UTF-8 text file, one path per line; each entry of the answer names its folder."
+          "help": "Take the folders from a UTF-8 text file, one path per line; each entry of the answer names its folder. Give - instead of a file to read the list from standard input."
+        },
+        "queries-from": {
+          "label": "Queries from a manifest (--queries-from)",
+          "tooltip": "Run several listings with their own roots and filters from a UTF-8 JSON manifest or stdin (-).",
+          "help": "Read {\"queries\":[..]} from a UTF-8 JSON file or - for standard input; each entry takes path or paths plus optional list filters and returns its own result. Malformed manifests refuse before any listing; a failed query is named while the rest still answer."
         },
         "full-walk": {
           "label": "Read the disk (--full-walk)",
@@ -1610,17 +1756,42 @@
           "tooltip": "List folder links and file links too, without entering them (--links).",
           "help": "Also list links to folders and files with their targets, without entering them (default: only count them)."
         },
+        "exclude-path": {
+          "label": "Leave out paths (--exclude-path)",
+          "tooltip": "Leave out what matches a path below the listed folder (--exclude-path).",
+          "help": "Leave out files, and folders with all they hold, whose path below the listed folder matches this pattern; repeat for more paths. The disk is read, not the index."
+        },
+        "summary-only": {
+          "label": "Totals only (--summary-only)",
+          "tooltip": "Give the totals without the list of files (--summary-only).",
+          "help": "Give the totals and the unreadable entries without the list of files (default: off)."
+        },
+        "hash": {
+          "label": "Checksum of each file (--hash)",
+          "tooltip": "Put a checksum on every file row (--hash) (values: `sha256, sha384, sha512, sha1, md5, crc32`).",
+          "help": "Add the checksum of every listed file (default algorithm: sha256). Each file is read in full; one that cannot be read is named as unreadable. Not with --summary-only."
+        },
+        "fingerprint": {
+          "label": "Tree fingerprint (--fingerprint)",
+          "tooltip": "Compute a versioned fp1: SHA-256 fingerprint over the sorted matched rows (--fingerprint).",
+          "help": "Emit a versioned fp1: SHA-256 over the sorted rows (root, rel, sizeBytes, modTimeUtcTicks), or (root, rel, hash) with --hash. Honours --exclude-path and works with --summary-only (including with --hash); omitted when the listing is incomplete. Blind spot: the plain size and mtime form cannot see a restore or an in-place edit that restores both values, and is marked weak on FAT/exFAT and network shares - use --hash there."
+        },
         "exclude-hidden": {
           "label": "Leave out hidden (--exclude-hidden)",
           "tooltip": "Leave out hidden files and folders (--exclude-hidden).",
           "help": "Do not list or count items with the Hidden attribute; the disk is read, not the index (default: off)."
+        },
+        "recursive": {
+          "label": "Include subfolders (--recursive)",
+          "tooltip": "Compatibility switch; list already walks subfolders by default (--recursive).",
+          "help": "Accepted for compatibility with standard tools; list already walks subfolders unless --depth limits it."
         }
       }
     },
     "select": {
       "short": "Filter files by rules and run an action on the matches.",
-      "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text).",
-      "whatItDoes": "Scans a folder using list filters (--name, --newer, --older, --min-size, --max-size, --depth, --limit) and passes matched paths to --then archive, copy, move, delete, hash or replace-text.",
+      "summary": "Filter files under a root folder by pattern, age, size and depth, then run --then action (archive, copy, move, delete, hash, replace-text, read-text, text-info).",
+      "whatItDoes": "Scans a folder using list filters (--name, --newer, --older, --min-size, --max-size, --depth, --limit) and passes matched paths to --then archive, copy, move, delete, hash, replace-text, read-text or text-info.",
       "whenToUse": "Use it for targeted bulk housekeeping, such as archiving old logs or hashing files above a size threshold.",
       "whatItChanges": "Depends on the chosen --then action; with --dry-run it only reports the matched items without writing.",
       "params": {
@@ -1691,8 +1862,8 @@
         },
         "then": {
           "label": "Action to run (--then)",
-          "tooltip": "Action to run (--then) (values: `archive, copy, move, delete, hash, replace-text`).",
-          "help": "The action for the matched files: archive, copy, move, delete, hash or replace-text; it is required."
+          "tooltip": "Action to run (--then) (values: `archive, copy, move, delete, hash, replace-text, read-text, text-info`).",
+          "help": "The action for the matched files: archive, copy, move, delete, hash, replace-text, read-text or text-info; it is required."
         }
       }
     },
@@ -1706,7 +1877,7 @@
         "items-from": {
           "label": "Paths from a list (--items-from)",
           "tooltip": "Read the paths from a UTF-8 file, one per line.",
-          "help": "Reads the paths to check from a UTF-8 file, one path per line."
+          "help": "Reads the paths to check from a UTF-8 file, one path per line. Give - instead of a file to read the list from standard input."
         },
         "resolve": {
           "label": "Real path (--resolve)",
@@ -1867,26 +2038,36 @@
       "params": {}
     },
     "process.stop": {
-      "short": "Stops one verified local process by PID with a name or start-time guard.",
-      "summary": "Stop one verified local process (or its descendant tree with --tree) after pinning its handle and checking identity and safety guards.",
-      "whatItDoes": "Pins the target process handle first, checks that it is not self, a Windows system process, or another user's process, verifies --name or --started on the open handle, tries WM_CLOSE for windowed apps during --wait, and terminates only when --force is passed. Name-only calls are refused with exit 10 while listing every matching running process.",
-      "whenToUse": "Use it to stop one specific runaway or stuck local process without risking sibling instances or recycled PIDs. Run with --dry-run first to inspect the exact target.",
-      "whatItChanges": "Terminates the verified local process (and its descendants only with --tree). Unsaved work in that process may be lost.",
+      "short": "Stops verified local processes by PID with a name or start-time guard.",
+      "summary": "Stop one or more verified local processes (or their descendant trees with --tree) after pinning each handle and checking identity and safety guards.",
+      "whatItDoes": "Pins each target process handle first, checks that it is not self, a Windows system process, or another user's process, verifies --name or single-PID --started on the open handle, tries WM_CLOSE for windowed apps during --wait, terminates only when --force is passed, and optionally waits --settle after targets exit. Name-only calls are refused with exit 10 while listing every matching running process. With --name plus --path-under or --cmdline-contains, --pid may be left out.",
+      "whenToUse": "Use it to stop specific runaway or stuck local processes without risking sibling instances or recycled PIDs. Run with --dry-run first to inspect the exact targets.",
+      "whatItChanges": "Terminates the verified local processes (and their descendants only with --tree). Unsaved work in those processes may be lost.",
       "params": {
         "pid": {
           "label": "Process id (--pid)",
-          "tooltip": "Target process id (--pid, required to stop, min 1).",
-          "help": "Required positive integer PID of the exact local process to stop. Requires at least one identity guard (--name or --started) alongside --pid."
+          "tooltip": "Target process id (--pid, repeatable, required to stop, min 1).",
+          "help": "Required positive integer PID of each local process to stop. May be repeated; duplicate PIDs are deduplicated. Requires at least one identity guard (--name or single-PID --started)."
         },
         "name": {
           "label": "Expected name (--name)",
-          "tooltip": "Expected executable name (--name) checked on the open handle.",
-          "help": "Executable file name guard (case-insensitive). At least one of --name or --started is required alongside --pid to guard against PID reuse (both may be given). Without --pid, lists matches and refuses with exit 10."
+          "tooltip": "Expected executable name (--name, repeatable) checked on each open handle.",
+          "help": "Executable file name guard (case-insensitive). May be repeated to accept any of the listed names. At least one of --name or single-PID --started is required alongside --pid to guard against PID reuse. Without --pid, lists matches and refuses with exit 10."
         },
         "started": {
           "label": "Expected start time (--started)",
-          "tooltip": "Expected RFC3339 start time (--started) checked on the open handle.",
-          "help": "RFC3339 or RFC3339Nano start timestamp guard against PID reuse. At least one of --name or --started is required alongside --pid (both may be given)."
+          "tooltip": "Expected RFC3339 start time (--started, single --pid only) checked on the open handle.",
+          "help": "RFC3339 or RFC3339Nano start timestamp guard against PID reuse. Allowed only with a single --pid; use --name for multiple PIDs."
+        },
+        "path-under": {
+          "label": "Only inside folder (--path-under)",
+          "tooltip": "Stop only processes whose program file is inside this folder (--path-under, repeatable).",
+          "help": "Folder that limits the targets; a drive or share root is refused, even with --force. With --name and no --pid it selects the targets itself. Processes outside it are reported as skipped-path."
+        },
+        "cmdline-contains": {
+          "label": "Command line text (--cmdline-contains)",
+          "tooltip": "Stop only processes whose command line contains this text (--cmdline-contains).",
+          "help": "Text the command line must contain, ignoring case. With --name and no --pid it selects the targets itself. Other processes are reported as skipped-cmdline."
         },
         "tree": {
           "label": "Stop descendants (--tree)",
@@ -1900,8 +2081,18 @@
         },
         "wait": {
           "label": "Close wait (--wait)",
-          "tooltip": "Time to wait for polite close (--wait, 100ms..60s, default 3s).",
-          "help": "Duration to wait after posting WM_CLOSE before reporting still-running or forcing."
+          "tooltip": "Time to wait for polite close (--wait [<dur>], 100ms..60s; bare --wait = 5s, omitted = 3s).",
+          "help": "Duration to wait after posting WM_CLOSE before reporting still-running or forcing. Pass bare --wait for 5s, --wait <dur> for 100ms..60s, or omit for 3s."
+        },
+        "settle": {
+          "label": "Settle wait (--settle)",
+          "tooltip": "Interruptible post-stop settle wait after targets exit (--settle <dur>, 0..60s).",
+          "help": "Optional duration (0 to 60s) to wait once after eligible targets exit so ports or file handles finish releasing. Skipped on --dry-run."
+        },
+        "allow-missing": {
+          "label": "Allow missing PIDs (--allow-missing)",
+          "tooltip": "Treat missing or already-exited PIDs as already-gone instead of failing (--allow-missing).",
+          "help": "When set, missing or already-exited target PIDs report already-gone in results[] and allow exit 0 when no other target failed or was refused."
         }
       }
     },
@@ -2028,7 +2219,22 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Use the same selection to check a written checksum list. Names are relative to the shared parent on each volume."
+          "help": "Use the same selection to check a written checksum list. Names are relative to the shared parent on each volume. Give - instead of a file to read the list from standard input."
+        },
+        "skip-online-only": {
+          "label": "Skip online-only files (--skip-online-only)",
+          "tooltip": "Do not open online-only cloud files (--skip-online-only).",
+          "help": "Leaves cloud files whose data is not on this disk unopened, so nothing is downloaded; they are listed and the run ends incomplete. A file named directly is still read."
+        },
+        "expect-from": {
+          "label": "Expected sums from a file (--expect-from)",
+          "tooltip": "Expected values from a file (--expect-from).",
+          "help": "Compares every file with a \"<checksum>  <path>\" line of this file (- is standard input). A difference, a missing file or a file without a line gives a non-zero exit code."
+        },
+        "eol": {
+          "label": "Line endings (--eol)",
+          "tooltip": "Hash CRLF as LF (--eol).",
+          "help": "With --eol lf every CRLF pair is hashed as LF. Without it the checksum is of the bytes on disk."
         }
       }
     },
@@ -2113,6 +2319,11 @@
           "label": "Keep line breaks as given (--literal-newlines)",
           "tooltip": "Write the line breaks of the new text exactly as given (--literal-newlines).",
           "help": "Nothing is converted or added. Not for a regex replacement, --delete-lines or --plan."
+        },
+        "summary": {
+          "label": "Counts only (--summary)",
+          "tooltip": "Leave the changed lines out of the answer (--summary).",
+          "help": "The answer names every file and its counts without the before and after text. Also spelled --no-hunks."
         }
       }
     },
@@ -2162,6 +2373,11 @@
           "label": "Text encoding (--encoding)",
           "tooltip": "Text encoding (--encoding).",
           "help": "Reads the files in this encoding, such as utf-8 or windows-1251; the default is automatic detection."
+        },
+        "skip-online-only": {
+          "label": "Skip online-only files (--skip-online-only)",
+          "tooltip": "Do not open online-only cloud files (--skip-online-only).",
+          "help": "Leaves cloud files whose data is not on this disk unopened, so nothing is downloaded; they are listed and the run ends incomplete. A file named directly is still read."
         }
       }
     },
@@ -2212,15 +2428,60 @@
           "tooltip": "Leave the line endings as they are in the file.",
           "help": "Keeps CRLF, LF and CR in the text as they are in the file."
         },
+        "if-exists": {
+          "label": "Missing file is not an error (--if-exists)",
+          "tooltip": "A file that is not there gets a row, exit code 0 (--if-exists).",
+          "help": "A missing file answers with exists: false and status: missing instead of exit code 11; a file that cannot be read is still an error. Also spelled --allow-missing."
+        },
+        "include-stat": {
+          "label": "Time and kind (--include-stat)",
+          "tooltip": "Add modTime and kind to the answer (--include-stat).",
+          "help": "Adds the last change time (modTime) and the kind of each file read, next to its size."
+        },
         "only": {
           "label": "Text or lines only (--only)",
           "tooltip": "Put only the text or only the lines into the JSON answer (--only text|lines).",
           "help": "The JSON answer holds the file twice, as text and as numbered lines. Choose one to make it about half as long."
         },
+        "from-dir": {
+          "label": "Files of a folder (--from-dir)",
+          "tooltip": "Read every matching file under a folder (--from-dir <dir>).",
+          "help": "Walks the folder and reads its files into data.parts, in path order. Repeat it for several folders. Not together with file paths or --items-from. data.truncated and data.skipped say what a limit left out."
+        },
+        "name": {
+          "label": "File name pattern (--name)",
+          "tooltip": "Read only files that match (--name <glob>).",
+          "help": "A glob such as *.md; repeat it for several patterns. Only with --from-dir."
+        },
+        "exclude-dir": {
+          "label": "Skip folders (--exclude-dir)",
+          "tooltip": "Leave out folders that match (--exclude-dir <glob>).",
+          "help": "A name or glob such as node_modules; repeatable. Only with --from-dir."
+        },
+        "exclude-file": {
+          "label": "Skip files (--exclude-file)",
+          "tooltip": "Leave out files that match (--exclude-file <glob>).",
+          "help": "A name or glob such as *.log; repeatable. Only with --from-dir."
+        },
+        "exclude-hidden": {
+          "label": "Skip hidden items (--exclude-hidden)",
+          "tooltip": "Leave out hidden files and folders.",
+          "help": "Files and folders with the hidden attribute are not read. Only with --from-dir."
+        },
+        "depth": {
+          "label": "Folder depth (--depth)",
+          "tooltip": "How many levels to walk (--depth <N>).",
+          "help": "1 reads only the files of the folder itself; 0 means no limit. Only with --from-dir."
+        },
+        "max-file-bytes": {
+          "label": "Size limit per file (--max-file-bytes)",
+          "tooltip": "Refuse a file larger than this (--max-file-bytes <size>).",
+          "help": "A larger file is named in data.parts with its error, and the others are still read. Only with --from-dir."
+        },
         "items-from": {
           "label": "Files from a list (--items-from)",
           "tooltip": "Read the names of the files from a UTF-8 file, one per line.",
-          "help": "One path per line, UTF-8, for more files than fit on a command line. --lines, --head and --tail apply to every file of the list, and --max-bytes to all of them together."
+          "help": "One path per line, UTF-8, for more files than fit on a command line. --lines, --head and --tail apply to every file of the list, and --max-bytes to all of them together. Give - instead of a file to read the list from standard input."
         }
       }
     },
@@ -2275,6 +2536,16 @@
           "label": "Input is base64 (--base64)",
           "tooltip": "The input is base64 of the bytes to write.",
           "help": "Decodes the input and writes the bytes as they are, for binary content."
+        },
+        "create-parents": {
+          "label": "Make missing folders (--create-parents)",
+          "tooltip": "Make the missing folders of the file (--create-parents, -p).",
+          "help": "Creates the missing parent folders after every target is checked. Without it a missing folder is refused."
+        },
+        "if-changed": {
+          "label": "Skip identical files (--if-changed)",
+          "tooltip": "Leave a file with the same bytes alone (--if-changed).",
+          "help": "A file that already holds exactly these bytes is not written and keeps its time. A file with other content still needs --replace."
         },
         "writes-from": {
           "label": "Manifest of files (--writes-from)",
@@ -2399,6 +2670,11 @@
           "label": "Overwrite list (--overwrite)",
           "tooltip": "Allow replacing an existing --list-out file (--overwrite).",
           "help": "Permits replacing an existing file at --list-out instead of failing."
+        },
+        "skip-online-only": {
+          "label": "Skip online-only files (--skip-online-only)",
+          "tooltip": "Do not open online-only cloud files (--skip-online-only).",
+          "help": "Leaves cloud files whose data is not on this disk unopened, so nothing is downloaded; they are listed and the run ends incomplete. A file named directly is still read."
         }
       }
     },
@@ -2441,13 +2717,23 @@
         },
         "pid": {
           "label": "Wait for PID exit (--pid)",
-          "tooltip": "Wait for PID exit (--pid) (min 1).",
-          "help": "Waits until the process with this ID ends; with a file condition, the first of the two ends the wait."
+          "tooltip": "Wait for PID exit (--pid, repeatable) (min 1).",
+          "help": "Waits until the process ID(s) end; repeat --pid for multiple processes (default waits for all; use --any for the first to end). With a file condition, whichever happens first ends the wait."
+        },
+        "any": {
+          "label": "Any PID exits (--any)",
+          "tooltip": "With --pid, finish as soon as any listed PID exits (--any).",
+          "help": "With multiple --pid values, succeeds when the first listed process exits (or is already gone with --allow-missing)."
+        },
+        "all": {
+          "label": "All PIDs exit (--all)",
+          "tooltip": "With --pid, wait until every listed PID exits (--all, default). With --contains alone, alias for --from-start.",
+          "help": "With multiple --pid values, waits until every listed process exits (the default). When paired with --contains alone (or with one --pid), acts as a backward-compatible alias for --from-start."
         },
         "allow-missing": {
           "label": "Accept a missing PID as exited (--allow-missing)",
           "tooltip": "A PID that is not running counts as already exited (--allow-missing, with --pid).",
-          "help": "With --pid, counts a process that is not running as already ended; the default is an error."
+          "help": "With --pid, counts any process that is not running as already-gone instead of failing with exit 11."
         },
         "device": {
           "label": "Device (--device)",
@@ -2461,8 +2747,8 @@
         },
         "for": {
           "label": "Delay (--for)",
-          "tooltip": "A plain delay with no condition (--for, min 1ms).",
-          "help": "Waits this long and exits 0; takes no path, condition, --timeout or --poll."
+          "tooltip": "A plain delay with no condition (--for, min 0ms).",
+          "help": "Waits this long and exits 0 (0s, 0ms, or 0 returns immediately as a no-op); takes no path, condition, --timeout or --poll."
         },
         "poll": {
           "label": "Poll interval (--poll)",
@@ -2488,6 +2774,16 @@
           "label": "Probe timeout (--probe-timeout)",
           "tooltip": "Per-attempt TCP connect timeout (--probe-timeout, min 1ms).",
           "help": "Limits each TCP check made while --port waits; default is 1s."
+        },
+        "while-pid": {
+          "label": "Process to watch (--while-pid)",
+          "tooltip": "Stop waiting on a port if this process exits (--while-pid, with --port).",
+          "help": "With --port, fails at once with exit 1 when the process exits before the port condition is met."
+        },
+        "listen-pid": {
+          "label": "Wait until PID listens (--listen-pid)",
+          "tooltip": "Wait until this process listens on a TCP port (--listen-pid).",
+          "help": "Waits until the process owns a listening TCP socket and reports the port; fails at once with exit 1 if the process exits first."
         },
         "url": {
           "label": "Web address (--url)",
@@ -2738,6 +3034,11 @@
           "tooltip": "HEAD or GET. Default is HEAD, with GET when the server refuses it.",
           "help": "HEAD or GET. Default is HEAD, with GET when the server refuses it."
         },
+        "fingerprint": {
+          "label": "Expected fingerprint (--fingerprint)",
+          "tooltip": "Expected SHA-256 certificate fingerprint (SHA256:<base64> or hex).",
+          "help": "Accept a self-signed certificate whose SHA-256 fingerprint matches this pin (SHA256:<base64> or 64-char hex, with or without colons). A mismatch fails with exit 1."
+        },
         "timeout": {
           "label": "Time limit (--timeout)",
           "tooltip": "Longest time for the whole request.",
@@ -2947,6 +3248,16 @@
           "label": "List file of items (--items-from)",
           "tooltip": "List file of items (--items-from).",
           "help": "Read a UTF-8 list file with one path per line; the steps use it as {items}."
+        },
+        "jsonl": {
+          "label": "Read steps from JSONL (--jsonl)",
+          "tooltip": "Read one JSON step object per line from a file or stdin (-).",
+          "help": "Reads UTF-8 JSON Lines rows such as {\"id\":\"clean\",\"args\":[\"delete\",\"stage\",\"--allow-missing\"]} without shell quoting. Cannot be combined with inline steps, --stdin or --file."
+        },
+        "max-step-data": {
+          "label": "Step data size limit (--max-step-data)",
+          "tooltip": "Byte budget for inline step data (for example 16KB or 1MB).",
+          "help": "Sets the shared byte budget for inline step data (1B to 64MB) and enables --with-data unless explicitly disabled."
         }
       }
     },
@@ -3032,7 +3343,7 @@
         "items-from": {
           "label": "List file of items (--items-from)",
           "tooltip": "Read the items from a UTF-8 file, one path per line.",
-          "help": "Packs one container per target. To send them to another location, give an existing folder."
+          "help": "Packs one container per target. To send them to another location, give an existing folder. Give - instead of a file to read the list from standard input."
         }
       }
     },
@@ -3969,7 +4280,21 @@
         "program": {
           "label": "Program name",
           "tooltip": "A name such as git or python.exe.",
-          "help": "The program name to look up, without a folder. Leave it out to list the search path itself."
+          "help": "The program names to look up, without a folder. Several names are answered one by one. Leave it out to list the search path itself."
+        }
+      }
+    },
+    "query.neighbors": {
+      "short": "Lists the IPv4 and IPv6 neighbor (ARP/ND) cache with address, MAC, state and interface.",
+      "summary": "List the operating system's IPv4 and IPv6 neighbor (ARP/ND) table: address, MAC, state and interface, optionally filtered by IP address.",
+      "whatItDoes": "Reads the local IPv4 and IPv6 neighbor cache directly from Windows without sending network traffic or requiring administrator rights. Pass one or more IP addresses to return only matching entries.",
+      "whenToUse": "Use it to inspect cached MAC addresses and neighbor states for local hosts or gateways. Add --json for programs.",
+      "whatItChanges": "It only reads. It sends no traffic and changes no network setting.",
+      "params": {
+        "ip": {
+          "label": "IP address",
+          "tooltip": "An IPv4 or IPv6 address such as 192.168.1.1 or fe80::1.",
+          "help": "Optional IPv4 or IPv6 addresses to match against the neighbor table. IPv6 addresses may include a zone index or interface alias. Leave it out to list every entry."
         }
       }
     },
@@ -4174,7 +4499,7 @@
     "task.register": {
       "short": "Registers a scheduled task for you.",
       "summary": "Register a scheduled task that starts a program daily or at your logon, with a preview.",
-      "whatItDoes": "Adds one task to the Windows Task Scheduler. The task runs as you, only while you are logged on, without extra rights; no password is taken. A task that exists already is replaced only with --replace.",
+      "whatItDoes": "Adds one task to the Windows Task Scheduler. The task runs as you, only while you are logged on, with no password stored; by default it runs without extra rights unless you pass --run-level highest from an elevated console. A task that exists already is replaced only with --replace.",
       "whenToUse": "Use it to plan a script or a program without the Windows scheduler tools. Run it with --dry-run first to see the task.",
       "whatItChanges": "It adds one scheduled task, or with --replace overwrites one. `filedo undo` removes the new task or puts the earlier one back, while the task has not been changed since. A replaced task that stores a password needs --permanent. With --dry-run nothing changes.",
       "params": {
@@ -4188,6 +4513,11 @@
           "tooltip": "Start every day at this time.",
           "help": "Local time as HH:mm, such as 03:30. Give either this or --logon."
         },
+        "days": {
+          "label": "On weekdays (--days)",
+          "tooltip": "Start weekly, only on these days.",
+          "help": "Comma list such as sunday or mon,thu. Goes with --daily, which gives the time."
+        },
         "logon": {
           "label": "At logon (--logon)",
           "tooltip": "Start when you log on.",
@@ -4197,6 +4527,66 @@
           "label": "Start in (--start-in)",
           "tooltip": "Folder the program starts in.",
           "help": "A relative folder is taken from the current folder."
+        },
+        "start-when-available": {
+          "label": "Start when available (--start-when-available)",
+          "tooltip": "Run the task as soon as possible after a missed start.",
+          "help": "Writes StartWhenAvailable=true in the task settings."
+        },
+        "time-limit": {
+          "label": "Time limit (--time-limit)",
+          "tooltip": "Maximum time the task may run, or 0 for no limit.",
+          "help": "Whole-second Go duration such as 30m, 1h, or 1h30m. Use 0 or 0s to write PT0S (unlimited)."
+        },
+        "priority": {
+          "label": "Priority (--priority)",
+          "tooltip": "Task Scheduler priority from 0 (highest) to 10 (lowest).",
+          "help": "Integer 0..10. When omitted, Windows Task Scheduler uses 7."
+        },
+        "description": {
+          "label": "Description (--description)",
+          "tooltip": "Human-readable description stored in the task.",
+          "help": "Written to RegistrationInfo/Description and XML-escaped. Invalid XML control characters are refused."
+        },
+        "run-level": {
+          "label": "Run level (--run-level)",
+          "tooltip": "Run with limited (default) or highest available rights.",
+          "help": "Accepts limited (LeastPrivilege) or highest (HighestAvailable). Outside --dry-run, highest refuses with exit 12 unless you are already running elevated."
+        },
+        "run-only-if-idle": {
+          "label": "Only when idle (--run-only-if-idle)",
+          "tooltip": "Start the task only while the computer is idle.",
+          "help": "Writes RunOnlyIfIdle=true in the task settings."
+        },
+        "idle-duration": {
+          "label": "Idle duration (--idle-duration)",
+          "tooltip": "How long the computer must be idle before the task starts.",
+          "help": "Positive whole-second Go duration such as 10m or 1h."
+        },
+        "idle-wait": {
+          "label": "Idle wait (--idle-wait)",
+          "tooltip": "How long to wait for the computer to become idle.",
+          "help": "Whole-second Go duration such as 23h. 0 or 0s writes PT0S."
+        },
+        "stop-on-idle-end": {
+          "label": "Stop when idle ends (--stop-on-idle-end)",
+          "tooltip": "Stop the task when the computer is no longer idle.",
+          "help": "Writes StopOnIdleEnd=true. Do not give it with --no-stop-on-idle-end."
+        },
+        "no-stop-on-idle-end": {
+          "label": "Keep running after idle (--no-stop-on-idle-end)",
+          "tooltip": "Let the task run when the computer is no longer idle.",
+          "help": "Writes StopOnIdleEnd=false. Do not give it with --stop-on-idle-end."
+        },
+        "restart-on-idle": {
+          "label": "Restart on idle (--restart-on-idle)",
+          "tooltip": "Start the task again when the computer becomes idle again.",
+          "help": "Writes RestartOnIdle=true. Do not give it with --no-restart-on-idle."
+        },
+        "no-restart-on-idle": {
+          "label": "No restart on idle (--no-restart-on-idle)",
+          "tooltip": "Do not start the task again when the computer becomes idle again.",
+          "help": "Writes RestartOnIdle=false. Do not give it with --restart-on-idle."
         },
         "replace": {
           "label": "Replace (--replace)",
@@ -4544,6 +4934,194 @@
           "label": "Release (--off)",
           "tooltip": "Release the hold instead of setting it.",
           "help": "Releases the held queue, so its next job starts."
+        }
+      }
+    },
+    "app.exchange_status": {
+      "short": "Reports whether FileDO Commander has an exchange account configured.",
+      "summary": "Report FileDO Commander's exchange account state, configured server and active functions offline.",
+      "whatItDoes": "Runs FileDO Commander in headless mode with no network call and reports whether an exchange account is configured, its state (not-configured, stopped or sign-in-again), the configured host:port server address, and active functions such as commands and clipboard. Never returns an account name, login, device id, key, token or certificate fingerprint.",
+      "whenToUse": "Use it from a script or agent to inspect FileDO Commander's exchange account state without opening a window.",
+      "whatItChanges": "It only reads. It changes nothing (unless --result writes the data object to a file).",
+      "params": {
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_sign-in": {
+      "short": "Signs FileDO Commander in to an exchange account from a secret file.",
+      "summary": "Sign FileDO Commander in to an exchange account, or register a new one, without opening a window.",
+      "whatItDoes": "Runs FileDO Commander in headless mode to sign in with --server or --connection-file and a secret read once from --secret-file (or register when the connection string holds an invitation or --invitation-word-file is given). Verifies the server certificate before any credential leaves this PC and clears secret buffers immediately after use.",
+      "whenToUse": "Use it for unattended setup of FileDO Commander's exchange account using the same flags and exit codes as Share Manager.",
+      "whatItChanges": "Stores the enrolled exchange device entry and keys locally in FileDO Commander and registers this device with the exchange server.",
+      "params": {
+        "server": {
+          "label": "Server address (--server)",
+          "tooltip": "Exchange server endpoint as host:port (requires --login).",
+          "help": "Address of the exchange server in host:port form. Cannot be combined with --connection-file; requires --login."
+        },
+        "connection-file": {
+          "label": "Connection file (--connection-file)",
+          "tooltip": "UTF-8 file with one exchange connection string.",
+          "help": "Path to a UTF-8 file containing one connection string. An invitation string registers a new account. Cannot be combined with --server."
+        },
+        "login": {
+          "label": "Account login (--login)",
+          "tooltip": "Exchange account login name.",
+          "help": "Account login name. Required with --server; optional when the connection string already includes it."
+        },
+        "secret-file": {
+          "label": "Secret file (--secret-file)",
+          "tooltip": "UTF-8 file holding the password or pairing code.",
+          "help": "Path to a UTF-8 file with the account password, or a one-time pairing code when --code is set. Read once, cleared after use, never logged or returned."
+        },
+        "code": {
+          "label": "Pairing code (--code)",
+          "tooltip": "Treat --secret-file as a one-time pairing code.",
+          "help": "When set, the content of --secret-file is used as a one-time pairing code shown on another device instead of the account password. Cannot be combined with --invitation-word-file."
+        },
+        "invitation-word-file": {
+          "label": "Invitation word file (--invitation-word-file)",
+          "tooltip": "UTF-8 file holding the shared invitation word.",
+          "help": "Path to a UTF-8 file with the shared invitation word used to register a new account. Read once, cleared after use, never logged or returned. Cannot be combined with --code."
+        },
+        "fingerprint": {
+          "label": "Certificate fingerprint (--fingerprint)",
+          "tooltip": "Expected server certificate fingerprint (SHA256:..).",
+          "help": "Canonical SHA256:.. fingerprint of the exchange server certificate, used to pin or trust a self-signed certificate before credentials are sent."
+        },
+        "device-name": {
+          "label": "Device name (--device-name)",
+          "tooltip": "Name of this device in the exchange account.",
+          "help": "Optional display name shown for this PC in the exchange account's device list."
+        },
+        "replace": {
+          "label": "Replace existing account (--replace)",
+          "tooltip": "Sign out of a different configured account before signing in.",
+          "help": "Allows replacing an already-configured exchange account for a different server or login by signing out of the previous entry first."
+        },
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_sign-out": {
+      "short": "Signs FileDO Commander out of its exchange account.",
+      "summary": "Unpublish folders, clear grants and sign FileDO Commander out of its exchange account.",
+      "whatItDoes": "Runs FileDO Commander in headless mode to unpublish shared folders, clear carrier grants, stop the exchange connection and sign out of the configured account. Requires --yes. Returns outcome signed-out or none with serverTold indicating whether the server acknowledged revocation.",
+      "whenToUse": "Use it from a script or agent to disconnect and remove FileDO Commander's exchange account without opening a window.",
+      "whatItChanges": "Removes the local exchange account entry and keys, clears grants, unpublishes folders and revokes this device on the server when reachable.",
+      "params": {
+        "yes": {
+          "label": "Confirm sign-out (--yes)",
+          "tooltip": "Required confirmation to sign out.",
+          "help": "Confirms that FileDO Commander should sign out. Signing in again requires the password or a pairing code."
+        },
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_link": {
+      "short": "Links a device to your exchange account by a one-time file.",
+      "summary": "Link this computer and another device through a one-time link file.",
+      "whatItDoes": "With --out, FileDO Commander writes a one-time link file readable by you only and waits until the other device joins or the link expires; the file is removed afterwards. With --from, it links this computer using such a file or a picture of its QR code.",
+      "whenToUse": "Use it to link a device from a script, without opening a window.",
+      "whatItChanges": "Adds a device to your linked devices; --from on a computer that is not signed in also signs it in to the account.",
+      "params": {
+        "out": {
+          "label": "Link file to make (--out)",
+          "tooltip": "Write a one-time link file and wait.",
+          "help": "Path of the link file for the other device. The program keeps running until the device joins or the link expires."
+        },
+        "overwrite": {
+          "label": "Overwrite (--overwrite)",
+          "tooltip": "Replace an existing --out file.",
+          "help": "Without it an existing file is never replaced."
+        },
+        "from": {
+          "label": "Link file to use (--from)",
+          "tooltip": "Link this computer from a link file.",
+          "help": "A link file made on a linked device, or a picture of its QR code."
+        },
+        "device-name": {
+          "label": "Device name (--device-name)",
+          "tooltip": "Name shown to your other devices.",
+          "help": "Optional name for this computer, used with --from."
+        },
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_devices": {
+      "short": "Lists your devices and which of them are linked.",
+      "summary": "List the devices of the exchange account and which of them are linked to this computer.",
+      "whatItDoes": "Asks FileDO Commander for the account's devices and returns each one's id, name, category and whether it is online. Returns an empty list when no account is signed in.",
+      "whenToUse": "Use it to find a device id, or to check from a script which devices are linked.",
+      "whatItChanges": "Nothing.",
+      "params": {
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_device-remove": {
+      "short": "Removes a device from your linked devices.",
+      "summary": "Remove one device from the linked devices of your account.",
+      "whatItDoes": "Runs FileDO Commander without a window to take a device out of the linked devices. Requires --device and --yes.",
+      "whenToUse": "Use it when a device is lost, sold or no longer yours to trust.",
+      "whatItChanges": "The removed device can no longer open the files of your linked devices or control them until it is linked again.",
+      "params": {
+        "device": {
+          "label": "Device id (--device)",
+          "tooltip": "Which device to remove.",
+          "help": "The id that exchange devices lists."
+        },
+        "yes": {
+          "label": "Confirm removal (--yes)",
+          "tooltip": "Required confirmation.",
+          "help": "Confirms that the device should be removed from the linked devices."
+        },
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
+        }
+      }
+    },
+    "app.exchange_mode": {
+      "short": "Switches the local access mode between Personal and Strict.",
+      "summary": "Switch this PC's local target access mode between personal and strict.",
+      "whatItDoes": "Runs FileDO Commander without a window to switch a linked PC between Personal mode and Strict mode locally. Widening to personal requires --yes. Records the change and caller PID in the recent requests log.",
+      "whenToUse": "Use it when you want to restore the stored command switch, grants and consent prompts without unlinking, or return to Personal mode.",
+      "whatItChanges": "Changes only the local access-mode setting on this PC. Stored grants and consent settings stay intact. Never runs remotely.",
+      "params": {
+        "mode": {
+          "label": "Access mode (personal|strict)",
+          "tooltip": "Target access mode: personal or strict.",
+          "help": "Choose personal to serve linked devices without questions, or strict to restore stored permissions and consent prompts."
+        },
+        "yes": {
+          "label": "Confirm change (--yes)",
+          "tooltip": "Required when widening to personal.",
+          "help": "Confirms switching this PC to personal mode."
+        },
+        "result": {
+          "label": "Result file (--result)",
+          "tooltip": "Write the returned data object to this UTF-8 JSON file.",
+          "help": "Optional path to a UTF-8 JSON file that receives the returned data object atomically."
         }
       }
     },

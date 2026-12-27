@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+const (
+	SortMTime = "mtime"
+	SortName  = "name"
+)
+
 // Policy defines the retention rules evaluated over a folder or its immediate
 // top-level dated subdirectories.
 type Policy struct {
@@ -18,8 +23,11 @@ type Policy struct {
 	HasOlderThan    bool
 	KeepNewest      int // >=0: protect the newest N non-excluded items
 	HasKeepNewest   bool
+	MaxFiles        int // >=0: keep total kept items <= MaxFiles by removing oldest unprotected items
+	HasMaxFiles     bool
 	MaxSizeBytes    int64 // >0: keep total kept bytes <= MaxSizeBytes by removing oldest unprotected items
 	HasMaxSize      bool
+	Sort            string   // "" or "mtime": newest EffectiveTime first (default); "name": highest RelativePath first
 	Units           bool     // operate on immediate top-level subfolders as atomic units
 	DatedOnly       bool     // with Units: only evaluate subfolders whose name carries a recognized date stamp
 	ExcludePatterns []string // case-insensitive globs (matched against name and slash-normalized relative path)
@@ -27,11 +35,19 @@ type Policy struct {
 	MaxDepth        int      // files mode only: 0 = unlimited, 1 = direct children only, N = up to depth N
 }
 
+// EffectiveSort returns the active ordering mode ("mtime" by default, or "name").
+func (p Policy) EffectiveSort() string {
+	if p.Sort == SortName {
+		return SortName
+	}
+	return SortMTime
+}
+
 // Validate checks that the policy has at least one active rule, sane numeric
 // bounds, compatible mode flags, and syntactically valid exclusion globs.
 func (p Policy) Validate() error {
-	if !p.HasOlderThan && !p.HasKeepNewest && !p.HasMaxSize {
-		return errors.New("invalid prune policy: specify at least one of OlderThan, KeepNewest, or MaxSizeBytes")
+	if !p.HasOlderThan && !p.HasKeepNewest && !p.HasMaxFiles && !p.HasMaxSize {
+		return errors.New("invalid prune policy: specify at least one of OlderThan, KeepNewest, MaxFiles, or MaxSizeBytes")
 	}
 	if p.HasOlderThan && p.OlderThan <= 0 {
 		return fmt.Errorf("invalid prune policy: OlderThan must be > 0 (got %s)", p.OlderThan)
@@ -39,8 +55,14 @@ func (p Policy) Validate() error {
 	if p.HasKeepNewest && p.KeepNewest < 0 {
 		return fmt.Errorf("invalid prune policy: KeepNewest must be >= 0 (got %d)", p.KeepNewest)
 	}
+	if p.HasMaxFiles && p.MaxFiles < 0 {
+		return fmt.Errorf("invalid prune policy: MaxFiles must be >= 0 (got %d)", p.MaxFiles)
+	}
 	if p.HasMaxSize && p.MaxSizeBytes <= 0 {
 		return fmt.Errorf("invalid prune policy: MaxSizeBytes must be > 0 (got %d)", p.MaxSizeBytes)
+	}
+	if p.Sort != "" && p.Sort != SortMTime && p.Sort != SortName {
+		return fmt.Errorf("invalid prune policy: Sort must be %q or %q (got %q)", SortMTime, SortName, p.Sort)
 	}
 	if p.DatedOnly && !p.Units {
 		return errors.New("invalid prune policy: DatedOnly requires Units mode")

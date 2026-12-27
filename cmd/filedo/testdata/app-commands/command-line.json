@@ -1,0 +1,737 @@
+{
+  "contract": "APP-COMMANDS",
+  "rules": "rules 1 to 3; items A, E, F.2, R.4, AI",
+  "note": "\"argv\" is what follows the executable, already split by the shell. \"options\" maps a canonical option name (without --) to its values in order; a switch of kind bool has the value true. \"values\" are the bare values. \"legacy\" is the request member of item F.2. A refused case executes nothing. How a legacy alias is written into the request \"args\" is not stated by the contract and is not covered.",
+  "manifest": {
+    "schemaVersion": 1,
+    "product": "ExampleApp",
+    "exe": "exampleapp.exe",
+    "cliVersion": "1.0",
+    "commands": [
+      {
+        "name": "version",
+        "aliases": [
+          "--version"
+        ],
+        "summary": "The version verb of the vector manifest.",
+        "synopsis": "exampleapp version",
+        "args": [
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "oneshot",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "status",
+        "aliases": [],
+        "summary": "The status verb of the vector manifest.",
+        "synopsis": "exampleapp status",
+        "args": [
+          {
+            "name": "json",
+            "kind": "bool",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "refuse",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "show",
+        "aliases": [
+          {
+            "spelling": "",
+            "legacy": true,
+            "answers": false
+          }
+        ],
+        "summary": "The show verb of the vector manifest.",
+        "synopsis": "exampleapp show",
+        "args": [],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "open",
+        "aliases": [],
+        "summary": "The open verb of the vector manifest.",
+        "synopsis": "exampleapp open",
+        "args": [
+          {
+            "name": "path",
+            "kind": "path",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0",
+        "defaultFor": "exampleapp.exe"
+      },
+      {
+        "name": "note add",
+        "aliases": [],
+        "summary": "The note add verb of the vector manifest.",
+        "synopsis": "exampleapp note add",
+        "args": [
+          {
+            "name": "text",
+            "kind": "string",
+            "required": true
+          },
+          {
+            "name": "tag",
+            "kind": "string",
+            "required": false
+          },
+          {
+            "name": "count",
+            "kind": "int",
+            "required": false
+          },
+          {
+            "name": "color",
+            "kind": "enum",
+            "required": false,
+            "values": [
+              "red",
+              "blue"
+            ]
+          },
+          {
+            "name": "pin",
+            "kind": "bool",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "launcher run",
+        "aliases": [
+          {
+            "spelling": "/launcher-run:{guid}",
+            "maps": {
+              "guid": "id"
+            },
+            "legacy": true
+          }
+        ],
+        "summary": "The launcher run verb of the vector manifest.",
+        "synopsis": "exampleapp launcher run",
+        "args": [
+          {
+            "name": "id",
+            "kind": "guid",
+            "required": true
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "resource add",
+        "aliases": [
+          {
+            "spelling": "--add-resource-camera",
+            "implies": [
+              "--camera"
+            ],
+            "legacy": true
+          }
+        ],
+        "summary": "The resource add verb of the vector manifest.",
+        "synopsis": "exampleapp resource add",
+        "args": [
+          {
+            "name": "camera",
+            "kind": "bool",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "quit",
+        "aliases": [
+          "/exit"
+        ],
+        "summary": "The quit verb of the vector manifest.",
+        "synopsis": "exampleapp quit",
+        "args": [],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "oneshot",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0"
+      },
+      {
+        "name": "resource find",
+        "aliases": [],
+        "summary": "The resource find verb of the vector manifest.",
+        "synopsis": "exampleapp resource find",
+        "args": [
+          {
+            "name": "id",
+            "kind": "string",
+            "required": false
+          },
+          {
+            "name": "name",
+            "kind": "string",
+            "required": false
+          }
+        ],
+        "returns": [],
+        "risk": "safe",
+        "coldStart": "start",
+        "wait": "done",
+        "interactive": false,
+        "idempotent": true,
+        "exitCodes": [
+          {
+            "code": 0,
+            "meaning": "done"
+          }
+        ],
+        "examples": [],
+        "since": "1.0",
+        "oneOf": [
+          [
+            "id",
+            "name"
+          ]
+        ]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "one-word-verb",
+      "argv": [
+        "status"
+      ],
+      "outcome": "parsed",
+      "command": "status",
+      "options": {},
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "two-word-verb",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "hi"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "hi"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "verb-and-option-case",
+      "argv": [
+        "NOTE",
+        "Add",
+        "--TEXT",
+        "Hi There"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "Hi There"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1 (values keep their case)"
+    },
+    {
+      "name": "option-equals",
+      "argv": [
+        "note",
+        "add",
+        "--text=hi"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "hi"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "option-equals-inside-value",
+      "argv": [
+        "note",
+        "add",
+        "--text=a=b"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "a=b"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "non-ascii-value",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "кот \"x\""
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "кот \"x\""
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "repeated-option",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "a",
+        "--tag",
+        "x",
+        "--tag",
+        "y"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "text": [
+          "a"
+        ],
+        "tag": [
+          "x",
+          "y"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "bool-takes-no-next-argument",
+      "argv": [
+        "note",
+        "add",
+        "--pin",
+        "--text",
+        "a"
+      ],
+      "outcome": "parsed",
+      "command": "note add",
+      "options": {
+        "pin": [
+          true
+        ],
+        "text": [
+          "a"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "double-dash-ends-options",
+      "argv": [
+        "open",
+        "--",
+        "--text"
+      ],
+      "outcome": "parsed",
+      "command": "open",
+      "options": {},
+      "values": [
+        "--text"
+      ],
+      "legacy": false,
+      "rule": "rule 1"
+    },
+    {
+      "name": "alias-version",
+      "argv": [
+        "--version"
+      ],
+      "outcome": "parsed",
+      "command": "version",
+      "options": {},
+      "values": [],
+      "legacy": false,
+      "rule": "item AI"
+    },
+    {
+      "name": "alias-version-with-option",
+      "argv": [
+        "--version",
+        "--json"
+      ],
+      "outcome": "parsed",
+      "command": "version",
+      "options": {
+        "json": [
+          true
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "item AI.2"
+    },
+    {
+      "name": "alias-case",
+      "argv": [
+        "/EXIT"
+      ],
+      "outcome": "parsed",
+      "command": "quit",
+      "options": {},
+      "values": [],
+      "legacy": false,
+      "rule": "item A.1"
+    },
+    {
+      "name": "alias-placeholder",
+      "argv": [
+        "/launcher-run:3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+      ],
+      "outcome": "parsed",
+      "command": "launcher run",
+      "options": {
+        "id": [
+          "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+        ]
+      },
+      "values": [],
+      "legacy": true,
+      "rule": "rule 2; item E (maps)"
+    },
+    {
+      "name": "alias-implies-option",
+      "argv": [
+        "--add-resource-camera"
+      ],
+      "outcome": "parsed",
+      "command": "resource add",
+      "options": {
+        "camera": [
+          true
+        ]
+      },
+      "values": [],
+      "legacy": true,
+      "rule": "item E.2 (implies)"
+    },
+    {
+      "name": "empty-command-line",
+      "argv": [],
+      "outcome": "parsed",
+      "command": "show",
+      "options": {},
+      "values": [],
+      "legacy": true,
+      "rule": "item A.4"
+    },
+    {
+      "name": "default-verb-for-a-path",
+      "argv": [
+        "C:\\Media\\a.txt"
+      ],
+      "outcome": "parsed",
+      "command": "open",
+      "options": {},
+      "values": [
+        "C:\\Media\\a.txt"
+      ],
+      "legacy": false,
+      "rule": "item A.2 (defaultFor)"
+    },
+    {
+      "name": "reserved-word-reached-by-a-separator",
+      "argv": [
+        ".\\note"
+      ],
+      "outcome": "parsed",
+      "command": "open",
+      "options": {},
+      "values": [
+        ".\\note"
+      ],
+      "legacy": false,
+      "rule": "item A.1"
+    },
+    {
+      "name": "one-of-satisfied",
+      "argv": [
+        "resource",
+        "find",
+        "--name",
+        "x"
+      ],
+      "outcome": "parsed",
+      "command": "resource find",
+      "options": {
+        "name": [
+          "x"
+        ]
+      },
+      "values": [],
+      "legacy": false,
+      "rule": "item R.4"
+    },
+    {
+      "name": "reserved-first-word-alone",
+      "argv": [
+        "note"
+      ],
+      "outcome": "refused",
+      "reason": "unknown-verb",
+      "exitCode": 10,
+      "rule": "item A.1"
+    },
+    {
+      "name": "unknown-second-word",
+      "argv": [
+        "note",
+        "burn"
+      ],
+      "outcome": "refused",
+      "reason": "unknown-verb",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "unknown-option",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "a",
+        "--colour",
+        "red"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "missing-required",
+      "argv": [
+        "note",
+        "add"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "option-without-value",
+      "argv": [
+        "note",
+        "add",
+        "--text"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "wrong-kind-int",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "a",
+        "--count",
+        "many"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "wrong-kind-enum",
+      "argv": [
+        "note",
+        "add",
+        "--text",
+        "a",
+        "--color",
+        "green"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "wrong-kind-guid",
+      "argv": [
+        "launcher",
+        "run",
+        "--id",
+        "not-a-guid"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "rule 3"
+    },
+    {
+      "name": "one-of-both",
+      "argv": [
+        "resource",
+        "find",
+        "--id",
+        "1",
+        "--name",
+        "x"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "item R.4"
+    },
+    {
+      "name": "version-alias-not-first",
+      "argv": [
+        "status",
+        "--version"
+      ],
+      "outcome": "refused",
+      "reason": "bad-argument",
+      "exitCode": 10,
+      "rule": "item AI.2"
+    }
+  ]
+}

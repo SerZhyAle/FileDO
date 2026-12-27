@@ -32,11 +32,17 @@
     <FileVersion>$(AssemblyVersion)</FileVersion>
     <InformationalVersion>$(BuildStamp)</InformationalVersion>
     <!-- The same vendored kit and hash as filedo_wpf\FileDOWpf.vbproj: one copy, one pin. -->
-    <UiKitPackageFile>..\filedo_wpf\packages\Sza.UiKit.0.19.1.nupkg</UiKitPackageFile>
-    <UiKitPackageSha256>12eb86afc7e397f26a610e10f8ae35c7d7c7bc8afa8ed50b02d510848793dbba</UiKitPackageSha256>
+    <UiKitPackageFile>..\filedo_wpf\packages\uikit\Sza.UiKit.0.19.2.nupkg</UiKitPackageFile>
+    <UiKitPackageSha256>3fd71e3f59b9c86f170933d2455257d908c5b4c0dbd2f0f997a58a770301be8c</UiKitPackageSha256>
+    <!-- FILEDO-1754: Sza.ActivationKit, pinned for the shared PackagingInfo.vb link. -->
+    <ActivationKitPackageFile>..\filedo_wpf\packages\activationkit\Sza.ActivationKit.26.1227.1030.nupkg</ActivationKitPackageFile>
+    <ActivationKitPackageSha256>33e59169734883163f154448cf3cd5ffe8ebfbceb82124235299fec3dc4a84b8</ActivationKitPackageSha256>
     <!-- FILEDO-0451: the device exchange client lifted out of FMS_Win (fms-lite:FMSWIN-0898), vendored beside the UI kit. -->
-    <ExchangeKitPackageFile>..\filedo_wpf\packages\Sza.ExchangeKit.0.8.0.nupkg</ExchangeKitPackageFile>
-    <ExchangeKitPackageSha256>55b49e90f12b047295d7a4e8506c9e7e5535280b1f6fc101f4bb36c1d601cc41</ExchangeKitPackageSha256>
+    <ExchangeKitPackageFile>..\filedo_wpf\packages\exchangekit\Sza.ExchangeKit.0.13.0.nupkg</ExchangeKitPackageFile>
+    <ExchangeKitPackageSha256>c7b5a0fdcd21aad7ec862ade0d5b0131919a22e55a8da46aa6efc9c4fd58e846</ExchangeKitPackageSha256>
+    <!-- FILEDO-1758: Sza.FileEngineKit sibling invocation discovery and record store (SIBLING-INVOCATION 0.7). -->
+    <FileEngineKitPackageFile>..\filedo_wpf\packages\fileenginekit\Sza.FileEngineKit.26.1227.1036.nupkg</FileEngineKitPackageFile>
+    <FileEngineKitPackageSha256>fbe9adc8dde6ec7cf12da5aaf74aca5a0770b731659d71cab33db2d9ac1f0a91</FileEngineKitPackageSha256>
   </PropertyGroup>
 
   <ItemGroup>
@@ -57,10 +63,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="0.19.1" />
+    <PackageReference Include="Sza.UiKit" Version="0.19.2" />
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
     <!-- FILEDO-1283 / FILEDO-1432: the kit's buildTransitive target copies fms-share-worker.exe and its .sha256
          into fms-share-worker\ beside the output and the publish (WORKER-LAUNCH); every package carries that folder. -->
-    <PackageReference Include="Sza.ExchangeKit" Version="0.8.0" />
+    <PackageReference Include="Sza.ExchangeKit" Version="0.13.0" />
+    <!-- FILEDO-1758: sibling invocation discovery, carried-copy check, shell open-command parser, and record store. -->
+    <PackageReference Include="Sza.FileEngineKit" Version="26.1227.1036" />
     <!-- FILEDO-0452: the SFTP client of the device folders (MIT; the version FMS_Win ships). -->
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
@@ -132,11 +141,23 @@
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualUiKitPackageSha256)', '$(UiKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(UiKitPackageFile): expected $(UiKitPackageSha256), actual $(ActualUiKitPackageSha256)." />
+    <Error Condition="!Exists('$(ActivationKitPackageFile)')" Text="Vendored Sza.ActivationKit package is missing: $(ActivationKitPackageFile)" />
+    <GetFileHash Files="$(ActivationKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualActivationKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualActivationKitPackageSha256)', '$(ActivationKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(ActivationKitPackageFile): expected $(ActivationKitPackageSha256), actual $(ActualActivationKitPackageSha256)." />
     <Error Condition="!Exists('$(ExchangeKitPackageFile)')" Text="Vendored Sza.ExchangeKit package is missing: $(ExchangeKitPackageFile)" />
     <GetFileHash Files="$(ExchangeKitPackageFile)" Algorithm="SHA256">
       <Output TaskParameter="Hash" PropertyName="ActualExchangeKitPackageSha256" />
     </GetFileHash>
     <Error Condition="!$([System.String]::Equals('$(ActualExchangeKitPackageSha256)', '$(ExchangeKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
            Text="SHA-256 mismatch for $(ExchangeKitPackageFile): expected $(ExchangeKitPackageSha256), actual $(ActualExchangeKitPackageSha256)." />
+    <Error Condition="!Exists('$(FileEngineKitPackageFile)')" Text="Vendored Sza.FileEngineKit package is missing: $(FileEngineKitPackageFile)" />
+    <GetFileHash Files="$(FileEngineKitPackageFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualFileEngineKitPackageSha256" />
+    </GetFileHash>
+    <Error Condition="!$([System.String]::Equals('$(ActualFileEngineKitPackageSha256)', '$(FileEngineKitPackageSha256)', System.StringComparison.OrdinalIgnoreCase))"
+           Text="SHA-256 mismatch for $(FileEngineKitPackageFile): expected $(FileEngineKitPackageSha256), actual $(ActualFileEngineKitPackageSha256)." />
   </Target>
 </Project>

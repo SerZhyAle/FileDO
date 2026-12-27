@@ -47,7 +47,7 @@ func startShadowService(t *testing.T, s *shadowService) {
 	var n [8]byte
 	rand.Read(n[:])
 	name := `\\.\pipe\filedo-shadow-test-` + hex.EncodeToString(n[:])
-	l, err := servwire.Listen(name, u.User.Sid.String())
+	l, err := servwire.ListenForTest(name, u.User.Sid.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestShadowReadIsAllowedOnlyByCopy(t *testing.T) {
 			callers = append(callers, name)
 		}
 	}
-	if want := []string{"copy_handler.go", "dispatch.go"}; !slices.Equal(callers, want) {
+	if want := []string{"copy_handler.go", "dispatch.go", "map_from.go"}; !slices.Equal(callers, want) {
 		t.Fatalf("allowShadowRead is called from %v, want %v", callers, want)
 	}
 }

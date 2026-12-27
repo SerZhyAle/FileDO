@@ -60,6 +60,8 @@ Public NotInheritable Class StripJob
     Public ReadOnly Property Problems As New List(Of String)()
     ' Commander's own words for its own job (Describe of the plan); empty for a job from elsewhere.
     Public Property Describe As String = ""
+    ' FILEDO-1641: the files a copy or move names in its progress.
+    Public ReadOnly Property Files As New JobFiles()
     Friend EventsOffset As Long
     Friend CardStamp As DateTime
     Friend CardLength As Long
@@ -324,6 +326,7 @@ Public NotInheritable Class JobFeed
         If Not String.Equals(events, job.EventsPath, StringComparison.OrdinalIgnoreCase) Then
             job.EventsPath = events
             job.EventsOffset = 0
+            job.Files.Clear()
         End If
         job.Args.Clear()
         Dim args = TryCast(node("args"), JsonArray)
@@ -362,7 +365,10 @@ Public NotInheritable Class JobFeed
         If String.IsNullOrEmpty(job.EventsPath) OrElse Not File.Exists(job.EventsPath) Then Return
         Try
             Using stream As New FileStream(job.EventsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
-                If stream.Length < job.EventsOffset Then job.EventsOffset = 0
+                If stream.Length < job.EventsOffset Then
+                    job.EventsOffset = 0
+                    job.Files.Clear()
+                End If
                 stream.Seek(job.EventsOffset, SeekOrigin.Begin)
                 Dim buffer(CInt(Math.Min(stream.Length - job.EventsOffset, 4 * 1024 * 1024)) - 1) As Byte
                 Dim got = 0
@@ -409,6 +415,7 @@ Public NotInheritable Class JobFeed
                 ElseIf job.TotalItems > 0 Then
                     job.Percent = CInt(Math.Min(100, Math.Floor(job.DoneItems * 100.0 / job.TotalItems)))
                 End If
+                job.Files.Take(data)
             Case "finding"
                 If job.Problems.Count < StripJob.ProblemsKept Then job.Problems.Add(Str(data, "message"))
             Case "result"

@@ -28,6 +28,7 @@ var queryCollectors = map[string]queryCollector{
 	"events":    queryEvents,
 	"ports":     queryPorts,
 	"adapters":  queryAdapters,
+	"neighbors": queryNeighbors,
 	"dns":       queryDNS,
 
 	"certificates": queryCertificates,
@@ -78,6 +79,9 @@ func handleQueryCommand(args []string, hl *HistoryLogger) error {
 	args, sawNoHist := stripQueryNoHist(args)
 	if sawNoHist && hl != nil {
 		hl.enabled = false
+	}
+	if len(args) > 0 && strings.EqualFold(args[0], "load") {
+		args = append([]string{"past", "load"}, args[1:]...)
 	}
 	if len(args) == 1 && (strings.EqualFold(args[0], "help") || isHelpWord(args[0])) {
 		if hl != nil {

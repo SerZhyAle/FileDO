@@ -93,6 +93,7 @@ if (Test-Path -LiteralPath $filedoHelper -PathType Leaf) { . $filedoHelper }
 else {
     # A copy of this script without the repository around it (test-store-tools.ps1) asks natively.
     function Test-FileDoPath([string]$Path) { Test-Path -LiteralPath $Path }
+    function Resolve-FileDoPath([string]$Path) { (Resolve-Path -LiteralPath $Path).Path }
     function Get-FileDoMissingPath([string[]]$Path) { foreach ($p in $Path) { if (-not (Test-Path -LiteralPath $p)) { $p } } }
 }
 $ListingDir = Join-Path $msix "listing"
@@ -103,7 +104,7 @@ if (-not (Test-FileDoPath $Csv)) {
 }
 # .NET file APIs resolve relative paths against the process directory, which PowerShell does not
 # keep in step with the session location - so make every path absolute before anything writes.
-$Csv = (Resolve-Path $Csv).Path
+$Csv = Resolve-FileDoPath -Path $Csv
 if (-not $Out) { $Out = Join-Path $msix "out\store-import\listingData.csv" }
 $Out = [System.IO.Path]::GetFullPath($(if ([System.IO.Path]::IsPathRooted($Out)) { $Out } else { Join-Path (Get-Location) $Out }))
 if ($Out -eq $Csv) { throw "build-store-listing-csv: -Out is the export itself; the export is never overwritten (re-take it from Partner Center every time instead)." }

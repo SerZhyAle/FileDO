@@ -318,7 +318,7 @@ Friend NotInheritable Class ExternalControlWindow
     End Sub
 
     Private Sub ShowViewState()
-        _viewState.Text = ExternalControlTexts.T(_targetView.StateKey, _lang)
+        _viewState.Text = _targetView.StateText
         AutomationProperties.SetName(_viewState, _viewState.Text)
     End Sub
 
@@ -353,7 +353,8 @@ Friend NotInheritable Class ExternalControlWindow
     Friend Sub UpdateT2()
         Dim pending = ExternalControlConsent.Pending()
         _consentPanel.Update(pending, DateTimeOffset.Now)
-        _consentPanel.Panel.Visibility = If(pending.Count > 0, Visibility.Visible, Visibility.Collapsed)
+        ' T2 is hidden in the personal mode; a question to a device outside the circle still has its prompt.
+        _consentPanel.Panel.Visibility = If(pending.Count > 0 AndAlso Not ExchangeCommands.IsPersonalNow(), Visibility.Visible, Visibility.Collapsed)
     End Sub
 
     Private Sub OnLiveTick()

@@ -178,6 +178,10 @@ Partial Public NotInheritable Class CommanderWindow
         AutomationProperties.SetName(_sharedDrives, CommanderText.T("drive.bar", LanguageCode))
         DockPanel.SetDock(_sharedDrives, Dock.Top)
         root.Children.Add(_sharedDrives)
+        ' FILEDO-1650: quiet main-window notice bar for personal-access join notices.
+        Dim circleNotice = BuildCircleNoticeBar()
+        DockPanel.SetDock(circleNotice, Dock.Top)
+        root.Children.Add(circleNotice)
 
         ' FILEDO-1530: optional slim status-bar readouts strip, collapsed unless selected in Layout.
         root.Children.Add(BuildStatusReadoutsBar())
@@ -347,7 +351,7 @@ Partial Public NotInheritable Class CommanderWindow
     ' when Windows ends the session or an update closes Commander (Program.OnSessionEnding, FILEDO-0508),
     ' where no Closing event may come before the process ends.
     Friend Sub SaveOnClose()
-        SavePlacement()
+        If Not _keepSavedPlacement Then SavePlacement()
         If Not _keepSavedPanels Then SavePanels()
         SaveStatistics()
         CloseLog()
@@ -630,8 +634,9 @@ Partial Public NotInheritable Class CommanderWindow
 
     ' ---- menus ------------------------------------------------------------------------------------
 
-    Private Function Item(key As String, gesture As String, action As Action) As MenuItem
+    Private Function Item(key As String, gesture As String, action As Action, Optional glyphId As String = Nothing) As MenuItem
         Dim mi As New MenuItem() With {.Header = CommanderText.T(key, LanguageCode), .InputGestureText = gesture}
+        If Not String.IsNullOrWhiteSpace(glyphId) Then SetMenuIcon(mi, glyphId)
         AddHandler mi.Click, Sub() action()
         Return mi
     End Function
@@ -673,38 +678,42 @@ Partial Public NotInheritable Class CommanderWindow
     Friend Function BuildHotlistMenu(host As PanelHost) As ContextMenu
         Dim menu As New ContextMenu()
         AutomationProperties.SetName(menu, CommanderText.T("cmd.hotlist", LanguageCode))
+        Dim budget = MenuItemBudget()
         Dim index = 0
-        Dim topControls = BuildHotlistLevel(host, 0, index)
+        Dim topControls = BuildHotlistLevel(host, 0, index, budget)
         Dim tail As New List(Of Control)()
         tail.Add(New Separator())
-        tail.Add(Item("hotlist.add", "", Sub() AddToHotlist(host.View.Folder)))
+        tail.Add(Item("hotlist.add", "", Sub() AddToHotlist(host.View.Folder), MenuGlyphs.ForRole("hotlist.add")))
         Dim here = host.View.Folder
         Dim pinned = Pins.IndexOf(here) >= 0
-        Dim pin = Item(If(pinned, "pin.remove", "pin.this"), "", Sub() TogglePin(here))
+        Dim pin = Item(If(pinned, "pin.remove", "pin.this"), "", Sub() TogglePin(here), MenuGlyphs.ForRole("hotlist.pin"))
         pin.IsEnabled = pinned OrElse PinnedFolders.CanPin(here)
         tail.Add(pin)
-        tail.Add(Item("hotlist.edit", "", Sub() EditHotlist(host)))
+        tail.Add(Item("hotlist.edit", "", Sub() EditHotlist(host), MenuGlyphs.ForRole("hotlist.edit")))
 
         If Hotlist.Lines.Count = 0 Then
             menu.Items.Add(New MenuItem() With {.Header = CommanderText.T("hotlist.empty", LanguageCode), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
             For Each c In tail
                 menu.Items.Add(c)
             Next
-        ElseIf MenuGrouping.CountSelectable(topControls) + MenuGrouping.CountSelectable(tail) <= MenuGrouping.MaxFlatItems Then
+        Else
             For Each c In topControls
                 menu.Items.Add(c)
             Next
             For Each c In tail
                 menu.Items.Add(c)
             Next
-        Else
-            Dim topItems = topControls.OfType(Of MenuItem)().ToList()
-            MenuGrouping.AppendWithTail(menu.Items, topItems, tail, LanguageCode, CommanderText.T("cmd.hotlist", LanguageCode))
         End If
+        AddHandler menu.Closed,
+            Sub()
+                Dispatcher.BeginInvoke(Sub()
+                                           If Not IsTextFieldFocused() Then FocusPanel(host)
+                                       End Sub, DispatcherPriority.Input)
+            End Sub
         Return menu
     End Function
 
-    Private Function BuildHotlistLevel(host As PanelHost, level As Integer, ByRef index As Integer) As List(Of Control)
+    Private Function BuildHotlistLevel(host As PanelHost, level As Integer, ByRef index As Integer, budget As Integer) As List(Of Control)
         Dim controls As New List(Of Control)()
         While index < Hotlist.Lines.Count AndAlso Hotlist.Lines(index).Level >= level
             Dim line = Hotlist.Lines(index)
@@ -714,20 +723,22 @@ Partial Public NotInheritable Class CommanderWindow
                     controls.Add(New Separator())
                 Case HotlistKind.SubMenu
                     Dim title = Hotlist.MenuHeader(line)
+                    Dim subGlyph = MenuGlyphs.ForRole("hotlist.submenu")
                     Dim sub_ As New MenuItem() With {.Header = title}
-                    Dim children = BuildHotlistLevel(host, level + 1, index)
-                    If MenuGrouping.CountSelectable(children) <= MenuGrouping.MaxFlatItems Then
-                        For Each c In children
-                            sub_.Items.Add(c)
-                        Next
-                    Else
-                        MenuGrouping.AddPartitioned(sub_.Items, children.OfType(Of MenuItem)().ToList(), LanguageCode, title.Replace("_", ""))
-                    End If
+                    SetMenuIcon(sub_, subGlyph)
+                    Dim children = BuildHotlistLevel(host, level + 1, index, budget)
+                    For Each c In children
+                        sub_.Items.Add(c)
+                    Next
                     controls.Add(sub_)
                 Case Else
                     Dim target = line.ExpandedFolder()
                     Dim mi As New MenuItem() With {.Header = Hotlist.MenuHeader(line), .ToolTip = target}
-                    AddHandler mi.Click, Sub() host.NavigateTo(target)
+                    SetMenuIcon(mi, MenuGlyphs.ForRole("hotlist.folder"))
+                    AddHandler mi.Click, Sub()
+                                             host.NavigateTo(target)
+                                             FocusPanel(host)
+                                         End Sub
                     controls.Add(mi)
             End Select
         End While
@@ -768,10 +779,12 @@ Partial Public NotInheritable Class CommanderWindow
             Hotlist = editor.Result
             SaveHotlist()
         End If
+        FocusPanel(host)
     End Sub
 
     Friend Function BuildHistoryMenu(host As PanelHost) As ContextMenu
         Dim menu As New ContextMenu()
+        Dim budget = MenuItemBudget()
         AutomationProperties.SetName(menu, CommanderText.T("cmd.history", LanguageCode))
         Dim recentItems As New List(Of MenuItem)()
         For Each folder In host.State.History.Shown(_panelOptions.HistoryShown)
@@ -781,14 +794,17 @@ Partial Public NotInheritable Class CommanderWindow
         Dim often = If(_panelOptions.Frequent, host.State.History.Frequent(), New List(Of String)())
         If often.Count > 0 Then
             Dim frequentTitle = CommanderText.T("history.frequent", LanguageCode)
+            Dim freqGlyph = MenuGlyphs.ForRole("history.frequent")
             Dim sub_ As New MenuItem() With {.Header = frequentTitle}
+            SetMenuIcon(sub_, freqGlyph)
             Dim oftenItems = often.Select(Function(f) FolderItem(host, f)).ToList()
-            MenuGrouping.AddPartitioned(sub_.Items, oftenItems, LanguageCode, frequentTitle)
+            MenuGrouping.AddPartitioned(sub_.Items, oftenItems, LanguageCode, frequentTitle, budget, MenuIconFactory(freqGlyph))
             tail.Add(New Separator())
             tail.Add(sub_)
         End If
         tail.Add(New Separator())
         Dim all As New MenuItem() With {.Header = CommanderText.T("history.all", LanguageCode)}
+        SetMenuIcon(all, MenuGlyphs.ForRole("history.all"))
         AddHandler all.Click, Sub() ShowAllHistory(host)
         tail.Add(all)
 
@@ -798,7 +814,7 @@ Partial Public NotInheritable Class CommanderWindow
                 menu.Items.Add(c)
             Next
         Else
-            MenuGrouping.AppendWithTail(menu.Items, recentItems, tail, LanguageCode, CommanderText.T("menu.group.recentFolders", LanguageCode))
+            MenuGrouping.AppendWithTail(menu.Items, recentItems, tail, LanguageCode, CommanderText.T("menu.group.recentFolders", LanguageCode), maxItems:=budget, groupIconFactory:=MenuIconFactory(MenuGlyphs.ForGroup("menu.group.recentFolders")))
         End If
         Return menu
     End Function
@@ -834,6 +850,7 @@ Partial Public NotInheritable Class CommanderWindow
 
     Private Function FolderItem(host As PanelHost, folder As String) As MenuItem
         Dim mi As New MenuItem() With {.Header = folder.Replace("_", "__")}
+        SetMenuIcon(mi, MenuGlyphs.ForRole("history.folder"))
         AddHandler mi.Click, Sub() host.NavigateTo(folder)
         Return mi
     End Function
@@ -1014,6 +1031,7 @@ Partial Public NotInheritable Class CommanderWindow
     End Sub
 
     Private Sub RefreshDrives()
+        LinkedDevices.RefreshSoon()
         Dim hideEmpty = _panelOptions.HideEmptyDrives
         Dim network = _panelOptions.NetworkDrives
         ' FILEDO-0450: the connected, unlocked phones follow the drives; the add-on is not asked when the
@@ -1049,8 +1067,8 @@ Partial Public NotInheritable Class CommanderWindow
         If exe Is Nothing Then
             menu.Items.Add(New MenuItem() With {.Header = CommanderText.T("fileDo.missing", LanguageCode), .IsEnabled = False})
         Else
-            menu.Items.Add(Item("fileDo.window", "", Sub() StartFileDo(exe, False)))
-            menu.Items.Add(Item("fileDo.disks", "", Sub() StartFileDo(exe, True)))
+            menu.Items.Add(Item("fileDo.window", "", Sub() StartFileDo(exe, False), MenuGlyphs.ForRole("fileDo.window")))
+            menu.Items.Add(Item("fileDo.disks", "", Sub() StartFileDo(exe, True), MenuGlyphs.ForRole("fileDo.disks")))
         End If
         menu.IsOpen = True
     End Sub

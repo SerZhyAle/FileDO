@@ -141,13 +141,15 @@ func isLockRetryValueFlag(lowerTok string) bool {
 // isLockError reports whether err is a transient Windows file-lock / sharing
 // violation that may clear if retried briefly. Permanent errors such as
 // missing paths, ACL access denied, or disk full return false immediately.
+// ERROR_UNABLE_TO_REMOVE_REPLACED (1175) leaves both files under their original
+// names in ReplaceFileW, so retrying it is safe; 1176 and 1177 are excluded.
 func isLockError(err error) bool {
 	if err == nil {
 		return false
 	}
 	var errno syscall.Errno
 	if errors.As(err, &errno) {
-		return errno == errSharingViolation || errno == errLockViolation || errno == errUserMappedFileSection
+		return errno == errSharingViolation || errno == errLockViolation || errno == errUserMappedFileSection || errno == errUnableToRemoveReplaced
 	}
 	return false
 }

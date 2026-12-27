@@ -142,11 +142,11 @@ func TestAppCommands_C1_EmbeddedManifestEqualsDocsFile(t *testing.T) {
 		t.Fatalf("read docs/cli-commands.json: %v", err)
 	}
 	norm := func(b []byte) []byte { return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")) }
-	if !bytes.Equal(norm(docs), norm(appCmdManifestBytes)) {
+	if !bytes.Equal(norm(docs), norm(appCmdManifestBytes())) {
 		t.Fatal("cmd/filedo/cli-commands.json differs from docs/cli-commands.json; copy the docs file over it")
 	}
 	var raw map[string]interface{}
-	if err := json.Unmarshal(appCmdManifestBytes, &raw); err != nil {
+	if err := json.Unmarshal(appCmdManifestBytes(), &raw); err != nil {
 		t.Fatalf("the manifest does not parse: %v", err)
 	}
 	for _, k := range []string{"schemaVersion", "product", "exe", "cliVersion", "commands"} {
@@ -219,7 +219,7 @@ func TestAppCommands_C1_CommandsJSONStartsNoWindow(t *testing.T) {
 		t.Fatal("commands --json started the window program")
 	}
 	var want bytes.Buffer
-	if err := json.Compact(&want, appCmdManifestBytes); err != nil {
+	if err := json.Compact(&want, appCmdManifestBytes()); err != nil {
 		t.Fatalf("compact the embedded manifest: %v", err)
 	}
 	want.WriteByte('\n')

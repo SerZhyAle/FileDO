@@ -171,6 +171,15 @@ foreach ($part in $storeVer.Split('.')) {
 }
 if (-not $storeVer.EndsWith('.0')) { Fail "revision of $storeVer is not 0." }
 
+# FILEDO-1569: resolve Commander's Google Drive client pair from the same sources build.ps1 uses
+# (env vars or secrets JSON, plus legacy CommanderDriveClientId/_Secret fallback). Release-stamped
+# Store packages refuse early if missing; local test builds warn plainly and continue.
+try {
+    $driveClient = Resolve-CommanderDriveClient -RequireForRelease:(-not $testMode)
+} catch {
+    Fail $_.Exception.Message
+}
+
 $modeName = if ($testMode) { "LOCAL TEST (never upload)" } else { "STORE" }
 Write-Host "FileDO MSIX build - $modeName" -ForegroundColor Cyan
 Write-Host "  stamp       : $Stamp   (the exe inside prints this)"
@@ -183,6 +192,10 @@ Write-Host "  Explorer cmd: $(if ($ExplorerCommand) { 'ON (default; FileDOShell.
 if (-not $ExplorerCommand -and -not $testMode) {
     Write-Host "  WARNING: a Store package WITHOUT the Explorer command (-ExplorerCommand:`$false). The listing" -ForegroundColor Yellow
     Write-Host "           and docs advertise the Windows 11 top-level Explorer menu; this variant is test-only." -ForegroundColor Yellow
+}
+Write-Host "  Drive client: $($driveClient.Status)"
+if (-not $driveClient.Configured) {
+    Write-Host "  WARNING: Google Drive client credentials are not set; FileDO Commander will hide the Google Drive place." -ForegroundColor Yellow
 }
 Write-Host ""
 
@@ -213,7 +226,6 @@ if ($localGo -ne $pinnedGo) { Fail "GOTOOLCHAIN=$pinnedGo still runs $localGo, b
 $makeappx = Find-SdkTool "makeappx.exe"
 $makepri  = Find-SdkTool "makepri.exe"
 try { Add-Type -AssemblyName System.Drawing -ErrorAction Stop } catch { Add-Type -AssemblyName System.Drawing.Common }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 if ($Register) {
     $unlockKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'
@@ -242,8 +254,8 @@ foreach ($d in $stage, $assetsOut, $outDir) { New-FileDoDirectory -Path $d }
 # --- filedo.exe: built the way the release workflow builds it ----------------
 # goversioninfo embeds the PE version info AND cmd\filedo\app.manifest (UTF-8 code page,
 # long paths). A plain `go build` embeds neither, which would make the Store copy behave
-# differently from the zip and the MSI. -trimpath, CGO off, no -s -w (stripping raises the
-# false-positive rate of AV heuristics for Go binaries) - all as in release.yml.
+# differently from the zip and the MSI. -trimpath, CGO off, -s -w (FILEDO-1643: the engine is
+# stripped for size) - all as in release.yml.
 Write-Host "Building filedo.exe..." -NoNewline
 $saved = @{ GOOS = $env:GOOS; GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED; GOTOOLCHAIN = $env:GOTOOLCHAIN }
 Push-Location (Join-Path $root "cmd\filedo")
@@ -254,7 +266,7 @@ try {
         -file-version $fv -product-version $fv -o resource.syso versioninfo.json
     if ($LASTEXITCODE -ne 0) { Fail "goversioninfo failed ($LASTEXITCODE)" }
     $env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"; $env:GOTOOLCHAIN = $pinnedGo
-    $goOut = & go build -trimpath -ldflags "-X main.version=$Stamp" -o (Join-Path $stage "filedo.exe") . 2>&1
+    $goOut = & go build -trimpath -ldflags "-s -w -X main.version=$Stamp" -o (Join-Path $stage "filedo.exe") . 2>&1
     if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($goOut | Out-String); Fail "go build failed ($LASTEXITCODE)" }
 } finally {
     Remove-FileDoItem -Path "resource.syso" -Permanent -IgnoreErrors
@@ -304,15 +316,35 @@ Write-Host "Building filedo_commander.exe (Commander)..." -NoNewline
 $cmdPubDir = Join-Path $outDir "commander-publish"
 Remove-FileDoItem -Path $cmdPubDir -Permanent
 New-FileDoDirectory -Path $cmdPubDir
-$cmdOut = & dotnet publish (Join-Path $root "filedo_commander\FileDOCommander.vbproj") `
-    -c Release -r win-x64 --self-contained true `
-    --configfile (Join-Path $root "filedo_commander\nuget.config") `
-    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true `
-    "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
-    -p:DebugType=None -p:DebugSymbols=false `
-    "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `
-    -o $cmdPubDir 2>&1
-if ($LASTEXITCODE -ne 0) { Write-Host ""; Write-Host ($cmdOut | Out-String); Fail "Commander publish failed ($LASTEXITCODE)" }
+$cmdDriveWord = if ($driveClient.Configured) { 'Drive client: set' } else { 'Drive client: none, Drive channel hidden' }
+$priorCmdDriveId = [Environment]::GetEnvironmentVariable('CommanderDriveClientId', 'Process')
+$priorCmdDriveSecret = [Environment]::GetEnvironmentVariable('CommanderDriveClientSecret', 'Process')
+try {
+    if ($driveClient.Configured) {
+        [Environment]::SetEnvironmentVariable('CommanderDriveClientId', $driveClient.ClientId, 'Process')
+        [Environment]::SetEnvironmentVariable('CommanderDriveClientSecret', $driveClient.ClientSecret, 'Process')
+    } else {
+        [Environment]::SetEnvironmentVariable('CommanderDriveClientId', $null, 'Process')
+        [Environment]::SetEnvironmentVariable('CommanderDriveClientSecret', $null, 'Process')
+    }
+    $cmdOut = & dotnet publish (Join-Path $root "filedo_commander\FileDOCommander.vbproj") `
+        -c Release -r win-x64 --self-contained true `
+        --configfile (Join-Path $root "filedo_commander\nuget.config") `
+        -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false -p:IncludeNativeLibrariesForSelfExtract=true `
+        "-p:SatelliteResourceLanguages=en%3Bru%3Buk%3Bde%3Bfr" `
+        -p:DebugType=None -p:DebugSymbols=false `
+        "-p:BuildStamp=$Stamp" "-p:AssemblyVersion=$guiVersion" `
+        -o $cmdPubDir 2>&1
+    $cmdPublishExit = $LASTEXITCODE
+} finally {
+    [Environment]::SetEnvironmentVariable('CommanderDriveClientId', $priorCmdDriveId, 'Process')
+    [Environment]::SetEnvironmentVariable('CommanderDriveClientSecret', $priorCmdDriveSecret, 'Process')
+    $driveClient.ClientId = ''
+    $driveClient.ClientSecret = ''
+    $priorCmdDriveId = $null
+    $priorCmdDriveSecret = $null
+}
+if ($cmdPublishExit -ne 0) { Write-Host ""; Write-Host ($cmdOut | Out-String); Fail "Commander publish failed ($cmdPublishExit)" }
 if (-not (Test-FileDoPath (Join-Path $cmdPubDir 'filedo_commander.exe'))) { Fail "Commander publish missing filedo_commander.exe" }
 Copy-FileDoItem -Source (Join-Path $cmdPubDir 'filedo_commander.exe') -Destination (Join-Path $stage 'filedo_commander.exe') -Replace -Permanent
 Copy-FileDoItem -Source (Join-Path $cmdPubDir 'schemes') -Destination (Join-Path $stage 'schemes') -Replace -Permanent
@@ -325,7 +357,7 @@ if ($absent.Count) { Fail "the stage is missing fms-share-worker\$(Split-Path $a
 Remove-FileDoItem -Path $cmdPubDir -Permanent -IgnoreErrors
 $cmdFileVersion = Get-FileDoFileVersion -Path (Join-Path $stage "filedo_commander.exe")
 if ($cmdFileVersion -ne $guiVersion) { Fail "the staged filedo_commander.exe has PE version '$cmdFileVersion', want '$guiVersion'." }
-Write-Host " OK"
+Write-Host " OK ($cmdDriveWord)"
 
 # --- FileDOShell.dll (the first-level Explorer command, SP-0020 / FILEDO-0875) -
 # Default-ON after live Windows 11 verification (FILEDO-0874). When enabled the manifest declares
@@ -508,14 +540,11 @@ Write-Host " OK"
 # --- read the packed package back and assert it ------------------------------
 # What was asked for is not what was packed until the packed manifest says so.
 Write-Host "Verifying the packed manifest..." -NoNewline
-$zip = [System.IO.Compression.ZipFile]::OpenRead($outMsix)
-try {
-    $entries = @($zip.Entries | ForEach-Object { [uri]::UnescapeDataString($_.FullName).Replace('/', '\') })
-    $entry = $zip.GetEntry('AppxManifest.xml')
-    if (-not $entry) { Fail "the package has no AppxManifest.xml." }
-    $reader = New-Object System.IO.StreamReader($entry.Open())
-    try { $packed = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
-} finally { $zip.Dispose() }
+$zipEntries = @(Get-FileDoZipEntry -Path $outMsix)
+$entries = @($zipEntries | ForEach-Object { [uri]::UnescapeDataString($_.Name).Replace('/', '\') })
+$manifestXml = Get-FileDoZipEntryText -Path $outMsix -Entry 'AppxManifest.xml' -Listed $zipEntries
+if ($null -eq $manifestXml) { Fail "the package has no AppxManifest.xml." }
+$packed = [xml]$manifestXml
 
 $pns = New-Object System.Xml.XmlNamespaceManager($packed.NameTable)
 $pns.AddNamespace('m',      'http://schemas.microsoft.com/appx/manifest/foundation/windows10')

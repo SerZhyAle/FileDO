@@ -28,6 +28,7 @@ Partial Public Class CommanderWindow
         Dim exe = owner?.ExeForVerb("exchange devices")
         If String.IsNullOrEmpty(exe) OrElse Not IsProgramShown(owner.Program.Key) Then Return Nothing
         Dim top As New MenuItem() With {.Header = owner.Program.Name, .Tag = "place.sharemanager"}
+        SetMenuIcon(top, MenuGlyphs.ForRole("place.sharemanager"))
         top.Items.Add(New MenuItem() With {.Header = TT("vd.reading"), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
         Dim passJson = owner.Probe.JsonVerbs.Count = 0 OrElse owner.Probe.JsonVerbs.Contains("exchange devices")
         Dim passResult = owner.Probe.ResultVerbs.Contains("exchange devices")
@@ -46,28 +47,28 @@ Partial Public Class CommanderWindow
                          If(reply.Refusal = ProgramRefusalKind.SwitchOff, ProgramFunctions.SwitchRefusalLine(owner, LanguageCode), reply.Message))
             If why.Length > 0 Then top.Items.Add(New MenuItem() With {.Header = why.Replace("_", "__"), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
             top.Items.Add(MenuEntry(ActionTexts.ActionName("prog.sharemanager.open", LanguageCode),
-                                    Sub() RunAction(Actions.Find("prog.sharemanager.open"), CurrentContext())))
+                                    Sub() RunAction(Actions.Find("prog.sharemanager.open"), CurrentContext()),
+                                    MenuGlyphs.ForAction("prog.sharemanager.open")))
             Return
         End If
-        ' Two programs of one PC are two devices of the account: the program's name tells them apart.
-        Dim repeated = devices.GroupBy(Function(d) d.Name, StringComparer.OrdinalIgnoreCase).Where(Function(g) g.Count() > 1).
-            Select(Function(g) g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
-        Dim entries = devices.Select(Function(d) ShareManagerDevice(d, host, owner, repeated.Contains(d.Name))).ToList()
-        MenuGrouping.AddPartitioned(top.Items, entries, LanguageCode, owner.Program.Name)
+        Dim entries = devices.Select(Function(d) ShareManagerDevice(d, host, owner)).ToList()
+        MenuGrouping.AddPartitioned(top.Items, entries, LanguageCode, owner.Program.Name, MenuItemBudget(), MenuIconFactory(MenuGlyphs.ForRole("place.sharemanager")))
     End Sub
 
-    Private Function ShareManagerDevice(device As ShareDeviceInfo, host As PanelHost, owner As FoundProgram, nameProgram As Boolean) As MenuItem
+    Private Function ShareManagerDevice(device As ShareDeviceInfo, host As PanelHost, owner As FoundProgram) As MenuItem
         Dim program = CommanderExchange.ProgramName(device.Product, LanguageCode)
         Dim line = CommanderExchange.DeviceLine(New ExchangeDeviceRow With {
-            .Name = If(nameProgram, device.Name & "  (" & program & ")", device.Name), .Presence = If(device.Online, "online", "offline")}, LanguageCode)
+            .Name = device.Name, .Product = device.Product, .Presence = If(device.Online, "online", "offline")}, LanguageCode)
         Dim item As New MenuItem() With {.Header = line.Replace("_", "__"), .ToolTip = program, .Tag = device}
+        SetMenuIcon(item, MenuGlyphs.ForDeviceProduct(device.Product))
         AutomationProperties.SetName(item, line)
-        ' A Windows PC goes by the same name on the local network.
-        Dim place = If(device.Product.EndsWith("-windows", StringComparison.OrdinalIgnoreCase) AndAlso IsComputerName(device.Name),
-                       ComputerPath(device.Name), Nothing)
-        If place IsNot Nothing Then item.Items.Add(MenuEntry(TF("net.openComputer", place), Sub() OpenPlace(host, place)))
+        ' A Windows PC goes by the same name on the local network; a default name carries the program after it.
+        Dim computer = ExchangeDeviceName.HostPart(device.Name)
+        Dim place = If(device.Product.EndsWith("-windows", StringComparison.OrdinalIgnoreCase) AndAlso IsComputerName(computer),
+                       ComputerPath(computer), Nothing)
+        If place IsNot Nothing Then item.Items.Add(MenuEntry(TF("net.openComputer", place), Sub() OpenPlace(host, place), MenuGlyphs.ForRole("exch.folder")))
         If owner.Offers("prog.sharemanager.send") Then
-            item.Items.Add(MenuEntry(ExchangeTexts.T("exch.send.selection", LanguageCode), Sub() SendThroughShareManager(owner, device)))
+            item.Items.Add(MenuEntry(ExchangeTexts.T("exch.send.selection", LanguageCode), Sub() SendThroughShareManager(owner, device), MenuGlyphs.ForRole("exch.send")))
         End If
         item.IsEnabled = item.Items.Count > 0
         Return item

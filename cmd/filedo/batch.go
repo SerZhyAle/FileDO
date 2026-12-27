@@ -321,7 +321,7 @@ func preflightAtomicStepArgs(label string, args []string) error {
 		if aerr := selectCheckAtomicCompatibility(so); aerr != nil {
 			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs select %s, which cannot be rolled back (%v)", label, so.action, aerr))
 		}
-		if so.action == "archive" || so.action == "hash" {
+		if so.action == "archive" || so.action == "hash" || so.action == "read-text" || so.action == "text-info" {
 			return refuseAtomicIrreversible(whole, fmt.Sprintf("%s runs select %s, which is not a transactional atomic mutation", label, so.action))
 		}
 	}

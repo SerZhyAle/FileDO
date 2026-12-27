@@ -3,10 +3,16 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"filedo/statedir"
 )
 
 func TestCollectFiledoCopies(t *testing.T) {
@@ -78,5 +84,81 @@ func TestFileStampVersionOfFileWithoutStamp(t *testing.T) {
 	}
 	if got := fileStampVersion(plain); got != "" {
 		t.Errorf("a file without a stamp gave %q", got)
+	}
+}
+
+func TestCopiesMain_SharedOptions(t *testing.T) {
+	runProbe := func(args ...string) (string, int) {
+		t.Helper()
+		var out bytes.Buffer
+		oldOut, oldErr := appCmdOut, appCmdErr
+		appCmdOut, appCmdErr = io.Writer(&out), io.Discard
+		defer func() { appCmdOut, appCmdErr = oldOut, oldErr }()
+		code, handled := probeVerbMain(args)
+		if !handled {
+			t.Fatalf("%v was not handled", args)
+		}
+		return out.String(), code
+	}
+
+	out, code := runProbe("--json", "copies")
+	if code != 0 || !strings.Contains(out, `"copies":[`) || !json.Valid([]byte(out)) {
+		t.Errorf("--json copies: exit %d, %q", code, out)
+	}
+	for _, args := range [][]string{
+		{"--json=false", "copies"},
+		{"--json", "copies", "--json=false"},
+	} {
+		out, code = runProbe(args...)
+		if code != 0 || strings.HasPrefix(strings.TrimSpace(out), "{") {
+			t.Errorf("%v: expected plain text, got exit %d, %q", args, code, out)
+		}
+	}
+	for _, args := range [][]string{
+		{"--no-history", "copies", "--json"},
+		{"--quiet", "--no-history", "copies", "--json"},
+		{"copies", "--no-history", "--json"},
+	} {
+		out, code = runProbe(args...)
+		if code != 0 || !strings.Contains(out, `"copies":[`) || !json.Valid([]byte(out)) {
+			t.Errorf("%v: exit %d, %q", args, code, out)
+		}
+	}
+	dir := t.TempDir()
+	ev := filepath.Join(dir, "ev.jsonl")
+	for _, args := range [][]string{
+		{"--no-history", "--events", ev, "copies", "--json"},
+		{"copies", "--events", ev, "--json"},
+	} {
+		out, code = runProbe(args...)
+		var resp appCmdResponse
+		if err := json.Unmarshal([]byte(out), &resp); err != nil || code != 10 || resp.Reason != reasonBadArgument ||
+			!strings.Contains(resp.Message, "event stream") || !strings.Contains(resp.Message, "--events") {
+			t.Errorf("%v: exit %d, err %v, %q", args, code, err, out)
+		}
+	}
+	out, code = runProbe("--json=maybe", "copies")
+	var resp appCmdResponse
+	if err := json.Unmarshal([]byte(out), &resp); err != nil || code != 10 || resp.Reason != reasonBadArgument {
+		t.Errorf("--json=maybe copies: exit %d, err %v, %q", code, err, out)
+	}
+
+	// End-to-end CLI subprocess checks.
+	runCLI := func(args ...string) (string, int) {
+		cmd := exec.Command(filedoExe, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+filepath.Join(dir, "state"))
+		b, _ := cmd.CombinedOutput()
+		return string(b), cmd.ProcessState.ExitCode()
+	}
+	if out, code := runCLI("--json", "copies"); code != 0 || !strings.Contains(out, `"copies":[`) || !json.Valid([]byte(out)) {
+		t.Errorf("CLI --json copies: exit %d, %q", code, out)
+	}
+	if out, code := runCLI("--no-history", "--events", ev, "copies", "--json"); code != 10 || !strings.Contains(out, "event stream") {
+		t.Errorf("CLI --events copies --json: exit %d, %q", code, out)
+	}
+	if out, code := runCLI("--stop-file", filepath.Join(dir, "stop.txt"), "copies", "--json"); code != 10 ||
+		!strings.Contains(out, "run options") || strings.Contains(out, "Unknown command") {
+		t.Errorf("CLI --stop-file copies: exit %d, %q", code, out)
 	}
 }

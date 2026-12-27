@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"golang.org/x/sys/windows"
+	"filedo/lazyre"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -326,24 +326,7 @@ func (m *NoLetterMountManager) initializeLocked() error {
 	return nil
 }
 
-type lazyRegexp struct {
-	expr string
-	once sync.Once
-	re   *regexp.Regexp
-}
-
-func newLazyRegexp(expr string) *lazyRegexp {
-	return &lazyRegexp{expr: expr}
-}
-
-func (l *lazyRegexp) MatchString(s string) bool {
-	l.once.Do(func() {
-		l.re = regexp.MustCompile(l.expr)
-	})
-	return l.re.MatchString(s)
-}
-
-var mountNoncePattern = newLazyRegexp(`^[0-9a-f]{32}$`)
+var mountNoncePattern = lazyre.New(`^[0-9a-f]{32}$`)
 
 // sweepLocked clears directories a crash left under base. It never deletes
 // content: a plain directory goes only if empty (os.Remove), and a volume mount
@@ -427,7 +410,7 @@ func volumeNameForMountPoint(path string) (string, error) {
 	return windows.UTF16ToString(buf), nil
 }
 
-var volumeGUIDPattern = newLazyRegexp(`(?i)^\\\\\?\\Volume\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}\\$`)
+var volumeGUIDPattern = lazyre.New(`(?i)^\\\\\?\\Volume\{[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\}\\$`)
 
 func normalizeVolumeGUID(v string) (string, error) {
 	if !strings.HasPrefix(v, `\\?\Volume{`) {

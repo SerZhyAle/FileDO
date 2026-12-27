@@ -51,7 +51,8 @@ func TestCopiesKeepStreamsAndAttributes(t *testing.T) {
 				}
 			}
 			p, _ := windows.UTF16PtrFromString(filepath.Join(wd, `dst\a.txt`))
-			if got, _ := windows.GetFileAttributes(p); got != attrs {
+			// A temp folder marked "not content indexed" hands that bit to every file made in it.
+			if got, _ := windows.GetFileAttributes(p); got&^windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED != attrs {
 				t.Errorf("attributes %#x, want %#x", got, attrs)
 			}
 			if after, err := os.Stat(`dst\a.txt`); err != nil || !after.ModTime().Equal(info.ModTime()) {

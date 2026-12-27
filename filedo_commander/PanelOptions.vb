@@ -87,7 +87,7 @@ Public NotInheritable Class PanelOptions
     Public Property MatchAnyPart As Boolean
     Public Property HideEmptyDrives As Boolean = True
     Public Property NetworkDrives As Boolean = True
-    Public Property Watch As String = "local"
+    Public Property Watch As String = "all"
     Public Property NeverWatched As String = ""
     Public Property WaitingAfterSeconds As Double = DefaultWaitingAfter
     Public Property GiveUpSeconds As Double = DefaultNetworkWait
@@ -124,7 +124,7 @@ Public NotInheritable Class PanelOptions
             .MatchAnyPart = file.GetString(QuickMatchSetting, "start") = "any",
             .HideEmptyDrives = file.GetFlag(HideEmptyDrivesSetting, True),
             .NetworkDrives = file.GetFlag(NetworkDrivesSetting, True),
-            .Watch = OneOf(file.GetString(WatchSetting), "local", "all", "never"),
+            .Watch = OneOf(file.GetString(WatchSetting), "all", "local", "never"),
             .NeverWatched = file.GetString(NeverWatchSetting, ""),
             .GiveUpSeconds = giveUp,
             .WaitingAfterSeconds = Clamp(file.GetNumber(WaitingAfterSetting, DefaultWaitingAfter), 0.1, giveUp - 0.5),

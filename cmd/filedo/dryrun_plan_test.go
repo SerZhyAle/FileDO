@@ -241,16 +241,14 @@ func TestDryRun_RecordHistoryOptIn(t *testing.T) {
 	}
 
 	runWithDry()
-	histPath := filepath.Join(stateDir, "history.json")
-	if _, err := os.Stat(histPath); !os.IsNotExist(err) {
-		t.Fatalf("dry-run without --record-history wrote history.json")
+	for _, name := range []string{"history.json", historyPendingName} {
+		if _, err := os.Stat(filepath.Join(stateDir, name)); !os.IsNotExist(err) {
+			t.Fatalf("dry-run without --record-history wrote %s: %v", name, err)
+		}
 	}
 
 	runWithDry("--record-history")
-	raw, err := os.ReadFile(histPath)
-	if err != nil || len(bytes.TrimSpace(raw)) == 0 {
-		t.Fatalf("dry-run with --record-history did not write history.json: err=%v", err)
-	}
+	rawTestHistory(t, stateDir)
 }
 
 func TestDryRun_ReadOnlyVerbsRefused(t *testing.T) {

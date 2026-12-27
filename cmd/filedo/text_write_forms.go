@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // The other forms of write-text (FILEDO-1158, FILEDO-1166):
@@ -28,6 +29,10 @@ import (
 // checkForms refuses options that contradict each other.
 func (o *writeTextOpts) checkForms() error {
 	switch {
+	case o.ifChanged && (o.appendTo || o.hasAt):
+		return exitClassf(10, "write-text: --if-changed compares a whole file and cannot be combined with --append or --at")
+	case o.createParents && o.hasAt:
+		return exitClassf(10, "write-text: --at needs a file that is there and cannot be combined with --create-parents")
 	case o.appendTo && (o.replace || o.hasAt):
 		return exitClassf(10, "write-text: --append adds to the end and cannot be combined with --replace or --at")
 	case o.hasAt && !o.replace:
@@ -68,6 +73,15 @@ func (o *writeTextOpts) bytesToWrite(input []byte) ([]byte, error) {
 		}
 		return out, nil
 	}
+	if o.encoding == "ascii" {
+		for _, b := range input {
+			if b >= utf8.RuneSelf {
+				return nil, &jsonRefusalError{code: 10, reason: reasonEncodingRefused,
+					err: errors.New("write-text: the text has characters that ascii does not have")}
+			}
+		}
+		return input, nil
+	}
 	if o.encoding == "" && !o.bom {
 		return input, nil
 	}
@@ -95,6 +109,14 @@ func splitStream(abs string) (file, stream string, err error) {
 // writeInPlace writes payload into the file or stream itself and returns the
 // size it then has and whether it was there before.
 func (o *writeTextOpts) writeInPlace(abs string, payload []byte) (size int64, existed bool, err error) {
+	return o.writeInPlaceWith(abs, payload, func(fn func() error) error {
+		return withLockRetry(inspectContext(), abs, fn)
+	}, func() {})
+}
+
+// writeInPlaceWith is writeInPlace without the state of a run: run runs the open
+// and the write, opened is called when the file is open and so may change.
+func (o *writeTextOpts) writeInPlaceWith(abs string, payload []byte, run func(func() error) error, opened func()) (size int64, existed bool, err error) {
 	flags := os.O_RDWR
 	switch {
 	case o.appendTo:
@@ -116,11 +138,12 @@ func (o *writeTextOpts) writeInPlace(abs string, payload []byte) (size int64, ex
 	} else if o.hasAt {
 		return 0, false, preRunError(fmt.Errorf("write-text: --at needs a file that is there: %w", serr))
 	}
-	err = withLockRetry(inspectContext(), abs, func() error {
+	err = run(func() error {
 		f, oerr := os.OpenFile(abs, flags, 0o644)
 		if oerr != nil {
 			return oerr
 		}
+		opened()
 		size, oerr = o.writeOpen(f, payload)
 		return errors.Join(oerr, f.Close())
 	})

@@ -57,13 +57,20 @@ type writeTextOpts struct {
 	bom       bool
 	base64    bool
 
+	createParents bool // make the missing folders of the target
+	ifChanged     bool // leave a file that already has these bytes alone
+
 	writesFrom string // the manifest of the batch form; "-": stdin
 }
 
 func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 	o := &writeTextOpts{}
 	endOpts := false
-	var targets []string
+	type writeTextTargetTok struct {
+		val       string
+		afterDash bool
+	}
+	var rawTargets []writeTextTargetTok
 
 	for i := 0; i < len(args); i++ {
 		tok := args[i]
@@ -102,6 +109,20 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 					return nil, exitClassf(10, "%s value cannot be empty", key)
 				}
 				o.writesFrom = v
+				continue
+
+			case "--create-parents", "-create-parents", "--mkdir", "-p":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.createParents = true
+				continue
+
+			case "--if-changed", "-if-changed":
+				if hasEq {
+					return nil, exitClassf(10, "--if-changed does not take a value")
+				}
+				o.ifChanged = true
 				continue
 
 			case "--stdin", "-stdin":
@@ -158,11 +179,8 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 				if err != nil {
 					return nil, err
 				}
-				if o.encoding, _, err = resolveExplicitEncoding(v); err != nil {
+				if o.encoding, err = resolveWriteEncoding(v); err != nil {
 					return nil, err
-				}
-				if o.encoding == "" {
-					return nil, exitClassf(10, "--encoding value cannot be empty")
 				}
 				continue
 
@@ -178,7 +196,22 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 				return nil, exitClassf(10, "unknown option %q for write-text", tok)
 			}
 		}
-		targets = append(targets, tok)
+		rawTargets = append(rawTargets, writeTextTargetTok{val: tok, afterDash: endOpts})
+	}
+
+	if !o.replace && o.writesFrom == "" && len(rawTargets) == 2 {
+		switch {
+		case !rawTargets[1].afterDash && strings.EqualFold(rawTargets[1].val, "replace"):
+			o.replace = true
+			rawTargets = rawTargets[:1]
+		case !rawTargets[0].afterDash && strings.EqualFold(rawTargets[0].val, "replace"):
+			o.replace = true
+			rawTargets = rawTargets[1:]
+		}
+	}
+	targets := make([]string, len(rawTargets))
+	for i, rt := range rawTargets {
+		targets[i] = rt.val
 	}
 
 	if err := refuseSplattedNohist(targets); err != nil {
@@ -210,6 +243,70 @@ func parseWriteTextArgs(args []string) (*writeTextOpts, error) {
 	}
 	o.target = targets[0]
 	return o, nil
+}
+
+// resolveWriteEncoding reads the name of an output encoding.
+func resolveWriteEncoding(v string) (string, error) {
+	// ASCII is an output constraint, independent of input detection.
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "ascii", "us-ascii":
+		return "ascii", nil
+	}
+	name, _, err := resolveExplicitEncoding(v)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		return "", exitClassf(10, "--encoding value cannot be empty")
+	}
+	return name, nil
+}
+
+// sameFileBytes tells whether the file at abs holds exactly payload.
+func sameFileBytes(abs string, payload []byte) (bool, error) {
+	info, err := os.Lstat(abs)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != int64(len(payload)) {
+		return false, nil
+	}
+	have, err := os.ReadFile(abs)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(have, payload), nil
+}
+
+// missingWriteParents returns the folders, top down, that must be made before
+// abs can be written; it makes none. With a folder missing, the checks of mkdir
+// stand in for those validateWriteTextTarget makes on a parent that is there.
+func missingWriteParents(protection *wipeProtection, raw, abs string) ([]string, error) {
+	parent := filepath.Dir(abs)
+	if _, err := os.Lstat(parent); !errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err := protection.checkCreationProtectedPath(abs); err != nil {
+		return nil, err
+	}
+	return validateMkdirTarget(protection, raw, parent)
+}
+
+// createWriteFolders makes the folders in order and adds those it made to made.
+func createWriteFolders(dirs []string, made *[]string) error {
+	for _, dir := range dirs {
+		created, err := createMkdirLevel(dir)
+		if err != nil {
+			return fmt.Errorf("write-text: cannot create folder %q: %w", dir, err)
+		}
+		if created {
+			*made = append(*made, dir)
+		}
+	}
+	return nil
 }
 
 // normalizeWriteTextTarget resolves a destination file path without treating a
@@ -289,7 +386,15 @@ func normalizeWriteTextTarget(raw string) (string, error) {
 // validateWriteTextTarget enforces path-safety rules on abs, its parent folder
 // and ancestors, and any existing entry at abs.
 func validateWriteTextTarget(raw, abs string, replace bool) (existingRegular bool, err error) {
-	if err := checkCreationProtectedPath(abs); err != nil {
+	return validateWriteTextTargetWith(nil, raw, abs, replace)
+}
+
+func validateWriteTextTargetWith(protection *wipeProtection, raw, abs string, replace bool) (existingRegular bool, err error) {
+	if protection == nil {
+		var local wipeProtection
+		protection = &local
+	}
+	if err := protection.checkCreationProtectedPath(abs); err != nil {
 		return false, err
 	}
 
@@ -334,18 +439,11 @@ func validateWriteTextTarget(raw, abs string, replace bool) (existingRegular boo
 	}
 
 	// Refuse targets inside recursively protected system/product trees.
-	if canon, rerr := resolvedPath(parent); rerr == nil {
-		for _, pp := range wipeProtectedPaths() {
-			if !pp.inside {
-				continue
-			}
-			if in, werr := pathWithin(canon, pp.path); werr == nil && in {
-				return false, &jsonRefusalError{
-					code:   12,
-					reason: reasonProtectedTarget,
-					err:    fmt.Errorf("refusing protected target %q: target is inside %s (%s)", abs, pp.label, pp.path),
-				}
-			}
+	// Kept even when the canonical test above ran, because classify skips
+	// the inside test when the target's own identity read fails.
+	if parentRes, parentFound, rerr := resolveIdentityOf(parent); rerr == nil {
+		if r := protection.insideProtected(parentRes, parentFound); r != "" {
+			return false, protectedTargetError(abs, r)
 		}
 	}
 
@@ -458,10 +556,25 @@ func readWriteTextPayload(o *writeTextOpts, maxBytes int64) ([]byte, string, err
 }
 
 func writeTextAtomic(abs string, payload []byte, replace bool) error {
+	retry := func(fn func() error) error {
+		if replace {
+			rename := fn
+			fn = func() error { return renamePastOpenTarget(inspectContext(), abs, rename) }
+		}
+		return withLockRetry(inspectContext(), abs, fn)
+	}
+	return writeTextStaged(abs, payload, replace, writeTextBeforeCommit, retry)
+}
+
+// writeTextStaged is the atomic write without the state of a run: verify sees the
+// staged file before the rename, retry runs the rename. An error means that abs
+// was not renamed over.
+func writeTextStaged(abs string, payload []byte, replace bool, verify func(string) error, retry func(func() error) error) error {
 	partial, err := fsx.CreatePartialUnique(abs)
 	if err != nil {
 		return fmt.Errorf("write-text: cannot stage partial file for %q: %w", abs, err)
 	}
+	defer partial.Abort() // nothing after the commit; also ends a panic
 	if _, werr := writeAllBytes(partial, payload); werr != nil {
 		partial.Abort()
 		return fmt.Errorf("write-text: cannot write partial file for %q: %w", abs, werr)
@@ -508,14 +621,7 @@ func writeTextAtomic(abs string, payload []byte, replace bool) error {
 		}
 	}
 
-	retryFn := func(fn func() error) error {
-		if replace {
-			rename := fn
-			fn = func() error { return renamePastOpenTarget(inspectContext(), abs, rename) }
-		}
-		return withLockRetry(inspectContext(), abs, fn)
-	}
-	if cerr := partial.CommitWithRetry(time.Time{}, replace, writeTextBeforeCommit, retryFn); cerr != nil {
+	if cerr := partial.CommitWithRetry(time.Time{}, replace, verify, retry); cerr != nil {
 		if errors.Is(cerr, fsx.ErrDestinationExists) {
 			return &jsonRefusalError{
 				code:        10,
@@ -537,15 +643,18 @@ const (
 )
 
 // renamePastOpenTarget repeats a replacing rename that Windows refuses with
-// "access denied". It does so while any process has the old file open, also for
-// the instant another write-text of the same file looks at it, so writers that
-// run together would fail at random (FILEDO-1475). A read-only target is refused
-// for good and is not repeated.
+// "access denied" or ERROR_UNABLE_TO_REMOVE_REPLACED (1175). It does so while
+// any process has the old file open, also for the instant another write-text of
+// the same file looks at it, so writers that run together would fail at random
+// (FILEDO-1475, FILEDO-1771). ReplaceFileW keeps both files under their
+// original names on 1175; 1176 and 1177 are not retried. A read-only target is
+// refused for good and is not repeated.
 func renamePastOpenTarget(ctx context.Context, abs string, rename func() error) error {
 	deadline := time.Now().Add(writeTextOpenTargetWait)
 	for pause := time.Millisecond; ; pause = min(2*pause, writeTextOpenTargetPauseCap) {
 		err := rename()
-		if !errors.Is(err, windows.ERROR_ACCESS_DENIED) || time.Now().After(deadline) {
+		transient := errors.Is(err, windows.ERROR_ACCESS_DENIED) || errors.Is(err, windows.ERROR_UNABLE_TO_REMOVE_REPLACED)
+		if !transient || time.Now().After(deadline) {
 			return err
 		}
 		if info, serr := os.Lstat(abs); serr == nil && info.Mode().Perm()&0o200 == 0 {
@@ -597,6 +706,35 @@ func handleWriteTextCommand(args []string, hl *HistoryLogger) error {
 	return runWriteText(o, maxBytes, hl)
 }
 
+// writeTextReport is `numbers` and `data` of the answer of one written file.
+func writeTextReport(o *writeTextOpts, abs string, input, payload []byte, existed bool, size int64, sourceName string) (numbers, data map[string]interface{}) {
+	sum := sha256.Sum256(payload)
+	numbers = map[string]interface{}{"bytesWritten": int64(len(payload))}
+	data = map[string]interface{}{
+		"path":         abs,
+		"bytesWritten": int64(len(payload)),
+		"source":       sourceName,
+		"created":      !existed,
+		"replaced":     existed && !o.appendTo && !o.hasAt,
+		"appended":     o.appendTo && existed,
+		"sizeBytes":    size,
+		"sha256":       hex.EncodeToString(sum[:]),
+	}
+	if o.base64 {
+		data["encoding"] = "bytes"
+		return numbers, data
+	}
+	_, _, _, lineEndings, _, trailing, lineCount := countLineEndings(string(input))
+	enc := o.textEncoding()
+	numbers["lines"] = lineCount
+	data["encoding"] = enc.Name
+	data["bom"] = enc.BOM
+	data["lineEndings"] = lineEndings
+	data["trailingNewline"] = trailing
+	data["lines"] = lineCount
+	return numbers, data
+}
+
 func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	if inspectStopped() {
 		fmt.Println("Stopped before starting.")
@@ -612,9 +750,22 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 		return err
 	}
 	inPlace := stream != "" || o.appendTo || o.hasAt
-	existed, err := validateWriteTextTarget(o.target, file, o.replace || inPlace)
-	if err != nil {
-		return err
+	if o.ifChanged && stream != "" {
+		return exitClassf(10, "write-text: --if-changed compares a whole file and cannot be used on a stream")
+	}
+	var missing []string
+	var existed bool
+	if o.createParents && stream == "" {
+		var protection wipeProtection
+		if missing, err = missingWriteParents(&protection, o.target, file); err != nil {
+			return err
+		}
+	}
+	if len(missing) == 0 {
+		// --if-changed may meet an identical file without --replace.
+		if existed, err = validateWriteTextTarget(o.target, file, o.replace || inPlace || o.ifChanged); err != nil {
+			return err
+		}
 	}
 	if stream != "" && !existed {
 		return preRunError(fmt.Errorf("write-text: %q is not there, so it cannot get the stream %q: %w", file, stream, os.ErrNotExist))
@@ -630,6 +781,39 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	if inspectStopped() {
 		return errRunStopped
 	}
+	unchanged := false
+	if o.ifChanged && existed {
+		if unchanged, err = sameFileBytes(abs, payload); err != nil {
+			return preRunError(fmt.Errorf("write-text: cannot compare %q: %w", abs, err))
+		}
+		if !unchanged && !o.replace {
+			return &jsonRefusalError{code: 10, reason: reasonConflict, allowOption: "--replace",
+				err: fmt.Errorf("write-text refused %q: file already exists with other content (pass --replace to overwrite)", abs)}
+		}
+	}
+	made := []string{}
+	if o.createParents {
+		defer func() {
+			runNumber("createdFolders", int64(len(made)))
+			runData("createdFolders", made)
+		}()
+		if err := createWriteFolders(missing, &made); err != nil {
+			return err
+		}
+	}
+	if unchanged {
+		sum := sha256.Sum256(payload)
+		runUndo(false, "none", 0)
+		runNumber("bytesWritten", 0)
+		runNumber("skippedFiles", 1)
+		runData("path", abs)
+		runData("status", writeSkippedUnchanged)
+		runData("bytesWritten", int64(0))
+		runData("sizeBytes", int64(len(payload)))
+		runData("sha256", hex.EncodeToString(sum[:]))
+		fmt.Printf("Unchanged: %s (%d bytes)\n", abs, len(payload))
+		return nil
+	}
 
 	enc := o.textEncoding()
 	runStep("write", fmt.Sprintf("Writing text file %s", abs))
@@ -643,42 +827,22 @@ func runWriteText(o *writeTextOpts, maxBytes int64, hl *HistoryLogger) error {
 	}
 	replaced := existed && !o.appendTo && !o.hasAt
 
-	sum := sha256.Sum256(payload)
-	digestHex := hex.EncodeToString(sum[:])
+	numbers, data := writeTextReport(o, abs, input, payload, existed, size, sourceName)
+	if o.ifChanged {
+		data["status"] = writeWritten
+	}
+	runUndo(false, "none", 0)
+	for key, value := range numbers {
+		runNumber(key, value)
+	}
+	for key, value := range data {
+		runData(key, value)
+	}
 	if o.base64 {
-		runUndo(false, "none", 0)
-		runNumber("bytesWritten", int64(len(payload)))
-		runData("path", abs)
-		runData("bytesWritten", int64(len(payload)))
-		runData("encoding", "bytes")
-		runData("source", sourceName)
-		runData("created", !existed)
-		runData("replaced", replaced)
-		runData("appended", o.appendTo && existed)
-		runData("sizeBytes", size)
-		runData("sha256", digestHex)
 		fmt.Printf("Wrote %d bytes to %s, now %d bytes\n", len(payload), abs, size)
 		return nil
 	}
-	_, _, _, lineEndings, _, trailing, lineCount := countLineEndings(string(input))
-
-	runUndo(false, "none", 0)
-	runNumber("bytesWritten", int64(len(payload)))
-	runNumber("lines", lineCount)
-
-	runData("path", abs)
-	runData("bytesWritten", int64(len(payload)))
-	runData("encoding", enc.Name)
-	runData("bom", enc.BOM)
-	runData("source", sourceName)
-	runData("created", !existed)
-	runData("replaced", replaced)
-	runData("appended", o.appendTo && existed)
-	runData("sizeBytes", size)
-	runData("lineEndings", lineEndings)
-	runData("trailingNewline", trailing)
-	runData("lines", lineCount)
-	runData("sha256", digestHex)
+	lineCount := data["lines"]
 
 	action, form := "Created", "UTF-8 without BOM"
 	switch {

@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"syscall"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -28,24 +27,6 @@ const (
 	fileFlagNoBuffering  = 0x20000000
 	fileFlagWriteThrough = 0x80000000
 )
-
-// allocSectorAligned allocates a sectorAlignSize-aligned buffer via VirtualAlloc.
-// VirtualAlloc always returns memory aligned to the system allocation granularity
-// (64 KB on x86/x64), which satisfies any sector alignment requirement.
-// The caller must free the returned pointer with freeSectorAligned.
-func allocSectorAligned(size int) (uintptr, []byte, error) {
-	ptr, err := windows.VirtualAlloc(0, uintptr(size),
-		windows.MEM_COMMIT|windows.MEM_RESERVE, windows.PAGE_READWRITE)
-	if err != nil {
-		return 0, nil, fmt.Errorf("VirtualAlloc(%d): %w", size, err)
-	}
-	buf := unsafe.Slice((*byte)(unsafe.Pointer(ptr)), size)
-	return ptr, buf, nil
-}
-
-func freeSectorAligned(ptr uintptr) {
-	_ = windows.VirtualFree(ptr, 0, windows.MEM_RELEASE)
-}
 
 // createFileWindows wraps syscall.CreateFile for convenience.
 func createFileWindows(path string, access, share, createDisp, flagsAndAttrs uint32) (syscall.Handle, error) {
@@ -263,13 +244,8 @@ func closeAll(closers []io.Closer) {
 //     open or later in the copy.
 //   - If that also fails, falls back to the regular copyFileOptimized path.
 func copySpeedTestUpload(src, dst string) (int64, error) {
-	// Allocate sector-aligned buffer once.
-	ptr, buf, err := allocSectorAligned(unbufferedChunkSize)
-	if err != nil {
-		// Cannot allocate aligned memory - fall back.
-		return copyFileOptimized(src, dst)
-	}
-	defer freeSectorAligned(ptr)
+	// Allocate a 64 KiB-aligned buffer once (satisfies any capSectorAlign up to 64 KiB).
+	buf := capAlignedBuffer(unbufferedChunkSize, 64*1024)
 
 	srcInfo, err := os.Stat(src)
 	if err != nil {
@@ -357,11 +333,7 @@ func copySpeedTestUpload(src, dst string) (int64, error) {
 //   - Destination is opened with standard buffered I/O (we are not measuring the
 //     local write speed here).
 func copySpeedTestDownload(src, dst string) (int64, error) {
-	ptr, buf, err := allocSectorAligned(unbufferedChunkSize)
-	if err != nil {
-		return copyFileOptimized(src, dst)
-	}
-	defer freeSectorAligned(ptr)
+	buf := capAlignedBuffer(unbufferedChunkSize, 64*1024)
 
 	srcInfo, err := os.Stat(src)
 	if err != nil {

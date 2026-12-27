@@ -3,7 +3,10 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -107,6 +110,114 @@ func TestExists(t *testing.T) {
 	for _, args := range [][]string{{"exists"}, {"exists", "d", "--odd"}} {
 		if _, code := manyDispatch(t, args...); code != 10 {
 			t.Errorf("%v: exit %d, want 10", args, code)
+		}
+	}
+}
+
+func TestListManyPerRootReasonCode(t *testing.T) {
+	wd := manyIsolate(t)
+	t.Chdir(wd)
+	manyWrite(t, `good\a.txt`, "ok")
+	manyWrite(t, `single.txt`, "file")
+	good := filepath.Join(wd, "good")
+	badPipe := filepath.Join(wd, "bad|name")
+	badNul := filepath.Join(wd, "bad\x00name")
+	missing := filepath.Join(wd, "missing-dir")
+	fileRoot := filepath.Join(wd, "single.txt")
+	denied := filepath.Join(wd, "denied")
+
+	savedStat := inspectStat
+	inspectStat = func(name string) (os.FileInfo, error) {
+		if strings.EqualFold(filepath.Clean(name), filepath.Clean(denied)) {
+			return nil, &os.PathError{Op: "CreateFile", Path: name, Err: syscall.ERROR_ACCESS_DENIED}
+		}
+		return os.Stat(name)
+	}
+	defer func() { inspectStat = savedStat }()
+
+	ans, code := manyDispatch(t, "list", good, badPipe, badNul, missing, fileRoot, denied, "--depth", "1")
+	if code == 0 {
+		t.Fatalf("expected non-zero exit code for failing roots: %+v", ans)
+	}
+	if ans.Data["rootUnreadable"] != true {
+		t.Errorf("list many with failing roots: rootUnreadable = %v, want true", ans.Data["rootUnreadable"])
+	}
+
+	wantRoots := []struct {
+		status     string
+		reasonCode string
+	}{
+		{"listed", ""},
+		{"unreadable", reasonBadArgument},
+		{"unreadable", reasonBadArgument},
+		{"missing", "target-missing"},
+		{"not-a-folder", reasonBadArgument},
+		{"unreadable", "permission"},
+	}
+
+	roots, ok := ans.Data["roots"].([]interface{})
+	if !ok || len(roots) != len(wantRoots) {
+		t.Fatalf("roots = %#v, want %d entries", ans.Data["roots"], len(wantRoots))
+	}
+	for i, want := range wantRoots {
+		m := roots[i].(map[string]interface{})
+		if m["status"] != want.status {
+			t.Errorf("root[%d] status = %v, want %q", i, m["status"], want.status)
+		}
+		gotCode, _ := m["reasonCode"].(string)
+		gotReason, _ := m["reason"].(string)
+		if want.reasonCode == "" {
+			if gotCode != "" || gotReason != "" {
+				t.Errorf("root[%d] listed should have no reason/reasonCode, got reason=%q reasonCode=%q", i, gotReason, gotCode)
+			}
+		} else {
+			if gotCode != want.reasonCode {
+				t.Errorf("root[%d] reasonCode = %q, want %q (reason=%q)", i, gotCode, want.reasonCode, gotReason)
+			}
+			if gotReason == "" {
+				t.Errorf("root[%d] reason text should be preserved, got empty", i)
+			}
+		}
+	}
+
+	unreadable, ok := ans.Data["unreadable"].([]interface{})
+	if !ok || len(unreadable) != 5 {
+		t.Fatalf("unreadable = %#v, want 5 entries", ans.Data["unreadable"])
+	}
+	unrByPath := map[string]map[string]interface{}{}
+	for _, rawU := range unreadable {
+		m := rawU.(map[string]interface{})
+		unrByPath[m["path"].(string)] = m
+	}
+
+	itemsByPath := map[string]outcomeItem{}
+	for _, it := range ans.Items {
+		itemsByPath[it.Path] = it
+	}
+
+	wantFailed := map[string]string{
+		badPipe:  reasonBadArgument,
+		badNul:   reasonBadArgument,
+		missing:  "target-missing",
+		fileRoot: reasonBadArgument,
+		denied:   "permission",
+	}
+	for path, wantCode := range wantFailed {
+		u, ok := unrByPath[path]
+		if !ok {
+			t.Errorf("missing unreadable entry for %q", path)
+			continue
+		}
+		if u["reasonCode"] != wantCode || u["reason"] == "" {
+			t.Errorf("unreadable[%q] = %+v, want reasonCode=%q and non-empty reason", path, u, wantCode)
+		}
+		it, ok := itemsByPath[path]
+		if !ok {
+			t.Errorf("missing outcome item for %q", path)
+			continue
+		}
+		if it.ReasonCode != wantCode || it.Reason == "" {
+			t.Errorf("item[%q] = %+v, want reasonCode=%q and non-empty reason", path, it, wantCode)
 		}
 	}
 }

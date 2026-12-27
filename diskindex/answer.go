@@ -23,24 +23,63 @@ type Access func(desc uint32) bool
 // SizesAnswer is what "filedo sizes" reports. A row's Incomplete and the
 // answer's Incomplete mean that a folder of that subtree was refused.
 type SizesAnswer struct {
-	Folders    []inspectrule.FolderRow
-	Total      Totals
-	Incomplete bool
-	RootFiles  int64
-	RootBytes  int64
-	Unreadable []string
+	Folders      []inspectrule.FolderRow
+	Total        Totals
+	Incomplete   bool
+	RootFiles    int64
+	RootBytes    int64
+	SkippedLinks int64 // links in the summed folders: not entered and not counted
+	Unreadable   []string
 }
 
 // ListQuery is what "filedo list" asks for. Names are lower-case, slash separated
 // patterns; MaxDepth 0 is no limit.
 type ListQuery struct {
-	Names    []string
-	Bounds   inspectrule.Bounds
-	Kind     string // "file", "dir", "all"
-	SortBy   string // "name", "size", "mtime"
-	Desc     bool
-	Limit    int
-	MaxDepth int
+	Names        []string
+	Bounds       inspectrule.Bounds
+	Kind         string // "file", "dir", "all"
+	SortBy       string // "name", "size", "mtime"
+	Desc         bool
+	Limit        int
+	MaxDepth     int
+	MaxWireBytes int  // when > 0, abort early with ErrTooLarge once minimum JSON bytes exceed it
+	WireOnly     bool // omit ModTime (and LowerPath when Limit <= 0) for wire callers
+}
+
+func intDigits(n int64) int {
+	digits := 1
+	if n < 0 {
+		digits = 2
+		// Avoid overflowing math.MinInt64.
+		if n <= -10 {
+			u := uint64(-(n + 1)) + 1
+			digits = 1
+			for u >= 10 {
+				u /= 10
+				digits++
+			}
+			return digits + 1
+		}
+		return digits
+	}
+	for n >= 10 {
+		n /= 10
+		digits++
+	}
+	return digits
+}
+
+// minListEntryWireBytes returns a strict lower bound on the JSON byte length of
+// one servwire.Entry object inside "shown":[...].
+func minListEntryWireBytes(path, name string, isDir bool, size, mtime int64) int64 {
+	n := int64(36 + len(path) + intDigits(size) + intDigits(mtime))
+	if name != "" {
+		n += int64(10 + len(name))
+	}
+	if isDir {
+		n += 13
+	}
+	return n
 }
 
 // ListAnswer is what "filedo list" reports.
@@ -89,12 +128,20 @@ func (ix *Index) rel(top, n int32) string {
 
 // Sizes sums a folder; folders down to maxDepth get their own row.
 func (ix *Index) Sizes(dir ID, maxDepth int, may Access) (*SizesAnswer, error) {
+	return ix.SizesBounded(dir, maxDepth, 0, false, may)
+}
+
+// SizesBounded sums a folder like Sizes, optionally omitting LowerPath for wire
+// callers and aborting with ErrTooLarge once minimum row JSON bytes exceed
+// maxWireBytes.
+func (ix *Index) SizesBounded(dir ID, maxDepth, maxWireBytes int, wireOnly bool, may Access) (*SizesAnswer, error) {
 	top, err := ix.find(dir)
 	if err != nil {
 		return nil, err
 	}
 	may = asked(may)
 	a := &SizesAnswer{}
+	var wireBytes int64
 	// depth is the folder's own: 0 is the asked folder.
 	var sum func(n int32, depth int) (Totals, bool, error)
 	sum = func(n int32, depth int) (Totals, bool, error) {
@@ -106,6 +153,7 @@ func (ix *Index) Sizes(dir ID, maxDepth int, may Access) (*SizesAnswer, error) {
 			a.Unreadable = append(a.Unreadable, ix.rel(top, n))
 			return Totals{}, true, nil
 		}
+		a.SkippedLinks += f.links
 		t := Totals{Bytes: f.ownBytes, Files: int64(len(f.files))}
 		if depth == 0 {
 			a.RootFiles, a.RootBytes = t.Files, t.Bytes
@@ -123,10 +171,24 @@ func (ix *Index) Sizes(dir ID, maxDepth int, may Access) (*SizesAnswer, error) {
 			// A path is built only for a row or a refusal.
 			if inspectrule.SizesShows(depth+1, maxDepth) {
 				childRel := ix.rel(top, c)
+				if maxWireBytes > 0 {
+					wireBytes += int64(61 + len(childRel) + intDigits(int64(depth+1)) +
+						intDigits(sub.Bytes) + intDigits(sub.Files) + intDigits(sub.Folders))
+					if bad {
+						wireBytes += 18
+					}
+					if wireBytes > int64(maxWireBytes) {
+						return Totals{}, false, ErrTooLarge
+					}
+				}
+				var lowPath string
+				if !wireOnly {
+					lowPath = strings.ToLower(childRel)
+				}
 				a.Folders = append(a.Folders, inspectrule.FolderRow{
 					Path: childRel, Depth: depth + 1,
 					SizeBytes: sub.Bytes, FileCount: sub.Files, FolderCount: sub.Folders,
-					Incomplete: bad, LowerPath: strings.ToLower(childRel),
+					Incomplete: bad, LowerPath: lowPath,
 				})
 			}
 		}
@@ -164,14 +226,24 @@ func (ix *Index) List(dir ID, q ListQuery, may Access) (*ListAnswer, error) {
 	if l.notListed.Load() {
 		return nil, ErrNotListed
 	}
+	if l.tooLarge.Load() {
+		return nil, ErrTooLarge
+	}
 	a := &ListAnswer{}
 	if limit <= 0 {
 		total := 0
 		active := 0
 		var only []inspectrule.Entry
+		var totalWire int64
+		if q.MaxWireBytes > 0 {
+			totalWire = l.wireBytes.Load()
+		}
 		for _, w := range workers {
 			if !w.used {
 				continue
+			}
+			if q.MaxWireBytes > 0 {
+				totalWire += w.wireBytes
 			}
 			a.MatchedCount += w.answer.MatchedCount
 			a.MatchedBytes += w.answer.MatchedBytes
@@ -184,6 +256,9 @@ func (ix *Index) List(dir ID, q ListQuery, may Access) (*ListAnswer, error) {
 				only = w.items
 				active++
 			}
+		}
+		if q.MaxWireBytes > 0 && totalWire > int64(q.MaxWireBytes) {
+			return nil, ErrTooLarge
 		}
 		switch {
 		case active == 1:
@@ -215,15 +290,23 @@ func (ix *Index) List(dir ID, q ListQuery, may Access) (*ListAnswer, error) {
 		}
 	}
 	a.Shown = found.Items()
+	if q.MaxWireBytes > 0 {
+		var totalWire int64
+		for _, e := range a.Shown {
+			totalWire += minListEntryWireBytes(e.Path, e.Name, e.IsDir, e.SizeBytes, e.ModAt.UnixNano())
+			if totalWire > int64(q.MaxWireBytes) {
+				return nil, ErrTooLarge
+			}
+		}
+	}
 	return a, nil
 }
 
 const (
-	listWorkers = 8
-	// A worker keeps at most this many entries in order; a larger limit is
-	// applied only when the workers' entries come together.
-	workerLimit = 10_000
-	arenaChunk  = 64 * 1024
+	listWorkers       = 8
+	wireFlushChunk    = 64 * 1024
+	matchedFlushChunk = 1024
+	arenaChunk        = 64 * 1024
 )
 
 // listShare is how many entries a subtree needs to be worth another goroutine.
@@ -327,21 +410,27 @@ type listing struct {
 	may       Access
 	idle      chan *lister // the workers that have nothing to do
 	running   sync.WaitGroup
+	abort     atomic.Bool
 	notListed atomic.Bool
+	tooLarge  atomic.Bool
+	wireBytes atomic.Int64
+	matched   atomic.Int64
 	panicked  atomic.Pointer[any]
 }
 
 // lister is one worker of a listing with what it found.
 type lister struct {
 	*listing
-	used   bool
-	answer ListAnswer
-	items  []inspectrule.Entry // kept directly when limit <= 0
-	found  *inspectrule.TopN   // kept when limit > 0
-	names  *inspectrule.Matcher
-	known  map[uint32]bool // the access answers, so that few of them need the lock
-	parts  []string        // scratch for rel()
-	arena  strArena        // packed strings when limit <= 0
+	used      bool
+	answer    ListAnswer
+	items     []inspectrule.Entry // kept directly when limit <= 0
+	found     *inspectrule.TopN   // kept when limit > 0
+	names     *inspectrule.Matcher
+	known     map[uint32]bool // the access answers, so that few of them need the lock
+	parts     []string        // scratch for rel()
+	arena     strArena        // packed strings when limit <= 0
+	wireBytes int64           // unflushed minimum wire bytes when limit <= 0
+	matched   int64           // unflushed match count when limit > maxEntries
 }
 
 // start gives a subtree to an idle worker.
@@ -356,11 +445,7 @@ func (l *listing) start(w *lister, n int32, rel string, depth int) {
 		if !w.used {
 			w.used = true
 			if l.limit > 0 {
-				wl := l.limit
-				if wl > workerLimit {
-					wl = 0
-				}
-				w.found = inspectrule.NewTopN(wl, l.q.SortBy, l.q.Desc)
+				w.found = inspectrule.NewTopN(l.limit, l.q.SortBy, l.q.Desc)
 			}
 			w.names = inspectrule.NewMatcher(l.q.Names)
 			w.known = map[uint32]bool{}
@@ -427,12 +512,46 @@ func (w *lister) offer(e inspectrule.Entry, mtime int64) {
 	w.answer.MatchedCount++
 	w.answer.MatchedBytes += e.SizeBytes
 	if w.limit <= 0 {
-		e.ModTime = w.arena.formatTime(at)
-		e.LowerPath = w.arena.lower(e.Path)
+		if w.q.MaxWireBytes > 0 {
+			w.wireBytes += minListEntryWireBytes(e.Path, e.Name, e.IsDir, e.SizeBytes, mtime)
+			flushAt := min(int64(wireFlushChunk), int64(w.q.MaxWireBytes)+1)
+			if w.wireBytes >= flushAt {
+				total := w.listing.wireBytes.Add(w.wireBytes)
+				w.wireBytes = 0
+				if total > int64(w.q.MaxWireBytes) {
+					w.tooLarge.Store(true)
+					w.abort.Store(true)
+					return
+				}
+			}
+		}
+		if !w.q.WireOnly {
+			e.ModTime = w.arena.formatTime(at)
+			e.LowerPath = w.arena.lower(e.Path)
+		}
 		w.items = append(w.items, e)
 		return
 	}
-	e.ModTime = at.Format(time.RFC3339)
+	if w.q.MaxWireBytes > 0 {
+		// Even an empty-path entry plus its array comma takes at least 39 bytes.
+		maxEntries := int64(w.q.MaxWireBytes / 39)
+		if int64(w.limit) > maxEntries {
+			w.matched++
+			flushAt := min(int64(matchedFlushChunk), maxEntries+1)
+			if w.matched >= flushAt {
+				total := w.listing.matched.Add(w.matched)
+				w.matched = 0
+				if total > maxEntries {
+					w.tooLarge.Store(true)
+					w.abort.Store(true)
+					return
+				}
+			}
+		}
+	}
+	if !w.q.WireOnly {
+		e.ModTime = at.Format(time.RFC3339)
+	}
 	e.LowerPath = strings.ToLower(e.Path)
 	w.found.Offer(e)
 }
@@ -443,11 +562,12 @@ func (w *lister) offer(e inspectrule.Entry, mtime int64) {
 // children: 1 for the asked folder.
 func (w *lister) walk(n int32, rel string, depth int) {
 	ix, f := w.ix, &w.ix.recs[n]
-	if w.notListed.Load() {
+	if w.abort.Load() {
 		return
 	}
 	if f.flags&flagNotListed != 0 {
 		w.notListed.Store(true)
+		w.abort.Store(true)
 		return
 	}
 	if !w.allowed(f.desc) {
@@ -477,6 +597,9 @@ func (w *lister) walk(n int32, rel string, depth int) {
 				p = r + "/" + sub.name
 			}
 			w.offer(inspectrule.Entry{Path: p, Name: sub.name, IsDir: true}, sub.mtime)
+			if w.abort.Load() {
+				return
+			}
 		}
 		if !descends {
 			continue
@@ -518,6 +641,9 @@ func (w *lister) walk(n int32, rel string, depth int) {
 				p = r + "/" + name
 			}
 			w.offer(inspectrule.Entry{Path: p, SizeBytes: size}, f.files[i].mtime)
+			if w.abort.Load() {
+				return
+			}
 		}
 	}
 }

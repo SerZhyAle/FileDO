@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"runtime"
 	"sync"
 	"time"
@@ -96,6 +97,7 @@ type DuplicateFileInfo struct {
 	ChangeTime time.Time
 	HardLinks  uint32
 	identified bool
+	online     bool // the content is not on this disk (DuplicateOptions.IsOnlineOnly)
 }
 
 // HashCache stores file hashes for reuse between runs
@@ -195,6 +197,13 @@ type DuplicateOptions struct {
 	// the hashing loops and before every delete or move.
 	Context context.Context
 	Stop    func() bool
+
+	// SkipOnlineOnly (--skip-online-only) leaves an online-only file unopened:
+	// it is in no group and is listed in the result (FILEDO-1707).
+	SkipOnlineOnly bool
+	// IsOnlineOnly answers from the directory listing, without opening the
+	// file. The caller supplies it; nil means no file is online-only.
+	IsOnlineOnly func(os.FileInfo) bool
 
 	// Words ParseArguments could not accept, kept for Validate.
 	problems []string

@@ -78,7 +78,22 @@ $glyphIds = @(
     'content.document', 'content.image', 'content.time', 'media.zoom-in', 'source.camera-photos', 'system.ethernet',
     # Commander's own window buttons in the title row (FILEDO-1082).
     'media.exit-fullscreen', 'media.fullscreen', 'nav.maximize', 'nav.minimize', 'nav.restore',
-    'view.always-on-top', 'view.always-on-top--off'
+    'view.always-on-top', 'view.always-on-top--off',
+    # Commander's main, group, and dynamic/context menu icons (FILEDO-1596).
+    'action.cut', 'action.rename', 'action.edit', 'action.print', 'action.select-all', 'action.deselect-all',
+    'action.pin', 'action.translate', 'action.reveal', 'action.compress', 'action.crop', 'action.fix-case',
+    'action.convert', 'action.adjust', 'action.unhide', 'action.create-note', 'action.extract-text',
+    'action.find-replace', 'action.text-settings', 'action.upload',
+    'content.note', 'content.checklist', 'content.free-space', 'content.devices', 'content.chart', 'content.diagnostic-logs',
+    'device.computer', 'device.phone',
+    'media.play', 'media.record', 'media.slideshow', 'media.picture-in-picture',
+    'app.language', 'app.developer', 'app.shortcut-overview', 'app.behavior',
+    'system.screenshot', 'system.screen-record', 'system.calendar', 'system.assistant', 'system.local-network', 'system.hardware',
+    'feature.clipboard-history', 'feature.keep-awake', 'feature.symbols', 'feature.publishing',
+    'feature.transfer-queue', 'feature.live-broadcast', 'feature.remote-admin', 'feature.selection-menu',
+    'view.compact', 'view.as-text', 'view.fit-screen',
+    'nav.scroll-top', 'nav.contents', 'nav.page-up', 'nav.page-down',
+    'source.recent', 'source.local', 'source.removable', 'source.favorites', 'source.hidden', 'source.exchange-server'
 )
 $dataFiles = @('palette.json')
 

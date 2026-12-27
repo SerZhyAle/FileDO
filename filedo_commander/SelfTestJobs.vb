@@ -410,7 +410,7 @@ Friend Module SelfTestJobs
         End Try
     End Sub
 
-    ' FILEDO-1286: which sources lose their mark when a copy ends.
+    ' FILEDO-1286, FILEDO-1713: which sources lose their mark when a copy or move ends.
     Private Sub CheckSourceMarks(folder As String)
         Dim failedList = Path.Combine(folder, "marks-failed.lst")
         File.WriteAllText(failedList, "C:\m\b.txt" & vbCrLf & "C:\m\dir\inner.txt" & vbCrLf, New UTF8Encoding(False))
@@ -419,15 +419,25 @@ Friend Module SelfTestJobs
         Dim partly As New RunRecord() With {.Kind = RunKind.Copy, .State = "failed", .ExitCode = 1, .FailedList = failedList}
         Dim stopped As New RunRecord() With {.Kind = RunKind.Copy, .State = "stopped", .ExitCode = 16}
         Dim move As New RunRecord() With {.Kind = RunKind.Move, .State = "done", .ExitCode = 0}
+        Dim movePartly As New RunRecord() With {.Kind = RunKind.Move, .State = "failed", .ExitCode = 1, .FailedList = failedList}
+        Dim moveStopped As New RunRecord() With {.Kind = RunKind.Move, .State = "stopped", .ExitCode = 16}
+        Dim deleted As New RunRecord() With {.Kind = RunKind.Delete, .State = "done", .ExitCode = 0}
+        Dim olderNode = Text.Json.Nodes.JsonNode.Parse("{""skippedOlderFiles"":1}")
         Dim all = CommanderWindow.CopiedSources(done, sources, Nothing)
         Dim some = CommanderWindow.CopiedSources(partly, sources, Nothing)
-        Dim older = CommanderWindow.CopiedSources(done, sources, Text.Json.Nodes.JsonNode.Parse("{""skippedOlderFiles"":1}"))
+        Dim older = CommanderWindow.CopiedSources(done, sources, olderNode)
+        Dim moveAll = CommanderWindow.CopiedSources(move, sources, Nothing)
+        Dim moveSome = CommanderWindow.CopiedSources(movePartly, sources, Nothing)
+        Dim moveOlder = CommanderWindow.CopiedSources(move, sources, olderNode)
         Check("jobs:copy-clears-marks",
               all.Count = 3 AndAlso some.SetEquals({"C:\m\a.txt"}) AndAlso older.Count = 0 AndAlso
               CommanderWindow.CopiedSources(stopped, sources, Nothing).Count = 0 AndAlso
-              CommanderWindow.CopiedSources(move, sources, Nothing).Count = 0 AndAlso
-              CommanderWindow.CopiedSources(partly, sources, Nothing, several:=True).Count = 0,
-              $"all={all.Count} some={String.Join(";", some)} older={older.Count}")
+              CommanderWindow.CopiedSources(partly, sources, Nothing, several:=True).Count = 0 AndAlso
+              moveAll.Count = 3 AndAlso moveSome.SetEquals({"C:\m\a.txt"}) AndAlso moveOlder.Count = 0 AndAlso
+              CommanderWindow.CopiedSources(moveStopped, sources, Nothing).Count = 0 AndAlso
+              CommanderWindow.CopiedSources(movePartly, sources, Nothing, several:=True).Count = 0 AndAlso
+              CommanderWindow.CopiedSources(deleted, sources, Nothing).Count = 0,
+              $"all={all.Count} some={String.Join(";", some)} older={older.Count} moveAll={moveAll.Count} moveSome={String.Join(";", moveSome)} moveOlder={moveOlder.Count}")
     End Sub
 
     ' FILEDO-0642 (OPS-02, OPS-06): chain destination/verb extraction, redo/retry through FinishStep,

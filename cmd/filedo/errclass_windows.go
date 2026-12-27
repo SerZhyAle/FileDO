@@ -75,6 +75,7 @@ const (
 	errBadNetName            syscall.Errno = 67
 	errDiskFull              syscall.Errno = 112
 	errInvalidName           syscall.Errno = 123
+	errBadPathname           syscall.Errno = 161
 	errFileTooLarge          syscall.Errno = 223
 	errDeviceHardwareError   syscall.Errno = 483
 	errOperationAborted      syscall.Errno = 995
@@ -82,7 +83,8 @@ const (
 	errNoMediaInDrive        syscall.Errno = 1112
 	errIODevice              syscall.Errno = 1117
 	errDiskOperationFailed   syscall.Errno = 1127
-	errDeviceNotConnected    syscall.Errno = 1167
+	errDeviceNotConnected     syscall.Errno = 1167
+	errUnableToRemoveReplaced syscall.Errno = 1175
 	errFileCorrupt           syscall.Errno = 1392
 	errDiskCorrupt           syscall.Errno = 1393
 	errNotEnoughQuota        syscall.Errno = 1816
@@ -106,11 +108,11 @@ var environmentErrnos = map[syscall.Errno]bool{
 	errLockViolation: true, errHandleDiskFull: true, errBadNetPath: true,
 	errNetworkBusy: true, errDevNotExist: true, errUnexpNetErr: true,
 	errNetnameDeleted: true, errNetworkAccessDenied: true, errBadNetName: true,
-	errDiskFull: true, errInvalidName: true, errFileTooLarge: true,
+	errDiskFull: true, errInvalidName: true, errBadPathname: true, errFileTooLarge: true,
 	errMediaChanged: true, errNoMediaInDrive: true, errDeviceNotConnected: true,
 	errNotEnoughQuota: true, errCantAccessFile: true, errNetworkUnreachable: true,
 	errHostUnreachable: true, errConnectionAborted: true,
-	errUserMappedFileSection: true,
+	errUserMappedFileSection: true, errUnableToRemoveReplaced: true,
 }
 
 // classifyIOError sorts an error into the classes above.

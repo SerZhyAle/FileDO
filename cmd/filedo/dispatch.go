@@ -287,6 +287,41 @@ func readVerbFirst(args []string) []string {
 	return append([]string{args[1], args[0]}, args[2:]...)
 }
 
+func isInfoModifierWord(w string) bool {
+	switch strings.ToLower(w) {
+	case "short", "s", "health", "json":
+		return true
+	}
+	return false
+}
+
+// normalizeAliasArgs rewrites unambiguous shorthand invocations into their
+// canonical forms before help, guardrail, resume, and verb dispatch:
+//   - `processes [opts]` -> `query processes [opts]`
+//   - `query load [opts]` -> `query past load [opts]`
+//   - `dir ...` -> `list ...` unless using the legacy `dir <path> <folder-op>` prefix form
+func normalizeAliasArgs(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	switch strings.ToLower(args[0]) {
+	case "processes":
+		return append([]string{"query", "processes"}, args[1:]...)
+	case "query":
+		if len(args) >= 2 && strings.EqualFold(args[1], "load") {
+			return append([]string{"query", "past", "load"}, args[2:]...)
+		}
+	case "dir":
+		if len(args) >= 3 && !strings.HasPrefix(args[1], "-") && !isNoHistToken(args[1]) {
+			if (isOperationWord(args[2]) && !isNoHistToken(args[2])) || isFdsecOp(args[2]) {
+				return args
+			}
+		}
+		return append([]string{"list"}, args[1:]...)
+	}
+	return args
+}
+
 // infoTargetFirst turns `info <target> ..` into `<target> info ..`: the other
 // reading verbs take the word first (FILEDO-1169). A file or a folder called
 // info stays the target it always was. nil means the line is something else.
@@ -295,14 +330,32 @@ func infoTargetFirst(args []string) []string {
 		return nil
 	}
 	if _, err := os.Lstat(args[0]); err == nil {
-		return nil
+		if (isOperationWord(args[1]) && !isInfoOptionToken(args[1]) && !isInfoModifierWord(args[1]) && !isNoHistToken(args[1])) ||
+			isFdsecOp(args[1]) || targetReadVerbs[verbOf(args[1])] || vdClaims(args) {
+			return nil
+		}
 	}
-	for i, a := range args[1:] {
-		if strings.HasPrefix(a, "-") || isNoHistToken(a) {
+	rest := args[1:]
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
+		if a == "--" {
+			if i+1 < len(rest) {
+				out := append([]string{rest[i+1], args[0]}, rest[:i]...)
+				return append(out, rest[i+2:]...)
+			}
+			return nil
+		}
+		if isNoHistToken(a) || isInfoModifierWord(a) {
 			continue
 		}
-		out := append([]string{a, args[0]}, args[1:i+1]...)
-		return append(out, args[i+2:]...)
+		if strings.HasPrefix(a, "-") {
+			if (strings.EqualFold(a, "--also") || strings.EqualFold(a, "-also")) && i+1 < len(rest) {
+				i++
+			}
+			continue
+		}
+		out := append([]string{a, args[0]}, rest[:i]...)
+		return append(out, rest[i+1:]...)
 	}
 	return nil
 }
@@ -482,6 +535,8 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	if taskClaims(args) && strings.EqualFold(args[1], "help") && !slices.ContainsFunc(args[2:], func(a string) bool { return !isNoHistToken(a) }) {
 		args = []string{"task", "show", "--help"}
 	}
+	args = normalizeAliasArgs(args)
+	first, lower = args[0], strings.ToLower(args[0])
 
 	if helpQuery, ok := extractCommandHelpQuery(args); ok {
 		if blocked, err := refuseCrossCuttingOnHelp(args, receiptOpts, rOpts, gCaps, dryOpts, hl); blocked {
@@ -560,6 +615,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 		}
 	}
 
+	// Several items, a list file, --only or --allow-missing answer in rows.
+	if line := infoBatchLine(args); line != nil {
+		return finishVerb(runInfoBatch(line, args, hl), hl)
+	}
 	t := infoTargetFirst(args)
 	if t == nil {
 		t = readVerbFirst(args)
@@ -629,7 +688,15 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	// here, in-process, so a selection of any size never meets the Windows
 	// command-line limit and stays one run, one undo and one Recycle Bin batch.
 	// `chain` hands its list file to its steps itself (chain_saved.go).
-	listUsed := verb != "chain" && itemsFromRequested(args)
+	// A pair manifest (FILEDO-1606) carries its own paths, so it is taken before
+	// the positional forms of copy and move.
+	if (verb == "move" || verb == "balanced" || strings.HasSuffix(verb, "copy")) && mapFromRequested(rest) {
+		return finishVerb(runMapFrom(verb, rest, args, hl), hl)
+	}
+	if verb == "list" && queriesFromRequested(rest) {
+		return finishVerb(runListQueries(rest, args, hl), hl)
+	}
+	listUsed := verb != "chain" && verb != "fetch" && itemsFromRequested(args)
 	if listUsed {
 		if verb == "" {
 			xerr := exitClassf(10, "%s goes with the command word first: filedo copy %s <file> <dst>, filedo delete %s <file>", itemsFromFlag, itemsFromFlag, itemsFromFlag)
@@ -663,6 +730,10 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 	if verb == "" && batch && isProbeWord(first) {
 		usageFailure(lower, args, "%s answers about FileDO itself; run filedo %s on its own, not from a batch file", lower, lower)
 		return errLineFailed
+	}
+	if verb == "" && !batch && (isProbeWord(first) || (first == mcpWord && len(args) == 1)) {
+		usageFailure(lower, args, "%s does not take run options in front of it; run filedo %s with its own options", lower, lower)
+		return errUnknownCommand
 	}
 	if verb == "" {
 		// `wipe` and `w` take their target first. A folder of that name is
@@ -699,7 +770,13 @@ func dispatchLine(args []string, hl *HistoryLogger, batch bool) error {
 					usageFailure(lower, args, "%s goes after its target: filedo %s %s (filedo help %s)", lower, named, lower, lower)
 					return err
 				}
-				usageFailure(lower, args, "Unknown command %q. Run 'filedo -?' or 'filedo commands' for help.", first)
+				// A reserved first word with no verb behind it (`job`, `tray`) is
+				// an unknown verb of the app commands (APP-COMMANDS item A.1).
+				reason := reasonBadArgument
+				if appCmdFirstWords[lower] {
+					reason = reasonUnknownVerb
+				}
+				usageRefusal(lower, args, reason, "Unknown command %q. Run 'filedo -?' or 'filedo commands' for help.", first)
 				return err
 			}
 			op, rk := "info", runActs
@@ -1447,6 +1524,7 @@ func canonicalBatchVerb(args []string) string {
 	if filtered, _, err := extractGuardrailFlags(args); err == nil && len(filtered) > 0 {
 		args = filtered
 	}
+	args = normalizeAliasArgs(args)
 	first := args[0]
 	lower := strings.ToLower(first)
 	if isHelpWord(first) {

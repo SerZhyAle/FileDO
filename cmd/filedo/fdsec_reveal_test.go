@@ -107,7 +107,7 @@ func TestReveal_WindowOpensAndCloses(t *testing.T) {
 	}
 	for _, e := range entries {
 		switch e.Name() {
-		case "plain.txt", "plain.fd-sec", ".reveal-root", "history.json":
+		case "plain.txt", "plain.fd-sec", ".reveal-root", "history.json", historyPendingName, housekeepingMark:
 		default:
 			t.Errorf("a reveal wrote %s into the working directory", e.Name())
 		}
@@ -448,7 +448,7 @@ func TestReveal_DoesNotWriteTheSealedNameIntoHistory(t *testing.T) {
 	// `rename` writes a random name with no extension at all, so the
 	// container is simply whatever is left that is not the history file.
 	for _, e := range entries {
-		if e.IsDir() || e.Name() == "history.json" {
+		if e.IsDir() || e.Name() == "history.json" || e.Name() == historyPendingName {
 			continue
 		}
 		container = e.Name()
@@ -460,26 +460,14 @@ func TestReveal_DoesNotWriteTheSealedNameIntoHistory(t *testing.T) {
 		t.Fatalf("the container name carries the true name, so this test cannot tell: %s", container)
 	}
 
+	// The setup command legitimately names the input. Check every byte of the reveal alone.
+	clearTestHistory(t, dir)
 	if out, code := run(t, dir, container, "reveal", "p:"+secret); code != 0 {
 		t.Fatalf("reveal exited %d\n%s", code, out)
 	}
-
-	hist, herr := os.ReadFile(filepath.Join(dir, "history.json"))
-	if herr != nil {
-		t.Fatalf("no history was written, so this test proves nothing: %v", herr)
-	}
-	// Only the reveal's own entry is at issue. The `secure` entry legitimately
-	// carries the name, because the user typed it on the command line - the
-	// name was not sealed yet at that point. What must not happen is the
-	// reveal putting it back after the container hid it.
-	var revealEntry string
-	for _, chunk := range strings.Split(string(hist), `"timestamp"`) {
-		if strings.Contains(chunk, "fdsec-reveal") {
-			revealEntry = chunk
-		}
-	}
-	if revealEntry == "" {
-		t.Fatalf("history does not record the reveal at all, so its silence about the name means nothing\n%s", hist)
+	revealEntry := string(rawTestHistory(t, dir))
+	if !strings.Contains(revealEntry, "fdsec-reveal") {
+		t.Fatalf("history does not record the reveal: %s", revealEntry)
 	}
 	if !strings.Contains(revealEntry, container) {
 		t.Fatalf("the reveal entry does not name the container it opened\n%s", revealEntry)

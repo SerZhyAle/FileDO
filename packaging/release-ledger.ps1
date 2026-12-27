@@ -36,14 +36,25 @@ if ($args.Count -lt 1 -or [string]::IsNullOrWhiteSpace([string]$args[0])) {
     exit 2
 }
 
+$passThrough = @($args | ForEach-Object { [string]$_ })
+$filedoHelper = Join-Path $repoRoot 'scripts\filedo-cli.ps1'
+if ([IO.File]::Exists($filedoHelper)) {
+    . $filedoHelper
+} else {
+    function Test-FileDoPath([string]$Path, [string]$PathType = 'Any') { Test-Path -LiteralPath $Path -PathType $PathType }
+    function Get-FileDoListing([string]$Path, [string]$Type = 'file') {
+        if ($Type -eq 'dir') { Get-ChildItem -LiteralPath $Path -Directory | ForEach-Object FullName }
+        else { Get-ChildItem -LiteralPath $Path -File | ForEach-Object FullName }
+    }
+}
+
 function Get-WriterCandidates {
     if ($env:SZA_HARNESS_ROOT) { Join-Path $env:SZA_HARNESS_ROOT 'releases\release-ledger.ps1' }
     if ($env:CLAUDE_PLUGIN_ROOT) { Join-Path $env:CLAUDE_PLUGIN_ROOT 'tools\harness\releases\release-ledger.ps1' }
     $home_ = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if (-not $home_) { return }
     $cache = Join-Path $home_ '.claude\plugins\cache\sza-unified-rules\sza'
-    if (-not (Test-Path -LiteralPath $cache)) { return }
-    . (Join-Path $repoRoot 'scripts\filedo-cli.ps1')
+    if (-not (Test-FileDoPath -Path $cache)) { return }
     Get-FileDoListing -Path $cache -Type dir |
         ForEach-Object { [IO.DirectoryInfo]$_ } |
         ForEach-Object {
@@ -56,14 +67,13 @@ function Get-WriterCandidates {
 
 $writer = $null
 foreach ($candidate in @(Get-WriterCandidates)) {
-    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $writer = $candidate; break }
+    if (Test-FileDoPath -Path $candidate -PathType Leaf) { $writer = $candidate; break }
 }
 if (-not $writer) {
     Write-Host 'release-ledger: the writer (tools/harness/releases/release-ledger.ps1) is not in the installed sza plugin; update the plugin, or set SZA_HARNESS_ROOT to <canon checkout>\tools\harness. Nothing was recorded.'
     exit 2
 }
 
-$passThrough = @($args | ForEach-Object { [string]$_ })
 if ($passThrough -cnotcontains '-RepoRoot') { $passThrough += @('-RepoRoot', $repoRoot) }
 & pwsh -NoProfile -File $writer @passThrough
 exit $LASTEXITCODE

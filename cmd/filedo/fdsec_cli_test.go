@@ -13,20 +13,124 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"filedo/fdsec"
 	"filedo/statedir"
 )
 
+const fdsecTestTempPrefix = "fdsec-cli-"
+
 var filedoExe string
 
+func canonicalExePath(p string) string {
+	c := filepath.Clean(p)
+	if long, ok := longPathName(c); ok {
+		return filepath.Clean(long)
+	}
+	return c
+}
+
+// stopProcessesByExe waits briefly for any other process running exePath to
+// exit, then terminates survivors and waits so the test build folder can be
+// removed cleanly without touching concurrent test runs in other folders.
+func stopProcessesByExe(exePath string, grace, killWait time.Duration) {
+	if exePath == "" {
+		return
+	}
+	want := canonicalExePath(exePath)
+	wantBase := filepath.Base(want)
+	snap, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
+		return
+	}
+	self := uint32(os.Getpid())
+	var handles []windows.Handle
+	e := windows.ProcessEntry32{}
+	e.Size = uint32(unsafe.Sizeof(e))
+	for err = windows.Process32First(snap, &e); err == nil; err = windows.Process32Next(snap, &e) {
+		if e.ProcessID == 0 || e.ProcessID == self {
+			continue
+		}
+		if !strings.EqualFold(windows.UTF16ToString(e.ExeFile[:]), wantBase) {
+			continue
+		}
+		h, oerr := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.PROCESS_TERMINATE|windows.SYNCHRONIZE, false, e.ProcessID)
+		if oerr != nil {
+			h, oerr = windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, e.ProcessID)
+			if oerr != nil {
+				continue
+			}
+		}
+		buf := make([]uint16, 4*windows.MAX_PATH)
+		n := uint32(len(buf))
+		if qerr := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); qerr != nil {
+			windows.CloseHandle(h)
+			continue
+		}
+		if !strings.EqualFold(canonicalExePath(windows.UTF16ToString(buf[:n])), want) {
+			windows.CloseHandle(h)
+			continue
+		}
+		handles = append(handles, h)
+	}
+	windows.CloseHandle(snap)
+	if len(handles) == 0 {
+		return
+	}
+	defer func() {
+		for _, h := range handles {
+			windows.CloseHandle(h)
+		}
+	}()
+	deadline := time.Now().Add(grace)
+	for {
+		alive := false
+		for _, h := range handles {
+			if s, _ := windows.WaitForSingleObject(h, 0); s == uint32(windows.WAIT_TIMEOUT) {
+				alive = true
+				break
+			}
+		}
+		if !alive || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	waitMs := uint32(killWait.Milliseconds())
+	for _, h := range handles {
+		if s, _ := windows.WaitForSingleObject(h, 0); s == uint32(windows.WAIT_TIMEOUT) {
+			_ = windows.TerminateProcess(h, 1)
+			_, _ = windows.WaitForSingleObject(h, waitMs)
+		}
+	}
+}
+
+func cleanupTestBuildDir(dir, exePath string, removeTimeout time.Duration, errOut io.Writer) error {
+	if exePath != "" {
+		stopProcessesByExe(exePath, 500*time.Millisecond, 3*time.Second)
+	}
+	err := removeDirWithRetry(dir, removeTimeout)
+	if err != nil && errOut != nil {
+		fmt.Fprintf(errOut, "cannot remove test build directory %s: %v\n", dir, err)
+	}
+	return err
+}
+
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "fdsec-cli-*")
+	cleanupStaleTempDirs(os.TempDir(), fdsecTestTempPrefix, staleTempDirMaxAge, time.Now())
+	_ = mcpJoinJob()
+	dir, err := os.MkdirTemp("", ownerTempPattern(fdsecTestTempPrefix))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "cannot create the build directory:", err)
 		os.Exit(2)
@@ -35,7 +139,7 @@ func TestMain(m *testing.M) {
 	build := exec.Command("go", "build", "-o", filedoExe, ".")
 	if out, berr := build.CombinedOutput(); berr != nil {
 		fmt.Fprintf(os.Stderr, "cannot build filedo: %v\n%s", berr, out)
-		os.RemoveAll(dir)
+		_ = cleanupTestBuildDir(dir, "", 2*time.Second, os.Stderr)
 		os.Exit(2)
 	}
 	// The safety net under every launch: a run whose helper does not name a
@@ -49,7 +153,7 @@ func TestMain(m *testing.M) {
 	refuseLockedFileService()
 	listHeadStart = 0 // the tests of the index get its answer; list_quickest_test.go tests the race
 	code := m.Run()
-	os.RemoveAll(dir)
+	_ = cleanupTestBuildDir(dir, filedoExe, 3*time.Second, os.Stderr)
 	os.Exit(code)
 }
 
@@ -389,17 +493,14 @@ func TestFdsecCredentialHygieneAcrossEverySource(t *testing.T) {
 
 func assertNoSecretInHistory(t *testing.T, dir, secret string) {
 	t.Helper()
-	path := filepath.Join(dir, "history.json")
-	if !exists(path) {
-		t.Fatalf("history.json was not written; the hygiene assertion would be vacuous")
-	}
-	if bytes.Contains(mustRead(t, path), []byte(secret)) {
+	raw := rawTestHistory(t, dir)
+	if bytes.Contains(raw, []byte(secret)) {
 		t.Errorf("the credential %q reached history.json", secret)
 	}
 	// The source path stays: a history entry that cannot name what it did is
 	// useless, and a path is not the secret.
-	if !bytes.Contains(mustRead(t, path), []byte("plain")) {
-		t.Errorf("redaction swallowed the target as well as the credential:\n%s", mustRead(t, path))
+	if !bytes.Contains(raw, []byte("plain")) {
+		t.Errorf("redaction swallowed the target as well as the credential:\n%s", raw)
 	}
 }
 
@@ -641,7 +742,7 @@ func TestFdsecRenameWritesANamelessBlobThatStillRestores(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if filepath.Ext(e.Name()) == "" && e.Name() != "plain.txt" {
+		if !e.IsDir() && filepath.Ext(e.Name()) == "" && e.Name() != "plain.txt" {
 			blob = e.Name()
 		}
 	}
@@ -1100,19 +1201,330 @@ func TestFdsecUnsecure_SealedNameNotWrittenToHistory(t *testing.T) {
 		t.Fatalf("secure exited %d\n%s", code, out)
 	}
 	os.Remove(origPath)
-	os.Remove(filepath.Join(dir, "history.json"))
+	clearTestHistory(t, dir)
 
 	containerName := "secret-invoice-987654.fd-sec"
 	if out, code := run(t, dir, containerName, "unsecure", "p:"+secret); code != 0 {
 		t.Fatalf("unsecure exited %d\n%s", code, out)
 	}
 
-	histPath := filepath.Join(dir, "history.json")
-	if !exists(histPath) {
-		t.Fatalf("history.json was not written")
-	}
-	histData := string(mustRead(t, histPath))
+	histData := string(rawTestHistory(t, dir))
 	if strings.Contains(histData, trueName) {
 		t.Errorf("history.json contains the sealed true name %q:\n%s", trueName, histData)
 	}
+}
+
+func formatBase36(v int64) string {
+	return strconv.FormatInt(v, 36)
+}
+
+func envWithTempDir(base []string, tempDir string, extra ...string) []string {
+	out := make([]string, 0, len(base)+len(extra)+2)
+	for _, kv := range base {
+		k, _, _ := strings.Cut(kv, "=")
+		if strings.EqualFold(k, "TMP") || strings.EqualFold(k, "TEMP") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	out = append(out, "TMP="+tempDir, "TEMP="+tempDir)
+	return append(out, extra...)
+}
+
+func listPrefixedDirs(t *testing.T, root, prefix string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() && len(e.Name()) >= len(prefix) && strings.EqualFold(e.Name()[:len(prefix)], prefix) {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+func holdFileExclusive(t *testing.T, path string) func() {
+	t.Helper()
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ, 0, nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatalf("cannot hold %s exclusively: %v", path, err)
+	}
+	var closed bool
+	return func() {
+		if !closed {
+			closed = true
+			_ = windows.CloseHandle(h)
+		}
+	}
+}
+
+func copyOrLinkFile(t *testing.T, src, dst string) {
+	t.Helper()
+	if os.Link(src, dst) == nil {
+		return
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFdsecTestMainHelper(t *testing.T) {
+	mode := os.Getenv("FILEDO_TEST_MAIN_HELPER")
+	if mode == "" {
+		return
+	}
+	switch mode {
+	case "pass":
+		return
+	case "fail":
+		t.Fatal("intentional helper failure")
+	case "kill":
+		ready := os.Getenv("FILEDO_TEST_READY_FILE")
+		if ready == "" {
+			t.Fatal("missing FILEDO_TEST_READY_FILE")
+		}
+		cmd := exec.Command(filedoExe, "wait", filepath.Join(t.TempDir(), "never"), "--exists", "--timeout", "60s")
+		cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+t.TempDir())
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(ready, []byte(strconv.Itoa(cmd.Process.Pid)), 0o644); err != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatal(err)
+		}
+		_ = cmd.Wait()
+	default:
+		t.Fatalf("unknown helper mode %q", mode)
+	}
+}
+
+func TestFdsecTestMainTempDirCleanup(t *testing.T) {
+	t.Run("stop_lingering_child_and_remove", func(t *testing.T) {
+		scratchDir := filepath.Join(t.TempDir(), fdsecTestTempPrefix+"child-test")
+		if err := os.MkdirAll(scratchDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		scratchExe := filepath.Join(scratchDir, "filedo_test_build.exe")
+		copyOrLinkFile(t, filedoExe, scratchExe)
+
+		cmd := exec.Command(scratchExe, "wait", filepath.Join(t.TempDir(), "never"), "--exists", "--timeout", "60s")
+		cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+t.TempDir())
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(cmd.Process.Pid))
+		if err != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			t.Fatal(err)
+		}
+		defer windows.CloseHandle(h)
+		t.Cleanup(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+
+		var errBuf bytes.Buffer
+		if cerr := cleanupTestBuildDir(scratchDir, scratchExe, 3*time.Second, &errBuf); cerr != nil {
+			t.Fatalf("cleanupTestBuildDir error: %v (stderr: %q)", cerr, errBuf.String())
+		}
+		if s, werr := windows.WaitForSingleObject(h, 5000); werr != nil || s != windows.WAIT_OBJECT_0 {
+			t.Errorf("lingering child did not exit: s=%v err=%v", s, werr)
+		}
+		if exists(scratchDir) {
+			t.Errorf("scratch dir %s still exists", scratchDir)
+		}
+		if errBuf.Len() != 0 {
+			t.Errorf("unexpected cleanup stderr: %q", errBuf.String())
+		}
+	})
+
+	t.Run("retry_and_report_error", func(t *testing.T) {
+		d := filepath.Join(t.TempDir(), fdsecTestTempPrefix+"lock-test")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		locked := filepath.Join(d, "locked.bin")
+		if err := os.WriteFile(locked, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		release := holdFileExclusive(t, locked)
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			release()
+		}()
+		var errBuf bytes.Buffer
+		if err := cleanupTestBuildDir(d, "", 2*time.Second, &errBuf); err != nil {
+			t.Fatalf("transient lock cleanup failed: %v (stderr: %q)", err, errBuf.String())
+		}
+		if exists(d) || errBuf.Len() != 0 {
+			t.Errorf("transient lock: exists=%v stderr=%q", exists(d), errBuf.String())
+		}
+
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(locked, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		release2 := holdFileExclusive(t, locked)
+		t.Cleanup(release2)
+		errBuf.Reset()
+		if err := cleanupTestBuildDir(d, "", 150*time.Millisecond, &errBuf); err == nil {
+			t.Fatal("persistent lock cleanup unexpectedly succeeded")
+		}
+		if !exists(d) || !strings.Contains(errBuf.String(), d) {
+			t.Errorf("persistent lock: exists=%v stderr=%q", exists(d), errBuf.String())
+		}
+	})
+
+	t.Run("subprocess_normal_failed_killed_and_next_start", func(t *testing.T) {
+		tmpRoot := t.TempDir()
+		runHelper := func(mode string, extra ...string) (string, int) {
+			t.Helper()
+			cmd := exec.Command(os.Args[0], "-test.run=^TestFdsecTestMainHelper$")
+			cmd.Env = envWithTempDir(os.Environ(), tmpRoot, append([]string{"FILEDO_TEST_MAIN_HELPER=" + mode}, extra...)...)
+			out, err := cmd.CombinedOutput()
+			code := 0
+			if err != nil {
+				if ee, ok := err.(*exec.ExitError); ok {
+					code = ee.ExitCode()
+				} else {
+					t.Fatalf("helper %s failed to run: %v", mode, err)
+				}
+			}
+			return string(out), code
+		}
+
+		if out, code := runHelper("pass"); code != 0 {
+			t.Fatalf("pass helper exited %d:\n%s", code, out)
+		}
+		if dirs := listPrefixedDirs(t, tmpRoot, fdsecTestTempPrefix); len(dirs) != 0 {
+			t.Fatalf("pass helper left dirs: %v", dirs)
+		}
+
+		if out, code := runHelper("fail"); code == 0 {
+			t.Fatalf("fail helper unexpectedly exited 0:\n%s", out)
+		}
+		if dirs := listPrefixedDirs(t, tmpRoot, fdsecTestTempPrefix); len(dirs) != 0 {
+			t.Fatalf("fail helper left dirs: %v", dirs)
+		}
+
+		ready := filepath.Join(t.TempDir(), "ready.pid")
+		killCmd := exec.Command(os.Args[0], "-test.run=^TestFdsecTestMainHelper$")
+		killCmd.Env = envWithTempDir(os.Environ(), tmpRoot, "FILEDO_TEST_MAIN_HELPER=kill", "FILEDO_TEST_READY_FILE="+ready)
+		var killOut bytes.Buffer
+		killCmd.Stdout, killCmd.Stderr = &killOut, &killOut
+		if err := killCmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		waitDone := make(chan error, 1)
+		go func() { waitDone <- killCmd.Wait() }()
+		var childPID int
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			if b, err := os.ReadFile(ready); err == nil && len(bytes.TrimSpace(b)) > 0 {
+				pid, perr := strconv.Atoi(strings.TrimSpace(string(b)))
+				if perr != nil || pid <= 0 {
+					_ = killCmd.Process.Kill()
+					<-waitDone
+					t.Fatalf("bad ready pid %q: %v", b, perr)
+				}
+				childPID = pid
+				break
+			}
+			select {
+			case err := <-waitDone:
+				t.Fatalf("kill helper exited early (%v):\n%s", err, killOut.String())
+			default:
+			}
+			if time.Now().After(deadline) {
+				_ = killCmd.Process.Kill()
+				<-waitDone
+				t.Fatalf("timed out waiting for kill helper ready file:\n%s", killOut.String())
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		childH, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(childPID))
+		if err != nil {
+			_ = killCmd.Process.Kill()
+			<-waitDone
+			t.Fatalf("cannot open grandchild pid %d: %v", childPID, err)
+		}
+		defer windows.CloseHandle(childH)
+
+		killedDirs := listPrefixedDirs(t, tmpRoot, fdsecTestTempPrefix)
+		if len(killedDirs) != 1 {
+			_ = killCmd.Process.Kill()
+			<-waitDone
+			t.Fatalf("expected 1 dir while kill helper runs, got %v", killedDirs)
+		}
+		if err := killCmd.Process.Kill(); err != nil {
+			t.Fatal(err)
+		}
+		<-waitDone
+		if s, werr := windows.WaitForSingleObject(childH, 5000); werr != nil || s != windows.WAIT_OBJECT_0 {
+			t.Errorf("grandchild did not exit after helper kill: s=%v err=%v", s, werr)
+		}
+		if !exists(filepath.Join(tmpRoot, killedDirs[0])) {
+			t.Fatalf("killed helper dir %s disappeared before next start", killedDirs[0])
+		}
+
+		now := time.Now()
+		legacyOld := fdsecTestTempPrefix + "legacy-old"
+		legacyFresh := fdsecTestTempPrefix + "legacy-fresh"
+		legacyHeld := fdsecTestTempPrefix + "legacy-held"
+		for name, age := range map[string]time.Duration{legacyOld: 25 * time.Hour, legacyFresh: time.Hour} {
+			p := filepath.Join(tmpRoot, name)
+			if err := os.MkdirAll(p, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			ts := now.Add(-age)
+			if err := os.Chtimes(p, ts, ts); err != nil {
+				t.Fatal(err)
+			}
+		}
+		heldDir := filepath.Join(tmpRoot, legacyHeld)
+		if err := os.MkdirAll(heldDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		heldFile := filepath.Join(heldDir, "locked.bin")
+		if err := os.WriteFile(heldFile, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		releaseHeld := holdFileExclusive(t, heldFile)
+		t.Cleanup(releaseHeld)
+		oldTime := now.Add(-25 * time.Hour)
+		if err := os.Chtimes(heldDir, oldTime, oldTime); err != nil {
+			t.Fatal(err)
+		}
+
+		if out, code := runHelper("pass"); code != 0 {
+			t.Fatalf("next-start helper exited %d:\n%s", code, out)
+		}
+		if exists(filepath.Join(tmpRoot, killedDirs[0])) {
+			t.Errorf("next start did not remove killed helper dir %s", killedDirs[0])
+		}
+		if exists(filepath.Join(tmpRoot, legacyOld)) {
+			t.Errorf("next start did not remove old legacy dir %s", legacyOld)
+		}
+		if !exists(filepath.Join(tmpRoot, legacyFresh)) {
+			t.Errorf("next start removed fresh legacy dir %s", legacyFresh)
+		}
+		if !exists(filepath.Join(tmpRoot, legacyHeld)) {
+			t.Errorf("next start removed held legacy dir %s", legacyHeld)
+		}
+	})
 }

@@ -16,6 +16,7 @@ import (
 
 	"filedo/fsx"
 	"filedo/statedir"
+	"filedo/sysfolders"
 )
 
 // wipeCountCap bounds the pre-wipe object count so the confirmation prompt
@@ -296,13 +297,17 @@ func handleWipeCommand(args []string) error {
 	}
 
 	// Safety guardrails: require explicit confirmation before any destruction.
+	var targetID *fsx.FileID
+	if fid, ferr := fsx.FileIDOf(trimTrailingSeparators(targetPath)); ferr == nil {
+		targetID = &fid
+	}
 	if err := confirmWipe(targetPath, force); err != nil {
 		return err
 	}
 
 	fmt.Printf("Wiping contents of: %s\n", wipeDisplayPath(targetPath))
 	startTime := time.Now()
-	if err := wipeContents(targetPath); err != nil {
+	if err := wipeFolderContentsVerified(targetPath, targetID, nil); err != nil {
 		return err
 	}
 	fmt.Printf("\nWipe completed in %s - the folder itself is kept\n", formatDuration(time.Since(startTime)))
@@ -331,9 +336,28 @@ type wipeFolderTotals struct {
 	freedBytes, totalEntries, deletedEntries, failedEntries int64
 }
 
+// beforeDeleteChildHook is called in tests after listing a directory and
+// before opening or deleting a child directory by handle.
+var beforeDeleteChildHook func(parentDir, childName string)
+
 func wipeFolderContents(targetPath string, totals *wipeFolderTotals) error {
+	return wipeFolderContentsVerified(targetPath, nil, totals)
+}
+
+func wipeFolderContentsVerified(targetPath string, expectedID *fsx.FileID, totals *wipeFolderTotals) error {
 	progress := &WipeProgress{StartTime: time.Now()}
-	entries, err := os.ReadDir(targetPath)
+	root, rootID, _, isDir, err := openVerifiedRoot(targetPath)
+	if err != nil {
+		return fmt.Errorf("cannot list %s: %w", targetPath, err)
+	}
+	if !isDir {
+		return fmt.Errorf("%s is a reparse point or not a directory", targetPath)
+	}
+	defer root.Close()
+	if expectedID != nil && (rootID.vol != expectedID.VolSerial || rootID.idx != expectedID.FileIndex) {
+		return fmt.Errorf("%s changed identity before wipe", targetPath)
+	}
+	entries, err := readDirFromRoot(root)
 	if err != nil {
 		return fmt.Errorf("cannot list %s: %w", targetPath, err)
 	}
@@ -381,13 +405,12 @@ func wipeFolderContents(targetPath string, totals *wipeFolderTotals) error {
 				showWipeProgress(progress)
 				mu.Unlock()
 			}
+			eInfo, _ := e.Info()
 			var entrySize int64 = -1
-			if isReceiptEnabled() {
-				if efi, serr := e.Info(); serr == nil && !efi.IsDir() {
-					entrySize = efi.Size()
-				}
+			if isReceiptEnabled() && eInfo != nil && !eInfo.IsDir() {
+				entrySize = eInfo.Size()
 			}
-			if rerr := parallelRemoveAllCounted(p, innerWorkers, runStopRequested, &freedBytes); rerr != nil {
+			if rerr := parallelRemoveAllInRootCounted(root, targetPath, e.Name(), eInfo, innerWorkers, runStopRequested, &freedBytes); rerr != nil {
 				if runStopRequested() {
 					stopped.Store(true)
 					break
@@ -408,13 +431,12 @@ func wipeFolderContents(targetPath string, totals *wipeFolderTotals) error {
 				showWipeProgress(progress)
 				mu.Unlock()
 			}
+			eInfo, _ := e.Info()
 			var entrySize int64 = -1
-			if isReceiptEnabled() {
-				if efi, serr := e.Info(); serr == nil && !efi.IsDir() {
-					entrySize = efi.Size()
-				}
+			if isReceiptEnabled() && eInfo != nil && !eInfo.IsDir() {
+				entrySize = eInfo.Size()
 			}
-			if rerr := removeAllClearingReadOnlyCounted(p, &freedBytes); rerr != nil {
+			if rerr := removeAllClearingReadOnlyInRootCounted(root, targetPath, e.Name(), eInfo, &freedBytes); rerr != nil {
 				if runStopRequested() {
 					stopped.Store(true)
 					return
@@ -479,7 +501,7 @@ func wipeFolderContents(targetPath string, totals *wipeFolderTotals) error {
 		return fmt.Errorf("wipe incomplete: %d of %d entries could not be deleted (in use, locked or access denied)", failCount, len(entries))
 	}
 	if isVerifiedMode() {
-		rem, rerr := os.ReadDir(targetPath)
+		rem, rerr := readDirFromRoot(root)
 		if rerr != nil {
 			return rerr
 		}
@@ -525,25 +547,214 @@ func parallelRemoveAll(p string, workers int, stopped func() bool) error {
 	return parallelRemoveAllCounted(p, workers, stopped, nil)
 }
 
+type refDirRoot struct {
+	root      *os.Root
+	own       bool
+	refs      atomic.Int64
+	closeOnce sync.Once
+	tracker   *openRootTracker
+}
+
+func (r *refDirRoot) acquire() { r.refs.Add(1) }
+
+func (r *refDirRoot) release() {
+	if r.refs.Add(-1) == 0 {
+		r.close()
+	}
+}
+
+func (r *refDirRoot) close() {
+	r.closeOnce.Do(func() {
+		if r.tracker != nil {
+			r.tracker.remove(r)
+		}
+		if r.own && r.root != nil {
+			_ = r.root.Close()
+		}
+	})
+}
+
+type openRootTracker struct {
+	mu  sync.Mutex
+	set map[*refDirRoot]struct{}
+}
+
+func newOpenRootTracker() *openRootTracker {
+	return &openRootTracker{set: make(map[*refDirRoot]struct{})}
+}
+
+func (t *openRootTracker) add(r *refDirRoot) {
+	t.mu.Lock()
+	t.set[r] = struct{}{}
+	t.mu.Unlock()
+}
+
+func (t *openRootTracker) remove(r *refDirRoot) {
+	t.mu.Lock()
+	delete(t.set, r)
+	t.mu.Unlock()
+}
+
+func (t *openRootTracker) closeAll() {
+	t.mu.Lock()
+	list := make([]*refDirRoot, 0, len(t.set))
+	for r := range t.set {
+		list = append(list, r)
+	}
+	t.set = make(map[*refDirRoot]struct{})
+	t.mu.Unlock()
+	for _, r := range list {
+		r.close()
+	}
+}
+
+func removeEntryInRoot(parent *os.Root, fullPath, name string, readOnlyHint bool) error {
+	err := withLockRetry(nil, fullPath, func() error {
+		return pathErrWithFullPath(fullPath, removeInRoot(parent, name))
+	})
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if info, lerr := lstatInRoot(parent, name); lerr == nil && !isReparseFileInfo(info) && (readOnlyHint || isReadOnlyFileInfo(info)) {
+		_ = makeWritableInRoot(parent, name, info)
+		err = withLockRetry(nil, fullPath, func() error {
+			return pathErrWithFullPath(fullPath, removeInRoot(parent, name))
+		})
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
+	return pathErrWithFullPath(fullPath, err)
+}
+
+func removeEntryInRootCounted(parent *os.Root, fullPath, name string, size int64, readOnlyHint bool, freed *atomic.Int64) error {
+	err := removeEntryInRoot(parent, fullPath, name, readOnlyHint)
+	if err == nil && freed != nil && size > 0 {
+		freed.Add(size)
+	}
+	return err
+}
+
 func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed *atomic.Int64) error {
 	if workers <= 1 {
 		return removeAllClearingReadOnlyCounted(p, freed)
 	}
-	fi, err := os.Lstat(p)
+	root, rootID, rootReadOnly, isDir, err := openVerifiedRoot(p)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 || hasReparsePoint(p) {
+	if !isDir {
 		return clearReadOnlyAndRemoveCounted(p, freed)
 	}
-
-	type dirEntryDepth struct {
-		path  string
-		depth int
+	rmErr := parallelRemoveAllRootContents(root, p, workers, stopped, freed)
+	if stopped != nil && stopped() {
+		_ = root.Close()
+		return nil
 	}
+	if rootReadOnly {
+		_ = root.Chmod(".", 0o777)
+	}
+	_ = root.Close()
+	if verr := verifyPathSameID(p, rootID); verr != nil {
+		if errors.Is(verr, os.ErrNotExist) {
+			return rmErr
+		}
+		if rmErr != nil {
+			return rmErr
+		}
+		return verr
+	}
+	if rerr := clearReadOnlyAndRemove(p); rerr != nil && !errors.Is(rerr, os.ErrNotExist) && rmErr == nil {
+		return rerr
+	}
+	return rmErr
+}
+
+func parallelRemoveAllInRootCounted(parent *os.Root, displayParent, name string, expectedInfo os.FileInfo, workers int, stopped func() bool, freed *atomic.Int64) error {
+	if workers <= 1 {
+		return removeAllClearingReadOnlyInRootCounted(parent, displayParent, name, expectedInfo, freed)
+	}
+	fullPath := fsx.Child(displayParent, name)
+	if expectedInfo == nil {
+		var lerr error
+		expectedInfo, lerr = lstatInRoot(parent, name)
+		if errors.Is(lerr, os.ErrNotExist) {
+			return nil
+		}
+		if lerr != nil {
+			return pathErrWithFullPath(fullPath, lerr)
+		}
+	}
+	if !expectedInfo.IsDir() || isReparseFileInfo(expectedInfo) {
+		var sz int64
+		if !expectedInfo.IsDir() && !isReparseFileInfo(expectedInfo) {
+			sz = expectedInfo.Size()
+		}
+		return removeEntryInRootCounted(parent, fullPath, name, sz, isReadOnlyFileInfo(expectedInfo), freed)
+	}
+	if beforeDeleteChildHook != nil {
+		beforeDeleteChildHook(displayParent, name)
+	}
+	sub, err := openVerifiedSubRoot(parent, name, fullPath, expectedInfo)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rmErr := parallelRemoveAllRootContents(sub, fullPath, workers, stopped, freed)
+	if stopped != nil && stopped() {
+		_ = sub.Close()
+		return nil
+	}
+	if isReadOnlyFileInfo(expectedInfo) {
+		_ = sub.Chmod(".", 0o777)
+	}
+	_ = sub.Close()
+	if rerr := removeEntryInRoot(parent, fullPath, name, isReadOnlyFileInfo(expectedInfo)); rerr != nil && !errors.Is(rerr, os.ErrNotExist) && rmErr == nil {
+		return rerr
+	}
+	return rmErr
+}
+
+// parallelRemoveAllRootContents deletes every entry inside an already-verified
+// root handle using worker goroutines while keeping all traversal, read-only
+// clearing and removal relative to open directory handles.
+func parallelRemoveAllRootContents(root *os.Root, displayRoot string, workers int, stopped func() bool, freed *atomic.Int64) error {
+	if workers <= 1 {
+		return removeAllClearingReadOnlyRootContents(root, displayRoot)
+	}
+	type dirEntryDepth struct {
+		rel      string
+		fullPath string
+		depth    int
+		readOnly bool
+	}
+	type dirWalkItem struct {
+		parent       *refDirRoot
+		name         string
+		rel          string
+		fullPath     string
+		expectedInfo os.FileInfo
+		isRoot       bool
+	}
+	type fileDelTask struct {
+		dir      *refDirRoot
+		name     string
+		fullPath string
+		size     int64
+		readOnly bool
+	}
+	type localFile struct {
+		name     string
+		fullPath string
+		size     int64
+		readOnly bool
+	}
+
 	var (
 		errMu    sync.Mutex
 		firstErr error
@@ -562,17 +773,25 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 		errMu.Unlock()
 	}
 
-	filesCh := make(chan string, workers*16)
+	tracker := newOpenRootTracker()
+	rootRef := &refDirRoot{root: root, own: false, tracker: tracker}
+	rootRef.refs.Store(1)
+	defer func() {
+		tracker.closeAll()
+		rootRef.release()
+	}()
+
+	filesCh := make(chan fileDelTask, workers*16)
 	var delWg sync.WaitGroup
 	delWg.Add(workers)
 	for w := 0; w < workers; w++ {
 		go func() {
 			defer delWg.Done()
 			for fp := range filesCh {
-				if stopped != nil && stopped() {
-					continue
+				if stopped == nil || !stopped() {
+					recordErr(removeEntryInRootCounted(fp.dir.root, fp.fullPath, fp.name, fp.size, fp.readOnly, freed))
 				}
-				recordErr(clearReadOnlyAndRemoveCounted(fp, freed))
+				fp.dir.release()
 			}
 		}()
 	}
@@ -581,41 +800,113 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 	if walkWorkers > 4 {
 		walkWorkers = 4
 	}
-	werr := walkDirParallel(walkWorkers, walkDirTask{dir: p, depth: 0}, stopped, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+	noopReadDir := func(string) ([]os.DirEntry, error) { return nil, nil }
+	werr := walkDirParallel(walkWorkers, walkDirTask{
+		dir:   displayRoot,
+		depth: 0,
+		tag:   &dirWalkItem{isRoot: true, fullPath: displayRoot},
+	}, stopped, noopReadDir, func(task walkDirTask, _ []os.DirEntry, _ error) ([]walkDirTask, error) {
+		item := task.tag.(*dirWalkItem)
+		var dirRef *refDirRoot
+		if item.isRoot {
+			dirRef = rootRef
+			dirRef.acquire()
+		} else {
+			defer item.parent.release()
+			if beforeDeleteChildHook != nil {
+				parentDisplay := displayRoot
+				if idx := strings.LastIndexAny(item.fullPath, `\/`); idx > 0 {
+					parentDisplay = item.fullPath[:idx]
+				}
+				beforeDeleteChildHook(parentDisplay, item.name)
+			}
+			sub, oerr := openVerifiedSubRoot(item.parent.root, item.name, item.fullPath, item.expectedInfo)
+			if errors.Is(oerr, os.ErrNotExist) {
+				return nil, nil
+			}
+			if oerr != nil {
+				recordErr(oerr)
+				return nil, nil
+			}
+			dirRef = &refDirRoot{root: sub, own: true, tracker: tracker}
+			dirRef.refs.Store(1)
+			tracker.add(dirRef)
+		}
+		defer dirRef.release()
+
+		des, rerr := readDirFromRoot(dirRef.root)
 		if rerr != nil {
 			if !errors.Is(rerr, os.ErrNotExist) {
-				recordErr(rerr)
+				recordErr(pathErrWithFullPath(item.fullPath, rerr))
 			}
 			return nil, nil
 		}
+
 		var (
-			subs      []walkDirTask
-			localDirs []dirEntryDepth
-			localMax  int
+			subs       []walkDirTask
+			localDirs  []dirEntryDepth
+			localFiles []localFile
+			localMax   int
 		)
 		for _, de := range des {
 			if stopped != nil && stopped() {
+				for _, s := range subs {
+					s.tag.(*dirWalkItem).parent.release()
+				}
 				return nil, errRunStopped
 			}
-			child := fsx.Child(task.dir, de.Name())
-			cfi, lerr := os.Lstat(child)
-			if errors.Is(lerr, os.ErrNotExist) {
+			name := de.Name()
+			childRel := name
+			if item.rel != "" {
+				childRel = item.rel + string(os.PathSeparator) + name
+			}
+			childFull := fsx.Child(item.fullPath, name)
+			cfi, ierr := de.Info()
+			if errors.Is(ierr, os.ErrNotExist) {
 				continue
 			}
-			if lerr != nil {
-				recordErr(lerr)
+			if ierr != nil {
+				recordErr(pathErrWithFullPath(childFull, ierr))
 				continue
 			}
-			if cfi.IsDir() && cfi.Mode()&os.ModeSymlink == 0 && !hasReparsePoint(child) {
+			ro := isReadOnlyFileInfo(cfi)
+			if cfi.IsDir() && !isReparseFileInfo(cfi) {
 				d := task.depth + 1
-				localDirs = append(localDirs, dirEntryDepth{path: child, depth: d})
+				dirRef.acquire()
+				localDirs = append(localDirs, dirEntryDepth{rel: childRel, fullPath: childFull, depth: d, readOnly: ro})
 				if d > localMax {
 					localMax = d
 				}
-				subs = append(subs, walkDirTask{dir: child, depth: d})
+				subs = append(subs, walkDirTask{
+					dir:   childFull,
+					rel:   childRel,
+					depth: d,
+					tag: &dirWalkItem{
+						parent:       dirRef,
+						name:         name,
+						rel:          childRel,
+						fullPath:     childFull,
+						expectedInfo: cfi,
+					},
+				})
 				continue
 			}
-			filesCh <- child
+			var sz int64
+			if !cfi.IsDir() && !isReparseFileInfo(cfi) {
+				sz = cfi.Size()
+			}
+			localFiles = append(localFiles, localFile{name: name, fullPath: childFull, size: sz, readOnly: ro})
+		}
+
+		for _, lf := range localFiles {
+			dirRef.acquire()
+			filesCh <- fileDelTask{
+				dir:      dirRef,
+				name:     lf.name,
+				fullPath: lf.fullPath,
+				size:     lf.size,
+				readOnly: lf.readOnly,
+			}
 		}
 		if len(localDirs) > 0 {
 			dirsMu.Lock()
@@ -629,6 +920,7 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 	})
 	close(filesCh)
 	delWg.Wait()
+	tracker.closeAll()
 
 	if werr != nil && !errors.Is(werr, errRunStopped) {
 		recordErr(werr)
@@ -638,9 +930,9 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 	}
 
 	if maxDepth > 0 {
-		byDepth := make([][]string, maxDepth+1)
+		byDepth := make([][]dirEntryDepth, maxDepth+1)
 		for _, d := range dirs {
-			byDepth[d.depth] = append(byDepth[d.depth], d.path)
+			byDepth[d.depth] = append(byDepth[d.depth], d)
 		}
 		for depth := maxDepth; depth >= 1; depth-- {
 			if stopped != nil && stopped() {
@@ -650,88 +942,242 @@ func parallelRemoveAllCounted(p string, workers int, stopped func() bool, freed 
 			if len(level) == 0 {
 				continue
 			}
-			parallelForEach(workers, level, stopped, func(_ int, d string) {
-				recordErr(clearReadOnlyAndRemove(d))
+			parallelForEach(workers, level, stopped, func(_ int, d dirEntryDepth) {
+				recordErr(removeEntryInRoot(root, d.fullPath, d.rel, d.readOnly))
 			})
 		}
 	}
 
-	if stopped != nil && stopped() {
-		return nil
-	}
-	recordErr(clearReadOnlyAndRemove(p))
 	errMu.Lock()
 	defer errMu.Unlock()
 	return firstErr
 }
 
-// removeAllClearingReadOnly is os.RemoveAll, retried once after clearing the
-// read-only attribute in the tree - the attribute is a flag, not a refusal.
+// removeAllClearingReadOnly removes p using verified os.Root handles, retried
+// once after clearing read-only attributes handle-relatively (the attribute
+// is a flag, not a refusal).
 func removeAllClearingReadOnly(p string) error {
-	err := os.RemoveAll(p)
-	if err == nil {
-		return nil
-	}
-	_ = fsx.Walk(p, func(path string, info os.FileInfo, werr error) error {
-		if werr == nil && info != nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().Perm()&0o200 == 0 {
-			_ = os.Chmod(path, info.Mode().Perm()|0o200)
-		}
-		return nil
-	})
-	return os.RemoveAll(p)
+	return removeAllClearingReadOnlyCounted(p, nil)
 }
 
-func sumSubtreeFileBytes(p string) int64 {
-	fi, err := os.Lstat(p)
+func removeAllClearingReadOnlyRootContents(root *os.Root, displayRoot string) error {
+	entries, err := readDirFromRoot(root)
 	if err != nil {
-		return 0
+		return pathErrWithFullPath(displayRoot, err)
 	}
-	if !fi.IsDir() {
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return 0
+	var firstErr error
+	for _, de := range entries {
+		name := de.Name()
+		fullPath := fsx.Child(displayRoot, name)
+		if err := removeAllClearingReadOnlyInRoot(root, displayRoot, name); err != nil && !errors.Is(err, os.ErrNotExist) && firstErr == nil {
+			firstErr = pathErrWithFullPath(fullPath, err)
 		}
-		return fi.Size()
 	}
-	if fi.Mode()&os.ModeSymlink != 0 || hasReparsePoint(p) {
-		return 0
+	return firstErr
+}
+
+func removeAllClearingReadOnlyInRoot(parent *os.Root, displayParent, name string) error {
+	if beforeDeleteChildHook != nil {
+		beforeDeleteChildHook(displayParent, name)
+	}
+	fullPath := fsx.Child(displayParent, name)
+	if !rootKeepsName(name) {
+		return removeAllLiteralInRoot(parent, fullPath, name)
+	}
+	// Names deeper in the tree reach the kernel as they are.
+	err := parent.RemoveAll(name)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	clearReadOnlyInRoot(parent, displayParent, name)
+	err = parent.RemoveAll(name)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return pathErrWithFullPath(fullPath, err)
+}
+
+// clearReadOnlyInRoot clears read-only attributes on name and its real
+// subdirectories strictly through verified os.Root handles; reparse points are
+// never followed and Root.Chmod opens the leaf with FILE_OPEN_REPARSE_POINT.
+func clearReadOnlyInRoot(parent *os.Root, displayParent, name string) {
+	fullPath := fsx.Child(displayParent, name)
+	info, err := lstatInRoot(parent, name)
+	if err != nil || isReparseFileInfo(info) {
+		return
+	}
+	if isReadOnlyFileInfo(info) {
+		_ = makeWritableInRoot(parent, name, info)
+	}
+	if !info.IsDir() {
+		return
+	}
+	sub, err := openVerifiedSubRoot(parent, name, fullPath, info)
+	if err != nil {
+		return
+	}
+	type frame struct {
+		root *os.Root
+		path string
+		own  bool
+	}
+	stack := []frame{{root: sub, path: fullPath, own: true}}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		entries, rerr := readDirFromRoot(cur.root)
+		if rerr == nil {
+			for _, de := range entries {
+				ename := de.Name()
+				efull := fsx.Child(cur.path, ename)
+				einfo, ierr := de.Info()
+				if ierr != nil || isReparseFileInfo(einfo) {
+					continue
+				}
+				if isReadOnlyFileInfo(einfo) {
+					_ = makeWritableInRoot(cur.root, ename, einfo)
+				}
+				if einfo.IsDir() {
+					if child, cerr := openVerifiedSubRoot(cur.root, ename, efull, einfo); cerr == nil {
+						stack = append(stack, frame{root: child, path: efull, own: true})
+					}
+				}
+			}
+		}
+		if cur.own {
+			_ = cur.root.Close()
+		}
+	}
+}
+
+func sumSubtreeFileBytesInRoot(root *os.Root) int64 {
+	type frame struct {
+		root *os.Root
+		own  bool
 	}
 	var total int64
-	_ = fsx.WalkDir(p, func(path string, d os.DirEntry, werr error) error {
-		if werr != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if path != p && (d.Type()&os.ModeSymlink != 0 || hasReparsePoint(path)) {
-				return filepath.SkipDir
+	stack := []frame{{root: root, own: false}}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		entries, err := readDirFromRoot(cur.root)
+		if err == nil {
+			for _, de := range entries {
+				info, ierr := de.Info()
+				if ierr != nil || isReparseFileInfo(info) {
+					continue
+				}
+				if info.IsDir() {
+					if child, cerr := openVerifiedSubRoot(cur.root, de.Name(), de.Name(), info); cerr == nil {
+						stack = append(stack, frame{root: child, own: true})
+					}
+					continue
+				}
+				if info.Mode().IsRegular() {
+					total += info.Size()
+				}
 			}
-			return nil
 		}
-		if d.Type()&os.ModeSymlink != 0 {
-			return nil
+		if cur.own {
+			_ = cur.root.Close()
 		}
-		if info, ierr := d.Info(); ierr == nil && info.Mode().IsRegular() {
-			total += info.Size()
-		}
-		return nil
-	})
+	}
 	return total
 }
 
 func removeAllClearingReadOnlyCounted(p string, freed *atomic.Int64) error {
-	if freed == nil {
-		return removeAllClearingReadOnly(p)
-	}
-	before := sumSubtreeFileBytes(p)
-	err := removeAllClearingReadOnly(p)
-	if err == nil {
-		if before > 0 {
-			freed.Add(before)
-		}
+	root, rootID, rootReadOnly, isDir, err := openVerifiedRoot(p)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	after := sumSubtreeFileBytes(p)
-	if before > after {
-		freed.Add(before - after)
+	if err != nil {
+		return err
+	}
+	if !isDir {
+		return clearReadOnlyAndRemoveCounted(p, freed)
+	}
+	var before int64
+	if freed != nil {
+		before = sumSubtreeFileBytesInRoot(root)
+	}
+	err = removeAllClearingReadOnlyRootContents(root, p)
+	if err == nil && rootReadOnly {
+		_ = root.Chmod(".", 0o777)
+	}
+	_ = root.Close()
+	if err == nil {
+		if verr := verifyPathSameID(p, rootID); verr != nil {
+			if !errors.Is(verr, os.ErrNotExist) {
+				err = verr
+			}
+		} else if rerr := clearReadOnlyAndRemove(p); rerr != nil && !errors.Is(rerr, os.ErrNotExist) {
+			err = rerr
+		}
+	}
+	if freed != nil {
+		if err == nil {
+			if before > 0 {
+				freed.Add(before)
+			}
+			return nil
+		}
+		var after int64
+		if root2, id2, _, isDir2, oerr := openVerifiedRoot(p); oerr == nil && isDir2 && id2 == rootID {
+			after = sumSubtreeFileBytesInRoot(root2)
+			_ = root2.Close()
+		} else if root2 != nil {
+			_ = root2.Close()
+		}
+		if before > after {
+			freed.Add(before - after)
+		}
+	}
+	return err
+}
+
+func removeAllClearingReadOnlyInRootCounted(parent *os.Root, displayParent, name string, expectedInfo os.FileInfo, freed *atomic.Int64) error {
+	fullPath := fsx.Child(displayParent, name)
+	if expectedInfo == nil {
+		var lerr error
+		expectedInfo, lerr = lstatInRoot(parent, name)
+		if errors.Is(lerr, os.ErrNotExist) {
+			return nil
+		}
+		if lerr != nil {
+			return pathErrWithFullPath(fullPath, lerr)
+		}
+	}
+	var before int64
+	if freed != nil {
+		if !expectedInfo.IsDir() {
+			if !isReparseFileInfo(expectedInfo) {
+				before = expectedInfo.Size()
+			}
+		} else if !isReparseFileInfo(expectedInfo) {
+			if sub, serr := openVerifiedSubRoot(parent, name, fullPath, expectedInfo); serr == nil {
+				before = sumSubtreeFileBytesInRoot(sub)
+				_ = sub.Close()
+			}
+		}
+	}
+	err := removeAllClearingReadOnlyInRoot(parent, displayParent, name)
+	if freed != nil {
+		if err == nil {
+			if before > 0 {
+				freed.Add(before)
+			}
+			return nil
+		}
+		var after int64
+		if expectedInfo.IsDir() && !isReparseFileInfo(expectedInfo) {
+			if sub, serr := openVerifiedSubRoot(parent, name, fullPath, expectedInfo); serr == nil {
+				after = sumSubtreeFileBytesInRoot(sub)
+				_ = sub.Close()
+			}
+		}
+		if before > after {
+			freed.Add(before - after)
+		}
 	}
 	return err
 }
@@ -854,12 +1300,24 @@ func (protection *wipeProtection) classify(targetPath string, allowInstallFolder
 		if id.IsVolumeRoot() {
 			return true, "target is the root of a volume (" + id.Volume + ")"
 		}
-		if r := protection.protectedByIdentity(id, allowInstallFolder); r != "" {
+		if r := protection.protectedByIdentityOrSkip(id, allowInstallFolder); r != "" {
 			return true, r
 		}
+		// Reuse the first identity for canon, volume and the canonical check.
+		// Keep VolumePathName when the volume came from a GUID or UNC fallback.
+		canon := id.Final
+		if len(canon) < 3 || canon[1] != ':' {
+			if vol, verr := volumePathNameOf(canon); verr == nil && strings.EqualFold(ensureSep(canon), vol) {
+				return true, "target is the root of a volume (" + vol + ")"
+			}
+		}
+		if r := protection.protectedByCanonicalResolved(canon, id, true, nil, allowInstallFolder); r != "" {
+			return true, r
+		}
+		return false, ""
 	}
 	if canon, err := resolvedPath(targetPath); err == nil {
-		if vol, verr := fsx.VolumePathName(canon); verr == nil && strings.EqualFold(ensureSep(canon), vol) {
+		if vol, verr := volumePathNameOf(canon); verr == nil && strings.EqualFold(ensureSep(canon), vol) {
 			return true, "target is the root of a volume (" + vol + ")"
 		}
 		if r := protection.protectedByCanonical(canon, allowInstallFolder); r != "" {
@@ -957,45 +1415,66 @@ type wipeProtectedPath struct {
 }
 
 // wipeProtectedPaths lists the protected folders of this machine and user.
+// Authoritative Windows/registry/token discovery is unioned with environment
+// variables so a stripped or wrong environment never drops protection, and
+// case-insensitive duplicates are collapsed so each folder is opened once.
 func wipeProtectedPaths() []wipeProtectedPath {
 	var out []wipeProtectedPath
-	add := func(p, label string, inside bool) {
-		if strings.TrimSpace(p) != "" {
-			out = append(out, wipeProtectedPath{path: p, label: label, inside: inside})
+	indexByKey := make(map[string]int, 16)
+	addEntry := func(p, label string, inside, installFolder bool) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
 		}
+		clean := filepath.Clean(p)
+		key := strings.ToLower(clean)
+		if idx, exists := indexByKey[key]; exists {
+			if inside && !out[idx].inside {
+				out[idx].inside = true
+				out[idx].label = label
+			}
+			out[idx].installFolder = out[idx].installFolder && installFolder
+			return
+		}
+		indexByKey[key] = len(out)
+		out = append(out, wipeProtectedPath{
+			path:          clean,
+			label:         label,
+			inside:        inside,
+			installFolder: installFolder,
+		})
+	}
+	add := func(p, label string, inside bool) {
+		addEntry(p, label, inside, false)
 	}
 	add(os.Getenv("TEMP"), "the TEMP folder", false)
 	add(os.Getenv("TMP"), "the TMP folder", false)
 	add(os.TempDir(), "the system TEMP folder", false)
-	sysRoot := os.Getenv("SystemRoot")
-	if sysRoot == "" {
-		sysRoot = os.Getenv("windir")
-	}
-	add(sysRoot, "the Windows folder", true)
-	if sysRoot != "" {
+	for _, sysRoot := range sysfolders.WindowsDirs() {
+		add(sysRoot, "the Windows folder", true)
 		add(filepath.Join(sysRoot, "Temp"), "the Windows TEMP folder", false)
 	}
-	profile := os.Getenv("USERPROFILE")
-	add(profile, "the user profile", false)
-	if profile != "" {
-		add(filepath.Dir(profile), "the profiles folder", false)
+	for _, profile := range sysfolders.ProfileDirs() {
+		add(profile, "the user profile", false)
 	}
-	if sd := os.Getenv("SystemDrive"); sd != "" {
-		add(sd+`\Users`, "the profiles folder", false)
+	for _, profilesRoot := range sysfolders.ProfilesRoots() {
+		add(profilesRoot, "the profiles folder", false)
 	}
-	add(os.Getenv("ProgramFiles"), "Program Files", true)
-	add(os.Getenv("ProgramFiles(x86)"), "Program Files (x86)", true)
-	add(os.Getenv("ProgramW6432"), "Program Files", true)
-	if lad := os.Getenv("LOCALAPPDATA"); lad != "" {
+	for _, pf := range sysfolders.ProgramFilesDirs() {
+		label := "Program Files"
+		if strings.HasSuffix(strings.ToLower(pf), "(x86)") {
+			label = "Program Files (x86)"
+		}
+		add(pf, label, true)
+	}
+	for _, lad := range sysfolders.LocalAppDataDirs() {
 		add(filepath.Join(lad, "FileDO"), "FileDO's own data folder", true)
 	}
 	if st, err := statedir.Dir(); err == nil {
 		add(st, "FileDO's state folder", false)
 	}
 	if exe := runningFileDOExecutable(); exe != "" {
-		out = append(out, wipeProtectedPath{
-			path: filepath.Dir(exe), label: "the folder FileDO runs from", installFolder: true,
-		})
+		addEntry(filepath.Dir(exe), "the folder FileDO runs from", false, true)
 	}
 	return out
 }
@@ -1046,7 +1525,7 @@ func (protection *wipeProtection) load() {
 		if id, err := protection.identityOf(cur); err == nil {
 			facts.resolved, facts.found = id, true
 		} else {
-			facts.resolved, facts.found, facts.resolveErr = fsx.ResolveIdentity(pp.path)
+			facts.resolved, facts.found, facts.resolveErr = resolveIdentityOf(pp.path)
 		}
 		protection.paths = append(protection.paths, facts)
 	}
@@ -1054,14 +1533,15 @@ func (protection *wipeProtection) load() {
 
 // identityOf is pathIdentityOf for the protected side, asked once per path.
 func (protection *wipeProtection) identityOf(path string) (PathIdentity, error) {
-	if known, ok := protection.identities[path]; ok {
+	key := strings.ToLower(filepath.Clean(path))
+	if known, ok := protection.identities[key]; ok {
 		return known.id, known.err
 	}
 	id, err := pathIdentityOf(path)
 	if protection.identities == nil {
 		protection.identities = make(map[string]wipeIdentityAnswer)
 	}
-	protection.identities[path] = wipeIdentityAnswer{id: id, err: err}
+	protection.identities[key] = wipeIdentityAnswer{id: id, err: err}
 	return id, err
 }
 
@@ -1095,7 +1575,12 @@ func (protection *wipeProtection) loadAncestors() {
 // protected folder or above it (or, for some, below it).
 func (protection *wipeProtection) protectedByCanonical(canonTarget string, allowInstallFolder bool) string {
 	protection.load()
-	target, targetFound, targetErr := fsx.ResolveIdentity(canonTarget)
+	target, targetFound, targetErr := resolveIdentityOf(canonTarget)
+	return protection.protectedByCanonicalResolved(canonTarget, target, targetFound, targetErr, allowInstallFolder)
+}
+
+func (protection *wipeProtection) protectedByCanonicalResolved(canonTarget string, target PathIdentity, targetFound bool, targetErr error, allowInstallFolder bool) string {
+	protection.load()
 	for _, pp := range protection.paths {
 		if pp.resolveErr != nil {
 			continue
@@ -1120,6 +1605,36 @@ func (protection *wipeProtection) protectedByCanonical(canonTarget string, allow
 		}
 	}
 	return ""
+}
+
+// protectedByIdentityOrSkip skips protectedByIdentity (and its ancestor walk)
+// when target is not a directory, has a non-zero file index, and every
+// compared ancestor entry really is a directory (%TEMP% may name anything).
+func (protection *wipeProtection) protectedByIdentityOrSkip(target PathIdentity, allowInstallFolder bool) string {
+	if !target.IsDir && target.FileIndex != 0 && protection.allProtectedAncestorsAreDirs() {
+		return ""
+	}
+	return protection.protectedByIdentity(target, allowInstallFolder)
+}
+
+func (protection *wipeProtection) allProtectedAncestorsAreDirs() bool {
+	protection.load()
+	if protection.ancestorsLoaded {
+		for _, pp := range protection.paths {
+			for _, ancestor := range pp.ancestors {
+				if !ancestor.id.IsDir {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	for _, pp := range protection.paths {
+		if pp.resolveErr != nil || !pp.found || !pp.resolved.IsDir {
+			return false
+		}
+	}
+	return true
 }
 
 // insideProtected reports whether a resolved folder lies at or inside any

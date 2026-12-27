@@ -165,6 +165,9 @@ type copyRunStats struct {
 	mu    sync.Mutex
 	notes []string
 
+	// listedFailed: sources the `progress` events listed as failed, under mu.
+	listedFailed map[string]bool
+
 	// diskFull is the disk-full errno of the first failed file that reported
 	// one, written under mu; 0 when none did. finish returns it, so the refusal
 	// says the drive is full (CLI-EVENT-STREAM rule 17, volume-full).
@@ -222,6 +225,17 @@ func (s *copyRunStats) recordFailure(path string, err error) {
 	s.causes.keep(err)
 	runItem("failed", path, err.Error())
 	s.note(fmt.Sprintf("FAILED: %s: %v", path, err))
+}
+
+// keepListedFailed remembers a source the `progress` events already listed as
+// failed, so that the safe retry does not list it again.
+func (s *copyRunStats) keepListedFailed(path string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listedFailed == nil {
+		s.listedFailed = map[string]bool{}
+	}
+	s.listedFailed[path] = true
 }
 
 // keepDiskFull remembers the disk-full errno of the first failed file that

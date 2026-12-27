@@ -32,12 +32,13 @@ type sizeFolderEntry = inspectrule.FolderRow
 
 // sizesResult is what a gather hands to reportSizes; folders are in no order yet.
 type sizesResult struct {
-	folders    []sizeFolderEntry
-	total      dirAgg
-	rootFiles  int64
-	rootBytes  int64
-	unreadable []rawUnreadable
-	index      *indexSource // nil after a walk
+	folders      []sizeFolderEntry
+	total        dirAgg
+	rootFiles    int64
+	rootBytes    int64
+	skippedLinks *int64 // links met and not counted; nil when the service does not say
+	unreadable   []rawUnreadable
+	index        *indexSource // nil after a walk
 }
 
 func parseSizesArgs(args []string) (*sizesOpts, error) {
@@ -211,11 +212,11 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 		rawUnreadables []rawUnreadable
 		rootFilesCount atomic.Int64
 		rootFilesBytes atomic.Int64
+		skippedLinks   atomic.Int64
 	)
 
 	rootNode := &sizeNode{depth: 0}
-	workers := workersForPaths(WorkloadMetadataWalk, absRoot)
-	werr := walkDirParallel(workers, walkDirTask{dir: absRoot, rel: "", depth: 1, tag: rootNode}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+	werr := walkDirParallelLazy(func() int { return workersForPaths(WorkloadMetadataWalk, absRoot) }, walkDirTask{dir: absRoot, rel: "", depth: 1, tag: rootNode}, inspectStopped, inspectReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
 		curNode := task.tag.(*sizeNode)
 		if rerr != nil {
 			p := slashRel(task.rel)
@@ -241,6 +242,7 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 			dirFolders    int64
 			dirRootFiles  int64
 			dirRootBytes  int64
+			dirLinks      int64
 			dirIncomplete bool
 		)
 		for _, de := range des {
@@ -263,6 +265,7 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 			}
 			kind := listedKind(full, fi)
 			if kind == inspectrule.Skipped {
+				dirLinks++
 				continue
 			}
 			if fi.IsDir() {
@@ -304,6 +307,9 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 			rootFilesCount.Add(dirRootFiles)
 			rootFilesBytes.Add(dirRootBytes)
 		}
+		if dirLinks > 0 {
+			skippedLinks.Add(dirLinks)
+		}
 		if len(localNodes) > 0 || len(localUnr) > 0 {
 			mu.Lock()
 			nodes = append(nodes, localNodes...)
@@ -343,6 +349,7 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 		})
 	}
 
+	linksVal := skippedLinks.Load()
 	return &sizesResult{
 		folders: folders,
 		total: dirAgg{
@@ -351,9 +358,10 @@ func gatherSizes(o *sizesOpts, absRoot string) (*sizesResult, error) {
 			folders:    rootNode.folders.Load(),
 			incomplete: rootNode.incomplete.Load(),
 		},
-		rootFiles:  rootFilesCount.Load(),
-		rootBytes:  rootFilesBytes.Load(),
-		unreadable: rawUnreadables,
+		rootFiles:    rootFilesCount.Load(),
+		rootBytes:    rootFilesBytes.Load(),
+		skippedLinks: &linksVal,
+		unreadable:   rawUnreadables,
 	}, nil
 }
 
@@ -386,6 +394,9 @@ func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGr
 	runNumber("rootFilesCount", rootFiles)
 	runNumber("rootFilesBytes", rootBytes)
 	runNumber("unreadableEntries", len(unreadable))
+	if res.skippedLinks != nil {
+		runNumber("skippedLinks", *res.skippedLinks)
+	}
 	sizesData := map[string]interface{}{
 		"root":       absRoot,
 		"depth":      o.maxDepth,
@@ -432,6 +443,9 @@ func reportSizes(o *sizesOpts, absRoot string, res *sizesResult, growth *sizesGr
 	}
 	fmt.Printf("\nTotal: %s in %d file(s), %d folder(s)%s\n",
 		formatBytesInt64(total.bytes), total.files, total.folders, extra)
+	if res.skippedLinks != nil && *res.skippedLinks > 0 {
+		fmt.Printf("Not counted: %d link(s) to other folders or files\n", *res.skippedLinks)
+	}
 	growth.print(o.limit)
 	printAnsweredBy(res.index)
 

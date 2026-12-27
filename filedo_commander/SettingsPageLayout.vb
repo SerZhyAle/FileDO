@@ -22,7 +22,23 @@ Public NotInheritable Class SettingsPageLayout
                 SettingsPageFontList.Flag(context, "show-header", "row.layout.header", LookOptions.HeaderSetting, True, "kw.layout"),
                 SettingsPageFontList.Flag(context, "show-status", "row.layout.status", LookOptions.StatusSetting, True, "kw.layout"),
                 SettingsPageFontList.Flag(context, "show-command-line", "row.layout.commandLine", LookOptions.CommandLineSetting, True, "kw.layout"),
-                SettingsPageFontList.Flag(context, "show-fkeys", "row.layout.fkeys", LookOptions.FKeysSetting, True, "kw.layout")
+                SettingsPageFontList.Flag(context, "show-fkeys", "row.layout.fkeys", LookOptions.FKeysSetting, True, "kw.layout"),
+                New ChoiceSetting("jobs-strip-lines", CommanderText.T("row.layout.jobsStripLines")) With {
+                    .Description = CommanderText.T("row.layout.jobsStripLines.hint"),
+                    .HelpAnchor = "jobs-strip-lines",
+                    .Keywords = SettingsTexts.Words("kw.layout", "kw.jobs"),
+                    .Key = LookOptions.JobsStripLinesSetting,
+                    .Choices = Function() Enumerable.Range(0, CommanderWindow.StripMaxLines + 1).
+                        Select(Function(n) New ChoiceItem(n.ToString(Globalization.CultureInfo.InvariantCulture),
+                                                          CommanderText.T("layout.jobsStripLines." & n.ToString(Globalization.CultureInfo.InvariantCulture)))).ToArray(),
+                    .Read = Function() context.Window.Invoke().Options.JobsStripLines.ToString(Globalization.CultureInfo.InvariantCulture),
+                    .Write = Sub(v)
+                                 Dim n As Integer = 0
+                                 Integer.TryParse(v, n)
+                                 context.Window.Invoke().SetLookNumber(LookOptions.JobsStripLinesSetting, Math.Clamp(n, 0, CommanderWindow.StripMaxLines))
+                             End Sub,
+                    .DefaultValue = Function() "0"
+                }
             }
         }
         Dim readouts As New SettingGroup("layout-readouts", CommanderText.T("grp.layout.readouts")) With {

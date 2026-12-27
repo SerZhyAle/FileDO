@@ -1,8 +1,9 @@
 package cmdmask
 
 import (
-	"regexp"
 	"strings"
+
+	"filedo/lazyre"
 )
 
 // word is one argument: [from,to) with its quotes, text without them.
@@ -57,8 +58,8 @@ func program(text string) string {
 func (c *scan) whole(w word) { c.add(w.in, w.in+len(w.text)) }
 
 var (
-	optionRe   = regexp.MustCompile(`^(?:--?|/)[A-Za-z0-9_\-]+$`)
-	shortRe    = regexp.MustCompile(`^-[A-Za-z]$`)
+	optionRe   = lazyre.New(`^(?:--?|/)[A-Za-z0-9_\-]+$`)
+	shortRe    = lazyre.New(`^-[A-Za-z]$`)
 	shortPwFor = map[string]bool{"mysql": true, "mysqldump": true, "sshpass": true, "7z": true, "7za": true, "rar": true, "psexec": true, "psexec64": true}
 )
 

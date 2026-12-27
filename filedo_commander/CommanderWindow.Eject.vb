@@ -15,6 +15,7 @@ Partial Public NotInheritable Class CommanderWindow
         If SafeRemove.BusOf(root) = SafeRemove.BusIscsi Then
             If VirtualDisks.Hidden() Then Return
             Dim unmount As New MenuItem() With {.Header = (SafeRemove.T(LanguageCode, "unmount") & "  " & entry.Letter).Replace("_", "__")}
+            SetMenuIcon(unmount, MenuGlyphs.ForRole("vd.unmount"))
             AddHandler unmount.Click, Sub() UnmountDisk(ActiveHost, New VirtualDisk() With {.Name = entry.Letter, .Letter = entry.Letter, .Mounted = True})
             items.Add(unmount)
             Return
@@ -23,6 +24,7 @@ Partial Public NotInheritable Class CommanderWindow
         If entry.Kind <> DriveType.Removable AndAlso Not SafeRemove.CanEject(root) Then Return
         If ToolCommands.DriveRefusal(root, DriveType.Removable) IsNot Nothing Then Return
         Dim item As New MenuItem() With {.Header = (SafeRemove.T(LanguageCode, "button") & "  " & entry.Letter).Replace("_", "__")}
+        SetMenuIcon(item, MenuGlyphs.ForRole("drive.eject"))
         AddHandler item.Click, Sub() EjectDrive(ActiveHost, entry.Letter)
         items.Add(item)
     End Sub

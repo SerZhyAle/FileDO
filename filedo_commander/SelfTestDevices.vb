@@ -27,6 +27,7 @@ Friend Module SelfTestDevices
                        Where(Function(k) Not ExchangeTexts.Lookup(k, "en", Nothing)).ToList()
         Check("devices:texts-five-languages", missing.Count = 0 AndAlso failKeys.Count = 0, String.Join(", ", missing.Concat(failKeys).Take(5)))
         CheckPure()
+        CheckLinked()
 
         Dim base = Path.Combine(root, "devices")
         Dim remote = Path.Combine(base, "remote")
@@ -180,6 +181,65 @@ Friend Module SelfTestDevices
             Check("devices:mkdir-delete", Directory.Exists(Path.Combine(remote, "made")) AndAlso twice IsNot Nothing AndAlso twice.Kind = DeviceFailureKind.Exists AndAlso
                   Not Directory.Exists(Path.Combine(remote, "sub")) AndAlso top IsNot Nothing AndAlso top.Kind = DeviceFailureKind.Denied AndAlso Directory.Exists(remote))
 
+            ' Shift+F6 / F2 in-place rename on remote device folder (file, folder, guards, read-only).
+            DeviceTransfer.Rename("r-open", "a.txt", "a-renamed.txt", CancellationToken.None)
+            Dim fileRenamed = File.Exists(Path.Combine(remote, "a-renamed.txt")) AndAlso
+                              File.ReadAllText(Path.Combine(remote, "a-renamed.txt")) = "alpha" AndAlso
+                              Not File.Exists(Path.Combine(remote, "a.txt"))
+            DeviceTransfer.Rename("r-open", "made", "made-renamed", CancellationToken.None)
+            Dim dirRenamed = Directory.Exists(Path.Combine(remote, "made-renamed")) AndAlso
+                             Not Directory.Exists(Path.Combine(remote, "made"))
+            Dim collisionKind As DeviceFailureKind? = Nothing
+            Try
+                DeviceTransfer.Rename("r-open", "a-renamed.txt", "big.bin", CancellationToken.None)
+            Catch ex As DeviceFailure
+                collisionKind = ex.Kind
+            End Try
+            Dim rootRenKind As DeviceFailureKind? = Nothing
+            Try
+                DeviceTransfer.Rename("r-open", "", "x", CancellationToken.None)
+            Catch ex As DeviceFailure
+                rootRenKind = ex.Kind
+            End Try
+            Dim crossFolderKind As DeviceFailureKind? = Nothing
+            Try
+                DeviceTransfer.Rename("r-open", "a-renamed.txt", "made-renamed/a.txt", CancellationToken.None)
+            Catch ex As DeviceFailure
+                crossFolderKind = ex.Kind
+            End Try
+            DeviceSessions.Drop("r-open")
+            readOnlyNext = True
+            Dim roRenKind As DeviceFailureKind? = Nothing
+            Try
+                DeviceTransfer.Rename("r-open", "a-renamed.txt", "ro.txt", CancellationToken.None)
+            Catch ex As DeviceFailure
+                roRenKind = ex.Kind
+            End Try
+            DeviceSessions.Drop("r-open")
+            readOnlyNext = False
+            DeviceTransfer.Rename("r-open", "a-renamed.txt", "a.txt", CancellationToken.None)
+            Check("devices:rename", fileRenamed AndAlso dirRenamed AndAlso
+                  collisionKind.HasValue AndAlso collisionKind.Value = DeviceFailureKind.Exists AndAlso
+                  rootRenKind.HasValue AndAlso rootRenKind.Value = DeviceFailureKind.Denied AndAlso
+                  crossFolderKind.HasValue AndAlso crossFolderKind.Value = DeviceFailureKind.Denied AndAlso
+                  roRenKind.HasValue AndAlso roRenKind.Value = DeviceFailureKind.Denied AndAlso
+                  File.Exists(Path.Combine(remote, "a.txt")),
+                  $"file={fileRenamed} dir={dirRenamed} coll={collisionKind} root={rootRenKind} cross={crossFolderKind} ro={roRenKind}")
+
+            Dim renResId As String = Nothing, renFrom As String = "", renTo As String = "", renErr As String = ""
+            Dim validOk = CommanderWindow.ValidateDeviceRename(DevicePlace.PathOf("r-open", "sub"), "a.txt", "b.txt", renResId, renFrom, renTo, renErr)
+            Dim validFrom = renFrom, validTo = renTo
+            Dim badOk = CommanderWindow.ValidateDeviceRename(DevicePlace.PathOf("r-open", "sub"), "a.txt", "bad:name", renResId, renFrom, renTo, renErr)
+            Dim badErr = renErr
+            Dim sameOk = CommanderWindow.ValidateDeviceRename(DevicePlace.PathOf("r-open", "sub"), "a.txt", "a.txt", renResId, renFrom, renTo, renErr)
+            Check("devices:rename-dispatch",
+                  CommanderWindow.IsAllowedOnDevice("file.rename") AndAlso CommanderWindow.IsAllowedOnDevice("folder.new") AndAlso
+                  CommanderWindow.IsAllowedOnDevice("files.delete") AndAlso Not CommanderWindow.IsAllowedOnDevice("files.attributes") AndAlso
+                  Not CommanderWindow.IsAllowedOnDevice("files.copyHere") AndAlso
+                  validOk AndAlso validFrom = "sub/a.txt" AndAlso validTo = "sub/b.txt" AndAlso
+                  Not badOk AndAlso badErr = "run.badName" AndAlso Not sameOk AndAlso renErr = "",
+                  $"valid={validOk} from={validFrom} to={validTo} bad={badOk}/{badErr} same={sameOk}/{renErr}")
+
             ' A protected folder: no PIN, a wrong one (forgotten), the right one kept for the session.
             Dim noPin = DevicePlace.Read(DevicePlace.PathOf("r-pin"), CancellationToken.None)
             DevicePins.Put("entry-test", "r-pin", "000000")
@@ -189,7 +249,7 @@ Friend Module SelfTestDevices
             Dim before = made
             Dim right = DevicePlace.Read(DevicePlace.PathOf("r-pin"), CancellationToken.None)
             Dim again = DevicePlace.Read(DevicePlace.PathOf("r-pin"), CancellationToken.None)
-            Check("devices:pin-once", noPin.Problem = ExchangeTexts.T("exch.folder.fail.pinNeeded") AndAlso
+            Check("devices:pin-once", noPin.NeedsPin AndAlso wrong.NeedsPin AndAlso noPin.Problem = ExchangeTexts.T("exch.folder.fail.pinNeeded") AndAlso
                   wrong.Problem = ExchangeTexts.T("exch.folder.fail.wrongPin") AndAlso forgotten AndAlso right.ErrorCode = 0 AndAlso
                   right.Items.Any(Function(i) i.Name = "g.txt") AndAlso again.ErrorCode = 0 AndAlso made = before + 1 AndAlso
                   DevicePins.Get("entry-test", "r-pin") = Pin, $"made {made - before}")
@@ -222,6 +282,27 @@ Friend Module SelfTestDevices
             Check("devices:unsupported-listed-not-opened", locked.ErrorCode <> 0 AndAlso
                   locked.Problem = ExchangeTexts.T("exch.folder.fail.unsupported") AndAlso DeviceSessions.FolderOf("r-new") IsNot Nothing)
 
+            Dim panel As New PanelView(Function(r) Brushes.Transparent, "en")
+            Dim pinPath = DevicePlace.PathOf("r-pin")
+            panel.Apply(New TimedReadResult(ReadOutcome.Unreadable, pinPath, noPin), Nothing)
+            Dim askShown = panel.MessageState = "pin" AndAlso panel.PinRow.Visibility = Visibility.Visible AndAlso
+                           panel.RetryButton.Visibility = Visibility.Collapsed AndAlso Not panel.PinOpenButton.IsEnabled
+            panel.PinBox.Password = Pin
+            Dim enabledOnType = panel.PinOpenButton.IsEnabled
+            DevicePins.Forget("entry-test", "r-pin")
+            Dim submitTarget = panel.StoreTypedPin()
+            Dim storedAndCleared = submitTarget = pinPath AndAlso panel.PinBox.Password = "" AndAlso DevicePins.Get("entry-test", "r-pin") = Pin
+            panel.Apply(New TimedReadResult(ReadOutcome.Unreadable, pinPath, wrong), Nothing)
+            Dim wrongKeepsPrompt = panel.MessageState = "pin" AndAlso panel.PinRow.Visibility = Visibility.Visible AndAlso panel.PinBox.Password = ""
+            panel.Apply(New TimedReadResult(ReadOutcome.Unreadable, DevicePlace.PathOf("r-new"), locked), Nothing)
+            Dim otherHidesPrompt = panel.MessageState = "unreadable" AndAlso panel.PinRow.Visibility = Visibility.Collapsed AndAlso
+                                   panel.RetryButton.Visibility = Visibility.Visible
+            panel.Apply(New TimedReadResult(ReadOutcome.Shown, pinPath, right), Nothing)
+            Dim shownHidesPrompt = panel.MessageState Is Nothing AndAlso panel.PinRow.Visibility = Visibility.Collapsed
+            Check("devices:pin-inline-panel", askShown AndAlso enabledOnType AndAlso storedAndCleared AndAlso
+                  wrongKeepsPrompt AndAlso otherHidesPrompt AndAlso shownHidesPrompt,
+                  $"ask={askShown} en={enabledOnType} stored={storedAndCleared} wrong={wrongKeepsPrompt} other={otherHidesPrompt} shown={shownHidesPrompt}")
+
             ' F3 / outside programs: a temporary copy in its own session, gone with it.
             Dim views As New ArchiveViews() With {.Root = Path.Combine(base, "views"), .Source = DevicePlace.Current}
             Dim session As String = Nothing, problem As String = Nothing
@@ -246,6 +327,75 @@ Friend Module SelfTestDevices
             DeviceSessions.CloseAll()
             Check("devices:sign-out-forgets", DevicePins.Count = 0 AndAlso DevicePins.Get("entry-test", "r-pin") Is Nothing)
         Finally
+            DeviceSessions.ResetForTest()
+        End Try
+
+        ' Headless remote exchange probe in deterministic fake-root mode (FILEDO-1624).
+        Dim probeDir = Path.Combine(base, "probe-fake-root")
+        Dim probeReport = Path.Combine(base, "probe-fake-report.json")
+        Directory.CreateDirectory(probeDir)
+        File.WriteAllText(Path.Combine(probeDir, "existing.txt"), "ok")
+        Dim probeExit = ExchangeRemoteProbe.Run({ExchangeRemoteProbe.ProbeSwitch, "--fake-root", probeDir, "--out", probeReport})
+        Dim probeOk = False
+        Dim probeDetail = "exit=" & probeExit
+        If probeExit = 0 AndAlso File.Exists(probeReport) Then
+            Dim node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(probeReport))
+            Dim verdict = CStr(node("verdict"))
+            Dim stepMap = New Dictionary(Of String, String)(StringComparer.Ordinal)
+            For Each st In node("steps").AsArray()
+                stepMap(CStr(st("id"))) = CStr(st("status"))
+            Next
+            Dim required = {"browse", "mkdir", "copy-in", "rename", "copy-out", "error-handling", "delete-cleanup", "no-secret-leak"}
+            Dim allPass = required.All(Function(k) stepMap.ContainsKey(k) AndAlso stepMap(k) = "PASS")
+            Dim cleanDir = Directory.GetDirectories(probeDir).Length = 0
+            probeOk = (verdict = "PASS") AndAlso allPass AndAlso cleanDir
+            probeDetail = $"verdict={verdict} allPass={allPass} cleanDir={cleanDir}"
+        End If
+        Check("devices:remote-probe-fake", probeOk, probeDetail)
+    End Sub
+
+    ' FILEDO-1652: a linked device's root list, the way back, the refusals and what the drive bar holds, with a
+    ' stand-in account list and folder client.
+    Private Sub CheckLinked()
+        DeviceSessions.ResetForTest()
+        LinkedDevices.ResetForTest()
+        DeviceSessions.EntryIdForTest = "entry-test"
+        DeviceSessions.ClientForTest = Function(f, givenPin) Nothing
+        DeviceSessions.SetFoldersForTest(New List(Of DeviceFolder) From {
+            New DeviceFolder With {.ResourceId = "r-c", .DeviceId = "d-pc", .DeviceName = "Desk", .Name = "C:"},
+            New DeviceFolder With {.ResourceId = "r-d", .DeviceId = "d-pc", .DeviceName = "Desk", .Name = "D:"},
+            New DeviceFolder With {.ResourceId = "r-one", .DeviceId = "d-phone", .DeviceName = "Phone", .Name = "Storage"}})
+        Try
+            Check("linked:unlinked-bar-empty", LinkedDevices.Current().Count = 0)
+            LinkedDevices.Take("entry-test", {
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-tab", .Name = "Atab", .Presence = "offline"},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-phone", .Name = "Phone", .Presence = "online"},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-me", .Name = "Me", .IsThisDevice = True},
+                New ExchangeCircleDeviceInfo With {.DeviceId = "d-pc", .Name = "Desk", .Presence = "online"}})
+            Dim bar = String.Join(",", LinkedDevices.Current().Select(Function(d) d.Name))
+            Check("linked:bar-online-first", bar = "Desk,Phone,Atab", bar)
+
+            Dim list = DevicePlace.ListPath("d-pc")
+            Dim read = FolderReader.Read(list, CancellationToken.None)
+            Dim names = String.Join(",", read.Items.Select(Function(i) i.Name))
+            Check("linked:root-lists-offered", read.ErrorCode = 0 AndAlso names = "C,D" AndAlso read.Items.All(Function(i) i.IsFolder AndAlso Not i.IsParent), names)
+            Check("linked:row-opens-folder", DevicePlace.Resolve(Path.Combine(list, "D")) = DevicePlace.PathOf("r-d") AndAlso DevicePlace.Resolve(list) = list)
+            Check("linked:one-storage-at-once", LinkedDevices.TargetOf("d-phone") = DevicePlace.PathOf("r-one") AndAlso LinkedDevices.TargetOf("d-pc") = list)
+
+            Dim cursor As String = Nothing
+            Check("linked:way-back", DevicePlace.ListAbove(DevicePlace.PathOf("r-d"), cursor) = list AndAlso cursor = "D" AndAlso
+                  DevicePlace.ListAbove(DevicePlace.PathOf("r-d", "sub"), cursor) Is Nothing)
+
+            Dim local = "C:\pc"
+            Check("linked:refusals", {"folder.new", "file.rename", "files.delete", "files.copy"}.All(Function(a) CommanderWindow.LinkedListRefuses(a, list, local)) AndAlso
+                  CommanderWindow.LinkedListRefuses("files.copy", local, list) AndAlso Not CommanderWindow.LinkedListRefuses("files.copy", local, local) AndAlso
+                  DeviceBridge.Refusal(DevicePlace.PathOf("r-one"), list, False) = "exch.folder.copyFirst" AndAlso
+                  DeviceBridge.Refusal(DevicePlace.PathOf("r-one"), DevicePlace.PathOf("r-c"), False) = "")
+
+            DeviceSessions.EntryIdForTest = "entry-other"
+            Check("linked:other-sign-in-shows-none", LinkedDevices.Current().Count = 0 AndAlso DevicePlace.ListAbove(DevicePlace.PathOf("r-d"), cursor) Is Nothing)
+        Finally
+            LinkedDevices.ResetForTest()
             DeviceSessions.ResetForTest()
         End Try
     End Sub
@@ -291,7 +441,19 @@ Friend Module SelfTestDevices
               SftpFolderClient.Classify(New Renci.SshNet.Common.SshOperationTimeoutException("x")).Kind = DeviceFailureKind.TimedOut AndAlso
               DeviceSessions.AccessFailure("this kit version cannot open the resource").Kind = DeviceFailureKind.Unsupported AndAlso
               DeviceSessions.AccessFailure("no such resource").Kind = DeviceFailureKind.NotFound AndAlso
-              DeviceSessions.AccessFailure("no access: Refused not-sealed").Kind = DeviceFailureKind.NoAccess)
+              DeviceSessions.AccessFailure("no access: Refused sealed-failed").Kind = DeviceFailureKind.NoAccess AndAlso
+              DeviceSessions.AccessFailure("no access: Refused no-access").Kind = DeviceFailureKind.NoAccess AndAlso
+              DeviceSessions.AccessFailure("no access: Refused e2e-missing").Kind = DeviceFailureKind.ThisPcNoKey AndAlso
+              DeviceSessions.AccessFailure("no access: Refused e2e-missing-peer").Kind = DeviceFailureKind.PeerNoKey AndAlso
+              DeviceSessions.AccessFailure("no access: Refused key-changed").Kind = DeviceFailureKind.ProtectionKeyChanged AndAlso
+              DeviceSessions.AccessFailure("no access: Refused server-no-e2e").Kind = DeviceFailureKind.ServerNoE2e AndAlso
+              DeviceSessions.AccessFailure("no access: Refused unknown-resource").Kind = DeviceFailureKind.NotFound AndAlso
+              DeviceSessions.AccessFailure("no access: NotRunning ").Kind = DeviceFailureKind.NotConnected AndAlso
+              DeviceSessions.AccessFailure("no resource list: NotRunning").Kind = DeviceFailureKind.NotConnected AndAlso
+              DeviceSessions.AccessFailure("no access: Refused something-new").Reason = "something-new")
+        Dim named As New DeviceFailure(DeviceFailureKind.NoAccess) With {.Device = "Pixel 8"}
+        Check("devices:failure-names-device", named.Words("en").StartsWith("Device Pixel 8 has not", StringComparison.Ordinal) AndAlso
+              New DeviceFailure(DeviceFailureKind.NoAccess).Words("en").StartsWith("Device has not", StringComparison.Ordinal))
 
         Dim device = DevicePlace.PathOf("res-1")
         Check("devices:other-places-routes", CommanderWindow.DeviceCopyRefusal(device, "C:\pc") = "" AndAlso

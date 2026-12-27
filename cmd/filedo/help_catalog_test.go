@@ -204,9 +204,10 @@ func TestHelpCatalog_EventsSharedOptionRefs(t *testing.T) {
 		t.Fatalf("loadHelpCatalog failed: %v", err)
 	}
 	nonSupervised := map[string]bool{
-		"can":    true,
-		"copies": true,
-		"mcp":    true,
+		"can":          true,
+		"copies":       true,
+		"mcp":          true,
+		"engine serve": true,
 	}
 	var supervisedCount, excludedCount int
 	for _, cmd := range cat.Commands {
@@ -392,5 +393,47 @@ func TestAppCommandHelp_TextAndJSON(t *testing.T) {
 	e2, rest2 := appCommandOf([]string{"status", "--json"})
 	if handled2, _ := tryAppCommandHelp(e2, rest2); handled2 {
 		t.Fatal("status --json should not be intercepted as help")
+	}
+}
+
+func TestHelpCatalog_ProbeNamesBothCommands(t *testing.T) {
+	card, ok := renderHelpForQuery([]string{"probe"})
+	if !ok {
+		t.Fatal("renderHelpForQuery(probe) returned false")
+	}
+	for _, needle := range []string{"filedo <drive> probe", "filedo probe <host:port>", "FileDO - probe\n", "FileDO - probe-port\n"} {
+		if !strings.Contains(card, needle) {
+			t.Errorf("help probe missing %q\n%s", needle, card)
+		}
+	}
+
+	q, ok := extractCommandHelpQuery([]string{"probe", "--help"})
+	if !ok || strings.Join(q, " ") != "probe" {
+		t.Fatalf("extractCommandHelpQuery(probe --help) = (%v, %v), want ([probe], true)", q, ok)
+	}
+	card2, ok := renderHelpForQuery(q)
+	if !ok || !strings.Contains(card2, "filedo probe <host:port>") {
+		t.Fatalf("probe --help missing port probe:\n%s", card2)
+	}
+
+	portCard, ok := renderHelpForQuery([]string{"probe-port"})
+	if !ok || !strings.Contains(portCard, "FileDO - probe-port\n") || strings.Contains(portCard, "FileDO - probe\n") {
+		t.Fatalf("help probe-port should render only probe-port:\n%s", portCard)
+	}
+
+	data, _, found, err := buildHelpQueryPayload([]string{"probe"})
+	if err != nil || !found {
+		t.Fatalf("buildHelpQueryPayload(probe): found=%v err=%v", found, err)
+	}
+	if data["kind"] != "command" {
+		t.Fatalf("kind=%v, want command", data["kind"])
+	}
+	cmd, _ := data["command"].(*helpCommand)
+	if cmd == nil || cmd.Name != "probe" {
+		t.Fatalf("command=%#v, want probe", data["command"])
+	}
+	related, _ := data["relatedCommands"].([]helpCommandSummary)
+	if len(related) != 1 || related[0].Name != "probe-port" || !strings.Contains(related[0].Synopsis, "filedo probe <host:port>") {
+		t.Fatalf("relatedCommands=%#v, want probe-port", related)
 	}
 }

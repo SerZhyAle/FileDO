@@ -54,11 +54,17 @@ Partial Public NotInheritable Class CommanderWindow
 
         If apart Then
             _apartSearchWindows.Add(win)
-            AddHandler win.Closed, Sub() _apartSearchWindows.Remove(win)
+            AddHandler win.Closed, Sub()
+                                       _apartSearchWindows.Remove(win)
+                                       If IsVisible Then Activate()
+                                       FocusPanel(ActiveHost)
+                                   End Sub
         Else
             _searchWindow = win
             AddHandler win.Closed, Sub()
                                        If _searchWindow Is win Then _searchWindow = Nothing
+                                       If IsVisible Then Activate()
+                                       FocusPanel(ActiveHost)
                                    End Sub
         End If
 
@@ -97,7 +103,7 @@ Partial Public NotInheritable Class CommanderWindow
         If Not Directory.Exists(target.Folder) Then Return False
         host.NavigateTo(target.Folder, target.ItemName)
         If IsVisible Then Activate()
-        host.View.List.Focus()
+        FocusPanel(host)
         Return True
     End Function
 
@@ -110,7 +116,7 @@ Partial Public NotInheritable Class CommanderWindow
         Dim list = FeedToWorkingList(host, tabName, paths, persist:=True,
                                      newTab:=_store.SharedPart.GetString(SettingsPageSearch.KeyFeedMode, "") <> SettingsPageSearch.FeedActivePanel)
         If IsVisible Then Activate()
-        host.View.List.Focus()
+        FocusPanel(host)
         Return list
     End Function
 

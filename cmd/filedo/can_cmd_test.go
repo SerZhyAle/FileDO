@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"filedo/statedir"
 )
 
 func canCatalog(t *testing.T) *helpCatalog {
@@ -38,6 +43,7 @@ func TestCanAsk_Answers(t *testing.T) {
 		{`D: speed`, true, "yes - speed is a command"},
 		{`folder E:\data info`, true, "yes - info is a command"},
 		{"job", false, `"job" needs a second word: list`},
+		{"fetch check --fingerprint", true, "yes - fetch check takes --fingerprint"},
 	}
 	for _, c := range cases {
 		res := canAsk(cat, strings.Fields(c.line))
@@ -116,5 +122,70 @@ func TestCanMain_ExitCodesAndShortHelp(t *testing.T) {
 	}
 	if _, handled := probeVerbMain([]string{"copy", "can"}); handled {
 		t.Error("`copy can` was taken for the question")
+	}
+}
+
+func TestProbeVerbMain_LeadingSharedOptions(t *testing.T) {
+	dir := t.TempDir()
+	ev := filepath.Join(dir, "ev.jsonl")
+
+	// In-process checks via probeVerbMain.
+	out, code := runCanForTest(t, "--no-history", "can", "copy", "--keep-tree", "--json")
+	if code != 0 || !strings.Contains(out, `"supported":true`) {
+		t.Errorf("--no-history can --json: exit %d, %q", code, out)
+	}
+	out, code = runCanForTest(t, "--quiet", "--no-history", "can", "copy", "--keep-tree")
+	if code != 0 || out != "yes - copy takes --keep-tree\n" {
+		t.Errorf("--quiet --no-history can: exit %d, %q", code, out)
+	}
+	for _, flag := range []string{"--json", "--json=true"} {
+		out, code = runCanForTest(t, flag, "can", "copy", "--keep-tree")
+		if code != 0 || !strings.Contains(out, `"supported":true`) {
+			t.Errorf("%s can: exit %d, %q", flag, code, out)
+		}
+	}
+	out, code = runCanForTest(t, "--json=false", "can", "copy", "--keep-tree")
+	if code != 0 || out != "yes - copy takes --keep-tree\n" {
+		t.Errorf("--json=false can: exit %d, %q", code, out)
+	}
+	out, code = runCanForTest(t, "--json=maybe", "can", "copy")
+	var resp appCmdResponse
+	if err := json.Unmarshal([]byte(out), &resp); err != nil || code != 10 || resp.Reason != reasonBadArgument {
+		t.Errorf("--json=maybe can: exit %d, err %v, %q", code, err, out)
+	}
+	out, code = runCanForTest(t, "--no-history", "--events", ev, "can", "copy", "--keep-tree", "--json")
+	resp = appCmdResponse{}
+	if err := json.Unmarshal([]byte(out), &resp); err != nil || code != 10 || resp.Reason != reasonBadArgument ||
+		!strings.Contains(resp.Message, "event stream") || !strings.Contains(resp.Message, "--events") {
+		t.Errorf("--events can --json: exit %d, err %v, %q", code, err, out)
+	}
+	if _, err := os.Stat(ev); err == nil {
+		t.Errorf("events file %s should not have been created", ev)
+	}
+	out, code = runCanForTest(t, "can", "copy", "--events", "run.jsonl")
+	if code != 0 || out != "yes - copy takes --events\n" {
+		t.Errorf("can copy --events: exit %d, %q", code, out)
+	}
+
+	// End-to-end subprocess checks against filedoExe.
+	runCLI := func(args ...string) (string, int) {
+		cmd := exec.Command(filedoExe, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+filepath.Join(dir, "state"))
+		b, _ := cmd.CombinedOutput()
+		return string(b), cmd.ProcessState.ExitCode()
+	}
+	if out, code := runCLI("--no-history", "can", "copy", "--keep-tree", "--json"); code != 0 || !strings.Contains(out, `"supported":true`) {
+		t.Errorf("CLI --no-history can --json: exit %d, %q", code, out)
+	}
+	if out, code := runCLI("--no-history", "--events", ev, "can", "copy", "--keep-tree", "--json"); code != 10 || !strings.Contains(out, "event stream") {
+		t.Errorf("CLI --events can --json: exit %d, %q", code, out)
+	}
+	if _, err := os.Stat(ev); err == nil {
+		t.Errorf("CLI events file %s should not have been created", ev)
+	}
+	if out, code := runCLI("--stop-file", filepath.Join(dir, "stop.txt"), "can", "copy", "--keep-tree", "--json"); code != 10 ||
+		!strings.Contains(out, "run options") || strings.Contains(out, "does not exist") {
+		t.Errorf("CLI --stop-file can: exit %d, %q", code, out)
 	}
 }

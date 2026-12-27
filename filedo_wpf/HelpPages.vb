@@ -42,6 +42,9 @@ Public Module HelpPages
             Dim stamp = LogReport.BuildStamp()
             ' A comma-separated list of page ids in FILEDO_HELP_ONLY captures those pages again and leaves the rest.
             Dim only = If(Environment.GetEnvironmentVariable("FILEDO_HELP_ONLY"), "").Split({","c, " "c}, StringSplitOptions.RemoveEmptyEntries)
+            ' FILEDO-1774: FILEDO_HELP_SKIP names pages check-help.ps1 has already proven - not captured either.
+            Dim skip = If(Environment.GetEnvironmentVariable("FILEDO_HELP_SKIP"), "").Split({","c, " "c}, StringSplitOptions.RemoveEmptyEntries)
+            Dim wanted As Func(Of String, Boolean) = Function(id) (only.Length = 0 OrElse only.Contains(id, StringComparer.OrdinalIgnoreCase)) AndAlso Not skip.Contains(id, StringComparer.OrdinalIgnoreCase)
             ' FILEDO-0500: Commander's pictures are drawn by Commander itself; without it their pages are left.
             Dim commander = If(stage = "", HelpCapture.CommanderExe(), "")
             If stage <> "" Then
@@ -49,20 +52,48 @@ Public Module HelpPages
             ElseIf commander = "" Then
                 Console.WriteLine("commander pages skipped: filedo_commander.exe not found (set " & HelpCapture.CommanderExeVariable & ")")
             End If
+            Dim batchResults As Dictionary(Of String, HelpCapture.CommanderBatchResult) = Nothing
+            If stage = "" AndAlso commander <> "" Then
+                Dim batchItems As New List(Of HelpCapture.CommanderBatchItem)()
+                For Each lang In HelpLanguages
+                    For Each page In HelpContent.Pages
+                        If Not wanted(page.Id) Then Continue For
+                        If Not HelpCapture.IsCommanderPage(page) Then Continue For
+                        For Each themeName In HelpThemes
+                            batchItems.Add(New HelpCapture.CommanderBatchItem() With {
+                                .Page = page,
+                                .Lang = lang,
+                                .Dark = (themeName = "dark"),
+                                .File = Path.Combine(folder, "img", page.Id & "." & lang & "." & themeName & ".png")
+                            })
+                        Next
+                    Next
+                Next
+                batchResults = HelpCapture.CaptureCommanderBatch(batchItems)
+            End If
             For Each lang In HelpLanguages
                 ShellSettings.LanguageOverride = lang
                 Localization.ResetShellDict()
                 Dim dict = Localization.GetDict(lang)
                 Directory.CreateDirectory(Path.Combine(folder, lang))
                 For Each page In HelpContent.Pages
-                    If only.Length > 0 AndAlso Not only.Contains(page.Id, StringComparer.OrdinalIgnoreCase) Then Continue For
+                    If Not wanted(page.Id) Then Continue For
                     Dim isCommander = HelpCapture.IsCommanderPage(page)
                     If If(stage = "", commander = "" AndAlso isCommander, Not isCommander) Then Continue For
                     Dim shots As New Dictionary(Of String, HelpShot)()
                     For Each themeName In HelpThemes
                         Try
                             Dim png = Path.Combine(folder, "img", page.Id & "." & lang & "." & themeName & ".png")
-                            shots(themeName) = HelpCapture.Take(page, themeName = "dark", png)
+                            If isCommander AndAlso batchResults IsNot Nothing Then
+                                Dim batched As HelpCapture.CommanderBatchResult = Nothing
+                                If Not batchResults.TryGetValue(HelpCapture.CommanderBatchKey(page.Id, lang, themeName = "dark"), batched) Then
+                                    Throw New InvalidOperationException("commander batch produced no result")
+                                End If
+                                If batched.Failure IsNot Nothing Then Throw batched.Failure
+                                shots(themeName) = batched.Shot
+                            Else
+                                shots(themeName) = HelpCapture.Take(page, themeName = "dark", png)
+                            End If
                             Console.WriteLine(png)
                         Catch ex As Exception
                             failed = True

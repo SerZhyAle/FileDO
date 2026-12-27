@@ -83,7 +83,7 @@ try {
         'Build-CommanderMetricsSummary', 'Backup-SelftestLogs', 'Restore-SelftestLogs',
         'Test-SelftestLogChanged', 'Save-FailingSelftestLog',
         'Backup-CommanderSelftestLogs', 'Backup-WinSelftestLogs', 'Resolve-SelftestSummary',
-        'New-LtDirectory', 'Copy-LtFile', 'Remove-LtItem'
+        'New-LtDirectory', 'Copy-LtFile', 'Remove-LtItem', 'Test-LoadPath'
     )
     foreach ($fnAst in $runnerAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $false)) {
         if ($helperNames -contains $fnAst.Name) {

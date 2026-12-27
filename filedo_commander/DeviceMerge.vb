@@ -82,7 +82,7 @@ Friend NotInheritable Class DeviceMerge
     ' One device's menu line: the server's line, with "via GD" for a device only Drive reaches.
     Friend Shared Function Line(e As AccountDevice, lang As String) As String
         Dim text = CommanderExchange.DeviceLine(New ExchangeDeviceRow With {
-            .Name = e.Name, .Presence = If(e.IsOnline, "online", "offline"), .IsThisDevice = e.IsThisDevice}, lang)
+            .Name = e.Name, .Product = e.Product, .Presence = If(e.IsOnline, "online", "offline"), .IsThisDevice = e.IsThisDevice}, lang)
         If e.ViaDriveOnly Then text &= "  (" & ExchangeTexts.T("gd.label", lang) & ")"
         Return text
     End Function

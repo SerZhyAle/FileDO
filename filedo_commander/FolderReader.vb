@@ -20,6 +20,8 @@ Public NotInheritable Class FolderReader
         Public ReadOnly Property Elapsed As TimeSpan
         ' Plain words of a place that could not be read (an add-on's message, FILEDO-0450); Nothing for the rest.
         Public Property Problem As String
+        ' True when a device folder cannot be read until its PIN is typed (PinNeeded or WrongPin).
+        Public Property NeedsPin As Boolean
 
         Public Sub New(folder As String, items As List(Of PanelItem), errorCode As Integer, elapsed As TimeSpan)
             Me.Folder = folder
@@ -36,7 +38,7 @@ Public NotInheritable Class FolderReader
         ' An add-on's place, read in the add-on's own process with its time limit (FILEDO-0449).
         If AddonPlace.IsAddonPath(folder) Then Return AddonPlace.Read(folder, token)
         ' A folder another device of the account publishes, over its own connection (FILEDO-0452).
-        If DevicePlace.IsDevicePath(folder) Then Return DevicePlace.Read(folder, token)
+        If DevicePlace.IsDevicePath(folder) OrElse DevicePlace.IsListPath(folder) Then Return DevicePlace.Read(folder, token)
         ' A folder inside an open secret container (FILEDO-0446).
         If SecretPlace.IsInside(folder) Then Return SecretPlace.Current.Read(folder)
         ' A place beyond plain folders (FILEDO-0444): a folder inside a zip.

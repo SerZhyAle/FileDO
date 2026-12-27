@@ -288,6 +288,11 @@ func (e *MismatchError) Error() string { return e.err.Error() }
 // Unwrap keeps errors.Is(err, ErrIdentityMismatch) true.
 func (e *MismatchError) Unwrap() error { return e.err }
 
+func matchImageName(actualName, wantName string) bool {
+	return strings.EqualFold(actualName, wantName) ||
+		(!strings.Contains(wantName, ".") && strings.EqualFold(actualName, wantName+".exe"))
+}
+
 // CheckIdentity verifies actual against the requested image name and/or start
 // time. Name comparison is case-insensitive and allows omitting ".exe" when
 // wantName contains no dot. When wantStartedAt is non-zero, RFC3339 inputs
@@ -295,11 +300,36 @@ func (e *MismatchError) Unwrap() error { return e.err }
 // (hasSubsecond == true) must match within 1 millisecond.
 func CheckIdentity(actual Identity, wantName string, wantStartedAt time.Time, hasSubsecond bool) error {
 	wantName = strings.TrimSpace(wantName)
+	var wantNames []string
 	if wantName != "" {
-		matched := strings.EqualFold(actual.Name, wantName) ||
-			(!strings.Contains(wantName, ".") && strings.EqualFold(actual.Name, wantName+".exe"))
+		wantNames = []string{wantName}
+	}
+	return CheckIdentityAny(actual, wantNames, wantStartedAt, hasSubsecond)
+}
+
+// CheckIdentityAny verifies actual against any of the requested image names
+// (when non-empty) and/or the requested start time. Name comparison follows
+// CheckIdentity rules for each candidate.
+func CheckIdentityAny(actual Identity, wantNames []string, wantStartedAt time.Time, hasSubsecond bool) error {
+	var cleaned []string
+	for _, n := range wantNames {
+		if trimmed := strings.TrimSpace(n); trimmed != "" {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	if len(cleaned) > 0 {
+		matched := false
+		for _, wantName := range cleaned {
+			if matchImageName(actual.Name, wantName) {
+				matched = true
+				break
+			}
+		}
 		if !matched {
-			return &MismatchError{GuardName, fmt.Errorf("%w: expected name %q, actual %q (PID %d)", ErrIdentityMismatch, wantName, actual.Name, actual.PID)}
+			if len(cleaned) == 1 {
+				return &MismatchError{GuardName, fmt.Errorf("%w: expected name %q, actual %q (PID %d)", ErrIdentityMismatch, cleaned[0], actual.Name, actual.PID)}
+			}
+			return &MismatchError{GuardName, fmt.Errorf("%w: expected one of names %v, actual %q (PID %d)", ErrIdentityMismatch, cleaned, actual.Name, actual.PID)}
 		}
 	}
 	if !wantStartedAt.IsZero() {

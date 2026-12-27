@@ -67,7 +67,7 @@ if (-not (Test-FileDoPath -Path $Path)) {
     Write-Host "winget-manifests: COULD NOT VERIFY (manifest directory does not exist: $Path)" -ForegroundColor Yellow
     exit 2
 }
-$Path = (Resolve-Path $Path).Path
+$Path = Resolve-FileDoPath -Path $Path
 
 # --- frozen anchors ----------------------------------------------------------
 # A shipped identifier or command alias is never changed - a rename orphans every install
@@ -185,24 +185,22 @@ if ($NoNetwork) {
 } elseif ($Download) {
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("fd-winget-" + [guid]::NewGuid().ToString('N').Substring(0, 8) + ".zip")
     try {
-        Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+        Get-FileDoUrlFile -Url $url -Destination $tmp
         $real = Get-FileDoSha256 -Path $tmp -Upper
         Check "InstallerSha256 is the hash of the downloaded artifact" ($sha -ceq $real) "the asset hashes to $real"
     } catch {
-        $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { $null }
+        $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } elseif ($_.Exception.Message -match '\bHTTP\s+(\d{3})\b') { [int]$Matches[1] } else { $null }
         if ($status -eq 404) { Check "the artifact at InstallerUrl can be downloaded" $false "status 404 - $($_.Exception.Message)" }
         else { CannotVerify "the artifact at InstallerUrl could not be reached: $($_.Exception.Message)" }
     } finally { Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors }
 } else {
     try {
-        # GitHub serves release assets as application/octet-stream, so .Content comes back as
-        # bytes, not as a string - splitting that on whitespace yields the first byte's value.
-        $side = (Invoke-WebRequest -Uri "$url.sha256" -UseBasicParsing).Content
-        if ($side -is [byte[]]) { $side = [System.Text.Encoding]::ASCII.GetString($side) }
+        # Get-FileDoUrlText decodes UTF-8/octet-stream responses to text in both FileDO and native modes.
+        $side = Get-FileDoUrlText -Url "$url.sha256"
         $published = ((([string]$side).Trim() -split '\s+')[0]).ToUpper()
         Check "InstallerSha256 equals the hash published beside the asset" ($sha -ceq $published) "published: $published"
     } catch {
-        $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { $null }
+        $status = if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { [int]$_.Exception.Response.StatusCode } elseif ($_.Exception.Message -match '\bHTTP\s+(\d{3})\b') { [int]$Matches[1] } else { $null }
         if ($status -eq 404) { Check "the .sha256 sidecar of InstallerUrl can be read" $false "status 404 - $($_.Exception.Message)" }
         else { CannotVerify "the .sha256 sidecar of InstallerUrl could not be reached: $($_.Exception.Message)" }
     }

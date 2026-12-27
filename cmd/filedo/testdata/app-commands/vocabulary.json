@@ -1,0 +1,323 @@
+{
+  "contract": "APP-COMMANDS",
+  "rules": "rules 11 and 12; items M, V.3, AH, AN, AO; section 12; section 10",
+  "note": "A closed table. A reader that does not know a reason treats the answer as an ordinary \"failed\" and shows the message. \"status\": null means the contract states only the exit code. \"reason\" is absent when the status is done or accepted.",
+  "statuses": [
+    "done",
+    "accepted",
+    "refused",
+    "failed",
+    "busy"
+  ],
+  "exitCodes": [
+    {
+      "code": 0,
+      "meaning": "done or accepted"
+    },
+    {
+      "code": 1,
+      "meaning": "the operation failed"
+    },
+    {
+      "code": 2,
+      "meaning": "not proven"
+    },
+    {
+      "code": 10,
+      "meaning": "usage"
+    },
+    {
+      "code": 11,
+      "meaning": "target missing or not ready"
+    },
+    {
+      "code": 12,
+      "meaning": "permission"
+    },
+    {
+      "code": 13,
+      "meaning": "insufficient storage or resources"
+    },
+    {
+      "code": 14,
+      "meaning": "hardware or low-level I/O failure"
+    },
+    {
+      "code": 15,
+      "meaning": "network or remote share failure"
+    },
+    {
+      "code": 16,
+      "meaning": "stopped"
+    }
+  ],
+  "containerBand": {
+    "min": 20,
+    "max": 24,
+    "rule": "rule 11; CLI-EVENT-STREAM rules 11 and 12",
+    "forwarded": false
+  },
+  "reasons": [
+    {
+      "reason": "unknown-verb",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "bad-argument",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "too-large",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "schema",
+      "status": "refused",
+      "exitCode": 2,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "switch-off",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "elevation",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "rule 12; section 12 item 5"
+    },
+    {
+      "reason": "busy",
+      "status": "busy",
+      "exitCode": 11,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "not-running",
+      "status": "refused",
+      "exitCode": 11,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "target-missing",
+      "status": "failed",
+      "exitCode": 11,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "timeout",
+      "status": "failed",
+      "exitCode": 2,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "cancelled",
+      "status": "failed",
+      "exitCode": 16,
+      "rule": "rule 12"
+    },
+    {
+      "reason": "module-off",
+      "status": "refused",
+      "exitCode": 11,
+      "rule": "item M"
+    },
+    {
+      "reason": "needs-person",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "item M"
+    },
+    {
+      "reason": "error",
+      "status": "failed",
+      "exitCode": 1,
+      "rule": "item M"
+    },
+    {
+      "reason": "no-space",
+      "status": "failed",
+      "exitCode": 13,
+      "rule": "item M"
+    },
+    {
+      "reason": "io-error",
+      "status": "failed",
+      "exitCode": 14,
+      "rule": "item M"
+    },
+    {
+      "reason": "network",
+      "status": "failed",
+      "exitCode": 15,
+      "rule": "item M"
+    },
+    {
+      "reason": "response-too-large",
+      "status": "failed",
+      "exitCode": 1,
+      "rule": "item M"
+    },
+    {
+      "reason": "exists",
+      "status": "failed",
+      "exitCode": 11,
+      "rule": "item V.3"
+    },
+    {
+      "reason": "place-unsupported",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "item AH"
+    },
+    {
+      "reason": "not-queueable",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "item AH"
+    },
+    {
+      "reason": "unknown-run",
+      "status": "failed",
+      "exitCode": 11,
+      "rule": "item AH"
+    },
+    {
+      "reason": "unsupported",
+      "status": "failed",
+      "exitCode": 1,
+      "rule": "item AN"
+    },
+    {
+      "reason": "untrusted-cert",
+      "status": "refused",
+      "exitCode": 10,
+      "rule": "item AO.7"
+    },
+    {
+      "reason": "interrupted-by-person",
+      "status": "failed",
+      "exitCode": 16,
+      "rule": "section 12 item 4"
+    },
+    {
+      "reason": "window-not-foreground",
+      "status": null,
+      "exitCode": 11,
+      "rule": "section 12 item 3 (the contract states no status)"
+    },
+    {
+      "reason": "secure-desktop",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "section 12 item 5"
+    },
+    {
+      "reason": "password-field",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "section 12 item 5"
+    },
+    {
+      "reason": "own-window",
+      "status": "refused",
+      "exitCode": 12,
+      "rule": "section 12 item 5"
+    }
+  ],
+  "verdicts": [
+    {
+      "status": "done",
+      "exitCode": 0,
+      "verdict": "Done"
+    },
+    {
+      "status": "accepted",
+      "exitCode": 0,
+      "verdict": "Done"
+    },
+    {
+      "status": "failed",
+      "exitCode": 1,
+      "verdict": "Failed"
+    },
+    {
+      "status": "failed",
+      "exitCode": 20,
+      "verdict": "Failed"
+    },
+    {
+      "status": "failed",
+      "exitCode": 21,
+      "verdict": "Failed"
+    },
+    {
+      "status": "refused",
+      "exitCode": 10,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "refused",
+      "exitCode": 12,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "busy",
+      "exitCode": 11,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 2,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 11,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 13,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 14,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 15,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 16,
+      "verdict": "Stopped"
+    },
+    {
+      "status": "failed",
+      "exitCode": 22,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 23,
+      "verdict": "Not proven"
+    },
+    {
+      "status": "failed",
+      "exitCode": 24,
+      "verdict": "Not proven"
+    }
+  ]
+}

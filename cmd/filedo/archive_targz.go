@@ -76,6 +76,7 @@ type tarGzOpts struct {
 	rules   []tarModeRule
 	mtime   *time.Time
 	replace bool
+	hash    bool
 	archive string
 }
 
@@ -131,6 +132,8 @@ func parseTarGzArgs(args []string) (*tarGzOpts, error) {
 			o.replace = true
 		case (lt == "--no-undo" || lt == "--permanent") && o.sub == "extract":
 			// A .tar.gz extract keeps no undo record; the flag is accepted like on a zip.
+		case (lt == "--hash" || lt == "-hash") && o.sub == "":
+			o.hash = true
 		case strings.HasPrefix(t, "-"):
 			if _, serr := os.Lstat(t); serr == nil && o.sub == "" {
 				o.sources = append(o.sources, t)
@@ -232,6 +235,11 @@ func handleTarGzCommand(args []string, hl *HistoryLogger) error {
 	case "extract":
 		return runTarGzExtract(o)
 	}
+	restoreModes, rmErr := applyPendingRunModes("archive")
+	if rmErr != nil {
+		return rmErr
+	}
+	defer restoreModes()
 	return runTarGzCreate(o)
 }
 
@@ -349,6 +357,11 @@ func runTarGzCreate(o *tarGzOpts) error {
 	if rerr := renameNoReplace(partial, dest); rerr != nil {
 		os.Remove(partial)
 		return preRunError(rerr)
+	}
+	if o.hash || isVerifiedMode() {
+		if herr := recordProducedArchiveHash(dest, producedHash{}, false); herr != nil {
+			return herr
+		}
 	}
 	fmt.Printf("Archived %d member(s), %s, to %s (read back and verified)\n", len(plan), formatBytesInt64(bytesTotal), dest)
 	return nil

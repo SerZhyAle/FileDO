@@ -49,8 +49,10 @@ Public NotInheritable Class CommanderSettingsTransfer
         If row.Id = SettingsPageBars.BarsListRowId Then Return False
         ' REMOTE-CONTROL rule 8 / DEVICE-EXCHANGE item EQ: listening switch never travels in synced settings.
         If row.Id = SettingsPagePanels.ExternalControlSwitchRowId OrElse row.Id = SettingsPagePanels.ExternalControlOpenRowId Then Return False
+        ' REMOTE-CONTROL 0.29 rule 32: target access mode is local-only and never imported or exported.
+        If row.Id = SettingsPagePanels.AccessModeRowId OrElse row.Id = SettingsPagePanels.AccessModeNoteRowId Then Return False
         ' The sign-in belongs to this PC, and so does publishing (it opens folders): neither travels.
-        If row.Id = SettingsPagePanels.AccountRowId OrElse row.Id = SettingsPagePanels.PublishRowId Then Return False
+        If row.Id = SettingsPagePanels.AccountRowId OrElse row.Id = SettingsPagePanels.MyDevicesRowId OrElse row.Id = SettingsPagePanels.PublishRowId Then Return False
         If TypeOf row Is PathSetting OrElse TypeOf row Is SecretSetting Then Return False
         Return True
     End Function

@@ -9,6 +9,7 @@ import (
 
 	"filedo/fsx"
 	"filedo/statedir"
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 )
@@ -165,15 +166,30 @@ func pathParts(p string) []string {
 	return out
 }
 
-// protectedFolders lists what pruning must not touch. The environment and the
-// known folders are both asked: either alone can be moved or be missing.
+// protectedFolders lists what pruning must not touch. Authoritative Windows
+// discovery, known folders, and environment variables are unioned and
+// deduplicated case-insensitively so either alone cannot drop protection and
+// repeated paths are not opened twice.
 func protectedFolders() []protectedFolder {
 	var out []protectedFolder
+	indexByKey := make(map[string]int, 24)
 	add := func(p, label string, inside bool) {
+		p = strings.TrimSpace(p)
 		// A relative value would protect whatever lies in the current folder.
-		if filepath.IsAbs(p) {
-			out = append(out, protectedFolder{path: p, label: label, inside: inside})
+		if !filepath.IsAbs(p) {
+			return
 		}
+		clean := filepath.Clean(p)
+		key := strings.ToLower(clean)
+		if idx, exists := indexByKey[key]; exists {
+			if inside && !out[idx].inside {
+				out[idx].inside = true
+				out[idx].label = label
+			}
+			return
+		}
+		indexByKey[key] = len(out)
+		out = append(out, protectedFolder{path: clean, label: label, inside: inside})
 	}
 	known := func(id *windows.KNOWNFOLDERID, label string, inside bool) {
 		if p, err := windows.KnownFolderPath(id, windows.KF_FLAG_DONT_VERIFY); err == nil {
@@ -181,11 +197,17 @@ func protectedFolders() []protectedFolder {
 		}
 	}
 
-	add(os.Getenv("SystemRoot"), "the Windows folder", true)
-	add(os.Getenv("windir"), "the Windows folder", true)
+	for _, winDir := range sysfolders.WindowsDirs() {
+		add(winDir, "the Windows folder", true)
+		add(filepath.Join(winDir, "Temp"), "the Windows TEMP folder", false)
+	}
 	known(windows.FOLDERID_Windows, "the Windows folder", true)
-	for _, name := range []string{"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"} {
-		add(os.Getenv(name), "Program Files", true)
+	for _, pf := range sysfolders.ProgramFilesDirs() {
+		label := "Program Files"
+		if strings.HasSuffix(strings.ToLower(pf), "(x86)") {
+			label = "Program Files (x86)"
+		}
+		add(pf, label, true)
 	}
 	known(windows.FOLDERID_ProgramFiles, "Program Files", true)
 	known(windows.FOLDERID_ProgramFilesX86, "Program Files (x86)", true)
@@ -193,19 +215,17 @@ func protectedFolders() []protectedFolder {
 	add(os.Getenv("ProgramData"), "the ProgramData folder", false)
 	known(windows.FOLDERID_ProgramData, "the ProgramData folder", false)
 
-	profile := os.Getenv("USERPROFILE")
-	add(profile, "the user profile", false)
-	known(windows.FOLDERID_Profile, "the user profile", false)
-	if profile != "" {
-		add(filepath.Dir(profile), "the profiles folder", false)
+	for _, profile := range sysfolders.ProfileDirs() {
+		add(profile, "the user profile", false)
 		for _, name := range []string{"Desktop", "Documents", "Pictures", "Videos", "Music"} {
 			add(filepath.Join(profile, name), "the "+name+" folder", false)
 		}
 	}
-	known(windows.FOLDERID_UserProfiles, "the profiles folder", false)
-	if drive := os.Getenv("SystemDrive"); drive != "" {
-		add(drive+`\Users`, "the profiles folder", false)
+	known(windows.FOLDERID_Profile, "the user profile", false)
+	for _, profilesRoot := range sysfolders.ProfilesRoots() {
+		add(profilesRoot, "the profiles folder", false)
 	}
+	known(windows.FOLDERID_UserProfiles, "the profiles folder", false)
 	known(windows.FOLDERID_Desktop, "the Desktop folder", false)
 	known(windows.FOLDERID_Documents, "the Documents folder", false)
 	known(windows.FOLDERID_Pictures, "the Pictures folder", false)
@@ -215,11 +235,8 @@ func protectedFolders() []protectedFolder {
 	add(os.Getenv("TEMP"), "the TEMP folder", false)
 	add(os.Getenv("TMP"), "the TMP folder", false)
 	add(os.TempDir(), "the system TEMP folder", false)
-	if root := os.Getenv("SystemRoot"); root != "" {
-		add(filepath.Join(root, "Temp"), "the Windows TEMP folder", false)
-	}
 
-	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+	for _, local := range sysfolders.LocalAppDataDirs() {
 		add(filepath.Join(local, "FileDO"), "FileDO's own data folder", true)
 	}
 	if state, err := statedir.Dir(); err == nil {
@@ -234,14 +251,21 @@ func protectedFolders() []protectedFolder {
 // protectedReason compares the target with every protected folder, by canonical
 // path and by file ID, so a second spelling of a folder does not pass.
 func protectedReason(target fsx.Identity, found, exists bool) string {
-	seen := map[string]bool{}
-	for _, pf := range protectedFolders() {
-		key := strings.ToLower(pf.path) + "|" + pf.label
-		if seen[key] {
-			continue
+	type idAnswer struct {
+		id  fsx.Identity
+		err error
+	}
+	idCache := make(map[string]idAnswer, 32)
+	cachedID := func(p string) (fsx.Identity, error) {
+		key := strings.ToLower(filepath.Clean(p))
+		if ans, ok := idCache[key]; ok {
+			return ans.id, ans.err
 		}
-		seen[key] = true
-
+		id, err := fsx.IdentityOf(p)
+		idCache[key] = idAnswer{id: id, err: err}
+		return id, err
+	}
+	for _, pf := range protectedFolders() {
 		folder, folderFound, err := fsx.ResolveIdentity(pf.path)
 		if err != nil {
 			// The spelling still counts when the folder cannot be opened.
@@ -260,7 +284,7 @@ func protectedReason(target fsx.Identity, found, exists bool) string {
 			continue
 		}
 		for cur, first := filepath.Clean(pf.path), true; ; first = false {
-			if id, err := fsx.IdentityOf(cur); err == nil && id.SameObject(target) {
+			if id, err := cachedID(cur); err == nil && id.SameObject(target) {
 				if first {
 					return "the target is " + pf.label
 				}

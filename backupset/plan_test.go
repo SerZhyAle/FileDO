@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"filedo/backupzip"
+	"filedo/fsx"
+	"filedo/sysfolders"
 )
 
 func writeFile(t *testing.T, p, content string) {
@@ -184,5 +186,33 @@ func TestPlanEmptyAndKindMismatch(t *testing.T) {
 	mismatchFile.Items = []Item{{Kind: ItemKindFile, Path: base}}
 	if _, err := Plan(mismatchFile, PlanOptions{}); err == nil {
 		t.Fatalf("expected error when file item points at dir")
+	}
+}
+
+func TestResolveSystemVolumeStrippedEnv(t *testing.T) {
+	realWin := sysfolders.AuthoritativeWindowsDir()
+	if realWin == "" {
+		t.Fatal("AuthoritativeWindowsDir returned empty")
+	}
+	want, err := fsx.IdentityOf(realWin)
+	if err != nil {
+		t.Fatalf("fsx.IdentityOf(%q): %v", realWin, err)
+	}
+	t.Setenv("SystemRoot", "")
+	t.Setenv("windir", "")
+	got, err := resolveSystemVolume()
+	if err != nil {
+		t.Fatalf("stripped env resolveSystemVolume failed: %v", err)
+	}
+	if got.VolSerial != want.VolSerial || !got.IsVolumeRoot() {
+		t.Fatalf("stripped env: got %+v, want VolSerial=%x root", got, want.VolSerial)
+	}
+	t.Setenv("SystemRoot", t.TempDir())
+	got, err = resolveSystemVolume()
+	if err != nil {
+		t.Fatalf("false env resolveSystemVolume failed: %v", err)
+	}
+	if got.VolSerial != want.VolSerial || !got.IsVolumeRoot() {
+		t.Fatalf("false env: got %+v, want VolSerial=%x root", got, want.VolSerial)
 	}
 }

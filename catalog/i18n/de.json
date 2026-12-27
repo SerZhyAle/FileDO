@@ -256,6 +256,21 @@
           "label": "Nur Zustandswerte (health)",
           "tooltip": "Nur die Zustandswerte des Laufwerks, ohne Dateien zu zählen.",
           "help": "Das Wort health nach einem Laufwerk zeigt nur dessen Zustandswerte und zählt keine Dateien; mit json entsteht eine maschinenlesbare Zeile."
+        },
+        "items-from": {
+          "label": "Listendatei (--items-from)",
+          "tooltip": "Eine Datei mit den Elementen, eines je Zeile.",
+          "help": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad je Zeile; - liest sie von der Standardeingabe."
+        },
+        "only": {
+          "label": "Nur diese Angaben (--only)",
+          "tooltip": "Nur diese Angaben ausgeben (--only).",
+          "help": "Durch Kommas getrennte Antwortfelder, zum Beispiel size,modTime,version. Was nicht verlangt ist, wird nicht berechnet."
+        },
+        "allow-missing": {
+          "label": "Fehlende erlauben (--allow-missing)",
+          "tooltip": "Ein fehlendes Element ist eine Antwort (--allow-missing).",
+          "help": "Ein fehlendes Element wird mit exists: false beantwortet und ändert den Exitcode nicht."
         }
       }
     },
@@ -296,10 +311,25 @@
           "tooltip": "Passende Ordner und ihre Unterordner trotz --exclude-dir behalten (wiederholbar).",
           "help": "Hebt --exclude-dir für Ordner auf, deren Name oder relativer Pfad zum Muster passt (mit **), samt Unterordnern; mehrfach angebbar."
         },
+        "map-from": {
+          "label": "Paarliste (--map-from)",
+          "tooltip": "Jede Quelle aus einem JSON-Lines-Manifest an ihr eigenes Ziel kopieren oder verschieben.",
+          "help": "Liest je Zeile ein Objekt {\"src\",\"dst\",\"expectSha256\"} aus einer Datei oder mit - aus der Standardeingabe; das ganze Manifest wird vor dem ersten Schreiben geprüft."
+        },
+        "create-parents": {
+          "label": "Ordner anlegen (--create-parents)",
+          "tooltip": "Die fehlenden Ordner aller Ziele des Manifests anlegen.",
+          "help": "Ohne diese Option bricht ein Paar ohne Zielordner den Lauf vor dem Start ab."
+        },
+        "verify-sha256": {
+          "label": "SHA-256 prüfen (--verify-sha256)",
+          "tooltip": "Die SHA-256 jeder geschriebenen Datei mit der Quelle vergleichen.",
+          "help": "Hasht jede Quelle vorher und jedes Ziel nachher; eine Abweichung lässt das Paar fehlschlagen, die Antwort enthält die Hashes."
+        },
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -358,7 +388,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -417,7 +447,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -476,7 +506,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -535,7 +565,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -594,7 +624,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -653,7 +683,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -679,6 +709,11 @@
       "whenToUse": "So prüfen Sie, ob eine Kopie oder Sicherung vollständig ist. Sie können auch eine Regel angeben, zum Beispiel die ältere Datei jedes Paares oder die Dateien der Quelle löschen, die auch im Ziel liegen.",
       "whatItChanges": "Ohne Löschregel ändert sich nichts. Eine Löschregel zeigt, wie viele Dateien sie entfernt, und fragt zuerst. Gelöschte Dateien wandern in den Papierkorb und lassen sich mit undo zurückholen; mit --permanent sind sie endgültig weg.",
       "params": {
+        "skip-online-only": {
+          "label": "Nur-online-Dateien auslassen (--skip-online-only)",
+          "tooltip": "Nur online vorhandene Cloud-Dateien nicht öffnen (--skip-online-only).",
+          "help": "Öffnet Cloud-Dateien nicht, deren Daten nicht auf diesem Datenträger liegen, sodass nichts heruntergeladen wird; sie werden aufgelistet und der Lauf endet unvollständig. Eine direkt genannte Datei wird trotzdem gelesen."
+        },
         "strict": {
           "label": "Strenger Modus (--strict)",
           "tooltip": "Strenger Modus (--strict).",
@@ -782,6 +817,11 @@
       "whenToUse": "Zum Aufräumen legen Sie fest, welche Kopie das Original ist - die neueste, die älteste oder der alphabetisch erste oder letzte Name - und ob die übrigen gelöscht oder in einen Ordner Ihrer Wahl verschoben werden. Vor jeder Datei wird gefragt, und unmittelbar vor dem Entfernen wird jede Kopie Byte für Byte mit der behaltenen verglichen.",
       "whatItChanges": "Solange Sie nicht verlangen, die übrigen Kopien zu löschen oder zu verschieben, ändert sich nichts. Für eine Laufwerkswurzel und Systemordner ist immer eine getippte Bestätigung nötig.",
       "params": {
+        "skip-online-only": {
+          "label": "Nur-online-Dateien auslassen (--skip-online-only)",
+          "tooltip": "Nur online vorhandene Cloud-Dateien nicht öffnen (--skip-online-only).",
+          "help": "Öffnet Cloud-Dateien nicht, deren Daten nicht auf diesem Datenträger liegen, sodass nichts heruntergeladen wird; sie werden aufgelistet und der Lauf endet unvollständig. Eine direkt genannte Datei wird trotzdem gelesen."
+        },
         "action": {
           "label": "Aktion",
           "tooltip": "Aktion (Werte: `list, delete, move, archive-del`).",
@@ -880,6 +920,11 @@
           "label": "Datei ausschließen (--exclude-file)",
           "tooltip": "Passende Dateien nach Namen oder Muster auslassen (wiederholbar).",
           "help": "Lässt Dateien aus, die zu dieser Maske passen; wiederholbar."
+        },
+        "hash": {
+          "label": "SHA-256 ausgeben (--hash)",
+          "tooltip": "data.sha256, data.algorithm und data.sizeBytes in --json für eine erzeugte Datei ausgeben.",
+          "help": "Meldet SHA-256, Algorithmus und Bytegröße des einzelnen erzeugten Archivs in --json (auch automatisch mit --verified); entfällt, wenn sec und keep-zip zwei Dateien erzeugen."
         }
       }
     },
@@ -979,7 +1024,12 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Liest die Quellen aus einer UTF-8-Datei, ein Pfad je Zeile, als ein Lauf mit einem Rückgängig."
+          "help": "Liest die Quellen aus einer UTF-8-Datei, ein Pfad je Zeile, als ein Lauf mit einem Rückgängig. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
+        },
+        "hash": {
+          "label": "SHA-256 ausgeben (--hash)",
+          "tooltip": "data.sha256, data.algorithm und data.sizeBytes in --json für eine erzeugte Datei ausgeben.",
+          "help": "Meldet SHA-256, Algorithmus und Bytegröße des einzelnen erzeugten Archivs in --json (auch automatisch mit --verified); entfällt, wenn sec und keep-zip zwei Dateien erzeugen."
         }
       }
     },
@@ -989,7 +1039,28 @@
       "whatItDoes": "Liest ein Zip-Archiv - eine normale .zip-Datei oder eine Paketdatei wie .apk, .apks, .aab, .jar, .msix oder .appx - und gibt je Eintrag eine Zeile aus: Größe unkomprimiert, Größe komprimiert, CRC-32-Prüfsumme und Pfad. Mit --json enthält die Antwort entryCount und eine Liste entries mit Pfad, Ordnerkennzeichen, beiden Größen, Prüfsumme und Änderungszeit jedes Eintrags.",
       "whenToUse": "Verwenden Sie den Befehl, um zu sehen, was ein Build-Ergebnis oder eine Sicherung enthält, und um den genauen Eintragsnamen für archive extract zu finden, ohne etwas zu entpacken.",
       "whatItChanges": "Es liest das Archiv nur. Es wird nichts entpackt und nichts geschrieben. Ein versiegelter .fd-sec-Container ist keine Zip-Datei; der Befehl meldet dann, dass das Archiv nicht gelesen werden kann.",
-      "params": {}
+      "params": {
+        "hash": {
+          "label": "Prüfsumme jedes Eintrags (--hash)",
+          "tooltip": "Prüfsumme jedes Eintrags (--hash).",
+          "help": "Versieht jede Datei mit einer Prüfsumme: sha256 (Standard), sha384, sha512, sha1, md5 oder crc32."
+        },
+        "read-entry": {
+          "label": "Zu lesender Eintrag (--read-entry)",
+          "tooltip": "Zu lesender Eintrag (--read-entry).",
+          "help": "Liest den Eintrag mit diesem Namen oder alle Einträge zu einem Muster mit * oder ? als UTF-8-Text in derselben Antwort; wiederholbar."
+        },
+        "ignore-case": {
+          "label": "Groß-/Kleinschreibung ignorieren (--ignore-case)",
+          "tooltip": "Groß-/Kleinschreibung ignorieren (--ignore-case).",
+          "help": "Vergleicht Eintragsnamen ohne Rücksicht auf Groß- und Kleinschreibung; der genaue Name hat weiterhin Vorrang."
+        },
+        "encoding": {
+          "label": "Textkodierung (--encoding)",
+          "tooltip": "Textkodierung (--encoding).",
+          "help": "Liest die gewünschten Einträge in dieser Kodierung, statt sie zu erkennen."
+        }
+      }
     },
     "archive.extract": {
       "short": "Holt Einträge, eine Auswahl oder alles aus einem Zip-Archiv und prüft jede CRC-32.",
@@ -998,6 +1069,21 @@
       "whenToUse": "Verwenden Sie den Befehl, um eine einzelne Datei aus einem großen Archiv zu holen - etwa die base.apk aus einem .apks-Paket -, ohne den Rest zu entpacken, oder mit --text, um mehrere Texteinträge eines Zip-Archivs in einem Aufruf ohne temporäre Dateien zu lesen. Die Eintragsnamen zeigt archive list.",
       "whatItChanges": "Es legt die mit --out genannte Datei an, bei Bedarf samt Ordner. Eine vorhandene Datei bleibt unberührt, und der Befehl lehnt ab (Code 10), solange --replace fehlt; mit --replace wird die alte Datei gelöscht, nicht in den Papierkorb verschoben. Das Archiv wird nur gelesen. Mit to <dir> wird ein belegter Name übersprungen, oder mit --replace geht die alte Datei in den Papierkorb; filedo undo entfernt, was der Lauf geschrieben hat. Mit --text wird nichts geschrieben und kein Rückgängig-Eintrag angelegt.",
       "params": {
+        "reject-links": {
+          "label": "Verknüpfungseinträge ablehnen (--reject-links)",
+          "tooltip": "Verknüpfungseinträge ablehnen (--reject-links).",
+          "help": "Schreibt nichts, wenn ein gewählter Eintrag eine symbolische Verknüpfung oder ein Analysepunkt ist."
+        },
+        "max-ratio": {
+          "label": "Grenze der Ausdehnung (--max-ratio)",
+          "tooltip": "Grenze der Ausdehnung (--max-ratio).",
+          "help": "Schreibt nichts, wenn sich ein gewählter Eintrag oder alle zusammen mehr als so viele Male ausdehnen."
+        },
+        "ignore-case": {
+          "label": "Groß-/Kleinschreibung ignorieren (--ignore-case)",
+          "tooltip": "Groß-/Kleinschreibung ignorieren (--ignore-case).",
+          "help": "Vergleicht Eintragsnamen ohne Rücksicht auf Groß- und Kleinschreibung; der genaue Name hat weiterhin Vorrang."
+        },
         "entry": {
           "label": "Eintragspfad im Archiv (--entry)",
           "tooltip": "Eintragspfad im Archiv (--entry).",
@@ -1204,7 +1290,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Bestätigt die gesamte Auswahl mit einer Eingabe von WIPE. Geschützte Ziele werden abgelehnt."
+          "help": "Bestätigt die gesamte Auswahl mit einer Eingabe von WIPE. Geschützte Ziele werden abgelehnt. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         }
       }
     },
@@ -1218,12 +1304,22 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Die zu löschenden Elemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Die zu löschenden Elemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "empty-only": {
           "label": "Nur leere Ordner (--empty-only)",
           "tooltip": "Einen Ordner nur löschen, wenn nichts darin ist.",
           "help": "Löscht die genannten Ordner nur, wenn sie in diesem Moment leer sind, und rührt in den anderen nichts an; ist einer nicht leer, ist der Exitcode 10."
+        },
+        "allow-missing": {
+          "label": "Fehlende erlauben (--allow-missing)",
+          "tooltip": "Fehlende Elemente oder leere Muster überspringen statt abzubrechen.",
+          "help": "Meldet fehlende Pfade oder leere Muster als skippedMissing und beendet mit Code 0; geschützte Wurzeln und Links werden weiter abgelehnt. Aliase: --if-exists, --ignore-missing."
+        },
+        "contents-only": {
+          "label": "Nur Ordnerinhalt löschen (--contents-only)",
+          "tooltip": "Unmittelbare Einträge eines Ordners löschen und den Ordner behalten.",
+          "help": "Löscht die unmittelbaren Einträge jedes Zielordners (in den Papierkorb, sofern nicht --permanent gesetzt ist) und lässt den Ordner selbst stehen. Nicht mit --empty-only kombinierbar."
         }
       }
     },
@@ -1244,10 +1340,20 @@
           "tooltip": "Immer so viele neueste Einträge behalten.",
           "help": "--keep-newest: Immer so viele neueste Einträge behalten."
         },
+        "max-files": {
+          "label": "Dateigrenze (--max-files)",
+          "tooltip": "Die ältesten Einträge entfernen, bis höchstens diese Anzahl bleibt.",
+          "help": "--max-files: Die ältesten Einträge entfernen, bis höchstens diese Anzahl bleibt."
+        },
         "max-size": {
           "label": "Größengrenze (--max-size)",
           "tooltip": "Die ältesten entfernen, bis der Ordner diese Größe einhält.",
           "help": "--max-size: Die ältesten entfernen, bis der Ordner diese Größe einhält."
+        },
+        "sort": {
+          "label": "Sortierung (--sort)",
+          "tooltip": "Einträge nach Änderungszeit (mtime) oder Name (name) ordnen.",
+          "help": "--sort: Einträge nach Änderungszeit (mtime, Standard) oder Name (name, kleinste zuerst entfernt) ordnen."
         },
         "units": {
           "label": "Ordner als Einheit (--units)",
@@ -1287,7 +1393,13 @@
       "whatItDoes": "Erstellt einen oder mehrere Ordnerpfade samt allen fehlenden übergeordneten Ordnern und meldet in einer Zeile, was angelegt wurde und was schon vorhanden war. Vorhandene Dateien am Pfad, Laufwerks- und Freigabewurzeln, Analysepunkte und geschützte Systemordner werden vorher abgewiesen.",
       "whenToUse": "Nützlich in Skripten, Ketten und Plänen zum Vorbereiten von Ausgabe- oder Arbeitsordnern mit einheitlicher --json-Ausgabe, Pfadsicherheit und undo.",
       "whatItChanges": "Legt nur fehlende Ordner auf dem Datenträger an und speichert eine Rückgängig-Nummer, die angelegte Ordner wieder entfernt, solange sie leer sind, sofern nicht --no-undo oder --permanent angegeben ist.",
-      "params": {}
+      "params": {
+        "items-from": {
+          "label": "Listendatei (--items-from)",
+          "tooltip": "Die Elemente aus einer UTF-8-Datei lesen, ein Pfad je Zeile.",
+          "help": "Die anzulegenden Ordner aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
+        }
+      }
     },
     "mcp": {
       "short": "Startet den Werkzeugserver für Agentenprogramme: JSON-RPC über stdin und stdout, jeder Aufruf läuft als filedo-Befehl.",
@@ -1296,6 +1408,20 @@
       "whenToUse": "Nützlich, wenn ein Agentenprogramm FileDO als Satz von Werkzeugen statt über eine Konsole braucht.",
       "whatItChanges": "Ändert selbst nichts. Die gestarteten Befehle behalten ihre eigene Wirkung und ihre eigenen Sicherheitsprüfungen. Das Ende von stdin beendet den Server und seine untergeordneten Befehle.",
       "params": {}
+    },
+    "engine.serve": {
+      "short": "Startet eine bleibende NDJSON-Engine-Sitzung über stdin und stdout für Windows-Programme mit nohist.",
+      "summary": "Startet eine bleibende NDJSON-Engine-Sitzung über private stdin- und stdout-Pipes.",
+      "whatItDoes": "Liest UTF-8-NDJSON-Aufrufrahmen mit schemaVersion 1 von stdin und schreibt Ergebnisrahmen auf stdout; Diagnosen gehen nur auf stderr. Schnelle Lesevorgänge laufen im Prozess, andere Befehle in einem Kindprozess in einem Job-Objekt mit automatischem Beenden und standardmäßigem nohist.",
+      "whenToUse": "Geeignet für Host-Programme mit vielen kurzen FileDO-Aufrufen ohne eigenen Prozessstart pro Aufruf.",
+      "whatItChanges": "Öffnet keine Netzwerkports und fordert keine erhöhten Rechte an. Aufgerufene Befehle behalten ihre eigene Wirkung und Sicherheitsprüfungen. Das Ende von stdin oder das Erreichen des Leerlauflimits beendet Sitzung und Kindprozesse.",
+      "params": {
+        "idle_timeout": {
+          "label": "Leerlauflimit",
+          "tooltip": "Beendet die Sitzung nach dieser Zeit ohne Anfragen.",
+          "help": "Positive Go-Dauer (Standard 60s). Trifft in dieser Zeit keine Anfrage ein, endet die Sitzung sauber mit Code 0."
+        }
+      }
     },
     "link": {
       "short": "Erstellt eine Verzweigung oder symbolische Verknüpfung mit Vorschau und nummeriertem Rückgängig.",
@@ -1459,10 +1585,25 @@
           "tooltip": "Vorhandene ersetzen.",
           "help": "Abweichende Zieldateien überschreiben; die alten Dateien kommen in den Papierkorb (Standard: aus)."
         },
+        "map-from": {
+          "label": "Paarliste (--map-from)",
+          "tooltip": "Jede Quelle aus einem JSON-Lines-Manifest an ihr eigenes Ziel kopieren oder verschieben.",
+          "help": "Liest je Zeile ein Objekt {\"src\",\"dst\",\"expectSha256\"} aus einer Datei oder mit - aus der Standardeingabe; das ganze Manifest wird vor dem ersten Schreiben geprüft."
+        },
+        "create-parents": {
+          "label": "Ordner anlegen (--create-parents)",
+          "tooltip": "Die fehlenden Ordner aller Ziele des Manifests anlegen.",
+          "help": "Ohne diese Option bricht ein Paar ohne Zielordner den Lauf vor dem Start ab."
+        },
+        "verify-sha256": {
+          "label": "SHA-256 prüfen (--verify-sha256)",
+          "tooltip": "Die SHA-256 jeder geschriebenen Datei mit der Quelle vergleichen.",
+          "help": "Hasht jede Quelle vorher und jedes Ziel nachher; eine Abweichung lässt das Paar fehlschlagen, die Antwort enthält die Hashes."
+        },
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile."
+          "help": "Quellelemente aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "keep-folder-dates": {
           "label": "Ordnerdaten behalten (--keep-folder-dates)",
@@ -1523,7 +1664,12 @@
         "items-from": {
           "label": "Ordner aus einer Liste (--items-from)",
           "tooltip": "Liest die Ordner aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Ordner aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile; jeder Eintrag der Antwort nennt seinen Ordner."
+          "help": "Ordner aus einer UTF-8-Textdatei lesen, ein Pfad je Zeile; jeder Eintrag der Antwort nennt seinen Ordner. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
+        },
+        "queries-from": {
+          "label": "Abfragen aus Manifest (--queries-from)",
+          "tooltip": "Führt mehrere Auflistungen mit eigenen Ordnern und Filtern aus einem UTF-8-JSON-Manifest oder stdin (-) aus.",
+          "help": "Liest {\"queries\":[..]} aus einer UTF-8-JSON-Datei oder - aus der Standardeingabe; jeder Eintrag nimmt path oder paths sowie optionale list-Filter und liefert ein eigenes Ergebnis. Fehlerhafte Manifeste werden vor jedem Einlesen abgelehnt; fehlgeschlagene Abfragen werden genannt, die übrigen antworten weiter."
         },
         "full-walk": {
           "label": "Datenträger lesen (--full-walk)",
@@ -1610,17 +1756,42 @@
           "tooltip": "Auch Verknüpfungen zu Ordnern und Dateien auflisten, ohne sie zu betreten (--links).",
           "help": "Auch Verknüpfungen zu Ordnern und Dateien mit Ziel auflisten, ohne sie zu betreten (Standard: nur zählen)."
         },
+        "exclude-path": {
+          "label": "Pfade auslassen (--exclude-path)",
+          "tooltip": "Auslassen, was zu einem Pfad unterhalb des aufgelisteten Ordners passt (--exclude-path).",
+          "help": "Dateien sowie Ordner samt Inhalt auslassen, deren Pfad unterhalb des aufgelisteten Ordners zu diesem Muster passt; für weitere Pfade wiederholen. Gelesen wird der Datenträger, nicht der Index."
+        },
+        "summary-only": {
+          "label": "Nur Summen (--summary-only)",
+          "tooltip": "Summen ohne die Dateiliste ausgeben (--summary-only).",
+          "help": "Summen und nicht lesbare Einträge ohne die Dateiliste ausgeben (Standard: aus)."
+        },
+        "hash": {
+          "label": "Hash jeder Datei (--hash)",
+          "tooltip": "Einen Hash an jede Dateizeile anfügen (--hash) (Werte: `sha256, sha384, sha512, sha1, md5, crc32`).",
+          "help": "Ergänzt den Hash jeder angezeigten Datei (Standardverfahren: sha256). Jede Datei wird vollständig gelesen; eine nicht lesbare wird als unlesbar genannt. Nicht zusammen mit --summary-only."
+        },
+        "fingerprint": {
+          "label": "Baum-Fingerabdruck (--fingerprint)",
+          "tooltip": "Einen versionierten fp1:-SHA-256-Fingerabdruck über die sortierten Trefferzeilen berechnen (--fingerprint).",
+          "help": "Gibt einen versionierten fp1:-SHA-256 über die sortierten Zeilen (root, rel, sizeBytes, modTimeUtcTicks) oder mit --hash (root, rel, hash) aus. Berücksichtigt --exclude-path und funktioniert mit --summary-only (auch mit --hash); entfällt bei unvollständiger Auflistung. Blinder Fleck: Die einfache Form aus Größe und Änderungszeit erkennt keine Wiederherstellung oder Änderung an Ort und Stelle, die beide Werte zurücksetzt, und wird auf FAT/exFAT sowie Netzlaufwerken als schwach markiert - dort --hash nutzen."
+        },
         "exclude-hidden": {
           "label": "Versteckte auslassen (--exclude-hidden)",
           "tooltip": "Versteckte Dateien und Ordner auslassen (--exclude-hidden).",
           "help": "Elemente mit Attribut „Versteckt“ weder auflisten noch zählen; der Datenträger wird gelesen, nicht der Index (Standard: aus)."
+        },
+        "recursive": {
+          "label": "Unterordner einschließen (--recursive)",
+          "tooltip": "Kompatibilitätsschalter; list durchläuft Unterordner bereits standardmäßig (--recursive).",
+          "help": "Aus Kompatibilität mit Standardwerkzeugen akzeptiert; list durchläuft Unterordner bereits, sofern --depth dies nicht begrenzt."
         }
       }
     },
     "select": {
       "short": "Filtert Dateien nach Regeln und führt eine Aktion aus.",
       "summary": "Filtert Dateien nach Muster, Alter, Größe und Tiefe und führt --then aus.",
-      "whatItDoes": "Sucht Dateien per Filter und übergibt die Treffer an --then archive, copy, move, delete, hash oder replace-text.",
+      "whatItDoes": "Sucht Dateien per Filter und übergibt die Treffer an --then archive, copy, move, delete, hash, replace-text, read-text oder text-info.",
       "whenToUse": "Ideal für gezielte Stapelverarbeitung wie das Archivieren alter Protokolle.",
       "whatItChanges": "Abhängig von der --then-Aktion; mit --dry-run werden nur Treffer gemeldet.",
       "params": {
@@ -1691,8 +1862,8 @@
         },
         "then": {
           "label": "Folgeaktion (--then)",
-          "tooltip": "Folgeaktion (--then) (Werte: `archive, copy, move, delete, hash, replace-text`).",
-          "help": "Die Aktion für die gefundenen Dateien: archive, copy, move, delete, hash oder replace-text; erforderlich."
+          "tooltip": "Folgeaktion (--then) (Werte: `archive, copy, move, delete, hash, replace-text, read-text, text-info`).",
+          "help": "Die Aktion für die gefundenen Dateien: archive, copy, move, delete, hash, replace-text, read-text oder text-info; erforderlich."
         }
       }
     },
@@ -1706,7 +1877,7 @@
         "items-from": {
           "label": "Pfade aus einer Liste (--items-from)",
           "tooltip": "Liest die Pfade aus einer UTF-8-Datei, einen pro Zeile.",
-          "help": "Liest die zu prüfenden Pfade aus einer UTF-8-Datei, ein Pfad je Zeile."
+          "help": "Liest die zu prüfenden Pfade aus einer UTF-8-Datei, ein Pfad je Zeile. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         },
         "resolve": {
           "label": "Echter Pfad (--resolve)",
@@ -1867,26 +2038,36 @@
       "params": {}
     },
     "process.stop": {
-      "short": "Beendet einen geprüften lokalen Prozess per PID mit Namens- oder Startzeitprüfung.",
-      "summary": "Einen geprüften lokalen Prozess (oder seinen Prozessbaum mit --tree) nach Handle-Bindung, Identitäts- und Sicherheitsprüfung beenden.",
-      "whatItDoes": "Öffnet zuerst das Handle des Zielprozesses, schließt sich selbst, Windows-Systemprozesse und Prozesse anderer Benutzer aus, prüft --name oder --started auf dem offenen Handle, sendet WM_CLOSE für Fensterprogramme während --wait und beendet nur mit --force hart. Aufrufe nur per Name werden mit Exit 10 abgelehnt und listen alle Treffer.",
-      "whenToUse": "Um einen bestimmten hängenden lokalen Prozess sicher zu beenden, ohne Geschwisterinstanzen oder wiederverwendete PIDs zu treffen. Zuerst mit --dry-run prüfen.",
-      "whatItChanges": "Beendet den geprüften lokalen Prozess (und seine Nachkommen nur mit --tree). Ungespeicherte Daten in diesem Prozess können verloren gehen.",
+      "short": "Beendet geprüfte lokale Prozesse per PID mit Namens- oder Startzeitprüfung.",
+      "summary": "Einen oder mehrere geprüfte lokale Prozesse (oder ihre Prozessbäume mit --tree) nach Handle-Bindung, Identitäts- und Sicherheitsprüfung beenden.",
+      "whatItDoes": "Öffnet zuerst das Handle jedes Zielprozesses, schließt sich selbst, Windows-Systemprozesse und Prozesse anderer Benutzer aus, prüft --name oder --started (bei einzelner PID) auf dem offenen Handle, sendet WM_CLOSE für Fensterprogramme während --wait, beendet nur mit --force hart und wartet optional --settle nach dem Ende. Aufrufe nur per Name werden mit Exit 10 abgelehnt und listen alle Treffer. Mit --name und --path-under oder --cmdline-contains kann --pid entfallen.",
+      "whenToUse": "Um bestimmte hängende lokale Prozesse sicher zu beenden, ohne Geschwisterinstanzen oder wiederverwendete PIDs zu treffen. Zuerst mit --dry-run prüfen.",
+      "whatItChanges": "Beendet die geprüften lokalen Prozesse (und ihre Nachkommen nur mit --tree). Ungespeicherte Daten in diesen Prozessen können verloren gehen.",
       "params": {
         "pid": {
           "label": "Prozess-ID (--pid)",
-          "tooltip": "PID des Zielprozesses (--pid, erforderlich zum Beenden, min. 1).",
-          "help": "Erforderliche positive ganze PID des exakten lokalen Prozesses. Erfordert mindestens eine Identitätsprüfung (--name oder --started) zusammen mit --pid."
+          "tooltip": "PID des Zielprozesses (--pid, wiederholbar, erforderlich zum Beenden, min. 1).",
+          "help": "Erforderliche positive ganze PID jedes lokalen Prozesses. Kann wiederholt werden; doppelte PIDs werden zusammengefasst. Erfordert mindestens --name oder --started (nur eine PID)."
         },
         "name": {
           "label": "Erwarteter Name (--name)",
-          "tooltip": "Erwarteter Programmname (--name), geprüft auf dem offenen Handle.",
-          "help": "Groß-/kleinschreibungsunabhängige Namensprüfung. Zusammen mit --pid ist mindestens --name oder --started als Schutz gegen PID-Wiederverwendung erforderlich (beide sind möglich). Ohne --pid werden Treffer gelistet und Exit 10 geliefert."
+          "tooltip": "Erwarteter Programmname (--name, wiederholbar), geprüft auf dem offenen Handle.",
+          "help": "Groß-/kleinschreibungsunabhängige Namensprüfung. Kann wiederholt werden, um einen der genannten Namen zu akzeptieren. Zusammen mit --pid ist --name oder --started (nur eine PID) erforderlich. Ohne --pid werden Treffer gelistet und Exit 10 geliefert."
         },
         "started": {
           "label": "Erwartete Startzeit (--started)",
-          "tooltip": "Erwarteter RFC3339-Startzeitpunkt (--started), geprüft auf dem offenen Handle.",
-          "help": "RFC3339- oder RFC3339Nano-Zeitstempel als Schutz gegen PID-Wiederverwendung. Zusammen mit --pid ist mindestens --name oder --started erforderlich (beide sind möglich)."
+          "tooltip": "Erwarteter RFC3339-Startzeitpunkt (--started, nur für eine --pid), geprüft auf dem offenen Handle.",
+          "help": "RFC3339- oder RFC3339Nano-Zeitstempel als Schutz gegen PID-Wiederverwendung. Nur mit einer einzigen --pid zulässig; bei mehreren PIDs --name verwenden."
+        },
+        "path-under": {
+          "label": "Nur im Ordner (--path-under)",
+          "tooltip": "Nur Prozesse beenden, deren Programmdatei in diesem Ordner liegt (--path-under, wiederholbar).",
+          "help": "Ordner, der die Ziele begrenzt; ein Laufwerks- oder Freigabestamm wird auch mit --force abgelehnt. Mit --name ohne --pid wählt er die Ziele selbst. Prozesse außerhalb werden als skipped-path gemeldet."
+        },
+        "cmdline-contains": {
+          "label": "Text der Befehlszeile (--cmdline-contains)",
+          "tooltip": "Nur Prozesse beenden, deren Befehlszeile diesen Text enthält (--cmdline-contains).",
+          "help": "Text, den die Befehlszeile enthalten muss, ohne Beachtung der Großschreibung. Mit --name ohne --pid wählt er die Ziele selbst. Andere Prozesse werden als skipped-cmdline gemeldet."
         },
         "tree": {
           "label": "Nachkommen beenden (--tree)",
@@ -1900,8 +2081,18 @@
         },
         "wait": {
           "label": "Wartezeit (--wait)",
-          "tooltip": "Wartezeit auf sanftes Schließen (--wait, 100ms..60s, Vorgabe 3s).",
-          "help": "Dauer nach WM_CLOSE, bevor laufende Prozesse gemeldet oder erzwungen beendet werden."
+          "tooltip": "Wartezeit auf sanftes Schließen (--wait [<dur>], 100ms..60s; ohne Wert = 5s, weggelassen = 3s).",
+          "help": "Dauer nach WM_CLOSE, bevor laufende Prozesse gemeldet oder erzwungen beendet werden. Ohne Wert gilt 5s, mit Dauer 100ms..60s, ohne Schalter 3s."
+        },
+        "settle": {
+          "label": "Abklingzeit (--settle)",
+          "tooltip": "Unterbrechbare Wartezeit nach dem Beenden (--settle <dur>, 0..60s).",
+          "help": "Optionale Dauer (0 bis 60s) einmalig nach dem Ende der Ziele, damit Ports oder Dateihandles freigegeben werden. Bei --dry-run übersprungen."
+        },
+        "allow-missing": {
+          "label": "Fehlende PIDs erlauben (--allow-missing)",
+          "tooltip": "Fehlende oder bereits beendete PIDs als already-gone statt als Fehler behandeln (--allow-missing).",
+          "help": "Fehlende oder bereits beendete Ziel-PIDs erscheinen als already-gone in results[] und erlauben Exit 0, wenn kein anderes Ziel fehlschlug oder abgelehnt wurde."
         }
       }
     },
@@ -2028,7 +2219,22 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Prüfen Sie eine erstellte Prüfsummenliste mit derselben Auswahl. Namen sind relativ zum gemeinsamen übergeordneten Ordner je Volume."
+          "help": "Prüfen Sie eine erstellte Prüfsummenliste mit derselben Auswahl. Namen sind relativ zum gemeinsamen übergeordneten Ordner je Volume. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
+        },
+        "skip-online-only": {
+          "label": "Nur-online-Dateien auslassen (--skip-online-only)",
+          "tooltip": "Nur online vorhandene Cloud-Dateien nicht öffnen (--skip-online-only).",
+          "help": "Öffnet Cloud-Dateien nicht, deren Daten nicht auf diesem Datenträger liegen, sodass nichts heruntergeladen wird; sie werden aufgelistet und der Lauf endet unvollständig. Eine direkt genannte Datei wird trotzdem gelesen."
+        },
+        "expect-from": {
+          "label": "Erwartete Summen aus Datei (--expect-from)",
+          "tooltip": "Erwartete Werte aus einer Datei (--expect-from).",
+          "help": "Vergleicht jede Datei mit einer Zeile \"<Prüfsumme>  <Pfad>\" dieser Datei (- ist die Standardeingabe). Eine Abweichung, eine fehlende Datei oder eine Datei ohne Zeile ergibt einen Exitcode ungleich null."
+        },
+        "eol": {
+          "label": "Zeilenenden (--eol)",
+          "tooltip": "CRLF als LF hashen (--eol).",
+          "help": "Mit --eol lf wird jedes CRLF-Paar als LF gehasht. Ohne die Option gilt die Summe der Bytes auf dem Datenträger."
         }
       }
     },
@@ -2113,6 +2319,11 @@
           "label": "Zeilenumbrüche unverändert (--literal-newlines)",
           "tooltip": "Die Zeilenumbrüche des neuen Textes genau wie angegeben schreiben (--literal-newlines).",
           "help": "Nichts wird umgewandelt oder ergänzt. Nicht für Regex-Ersetzung, --delete-lines oder --plan."
+        },
+        "summary": {
+          "label": "Nur Zähler (--summary)",
+          "tooltip": "Geänderte Zeilen nicht ausgeben (--summary).",
+          "help": "Die Antwort nennt jede Datei und ihre Zähler ohne den Text davor und danach. Auch --no-hunks geschrieben."
         }
       }
     },
@@ -2162,6 +2373,11 @@
           "label": "Zeichenkodierung (--encoding)",
           "tooltip": "Zeichenkodierung (--encoding).",
           "help": "Liest die Dateien in dieser Kodierung, etwa utf-8 oder windows-1251; Standard ist die automatische Erkennung."
+        },
+        "skip-online-only": {
+          "label": "Nur-online-Dateien auslassen (--skip-online-only)",
+          "tooltip": "Nur online vorhandene Cloud-Dateien nicht öffnen (--skip-online-only).",
+          "help": "Öffnet Cloud-Dateien nicht, deren Daten nicht auf diesem Datenträger liegen, sodass nichts heruntergeladen wird; sie werden aufgelistet und der Lauf endet unvollständig. Eine direkt genannte Datei wird trotzdem gelesen."
         }
       }
     },
@@ -2212,15 +2428,60 @@
           "tooltip": "Zeilenenden so lassen, wie sie in der Datei sind.",
           "help": "Behält CRLF, LF und CR im Text so, wie sie in der Datei stehen."
         },
+        "if-exists": {
+          "label": "Fehlende Datei ist kein Fehler (--if-exists)",
+          "tooltip": "Eine fehlende Datei erhält eine Zeile, Exit-Code 0 (--if-exists).",
+          "help": "Eine fehlende Datei wird mit exists: false und status: missing statt mit Exit-Code 11 beantwortet; eine nicht lesbare Datei bleibt ein Fehler. Auch als --allow-missing."
+        },
+        "include-stat": {
+          "label": "Zeit und Art (--include-stat)",
+          "tooltip": "modTime und kind in die Antwort aufnehmen (--include-stat).",
+          "help": "Ergänzt je gelesener Datei neben der Größe den Zeitpunkt der letzten Änderung (modTime) und die Art (kind)."
+        },
         "only": {
           "label": "Nur Text oder Zeilen (--only)",
           "tooltip": "Nur den Text oder nur die Zeilen in die JSON-Antwort aufnehmen (--only text|lines).",
           "help": "Die JSON-Antwort enthält die Datei zweimal, als Text und als nummerierte Zeilen. Wählen Sie eines, dann ist sie etwa halb so lang."
         },
+        "from-dir": {
+          "label": "Dateien eines Ordners (--from-dir)",
+          "tooltip": "Alle passenden Dateien unter einem Ordner lesen (--from-dir <dir>).",
+          "help": "Durchläuft den Ordner und liest die Dateien in Pfadreihenfolge nach data.parts. Für mehrere Ordner wiederholen. Nicht zusammen mit Dateipfaden oder --items-from. data.truncated und data.skipped nennen, was ein Limit ausgelassen hat."
+        },
+        "name": {
+          "label": "Namensmuster (--name)",
+          "tooltip": "Nur passende Dateien lesen (--name <glob>).",
+          "help": "Ein Muster wie *.md; für mehrere wiederholen. Nur mit --from-dir."
+        },
+        "exclude-dir": {
+          "label": "Ordner auslassen (--exclude-dir)",
+          "tooltip": "Passende Ordner auslassen (--exclude-dir <glob>).",
+          "help": "Name oder Muster wie node_modules; wiederholbar. Nur mit --from-dir."
+        },
+        "exclude-file": {
+          "label": "Dateien auslassen (--exclude-file)",
+          "tooltip": "Passende Dateien auslassen (--exclude-file <glob>).",
+          "help": "Name oder Muster wie *.log; wiederholbar. Nur mit --from-dir."
+        },
+        "exclude-hidden": {
+          "label": "Versteckte auslassen (--exclude-hidden)",
+          "tooltip": "Versteckte Dateien und Ordner auslassen.",
+          "help": "Dateien und Ordner mit dem Attribut Versteckt werden nicht gelesen. Nur mit --from-dir."
+        },
+        "depth": {
+          "label": "Ordnertiefe (--depth)",
+          "tooltip": "Wie viele Ebenen durchlaufen werden (--depth <N>).",
+          "help": "1 liest nur die Dateien des Ordners selbst; 0 bedeutet ohne Limit. Nur mit --from-dir."
+        },
+        "max-file-bytes": {
+          "label": "Größenlimit je Datei (--max-file-bytes)",
+          "tooltip": "Größere Dateien ablehnen (--max-file-bytes <size>).",
+          "help": "Eine größere Datei steht mit ihrem Fehler in data.parts, die anderen werden gelesen. Nur mit --from-dir."
+        },
         "items-from": {
           "label": "Dateien aus einer Liste (--items-from)",
           "tooltip": "Die Dateinamen aus einer UTF-8-Datei lesen, einen pro Zeile.",
-          "help": "Ein Pfad pro Zeile, UTF-8, für mehr Dateien, als in eine Befehlszeile passen. --lines, --head und --tail gelten für jede Datei der Liste, --max-bytes für alle zusammen."
+          "help": "Ein Pfad pro Zeile, UTF-8, für mehr Dateien, als in eine Befehlszeile passen. --lines, --head und --tail gelten für jede Datei der Liste, --max-bytes für alle zusammen. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         }
       }
     },
@@ -2275,6 +2536,16 @@
           "label": "Eingabe ist base64 (--base64)",
           "tooltip": "Die Eingabe ist base64 der zu schreibenden Bytes.",
           "help": "Dekodiert die Eingabe und schreibt die Bytes unverändert, für binären Inhalt."
+        },
+        "create-parents": {
+          "label": "Fehlende Ordner anlegen (--create-parents)",
+          "tooltip": "Die fehlenden Ordner der Datei anlegen (--create-parents, -p).",
+          "help": "Legt fehlende übergeordnete Ordner an, nachdem alle Ziele geprüft sind. Ohne die Option wird ein fehlender Ordner abgelehnt."
+        },
+        "if-changed": {
+          "label": "Gleiche Dateien überspringen (--if-changed)",
+          "tooltip": "Eine Datei mit denselben Bytes nicht anrühren (--if-changed).",
+          "help": "Eine Datei, die schon genau diese Bytes enthält, wird nicht geschrieben und behält ihre Zeit. Eine Datei mit anderem Inhalt braucht weiterhin --replace."
         },
         "writes-from": {
           "label": "Dateimanifest (--writes-from)",
@@ -2399,6 +2670,11 @@
           "label": "Liste überschreiben (--overwrite)",
           "tooltip": "Vorhandene --list-out-Datei ersetzen (--overwrite).",
           "help": "Erlaubt das Überschreiben einer bestehenden Datei unter --list-out."
+        },
+        "skip-online-only": {
+          "label": "Nur-online-Dateien auslassen (--skip-online-only)",
+          "tooltip": "Nur online vorhandene Cloud-Dateien nicht öffnen (--skip-online-only).",
+          "help": "Öffnet Cloud-Dateien nicht, deren Daten nicht auf diesem Datenträger liegen, sodass nichts heruntergeladen wird; sie werden aufgelistet und der Lauf endet unvollständig. Eine direkt genannte Datei wird trotzdem gelesen."
         }
       }
     },
@@ -2441,13 +2717,23 @@
         },
         "pid": {
           "label": "Auf PID-Ende warten (--pid)",
-          "tooltip": "Auf PID-Ende warten (--pid) (min. 1).",
-          "help": "Wartet, bis der Prozess mit dieser ID endet; mit einer Dateibedingung beendet die zuerst erfüllte das Warten."
+          "tooltip": "Auf PID-Ende warten (--pid, wiederholbar) (min. 1).",
+          "help": "Wartet, bis die angegebenen Prozess-IDs enden; --pid für mehrere Prozesse wiederholen (standardmäßig alle; --any für den ersten). Mit einer Dateibedingung beendet die zuerst erfüllte das Warten."
+        },
+        "any": {
+          "label": "Beliebige PID (--any)",
+          "tooltip": "Mit --pid beenden, sobald eine der angegebenen PIDs endet (--any).",
+          "help": "Bei mehreren --pid-Werten wird erfolgreich beendet, sobald der erste gelistete Prozess endet (oder mit --allow-missing bereits fehlt)."
+        },
+        "all": {
+          "label": "Alle PIDs (--all)",
+          "tooltip": "Mit --pid auf das Ende aller angegebenen PIDs warten (--all, Standard). Mit --contains allein Synonym für --from-start.",
+          "help": "Bei mehreren --pid-Werten wird auf das Ende aller gelisteten Prozesse gewartet (Standard). Mit --contains allein (oder mit einer einzelnen --pid) gilt es abwärtskompatibel als Alias für --from-start."
         },
         "allow-missing": {
           "label": "Fehlende PID als beendet werten (--allow-missing)",
           "tooltip": "Eine PID, die nicht läuft, gilt als bereits beendet (--allow-missing, zusammen mit --pid).",
-          "help": "Mit --pid gilt ein nicht laufender Prozess als schon beendet; standardmäßig ist es ein Fehler."
+          "help": "Mit --pid wird jeder nicht laufende Prozess als already-gone gemeldet statt mit Code 11 abzubrechen."
         },
         "device": {
           "label": "Gerät (--device)",
@@ -2461,8 +2747,8 @@
         },
         "for": {
           "label": "Pause (--for)",
-          "tooltip": "Eine reine Pause ohne Bedingung (--for, ab 1 ms).",
-          "help": "Wartet diese Zeit und endet mit Code 0; ohne Pfad, Bedingung, --timeout und --poll."
+          "tooltip": "Eine reine Pause ohne Bedingung (--for, ab 0 ms).",
+          "help": "Wartet diese Zeit und endet mit Code 0 (0s, 0ms oder 0 kehrt sofort ohne Wartezeit zurück); ohne Pfad, Bedingung, --timeout und --poll."
         },
         "poll": {
           "label": "Abfrageintervall (--poll)",
@@ -2488,6 +2774,16 @@
           "label": "Prüf-Zeitlimit (--probe-timeout)",
           "tooltip": "Zeitlimit je TCP-Verbindungsversuch (min. 1ms).",
           "help": "Begrenzt jede einzelne Prüfung beim Warten auf --port; Standard ist 1s."
+        },
+        "while-pid": {
+          "label": "Prozess beobachten (--while-pid)",
+          "tooltip": "Warten auf den Port beenden, wenn der Prozess endet (--while-pid, mit --port).",
+          "help": "Mit --port endet der Aufruf sofort mit Code 1, wenn der Prozess endet, bevor die Portbedingung erfüllt ist."
+        },
+        "listen-pid": {
+          "label": "Warten, bis PID lauscht (--listen-pid)",
+          "tooltip": "Warten, bis dieser Prozess an einem TCP-Port lauscht (--listen-pid).",
+          "help": "Wartet, bis der Prozess einen lauschenden TCP-Socket besitzt, und meldet den Port; endet sofort mit Code 1, wenn der Prozess vorher endet."
         },
         "url": {
           "label": "Webadresse (--url)",
@@ -2738,6 +3034,11 @@
           "tooltip": "HEAD oder GET. Standard ist HEAD, bei Ablehnung durch den Server GET.",
           "help": "HEAD oder GET. Standard ist HEAD, bei Ablehnung durch den Server GET."
         },
+        "fingerprint": {
+          "label": "Erwarteter Fingerabdruck (--fingerprint)",
+          "tooltip": "Erwarteter SHA-256-Fingerabdruck des Zertifikats (SHA256:<base64> oder Hex).",
+          "help": "Akzeptiert ein selbstsigniertes Zertifikat, dessen SHA-256-Fingerabdruck passt (SHA256:<base64> oder 64 Hex-Zeichen, mit oder ohne Doppelpunkte). Eine Abweichung endet mit Code 1."
+        },
         "timeout": {
           "label": "Zeitlimit (--timeout)",
           "tooltip": "Längste Dauer der gesamten Anfrage.",
@@ -2947,6 +3248,16 @@
           "label": "Listendatei der Elemente (--items-from)",
           "tooltip": "Listendatei der Elemente (--items-from).",
           "help": "Liest eine UTF-8-Liste mit einem Pfad pro Zeile; die Schritte verwenden sie als {items}."
+        },
+        "jsonl": {
+          "label": "Schritte aus JSONL (--jsonl)",
+          "tooltip": "Ein JSON-Schrittobjekt pro Zeile aus Datei oder stdin (-) lesen.",
+          "help": "Liest UTF-8-JSON-Lines wie {\"id\":\"clean\",\"args\":[\"delete\",\"stage\",\"--allow-missing\"]} ohne Shell-Quoting. Nicht mit Inline-Schritten, --stdin oder --file kombinierbar."
+        },
+        "max-step-data": {
+          "label": "Schrittdaten-Limit (--max-step-data)",
+          "tooltip": "Byte-Budget für eingebettete Schrittdaten (z. B. 16KB oder 1MB).",
+          "help": "Setzt das gemeinsame Byte-Budget für eingebettete Schrittdaten (1B bis 64MB) und aktiviert --with-data, sofern nicht ausdrücklich deaktiviert."
         }
       }
     },
@@ -3032,7 +3343,7 @@
         "items-from": {
           "label": "Liste der Elemente (--items-from)",
           "tooltip": "Liest die Elemente aus einer UTF-8-Datei, ein Pfad pro Zeile.",
-          "help": "Erstellt einen Container pro Ziel. Geben Sie für einen anderen Speicherort einen vorhandenen Ordner an."
+          "help": "Erstellt einen Container pro Ziel. Geben Sie für einen anderen Speicherort einen vorhandenen Ordner an. Mit - statt einer Datei wird die Liste von der Standardeingabe gelesen."
         }
       }
     },
@@ -3969,7 +4280,21 @@
         "program": {
           "label": "Programmname",
           "tooltip": "Ein Name wie git oder python.exe.",
-          "help": "Der gesuchte Programmname ohne Ordner. Ohne Angabe wird der Suchpfad selbst gezeigt."
+          "help": "Die Programmnamen ohne Ordner. Mehrere Namen werden einzeln beantwortet. Ohne Namen wird der Suchpfad selbst aufgelistet."
+        }
+      }
+    },
+    "query.neighbors": {
+      "short": "Listet den IPv4- und IPv6-Nachbarcache (ARP/ND) mit Adresse, MAC, Status und Schnittstelle auf.",
+      "summary": "IPv4- und IPv6-Nachbartabelle (ARP/ND) des Betriebssystems auflisten: Adresse, MAC, Status und Schnittstelle, optional nach IP-Adresse gefiltert.",
+      "whatItDoes": "Liest den lokalen IPv4- und IPv6-Nachbarcache direkt aus Windows, ohne Netzwerkverkehr zu senden oder Administratorrechte zu benötigen. Eine oder mehrere IP-Adressen schränken die Ausgabe auf passende Einträge ein.",
+      "whenToUse": "Um zwischengespeicherte MAC-Adressen und Nachbarzustände für lokale Hosts oder Gateways zu prüfen. Für Programme --json angeben.",
+      "whatItChanges": "Liest nur. Sendet keinen Datenverkehr und ändert keine Netzwerkeinstellung.",
+      "params": {
+        "ip": {
+          "label": "IP-Adresse",
+          "tooltip": "Eine IPv4- oder IPv6-Adresse wie 192.168.1.1 oder fe80::1.",
+          "help": "Optionale IPv4- oder IPv6-Adressen zum Abgleich mit der Nachbartabelle. IPv6-Adressen dürfen einen Zonenindex oder Schnittstellenalias enthalten. Ohne Angabe werden alle Einträge aufgelistet."
         }
       }
     },
@@ -4174,7 +4499,7 @@
     "task.register": {
       "short": "Registriert eine geplante Aufgabe für Sie.",
       "summary": "Eine geplante Aufgabe registrieren, die ein Programm täglich oder bei der Anmeldung startet, mit Vorschau.",
-      "whatItDoes": "Fügt der Windows-Aufgabenplanung eine Aufgabe hinzu. Die Aufgabe läuft unter Ihrem Konto, nur solange Sie angemeldet sind, ohne erhöhte Rechte; es wird kein Kennwort verlangt. Eine vorhandene Aufgabe wird nur mit --replace ersetzt.",
+      "whatItDoes": "Fügt der Windows-Aufgabenplanung eine Aufgabe hinzu. Die Aufgabe läuft unter Ihrem Konto, nur solange Sie angemeldet sind, ohne gespeichertes Kennwort; standardmäßig ohne erhöhte Rechte, sofern Sie --run-level highest nicht aus einer erhöhten Konsole angeben. Eine vorhandene Aufgabe wird nur mit --replace ersetzt.",
       "whenToUse": "Verwenden Sie es, um ein Skript oder Programm ohne die Planungswerkzeuge von Windows einzuplanen. Sehen Sie sich die Aufgabe zuerst mit --dry-run an.",
       "whatItChanges": "Es fügt eine geplante Aufgabe hinzu oder überschreibt mit --replace eine vorhandene. `filedo undo` entfernt die neue Aufgabe oder stellt die frühere wieder her, solange die Aufgabe nicht geändert wurde. Eine ersetzte Aufgabe mit gespeichertem Kennwort braucht --permanent. Mit --dry-run ändert sich nichts.",
       "params": {
@@ -4188,6 +4513,11 @@
           "tooltip": "Jeden Tag zu dieser Zeit starten.",
           "help": "Ortszeit als HH:mm, zum Beispiel 03:30. Geben Sie entweder dies oder --logon an."
         },
+        "days": {
+          "label": "An Wochentagen (--days)",
+          "tooltip": "Wöchentlich starten, nur an diesen Tagen.",
+          "help": "Kommaliste wie sunday oder mon,thu. Zusammen mit --daily, das die Zeit angibt."
+        },
         "logon": {
           "label": "Bei Anmeldung (--logon)",
           "tooltip": "Starten, wenn Sie sich anmelden.",
@@ -4197,6 +4527,66 @@
           "label": "Starten in (--start-in)",
           "tooltip": "Ordner, in dem das Programm startet.",
           "help": "Ein relativer Ordner gilt ab dem aktuellen Ordner."
+        },
+        "start-when-available": {
+          "label": "Bei Verfügbarkeit starten (--start-when-available)",
+          "tooltip": "Die Aufgabe nach einem verpassten Start sobald wie möglich ausführen.",
+          "help": "Schreibt StartWhenAvailable=true in die Aufgabeneinstellungen."
+        },
+        "time-limit": {
+          "label": "Zeitlimit (--time-limit)",
+          "tooltip": "Maximale Laufzeit der Aufgabe oder 0 ohne Limit.",
+          "help": "Go-Dauer in ganzen Sekunden, zum Beispiel 30m, 1h oder 1h30m. 0 oder 0s schreibt PT0S (unbegrenzt)."
+        },
+        "priority": {
+          "label": "Priorität (--priority)",
+          "tooltip": "Priorität der Aufgabenplanung von 0 (höchste) bis 10 (niedrigste).",
+          "help": "Ganze Zahl 0..10. Ohne Angabe verwendet die Windows-Aufgabenplanung 7."
+        },
+        "description": {
+          "label": "Beschreibung (--description)",
+          "tooltip": "Lesbare Beschreibung in der Aufgabe.",
+          "help": "Wird XML-maskiert nach RegistrationInfo/Description geschrieben. Ungültige XML-Steuerzeichen werden abgelehnt."
+        },
+        "run-level": {
+          "label": "Ausführungsebene (--run-level)",
+          "tooltip": "Mit eingeschränkten (Standard) oder höchsten verfügbaren Rechten ausführen.",
+          "help": "Akzeptiert limited (LeastPrivilege) oder highest (HighestAvailable). Außerhalb von --dry-run lehnt highest mit Code 12 ab, wenn die Konsole nicht erhöht läuft."
+        },
+        "run-only-if-idle": {
+          "label": "Nur im Leerlauf (--run-only-if-idle)",
+          "tooltip": "Die Aufgabe nur starten, während der Computer im Leerlauf ist.",
+          "help": "Schreibt RunOnlyIfIdle=true in die Aufgabeneinstellungen."
+        },
+        "idle-duration": {
+          "label": "Leerlaufdauer (--idle-duration)",
+          "tooltip": "Wie lange der Computer vor dem Start im Leerlauf sein muss.",
+          "help": "Positive Go-Dauer in ganzen Sekunden, etwa 10m oder 1h."
+        },
+        "idle-wait": {
+          "label": "Wartezeit auf Leerlauf (--idle-wait)",
+          "tooltip": "Wie lange auf den Leerlauf gewartet wird.",
+          "help": "Go-Dauer in ganzen Sekunden, etwa 23h. 0 oder 0s schreibt PT0S."
+        },
+        "stop-on-idle-end": {
+          "label": "Bei Leerlaufende beenden (--stop-on-idle-end)",
+          "tooltip": "Die Aufgabe beenden, wenn der Leerlauf endet.",
+          "help": "Schreibt StopOnIdleEnd=true. Nicht zusammen mit --no-stop-on-idle-end angeben."
+        },
+        "no-stop-on-idle-end": {
+          "label": "Nach Leerlaufende weiterlaufen (--no-stop-on-idle-end)",
+          "tooltip": "Die Aufgabe läuft weiter, wenn der Leerlauf endet.",
+          "help": "Schreibt StopOnIdleEnd=false. Nicht zusammen mit --stop-on-idle-end angeben."
+        },
+        "restart-on-idle": {
+          "label": "Bei Leerlauf neu starten (--restart-on-idle)",
+          "tooltip": "Die Aufgabe erneut starten, wenn der Computer wieder im Leerlauf ist.",
+          "help": "Schreibt RestartOnIdle=true. Nicht zusammen mit --no-restart-on-idle angeben."
+        },
+        "no-restart-on-idle": {
+          "label": "Kein Neustart bei Leerlauf (--no-restart-on-idle)",
+          "tooltip": "Die Aufgabe bei erneutem Leerlauf nicht wieder starten.",
+          "help": "Schreibt RestartOnIdle=false. Nicht zusammen mit --restart-on-idle angeben."
         },
         "replace": {
           "label": "Ersetzen (--replace)",
@@ -4544,6 +4934,194 @@
           "label": "Freigeben (--off)",
           "tooltip": "Das Anhalten aufheben statt es zu setzen.",
           "help": "Gibt die angehaltene Warteschlange frei, sodass ihr nächster Auftrag startet."
+        }
+      }
+    },
+    "app.exchange_status": {
+      "short": "Meldet, ob in FileDO Commander ein Austauschkonto eingerichtet ist.",
+      "summary": "Status, Server und aktive Funktionen des Austauschkontos von FileDO Commander offline melden.",
+      "whatItDoes": "Startet FileDO Commander ohne Fenster und ohne Netzwerkanfrage und meldet, ob ein Austauschkonto eingerichtet ist, seinen Zustand (not-configured, stopped oder sign-in-again), die konfigurierte Serveradresse host:port sowie aktive Funktionen wie commands und clipboard. Gibt niemals Kontoname, Login, Geräte-ID, Schlüssel, Token oder Zertifikatsfingerabdruck zurück.",
+      "whenToUse": "In Skripten oder Agenten, um den Austauschkontostatus von FileDO Commander ohne Fenster zu prüfen.",
+      "whatItChanges": "Es liest nur. Es ändert nichts (außer --result schreibt das Datenobjekt in eine Datei).",
+      "params": {
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad zu einer UTF-8-JSON-Datei, in die das data-Objekt atomar geschrieben wird."
+        }
+      }
+    },
+    "app.exchange_sign-in": {
+      "short": "Meldet FileDO Commander über eine Geheimnisdatei an einem Austauschkonto an.",
+      "summary": "FileDO Commander ohne Fenster an einem Austauschkonto anmelden oder eines registrieren.",
+      "whatItDoes": "Startet FileDO Commander ohne Fenster für die Anmeldung mit --server oder --connection-file und einem einmalig aus --secret-file gelesenen Geheimnis (oder zur Registrierung bei Einladungszeichenfolge bzw. --invitation-word-file). Prüft das Serverzertifikat, bevor Zugangsdaten gesendet werden, und löscht die Puffer direkt nach der Nutzung.",
+      "whenToUse": "Für die unbeaufsichtigte Einrichtung des Austauschkontos von FileDO Commander mit denselben Optionen und Exit-Codes wie Share Manager.",
+      "whatItChanges": "Speichert den lokalen Geräteeintrag und Schlüssel in FileDO Commander und registriert dieses Gerät beim Austauschserver.",
+      "params": {
+        "server": {
+          "label": "Serveradresse (--server)",
+          "tooltip": "Adresse des Austauschservers als host:port (erfordert --login).",
+          "help": "Adresse des Austauschservers in der Form host:port. Nicht zusammen mit --connection-file; erfordert --login."
+        },
+        "connection-file": {
+          "label": "Verbindungsdatei (--connection-file)",
+          "tooltip": "UTF-8-Datei mit einer Austausch-Verbindungszeichenfolge.",
+          "help": "Pfad zu einer UTF-8-Datei mit einer Verbindungszeichenfolge. Eine Einladung registriert ein neues Konto. Nicht zusammen mit --server."
+        },
+        "login": {
+          "label": "Kontologin (--login)",
+          "tooltip": "Anmeldename des Austauschkontos.",
+          "help": "Anmeldename des Kontos. Erforderlich mit --server; optional, wenn die Verbindungszeichenfolge ihn bereits enthält."
+        },
+        "secret-file": {
+          "label": "Geheimnisdatei (--secret-file)",
+          "tooltip": "UTF-8-Datei mit Passwort oder Einmalcode.",
+          "help": "Pfad zu einer UTF-8-Datei mit dem Kontopasswort oder (mit --code) einem Einmalcode zur Kopplung. Wird einmal gelesen, danach gelöscht und niemals protokolliert oder zurückgegeben."
+        },
+        "code": {
+          "label": "Kopplungscode (--code)",
+          "tooltip": "--secret-file als Einmalcode zur Kopplung behandeln.",
+          "help": "Wenn gesetzt, wird der Inhalt von --secret-file als Einmalcode eines anderen Geräts statt als Passwort verwendet. Nicht zusammen mit --invitation-word-file."
+        },
+        "invitation-word-file": {
+          "label": "Einladungswortdatei (--invitation-word-file)",
+          "tooltip": "UTF-8-Datei mit dem gemeinsamen Einladungswort.",
+          "help": "Pfad zu einer UTF-8-Datei mit dem gemeinsamen Einladungswort für die Registrierung eines neuen Kontos. Wird einmal gelesen, danach gelöscht und niemals protokolliert oder zurückgegeben. Nicht zusammen mit --code."
+        },
+        "fingerprint": {
+          "label": "Zertifikatsfingerabdruck (--fingerprint)",
+          "tooltip": "Erwarteter Fingerabdruck des Serverzertifikats (SHA256:..).",
+          "help": "Kanonischer SHA256:..-Fingerabdruck des Serverzertifikats, um ein selbstsigniertes Zertifikat vor dem Senden von Zugangsdaten zu prüfen."
+        },
+        "device-name": {
+          "label": "Gerätename (--device-name)",
+          "tooltip": "Name dieses Geräts im Austauschkonto.",
+          "help": "Optionaler Anzeigename dieses PCs in der Geräteliste des Austauschkontos."
+        },
+        "replace": {
+          "label": "Vorhandenes Konto ersetzen (--replace)",
+          "tooltip": "Vor der Anmeldung von einem anderen Konto abmelden.",
+          "help": "Erlaubt das Ersetzen eines bereits eingerichteten Austauschkontos mit anderem Server oder Login, indem der vorherige Eintrag zuerst abgemeldet wird."
+        },
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad zu einer UTF-8-JSON-Datei, in die das data-Objekt atomar geschrieben wird."
+        }
+      }
+    },
+    "app.exchange_sign-out": {
+      "short": "Meldet FileDO Commander vom Austauschkonto ab.",
+      "summary": "Ordnerfreigaben aufheben, Berechtigungen löschen und FileDO Commander abmelden.",
+      "whatItDoes": "Startet FileDO Commander ohne Fenster, um freigegebene Ordner zu entpublizieren, Berechtigungen zu löschen, die Austauschverbindung zu stoppen und das Konto abzumelden. Erfordert --yes. Liefert outcome signed-out oder none sowie serverTold.",
+      "whenToUse": "In Skripten oder Agenten, um das Austauschkonto von FileDO Commander ohne Fenster zu trennen und zu entfernen.",
+      "whatItChanges": "Entfernt den lokalen Eintrag und die Schlüssel, löscht Berechtigungen, hebt Ordnerfreigaben auf und widerruft dieses Gerät auf dem Server, sofern erreichbar.",
+      "params": {
+        "yes": {
+          "label": "Abmeldung bestätigen (--yes)",
+          "tooltip": "Erforderliche Bestätigung für die Abmeldung.",
+          "help": "Bestätigt die Abmeldung vom Austauschkonto von FileDO Commander. Eine erneute Anmeldung erfordert das Passwort oder einen Kopplungscode."
+        },
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad zu einer UTF-8-JSON-Datei, in die das data-Objekt atomar geschrieben wird."
+        }
+      }
+    },
+    "app.exchange_link": {
+      "short": "Verbindet ein Gerät per Einmaldatei mit Ihrem Austauschkonto.",
+      "summary": "Diesen Computer und ein anderes Gerät über eine einmalige Verknüpfungsdatei verbinden.",
+      "whatItDoes": "Mit --out schreibt FileDO Commander eine einmalige, nur für Sie lesbare Verknüpfungsdatei und wartet, bis das andere Gerät beitritt oder der Link abläuft; danach wird die Datei entfernt. Mit --from wird dieser Computer mit einer solchen Datei oder einem Bild ihres QR-Codes verknüpft.",
+      "whenToUse": "Zum Verknüpfen eines Geräts aus einem Skript, ohne ein Fenster zu öffnen.",
+      "whatItChanges": "Fügt ein Gerät zu den verknüpften Geräten hinzu; --from meldet einen nicht angemeldeten Computer auch beim Konto an.",
+      "params": {
+        "out": {
+          "label": "Verknüpfungsdatei erstellen (--out)",
+          "tooltip": "Einmalige Verknüpfungsdatei schreiben und warten.",
+          "help": "Pfad der Verknüpfungsdatei für das andere Gerät. Das Programm läuft, bis das Gerät beitritt oder der Link abläuft."
+        },
+        "overwrite": {
+          "label": "Überschreiben (--overwrite)",
+          "tooltip": "Vorhandene --out-Datei ersetzen.",
+          "help": "Ohne diese Option wird eine vorhandene Datei nie ersetzt."
+        },
+        "from": {
+          "label": "Verknüpfungsdatei (--from)",
+          "tooltip": "Diesen Computer mit einer Verknüpfungsdatei verknüpfen.",
+          "help": "Eine auf einem verknüpften Gerät erstellte Datei oder ein Bild ihres QR-Codes."
+        },
+        "device-name": {
+          "label": "Gerätename (--device-name)",
+          "tooltip": "Name, den Ihre anderen Geräte sehen.",
+          "help": "Optionaler Name dieses Computers, zusammen mit --from."
+        },
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad einer UTF-8-JSON-Datei, die das data-Objekt atomar erhält."
+        }
+      }
+    },
+    "app.exchange_devices": {
+      "short": "Zeigt Ihre Geräte und welche davon verknüpft sind.",
+      "summary": "Die Geräte des Austauschkontos auflisten und welche davon mit diesem Computer verknüpft sind.",
+      "whatItDoes": "Fragt bei FileDO Commander die Geräte des Kontos ab und liefert je Gerät id, Name, Kategorie und ob es online ist. Ohne angemeldetes Konto ist die Liste leer.",
+      "whenToUse": "Um eine Geräte-id zu finden oder aus einem Skript zu prüfen, welche Geräte verknüpft sind.",
+      "whatItChanges": "Nichts.",
+      "params": {
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad einer UTF-8-JSON-Datei, die das data-Objekt atomar erhält."
+        }
+      }
+    },
+    "app.exchange_device-remove": {
+      "short": "Entfernt ein Gerät aus den verknüpften Geräten.",
+      "summary": "Ein Gerät aus den verknüpften Geräten Ihres Kontos entfernen.",
+      "whatItDoes": "Startet FileDO Commander ohne Fenster und entfernt ein Gerät aus den verknüpften Geräten. Erfordert --device und --yes.",
+      "whenToUse": "Wenn ein Gerät verloren oder verkauft ist oder Sie ihm nicht mehr vertrauen.",
+      "whatItChanges": "Das entfernte Gerät kann die Dateien Ihrer verknüpften Geräte nicht mehr öffnen oder sie steuern, bis es erneut verknüpft wird.",
+      "params": {
+        "device": {
+          "label": "Geräte-id (--device)",
+          "tooltip": "Welches Gerät entfernt wird.",
+          "help": "Die id aus exchange devices."
+        },
+        "yes": {
+          "label": "Entfernen bestätigen (--yes)",
+          "tooltip": "Erforderliche Bestätigung.",
+          "help": "Bestätigt, dass das Gerät aus den verknüpften Geräten entfernt werden soll."
+        },
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad einer UTF-8-JSON-Datei, die das data-Objekt atomar erhält."
+        }
+      }
+    },
+    "app.exchange_mode": {
+      "short": "Schaltet den lokalen Zugriffsmodus zwischen Persönlich und Streng um.",
+      "summary": "Den lokalen Ziel-Zugriffsmodus dieses PCs zwischen personal und strict umschalten.",
+      "whatItDoes": "Startet FileDO Commander ohne Fenster und schaltet einen verknüpften PC lokal zwischen persönlichem und strengem Modus um. Die Erweiterung auf personal erfordert --yes. Schreibt die Änderung und die Aufrufer-PID in das Protokoll der letzten Anfragen.",
+      "whenToUse": "Wenn Sie den gespeicherten Befehlsschalter, Berechtigungen und Rückfragen ohne Trennen der Verknüpfung wiederherstellen oder zum persönlichen Modus zurückkehren möchten.",
+      "whatItChanges": "Ändert nur die lokale Zugriffsmodus-Einstellung auf diesem PC. Gespeicherte Berechtigungen und Rückfragen bleiben erhalten. Wird niemals aus der Ferne ausgeführt.",
+      "params": {
+        "mode": {
+          "label": "Zugriffsmodus (personal|strict)",
+          "tooltip": "Ziel-Zugriffsmodus: personal oder strict.",
+          "help": "Wählen Sie personal, damit verknüpfte Geräte ohne Nachfragen arbeiten, oder strict, um gespeicherte Berechtigungen und Rückfragen wiederherzustellen."
+        },
+        "yes": {
+          "label": "Änderung bestätigen (--yes)",
+          "tooltip": "Erforderlich beim Wechsel zu personal.",
+          "help": "Bestätigt das Umschalten dieses PCs in den persönlichen Modus."
+        },
+        "result": {
+          "label": "Ergebnisdatei (--result)",
+          "tooltip": "Das zurückgegebene data-Objekt in diese UTF-8-JSON-Datei schreiben.",
+          "help": "Optionaler Pfad einer UTF-8-JSON-Datei, die das data-Objekt atomar erhält."
         }
       }
     },

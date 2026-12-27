@@ -11,6 +11,7 @@ import (
 const (
 	// Remove reasons.
 	ReasonOlderThan         = "older-than"
+	ReasonOverFileCap       = "over-file-cap"
 	ReasonOverSizeCap       = "over-size-cap"
 	ReasonExceedsKeepNewest = "exceeds-keep-newest"
 
@@ -19,6 +20,7 @@ const (
 	ReasonExcluded      = "excluded"
 	ReasonKeepNewest    = "keep-newest"
 	ReasonWithinAge     = "within-age"
+	ReasonWithinFileCap = "within-file-cap"
 	ReasonWithinSizeCap = "within-size-cap"
 	ReasonWithinRules   = "within-rules"
 	ReasonNotDated      = "not-dated"
@@ -106,7 +108,7 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 
 	items := make([]Item, len(scan.Items))
 	copy(items, scan.Items)
-	sortItemsNewestFirst(items)
+	sortItems(items, policy.Sort)
 
 	pinSet := normalizePinSet(policy.PinNames)
 	eligible := make([]Item, 0, len(items))
@@ -153,7 +155,7 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 	}
 
 	candidates := make([]Item, 0)
-	if policy.HasKeepNewest && !policy.HasOlderThan && !policy.HasMaxSize {
+	if policy.HasKeepNewest && !policy.HasOlderThan && !policy.HasMaxSize && !policy.HasMaxFiles {
 		for _, it := range unprotected {
 			it.RemoveReason = ReasonExceedsKeepNewest
 			it.Reason = ReasonExceedsKeepNewest
@@ -174,6 +176,28 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 				continue
 			}
 			survivors = append(survivors, it)
+		}
+	}
+
+	if policy.HasMaxFiles {
+		keptCount := len(kept) + len(survivors)
+		if keptCount > policy.MaxFiles {
+			evict := make([]bool, len(survivors))
+			for i := len(survivors) - 1; i >= 0 && keptCount > policy.MaxFiles; i-- {
+				evict[i] = true
+				keptCount--
+			}
+			remaining := make([]Item, 0, len(survivors))
+			for i, it := range survivors {
+				if evict[i] {
+					it.RemoveReason = ReasonOverFileCap
+					it.Reason = ReasonOverFileCap
+					candidates = append(candidates, it)
+					continue
+				}
+				remaining = append(remaining, it)
+			}
+			survivors = remaining
 		}
 	}
 
@@ -205,12 +229,26 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 		}
 	}
 
-	survivorReason := ReasonWithinSizeCap
-	switch {
-	case policy.HasOlderThan && policy.HasMaxSize:
-		survivorReason = ReasonWithinRules
-	case policy.HasOlderThan:
-		survivorReason = ReasonWithinAge
+	activeRules := 0
+	if policy.HasOlderThan {
+		activeRules++
+	}
+	if policy.HasMaxFiles {
+		activeRules++
+	}
+	if policy.HasMaxSize {
+		activeRules++
+	}
+	survivorReason := ReasonWithinRules
+	if activeRules == 1 {
+		switch {
+		case policy.HasOlderThan:
+			survivorReason = ReasonWithinAge
+		case policy.HasMaxFiles:
+			survivorReason = ReasonWithinFileCap
+		case policy.HasMaxSize:
+			survivorReason = ReasonWithinSizeCap
+		}
 	}
 	for _, it := range survivors {
 		it.KeepReason = survivorReason
@@ -218,7 +256,7 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 		kept = append(kept, it)
 	}
 
-	sortItemsNewestFirst(candidates)
+	sortItems(candidates, policy.Sort)
 	for _, it := range candidates {
 		if opts.LockChecker != nil {
 			if locked, detail := opts.LockChecker(it); locked {
@@ -238,8 +276,8 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 		plan.Candidates = append(plan.Candidates, it)
 	}
 
-	sortItemsNewestFirst(kept)
-	sortItemsNewestFirst(plan.SkippedLocked)
+	sortItems(kept, policy.Sort)
+	sortItems(plan.SkippedLocked, policy.Sort)
 	plan.Kept = kept
 
 	for _, it := range plan.Candidates {
@@ -249,7 +287,8 @@ func planWithNormalized(scan *ScanResult, policy Policy, normExcludes []string, 
 		plan.KeptBytes += it.SizeBytes
 	}
 	plan.TotalBytes = plan.ReclaimBytes + plan.KeptBytes
-	if policy.HasMaxSize && plan.KeptBytes > policy.MaxSizeBytes {
+	if (policy.HasMaxSize && plan.KeptBytes > policy.MaxSizeBytes) ||
+		(policy.HasMaxFiles && len(plan.Kept) > policy.MaxFiles) {
 		plan.BudgetWarning = true
 	}
 	return plan
@@ -264,6 +303,21 @@ func isPinned(pinSet map[string]struct{}, it Item) bool {
 	}
 	_, ok := pinSet[normalizePattern(it.RelativePath)]
 	return ok
+}
+
+func sortItems(items []Item, mode string) {
+	if mode == SortName {
+		sort.Slice(items, func(i, j int) bool {
+			li := strings.ToLower(items[i].RelativePath)
+			lj := strings.ToLower(items[j].RelativePath)
+			if li != lj {
+				return li > lj
+			}
+			return items[i].RelativePath > items[j].RelativePath
+		})
+		return
+	}
+	sortItemsNewestFirst(items)
 }
 
 func sortItemsNewestFirst(items []Item) {

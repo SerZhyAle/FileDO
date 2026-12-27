@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Self-test for the Store listing tools: the listing sources and build-store-listing-csv.ps1.
 
@@ -545,6 +545,46 @@ Check 'an overall FAIL still blocks despite passing required rows' (-not (Get-Wa
 Check 'an empty report cannot pass' (-not (Get-WackVerdict ([xml]"<REPORT OVERALL_RESULT='PASS'/>")).Passed)
 Check 'optional-only reports cannot pass' (-not (Get-WackVerdict ([xml]("<REPORT OVERALL_RESULT='WARNING'>$optionalFailure</REPORT>"))).Passed)
 Check 'a missing optional result cannot pass' (-not (Get-WackVerdict ([xml]("<REPORT OVERALL_RESULT='WARNING'>$requiredPass<TEST OPTIONAL='TRUE'/></REPORT>"))).Passed)
+
+# FILEDO-1569: Commander Google Drive client credential resolution and no-leakage checks.
+Write-Host 'COMMANDER DRIVE CLIENT' -ForegroundColor Cyan
+$driveTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("fd-drive-client-test-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+New-FileDoDirectory -Path $driveTmp
+try {
+    $goodJson = Join-Path $driveTmp 'filedo-commander-drive-client.json'
+    [System.IO.File]::WriteAllText($goodJson, '{"installed":{"client_id":" JSON-ID-111 ","client_secret":" JSON-SEC-222 "}}', (New-Object System.Text.UTF8Encoding($false)))
+    $badJson = Join-Path $driveTmp 'bad-drive-client.json'
+    [System.IO.File]::WriteAllText($badJson, '{not-json', (New-Object System.Text.UTF8Encoding($false)))
+    $halfJson = Join-Path $driveTmp 'half-drive-client.json'
+    [System.IO.File]::WriteAllText($halfJson, '{"installed":{"client_id":"HALF-ID-333"}}', (New-Object System.Text.UTF8Encoding($false)))
+    $missingJson = Join-Path $driveTmp 'absent.json'
+
+    $r = Resolve-CommanderDriveClient -EnvClientId ' ENV-ID-999 ' -EnvClientSecret ' ENV-SEC-888 ' -JsonPath $goodJson -LegacyClientId 'LEG-ID-777' -LegacyClientSecret 'LEG-SEC-666'
+    Check 'Drive client: env pair wins over JSON and legacy env, trims, and never leaks values' ($r.Configured -and $r.ClientId -ceq 'ENV-ID-999' -and $r.ClientSecret -ceq 'ENV-SEC-888' -and $r.Source -match 'FILEDO_COMMANDER_DRIVE_CLIENT_ID' -and $r.Status -notmatch 'ENV-ID-999|ENV-SEC-888' -and $r.Source -notmatch 'ENV-ID-999|ENV-SEC-888') "$($r.Status)"
+
+    $r = Resolve-CommanderDriveClient -EnvClientId 'HALF-ENV-ID' -EnvClientSecret '' -JsonPath $goodJson -LegacyClientId 'LEG-ID-777' -LegacyClientSecret 'LEG-SEC-666'
+    Check 'Drive client: half-set env falls back to secrets JSON and never leaks values' ($r.Configured -and $r.ClientId -ceq 'JSON-ID-111' -and $r.ClientSecret -ceq 'JSON-SEC-222' -and $r.Source -match 'filedo-commander-drive-client\.json' -and $r.Status -notmatch 'JSON-ID-111|JSON-SEC-222|HALF-ENV-ID') "$($r.Status)"
+
+    $r = Resolve-CommanderDriveClient -EnvClientId '' -EnvClientSecret '' -JsonPath $badJson -LegacyClientId ' LEG-ID-777 ' -LegacyClientSecret ' LEG-SEC-666 '
+    Check 'Drive client: malformed JSON falls back to legacy env vars' ($r.Configured -and $r.ClientId -ceq 'LEG-ID-777' -and $r.ClientSecret -ceq 'LEG-SEC-666' -and $r.Source -match 'CommanderDriveClientId' -and $r.Status -notmatch 'LEG-ID-777|LEG-SEC-666') "$($r.Status)"
+
+    $r = Resolve-CommanderDriveClient -EnvClientId '' -EnvClientSecret '' -JsonPath $halfJson -LegacyClientId '' -LegacyClientSecret ''
+    Check 'Drive client: incomplete JSON without legacy env returns unconfigured in local mode' ((-not $r.Configured) -and $r.ClientId -ceq '' -and $r.ClientSecret -ceq '' -and $r.Status -match 'hidden' -and $r.MissingMessage -match 'FILEDO_COMMANDER_DRIVE_CLIENT_ID' -and $r.MissingMessage -notmatch 'HALF-ID-333') "$($r.Status)"
+
+    $r = Resolve-CommanderDriveClient -EnvClientId '' -EnvClientSecret '' -JsonPath $badJson -LegacyClientId '' -LegacyClientSecret ''
+    Check 'Drive client: malformed JSON without legacy env returns unconfigured in local mode' ((-not $r.Configured) -and $r.Status -match 'Google Drive' -and $r.MissingMessage -match 'filedo-commander-drive-client\.json') "$($r.Status)"
+
+    $r = Resolve-CommanderDriveClient -EnvClientId '' -EnvClientSecret '' -JsonPath $missingJson -LegacyClientId '' -LegacyClientSecret '' -RequireForRelease:$false
+    Check 'Drive client: missing pair is allowed when -RequireForRelease:$false' ((-not $r.Configured) -and $r.Status -match 'hidden' -and [bool]$r.MissingMessage) "$($r.Status)"
+
+    $threw = $false; $errText = ''
+    try { $null = Resolve-CommanderDriveClient -EnvClientId 'LEAK-CHECK-ID' -EnvClientSecret '' -JsonPath $missingJson -LegacyClientId 'LEAK-CHECK-LEG' -LegacyClientSecret '' -RequireForRelease }
+    catch { $threw = $true; $errText = $_.Exception.Message }
+    Check 'Drive client: -RequireForRelease throws naming sources and never leaks half-set values' ($threw -and $errText -match 'FILEDO_COMMANDER_DRIVE_CLIENT_ID' -and $errText -match 'filedo-commander-drive-client\.json' -and $errText -notmatch 'LEAK-CHECK-ID|LEAK-CHECK-LEG') $errText
+} finally {
+    Remove-FileDoItem -Path $driveTmp -Permanent -IgnoreErrors
+}
+
 Write-Host ""
 # CHECK-VERDICT 0.14 item A: a self-check of its own assertions ends in a test verdict line.
 $ran = $script:pass + $script:fail

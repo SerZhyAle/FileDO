@@ -289,8 +289,8 @@ func decideHashPlan(in hashProbeInput) hashPlan {
 }
 
 // planHash evaluates the FILEDO-0625 decision table within the 5 ms budget
-// using cached drive media classification and the already-walked target list
-// (avoiding a second directory walk).
+// using cached drive media classification and min(len(targets), 32) from the
+// already-walked target list (avoiding both a second walk and per-file Stat).
 func planHash(root string, targets []walkFileTarget) hashPlan {
 	return planHashWithBudget(root, targets, time.Now(), adaptiveHashPlannerBudget)
 }
@@ -307,38 +307,14 @@ func planHashWithBudget(root string, targets []walkFileTarget, start time.Time, 
 	if media != OpDriveNVMe {
 		return decideHashPlan(hashProbeInput{Media: media})
 	}
-
-	smallCount, largeCount, ok := probeTargetsHistogram(targets, start, budget)
-	if !ok {
+	if time.Since(start) > budget {
 		return hashPlan{FallbackReason: "probe-budget-exceeded"}
 	}
 
 	return decideHashPlan(hashProbeInput{
 		Media:      media,
-		SmallCount: smallCount,
-		LargeCount: largeCount,
+		SmallCount: min(len(targets), 32),
 	})
-}
-
-func probeTargetsHistogram(targets []walkFileTarget, start time.Time, budget time.Duration) (smallCount, largeCount int, ok bool) {
-	for _, t := range targets {
-		if time.Since(start) > budget {
-			return 0, 0, false
-		}
-		fi, err := os.Stat(t.full)
-		if err != nil || fi.IsDir() {
-			continue
-		}
-		if fi.Size() > adaptiveLargeFileThreshold {
-			largeCount++
-		} else {
-			smallCount++
-		}
-	}
-	if time.Since(start) > budget {
-		return 0, 0, false
-	}
-	return smallCount, largeCount, true
 }
 
 // comparePlan holds the up-front compare strategy selected by planCompare.

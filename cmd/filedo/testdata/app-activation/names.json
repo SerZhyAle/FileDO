@@ -1,0 +1,89 @@
+{
+  "contract": "APP-ACTIVATION",
+  "rules": "section 2 rules 2 and 3; section 7 B; section 13",
+  "note": "Pipe names are given without the \\\\.\\pipe\\ prefix. \"shapes\" bind new products; \"frozen\" names are kept as written, whether or not they match a shape. {session} is the decimal Windows session id, {userSid} the SID string.",
+  "shapes": [
+    {
+      "kind": "mutex",
+      "template": "Local\\{appId}SingleInstance",
+      "values": {
+        "appId": "Example"
+      },
+      "name": "Local\\ExampleSingleInstance"
+    },
+    {
+      "kind": "pipe",
+      "template": "sza-{appId}-single-instance",
+      "values": {
+        "appId": "example"
+      },
+      "name": "sza-example-single-instance"
+    },
+    {
+      "kind": "pipe",
+      "template": "{appId}_Launcher_Pipe",
+      "values": {
+        "appId": "Example"
+      },
+      "name": "Example_Launcher_Pipe"
+    },
+    {
+      "kind": "pipe",
+      "template": "{app}_{purpose}_{userSid}_{session}",
+      "values": {
+        "app": "Example",
+        "purpose": "Launcher",
+        "userSid": "S-1-5-21-1-2-3-1001",
+        "session": 2
+      },
+      "name": "Example_Launcher_S-1-5-21-1-2-3-1001_2"
+    }
+  ],
+  "frozen": [
+    {
+      "product": "cyrflip",
+      "mutex": "Local\\CyrFlipSingleInstance",
+      "pipe": "CyrFlip_Launcher_{userSid}_{session}"
+    },
+    {
+      "product": "streams-win",
+      "mutex": "Local\\StreamsPlayerSingleInstance",
+      "pipe": "sza-streamsplayer-single-instance-s{session}",
+      "note": "A non-default data directory adds -p{hash} to both names."
+    },
+    {
+      "product": "oneclickrunner",
+      "mutex": "OneClickRunner_SingleInstance_Mutex",
+      "pipe": "OneClickRunner_Command_Pipe",
+      "note": "No Local\\ prefix; a mutex name without one is session-local."
+    },
+    {
+      "product": "fms-lite viewer",
+      "mutex": "FastMediaSorterSingleInstanceMutex",
+      "pipe": null,
+      "note": "Activation goes over WM_COPYDATA (section 7 A)."
+    },
+    {
+      "product": "fms-lite Share Manager",
+      "mutex": "FastMediaSorterCompanionSingleInstanceMutex",
+      "pipe": null,
+      "note": "Activation goes over WM_COPYDATA (section 7 A); the viewer reads this mutex name."
+    },
+    {
+      "product": "epub2html",
+      "mutex": "Local\\DocHtmlTranslateSingleInstance",
+      "pipe": "DocHtmlTranslate_Command_{userSid}_{session}"
+    },
+    {
+      "product": "filedo",
+      "mutex": null,
+      "pipe": "FileDO_Commands_{userSid}_{session}",
+      "note": "The APP-COMMANDS pipe."
+    },
+    {
+      "product": "win-suite",
+      "mutex": "Local\\SzaWindowsSuiteSingleInstance",
+      "pipe": "sza-windows-suite-single-instance"
+    }
+  ]
+}

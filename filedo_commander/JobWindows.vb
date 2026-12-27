@@ -100,7 +100,14 @@ Public NotInheritable Class JobDetailsWindow
                                                          sourceArgs:=job.Args)
                                End Sub
         AutomationProperties.SetAutomationId(stopButton, "help:job-stop")
-        Dim buttons = ButtonRow(retry, redo, stopButton, close)
+        ' FILEDO-1641: the details are modal, so they close before the non-modal progress window opens.
+        Dim progressButton = MakeButton(CommanderText.T("details.showProgress", lang), role)
+        progressButton.Visibility = If(JobProgressWindow.Offered(job), Visibility.Visible, Visibility.Collapsed)
+        AddHandler progressButton.Click, Sub()
+                                             w.Close()
+                                             owner.ShowJobProgress(job.RunId)
+                                         End Sub
+        Dim buttons = ButtonRow(retry, redo, progressButton, stopButton, close)
         buttons.Children.Insert(0, CommanderHelp.DialogHelp(w, CommanderHelpContent.JobDetails, lang, role))
         DockPanel.SetDock(buttons, Dock.Bottom)
         layout.Children.Add(buttons)

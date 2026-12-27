@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"filedo/statedir"
 )
 
 // Machine-readable one-line JSON answer for every FileDO console operation
@@ -40,6 +37,7 @@ const (
 	reasonNeedsPerson        = "needs-person"
 	reasonUnsupportedJSON    = "unsupported-json"
 	reasonBadArgument        = "bad-argument"
+	reasonUnknownVerb        = "unknown-verb"
 	reasonCannotUndo         = "cannot-undo"
 	reasonProtectedTarget    = "protected-target"
 	reasonCountMismatch      = "count-mismatch"
@@ -58,6 +56,7 @@ const (
 	reasonMissingBinding     = "missing-binding"
 	reasonNameMismatch       = "name-mismatch"
 	reasonStartTimeMismatch  = "start-time-mismatch"
+	reasonProcessExited      = "process-exited"
 )
 
 var (
@@ -73,13 +72,14 @@ var (
 // outcomeItem is one skipped, failed, kept, damaged, or differing entry
 // reported in the machine-readable answer line.
 type outcomeItem struct {
-	Kind    string       `json:"kind"`
-	Path    string       `json:"path,omitempty"`
-	NewPath string       `json:"newPath,omitempty"`
-	Policy  string       `json:"policy,omitempty"`
-	Reason  string       `json:"reason,omitempty"`
-	Holders []waitHolder `json:"holders,omitempty"`
-	Retries int          `json:"retries,omitempty"`
+	Kind       string       `json:"kind"`
+	Path       string       `json:"path,omitempty"`
+	NewPath    string       `json:"newPath,omitempty"`
+	Policy     string       `json:"policy,omitempty"`
+	Reason     string       `json:"reason,omitempty"`
+	ReasonCode string       `json:"reasonCode,omitempty"`
+	Holders    []waitHolder `json:"holders,omitempty"`
+	Retries    int          `json:"retries,omitempty"`
 }
 
 // outcomeUndo describes whether and how a mutating operation can be undone.
@@ -396,6 +396,30 @@ func machineStatusAndReason(v Verdict, exitCode int, defectReason, failureReason
 	}
 }
 
+// errorReasonToken maps err to FileDO's closed machine reason token (the same
+// vocabulary as machineAnswer.reason and catalog/commands.json reasonCatalog),
+// or "" when err is nil.
+func errorReasonToken(err error) string {
+	if err == nil {
+		return ""
+	}
+	var dest *fdsecDestinationNameError
+	if errors.As(err, &dest) {
+		return fdsecReasonDestinationName
+	}
+	reasonTok := jsonRefusalReason(err)
+	if reasonTok == "" {
+		if details := failureDetails(err); details != nil {
+			if r, ok := details["reason"].(string); ok {
+				reasonTok = r
+			}
+		}
+	}
+	code := failureExitCode(err)
+	_, tok := machineStatusAndReason(VerdictNotProven, code, "", reasonTok, false)
+	return tok
+}
+
 // deriveDefaultNext builds the final structured next-step hint from any
 // verb-recorded hint plus standard retryable/actionable defaults for non-zero
 // endings. Returns nil when no guidance applies.
@@ -459,11 +483,11 @@ func deriveDefaultNext(v Verdict, exitCode int, reason, message string, existing
 		if out.Hint == "" {
 			out.Hint = "Raise --max-bytes <size> or select a subset with --lines, --head, or --tail."
 		}
-	case reason == reasonBadArgument:
+	case reason == reasonBadArgument || reason == reasonUnknownVerb:
 		if out.AllowOption == "" && out.SuggestedCommand == "" && out.Hint == "" {
 			out.SuggestedCommand = "filedo commands --json"
 		}
-	case reason == "target-missing":
+	case reason == "target-missing" || reason == reasonArchiveMissing:
 		if out.Hint == "" {
 			out.Hint = targetMissingHint
 		}
@@ -486,6 +510,44 @@ func emitMachineAnswerFull(command string, v Verdict, exitCode int, defectReason
 	if !jsonOutputMode || jsonAnswerOut == nil {
 		return
 	}
+	ans := newMachineAnswer(command, v, exitCode, defectReason, failureReason, message, numbers, items, moreItems, data, filesLeft, reports, extras)
+	// The encoder writes the line to jsonAnswerOut in one Write; no copy is kept here.
+	ow := &answerWriter{w: jsonAnswerOut}
+	enc := json.NewEncoder(ow)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(ans); err != nil && !ow.started {
+		// Only a marshal error gets here: nothing reached stdout yet, so the fallback
+		// is the one line. A failed write after the start must not add a second line.
+		fallback := machineAnswer{
+			SchemaVersion: SchemaVersion,
+			Command:       ans.Command,
+			Status:        ans.Status,
+			Verdict:       ans.Verdict,
+			ExitCode:      ans.ExitCode,
+			Reason:        ans.Reason,
+			ElapsedMs:     ans.ElapsedMs,
+		}
+		enc = json.NewEncoder(ow)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(fallback)
+	}
+}
+
+// answerWriter records whether the encoder has started to write: a marshal error
+// leaves it false, a failed write after the start leaves it true.
+type answerWriter struct {
+	w       io.Writer
+	started bool
+}
+
+func (a *answerWriter) Write(p []byte) (int, error) {
+	a.started = true
+	return a.w.Write(p)
+}
+
+// newMachineAnswer is the envelope of one ended run: the line a child writes and
+// what a resident process answers without one.
+func newMachineAnswer(command string, v Verdict, exitCode int, defectReason, failureReason, message string, numbers map[string]interface{}, items []outcomeItem, moreItems int, data map[string]interface{}, filesLeft, reports []string, extras machineAnswerExtras) machineAnswer {
 	if strings.TrimSpace(command) == "" {
 		command = "unknown"
 	}
@@ -535,26 +597,7 @@ func emitMachineAnswerFull(command string, v Verdict, exitCode int, defectReason
 			ans.Data = safe
 		}
 	}
-	var b strings.Builder
-	enc := json.NewEncoder(&b)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(ans); err != nil {
-		// Fallback minimal answer so stdout always carries one valid JSON line.
-		fallback := machineAnswer{
-			SchemaVersion: SchemaVersion,
-			Command:       command,
-			Status:        status,
-			Verdict:       string(v),
-			ExitCode:      exitCode,
-			Reason:        reason,
-			ElapsedMs:     elapsedMs,
-		}
-		b.Reset()
-		enc = json.NewEncoder(&b)
-		enc.SetEscapeHTML(false)
-		_ = enc.Encode(fallback)
-	}
-	_, _ = io.WriteString(jsonAnswerOut, b.String())
+	return ans
 }
 
 // resetRunOutcome resets process-wide outcome state for in-process unit tests.
@@ -592,6 +635,11 @@ func recordDeviceInfoOutcome(di DeviceInfo) {
 		runNumber("fileCount", doc.FileCount)
 		runNumber("folderCount", doc.FolderCount)
 	}
+	runSetData(deviceInfoData(doc))
+}
+
+// deviceInfoData is the `data` of the info answer about one device.
+func deviceInfoData(doc DeviceInfoJSON) map[string]interface{} {
 	data := map[string]interface{}{
 		"type":           "device",
 		"path":           doc.Path,
@@ -619,7 +667,7 @@ func recordDeviceInfoOutcome(di DeviceInfo) {
 	if doc.DiskInterface != "" {
 		data["diskInterface"] = doc.DiskInterface
 	}
-	runSetData(data)
+	return data
 }
 
 func recordDriveHealthOutcome(d DriveHealthJSON) {
@@ -646,6 +694,11 @@ func recordFolderInfoOutcome(fi FolderInfo) {
 	runNumber("sizeBytes", fi.Size)
 	runNumber("fileCount", fi.FileCount)
 	runNumber("folderCount", fi.FolderCount)
+	runSetData(folderInfoData(fi))
+}
+
+// folderInfoData is the `data` of the info answer about one folder.
+func folderInfoData(fi FolderInfo) map[string]interface{} {
 	data := map[string]interface{}{
 		"type":         "folder",
 		"path":         fi.Path,
@@ -686,11 +739,16 @@ func recordFolderInfoOutcome(fi FolderInfo) {
 			data["linkTarget"] = fi.LinkTarget
 		}
 	}
-	runSetData(data)
+	return data
 }
 
 func recordFileInfoOutcome(fi FileInfo) {
 	runNumber("sizeBytes", fi.Size)
+	runSetData(fileInfoData(fi))
+}
+
+// fileInfoData is the `data` of the info answer about one file.
+func fileInfoData(fi FileInfo) map[string]interface{} {
 	data := map[string]interface{}{
 		"type":         "file",
 		"path":         fi.Path,
@@ -742,7 +800,7 @@ func recordFileInfoOutcome(fi FileInfo) {
 	if fi.Access != nil {
 		data["access"] = fi.Access
 	}
-	runSetData(data)
+	return data
 }
 
 func recordNetworkInfoOutcome(ni NetworkInfo) {
@@ -781,13 +839,9 @@ func handleHistoryCommandJSON(args []string) error {
 	if err != nil {
 		return err
 	}
-	var history []HistoryEntry
-	if raw, rerr := statedir.ReadFile(historyFile); rerr == nil && len(bytes.TrimSpace(raw)) > 0 {
-		if uerr := json.Unmarshal(raw, &history); uerr != nil {
-			return fmt.Errorf("history.json does not parse: %w", uerr)
-		}
-	} else if rerr != nil && !os.IsNotExist(rerr) {
-		return rerr
+	history, err := readMergedHistory(historyFile)
+	if err != nil {
+		return err
 	}
 	start := len(history) - count
 	if start < 0 {

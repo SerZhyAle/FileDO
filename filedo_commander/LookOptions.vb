@@ -41,6 +41,7 @@ Public NotInheritable Class LookOptions
     Public Const StatusSetting As String = "layout.status"
     Public Const CommandLineSetting As String = "layout.commandLine"
     Public Const FKeysSetting As String = "layout.fkeys"
+    Public Const JobsStripLinesSetting As String = "layout.jobsStripLines"   ' 0 = auto (hide when empty), 1..6 = fixed
     Public Const FlatSetting As String = "layout.flat"
     Public Const ReadoutsPlaceSetting As String = "layout.readouts"       ' "off" | "title" | "status"
     Public Const ReadoutTimeSetting As String = "layout.readouts.time"
@@ -69,6 +70,7 @@ Public NotInheritable Class LookOptions
     Public Property ShowStatus As Boolean = True
     Public Property ShowCommandLine As Boolean = True
     Public Property ShowFKeys As Boolean = True
+    Public Property JobsStripLines As Integer
     Public Property Flat As Boolean
     Public Property ClassicDialogs As Boolean
     Public Property ReadoutsPlace As String = "off"
@@ -117,6 +119,7 @@ Public NotInheritable Class LookOptions
             .ShowStatus = file.GetFlag(StatusSetting, True),
             .ShowCommandLine = file.GetFlag(CommandLineSetting, True),
             .ShowFKeys = file.GetFlag(FKeysSetting, True),
+            .JobsStripLines = CInt(Math.Max(0, Math.Min(CommanderWindow.StripMaxLines, Math.Floor(file.GetNumber(JobsStripLinesSetting, 0))))),
             .Flat = file.GetFlag(FlatSetting, False),
             .ClassicDialogs = file.GetFlag(ClassicDialogsSetting, False),
             .ReadoutsPlace = OneOf(file.GetString(ReadoutsPlaceSetting), "off", "title", "status"),

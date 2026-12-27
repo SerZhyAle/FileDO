@@ -14,19 +14,33 @@ import (
 	"time"
 	"unsafe"
 
+	"filedo/sysfolders"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
 // FileID holds the filesystem-level volume serial number and 64-bit file index,
-// plus basic metadata (size, modTime, isDir, isRegular) obtained in a single handle query.
+// plus basic metadata (size, modTime, changeTime, isDir, isRegular) obtained in a single handle query.
 type FileID struct {
-	VolSerial uint32
-	FileIndex uint64
-	Size      int64
-	ModTime   time.Time
-	IsDir     bool
-	IsRegular bool
+	VolSerial  uint32
+	FileIndex  uint64
+	Size       int64
+	ModTime    time.Time
+	ChangeTime int64 // raw FILE_BASIC_INFO.ChangeTime (100 ns since 1601); 0 when unavailable
+	IsDir      bool
+	IsRegular  bool
+}
+
+// fileBasicInfo is FILE_BASIC_INFO (winbase.h). x/sys/windows names the class
+// but not the struct. The explicit tail keeps the size at 40 bytes on 386 too.
+type fileBasicInfo struct {
+	CreationTime   int64
+	LastAccessTime int64
+	LastWriteTime  int64
+	ChangeTime     int64
+	FileAttributes uint32
+	_              uint32
 }
 
 // FileIDOf opens p with FILE_READ_ATTRIBUTES and reads ByHandleFileInformation in one call,
@@ -61,6 +75,11 @@ func fileIDOfHandle(h windows.Handle, p string) (FileID, error) {
 	fid.ModTime = TimeFromFiletime(info.LastWriteTime)
 	fid.IsDir = info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0
 	fid.IsRegular = info.FileAttributes&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) == 0
+	var basic fileBasicInfo
+	if err := windows.GetFileInformationByHandleEx(h, windows.FileBasicInfo,
+		(*byte)(unsafe.Pointer(&basic)), uint32(unsafe.Sizeof(basic))); err == nil {
+		fid.ChangeTime = basic.ChangeTime
+	}
 	return fid, nil
 }
 
@@ -208,10 +227,7 @@ func lookupLocalSharePath(share string) (string, bool) {
 		return strings.ToUpper(share[:1]) + `:\`, true
 	}
 	if strings.EqualFold(share, "ADMIN$") {
-		if root := os.Getenv("SystemRoot"); root != "" {
-			return root, true
-		}
-		if root := os.Getenv("windir"); root != "" {
+		if root := sysfolders.WindowsDir(); root != "" {
 			return root, true
 		}
 	}

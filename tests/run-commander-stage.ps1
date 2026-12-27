@@ -39,7 +39,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 . (Join-Path $repo 'scripts\filedo-cli.ps1')
 $bin = Join-Path $repo 'dist\bin'
 foreach ($f in 'filedo.exe', 'filedo_commander.exe', 'filedo_win.exe') {
-    if (-not (Test-Path -LiteralPath (Join-Path $bin $f) -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path (Join-Path $bin $f) -PathType Leaf)) {
         Write-Host "run-commander-stage: COULD NOT VERIFY (no dist\bin\$f; run build.ps1 first)" -ForegroundColor Yellow
         exit 2
     }
@@ -49,11 +49,11 @@ $stageScript = $null
 $candidates = [System.Collections.Generic.List[string]]::new()
 if ($env:CLAUDE_PLUGIN_ROOT) { $candidates.Add((Join-Path $env:CLAUDE_PLUGIN_ROOT 'tools\harness\devices\windows-stage.ps1')) }
 $cache = Join-Path $env:USERPROFILE '.claude\plugins\cache\sza-unified-rules\sza'
-$versions = @(if (Test-Path -LiteralPath $cache) { Get-FileDoListing -Path $cache -Type dir | ForEach-Object { [IO.DirectoryInfo]$_ } })
+$versions = @(if (Test-FileDoPath -Path $cache) { Get-FileDoListing -Path $cache -Type dir | ForEach-Object { [IO.DirectoryInfo]$_ } })
 $newest = $versions | Where-Object { $_.Name -match '^\d+(\.\d+)+$' } | Sort-Object { [version]$_.Name } | Select-Object -Last 1
 if ($newest) { $candidates.Add((Join-Path $newest.FullName 'tools\harness\devices\windows-stage.ps1')) }
 $candidates.Add('P:\WEB\sza-unified-rules\tools\harness\devices\windows-stage.ps1')
-foreach ($c in $candidates) { if (Test-Path -LiteralPath $c) { $stageScript = $c; break } }
+foreach ($c in $candidates) { if (Test-FileDoPath -Path $c) { $stageScript = $c; break } }
 if (-not $stageScript) {
     Write-Host 'run-commander-stage: COULD NOT VERIFY (windows-stage.ps1 not found in the sza plugin or the canon checkout)' -ForegroundColor Yellow
     exit 2
@@ -67,22 +67,22 @@ $pushList = @(
     'filedo_commander\KeySchemes.vb', 'filedo_commander\CommanderActions.vb', 'filedo_commander\ActionTexts.vb', 'filedo_commander\CommanderText.vb'
 )
 # the starter column add-ons ship beside the exe, and a self-test row reads their manifests there
-if (Test-Path -LiteralPath (Join-Path $bin 'addons') -PathType Container) { $pushList += 'dist\bin\addons' }
+if (Test-FileDoPath -Path (Join-Path $bin 'addons') -PathType Container) { $pushList += 'dist\bin\addons' }
 # companion exes let the local winget manifest keep every frozen alias intact
 foreach ($extraExe in 'filedo_check.exe', 'filedo_fill.exe', 'filedo_test.exe') {
-    if (Test-Path -LiteralPath (Join-Path $bin $extraExe) -PathType Leaf) { $pushList += "dist\bin\$extraExe" }
+    if (Test-FileDoPath -Path (Join-Path $bin $extraExe) -PathType Leaf) { $pushList += "dist\bin\$extraExe" }
 }
 # the disk-drop rows of the jobs phase load the tray's JobHost class from this build's assembly
 $jobHostArg = ''
 foreach ($dir in 'filedo_wpf\bin\Release\net10.0-windows\win-x64', 'temp\compile-check\window\net10.0-windows') {
-    if (Test-Path -LiteralPath (Join-Path $repo "$dir\filedo_win.dll")) {
+    if (Test-FileDoPath -Path (Join-Path $repo "$dir\filedo_win.dll")) {
         $pushList += "$dir\filedo_win.dll", "$dir\Sza.UiKit.dll"
         $jobHostArg = " -JobHostDll .\$dir\filedo_win.dll"
         break
     }
 }
-$setupExes = @(if (Test-Path -LiteralPath (Join-Path $repo 'dist')) { Get-FileDoListing -Path (Join-Path $repo 'dist') -Name 'FileDO-*-setup.exe' | ForEach-Object { [IO.FileInfo]$_ } | Sort-Object Name })
-$msiFiles = @(if (Test-Path -LiteralPath (Join-Path $repo 'dist')) { Get-FileDoListing -Path (Join-Path $repo 'dist') -Name 'FileDO-*-windows-x64.msi' | ForEach-Object { [IO.FileInfo]$_ } | Sort-Object Name })
+$setupExes = @(if (Test-FileDoPath -Path (Join-Path $repo 'dist')) { Get-FileDoListing -Path (Join-Path $repo 'dist') -Name 'FileDO-*-setup.exe' | ForEach-Object { [IO.FileInfo]$_ } | Sort-Object Name })
+$msiFiles = @(if (Test-FileDoPath -Path (Join-Path $repo 'dist')) { Get-FileDoListing -Path (Join-Path $repo 'dist') -Name 'FileDO-*-windows-x64.msi' | ForEach-Object { [IO.FileInfo]$_ } | Sort-Object Name })
 $installerArg = ''
 $updateArgs = ''
 if ($WithInstaller) {
@@ -116,7 +116,7 @@ $log = Join-Path $evidence 'run-commander-stage.log'
 # the stage keeps its work folder and an older pull of this version may lie here: neither may join this report
 $runStamp = Get-Date -Format 'yyyyMMddHHmmssfff'
 $oldOut = Join-Path $evidence 'out'
-if (Test-Path -LiteralPath $oldOut) { Move-Item -LiteralPath $oldOut -Destination "$oldOut.before-$runStamp" }
+if (Test-FileDoPath -Path $oldOut) { Move-FileDoItem -Source $oldOut -Destination "$oldOut.before-$runStamp" -Permanent }
 
 function Invoke-Stage([string]$Name, [string]$SuitePhase, [int]$Timeout, [switch]$Elevated, [switch]$Push, [string[]]$ExtraPush = @(), [string]$ExtraArgs = '') {
     $cmd = "& .\tests\prove-commander-stage.ps1 -BinDir .\dist\bin -OutDir out -RunStamp $runStamp -Phase $SuitePhase$quickArg$ExtraArgs"
@@ -182,7 +182,7 @@ foreach ($ph in $want) {
 
 $findings = Join-Path $evidence 'out\findings.md'
 $summary = ($codes.Keys | ForEach-Object { "$_=$($codes[$_])" }) -join ' '
-if (-not (Test-Path -LiteralPath $findings)) {
+if (-not (Test-FileDoPath -Path $findings)) {
     Write-Host "run-commander-stage: COULD NOT VERIFY (no findings report came back; $summary; log $log)" -ForegroundColor Yellow
     exit 2
 }

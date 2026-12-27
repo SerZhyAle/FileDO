@@ -126,6 +126,7 @@
     { "id": "commander-settings-about", "name": "About", "nameKey": "help_cset_about_title", "form": "page", "help": "commander-settings-about" },
     { "id": "commander-jobs-strip", "name": "Jobs strip", "nameKey": "help_cjobs_title", "form": "page", "help": "commander-jobs-strip" },
     { "id": "commander-job-details", "name": "Job details", "nameKey": "help_cdet_title", "form": "page", "help": "commander-job-details", "class": "JobDetailsWindow" },
+    { "id": "commander-job-progress", "name": "Copy progress", "nameKey": "help_cjprog_name", "form": "inherit", "parent": "commander-job-details", "class": "JobProgressWindow", "reason": "Opens from the job details and the job's line; it shows the same job with one row per file, and the details page's rows topic explains the figures." },
     { "id": "commander-queues", "name": "Jobs and queues", "nameKey": "help_cqueue_title", "form": "page", "help": "commander-queues", "class": "QueueWindow" },
     { "id": "commander-clashes", "name": "Already there", "nameKey": "help_cclash_title", "form": "page", "help": "commander-clashes", "class": "ClashListWindow" },
     { "id": "commander-tools", "name": "FileDO's tools on the selection", "nameKey": "help_ctools_title", "form": "page", "help": "commander-tools" },

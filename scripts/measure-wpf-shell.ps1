@@ -19,14 +19,14 @@ if (-not $OutDir) {
 }
 . (Join-Path $PSScriptRoot 'filedo-cli.ps1')
 New-FileDoDirectory -Path $OutDir
-$OutDir = (Resolve-Path -LiteralPath $OutDir).Path
+$OutDir = Resolve-FileDoPath -Path $OutDir
 
 $winFormsExe = Join-Path $repoRoot 'dist\bin\filedo_win.exe'
 $wpfExe = Join-Path $repoRoot 'filedo_wpf\bin\Release\net10.0-windows\filedo_wpf.exe'
-if (-not (Test-Path -LiteralPath $winFormsExe)) {
+if (-not (Test-FileDoPath -Path $winFormsExe)) {
     throw "WinForms executable not found: $winFormsExe"
 }
-if (-not (Test-Path -LiteralPath $wpfExe)) {
+if (-not (Test-FileDoPath -Path $wpfExe)) {
     throw "WPF executable not found: $wpfExe"
 }
 
@@ -159,7 +159,7 @@ try {
     $wpfErr = Join-Path $OutDir 'bench-wpf.err.txt'
     $pWpf = Start-Process -FilePath $wpfExe -ArgumentList @('--bench-pages', $OutDir) -Wait -PassThru -NoNewWindow -RedirectStandardOutput $wpfOut -RedirectStandardError $wpfErr
     if ($pWpf.ExitCode -ne 0) {
-        $errTxt = if (Test-Path $wpfErr) { Get-Content $wpfErr -Raw } else { '' }
+        $errTxt = if (Test-FileDoPath -Path $wpfErr) { Get-Content $wpfErr -Raw } else { '' }
         throw "WPF --bench-pages failed (exit $($pWpf.ExitCode)): $errTxt"
     }
 

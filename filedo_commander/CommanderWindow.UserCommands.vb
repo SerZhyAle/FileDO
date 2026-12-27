@@ -34,19 +34,23 @@ Partial Public NotInheritable Class CommanderWindow
         Dim menu As New ContextMenu()
         AutomationProperties.SetName(menu, TT("ucmd.menuTitle"))
         Dim scope = CommandScope.FromContext(c)
-        Dim makeItem = Function(entry As UserCommand) As MenuItem
+        Dim makeItem = Function(entry As UserCommand, glyphId As String) As MenuItem
                            Dim cmd = entry
                            Dim mi As New MenuItem() With {.Header = cmd.DisplayName(LanguageCode).Replace("_", "__"), .Tag = cmd}
+                           SetMenuIcon(mi, glyphId)
                            AddHandler mi.Click, Sub() RunUserCommand(cmd, c)
                            Return mi
                        End Function
-        Dim ownItems = own.Where(Function(x) UserCommandRunner.Fits(x, scope)).Select(makeItem).ToList()
-        Dim helperItems = helpers.Where(Function(x) UserCommandRunner.Fits(x, scope)).Select(makeItem).ToList()
+        Dim ownGlyph = MenuGlyphs.ForRole("ucmd.own")
+        Dim helperGlyph = MenuGlyphs.ForRole("ucmd.helper")
+        Dim ownItems = own.Where(Function(x) UserCommandRunner.Fits(x, scope)).Select(Function(x) makeItem(x, ownGlyph)).ToList()
+        Dim helperItems = helpers.Where(Function(x) UserCommandRunner.Fits(x, scope)).Select(Function(x) makeItem(x, helperGlyph)).ToList()
         If ownItems.Count + helperItems.Count = 0 Then
             menu.Items.Add(New MenuItem() With {.Header = TT("ucmd.none"), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
             Return menu
         End If
-        If ownItems.Count + helperItems.Count <= MenuGrouping.MaxFlatItems Then
+        Dim budget = MenuItemBudget()
+        If ownItems.Count + helperItems.Count <= budget Then
             For Each mi In ownItems
                 menu.Items.Add(mi)
             Next
@@ -56,15 +60,17 @@ Partial Public NotInheritable Class CommanderWindow
             Next
             Return menu
         End If
+        Dim ownIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.userCommands"))
+        Dim helperIcon = MenuIconFactory(MenuGlyphs.ForGroup("menu.group.helperPrograms"))
         If ownItems.Count > 0 AndAlso helperItems.Count > 0 Then
             Dim ownTitle = CommanderText.T("menu.group.userCommands", LanguageCode)
-            menu.Items.Add(MenuGrouping.MakeGroup(ownTitle, MenuGrouping.PartitionItems(ownItems, LanguageCode, ownTitle).Cast(Of Control)()))
+            menu.Items.Add(MenuGrouping.MakeGroup(ownTitle, MenuGrouping.PartitionItems(ownItems, LanguageCode, ownTitle, budget, ownIcon).Cast(Of Control)(), iconFactory:=ownIcon))
             Dim helperTitle = CommanderText.T("menu.group.helperPrograms", LanguageCode)
-            menu.Items.Add(MenuGrouping.MakeGroup(helperTitle, MenuGrouping.PartitionItems(helperItems, LanguageCode, helperTitle).Cast(Of Control)()))
+            menu.Items.Add(MenuGrouping.MakeGroup(helperTitle, MenuGrouping.PartitionItems(helperItems, LanguageCode, helperTitle, budget, helperIcon).Cast(Of Control)(), iconFactory:=helperIcon))
         Else
             Dim all = ownItems.Concat(helperItems).ToList()
             Dim prefix = CommanderText.T(If(ownItems.Count > 0, "menu.group.userCommands", "menu.group.helperPrograms"), LanguageCode)
-            MenuGrouping.AddPartitioned(menu.Items, all, LanguageCode, prefix)
+            MenuGrouping.AddPartitioned(menu.Items, all, LanguageCode, prefix, budget, If(ownItems.Count > 0, ownIcon, helperIcon))
         End If
         Return menu
     End Function

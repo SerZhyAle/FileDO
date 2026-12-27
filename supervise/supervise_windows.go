@@ -107,13 +107,16 @@ func Run(ctx context.Context, cfg Config) (Result, error) {
 		return res, nil
 	}
 
-	cmd := exec.Command(cfg.Program, cfg.Args...)
+	cmd := programCommand(cfg.Program, cfg.Args, cfg.Dir)
 	if cmd.Err != nil {
 		return res, notStarted(cmd.Err)
 	}
 	cmd.Dir = cfg.Dir
 	cmd.Env = cfg.Env
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT}
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.CreationFlags = windows.CREATE_SUSPENDED | windows.CREATE_UNICODE_ENVIRONMENT
 
 	if cfg.NoWindow {
 		cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW

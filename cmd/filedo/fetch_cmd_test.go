@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -23,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -80,6 +82,9 @@ func TestFetchGetVerifiedExistingAndReplace(t *testing.T) {
 	if code != 0 || ans.Data["verified"] != true || ans.Data["destination"] != dst || ans.Data["algo"] != "sha256" {
 		t.Fatalf("verified download: code=%d data=%v message=%q", code, ans.Data, ans.Message)
 	}
+	if ans.Data["sha256"] != fetchTestSum() || ans.Data["algorithm"] != "sha256" || ans.Data["sizeBytes"] != float64(len(fetchTestBody)) {
+		t.Fatalf("verified download sha256/algorithm/sizeBytes: data=%v", ans.Data)
+	}
 	if got, err := os.ReadFile(dst); err != nil || string(got) != fetchTestBody {
 		t.Fatalf("content = %q, %v", got, err)
 	}
@@ -110,8 +115,31 @@ func TestFetchGetMismatchAndRefusals(t *testing.T) {
 	if code != 1 || ans.Data["verified"] != false {
 		t.Fatalf("mismatch: code=%d data=%v message=%q", code, ans.Data, ans.Message)
 	}
+	for _, k := range []string{"sha256", "algorithm", "sizeBytes"} {
+		if _, ok := ans.Data[k]; ok {
+			t.Fatalf("mismatch unexpectedly reported data.%s=%v", k, ans.Data[k])
+		}
+	}
 	if left, _ := os.ReadDir(dir); len(left) != 0 {
 		t.Fatalf("mismatch left %v", left)
+	}
+
+	// Non-sha256 --algo still reports data.sha256, data.algorithm="sha256" and data.sizeBytes.
+	altDst := filepath.Join(dir, "alt.bin")
+	ans, code = runFetchJSONForTest(t, "get", srv.URL, altDst, "--algo", "md5")
+	if code != 0 || ans.Data["algo"] != "md5" || ans.Data["sha256"] != fetchTestSum() || ans.Data["algorithm"] != "sha256" || ans.Data["sizeBytes"] != float64(len(fetchTestBody)) {
+		t.Fatalf("non-sha256 get: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+
+	// 0-byte download reports sizeBytes=0 and the empty SHA-256.
+	emptySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "empty.bin", time.Time{}, strings.NewReader(""))
+	}))
+	defer emptySrv.Close()
+	emptySum := sha256.Sum256(nil)
+	ans, code = runFetchJSONForTest(t, "get", emptySrv.URL, filepath.Join(dir, "empty.bin"))
+	if code != 0 || ans.Data["sha256"] != hex.EncodeToString(emptySum[:]) || ans.Data["algorithm"] != "sha256" || ans.Data["sizeBytes"] != float64(0) {
+		t.Fatalf("empty get: code=%d data=%v message=%q", code, ans.Data, ans.Message)
 	}
 
 	for _, c := range []struct {
@@ -166,8 +194,9 @@ func TestFetchGetResume(t *testing.T) {
 	}
 }
 
-// fetchCertServer serves HTTPS with a self-signed certificate ending at notAfter.
-func fetchCertServer(t *testing.T, notAfter time.Time) *httptest.Server {
+// fetchCertServerWithDER serves HTTPS with a self-signed certificate ending at notAfter
+// and returns the leaf certificate DER bytes.
+func fetchCertServerWithDER(t *testing.T, notAfter time.Time) (*httptest.Server, []byte) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -189,6 +218,13 @@ func fetchCertServer(t *testing.T, notAfter time.Time) *httptest.Server {
 	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
+	return srv, der
+}
+
+// fetchCertServer serves HTTPS with a self-signed certificate ending at notAfter.
+func fetchCertServer(t *testing.T, notAfter time.Time) *httptest.Server {
+	t.Helper()
+	srv, _ := fetchCertServerWithDER(t, notAfter)
 	return srv
 }
 
@@ -345,5 +381,215 @@ func TestFetchCheckAndGetReportHeaders(t *testing.T) {
 	}
 	if _, ok := ans.Data["etag"]; ok {
 		t.Errorf("get without headers unexpectedly had etag: %v", ans.Data)
+	}
+}
+
+func TestFetchCheckFingerprintPinningAndFormats(t *testing.T) {
+	srv, der := fetchCertServerWithDER(t, time.Now().Add(24*time.Hour))
+	sum := sha256.Sum256(der)
+	wantHex := hex.EncodeToString(sum[:])
+	wantPin := "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
+	pairs := make([]string, 32)
+	for i := range pairs {
+		pairs[i] = wantHex[i*2 : i*2+2]
+	}
+	wantColon := strings.Join(pairs, ":")
+
+	// Without --fingerprint, untrusted self-signed cert still reports both fingerprint fields and exits 1.
+	ans, code := runFetchJSONForTest(t, "check", srv.URL)
+	tlsData, _ := ans.Data["tls"].(map[string]any)
+	if code != 1 || tlsData["fingerprint"] != wantHex || tlsData["fingerprintPin"] != wantPin {
+		t.Fatalf("untrusted without pin: code=%d tls=%v message=%q", code, tlsData, ans.Message)
+	}
+
+	// Matching pin in all accepted spellings passes with exit 0 and verdict Passed.
+	for _, pin := range []string{wantPin, wantHex, strings.ToUpper(wantHex), wantColon} {
+		ans, code = runFetchJSONForTest(t, "check", srv.URL, "--fingerprint", pin)
+		tlsData, _ = ans.Data["tls"].(map[string]any)
+		if code != 0 || ans.Verdict != "Passed" || tlsData["valid"] != true || tlsData["fingerprintMatched"] != true || tlsData["fingerprint"] != wantHex || tlsData["fingerprintPin"] != wantPin {
+			t.Fatalf("matching pin %q: code=%d verdict=%q tls=%v message=%q", pin, code, ans.Verdict, tlsData, ans.Message)
+		}
+	}
+
+	// Wrong pin (base64 and hex) fails with exit 1 and reports mismatch.
+	other := sha256.Sum256([]byte("wrong-server-cert"))
+	otherHex := hex.EncodeToString(other[:])
+	otherPin := "SHA256:" + base64.RawStdEncoding.EncodeToString(other[:])
+	for _, pin := range []string{otherPin, otherHex} {
+		ans, code = runFetchJSONForTest(t, "check", srv.URL, "--fingerprint", pin)
+		tlsData, _ = ans.Data["tls"].(map[string]any)
+		if code != 1 || tlsData["valid"] != false || tlsData["fingerprintMatched"] != false || tlsData["expectedFingerprint"] != otherHex {
+			t.Fatalf("wrong pin %q: code=%d tls=%v message=%q", pin, code, tlsData, ans.Message)
+		}
+	}
+
+	// Expired self-signed cert with matching pin still fails as expired.
+	ended := time.Now().Add(-24 * time.Hour)
+	expSrv, expDER := fetchCertServerWithDER(t, ended)
+	expSum := sha256.Sum256(expDER)
+	expPin := "SHA256:" + base64.RawStdEncoding.EncodeToString(expSum[:])
+	wantExp := "Certificate expired on " + ended.UTC().Format("2006-01-02")
+	ans, code = runFetchJSONForTest(t, "check", expSrv.URL, "--fingerprint", expPin)
+	tlsData, _ = ans.Data["tls"].(map[string]any)
+	if code != 1 || !strings.Contains(ans.Message, wantExp) || tlsData["expired"] != true || tlsData["fingerprintMatched"] != true {
+		t.Fatalf("expired pinned: code=%d tls=%v message=%q, want %q", code, tlsData, ans.Message, wantExp)
+	}
+
+	// Plain HTTP with a valid fingerprint exits 1.
+	plain := fetchTestServer(t)
+	ans, code = runFetchJSONForTest(t, "check", plain.URL, "--fingerprint", wantPin)
+	if code != 1 {
+		t.Fatalf("plain HTTP with pin: code=%d message=%q, want 1", code, ans.Message)
+	}
+
+	// Malformed, duplicate, and fetch get --fingerprint return exit 10.
+	dst := filepath.Join(t.TempDir(), "x.bin")
+	for _, args := range [][]string{
+		{"check", srv.URL, "--fingerprint", "not-a-pin"},
+		{"check", srv.URL, "--fingerprint", wantPin, "--fingerprint", wantHex},
+		{"get", srv.URL, dst, "--fingerprint", wantPin},
+	} {
+		if ans, code = runFetchJSONForTest(t, args...); code != 10 {
+			t.Errorf("%v: code=%d, want 10 (%q)", args, code, ans.Message)
+		}
+	}
+}
+
+func TestFetchCheckMultiURLAndItemsFrom(t *testing.T) {
+	old := fetchCheckURL
+	defer func() { fetchCheckURL = old }()
+
+	// Bounded concurrency + ordered results + all-ok exit 0.
+	var cur, peak atomic.Int32
+	fetchCheckURL = func(_ context.Context, raw string, o netdiag.WebCheckOptions) (netdiag.WebCheckResult, error) {
+		n := cur.Add(1)
+		for {
+			prev := peak.Load()
+			if n <= prev || peak.CompareAndSwap(prev, n) {
+				break
+			}
+		}
+		time.Sleep(15 * time.Millisecond)
+		cur.Add(-1)
+		return netdiag.WebCheckResult{
+			URL:           raw,
+			FinalURL:      raw,
+			StatusCode:    200,
+			Status:        "200 OK",
+			ContentLength: 10,
+			ElapsedMs:     15,
+			Healthy:       true,
+		}, nil
+	}
+	urls := []string{"https://a.test/1", "https://b.test/2", "https://c.test/3", "https://d.test/4"}
+	ans, code := runFetchJSONForTest(t, append([]string{"check", "--concurrency", "2"}, urls...)...)
+	if code != 0 || ans.Data["allOk"] != true || ans.Data["urlCount"] != float64(4) || ans.Data["okCount"] != float64(4) || ans.Data["failedCount"] != float64(0) || ans.Data["concurrency"] != float64(2) {
+		t.Fatalf("multi-URL ok: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+	if peak.Load() > 2 {
+		t.Fatalf("concurrency exceeded bound 2: peak=%d", peak.Load())
+	}
+	gotURLs, ok := ans.Data["urls"].([]any)
+	if !ok || len(gotURLs) != len(urls) {
+		t.Fatalf("urls=%#v, want %d items", ans.Data["urls"], len(urls))
+	}
+	for i, want := range urls {
+		row := gotURLs[i].(map[string]any)
+		if row["url"] != want || row["status"] != "ok" || row["httpStatus"] != float64(200) {
+			t.Errorf("row[%d]=%v, want url=%s ok 200", i, row, want)
+		}
+	}
+
+	// Single positional URL keeps the original flat JSON shape (no data.urls).
+	ans, code = runFetchJSONForTest(t, "check", "https://single.test/")
+	if code != 0 || ans.Data["url"] != "https://single.test/" || ans.Data["statusCode"] != float64(200) {
+		t.Fatalf("single URL shape: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+	if _, hasURLs := ans.Data["urls"]; hasURLs {
+		t.Fatalf("single positional URL unexpectedly included data.urls: %v", ans.Data)
+	}
+
+	// Partial failure: OK + TLS error + network error -> all finish, exit 15.
+	fetchCheckURL = func(_ context.Context, raw string, o netdiag.WebCheckOptions) (netdiag.WebCheckResult, error) {
+		switch raw {
+		case "https://ok.test/":
+			return netdiag.WebCheckResult{URL: raw, FinalURL: raw, StatusCode: 200, Status: "200 OK", ContentLength: 1}, nil
+		case "https://tls.test/":
+			return netdiag.WebCheckResult{URL: raw, FinalURL: raw, TLS: &netdiag.TLSInfo{Valid: false, Expired: true, ExpiredOn: "2020-01-01"}}, io.EOF
+		default:
+			return netdiag.WebCheckResult{URL: raw}, context.DeadlineExceeded
+		}
+	}
+	ans, code = runFetchJSONForTest(t, "check", "https://ok.test/", "https://tls.test/", "https://net.test/")
+	if code != 15 || ans.Data["okCount"] != float64(1) || ans.Data["failedCount"] != float64(2) || ans.Data["tlsFailedCount"] != float64(1) || ans.Data["allOk"] != false {
+		t.Fatalf("mixed partial failure: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+	rows := ans.Data["urls"].([]any)
+	if r0 := rows[0].(map[string]any); r0["status"] != "ok" || r0["httpStatus"] != float64(200) {
+		t.Errorf("row[0]=%v", r0)
+	}
+	if r1 := rows[1].(map[string]any); r1["status"] != "tls-error" || r1["tls"] == nil || r1["error"] == "" {
+		t.Errorf("row[1]=%v", r1)
+	}
+	if r2 := rows[2].(map[string]any); r2["status"] != "error" || r2["httpStatus"] != float64(0) || r2["error"] == "" {
+		t.Errorf("row[2]=%v", r2)
+	}
+
+	// TLS-only failure exits 1.
+	ans, code = runFetchJSONForTest(t, "check", "https://ok.test/", "https://tls.test/")
+	if code != 1 || ans.Data["okCount"] != float64(1) || ans.Data["tlsFailedCount"] != float64(1) {
+		t.Fatalf("tls-only failure: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+
+	// --items-from <file> (with BOM, CRLF, blanks, quotes) and --items-from - (stdin).
+	fetchCheckURL = func(_ context.Context, raw string, o netdiag.WebCheckOptions) (netdiag.WebCheckResult, error) {
+		return netdiag.WebCheckResult{URL: raw, FinalURL: raw, StatusCode: 204, Status: "204 No Content"}, nil
+	}
+	listFile := filepath.Join(t.TempDir(), "urls.txt")
+	if err := os.WriteFile(listFile, []byte("\xEF\xBB\xBFhttps://one.test/\r\n\r\n\"https://two.test/\"\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ans, code = runFetchJSONForTest(t, "check", "--items-from", listFile)
+	if code != 0 || ans.Data["urlCount"] != float64(2) || ans.Data["okCount"] != float64(2) {
+		t.Fatalf("--items-from file: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+
+	oldStdin, oldTTY := itemsStdin, itemsStdinIsTerminal
+	defer func() { itemsStdin, itemsStdinIsTerminal = oldStdin, oldTTY }()
+	itemsStdinIsTerminal = func() bool { return false }
+	itemsStdin = strings.NewReader("https://stdin.test/\n")
+	ans, code = runFetchJSONForTest(t, "check", "--items-from", "-")
+	if code != 0 || ans.Data["urlCount"] != float64(1) {
+		t.Fatalf("--items-from -: code=%d data=%v message=%q", code, ans.Data, ans.Message)
+	}
+	if _, hasURLs := ans.Data["urls"]; !hasURLs {
+		t.Fatalf("--items-from with 1 URL must return data.urls: %v", ans.Data)
+	}
+
+	// Validation & refusals (exit 10/11).
+	badList := filepath.Join(t.TempDir(), "bad.txt")
+	_ = os.WriteFile(badList, []byte("https://ok.test/\nftp://bad.test/\n"), 0o644)
+	emptyList := filepath.Join(t.TempDir(), "empty.txt")
+	_ = os.WriteFile(emptyList, []byte("   \n"), 0o644)
+	dst := filepath.Join(t.TempDir(), "out.bin")
+	for _, tc := range []struct {
+		args []string
+		code int
+	}{
+		{[]string{"check"}, 10},
+		{[]string{"check", "--items-from", listFile, "https://extra.test/"}, 10},
+		{[]string{"check", "--items-from", listFile, "--items-from", listFile}, 10},
+		{[]string{"check", "--items-from", filepath.Join(t.TempDir(), "missing.txt")}, 11},
+		{[]string{"check", "--items-from", badList}, 10},
+		{[]string{"check", "--items-from", emptyList}, 10},
+		{[]string{"check", "https://ok.test/", "https://user:pw@secret.test/"}, 10},
+		{[]string{"check", "https://ok.test/", "--concurrency", "0"}, 10},
+		{[]string{"check", "https://ok.test/", "--concurrency", "33"}, 10},
+		{[]string{"get", "https://ok.test/", dst, "--items-from", listFile}, 10},
+		{[]string{"get", "https://ok.test/", dst, "--concurrency", "2"}, 10},
+	} {
+		if ans, code = runFetchJSONForTest(t, tc.args...); code != tc.code {
+			t.Errorf("%v: code=%d, want %d (%q)", tc.args, code, tc.code, ans.Message)
+		}
 	}
 }

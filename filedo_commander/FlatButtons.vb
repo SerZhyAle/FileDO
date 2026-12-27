@@ -20,8 +20,9 @@ Friend Module FlatButtons
   <Border x:Name='Face' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}'
           BorderThickness='{TemplateBinding BorderThickness}' SnapsToDevicePixels='True'>
     <Grid>
-      <Border x:Name='Ring' BorderBrush='{TemplateBinding Foreground}' BorderThickness='0' IsHitTestVisible='False'/>
       <Border x:Name='Veil' Background='{TemplateBinding Foreground}' Opacity='0' IsHitTestVisible='False'/>
+      <Border x:Name='DefaultRing' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='0' IsHitTestVisible='False' SnapsToDevicePixels='True'/>
+      <Border x:Name='Ring' BorderBrush='{TemplateBinding Foreground}' BorderThickness='0' IsHitTestVisible='False'/>
       <ContentPresenter x:Name='Content' Margin='{TemplateBinding Padding}' RecognizesAccessKey='False'
                         HorizontalAlignment='{TemplateBinding HorizontalContentAlignment}'
                         VerticalAlignment='{TemplateBinding VerticalContentAlignment}'/>
@@ -29,7 +30,7 @@ Friend Module FlatButtons
   </Border>
   <ControlTemplate.Triggers>
     <Trigger Property='Button.IsDefaulted' Value='True'>
-      <Setter TargetName='Face' Property='BorderThickness' Value='2'/>
+      <Setter TargetName='DefaultRing' Property='BorderThickness' Value='1'/>
     </Trigger>
     <Trigger Property='IsMouseOver' Value='True'>
       <Setter TargetName='Veil' Property='Opacity' Value='{0}'/>

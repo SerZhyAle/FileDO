@@ -113,7 +113,14 @@ Friend Module SelfTest
     ' m7SettingsOnly: the M7 Settings pages checks alone ("--selftest m7-settings", FILEDO-1535).
     ' tcDiffOnly: the repeatable TC diff and Open-in-TC checks alone ("--selftest tc-diff", FILEDO-1537).
     ' colIntegrationOnly: the column-value integration checks across Search, Multi-rename and colour rules alone ("--selftest col-integration", FILEDO-1533).
-    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False) As Integer
+    ' exchangeConnectionOnly: the exchange static and single-owner connection lifecycle checks alone ("--selftest exchange-connection", FILEDO-1564).
+    ' exchangeCliOnly: the headless exchange CLI verbs checks alone ("--selftest exchange-cli", FILEDO-1590).
+    ' exchangeCircleOnly: the personal-access circle core and words checks alone ("--selftest exchange-circle", FILEDO-1648).
+    ' exchangeLinkOnly: the single-act link window, SAS prompt, ids and refusal words checks alone ("--selftest exchange-link", FILEDO-1649).
+    ' myDevicesOnly: the My devices window, account-bound removal and join-notice checks alone ("--selftest my-devices", FILEDO-1650).
+    ' exchangeLocalHandoverOnly: the same-PC auto-join, handover server and persistent Undo checks alone ("--selftest exchange-local-handover", FILEDO-1651).
+    ' exchangeRemoteOnly: the remote exchange rename and fake-mode probe checks alone ("--selftest exchange-remote", FILEDO-1624).
+    Public Function Run(Optional labOnly As Boolean = False, Optional addonsOnly As Boolean = False, Optional schemesOnly As Boolean = False, Optional factColumnsOnly As Boolean = False, Optional declaredActionsOnly As Boolean = False, Optional m7SettingsOnly As Boolean = False, Optional tcDiffOnly As Boolean = False, Optional colIntegrationOnly As Boolean = False, Optional exchangeConnectionOnly As Boolean = False, Optional exchangeRemoteOnly As Boolean = False, Optional exchangeCliOnly As Boolean = False, Optional exchangeCircleOnly As Boolean = False, Optional exchangeLinkOnly As Boolean = False, Optional myDevicesOnly As Boolean = False, Optional exchangeLocalHandoverOnly As Boolean = False) As Integer
         Log.Clear()
         Passed = 0
         Failed = 0
@@ -164,6 +171,29 @@ Friend Module SelfTest
                 SelfTestDeclaredActions.Run(scratch)
             ElseIf colIntegrationOnly Then
                 SelfTestColumnIntegration.Run(scratch)
+            ElseIf exchangeConnectionOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchange.CheckStatic(scratch)
+                SelfTestExchange.CheckConnectionLifecycle(scratch)
+            ElseIf exchangeCliOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchangeCli.Run(scratch)
+            ElseIf exchangeCircleOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchangeCircle.Run(scratch)
+            ElseIf exchangeLinkOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchangeLink.Run(scratch)
+            ElseIf myDevicesOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestMyDevices.Run(scratch)
+            ElseIf exchangeLocalHandoverOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchangeLocalHandover.Run(scratch)
+            ElseIf exchangeRemoteOnly Then
+                Directory.CreateDirectory(scratch)
+                SelfTestExchange.CheckStatic(scratch)
+                SelfTestDevices.Run(scratch)
             Else
                 Guarded("CheckTexts", Sub() CheckTexts())
                 Guarded("CheckSettings", Sub() CheckSettings(scratch))
@@ -401,6 +431,8 @@ Friend Module SelfTest
 
             Dim launchesRedir = LaunchHistory.FileFor(nonTempSettings)
             Dim statsRedir = UsageStatistics.FileFor(nonTempSettings)
+            Dim regRedir = CommanderExchange.RegistryKey()
+            Dim hostRegRedir = CommanderExchange.HostValues().RegistryKeyPath
             Dim redirectOk =
                 String.Equals(SettingsStore.DefaultFolder(blocker), Path.Combine(expectedCmd, "settings"), StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(CommanderPlace.PointerFile, Path.Combine(expectedCmd, "settings-folder.txt"), StringComparison.OrdinalIgnoreCase) AndAlso
@@ -414,8 +446,22 @@ Friend Module SelfTest
                 String.Equals(RunStore.OpenDefault().Folder, Path.Combine(expectedCmd, "runs"), StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(ThumbnailCache.DefaultCacheFolder(), Path.Combine(expectedCmd, "thumbnails"), StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(CommanderExchange.SecretsDirectory(), Path.Combine(expectedCmd, "exchange"), StringComparison.OrdinalIgnoreCase) AndAlso
+                Not String.Equals(regRedir, CommanderExchange.RegistryKeyPath, StringComparison.OrdinalIgnoreCase) AndAlso
+                Not regRedir.StartsWith(CommanderExchange.RegistryKeyPath & "\", StringComparison.OrdinalIgnoreCase) AndAlso
+                regRedir.StartsWith("Software\FileDO\Commander\ExchangeAppData-", StringComparison.OrdinalIgnoreCase) AndAlso
+                String.Equals(hostRegRedir, regRedir, StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(SecretPlace.RevealRoot(), expectedReveal, StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(Program.CrashLogPath(), Path.Combine(expectedCmd, "filedo_commander_errors.log"), StringComparison.OrdinalIgnoreCase)
+
+            Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, expectedAppData.ToLowerInvariant() & "\")
+            Dim regSame = CommanderExchange.RegistryKey()
+            Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, Path.Combine(isoRoot, "other-root"))
+            Dim regOther = CommanderExchange.RegistryKey()
+            Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, unnormalized)
+            Dim regIsolateOk =
+                String.Equals(regSame, regRedir, StringComparison.OrdinalIgnoreCase) AndAlso
+                Not String.Equals(regOther, regRedir, StringComparison.OrdinalIgnoreCase) AndAlso
+                Not String.Equals(regOther, CommanderExchange.RegistryKeyPath, StringComparison.OrdinalIgnoreCase)
 
             Dim tempShortcutOk =
                 String.Equals(ActivityLog.FolderFor(tempSettings), Path.Combine(tempSettings, "logs"), StringComparison.OrdinalIgnoreCase) AndAlso
@@ -440,7 +486,8 @@ Friend Module SelfTest
                 String.Equals(RunStore.OpenDefault().Folder, ovRuns, StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(SecretPlace.RevealRoot(), ovReveal, StringComparison.OrdinalIgnoreCase) AndAlso
                 String.Equals(CommanderPlace.PointerFile, ovPointer, StringComparison.OrdinalIgnoreCase) AndAlso
-                String.Equals(CommanderExchange.SecretsDirectory(), ovPlaces.Item2, StringComparison.OrdinalIgnoreCase)
+                String.Equals(CommanderExchange.SecretsDirectory(), ovPlaces.Item2, StringComparison.OrdinalIgnoreCase) AndAlso
+                String.Equals(CommanderExchange.RegistryKey(), ovPlaces.Item1, StringComparison.OrdinalIgnoreCase)
 
             Environment.SetEnvironmentVariable(SettingsStore.FolderVariable, Nothing)
             Environment.SetEnvironmentVariable(RunStore.FolderVariable, Nothing)
@@ -463,6 +510,7 @@ Friend Module SelfTest
                                             String.Equals(RunStore.OpenDefault().Folder, Path.Combine(defaultCmd, "runs"), StringComparison.OrdinalIgnoreCase) AndAlso
                                             String.Equals(ThumbnailCache.DefaultCacheFolder(), Path.Combine(defaultCmd, "thumbnails"), StringComparison.OrdinalIgnoreCase) AndAlso
                                             String.Equals(CommanderExchange.SecretsDirectory(), Path.Combine(defaultCmd, "exchange"), StringComparison.OrdinalIgnoreCase) AndAlso
+                                            String.Equals(CommanderExchange.RegistryKey(), CommanderExchange.RegistryKeyPath, StringComparison.OrdinalIgnoreCase) AndAlso
                                             String.Equals(SecretPlace.RevealRoot(), defaultReveal, StringComparison.OrdinalIgnoreCase) AndAlso
                                             String.Equals(Program.CrashLogPath(), Path.Combine(defaultCmd, "filedo_commander_errors.log"), StringComparison.OrdinalIgnoreCase)
                                  End Function
@@ -472,8 +520,8 @@ Friend Module SelfTest
             Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, Nothing)
             Dim unsetOk = matchesDefault()
 
-            Check("app-data-dir:isolation", redirectOk AndAlso tempShortcutOk AndAlso defaultSecretsOk AndAlso overrideOk AndAlso blankOk AndAlso unsetOk,
-                  $"redirect={redirectOk} tempShortcut={tempShortcutOk} defaultSecrets={defaultSecretsOk} override={overrideOk} blank={blankOk} unset={unsetOk}")
+            Check("app-data-dir:isolation", redirectOk AndAlso regIsolateOk AndAlso tempShortcutOk AndAlso defaultSecretsOk AndAlso overrideOk AndAlso blankOk AndAlso unsetOk,
+                  $"redirect={redirectOk} regIsolate={regIsolateOk} tempShortcut={tempShortcutOk} defaultSecrets={defaultSecretsOk} override={overrideOk} blank={blankOk} unset={unsetOk}")
         Finally
             Environment.SetEnvironmentVariable(CommanderAppData.EnvVar, savedAppData)
             Environment.SetEnvironmentVariable(SettingsStore.FolderVariable, savedSettings)

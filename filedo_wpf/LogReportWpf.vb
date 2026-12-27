@@ -527,7 +527,7 @@ Public Module LogReport
             dpi = 96UI
         End Try
         Dim b As New StringBuilder()
-        b.AppendLine("schemaVersion=1")
+        b.AppendLine("schema_version=1")
         b.AppendLine("app_id=FileDO")
         b.AppendLine("app_version=" & BuildStamp())
         b.AppendLine("app_build=" & BuildStamp())

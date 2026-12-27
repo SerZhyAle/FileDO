@@ -126,10 +126,44 @@ Public NotInheritable Class TcIni
     End Property
 End Class
 
+Public Enum TcSessionSource
+    Pointed = 0
+    Environment = 1
+    Running = 2
+    RegistryUser = 3
+    RegistryMachine = 4
+    AppData = 5
+    DefaultInstall = 6
+End Enum
+
+Public NotInheritable Class TcSessionInfo
+    Public Property MainFile As String = ""
+    Public Property Folder As String = ""
+    Public Property Executable As String
+    Public Property Source As TcSessionSource
+
+    Public Function DisplayLabel(Optional language As String = Nothing) As String
+        Dim key As String
+        Select Case Source
+            Case TcSessionSource.Pointed : key = "tc.session.source.pointed"
+            Case TcSessionSource.Environment : key = "tc.session.source.env"
+            Case TcSessionSource.Running : key = "tc.session.source.running"
+            Case TcSessionSource.RegistryUser : key = "tc.session.source.registryUser"
+            Case TcSessionSource.RegistryMachine : key = "tc.session.source.registryMachine"
+            Case TcSessionSource.AppData : key = "tc.session.source.appData"
+            Case Else : key = "tc.session.source.defaultInstall"
+        End Select
+        Return CommanderText.T(key, language) & " - " & MainFile
+    End Function
+End Class
+
 ' Where Total Commander keeps its main settings file.
 Public NotInheritable Class TcFolder
 
     Public Const MainFileName As String = "wincmd.ini"
+
+    ' Test seam for multi-session discovery (FILEDO-1623).
+    Friend Shared Property DiscoverCandidatesOverride As Func(Of IEnumerable(Of KeyValuePair(Of TcSessionSource, String)))
 
     ' The main settings file from a folder or a file path the user pointed at, or Nothing.
     Public Shared Function MainFileIn(pointed As String) As String
@@ -140,38 +174,82 @@ Public NotInheritable Class TcFolder
         Return If(File.Exists(candidate), candidate, Nothing)
     End Function
 
-    ' Finds the main settings file by itself: the COMMANDER_INI variable, a running Total Commander's
-    ' folder, the registry's IniFileName and InstallDir, then the per-user folder. Nothing when none.
-    Public Shared Function Find() As String
-        Dim tries As New List(Of String)()
-        tries.Add(Environment.GetEnvironmentVariable("COMMANDER_INI"))
-        tries.Add(Environment.GetEnvironmentVariable("COMMANDER_PATH"))
-        Try
-            For Each name In {"TOTALCMD64", "TOTALCMD"}
-                For Each p In Diagnostics.Process.GetProcessesByName(name)
-                    Try
-                        tries.Add(Path.GetDirectoryName(p.MainModule.FileName))
-                    Catch
-                    End Try
+    ' Enumerates all distinct Total Commander sessions found read-only in priority order.
+    Public Shared Function FindAll(Optional pointed As String = Nothing) As List(Of TcSessionInfo)
+        Dim candidates As New List(Of KeyValuePair(Of TcSessionSource, String))()
+        If Not String.IsNullOrWhiteSpace(pointed) Then
+            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.Pointed, pointed))
+        End If
+        If DiscoverCandidatesOverride IsNot Nothing Then
+            Dim injected = DiscoverCandidatesOverride.Invoke()
+            If injected IsNot Nothing Then candidates.AddRange(injected)
+        Else
+            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.Environment, Environment.GetEnvironmentVariable("COMMANDER_INI")))
+            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.Environment, Environment.GetEnvironmentVariable("COMMANDER_PATH")))
+            Try
+                For Each name In {"TOTALCMD64", "TOTALCMD"}
+                    For Each p In Diagnostics.Process.GetProcessesByName(name)
+                        Try
+                            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.Running, Path.GetDirectoryName(p.MainModule.FileName)))
+                        Catch
+                        End Try
+                    Next
                 Next
+            Catch
+            End Try
+            Try
+                Using key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\Ghisler\Total Commander")
+                    If key IsNot Nothing Then
+                        candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryUser, Environment.ExpandEnvironmentVariables(If(TryCast(key.GetValue("IniFileName"), String), ""))))
+                        candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryUser, TryCast(key.GetValue("InstallDir"), String)))
+                    End If
+                End Using
+            Catch
+            End Try
+            For Each subKey In {"Software\Ghisler\Total Commander", "Software\WOW6432Node\Ghisler\Total Commander"}
+                Try
+                    Using key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(subKey)
+                        If key IsNot Nothing Then
+                            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryMachine, Environment.ExpandEnvironmentVariables(If(TryCast(key.GetValue("IniFileName"), String), ""))))
+                            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.RegistryMachine, TryCast(key.GetValue("InstallDir"), String)))
+                        End If
+                    End Using
+                Catch
+                End Try
             Next
-        Catch
-        End Try
-        Try
-            Using key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("Software\Ghisler\Total Commander")
-                If key IsNot Nothing Then
-                    tries.Add(Environment.ExpandEnvironmentVariables(If(TryCast(key.GetValue("IniFileName"), String), "")))
-                    tries.Add(TryCast(key.GetValue("InstallDir"), String))
+            candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.AppData, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GHISLER")))
+            For Each baseDir In {Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "C:\"}
+                If Not String.IsNullOrWhiteSpace(baseDir) Then
+                    candidates.Add(New KeyValuePair(Of TcSessionSource, String)(TcSessionSource.DefaultInstall, Path.Combine(baseDir, "totalcmd")))
                 End If
-            End Using
-        Catch
-        End Try
-        tries.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GHISLER"))
-        For Each candidate In tries
-            Dim found = MainFileIn(candidate)
-            If found IsNot Nothing Then Return found
+            Next
+        End If
+        Dim results As New List(Of TcSessionInfo)()
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each pair In candidates
+            Dim found = MainFileIn(pair.Value)
+            If found Is Nothing Then Continue For
+            Dim full As String
+            Try
+                full = Path.GetFullPath(found)
+            Catch
+                Continue For
+            End Try
+            If Not seen.Add(full) Then Continue For
+            Dim folder = Path.GetDirectoryName(full)
+            results.Add(New TcSessionInfo() With {
+                .MainFile = full,
+                .Folder = If(folder, ""),
+                .Executable = ExecutableIn(folder),
+                .Source = pair.Key})
         Next
-        Return Nothing
+        Return results
+    End Function
+
+    ' Finds the main settings file by itself: the first session discovered by FindAll(). Nothing when none.
+    Public Shared Function Find() As String
+        Dim all = FindAll()
+        Return If(all.Count > 0, all(0).MainFile, Nothing)
     End Function
 
     ' Test seam for finding Total Commander's executable (FILEDO-1537).
@@ -311,6 +389,10 @@ Public NotInheritable Class TcColumnView
     ' The key that was refused (another column view already owns it) and the reason key.
     Public Property RefusedChord As String = ""
     Public Property RefusedKey As String = ""
+    ' Sort order imported from [ViewModes] or [left]/[right] (FILEDO-0690).
+    Public Property SortFieldId As String = StandardColumnProvider.NameField
+    Public Property SortDescending As Boolean
+    Public Property SortNotTakenKey As String = ""
 
     Public ReadOnly Property Id As String
         Get
@@ -343,15 +425,56 @@ Public NotInheritable Class TcAssociation
     Public Property ReasonKey As String
 End Class
 
+Public NotInheritable Class TcTabInfo
+    Public Property Folder As String = ""
+    Public Property Locked As Boolean
+    Public Property Caption As String = ""
+End Class
+
+Public NotInheritable Class TcPanelViewState
+    Public Property ViewMode As PanelViewMode?
+    Public Property ColumnViewId As String = ""
+    Public Property SortColumn As PanelColumn?
+    Public Property SortDescending As Boolean?
+
+    Public ReadOnly Property HasAny As Boolean
+        Get
+            Return ViewMode.HasValue OrElse SortColumn.HasValue OrElse SortDescending.HasValue
+        End Get
+    End Property
+End Class
+
 ' Everything read from one Total Commander folder.
 Public NotInheritable Class TcSettings
     Public Property MainFile As String = ""
     Public ReadOnly Property Hotlist As New Hotlist()
     Public ReadOnly Property LeftTabs As New List(Of String)()
     Public ReadOnly Property RightTabs As New List(Of String)()
+    Public ReadOnly Property LeftTabItems As New List(Of TcTabInfo)()
+    Public ReadOnly Property RightTabItems As New List(Of TcTabInfo)()
     Public Property LeftActiveTab As Integer
     Public Property RightActiveTab As Integer
+    Public Property LeftPanel As New TcPanelViewState()
+    Public Property RightPanel As New TcPanelViewState()
+    Public ReadOnly Property Workspaces As New List(Of Workspace)()
+    Public ReadOnly Property LeftHistory As New List(Of String)()
+    Public ReadOnly Property RightHistory As New List(Of String)()
+    Public ReadOnly Property CommandHistory As New List(Of String)()
+    Public ReadOnly Property SavedSearches As New List(Of SavedSearchEntry)()
     Public ReadOnly Property Keys As New List(Of TcKeyRow)()
+
+    Public ReadOnly Property LockedTabsCount As Integer
+        Get
+            Return LeftTabItems.Where(Function(t) t.Locked).Count() + RightTabItems.Where(Function(t) t.Locked).Count()
+        End Get
+    End Property
+
+    Public ReadOnly Property CaptionedTabsCount As Integer
+        Get
+            Return LeftTabItems.Where(Function(t) Not String.IsNullOrWhiteSpace(t.Caption)).Count() +
+                   RightTabItems.Where(Function(t) Not String.IsNullOrWhiteSpace(t.Caption)).Count()
+        End Get
+    End Property
     ' Colour roles read (background, text, cursor, cursor text, mark, alternate); a missing role keeps the
     ' base scheme's.
     Public ReadOnly Property Colors As New Dictionary(Of String, System.Windows.Media.Color)(StringComparer.Ordinal)
@@ -447,7 +570,9 @@ Public NotInheritable Class TcReader
 
     ' Reads the main file and the files its sections are redirected to. Nothing, with a plain reason in
     ' problem, when the main file cannot be read or is not Total Commander's.
-    Public Shared Function Read(mainFile As String, registry As ActionRegistry, ByRef problem As String) As TcSettings
+    Public Shared Function Read(mainFile As String, registry As ActionRegistry, ByRef problem As String,
+                                Optional columnRegistry As ColumnProviderRegistry = Nothing,
+                                Optional existingViews As ColumnViewStore = Nothing) As TcSettings
         problem = Nothing
         Dim unreadable As String = Nothing
         Dim main = TcIni.Load(mainFile, problem, unreadable)
@@ -465,8 +590,8 @@ Public NotInheritable Class TcReader
         Dim sect = Function(name As String) Section(main, name, folder, s)
 
         ReadHotlist(sect("DirMenu"), s)
-        ReadTabs(sect("lefttabs"), main.Value("left", "path"), s.LeftTabs, Sub(i) s.LeftActiveTab = i)
-        ReadTabs(sect("righttabs"), main.Value("right", "path"), s.RightTabs, Sub(i) s.RightActiveTab = i)
+        ReadTabs(sect("lefttabs"), main.Value("left", "path"), s.LeftTabs, s.LeftTabItems, Sub(i) s.LeftActiveTab = i)
+        ReadTabs(sect("righttabs"), main.Value("right", "path"), s.RightTabs, s.RightTabItems, Sub(i) s.RightActiveTab = i)
         s.Keys.AddRange(TcKeys.Sort(sect("Shortcuts"), False, registry))
         s.Keys.AddRange(TcKeys.Sort(sect("ShortcutsWin"), True, registry))
         Dim dark = main.Value("Configuration", "DarkMode") = "1"
@@ -502,142 +627,22 @@ Public NotInheritable Class TcReader
         Next
         ReadConfigScalars(sect("Configuration"), s)
         ReadLayoutFlags(sect("Layout"), s)
-        ReadColumnViews(sect("CustomFields"), s)
+        TcCustomColumns.ReadColumnViews(sect("CustomFields"), sect("ViewModes"), main.Lines("left"), main.Lines("right"), s, columnRegistry, existingViews)
         ReadAssociations(sect("Associations"), s)
+        ReadPanelView(main.Lines("left"), s, s.LeftPanel)
+        ReadPanelView(main.Lines("right"), s, s.RightPanel)
+        ReadTabWorkspaces(main, folder, s)
+        ReadFolderHistory(sect("LeftHistory"), s.LeftHistory)
+        ReadFolderHistory(sect("RightHistory"), s.RightHistory)
+        ReadCommandHistory(sect("Command line"), s.CommandHistory)
+        ReadSavedSearches(searches, s)
         Return s
     End Function
 
-    Private Const MaxColumnViews As Integer = 32
     Private Const MaxAssociations As Integer = 400
 
-    ' The Total Commander column fields (tc.<name>) Commander has a column for; a unit or format after the
-    ' name (tc.size.bytes, tc.writedate.yMD) is ignored, as Commander picks its own.
-    Private Shared ReadOnly TcFields As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
-        {"name", StandardColumnProvider.NameField}, {"extension", StandardColumnProvider.ExtField},
-        {"size", StandardColumnProvider.SizeField},
-        {"writedate", StandardColumnProvider.ModifiedField}, {"writetime", StandardColumnProvider.ModifiedField},
-        {"writedatetime", StandardColumnProvider.ModifiedField},
-        {"creationdate", "filedo.created"}, {"creationtime", "filedo.created"}, {"creationdatetime", "filedo.created"},
-        {"accessdate", "filedo.accessed"}, {"accesstime", "filedo.accessed"}, {"accessdatetime", "filedo.accessed"},
-        {"comment", "filedo.comment"}
-    }
-
-    Private Shared ReadOnly FieldToken As New System.Text.RegularExpressions.Regex("\[=([^\]]*)\]", System.Text.RegularExpressions.RegexOptions.Compiled)
-    Private Shared ReadOnly ViewKeyCommand As New System.Text.RegularExpressions.Regex("^cm_SrcCustomView(\d+)$",
-        System.Text.RegularExpressions.RegexOptions.IgnoreCase Or System.Text.RegularExpressions.RegexOptions.Compiled)
     Private Shared ReadOnly FilterKey As New System.Text.RegularExpressions.Regex("^Filter\d+$",
         System.Text.RegularExpressions.RegexOptions.IgnoreCase Or System.Text.RegularExpressions.RegexOptions.Compiled)
-
-    ' Maps one item of a view's Contents line to a Commander column field, or says why it cannot be taken.
-    Private Shared Function MapColumn(item As String, ByRef fieldId As String, ByRef reasonKey As String) As Boolean
-        fieldId = Nothing
-        reasonKey = Nothing
-        Dim found = FieldToken.Matches(item)
-        If found.Count = 0 Then
-            reasonKey = "tc.column.notField"
-            Return False
-        End If
-        If found.Count > 1 OrElse FieldToken.Replace(item, "").Trim().Length > 0 Then
-            reasonKey = "tc.column.combined"
-            Return False
-        End If
-        Dim token = found(0).Groups(1).Value.Trim()
-        Dim colon = token.IndexOf(":"c)
-        If colon >= 0 Then token = token.Substring(0, colon)
-        Dim parts = token.Split("."c)
-        If parts.Length < 2 Then
-            reasonKey = "tc.column.noEquivalent"
-            Return False
-        End If
-        If Not String.Equals(parts(0).Trim(), "tc", StringComparison.OrdinalIgnoreCase) Then
-            reasonKey = "tc.column.plugin"
-            Return False
-        End If
-        If TcFields.TryGetValue(parts(1).Trim(), fieldId) Then Return True
-        reasonKey = "tc.column.noEquivalent"
-        Return False
-    End Function
-
-    ' Total Commander's Widths line: one width per column, with the name column's width in front. Only a
-    ' positive width of a plausible size is kept; any other shape of the line leaves every width to Commander.
-    Private Shared Function ParseWidths(raw As String, itemCount As Integer) As Double()
-        Dim result = Enumerable.Repeat(Double.NaN, itemCount).ToArray()
-        If String.IsNullOrWhiteSpace(raw) Then Return result
-        Dim parts = raw.Split(","c)
-        Dim offset As Integer
-        If parts.Length = itemCount + 1 Then
-            offset = 1
-        ElseIf parts.Length = itemCount Then
-            offset = 0
-        Else
-            Return result
-        End If
-        For i = 0 To itemCount - 1
-            Dim w As Integer
-            If Integer.TryParse(parts(i + offset).Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, w) AndAlso w >= 8 AndAlso w <= 4000 Then result(i) = w
-        Next
-        Return result
-    End Function
-
-    ' FILEDO-1536: [CustomFields] holds Titles (the view names, separated by |) and, for view N, ContentsN
-    ' (one [=plugin.field] per column, separated by a literal \n), HeadersN and WidthsN. Each view becomes a
-    ' Commander column view with the name column first; plugin fields and fields Commander has no column for
-    ' are listed with the reason. The keys Total Commander gives the views (cm_SrcCustomViewN) follow.
-    Private Shared Sub ReadColumnViews(lines As List(Of KeyValuePair(Of String, String)), s As TcSettings)
-        If lines.Count = 0 Then Return
-        Dim find = Function(k As String) lines.LastOrDefault(Function(p) String.Equals(p.Key, k, StringComparison.OrdinalIgnoreCase)).Value
-        Dim inv = Globalization.CultureInfo.InvariantCulture
-        Dim separator = New String() {"\n"}
-        Dim titles = If(find("Titles"), "").Split("|"c)
-        For n = 1 To MaxColumnViews
-            Dim number = n.ToString(inv)
-            Dim contents = find("Contents" & number)
-            If contents Is Nothing Then Continue For
-            Dim view As New TcColumnView() With {.Number = n}
-            view.Title = If(n <= titles.Length AndAlso titles(n - 1).Trim().Length > 0, titles(n - 1).Trim(), "Total Commander " & number)
-            Dim items = contents.Split(separator, StringSplitOptions.None)
-            Dim headers = If(find("Headers" & number), "").Split(separator, StringSplitOptions.None)
-            Dim widths = ParseWidths(find("Widths" & number), items.Length)
-            view.Columns.Add(New ColumnSpec(StandardColumnProvider.NameField, "col.name"))
-            For i = 0 To items.Length - 1
-                Dim item = items(i).Trim()
-                If item.Length = 0 Then Continue For
-                Dim fieldId As String = Nothing
-                Dim reason As String = Nothing
-                If Not MapColumn(item, fieldId, reason) Then
-                    view.Skipped.Add(New TcSkippedColumn() With {.Source = item, .ReasonKey = reason})
-                    Continue For
-                End If
-                Dim mapped = fieldId
-                If view.Columns.Any(Function(c) String.Equals(c.FieldId, mapped, StringComparison.OrdinalIgnoreCase)) Then Continue For
-                Dim header = If(i < headers.Length, headers(i).Trim(), "")
-                Dim align = If(String.Equals(mapped, StandardColumnProvider.SizeField, StringComparison.Ordinal), ColumnAlign.Right, ColumnAlign.Left)
-                view.Columns.Add(New ColumnSpec(mapped, "", align, widths(i), header))
-            Next
-            s.ColumnViews.Add(view)
-        Next
-
-        Dim defaults = ColumnViewStore.DefaultViews()
-        For Each row In s.Keys
-            Dim m = ViewKeyCommand.Match(row.TcCommand)
-            If Not m.Success OrElse row.Chord Is Nothing Then Continue For
-            If row.Verdict > TcKeyVerdict.Held Then Continue For
-            Dim canonical = KeyChord.Canonical(row.Chord)
-            If canonical Is Nothing Then Continue For
-            Dim number As Integer
-            If Not Integer.TryParse(m.Groups(1).Value, Globalization.NumberStyles.Integer, inv, number) Then Continue For
-            Dim view = s.ColumnViews.FirstOrDefault(Function(v) v.Number = number)
-            If view Is Nothing OrElse Not view.Taken OrElse view.Shortcut.Length > 0 OrElse view.RefusedChord.Length > 0 Then Continue For
-            Dim owner = defaults.Any(Function(d) String.Equals(KeyChord.Canonical(d.Shortcut), canonical, StringComparison.OrdinalIgnoreCase)) OrElse
-                        s.ColumnViews.Any(Function(v) v IsNot view AndAlso String.Equals(v.Shortcut, canonical, StringComparison.OrdinalIgnoreCase))
-            If owner Then
-                view.RefusedChord = canonical
-                view.RefusedKey = "tc.view.keyTaken"
-            Else
-                view.Shortcut = canonical
-            End If
-        Next
-    End Sub
 
     ' FILEDO-1536: [Associations] holds the file-kind actions: FilterN is a mask list (or >savedsearch) and
     ' FilterN_open its open action; an older file may hold a bare extension=command line instead. Each is
@@ -693,7 +698,7 @@ Public NotInheritable Class TcReader
     End Function
 
     ' Keeps the final occurrence of each key (case-insensitive) in order, matching TcIni.Value.
-    Private Shared Function EffectiveLines(lines As List(Of KeyValuePair(Of String, String))) As List(Of KeyValuePair(Of String, String))
+    Friend Shared Function EffectiveLines(lines As List(Of KeyValuePair(Of String, String))) As List(Of KeyValuePair(Of String, String))
         Dim lastIndex As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
         For i = 0 To lines.Count - 1
             lastIndex(lines(i).Key) = i
@@ -868,26 +873,330 @@ Public NotInheritable Class TcReader
         Return ""
     End Function
 
+    ' Parses Total Commander's pipe-separated tab options string (N_options).
+    ' Index 0: view mode (0 Brief, 1 Full, 4 Thumbnails); index 1: sort column (0 Name, 1 Ext, 2 Size, 3 Date);
+    ' index 2: sort direction (1 descending, 0 ascending); index 5: lock flag (> 0 locked).
+    Friend Shared Sub ParseTabOptions(raw As String, ByRef locked As Boolean, ByRef viewMode As PanelViewMode?,
+                                      ByRef sortColumn As PanelColumn?, ByRef sortDescending As Boolean?)
+        locked = False
+        viewMode = Nothing
+        sortColumn = Nothing
+        sortDescending = Nothing
+        If String.IsNullOrWhiteSpace(raw) Then Return
+        Dim opts = raw.Split("|"c)
+        If opts.Length > 0 Then
+            Select Case opts(0).Trim()
+                Case "0" : viewMode = PanelViewMode.Brief
+                Case "1" : viewMode = PanelViewMode.Full
+                Case "4" : viewMode = PanelViewMode.Thumbnails
+            End Select
+        End If
+        If opts.Length > 1 Then
+            Select Case opts(1).Trim()
+                Case "0" : sortColumn = PanelColumn.Name
+                Case "1" : sortColumn = PanelColumn.Ext
+                Case "2" : sortColumn = PanelColumn.Size
+                Case "3" : sortColumn = PanelColumn.Modified
+            End Select
+        End If
+        If opts.Length > 2 Then
+            Dim dir = opts(2).Trim()
+            If dir = "1" Then
+                sortDescending = True
+            ElseIf dir = "0" Then
+                sortDescending = False
+            End If
+        End If
+        If opts.Length > 5 Then
+            Dim lockVal As Integer
+            If Integer.TryParse(opts(5).Trim(), lockVal) AndAlso lockVal > 0 Then locked = True
+        End If
+    End Sub
+
     ' The tab section holds the other tabs; the active tab's folder is the panel section's "path", and
-    ' "activetab" says where it sits among them.
-    Private Shared Sub ReadTabs(lines As List(Of KeyValuePair(Of String, String)), activePath As String, tabs As List(Of String), setActive As Action(Of Integer))
+    ' "activetab" says where it sits among them. Preserves N_options lock state and N_caption custom captions.
+    Private Shared Sub ReadTabs(lines As List(Of KeyValuePair(Of String, String)), activePath As String,
+                                tabs As List(Of String), items As List(Of TcTabInfo), setActive As Action(Of Integer))
         Dim paths As New SortedDictionary(Of Integer, String)()
+        Dim captions As New Dictionary(Of Integer, String)()
+        Dim options As New Dictionary(Of Integer, String)()
         Dim active = 0
+        Dim activeLocked = False
+        Dim activeCaption = ""
         For Each p In lines
             Dim n As Integer
             If p.Key.EndsWith("_path", StringComparison.OrdinalIgnoreCase) AndAlso
-               Integer.TryParse(p.Key.Substring(0, p.Key.Length - 5), n) AndAlso p.Value.Length > 0 Then paths(n) = p.Value
-            If String.Equals(p.Key, "activetab", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then active = n
+               Integer.TryParse(p.Key.Substring(0, p.Key.Length - 5), n) AndAlso p.Value.Length > 0 Then
+                Dim folder = p.Value.Trim()
+                If folder.EndsWith("*.*", StringComparison.Ordinal) Then folder = folder.Substring(0, folder.Length - 3)
+                If folder.Length > 0 Then paths(n) = folder
+            ElseIf p.Key.EndsWith("_caption", StringComparison.OrdinalIgnoreCase) AndAlso
+                   Integer.TryParse(p.Key.Substring(0, p.Key.Length - 8), n) Then
+                captions(n) = p.Value.Trim()
+            ElseIf p.Key.EndsWith("_options", StringComparison.OrdinalIgnoreCase) AndAlso
+                   Integer.TryParse(p.Key.Substring(0, p.Key.Length - 8), n) Then
+                options(n) = p.Value.Trim()
+            ElseIf String.Equals(p.Key, "activetab", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then
+                active = n
+            ElseIf String.Equals(p.Key, "activelocked", StringComparison.OrdinalIgnoreCase) AndAlso Integer.TryParse(p.Value, n) Then
+                activeLocked = (n > 0)
+            ElseIf String.Equals(p.Key, "activecaption", StringComparison.OrdinalIgnoreCase) Then
+                activeCaption = p.Value.Trim()
+            End If
         Next
-        tabs.AddRange(paths.Values)
+        For Each kv In paths
+            Dim opt As String = Nothing
+            options.TryGetValue(kv.Key, opt)
+            Dim locked = False
+            Dim vm As PanelViewMode? = Nothing
+            Dim sc As PanelColumn? = Nothing
+            Dim sd As Boolean? = Nothing
+            ParseTabOptions(opt, locked, vm, sc, sd)
+            Dim cap As String = Nothing
+            captions.TryGetValue(kv.Key, cap)
+            tabs.Add(kv.Value)
+            items.Add(New TcTabInfo() With {.Folder = kv.Value, .Locked = locked, .Caption = If(cap, "").Trim()})
+        Next
         If String.IsNullOrWhiteSpace(activePath) Then
             setActive(Math.Max(0, Math.Min(tabs.Count - 1, active)))
+            If items.Count > 0 Then
+                Dim idx = Math.Max(0, Math.Min(items.Count - 1, active))
+                If activeLocked Then items(idx).Locked = True
+                If activeCaption.Length > 0 Then items(idx).Caption = activeCaption
+            End If
             Return
         End If
+        Dim cleanedActive = activePath.Trim()
+        If cleanedActive.EndsWith("*.*", StringComparison.Ordinal) Then cleanedActive = cleanedActive.Substring(0, cleanedActive.Length - 3)
         active = Math.Max(0, Math.Min(tabs.Count, active))
-        tabs.Insert(active, activePath.Trim())
+        tabs.Insert(active, cleanedActive)
+        items.Insert(active, New TcTabInfo() With {.Folder = cleanedActive, .Locked = activeLocked, .Caption = activeCaption})
         setActive(active)
     End Sub
+
+    Private Shared Sub ReadPanelView(panelLines As List(Of KeyValuePair(Of String, String)), s As TcSettings, target As TcPanelViewState)
+        If panelLines Is Nothing OrElse panelLines.Count = 0 Then Return
+        Dim eff = EffectiveLines(panelLines)
+        Dim find = Function(k As String) eff.LastOrDefault(Function(p) String.Equals(p.Key, k, StringComparison.OrdinalIgnoreCase)).Value
+        Dim rawVm = find("viewmode")
+        Dim vm As Integer
+        If Integer.TryParse(If(rawVm, "").Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, vm) Then
+            If vm >= 100 Then
+                Dim viewNum = vm - 99
+                Dim colView = s.ColumnViews.FirstOrDefault(Function(v) v.Number = viewNum AndAlso v.Taken)
+                If colView IsNot Nothing Then
+                    target.ViewMode = PanelViewMode.CustomColumns
+                    target.ColumnViewId = colView.Id
+                Else
+                    target.ViewMode = PanelViewMode.Full
+                End If
+            Else
+                Select Case vm
+                    Case 0 : target.ViewMode = PanelViewMode.Brief
+                    Case 1 : target.ViewMode = PanelViewMode.Full
+                    Case 4 : target.ViewMode = PanelViewMode.Thumbnails
+                End Select
+            End If
+        Else
+            Dim rawShow = find("show")
+            Select Case If(rawShow, "").Trim()
+                Case "0" : target.ViewMode = PanelViewMode.Brief
+                Case "1" : target.ViewMode = PanelViewMode.Full
+                Case "3" : target.ViewMode = PanelViewMode.Thumbnails
+            End Select
+        End If
+        Dim rawSort = find("sortorder")
+        If rawSort IsNot Nothing Then
+            Select Case rawSort.Trim()
+                Case "0" : target.SortColumn = PanelColumn.Name
+                Case "1" : target.SortColumn = PanelColumn.Ext
+                Case "2" : target.SortColumn = PanelColumn.Size
+                Case "3" : target.SortColumn = PanelColumn.Modified
+            End Select
+        End If
+        Dim rawNeg = find("negative sortorder")
+        If rawNeg IsNot Nothing Then
+            Dim negVal = rawNeg.Trim()
+            If negVal = "1" Then
+                target.SortDescending = True
+            ElseIf negVal = "0" Then
+                target.SortDescending = False
+            End If
+        End If
+    End Sub
+
+    Private Const MaxTabWorkspaces As Integer = 50
+
+    Private Shared Sub ReadTabWorkspaces(main As TcIni, folder As String, s As TcSettings)
+        Dim dirs As New List(Of String)()
+        Dim tabDir = main.Value("Configuration", "TabDir")
+        If Not String.IsNullOrWhiteSpace(tabDir) Then
+            dirs.Add(ExpandCommanderPath(tabDir.Trim(), folder))
+        End If
+        dirs.Add(folder)
+        dirs.Add(Path.Combine(folder, "Tabs"))
+        dirs.Add(Path.Combine(folder, "User"))
+        Dim seenDirs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Dim seenNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each entryDir In dirs
+            If s.Workspaces.Count >= MaxTabWorkspaces Then Exit For
+            If String.IsNullOrWhiteSpace(entryDir) Then Continue For
+            Dim fullDir As String
+            Try
+                fullDir = Path.GetFullPath(entryDir)
+            Catch
+                Continue For
+            End Try
+            If Not seenDirs.Add(fullDir) OrElse Not Directory.Exists(fullDir) Then Continue For
+            Dim files As String()
+            Try
+                files = Directory.GetFiles(fullDir, "*.tab", SearchOption.TopDirectoryOnly)
+            Catch
+                Continue For
+            End Try
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase)
+            For Each tabFile In files
+                If s.Workspaces.Count >= MaxTabWorkspaces Then Exit For
+                Dim wsName = Path.GetFileNameWithoutExtension(tabFile).Trim()
+                If wsName.Length = 0 OrElse seenNames.Contains(wsName) Then Continue For
+                Dim problem As String = Nothing
+                Dim ini = TcIni.Load(tabFile, problem)
+                If ini Is Nothing Then Continue For
+                Dim ws = WorkspaceList.FromTcTabs(ini, wsName)
+                If ws Is Nothing Then Continue For
+                seenNames.Add(wsName)
+                s.Workspaces.Add(ws)
+            Next
+        Next
+    End Sub
+
+    Private Shared Sub ReadFolderHistory(lines As List(Of KeyValuePair(Of String, String)), target As List(Of String))
+        If lines Is Nothing OrElse lines.Count = 0 Then Return
+        Dim ordered As New SortedDictionary(Of Integer, String)()
+        For Each p In EffectiveLines(lines)
+            Dim n As Integer
+            If Integer.TryParse(p.Key.Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, n) AndAlso n >= 0 Then
+                ordered(n) = p.Value.Trim()
+            End If
+        Next
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each entry In ordered.Values
+            If target.Count >= FolderHistory.DefaultKept Then Exit For
+            If entry.Length = 0 OrElse entry.StartsWith("::", StringComparison.Ordinal) Then Continue For
+            If SecretPlace.Persisted(entry) <> entry Then Continue For
+            If seen.Add(entry) Then target.Add(entry)
+        Next
+    End Sub
+
+    Private Shared Sub ReadCommandHistory(lines As List(Of KeyValuePair(Of String, String)), target As List(Of String))
+        If lines Is Nothing OrElse lines.Count = 0 Then Return
+        Dim ordered As New SortedDictionary(Of Integer, String)()
+        For Each p In EffectiveLines(lines)
+            Dim n As Integer
+            If Integer.TryParse(p.Key.Trim(), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, n) AndAlso n >= 0 Then
+                ordered(n) = p.Value.Trim()
+            End If
+        Next
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each entry In ordered.Values
+            If target.Count >= CommandHistory.Kept Then Exit For
+            If entry.Length = 0 Then Continue For
+            If BarSecrets.HasPassword(entry, CommandLineRun.SplitFirst(entry).Item1) Then Continue For
+            If seen.Add(entry) Then target.Add(entry)
+        Next
+    End Sub
+
+    Private Shared ReadOnly SearchSuffixes As String() = {"_SearchFor", "_SearchIn", "_SearchText", "_SearchFlags", "_plugin"}
+    Private Shared ReadOnly TcDateFormats As String() = {"dd.MM.yyyy", "yyyy-MM-dd", "MM/dd/yyyy"}
+
+    Private Shared Sub ReadSavedSearches(lines As List(Of KeyValuePair(Of String, String)), s As TcSettings)
+        If lines Is Nothing OrElse lines.Count = 0 Then Return
+        Dim eff = EffectiveLines(lines)
+        Dim values As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Dim names As New List(Of String)()
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        For Each p In eff
+            values(p.Key) = p.Value
+            For Each suffix In SearchSuffixes
+                If p.Key.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) AndAlso p.Key.Length > suffix.Length Then
+                    Dim name = p.Key.Substring(0, p.Key.Length - suffix.Length).Trim()
+                    If name.Length > 0 AndAlso seen.Add(name) Then names.Add(name)
+                    Exit For
+                End If
+            Next
+        Next
+        For Each name In names
+            Dim q As New SearchQuery()
+            Dim rawFor As String = Nothing
+            If values.TryGetValue(name & "_SearchFor", rawFor) AndAlso Not String.IsNullOrEmpty(rawFor) Then
+                Dim parts = rawFor.Split("|"c)
+                q.NameMask = parts(0).Trim()
+                If parts.Length > 1 Then q.ExcludeMasks = parts(1).Trim()
+            End If
+            Dim rawIn As String = Nothing
+            If values.TryGetValue(name & "_SearchIn", rawIn) Then q.Places = rawIn.Trim()
+            Dim rawText As String = Nothing
+            If values.TryGetValue(name & "_SearchText", rawText) Then q.SearchText = rawText
+            Dim rawFlags As String = Nothing
+            If values.TryGetValue(name & "_SearchFlags", rawFlags) AndAlso Not String.IsNullOrEmpty(rawFlags) Then
+                Dim f = rawFlags.Split("|"c)
+                Dim field = Function(i As Integer) If(i < f.Length, f(i).Trim(), "")
+                Dim depthVal As Integer
+                If Integer.TryParse(field(0), Globalization.NumberStyles.Integer, Globalization.CultureInfo.InvariantCulture, depthVal) AndAlso depthVal >= 1 Then
+                    q.MaxDepth = depthVal - 1
+                End If
+                Dim flags1 = field(1)
+                If flags1.Length > 0 AndAlso flags1(0) = "1"c Then q.SearchZipNames = True
+                If flags1.Length > 1 AndAlso flags1(1) = "1"c Then q.TextIgnoreCase = False
+                If flags1.Length > 3 AndAlso flags1(3) = "1"c Then q.NameIsRegex = True
+                If flags1.Length > 4 AndAlso flags1(4) = "1"c Then q.TextRegex = True
+                If flags1.Length > 11 AndAlso flags1(11) = "1"c Then q.FindDuplicates = True
+                Dim dtNew As DateTime
+                If TryParseTcDate(field(2), dtNew) Then q.NewerThan = dtNew
+                Dim dtOld As DateTime
+                If TryParseTcDate(field(3), dtOld) Then q.OlderThan = dtOld
+                Dim sizeOp As Integer, sizeVal As Long, sizeUnit As Integer
+                If Integer.TryParse(field(6), sizeOp) AndAlso Long.TryParse(field(7), sizeVal) AndAlso
+                   Integer.TryParse(field(8), sizeUnit) AndAlso sizeVal >= 0 AndAlso sizeUnit >= 0 AndAlso sizeUnit <= 3 Then
+                    Dim maxShift = Long.MaxValue >> (10 * sizeUnit)
+                    If sizeVal <= maxShift Then
+                        Dim bytes = sizeVal << (10 * sizeUnit)
+                        Select Case sizeOp
+                            Case 0
+                                q.MinSizeBytes = bytes
+                                q.MaxSizeBytes = bytes
+                            Case 1
+                                q.MinSizeBytes = bytes
+                            Case 2
+                                q.MaxSizeBytes = bytes
+                        End Select
+                    End If
+                End If
+                Dim attrs = field(9)
+                If attrs.Length >= 5 Then
+                    q.ArchiveMode = ParseAttrMode(attrs(0))
+                    q.ReadOnlyMode = ParseAttrMode(attrs(1))
+                    q.HiddenMode = ParseAttrMode(attrs(2))
+                    q.SystemMode = ParseAttrMode(attrs(3))
+                    q.DirectoryMode = ParseAttrMode(attrs(4))
+                End If
+            End If
+            s.SavedSearches.Add(New SavedSearchEntry() With {.Name = name, .Query = q})
+        Next
+    End Sub
+
+    Private Shared Function TryParseTcDate(raw As String, ByRef result As DateTime) As Boolean
+        result = DateTime.MinValue
+        If String.IsNullOrWhiteSpace(raw) Then Return False
+        Return DateTime.TryParseExact(raw.Trim(), TcDateFormats, Globalization.CultureInfo.InvariantCulture,
+                                      Globalization.DateTimeStyles.None, result)
+    End Function
+
+    Private Shared Function ParseAttrMode(ch As Char) As AttributeFilterMode
+        If ch = "1"c Then Return AttributeFilterMode.Require
+        If ch = "0"c Then Return AttributeFilterMode.Exclude
+        Return AttributeFilterMode.Ignore
+    End Function
 
     ' Total Commander stores a colour as a decimal number red + green*256 + blue*65536; -1 = its default.
     Friend Shared Function TcColor(value As String, ByRef c As System.Windows.Media.Color) As Boolean

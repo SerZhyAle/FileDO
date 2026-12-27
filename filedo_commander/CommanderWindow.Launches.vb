@@ -223,10 +223,12 @@ Partial Public NotInheritable Class CommanderWindow
         If BarSet Is Nothing Then Return
         Dim menu As New ContextMenu()
         menu.Items.Add(New MenuItem() With {.Header = TT("bars.pin"), .IsEnabled = False, .Tag = MenuGrouping.HeadingTag})
+        Dim barGlyph = MenuGlyphs.ForRole("bar.entry")
         Dim bars As New List(Of MenuItem)()
         For Each bar In BarSet.Bars.OrderBy(Function(b) b.Place).ThenBy(Function(b) b.Slot)
             Dim target = bar
             Dim mi As New MenuItem() With {.Header = target.DisplayName(LanguageCode).Replace("_", "__")}
+            SetMenuIcon(mi, barGlyph)
             AddHandler mi.Click, Sub()
                                      Dim item = LaunchBarItem(entry)
                                      target.Items.Add(item)
@@ -235,7 +237,7 @@ Partial Public NotInheritable Class CommanderWindow
                                  End Sub
             bars.Add(mi)
         Next
-        MenuGrouping.AddPartitioned(menu.Items, bars, LanguageCode, TT("menu.group.bars"))
+        MenuGrouping.AddPartitioned(menu.Items, bars, LanguageCode, TT("menu.group.bars"), MenuItemBudget(), MenuIconFactory(MenuGlyphs.ForGroup("menu.group.bars")))
         menu.PlacementTarget = ActiveHost.View.List
         menu.Placement = PlacementMode.Center
         menu.IsOpen = True
@@ -262,10 +264,13 @@ Partial Public NotInheritable Class CommanderWindow
         ' The Quick launch scenarios as they were last read; read only, never changed.
         If LoadedScenarios.Count > 0 Then
             menu.Items.Add(New Separator())
+            Dim scenarioGlyph = MenuGlyphs.ForRole("launch.scenario")
             Dim group As New MenuItem() With {.Header = TT("launches.scenarios")}
+            SetMenuIcon(group, scenarioGlyph)
             For Each entryRead In LoadedScenarios
                 Dim scenario = entryRead
                 Dim mi As New MenuItem() With {.Header = scenario.DisplayName().Replace("_", "__")}
+                SetMenuIcon(mi, scenarioGlyph)
                 AddHandler mi.Click, Sub() RunSavedScenario(scenario)
                 group.Items.Add(mi)
             Next
@@ -273,6 +278,7 @@ Partial Public NotInheritable Class CommanderWindow
         End If
         menu.Items.Add(New Separator())
         Dim all As New MenuItem() With {.Header = TT("launches.all")}
+        SetMenuIcon(all, MenuGlyphs.ForRole("launch.all"))
         AddHandler all.Click, Sub() ShowLaunchWindow()
         menu.Items.Add(all)
         Return menu
@@ -293,6 +299,17 @@ Partial Public NotInheritable Class CommanderWindow
         If Not missing AndAlso Not String.IsNullOrEmpty(file) AndAlso Path.IsPathRooted(file) AndAlso Not Directory.Exists(file) Then
             Dim image = Icons.IconFor(Path.GetDirectoryName(file), New PanelItem(Path.GetFileName(file), 0, entry.Last, False))
             If image IsNot Nothing Then mi.Icon = New Image() With {.Source = image, .Width = 16, .Height = 16}
+        End If
+        If mi.Icon Is Nothing Then
+            Dim fallback = MenuGlyphs.ForRole("launch.item")
+            If entry.Kind = LaunchKind.ProgramFunction Then
+                fallback = If(MenuGlyphs.ForAction(entry.Target), fallback)
+            ElseIf entry.Kind = LaunchKind.CommandLine Then
+                fallback = MenuGlyphs.ForRole("cmd.history")
+            ElseIf entry.Kind = LaunchKind.UserCommand Then
+                fallback = MenuGlyphs.ForRole("ucmd.own")
+            End If
+            SetMenuIcon(mi, fallback)
         End If
         AddHandler mi.Click, Sub() StartLaunch(entry, False)
         Return mi

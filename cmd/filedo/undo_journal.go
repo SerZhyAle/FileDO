@@ -4,9 +4,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -19,6 +21,8 @@ import (
 	"filedo/callstat"
 	"filedo/fsx"
 	"filedo/statedir"
+
+	"golang.org/x/sys/windows"
 )
 
 // Crash-safe write-ahead journal for undoable replace, move and delete runs (FILEDO-0299).
@@ -109,6 +113,7 @@ type undoJournalLine struct {
 	NewMtime       string `json:"newMtime,omitempty"`
 	NewSha256      string `json:"newSha256,omitempty"`
 	PlannedData    string `json:"plannedData,omitempty"` // intent only: the bin file the old version will become
+	PartialPath    string `json:"partialPath,omitempty"` // intent only: unique staged partial owned by this run
 	EmptyMtime     string `json:"emptyMtime,omitempty"`  // create: an empty file of this time was there and was filled
 	ChildRunID     int64  `json:"childRunId,omitempty"`
 	Attrs          uint32 `json:"attrs,omitempty"`
@@ -170,6 +175,7 @@ type undoEntryState struct {
 	NewMtime       time.Time
 	NewSha256      string
 	PlannedData    string
+	PartialPath    string
 	EmptyMtime     time.Time
 	ChildRunID     int64
 	Attrs          uint32
@@ -182,6 +188,9 @@ type undoEntryState struct {
 	NewTaskXML     string
 	UndoStatus     string
 	UndoReason     string
+	// elevatedRecorded: an elevated run is proven to have written every line of
+	// this entry (FILEDO-1677).
+	elevatedRecorded bool
 }
 
 type undoFinishState struct {
@@ -333,9 +342,13 @@ type undoJournalWriter struct {
 	logPath    string
 	activePath string
 	file       *os.File
+	undoable   bool
+	storage    string
 	// afterFact: the run already did what the lines describe, so no line has to
 	// be on disk before anything else happens, and none is flushed.
 	afterFact bool
+	// elevatedSum is set in an elevated run only.
+	elevatedSum *elevatedRunSum
 }
 
 // openUndoJournal opens a write-ahead journal: recordEntry and recordEntries
@@ -387,7 +400,12 @@ func openUndoJournalWriter(header undoRunHeader, afterFact bool) (*undoJournalWr
 		logPath:    logPath,
 		activePath: activePath,
 		file:       f,
+		undoable:   header.Undoable,
+		storage:    header.Storage,
 		afterFact:  afterFact,
+	}
+	if header.Undoable && undoProcessElevated() {
+		w.elevatedSum = newElevatedRunSum()
 	}
 	if err := w.writeLinesLocked([]undoJournalLine{{
 		Kind:         undoJournalHeader,
@@ -408,13 +426,23 @@ func openUndoJournalWriter(header undoRunHeader, afterFact bool) (*undoJournalWr
 	return w, nil
 }
 
+type collectedUndoRunSummary struct {
+	RunID          int64
+	Undoable       bool
+	Storage        string
+	Files          int64
+	Bytes          int64
+	DisplacedBytes int64
+}
+
 // undoRunCollector gathers the undo runs one many-item run opens, item by item,
 // so they end under one parent run and one `filedo undo <id>` (FILEDO-0413).
 var undoRunCollector struct {
 	sync.Mutex
-	depth   int
-	ids     []int64
-	release func()
+	depth     int
+	ids       []int64
+	summaries map[int64]collectedUndoRunSummary
+	release   func()
 }
 
 func noteCollectedUndoRun(id int64) {
@@ -425,28 +453,60 @@ func noteCollectedUndoRun(id int64) {
 	undoRunCollector.Unlock()
 }
 
+func noteCollectedUndoRunSummary(sum collectedUndoRunSummary) {
+	undoRunCollector.Lock()
+	if undoRunCollector.depth > 0 {
+		if undoRunCollector.summaries == nil {
+			undoRunCollector.summaries = make(map[int64]collectedUndoRunSummary)
+		}
+		undoRunCollector.summaries[sum.RunID] = sum
+	}
+	undoRunCollector.Unlock()
+}
+
 // collectUndoRuns starts collecting; the returned function stops it and gives
 // the run ids opened meanwhile, in order. While it is open, retention removes
 // none of those runs (FILEDO-0921): their parent journal is not written yet.
 func collectUndoRuns() func() []int64 {
+	stop := collectUndoRunsWithSummaries()
+	return func() []int64 {
+		ids, _ := stop()
+		return ids
+	}
+}
+
+// collectUndoRunsWithSummaries starts collecting run ids and in-memory summaries
+// of finished non-undoable runs whose journals are removed on closeFinish.
+func collectUndoRunsWithSummaries() func() ([]int64, map[int64]collectedUndoRunSummary) {
 	undoRunCollector.Lock()
 	if undoRunCollector.depth == 0 {
 		undoRunCollector.ids = nil
+		undoRunCollector.summaries = make(map[int64]collectedUndoRunSummary)
 		undoRunCollector.release = holdUndoRuns()
 	}
 	undoRunCollector.depth++
 	start := len(undoRunCollector.ids)
 	undoRunCollector.Unlock()
-	return func() []int64 {
+	return func() ([]int64, map[int64]collectedUndoRunSummary) {
 		undoRunCollector.Lock()
 		defer undoRunCollector.Unlock()
 		ids := append([]int64(nil), undoRunCollector.ids[start:]...)
+		var summaries map[int64]collectedUndoRunSummary
+		if len(undoRunCollector.summaries) > 0 && len(ids) > 0 {
+			summaries = make(map[int64]collectedUndoRunSummary)
+			for _, id := range ids {
+				if sum, ok := undoRunCollector.summaries[id]; ok {
+					summaries[id] = sum
+				}
+			}
+		}
 		undoRunCollector.depth--
 		if undoRunCollector.depth == 0 {
 			undoRunCollector.ids = nil
+			undoRunCollector.summaries = nil
 			undoRunCollector.release()
 		}
-		return ids
+		return ids, summaries
 	}
 }
 
@@ -464,7 +524,10 @@ func holdUndoRuns() func() {
 		floor = meta.NextRunID
 	}
 	path := filepath.Join(dir, fmt.Sprintf("hold-%d", os.Getpid()))
-	if err := statedir.WriteFileAtomic(path, []byte(fmt.Sprintf("%d\n", floor)), 0o600); err != nil {
+	// Unsynced: the readers are live processes that see the file through the
+	// cache, and after a power cut no process holds anything, so the marker
+	// need not survive it (as active-<id> does not either).
+	if err := statedir.WriteFileAtomicUnsynced(path, []byte(fmt.Sprintf("%d\n", floor)), 0o600); err != nil {
 		return func() {}
 	}
 	return func() { _ = os.Remove(path) }
@@ -511,7 +574,9 @@ func undoHoldFloor(dir string, maxAge time.Duration) int64 {
 // flushUndoJournal makes a journal line durable before the file it describes is
 // touched. It is a variable so the delete scaling test can measure FileDO's own
 // per-file work instead of the disk's flush latency.
-var flushUndoJournal = (*os.File).Sync
+var flushUndoJournal = func(f *os.File) error {
+	return callstat.Sync("flush.journal", f)
+}
 
 func (w *undoJournalWriter) appendLinesLocked(lines []undoJournalLine) error {
 	if err := w.writeLinesLocked(lines); err != nil || len(lines) == 0 || w.afterFact {
@@ -538,8 +603,12 @@ func (w *undoJournalWriter) writeLinesLocked(lines []undoJournalLine) error {
 		buf = append(buf, b...)
 		buf = append(buf, '\n')
 	}
-	_, err := w.file.Write(buf)
-	return err
+	if _, err := w.file.Write(buf); err != nil {
+		w.elevatedSum = nil // what is in the file is no longer known
+		return err
+	}
+	w.elevatedSum.add(lines, buf)
+	return nil
 }
 
 func (w *undoJournalWriter) appendLine(line undoJournalLine) error {
@@ -605,7 +674,20 @@ func (w *undoJournalWriter) closeFinish(status string, affectedFiles, affectedBy
 	cerr := w.file.Close()
 	w.file = nil
 	_ = os.Remove(w.activePath)
-	maybePruneUndoJournals(w.dir)
+	if !w.undoable {
+		noteCollectedUndoRunSummary(collectedUndoRunSummary{
+			RunID:          w.runID,
+			Undoable:       false,
+			Storage:        w.storage,
+			Files:          affectedFiles,
+			Bytes:          affectedBytes,
+			DisplacedBytes: displacedBytes,
+		})
+		_ = os.Remove(w.logPath)
+	} else {
+		w.elevatedSum.record(w.logPath, w.runID)
+		maybePruneUndoJournals(w.dir)
+	}
 	if err != nil {
 		return err
 	}
@@ -660,8 +742,26 @@ func loadUndoRunFromPath(logPath string) (*undoRunState, error) {
 	bySeq := make(map[int]*undoEntryState)
 	var seqOrder []int
 
-	scanner := bufio.NewScanner(f)
+	// An elevated reader checks and parses the same bytes, so a change of the
+	// file in between cannot pass.
+	var src io.Reader = f
+	var proven, offset int64
+	if undoProcessElevated() {
+		data, rerr := io.ReadAll(f)
+		if rerr != nil {
+			return nil, rerr
+		}
+		proven = recordedElevatedLength(logPath, data)
+		src = bytes.NewReader(data)
+	}
+
+	scanner := bufio.NewScanner(src)
 	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
+		n, token, serr := bufio.ScanLines(data, atEOF)
+		offset += int64(n)
+		return n, token, serr
+	})
 	for scanner.Scan() {
 		raw := strings.TrimSpace(scanner.Text())
 		if raw == "" {
@@ -687,11 +787,12 @@ func loadUndoRunFromPath(logPath string) (*undoRunState, error) {
 		case undoJournalEntry:
 			e, exists := bySeq[line.Seq]
 			if !exists {
-				e = &undoEntryState{Seq: line.Seq}
+				e = &undoEntryState{Seq: line.Seq, elevatedRecorded: true}
 				bySeq[line.Seq] = e
 				seqOrder = append(seqOrder, line.Seq)
 			}
 			applyEntryLine(e, line)
+			e.elevatedRecorded = e.elevatedRecorded && offset <= proven
 		case undoJournalFinish:
 			state.Finished = &undoFinishState{
 				FinishedAt:     line.FinishedAt,
@@ -795,6 +896,9 @@ func applyEntryLine(e *undoEntryState, line undoJournalLine) {
 	if line.PlannedData != "" {
 		e.PlannedData = line.PlannedData
 	}
+	if line.PartialPath != "" {
+		e.PartialPath = line.PartialPath
+	}
 	if line.EmptyMtime != "" {
 		if t, err := time.Parse(time.RFC3339Nano, line.EmptyMtime); err == nil {
 			e.EmptyMtime = t
@@ -873,6 +977,43 @@ func reconcileInterruptedUndoRuns() {
 	}
 }
 
+// findUndoActiveMarkers returns active-<id> marker filenames using a single
+// FindFirstFile scan for the active-* pattern.
+func findUndoActiveMarkers(dir string) []string {
+	var names []string
+	for _, fd := range findByPrefix(filepath.Join(dir, "active-")) {
+		name := windows.UTF16ToString(fd.FileName[:])
+		if _, ok := parseUndoActiveFilename(name); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// reconcileActiveUndoRuns checks only for active-<id> markers left by dead
+// processes and reconciles them immediately, without listing the whole undo
+// folder or running the prune check.
+func reconcileActiveUndoRuns() {
+	dir, ok := undoJournalDirNoCreate()
+	if !ok {
+		return
+	}
+	names := findUndoActiveMarkers(dir)
+	for _, name := range names {
+		id, ok := parseUndoActiveFilename(name)
+		if !ok {
+			continue
+		}
+		activePath := filepath.Join(dir, name)
+		unlock, lerr := statedir.Lock(activePath, 1*time.Second)
+		if lerr != nil {
+			continue
+		}
+		reconcileActiveRun(dir, id, activePath)
+		unlock()
+	}
+}
+
 func reconcileActiveRun(dir string, id int64, activePath string) {
 	rawPID, err := os.ReadFile(activePath)
 	if err != nil {
@@ -891,6 +1032,9 @@ func reconcileActiveRun(dir string, id int64, activePath string) {
 	}
 	if st.Finished != nil {
 		_ = os.Remove(activePath)
+		if !st.Header.Undoable {
+			_ = os.Remove(logPath)
+		}
 		return
 	}
 
@@ -903,9 +1047,11 @@ func reconcileActiveRun(dir string, id int64, activePath string) {
 	// Written together, with one flush: a start that ends in between leaves the
 	// run to the next one, which finds the same outcomes.
 	var notes []undoJournalLine
+	elevated := undoProcessElevated()
+	var protection wipeProtection
 	find := newRecycledFinder(open, st.Header.CreatedAt)
 	for _, e := range open {
-		reconcileInterruptedEntry(find, func(line undoJournalLine) { notes = append(notes, line) }, e)
+		reconcileInterruptedEntryWithContext(find, func(line undoJournalLine) { notes = append(notes, line) }, e, &protection, elevated)
 	}
 
 	var affectedFiles, affectedBytes, displacedBytes int64
@@ -932,6 +1078,19 @@ func reconcileActiveRun(dir string, id int64, activePath string) {
 		DisplacedBytes: displacedBytes,
 	}))
 	_ = os.Remove(activePath)
+	if !st.Header.Undoable {
+		_ = os.Remove(logPath)
+	}
+}
+
+func entryPartialPath(e *undoEntryState) string {
+	if e != nil && e.PartialPath != "" {
+		return e.PartialPath
+	}
+	if e != nil && e.Dst != "" {
+		return fsx.PartialName(e.Dst)
+	}
+	return ""
 }
 
 // recycledFinder finds the item a path left in the Recycle Bin during one run.
@@ -965,6 +1124,22 @@ func newRecycledFinder(open []*undoEntryState, since time.Time) recycledFinder {
 }
 
 func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), e *undoEntryState) {
+	reconcileInterruptedEntryWithContext(find, note, e, &wipeProtection{}, undoProcessElevated())
+}
+
+func reconcileInterruptedEntryWithContext(find recycledFinder, note func(undoJournalLine), e *undoEntryState, protection *wipeProtection, elevated bool) {
+	if elevated {
+		if _, reason := checkElevatedReconcileEntry(protection, e); reason != "" {
+			e.Phase = undoPhaseAborted
+			note(undoJournalLine{
+				Kind:  undoJournalEntry,
+				Seq:   e.Seq,
+				Op:    e.Op,
+				Phase: undoPhaseAborted,
+			})
+			return
+		}
+	}
 	switch e.Op {
 	case undoOpDelete, undoOpDeleteDir:
 		if _, err := os.Lstat(e.Src); err == nil {
@@ -996,8 +1171,19 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 		note(line)
 
 	case undoOpReplace:
-		partial := fsx.PartialName(e.Dst)
+		partial := entryPartialPath(e)
 		if e.Phase == undoPhaseIntent {
+			if e.PartialPath != "" && e.NewSha256 == "" && e.PlannedData == "" {
+				removeSafeUndoPartial(e)
+				e.Phase = undoPhaseAborted
+				note(undoJournalLine{
+					Kind:  undoJournalEntry,
+					Seq:   e.Seq,
+					Op:    e.Op,
+					Phase: undoPhaseAborted,
+				})
+				return
+			}
 			rec, ok := plannedBinRecord(e)
 			if !ok {
 				rec, ok = find(e.Dst)
@@ -1009,7 +1195,7 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 				if _, derr := os.Lstat(e.Dst); derr == nil && !fileExists(partial) {
 					e.Phase = undoPhaseDone
 				} else {
-					_ = os.Remove(partial)
+					removeSafeUndoPartial(e)
 					e.Phase = undoPhaseRecycled
 				}
 				note(undoJournalLine{
@@ -1023,7 +1209,7 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 				})
 				return
 			}
-			_ = os.Remove(partial)
+			removeSafeUndoPartial(e)
 			e.Phase = undoPhaseAborted
 			note(undoJournalLine{
 				Kind:  undoJournalEntry,
@@ -1044,12 +1230,18 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 			})
 			return
 		}
-		_ = os.Remove(partial)
+		removeSafeUndoPartial(e)
 
 	case undoOpCreate:
-		_ = os.Remove(fsx.PartialName(e.Dst))
-		if _, derr := os.Lstat(e.Dst); derr == nil {
-			e.Phase = undoPhaseDone
+		partial := entryPartialPath(e)
+		hadPartial := fileExists(partial)
+		removeSafeUndoPartial(e)
+		if !hadPartial && !(e.PartialPath != "" && e.NewSha256 == "") {
+			if _, derr := os.Lstat(e.Dst); derr == nil {
+				e.Phase = undoPhaseDone
+			} else {
+				e.Phase = undoPhaseAborted
+			}
 		} else {
 			e.Phase = undoPhaseAborted
 		}
@@ -1065,6 +1257,30 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 			e.Phase = undoPhaseDone
 		} else {
 			e.Phase = undoPhaseAborted
+		}
+		note(undoJournalLine{
+			Kind:  undoJournalEntry,
+			Seq:   e.Seq,
+			Op:    e.Op,
+			Phase: e.Phase,
+		})
+
+	case undoOpSetMeta:
+		cur, err := readMetaState(e.Dst)
+		if err != nil {
+			return
+		}
+		matchesNew := cur.attrs&metaAttrMask == e.NewAttrs&metaAttrMask && (e.NewMtime.IsZero() || metaSameInstant(cur.times.modified, e.NewMtime))
+		matchesOld := cur.attrs&metaAttrMask == e.Attrs&metaAttrMask && (e.Mtime.IsZero() || metaSameInstant(cur.times.modified, e.Mtime))
+		switch {
+		case matchesNew:
+			// Recorded new values equal old ones for touch --created/--accessed;
+			// marking done lets undo restore the recorded old values harmlessly.
+			e.Phase = undoPhaseDone
+		case matchesOld:
+			e.Phase = undoPhaseAborted
+		default:
+			return
 		}
 		note(undoJournalLine{
 			Kind:  undoJournalEntry,
@@ -1205,7 +1421,7 @@ func reconcileInterruptedEntry(find recycledFinder, note func(undoJournalLine), 
 		})
 
 	case undoOpMoveCross:
-		_ = os.Remove(fsx.PartialName(e.Dst))
+		removeSafeUndoPartial(e)
 		_, srcErr := os.Lstat(e.Src)
 		_, dstErr := os.Lstat(e.Dst)
 		if e.DstRecycleData == "" {
@@ -1422,7 +1638,7 @@ func isEntryRecoverable(e *undoEntryState) bool {
 		return e.TaskXML != "" && e.NewTaskXML != ""
 	case undoOpChildRun:
 		return isChildRunRecoverable(e.ChildRunID, map[int64]bool{})
-	case undoOpMove:
+	case undoOpMove, undoOpSetMeta:
 		return fileExists(e.Dst)
 	case undoOpMoveReplace:
 		if fileExists(e.Dst) {

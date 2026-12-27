@@ -247,6 +247,7 @@ func (r *round) patch(entries []diskindex.Entry) {
 
 // put gives a folder of the index its listing, or notes that it has none.
 func (r *round) put(dir diskindex.ID, l diskvolume.Listing, err error) ([]diskindex.ID, error) {
+	r.touchWatch(dir)
 	switch {
 	case errors.Is(err, ErrGone):
 		delete(r.unlisted, dir)

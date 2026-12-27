@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"filedo/lazyre"
 )
 
 const (
@@ -36,19 +38,21 @@ type ErrorLine struct {
 	Stream string `json:"stream,omitempty"`
 }
 
-var builtinPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\b(errors?|fatal|exception|failed|failures?)\b`),
-	regexp.MustCompile(`\bFAIL\b`),
-	// TypeError, NullReferenceException, ParserError
-	regexp.MustCompile(`\b\w+(Error|Exception)\b`),
-	regexp.MustCompile(`^panic:`),
-	regexp.MustCompile(`^npm ERR!`),
-	regexp.MustCompile(`^Traceback \(most recent call last\)`),
-}
+var builtinPatterns = sync.OnceValue(func() []*regexp.Regexp {
+	return []*regexp.Regexp{
+		regexp.MustCompile(`(?i)\b(errors?|fatal|exception|failed|failures?)\b`),
+		regexp.MustCompile(`\bFAIL\b`),
+		// TypeError, NullReferenceException, ParserError
+		regexp.MustCompile(`\b\w+(Error|Exception)\b`),
+		regexp.MustCompile(`^panic:`),
+		regexp.MustCompile(`^npm ERR!`),
+		regexp.MustCompile(`^Traceback \(most recent call last\)`),
+	}
+})
 
 // benignCounts are the "nothing went wrong" summaries. They are cut out of a line before the built-in patterns look
 // at it, so "0 errors, 3 failed" still matches.
-var benignCounts = regexp.MustCompile(`(?i)\b0\s+(error\(s\)|errors?\b|failed\b|failures?\b)|\b(fail|failed|failures|errors?)\b\s*[:=]?\s*0\b`)
+var benignCounts = lazyre.New(`(?i)\b0\s+(error\(s\)|errors?\b|failed\b|failures?\b)|\b(fail|failed|failures|errors?)\b\s*[:=]?\s*0\b`)
 
 func compilePatterns(patterns []string) ([]*regexp.Regexp, error) {
 	compiled := make([]*regexp.Regexp, 0, len(patterns))
@@ -204,7 +208,7 @@ func (c *collector) isError(text string) bool {
 		}
 	}
 	rest := benignCounts.ReplaceAllString(text, " ")
-	for _, re := range builtinPatterns {
+	for _, re := range builtinPatterns() {
 		if re.MatchString(rest) {
 			return true
 		}

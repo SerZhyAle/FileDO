@@ -179,13 +179,23 @@ func taskPresence(path string) (bool, error) {
 	return false, err
 }
 
+var (
+	taskDeleteFn  = deleteTask
+	taskRestoreFn = restoreTask
+)
+
 // undoDeleteTaskEntry registers a removed task again.
-func undoDeleteTaskEntry(e *undoEntryState) (string, string) {
+func undoDeleteTaskEntry(runID int64, e *undoEntryState) (string, string) {
 	if e.TaskXML == "" {
 		return "lost", "the undo journal holds no task definition"
 	}
-	switch err := restoreTask(strings.TrimPrefix(e.Src, `\`), e.TaskXML); {
+	fp, reason := checkElevatedTaskUndoTrust(runID, e)
+	if reason != "" {
+		return "failed", reason
+	}
+	switch err := taskRestoreFn(strings.TrimPrefix(e.Src, `\`), e.TaskXML); {
 	case err == nil:
+		consumeElevatedTaskUndo(fp)
 		return "restored", ""
 	case errors.Is(err, errTaskExists):
 		return "conflict", err.Error()
@@ -211,7 +221,22 @@ func removeTaskRecorded(t *taskDetails, rel string) (int64, error) {
 		_ = j.closeFinish("failed", 0, 0, 0)
 		return 0, fmt.Errorf("cannot write undo journal, nothing changed: %w", err)
 	}
-	if err := deleteTask(rel); err != nil {
+	var trustFP string
+	if undoProcessElevated() {
+		fp, terr := recordElevatedTaskUndo(j.runID, 1, undoOpDeleteTask, t.Path, t.XML, "")
+		if terr != nil {
+			if needsTrust, _ := taskXMLRequiresElevatedTrust(t.Path, t.XML); needsTrust {
+				line.Phase = undoPhaseAborted
+				_ = j.recordEntry(line)
+				_ = j.closeFinish("failed", 0, 0, 0)
+				return 0, fmt.Errorf("cannot record elevated task undo origin, nothing changed: %w", terr)
+			}
+		} else {
+			trustFP = fp
+		}
+	}
+	if err := taskDeleteFn(rel); err != nil {
+		consumeElevatedTaskUndo(trustFP)
 		line.Phase = undoPhaseAborted
 		_ = j.recordEntry(line)
 		_ = j.closeFinish("failed", 0, 0, 0)

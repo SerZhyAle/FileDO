@@ -2,7 +2,9 @@ Option Strict On
 Option Explicit On
 Option Infer On
 
+Imports System.Globalization
 Imports System.IO
+Imports System.Text
 Imports System.Text.Json
 Imports System.Threading
 Imports Microsoft.Win32
@@ -49,6 +51,86 @@ Public Module ExchangeCommands
             key.SetValue(SwitchValue, If(isOn, 1, 0), RegistryValueKind.DWord)
         End Using
     End Sub
+
+    ' ---- the personal mode (FILEDO-1653, FILEDO-1655, REMOTE-CONTROL rule 32) ------------------------------
+
+    ' The self-test answers for the circle: whether this PC is linked, the access mode, and whether a device is a member.
+    Friend Property PersonalForTest As Func(Of Boolean)
+    Friend Property LinkedForTest As Func(Of Boolean)
+    Friend Property AccessModeForTest As Func(Of ExchangeKitAccessMode)
+    Friend Property MemberForTest As Func(Of String, Boolean)
+
+    ' True while this PC is linked into a circle (membership stays separate from Strict/Personal choice).
+    Public Function IsLinkedNow() As Boolean
+        Return If(LinkedForTest IsNot Nothing, LinkedForTest.Invoke(), ExchangeCircle.IsPersonal)
+    End Function
+
+    ' The effective host-set target access mode (Strict whenever unlinked or unset).
+    Public Function CurrentAccessMode() As ExchangeKitAccessMode
+        If Not IsLinkedNow() Then Return ExchangeKitAccessMode.Strict
+        If AccessModeForTest IsNot Nothing Then Return AccessModeForTest.Invoke()
+        Return ExchangeCircle.GetAccessMode()
+    End Function
+
+    ' True while this PC is linked and in Personal access mode. A pure read: it never makes a circle.
+    Public Function IsPersonalNow() As Boolean
+        If PersonalForTest IsNot Nothing Then Return PersonalForTest.Invoke()
+        Return IsLinkedNow() AndAlso CurrentAccessMode() = ExchangeKitAccessMode.Personal
+    End Function
+
+    Public Function AccessModePath(Optional entryId As String = Nothing) As String
+        Return Path.Combine(ExternalControlStore.StoreDirectory(entryId), "access-mode")
+    End Function
+
+    ' Writes one local-change audit line to the T5 log with the caller PID (REMOTE-CONTROL rule 36).
+    Public Sub AppendLocalModeLog(mode As ExchangeKitAccessMode, hasYes As Boolean, callerPid As Integer,
+                                  Optional entryId As String = Nothing)
+        Dim argNames As String() = If(hasYes, New String() {"mode", "yes"}, New String() {"mode"})
+        Dim valueCount = If(hasYes, 2, 1)
+        Dim pidText = "pid " & callerPid.ToString(CultureInfo.InvariantCulture)
+        Dim line = RemoteControlLogWriter.Describe(New RemoteControlLogEntry(
+            DateTimeOffset.UtcNow, Environment.MachineName, pidText, True, "exchange mode", "leaves-machine",
+            argNames, 0, valueCount, "done", Nothing, 0))
+        Dim path = LogPath(entryId)
+        Try
+            Dim folder = IO.Path.GetDirectoryName(path)
+            If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+            File.AppendAllText(path, line & Environment.NewLine, New UTF8Encoding(False))
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
+                                   TypeOf ex Is Security.SecurityException OrElse TypeOf ex Is ArgumentException
+        End Try
+    End Sub
+
+    ' Whether Commander listens: the rule-8 switch, or a link. The stored switch is only read.
+    Public Function ListensNow() As Boolean
+        Return TakesCommands() OrElse IsPersonalNow()
+    End Function
+
+    ' Whether the caller is a verified member of the circle. The list kept for the drive bar answers when
+    ' the server cannot be read.
+    Friend Async Function IsMemberAsync(deviceId As String) As Task(Of Boolean)
+        If String.IsNullOrEmpty(deviceId) OrElse Not IsPersonalNow() Then Return False
+        If MemberForTest IsNot Nothing Then Return MemberForTest.Invoke(deviceId)
+        Dim read = Await ExchangeCircle.ListMyDevicesAsync().ConfigureAwait(False)
+        If read IsNot Nothing AndAlso Not read.StaleEntry AndAlso Not read.Snapshot.Unreachable Then
+            Return read.Snapshot.LinkedMembers.Any(Function(d) String.Equals(d.DeviceId, deviceId, StringComparison.Ordinal))
+        End If
+        Return LinkedDevices.Find(deviceId) IsNot Nothing
+    End Function
+
+    ' The kit judges a device outside the circle by the rule-8 switch (ListenerOptions.StrictListeningOn). This
+    ' gate and AnswerNamed hold the same rule once more here: with the switch off, no question and no run.
+    Friend Function ConfirmGate(confirm As Func(Of ExchangeKitCommandConsent, CancellationToken, Task(Of Boolean))) As Func(Of ExchangeKitCommandConsent, CancellationToken, Task(Of Boolean))
+        If confirm Is Nothing Then Return Nothing
+        Return Function(consent, ct) If(TakesCommands(), confirm(consent, ct), Task.FromResult(False))
+    End Function
+
+    Friend Async Function AdmitAndAnswerAsync(command As String, argsJson As String, deviceId As String, controller As String,
+                                              version As String, openFolder As Func(Of String, Boolean)) As Task(Of ExchangeKitCommandReply)
+        Dim member = False
+        If Not TakesCommands() Then member = Await IsMemberAsync(deviceId).ConfigureAwait(False)
+        Return AnswerNamed(command, argsJson, controller, version, openFolder, member)
+    End Function
 
     ' ---- sending ---------------------------------------------------------------------------------------------
 
@@ -133,33 +215,34 @@ Public Module ExchangeCommands
                 .Name = VerbVersion, .Title = "Version", .Summary = "Reports the FileDO Commander version",
                 .Risk = ExchangeKitCommandRisk.Safe, .ConfirmOnDevice = False, .TimeoutMs = 5000,
                 .Args = Array.Empty(Of ExchangeKitCommandArg)(),
-                .Run = Function(call_, ct) Task.FromResult(Answer(call_, version, openFolder))},
+                .Run = Function(call_, ct) Answer(call_, version, openFolder)},
             New ExchangeKitHostCommand() With {
                 .Name = VerbStatus, .Title = "Status", .Summary = "Reports whether Commander listens to commands from your other devices",
                 .Risk = ExchangeKitCommandRisk.Safe, .ConfirmOnDevice = False, .TimeoutMs = 5000,
                 .Args = Array.Empty(Of ExchangeKitCommandArg)(),
-                .Run = Function(call_, ct) Task.FromResult(Answer(call_, version, openFolder))},
+                .Run = Function(call_, ct) Answer(call_, version, openFolder)},
             New ExchangeKitHostCommand() With {
                 .Name = VerbExchangeStatus, .Title = "Exchange status", .Summary = "Reports whether an exchange account is set up and whether it is connected",
                 .Risk = ExchangeKitCommandRisk.Safe, .ConfirmOnDevice = False, .TimeoutMs = 5000,
                 .Args = Array.Empty(Of ExchangeKitCommandArg)(),
-                .Run = Function(call_, ct) Task.FromResult(Answer(call_, version, openFolder))},
+                .Run = Function(call_, ct) Answer(call_, version, openFolder)},
             New ExchangeKitHostCommand() With {
                 .Name = VerbOpenFolder, .Title = "Open a folder", .Summary = "Opens a folder of this PC in the active panel",
                 .Risk = ExchangeKitCommandRisk.ReadsUserData, .ConfirmOnDevice = True, .TimeoutMs = 60000,
                 .Args = {New ExchangeKitCommandArg() With {.Name = "path", .Kind = "string", .Required = True, .Title = "Folder"}},
-                .Run = Function(call_, ct) Task.FromResult(Answer(call_, version, openFolder))}}
+                .Run = Function(call_, ct) Answer(call_, version, openFolder)}}
     End Function
 
-    ' One incoming command: refused while taking commands is off (checked on every call, so turning it off acts at
-    ' once), else run. Sza.ExchangeKit logs every incoming request to entries\<entryId>\remote-commands.log.
-    Public Function Answer(c As ExchangeKitCommandCall, version As String, openFolder As Func(Of String, Boolean)) As ExchangeKitCommandReply
-        Return AnswerNamed(c.Command, c.ArgsJson, c.ControllerName, version, openFolder)
+    ' One incoming command: refused while taking commands is off and the caller is no member of the circle
+    ' (checked on every call, so turning it off acts at once), else run. Sza.ExchangeKit logs every incoming
+    ' request to entries\<entryId>\remote-commands.log.
+    Public Function Answer(c As ExchangeKitCommandCall, version As String, openFolder As Func(Of String, Boolean)) As Task(Of ExchangeKitCommandReply)
+        Return AdmitAndAnswerAsync(c.Command, c.ArgsJson, c.ControllerDeviceId, c.ControllerName, version, openFolder)
     End Function
 
     Friend Function AnswerNamed(command As String, argsJson As String, controller As String, version As String,
-                                openFolder As Func(Of String, Boolean)) As ExchangeKitCommandReply
-        If Not TakesCommands() Then
+                                openFolder As Func(Of String, Boolean), Optional member As Boolean = False) As ExchangeKitCommandReply
+        If Not member AndAlso Not TakesCommands() Then
             Return ExchangeKitCommandReply.NotPermitted()
         ElseIf command = VerbVersion Then
             Return ExchangeKitCommandReply.Done(JsonSerializer.Serialize(New Dictionary(Of String, String) From {{"product", "FileDO Commander"}, {"version", version}}))
@@ -184,20 +267,27 @@ Public Module ExchangeCommands
     ' What status answers: the program, its version, and the rule-8 switch. Runs at once, reads nothing.
     Friend Function StatusJson(version As String) As String
         Return JsonSerializer.Serialize(New Dictionary(Of String, Object) From {
-            {"product", "FileDO Commander"}, {"version", If(version, "")}, {"listening", TakesCommands()}})
+            {"product", "FileDO Commander"}, {"version", If(version, "")}, {"listening", ListensNow()}})
     End Function
 
-    ' The four rule-29 members of exchange status (FILEDO-0787 baseline mapping): connected is a usable sign-in
-    ' (no persistent session is tracked yet); server and since stay empty until session detail is tracked; functions
-    ' names what is on - commands while the rule-8 switch is on, clipboard while signed in. Empty values are what
-    ' rule 29 reads as "none known", and no member carries an account name, device id, key or token.
+    ' The four rule-29 members of exchange status (FILEDO-0787, FILEDO-1590): connected is a usable sign-in;
+    ' server carries the configured <host>:<port> endpoint (empty when none); since stays empty until session detail
+    ' is tracked; functions names what is on - commands while the rule-8 switch is on, clipboard while signed in.
+    ' Empty values are what rule 29 reads as "none known", and no member carries an account name, device id, key or token.
     Friend Function ExchangeStatusJson() As String
+        Dim entry = CommanderExchange.Entry()
         Dim signedIn = CommanderExchange.State() = ExchangeState.SignedIn
+        Dim server = If(entry Is Nothing OrElse String.IsNullOrWhiteSpace(entry.Server), "", entry.Server.Trim())
+        Return ExchangeStatusJsonFor(server, signedIn, ListensNow())
+    End Function
+
+    Friend Function ExchangeStatusJsonFor(server As String, signedIn As Boolean, takesCommands As Boolean) As String
         Dim functions As New List(Of String)()
-        If TakesCommands() Then functions.Add("commands")
+        If takesCommands Then functions.Add("commands")
         If signedIn Then functions.Add("clipboard")
+        Dim normalizedServer = If(String.IsNullOrWhiteSpace(server), "", server.Trim())
         Return JsonSerializer.Serialize(New Dictionary(Of String, Object) From {
-            {"connected", signedIn}, {"server", ""}, {"since", ""}, {"functions", String.Join(",", functions)}})
+            {"connected", signedIn}, {"server", normalizedServer}, {"since", ""}, {"functions", String.Join(",", functions)}})
     End Function
 
     Private Function PathArg(argsJson As String) As String
@@ -221,16 +311,23 @@ Public Module ExchangeCommands
         Return Path.Combine(ExternalControlStore.StoreDirectory(entryId), LogName)
     End Function
 
-    ' Starts taking commands for the signed-in PC; Nothing when off or signed out. confirm asks the person here.
-    ' The persisted grant store follows the live rule-8 switch and migrates to the current catalogue first (FILEDO-0789).
+    ' Starts taking commands for the signed-in PC; Nothing when off and unlinked, or signed out. confirm asks the
+    ' person here. With the switch on the persisted grant store follows it and migrates to the current catalogue
+    ' first (FILEDO-0789); a link alone writes nothing there.
     Public Async Function StartAsync(version As String, openFolder As Func(Of String, Boolean),
                                      confirm As Func(Of ExchangeKitCommandConsent, CancellationToken, Task(Of Boolean)),
                                      Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitCommandListener)
-        ExternalControlStore.EnsureLoaded(ExternalControlModel.DeclaredCatalogue(version))
-        If Not TakesCommands() Then Return Nothing
+        If TakesCommands() Then ExternalControlStore.EnsureLoaded(ExternalControlModel.DeclaredCatalogue(version))
+        If Not ListensNow() Then Return Nothing
         Dim entry = CommanderExchange.Entry()
         If entry Is Nothing Then Return Nothing
-        Dim options As New ExchangeKitListenerOptions() With {.Commands = Declared(version, openFolder), .Confirm = confirm, .Version = version}
-        Return Await CommanderExchange.Client().StartListeningAsync(entry.EntryId, options, TimeoutMs, ct).ConfigureAwait(False)
+        Return Await CommanderExchange.Client().StartListeningAsync(entry.EntryId, ListenerOptions(version, openFolder, confirm), TimeoutMs, ct).ConfigureAwait(False)
+    End Function
+
+    ' What the kit's listener is started with. The strict switch is read live, so turning it off acts at once.
+    Friend Function ListenerOptions(version As String, openFolder As Func(Of String, Boolean),
+                                    confirm As Func(Of ExchangeKitCommandConsent, CancellationToken, Task(Of Boolean))) As ExchangeKitListenerOptions
+        Return New ExchangeKitListenerOptions() With {.Commands = Declared(version, openFolder), .Confirm = ConfirmGate(confirm), .Version = version,
+                                                      .StrictListeningOn = AddressOf TakesCommands}
     End Function
 End Module

@@ -4,8 +4,12 @@ package netdiag
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -15,6 +19,13 @@ import (
 	"slices"
 	"strings"
 	"time"
+)
+
+var (
+	// ErrFingerprintMismatch is returned when a server certificate does not match ExpectedFingerprint.
+	ErrFingerprintMismatch = errors.New("certificate fingerprint does not match expected pin")
+	// ErrNoTLSForFingerprint is returned when ExpectedFingerprint was requested for a non-HTTPS answer.
+	ErrNoTLSForFingerprint = errors.New("server did not answer over HTTPS; cannot verify expected certificate fingerprint")
 )
 
 const (
@@ -32,29 +43,121 @@ type RedirectHop struct {
 }
 
 // TLSInfo describes the server certificate. Valid is true only when the strict
-// handshake succeeded.
+// handshake succeeded, or when an expected fingerprint matched a currently valid certificate.
 type TLSInfo struct {
-	Version       string   `json:"version,omitempty"`
-	Subject       string   `json:"subject,omitempty"`
-	Issuer        string   `json:"issuer,omitempty"`
-	DNSNames      []string `json:"dnsNames,omitempty"`
-	NotBefore     string   `json:"notBefore,omitempty"` // RFC3339
-	NotAfter      string   `json:"notAfter,omitempty"`  // RFC3339
-	DaysRemaining int      `json:"daysRemaining"`
-	Valid         bool     `json:"valid"`
-	Expired       bool     `json:"expired"`
-	ExpiredOn     string   `json:"expiredOn,omitempty"` // YYYY-MM-DD
-	VerifyError   string   `json:"verifyError,omitempty"`
+	Version             string   `json:"version,omitempty"`
+	Subject             string   `json:"subject,omitempty"`
+	Issuer              string   `json:"issuer,omitempty"`
+	DNSNames            []string `json:"dnsNames,omitempty"`
+	NotBefore           string   `json:"notBefore,omitempty"` // RFC3339
+	NotAfter            string   `json:"notAfter,omitempty"`  // RFC3339
+	DaysRemaining       int      `json:"daysRemaining"`
+	Fingerprint         string   `json:"fingerprint,omitempty"`         // SHA-256 lowercase hex (64 chars)
+	FingerprintPin      string   `json:"fingerprintPin,omitempty"`      // "SHA256:<unpadded std base64>"
+	FingerprintMatched  *bool    `json:"fingerprintMatched,omitempty"`  // present only when ExpectedFingerprint was given
+	ExpectedFingerprint string   `json:"expectedFingerprint,omitempty"` // expected lowercase hex when pin did not match
+	Valid               bool     `json:"valid"`
+	Expired             bool     `json:"expired"`
+	ExpiredOn           string   `json:"expiredOn,omitempty"` // YYYY-MM-DD
+	VerifyError         string   `json:"verifyError,omitempty"`
 }
 
 // WebCheckOptions configures CheckURL.
 type WebCheckOptions struct {
-	Method       string        // "", "HEAD" or "GET"; "" is HEAD with one GET fallback on 405/501
-	Timeout      time.Duration // whole check (default DefaultWebTimeout)
-	MaxRedirects int           // default DefaultMaxRedirects
-	NoFollow     bool          // stop at the first redirect answer
+	Method              string        // "", "HEAD" or "GET"; "" is HEAD with one GET fallback on 405/501
+	Timeout             time.Duration // whole check (default DefaultWebTimeout)
+	MaxRedirects        int           // default DefaultMaxRedirects
+	NoFollow            bool          // stop at the first redirect answer
+	ExpectedFingerprint string        // optional SHA-256 pin ("SHA256:<base64>" or hex)
 
 	rootCAs *x509.CertPool // tests only; nil is the system store
+}
+
+// ParseCertFingerprint parses an expected SHA-256 certificate fingerprint.
+// It accepts "SHA256:<base64>" (unpadded or padded, standard or URL base64),
+// 64 hex characters, or 32 colon-separated two-character hex pairs (with or
+// without a "SHA256:" prefix).
+func ParseCertFingerprint(raw string) ([32]byte, error) {
+	var zero [32]byte
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return zero, fmt.Errorf("certificate fingerprint must not be empty")
+	}
+	hasPrefix := len(s) >= 7 && strings.EqualFold(s[:7], "sha256:")
+	if hasPrefix {
+		rest := strings.TrimSpace(s[7:])
+		if rest == "" {
+			return zero, fmt.Errorf("certificate fingerprint %q is empty after SHA256:", raw)
+		}
+		if sum, ok, err := parseHexCertFingerprint(rest); ok {
+			if err != nil {
+				return zero, fmt.Errorf("invalid SHA-256 certificate fingerprint %q: %w", raw, err)
+			}
+			return sum, nil
+		}
+		for _, enc := range []*base64.Encoding{
+			base64.RawStdEncoding.Strict(),
+			base64.StdEncoding.Strict(),
+			base64.RawURLEncoding.Strict(),
+			base64.URLEncoding.Strict(),
+		} {
+			b, err := enc.DecodeString(rest)
+			if err == nil && len(b) == len(zero) {
+				var out [32]byte
+				copy(out[:], b)
+				return out, nil
+			}
+		}
+		return zero, fmt.Errorf("invalid SHA-256 certificate fingerprint %q (want SHA256:<base64> or 64-character hex)", raw)
+	}
+
+	if strings.Contains(s, ":") {
+		first, _, _ := strings.Cut(s, ":")
+		if len(first) != 2 {
+			return zero, fmt.Errorf("unsupported certificate fingerprint %q (want SHA256:<base64> or 64-character hex)", raw)
+		}
+	}
+	sum, ok, err := parseHexCertFingerprint(s)
+	if !ok {
+		return zero, fmt.Errorf("invalid SHA-256 certificate fingerprint %q (want SHA256:<base64> or 64-character hex)", raw)
+	}
+	if err != nil {
+		return zero, fmt.Errorf("invalid SHA-256 certificate fingerprint %q: %w", raw, err)
+	}
+	return sum, nil
+}
+
+func parseHexCertFingerprint(s string) ([32]byte, bool, error) {
+	var out [32]byte
+	if strings.Contains(s, ":") {
+		parts := strings.Split(s, ":")
+		if len(parts) != 32 {
+			return out, true, fmt.Errorf("expected 32 colon-separated hex bytes, got %d", len(parts))
+		}
+		var b strings.Builder
+		b.Grow(64)
+		for _, p := range parts {
+			if len(p) != 2 {
+				return out, true, fmt.Errorf("each colon-separated hex byte must have 2 digits, got %q", p)
+			}
+			b.WriteString(p)
+		}
+		raw, err := hex.DecodeString(b.String())
+		if err != nil {
+			return out, true, err
+		}
+		copy(out[:], raw)
+		return out, true, nil
+	}
+	if len(s) != 64 {
+		return out, false, nil
+	}
+	raw, err := hex.DecodeString(s)
+	if err != nil {
+		return out, true, err
+	}
+	copy(out[:], raw)
+	return out, true, nil
 }
 
 // WebCheckResult is what an anonymous visitor got.
@@ -116,8 +219,17 @@ func CheckURL(ctx context.Context, rawURL string, opts WebCheckOptions) (WebChec
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	var pin *pinCheckState
+	if strings.TrimSpace(opts.ExpectedFingerprint) != "" {
+		want, perr := ParseCertFingerprint(opts.ExpectedFingerprint)
+		if perr != nil {
+			return res, perr
+		}
+		pin = &pinCheckState{enabled: true, expected: want}
+	}
+
 	start := time.Now()
-	visit := newVisitor(opts.rootCAs, opts.MaxRedirects, opts.NoFollow)
+	visit := newPinnedVisitor(opts.rootCAs, opts.MaxRedirects, opts.NoFollow, pin)
 	res.Method = method
 	resp, err := visit.do(ctx, method, u)
 	if err == nil && fallback && (resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented) {
@@ -130,7 +242,11 @@ func CheckURL(ctx context.Context, rawURL string, opts WebCheckOptions) (WebChec
 		res.FinalURL = visit.last.String()
 	}
 	if err != nil {
-		res.TLS = diagnoseTLS(ctx, visit.last, err)
+		if pin != nil && pin.observed != nil && pin.err != nil {
+			res.TLS = pin.observed
+		} else {
+			res.TLS = diagnoseTLS(ctx, visit.last, err)
+		}
 		res.ElapsedMs = time.Since(start).Milliseconds()
 		return res, err
 	}
@@ -148,7 +264,13 @@ func CheckURL(ctx context.Context, rawURL string, opts WebCheckOptions) (WebChec
 		info := certInfo(resp.TLS.PeerCertificates[0])
 		info.Version = tls.VersionName(resp.TLS.Version)
 		info.Valid = true
+		if pin != nil && pin.enabled {
+			matched := true
+			info.FingerprintMatched = &matched
+		}
 		res.TLS = info
+	} else if pin != nil && pin.enabled {
+		return res, ErrNoTLSForFingerprint
 	}
 	return res, nil
 }
@@ -222,10 +344,57 @@ func webMethod(m string) (method string, fallback bool, err error) {
 	return "", false, fmt.Errorf("unsupported method %q (HEAD or GET)", m)
 }
 
-func anonymousTransport(rootCAs *x509.CertPool) *http.Transport {
+type pinCheckState struct {
+	enabled  bool
+	expected [32]byte
+	observed *TLSInfo
+	err      error
+}
+
+func anonymousTransport(rootCAs *x509.CertPool, pin *pinCheckState) *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.DisableKeepAlives = true
 	t.DisableCompression = true
+	if pin != nil && pin.enabled {
+		t.TLSClientConfig = &tls.Config{
+			InsecureSkipVerify: true,
+			VerifyConnection: func(cs tls.ConnectionState) error {
+				if len(cs.PeerCertificates) == 0 {
+					pin.err = errors.New("server presented no TLS certificate")
+					return pin.err
+				}
+				leaf := cs.PeerCertificates[0]
+				info := certInfo(leaf)
+				info.Version = tls.VersionName(cs.Version)
+				got := sha256.Sum256(leaf.Raw)
+				matched := subtle.ConstantTimeCompare(got[:], pin.expected[:]) == 1
+				info.FingerprintMatched = &matched
+				if !matched {
+					info.ExpectedFingerprint = hex.EncodeToString(pin.expected[:])
+					info.VerifyError = fmt.Sprintf("certificate fingerprint mismatch: got %s, expected %s", info.Fingerprint, info.ExpectedFingerprint)
+					pin.observed = info
+					pin.err = ErrFingerprintMismatch
+					return pin.err
+				}
+				if info.Expired {
+					info.VerifyError = "certificate expired on " + info.ExpiredOn
+					pin.observed = info
+					pin.err = errors.New(info.VerifyError)
+					return pin.err
+				}
+				if time.Now().Before(leaf.NotBefore) {
+					info.VerifyError = "certificate is not valid before " + leaf.NotBefore.UTC().Format("2006-01-02")
+					pin.observed = info
+					pin.err = errors.New(info.VerifyError)
+					return pin.err
+				}
+				info.Valid = true
+				pin.observed = info
+				return nil
+			},
+		}
+		return t
+	}
 	t.TLSClientConfig = &tls.Config{RootCAs: rootCAs}
 	return t
 }
@@ -236,16 +405,21 @@ type visitor struct {
 	client *http.Client
 	hops   []RedirectHop
 	last   *url.URL
+	pin    *pinCheckState
 }
 
 func newVisitor(rootCAs *x509.CertPool, maxRedirects int, noFollow bool) *visitor {
+	return newPinnedVisitor(rootCAs, maxRedirects, noFollow, nil)
+}
+
+func newPinnedVisitor(rootCAs *x509.CertPool, maxRedirects int, noFollow bool, pin *pinCheckState) *visitor {
 	if maxRedirects <= 0 {
 		maxRedirects = DefaultMaxRedirects
 	}
-	v := &visitor{}
+	v := &visitor{pin: pin}
 	v.client = &http.Client{
 		Jar:       nil,
-		Transport: anonymousTransport(rootCAs),
+		Transport: anonymousTransport(rootCAs, pin),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			hop := RedirectHop{URL: via[len(via)-1].URL.Redacted(), Location: req.URL.Redacted()}
 			if req.Response != nil {
@@ -271,6 +445,10 @@ func newVisitor(rootCAs *x509.CertPool, maxRedirects int, noFollow bool) *visito
 // do starts a fresh chain at u.
 func (v *visitor) do(ctx context.Context, method string, u *url.URL) (*http.Response, error) {
 	v.hops, v.last = nil, u
+	if v.pin != nil {
+		v.pin.observed = nil
+		v.pin.err = nil
+	}
 	req, err := http.NewRequestWithContext(ctx, method, u.String(), nil)
 	if err != nil {
 		return nil, err
@@ -280,13 +458,16 @@ func (v *visitor) do(ctx context.Context, method string, u *url.URL) (*http.Resp
 
 func certInfo(leaf *x509.Certificate) *TLSInfo {
 	now := time.Now()
+	sum := sha256.Sum256(leaf.Raw)
 	info := &TLSInfo{
-		Subject:       leaf.Subject.String(),
-		Issuer:        leaf.Issuer.String(),
-		DNSNames:      leaf.DNSNames,
-		NotBefore:     leaf.NotBefore.UTC().Format(time.RFC3339),
-		NotAfter:      leaf.NotAfter.UTC().Format(time.RFC3339),
-		DaysRemaining: int(math.Floor(leaf.NotAfter.Sub(now).Hours() / 24)),
+		Subject:        leaf.Subject.String(),
+		Issuer:         leaf.Issuer.String(),
+		DNSNames:       leaf.DNSNames,
+		NotBefore:      leaf.NotBefore.UTC().Format(time.RFC3339),
+		NotAfter:       leaf.NotAfter.UTC().Format(time.RFC3339),
+		DaysRemaining:  int(math.Floor(leaf.NotAfter.Sub(now).Hours() / 24)),
+		Fingerprint:    hex.EncodeToString(sum[:]),
+		FingerprintPin: "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]),
 	}
 	if now.After(leaf.NotAfter) {
 		info.Expired = true

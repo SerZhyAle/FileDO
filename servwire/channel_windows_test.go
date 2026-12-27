@@ -38,7 +38,7 @@ func selfSID(t *testing.T) string {
 func serve(t *testing.T, s *Server) string {
 	t.Helper()
 	name := pipeName()
-	l, err := Listen(name, selfSID(t))
+	l, err := ListenForTest(name, selfSID(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +58,26 @@ func serve(t *testing.T, s *Server) string {
 		}
 	})
 	return name
+}
+
+// closeListener closes a test pipe listener with a bounded wait. go-winio v0.6.2
+// can hang in win32PipeListener.Close when Close races with ConnectNamedPipe.
+// Each test uses a unique pipe name, so a stuck Close is logged and left to
+// process exit instead of hanging the test run.
+func closeListener(t *testing.T, l net.Listener) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		_ = l.Close()
+		close(done)
+	}()
+	timer := time.NewTimer(acceptEnd)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		t.Log("pipe listener Close did not return within 1 s (go-winio close race); left to process exit")
+	}
 }
 
 // client is one whose machine facts say that this process is the service.
@@ -101,18 +121,72 @@ func TestSecurityDescriptor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;S-1-5-21-1-2-3-1001)"; got != want {
-		t.Fatalf("got %s", got)
+	if want := "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-21-1-2-3-1001)"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
 	}
 	if _, err := SecurityDescriptor("S-1-5-21-1)(A;;GA;;;WD"); err == nil {
 		t.Fatal("a text that is no SID was accepted")
 	}
+	gotTest, err := userSecurityDescriptor("S-1-5-21-1-2-3-1001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;S-1-5-21-1-2-3-1001)"; gotTest != want {
+		t.Fatalf("test descriptor got %s, want %s", gotTest, want)
+	}
+}
+
+func TestSecondInstanceRefusedUnderServiceDescriptor(t *testing.T) {
+	sid := selfSID(t)
+	check := func(sddl string, wantRefused bool) {
+		t.Helper()
+		name := pipeName()
+		l, err := winio.ListenPipe(name, &winio.PipeConfig{SecurityDescriptor: sddl})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer closeListener(t, l)
+		p, err := windows.UTF16PtrFromString(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Plain CreateNamedPipe without FILE_FLAG_FIRST_PIPE_INSTANCE checks the DACL's 0x4 bit.
+		h, err := windows.CreateNamedPipe(p,
+			windows.PIPE_ACCESS_DUPLEX,
+			windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT,
+			windows.PIPE_UNLIMITED_INSTANCES,
+			4096, 4096, 0, nil)
+		if wantRefused {
+			if err == nil {
+				windows.CloseHandle(h)
+				t.Fatalf("second pipe instance was created under %s", sddl)
+			}
+			if !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+				t.Fatalf("second pipe instance error = %v, want ERROR_ACCESS_DENIED", err)
+			}
+			return
+		}
+		if err != nil {
+			t.Fatalf("second pipe instance under test descriptor failed: %v", err)
+		}
+		windows.CloseHandle(h)
+	}
+	sddl, err := SecurityDescriptor(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(sddl, true)
+	testSDDL, err := userSecurityDescriptor(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(testSDDL, false)
 }
 
 func TestSecondListenerIsRefused(t *testing.T) {
 	name := serve(t, status(t))
 	if l, err := Listen(name, selfSID(t)); err == nil {
-		l.Close()
+		closeListener(t, l)
 		t.Fatal("the same name was opened twice")
 	}
 }
@@ -212,11 +286,12 @@ func TestServerCheck(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.title, func(t *testing.T) {
 			name := pipeName()
-			l, err := winio.ListenPipe(name, nil)
+			raw, err := winio.ListenPipe(name, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { go l.Close() }()
+			l := newBoundedListener(raw, acceptEnd)
+			defer l.Close()
 			read := make(chan int, 1)
 			go func() {
 				conn, err := l.Accept()
@@ -279,6 +354,25 @@ func TestServeEndsWithADeafListener(t *testing.T) {
 	}
 }
 
+func TestBoundedListenerCloseDoesNotHang(t *testing.T) {
+	const bound = 50 * time.Millisecond
+	l := newBoundedListener(deafListener{}, bound)
+	start := time.Now()
+	if err := l.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < bound/2 || elapsed > time.Second {
+		t.Fatalf("first Close took %v, expected near %v", elapsed, bound)
+	}
+	start = time.Now()
+	if err := l.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 50*time.Millisecond {
+		t.Fatalf("second Close took %v, expected immediate return", elapsed)
+	}
+}
+
 // A program without administrator rights cannot give its pipe the owner that the
 // client takes for the service's.
 func TestSystemOwned(t *testing.T) {
@@ -287,7 +381,7 @@ func TestSystemOwned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeListener(t, l)
 	go func() {
 		if conn, err := l.Accept(); err == nil {
 			defer conn.Close()
@@ -319,6 +413,124 @@ func TestOwnedBySystem(t *testing.T) {
 	}
 }
 
+func TestTrustedServiceDescriptor(t *testing.T) {
+	cases := []struct {
+		sddl string
+		want bool
+	}{
+		{"O:SYD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-21-1-2-3-1001)", true},
+		{"O:BAD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-21-1-2-3-1001)", true},
+		{"O:SYD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;S-1-5-21-1-2-3-1001)", false},
+		{"O:SYD:P(A;;0x4;;;S-1-5-21-1-2-3-1001)", false},
+		{"O:SYD:P(A;;GW;;;S-1-5-21-1-2-3-1001)", false},
+		{"O:SYD:P(A;;GA;;;S-1-5-21-1-2-3-1001)", false},
+		{"O:SYD:P(A;;GA;;;BA)(A;;0x12019b;;;WD)", true},
+		{"O:SYD:P(D;;0x4;;;S-1-5-21-1-2-3-1001)(A;;0x12019b;;;S-1-5-21-1-2-3-1001)", true},
+		{"O:SY", false},
+		{"O:S-1-5-21-1-2-3-1001D:P(A;;0x12019b;;;S-1-5-21-1-2-3-1001)", false},
+	}
+	for _, c := range cases {
+		sd, err := windows.SecurityDescriptorFromString(c.sddl)
+		if err != nil {
+			t.Fatalf("%s: %v", c.sddl, err)
+		}
+		b := make([]byte, 256)
+		copy(b, unsafe.Slice((*byte)(unsafe.Pointer(sd)), sd.Length()))
+		if got := trustedServiceDescriptor(b); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.sddl, got, c.want)
+		}
+	}
+	// A NULL DACL (SE_DACL_PRESENT with offset 0) must not be trusted.
+	sd, err := windows.SecurityDescriptorFromString("O:SY")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nullDACL := make([]byte, 256)
+	copy(nullDACL, unsafe.Slice((*byte)(unsafe.Pointer(sd)), sd.Length()))
+	nullDACL[2] |= seDACLPresent
+	if trustedServiceDescriptor(nullDACL) {
+		t.Error("NULL DACL was trusted")
+	}
+	if trustedServiceDescriptor(nullDACL[:10]) {
+		t.Error("truncated descriptor was trusted")
+	}
+}
+
+func TestClientRejectsRogueSecondInstance(t *testing.T) {
+	// With the old GRGW descriptor, trustedServiceDescriptor returns false so the
+	// client falls back to the process check and rejects a rogue PID on both Call
+	// and LockedFile.
+	oldSD, err := windows.SecurityDescriptorFromString("O:SYD:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GRGW;;;S-1-5-21-1-2-3-1001)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]byte, 256)
+	copy(raw, unsafe.Slice((*byte)(unsafe.Pointer(oldSD)), oldSD.Length()))
+	name := pipeName()
+	l, err := ListenForTest(name, selfSID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeListener(t, l)
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	c := &Client{pipe: name, facts: identity{
+		systemOwned: func(net.Conn) bool { return trustedServiceDescriptor(raw) },
+		pipePID:     func(net.Conn) (uint32, error) { return uint32(os.Getpid()) + 4, nil },
+		servicePID:  func() (uint32, error) { return uint32(os.Getpid()), nil },
+	}}
+	if _, err := c.Call(ctx(t), Request{Op: OpStatus}); !errors.Is(err, ErrUntrustedServer) {
+		t.Fatalf("Call err = %v, want ErrUntrustedServer", err)
+	}
+	if _, _, err := c.LockedFile(ctx(t), lockedRequest()); !errors.Is(err, ErrUntrustedServer) {
+		t.Fatalf("LockedFile err = %v, want ErrUntrustedServer", err)
+	}
+}
+
+func TestPipeOwnerIs(t *testing.T) {
+	u, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := windows.StringToSid("S-1-5-21-1-2-3-9999")
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := pipeName()
+	l, err := ListenForTest(name, u.User.Sid.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeListener(t, l)
+	go func() {
+		if conn, err := l.Accept(); err == nil {
+			defer conn.Close()
+			_, _ = conn.Read(make([]byte, 1))
+		}
+	}()
+	conn, err := dial(ctx(t), name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if !PipeOwnerIs(conn, u.User.Sid) {
+		t.Error("PipeOwnerIs(conn, self) = false, want true")
+	}
+	if PipeOwnerIs(conn, other) {
+		t.Error("PipeOwnerIs(conn, other) = true, want false")
+	}
+	if PipeOwnerIs(conn) {
+		t.Error("PipeOwnerIs(conn) with no SIDs = true, want false")
+	}
+}
+
 // A pipe whose one end is taken is waited for, no longer than the context lives.
 func TestDialWaitsForABusyPipe(t *testing.T) {
 	name := pipeName()
@@ -326,7 +538,7 @@ func TestDialWaitsForABusyPipe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer closeListener(t, l)
 	accept := make(chan struct{})
 	go func() {
 		for range accept {

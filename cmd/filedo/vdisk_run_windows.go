@@ -738,7 +738,7 @@ func vdRunSingleStepIsReadOnly(origArgs []string, explicitLetter string) bool {
 			return false
 		}
 		switch parsed.action {
-		case "list", "info", "sizes":
+		case "list", "info", "sizes", "read-text", "text-info":
 			return true
 		case "hash":
 			return parsed.hashOpts == nil || parsed.hashOpts.writePath == ""

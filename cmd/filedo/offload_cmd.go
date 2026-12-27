@@ -243,6 +243,9 @@ func handleOffloadCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
+	if !o.permanent && envNoRecycle() {
+		o.permanent = true
+	}
 	return runOffload(o, hl)
 }
 

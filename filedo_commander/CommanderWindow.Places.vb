@@ -33,12 +33,15 @@ Partial Public Class CommanderWindow
             Dim ownCount = If(own, NewOwnReceived(), 0)
             Dim received As New MenuItem() With {
                 .Header = CountedHeader(CommanderText.T("received.place", LanguageCode), phoneCount + ownCount), .Tag = "place.received"}
+            SetMenuIcon(received, MenuGlyphs.ForRole("place.received"))
             If phone AndAlso own Then
                 ' two folders: each is named by the program that fills it
                 Dim mine As New MenuItem() With {.Header = CountedHeader("FileDO Commander", ownCount), .Tag = "place.received.own"}
+                SetMenuIcon(mine, MenuGlyphs.ForRole("place.received"))
                 AddHandler mine.Click, Sub() OpenOwnReceived(host)
                 received.Items.Add(mine)
                 Dim fromPhone As New MenuItem() With {.Header = CountedHeader("Share Manager", phoneCount), .Tag = "place.received.phone"}
+                SetMenuIcon(fromPhone, MenuGlyphs.ForDeviceProduct("phone"))
                 AddHandler fromPhone.Click, Sub() OpenReceived(host)
                 received.Items.Add(fromPhone)
             ElseIf own Then
@@ -59,6 +62,7 @@ Partial Public Class CommanderWindow
                 .Header = label.Replace("_", "__"),
                 .Tag = "place.addon." & addonDef.Id
             }
+            SetMenuIcon(mi, MenuGlyphs.ForRole("place.addon"))
             AddHandler mi.Click, Sub() OpenPlace(host, AddonPlace.PathOf(addonDef.Id))
             items.Add(mi)
         Next
@@ -75,8 +79,10 @@ Partial Public Class CommanderWindow
                 Next
             End Sub)
         Dim devices As New MenuItem() With {.Header = CommanderText.T("net.place", LanguageCode), .Tag = "place.devices"}
+        SetMenuIcon(devices, MenuGlyphs.ForRole("place.devices"))
         AddHandler devices.Click, Sub() OpenNetworkDevices(host)
         Dim connect As New MenuItem() With {.Header = CommanderText.T("net.connect", LanguageCode), .Tag = "place.connect"}
+        SetMenuIcon(connect, MenuGlyphs.ForRole("place.connect"))
         AddHandler connect.Click, Sub() AskForComputer(host)
         ' FILEDO-0457: the device list can leave the drive bar; asking for a computer by name stays.
         If Not DriveBarShows(PanelOptions.DriveBarNetworkSetting) Then Return New List(Of MenuItem) From {connect}
@@ -188,8 +194,18 @@ Partial Public Class CommanderWindow
         "files.copy", "files.copyBackground", "files.copyQueue", "files.move", "files.moveBackground", "files.moveQueue",
         "folder.newInTarget", "arc.pack", "arc.packMove", "arc.unpack", "tool.backup", "files.offload", "file.shortcut"}
 
+    ' FILEDO-1652: the same rule for the list of what a linked device offers.
+    Friend Shared Function LinkedListRefuses(actionId As String, folder As String, otherFolder As String) As Boolean
+        Return (DevicePlace.IsListPath(folder) AndAlso (ChangesInPlace.Contains(actionId) OrElse NotOnDevices.Contains(actionId))) OrElse
+               (DevicePlace.IsListPath(otherFolder) AndAlso IntoOtherPanel.Contains(actionId))
+    End Function
+
     Friend Function RefusedOnDevices(action As CommanderAction, c As ActionContext) As Boolean
         If action Is Nothing Then Return False
+        If LinkedListRefuses(action.Id, c.Folder, c.OtherHost?.View.Folder) Then
+            ShowNote(If(c.Host, ActiveHost), ExchangeTexts.T("exch.linked.onlyOpened", LanguageCode))
+            Return True
+        End If
         Dim here = NetworkDevices.IsDevicesPath(c.Folder) AndAlso
                    (ChangesInPlace.Contains(action.Id) OrElse NotOnDevices.Contains(action.Id))
         Dim there = c.OtherHost IsNot Nothing AndAlso IntoOtherPanel.Contains(action.Id) AndAlso

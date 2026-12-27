@@ -35,9 +35,9 @@ const (
 	healthMsgUnavailable   = drivehealth.MsgUnavailable
 	driveHealthNote        = drivehealth.Note
 
-	busTypeUSB = drivehealth.BusUSB
-	busTypeSD  = drivehealth.BusSD
-	busTypeMMC = drivehealth.BusMMC
+	busTypeUSB               = drivehealth.BusUSB
+	busTypeSD                = drivehealth.BusSD
+	busTypeMMC               = drivehealth.BusMMC
 	busTypeVirtual           = drivehealth.BusVirtual
 	busTypeFileBackedVirtual = drivehealth.BusFileBackedVirtual
 
@@ -241,6 +241,10 @@ func driveInfoMachineOutput(argv []string) bool {
 	}
 	if len(words) != 3 {
 		return false
+	}
+	if (strings.EqualFold(words[0], "info") || strings.EqualFold(words[0], "i")) && isDriveRootToken(words[1]) {
+		fmtWord := strings.ToLower(words[2])
+		return fmtWord == "json" || fmtWord == "--json"
 	}
 	op := strings.ToLower(words[1])
 	fmtWord := strings.ToLower(words[2])

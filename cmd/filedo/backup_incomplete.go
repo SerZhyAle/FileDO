@@ -147,6 +147,10 @@ func backupOKWord(res backupzip.PackResult) string {
 // read back in full under its partial name, then moved to the set's incomplete
 // name. Nothing of the set is retired and no set key is published (item Q4).
 func backupFinishIncompletePlain(res backupzip.PackResult, abs string, level int, gen *backupGen, keep *backupKeep, hl *HistoryLogger) error {
+	return backupFinishIncompletePlainWithHash(res, abs, level, gen, keep, false, producedHash{}, hl)
+}
+
+func backupFinishIncompletePlainWithHash(res backupzip.PackResult, abs string, level int, gen *backupGen, keep *backupKeep, wantHash bool, cached producedHash, hl *HistoryLogger) error {
 	partial := res.Path
 	final := backupIncompletePath(gen, keep)
 	removeCleanup := globalInterruptHandler.AddCleanup(func() {
@@ -172,6 +176,11 @@ func backupFinishIncompletePlain(res backupzip.PackResult, abs string, level int
 	}
 	runNumber("archiveBytes", res.Size)
 	runArtifact("archive", final)
+	if wantHash {
+		if herr := recordProducedArchiveHash(final, cached, false); herr != nil {
+			EmitFindingEvent("warning", herr.Error(), map[string]interface{}{"path": final})
+		}
+	}
 	recordReceiptFileFromDisk("archived", abs, final, true)
 	fmt.Printf("INCOMPLETE %s -> %s (outside the set, nothing retired; level %d, %s files, %s -> %s)\n", abs, final, level, formatCount(res.Files), formatBytes(uint64(res.Bytes)), formatBytes(uint64(res.Size)))
 	hl.SetResult("archive", final)

@@ -1042,7 +1042,7 @@ function Invoke-SelfTest {
     # every top-level verb of the command manifest must be known to the classification
     $manifestPath = Join-Path $repoRoot 'docs/cli-commands.json'
     $verbCount = 0
-    if (Test-Path -LiteralPath $manifestPath) {
+    if (Test-FileDoPath -Path $manifestPath) {
         $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
         $names = New-Object System.Collections.Generic.List[string]
         foreach ($c in $m.commands) { $names.Add([string]$c.name) }
@@ -1153,12 +1153,12 @@ function Invoke-SelfTest {
 
 try {
     if ($SelfTest) { exit (Invoke-SelfTest) }
-    if (-not (Test-Path -LiteralPath $Root)) { Write-Host "measure-agent-adoption: transcript store not found: $Root"; exit 2 }
+    if (-not (Test-FileDoPath -Path $Root)) { Write-Host "measure-agent-adoption: transcript store not found: $Root"; exit 2 }
     if (-not @(Get-FileDoListing -Path $Root -Type dir).Count) { Write-Host "measure-agent-adoption: transcript store is empty: $Root"; exit 2 }
     if ([string]::IsNullOrWhiteSpace($OutDir)) {
         $OutDir = Join-Path $repoRoot ("temp/evidence/agent-adoption-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
     }
-    if ($Baseline -and -not (Test-Path -LiteralPath $Baseline)) { Write-Host "measure-agent-adoption: baseline file not found: $Baseline"; exit 2 }
+    if ($Baseline -and -not (Test-FileDoPath -Path $Baseline)) { Write-Host "measure-agent-adoption: baseline file not found: $Baseline"; exit 2 }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $res = Invoke-Measure -StoreRoot $Root -Spec $Window -Dir $OutDir -BaselinePath $Baseline -BuildStamp $Build
     $sw.Stop()

@@ -84,3 +84,17 @@ func TestCustomPatterns(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestMovedPatternsCompile(t *testing.T) {
+	if len(builtinPatterns()) == 0 {
+		t.Fatal("builtinPatterns is empty")
+	}
+	for i, re := range builtinPatterns() {
+		if re == nil {
+			t.Fatalf("builtinPatterns[%d] is nil", i)
+		}
+	}
+	if benignCounts.Get() == nil {
+		t.Fatal("benignCounts is nil")
+	}
+}

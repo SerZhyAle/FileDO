@@ -29,7 +29,7 @@ func runDupCLI(t *testing.T, env []string, args ...string) (string, int) {
 	t.Helper()
 	cmd := exec.Command(filedoExe, args...)
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+t.TempDir(), "FILEDO_NO_UI=1")
+	cmd.Env = append(os.Environ(), statedir.EnvOverride+"="+t.TempDir(), "FILEDO_NO_UI=1", "FILEDO_NO_RECYCLE=1")
 	cmd.Env = append(cmd.Env, env...)
 	nul, err := os.Open(os.DevNull)
 	if err != nil {

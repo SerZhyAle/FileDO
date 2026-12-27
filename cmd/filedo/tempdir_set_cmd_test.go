@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"filedo/statedir"
+	"filedo/sysfolders"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -163,5 +164,42 @@ func TestTempdirPrivateACL(t *testing.T) {
 	dacl, _, err := sd.DACL()
 	if err != nil || dacl.AceCount != 3 {
 		t.Errorf("want three entries: %v %v", sd.String(), err)
+	}
+}
+
+func TestTempdirSetRefusesWindowsAndProgramFilesWithStrippedEnv(t *testing.T) {
+	realWin := sysfolders.AuthoritativeWindowsDir()
+	realPF := sysfolders.AuthoritativeProgramFiles()
+	if realWin == "" || len(realPF) == 0 {
+		t.Fatalf("authoritative discovery failed: win=%q pf=%v", realWin, realPF)
+	}
+	t.Setenv(statedir.EnvOverride, t.TempDir())
+	for _, k := range []string{"SystemRoot", "windir", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "LOCALAPPDATA"} {
+		t.Setenv(k, "")
+	}
+
+	writes := 0
+	oldW, oldF, oldO := tempRegWriteFn, tempDriveFactsFn, tempOwnerOKFn
+	t.Cleanup(func() {
+		tempRegWriteFn, tempDriveFactsFn, tempOwnerOKFn = oldW, oldF, oldO
+	})
+	tempRegWriteFn = func(string, tempSaved) error { writes++; return nil }
+	tempDriveFactsFn = func(string) (tempDriveFacts, error) {
+		return tempDriveFacts{DriveType: windows.DRIVE_FIXED, FileSystem: "NTFS", Bus: 17}, nil
+	}
+	tempOwnerOKFn = func(string) (bool, error) { return true, nil }
+
+	targets := []string{filepath.Join(realWin, "Temp", "x")}
+	for _, pf := range realPF {
+		targets = append(targets, filepath.Join(pf, "x"))
+	}
+	for _, p := range targets {
+		err := handleTempdirWrite("set", []string{p, "-y"}, &HistoryLogger{})
+		if err == nil || failureExitCode(err) != 12 || jsonRefusalReason(err) != reasonProtectedTarget {
+			t.Errorf("set %q with stripped env: got %v, want exit 12 %s", p, err, reasonProtectedTarget)
+		}
+	}
+	if writes != 0 {
+		t.Fatalf("wrote %d registry values on refused targets", writes)
 	}
 }

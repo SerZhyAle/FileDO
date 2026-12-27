@@ -125,3 +125,30 @@ func TestGuestsQuestion(t *testing.T) {
 		t.Errorf("log = %+v, %v", lines, err)
 	}
 }
+
+// Nothing keeps an earlier list: a question after a change gives the new state
+// (FILEDO-1558).
+func TestGuestsQuestionAfterChange(t *testing.T) {
+	at := time.Now()
+	v := &volumeSet{questions: testLog(t, &at)}
+	state := "Running"
+	v.readGuests = func(context.Context) ([]hvguests.Guest, error) {
+		return []hvguests.Guest{{Name: "STAGING", State: state}}, nil
+	}
+	v.ownerSwitch = func(windows.Token) bool { return true }
+	v.applyGuest = func(_ context.Context, _, name string, _ time.Duration) hvguests.Outcome {
+		state = "Saved"
+		return hvguests.Outcome{Change: hvguests.Change{Name: name, State: state, Changed: true}}
+	}
+	list := &servwire.Request{Op: servwire.OpVMs}
+	change := &servwire.Request{Op: servwire.OpVMChange, Guest: "STAGING", Change: hvguests.ChangeSave, WaitSeconds: 90}
+	for i, want := range []string{"Running", "Saved"} {
+		a := v.handle(context.Background(), list, 0)
+		if !a.OK || a.VMs == nil || len(a.VMs.Guests) != 1 || a.VMs.Guests[0].State != want {
+			t.Fatalf("question %d: %+v, want %s", i+1, a, want)
+		}
+		if a := v.handle(context.Background(), change, 0); !a.OK {
+			t.Fatalf("change: %+v", a)
+		}
+	}
+}

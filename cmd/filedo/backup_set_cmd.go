@@ -299,6 +299,9 @@ func handleBackupSetCommand(args []string, hl *HistoryLogger) error {
 	case "list":
 		return runBackupSetList(store)
 	case "map", "restore":
+		if o.sub == "restore" && !o.b.permanent && envNoRecycle() {
+			o.b.permanent = true
+		}
 		return runBackupSetOpen(o, hl)
 	case "create":
 		return runBackupSetCreate(store, o)

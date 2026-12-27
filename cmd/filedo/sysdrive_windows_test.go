@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"filedo/sysfolders"
 )
 
 // TestRedirectSystemDriveForms is CLI-18: every spelling of the system
@@ -124,4 +126,34 @@ func freeDriveLetter() string {
 		}
 	}
 	return ""
+}
+
+func TestResolveSystemVolumeStrippedAndFalseEnv(t *testing.T) {
+	realWin := sysfolders.AuthoritativeWindowsDir()
+	if realWin == "" {
+		t.Fatal("AuthoritativeWindowsDir returned empty")
+	}
+	want, err := pathIdentityOf(realWin)
+	if err != nil {
+		t.Fatalf("pathIdentityOf(%q): %v", realWin, err)
+	}
+
+	t.Setenv("SystemRoot", "")
+	t.Setenv("windir", "")
+	got, err := resolveSystemVolume()
+	if err != nil {
+		t.Fatalf("resolveSystemVolume with stripped env failed: %v", err)
+	}
+	if got.VolSerial != want.VolSerial || !got.IsVolumeRoot() {
+		t.Fatalf("stripped env: got %+v, want VolSerial=%x root", got, want.VolSerial)
+	}
+
+	t.Setenv("SystemRoot", t.TempDir())
+	got, err = resolveSystemVolume()
+	if err != nil {
+		t.Fatalf("resolveSystemVolume with false env failed: %v", err)
+	}
+	if got.VolSerial != want.VolSerial || !got.IsVolumeRoot() {
+		t.Fatalf("false env: got %+v, want VolSerial=%x root", got, want.VolSerial)
+	}
 }

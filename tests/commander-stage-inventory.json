@@ -58,7 +58,8 @@
     { "verb": "vd", "reason": "Virtual disk mount/unmount needs administrator rights and changes drive letters of the whole machine; tests/prove-operations.ps1 (mounted tier) and the vd selftests prove it." },
     { "verb": "open", "reason": "Not a FileDO call: Commander passes 'open <folder>' to Fast Media Sorter and the slideshow program (CommanderWindow.Programs.vb, ProgramFunctions.vb); SelfTestPrograms records the hand-off." },
     { "verb": "status", "reason": "Not a FileDO call: the risk probe asks another found program for its 'status' (CommanderWindow.Programs.vb); SelfTestPrograms drives a fake program." },
-    { "verb": "apply", "reason": "Synchronize hands FileDO 'apply <plan> --yes' (CommanderWindow.Sync.vb, FILEDO-0912). The stage run would need a live two-folder sync; SelfTestSync.vb sync:one-job checks the hand-off and the Go tests cmd/filedo/dryrun_apply_sync_test.go prove the engine (both directions, one undo, stale plan writes nothing)." }
+    { "verb": "apply", "reason": "Synchronize hands FileDO 'apply <plan> --yes' (CommanderWindow.Sync.vb, FILEDO-0912). The stage run would need a live two-folder sync; SelfTestSync.vb sync:one-job checks the hand-off and the Go tests cmd/filedo/dryrun_apply_sync_test.go prove the engine (both directions, one undo, stale plan writes nothing)." },
+    { "verb": "exchange", "reason": "Not a FileDO call: Commander passes 'exchange devices' to Share Manager (CommanderWindow.DeviceSources.vb, CommanderWindow.ProgramsExtra.vb); cmd/filedo/exchange_cmd_test.go proves the FileDO exchange bridge." }
   ],
   "sweep": {
     "skipActions": [
@@ -73,7 +74,7 @@
   "actionBaseline": {
     "description": "Actions with no test reference yet (no selftest literal, no key the sweep presses, no main-menu entry). Shrink-only: a new action must come with a test, and a row whose action got one must be removed. Seeded 2026-12-20 from build 2612192356.",
     "ids": [
-      "nav.hotlist.1", "nav.hotlist.2", "nav.hotlist.3", "nav.hotlist.4", "nav.hotlist.5", "nav.hotlist.6", "nav.hotlist.7", "nav.hotlist.8", "nav.hotlist.9",
+      "nav.hotlist.2", "nav.hotlist.3", "nav.hotlist.4", "nav.hotlist.5", "nav.hotlist.6", "nav.hotlist.7", "nav.hotlist.8", "nav.hotlist.9",
       "panel.rightOnOff", "file.print",
       "prog.sharemanager.open", "prog.schedule.new", "prog.schedule.monitor",
       "bar.pinned.3", "bar.pinned.4", "bar.pinned.5", "bar.pinned.6", "bar.pinned.7", "bar.pinned.8", "bar.pinned.9", "bar.pinned.10", "bar.pinned.11", "bar.pinned.12",
@@ -152,7 +153,8 @@
     { "id": "ENG-01", "ticket": "FILEDO-0654", "summary": "undo of a case-only rename restores the old casing", "detectors": ["stage:engine:undo-case-only-rename"] },    { "id": "NAV-06", "ticket": "FILEDO-0651", "summary": "Keys page groups every action family", "detectors": ["selftest:keys:area-of-every-prefix"] },
     { "id": "NAV-07", "ticket": "FILEDO-0651", "summary": "main menu holds archive, tool and drive actions", "detectors": ["static:SG-MENU-FAMILIES"] },
     { "id": "NAV-08", "ticket": "FILEDO-0651", "summary": "drive menu culture; Size column fits gigabytes", "detectors": ["selftest:menus:drive-menu-culture", "selftest:panel:size-column-fits-gb"] },
-    { "id": "NAV-09", "ticket": "FILEDO-0649", "summary": "no unstyled MessageBox", "detectors": ["static:SG-MSGBOX"] }
+    { "id": "NAV-09", "ticket": "FILEDO-0649", "summary": "no unstyled MessageBox", "detectors": ["static:SG-MSGBOX"] },
+    { "id": "EXCH-01", "ticket": "FILEDO-1624", "summary": "remote exchange device folder rename wired and verified", "detectors": ["selftest:exch:remote-rename-wired", "selftest:devices:rename", "selftest:devices:rename-dispatch", "selftest:devices:remote-probe-fake"] }
   ],
   "staticGuards": {
     "SG-TEXTKEYS": "Every literal key passed to T/TT/CommanderText.T exists in a text table (UI-01 class).",
@@ -180,7 +182,7 @@
     "volkov-commander.json"
   ],
   "exemptions": [
-    { "area": "exchange-live-server", "reason": "Proven by tests/prove-commander-exchange.ps1 against the FMS_Win exchange fault fixture." },
+    { "area": "exchange-live-server", "reason": "Proven by tests/prove-commander-exchange.ps1 and tests/test-commander-remote-exchange.ps1 (-UseFixture against the FMS_Win exchange fault fixture; live mode against real exchange-connected resources)." },
     { "area": "physical-phone-addon", "reason": "Needs a phone; SelfTestPhone.vb drives the fake device." },
     { "area": "io-speed", "reason": "Absolute I/O speed is measured on the host by tests/prove-operations.ps1 (owner 2026-12-19: no I/O measurements on STAGING); the stage suite judges ratios and hangs only." }
   ]

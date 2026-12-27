@@ -213,6 +213,34 @@ func CreatePartialUnique(dst string) (*PartialFile, error) {
 	return newPartial(f, dst, partial), nil
 }
 
+// CreatePartialUniqueWriteThrough opens a uniquely named partial with
+// FILE_FLAG_WRITE_THROUGH so concurrent writers never collide on the partial path.
+func CreatePartialUniqueWriteThrough(dst string) (*PartialFile, error) {
+	var mark [8]byte
+	if _, err := rand.Read(mark[:]); err != nil {
+		return nil, err
+	}
+	partial := SideName(dst, "."+hex.EncodeToString(mark[:])+PartialSuffix)
+	p, err := windows.UTF16PtrFromString(LongPath(partial))
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: partial, Err: err}
+	}
+	h, err := windows.CreateFile(
+		p,
+		windows.GENERIC_READ|windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE,
+		nil,
+		windows.CREATE_NEW,
+		windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_WRITE_THROUGH,
+		0,
+	)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: partial, Err: err}
+	}
+	f := os.NewFile(uintptr(h), partial)
+	return newPartial(f, dst, partial), nil
+}
+
 // OpenPartialForResume opens an existing `<dst>.filedo-partial` at
 // confirmedBytes, truncating any unconfirmed trailing bytes and seeking to
 // confirmedBytes so the caller can append the remaining bytes and Commit.

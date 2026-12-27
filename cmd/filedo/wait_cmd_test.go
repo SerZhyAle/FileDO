@@ -4,11 +4,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -372,18 +374,305 @@ func TestWait_StopCancelsImmediately(t *testing.T) {
 
 func TestParseWaitArgsDelay(t *testing.T) {
 	o, err := parseWaitArgs([]string{"--for", "700ms", "nohist"})
-	if err != nil || o.delay != 700*time.Millisecond || o.conditionLabel() != "delay" {
+	if err != nil || !o.hasDelay || o.delay != 700*time.Millisecond || o.conditionLabel() != "delay" {
 		t.Fatalf("--for: o=%+v err=%v", o, err)
+	}
+	for _, zero := range []string{"0", "0s", "0ms", "0m", "0d"} {
+		o, err := parseWaitArgs([]string{"--for", zero})
+		if err != nil || !o.hasDelay || o.delay != 0 || o.conditionLabel() != "delay" {
+			t.Fatalf("--for %q: want zero delay, got o=%+v err=%v", zero, o, err)
+		}
 	}
 	for _, bad := range [][]string{
 		{"--for", "1s", "--timeout", "2s"},
+		{"--for", "0s", "--timeout", "2s"},
 		{"--for", "1s", "--exists", "x"},
+		{"--for", "0s", "--any"},
+		{"--for", "0s", "--all"},
 		{"--for", "1s", "x"},
 		{"--for", "1s", "--pid", "1"},
-		{"--for", "0"},
+		{"--for", "-1s"},
+		{"--for", "-500ms"},
+		{"--for", "-0s"},
+		{"--for", "-0"},
+		{"--for", "0s", "--allow-missing"},
 	} {
-		if _, err := parseWaitArgs(bad); err == nil {
-			t.Errorf("%v: want refusal", bad)
+		if _, err := parseWaitArgs(bad); failureExitCode(err) != 10 {
+			t.Errorf("%v: want exit 10 refusal, got %v", bad, err)
+		}
+	}
+}
+
+func TestWait_ZeroDelayNoOpAndStrictDurations(t *testing.T) {
+	for _, zero := range []string{"0s", "0ms", "0", "0m"} {
+		ans, code := runWaitJSONForTest(t, []string{"--for", zero})
+		if code != 0 || ans.Status != "done" {
+			t.Fatalf("--for %q: want exit 0 done, got code=%d ans=%+v", zero, code, ans)
+		}
+		if el, ok := ans.Data["elapsedMs"].(float64); !ok || int64(el) != 0 {
+			t.Fatalf("--for %q: want elapsedMs=0, got %v", zero, ans.Data["elapsedMs"])
+		}
+		if dl, ok := ans.Data["delayMs"].(float64); !ok || int64(dl) != 0 {
+			t.Fatalf("--for %q: want delayMs=0, got %v", zero, ans.Data["delayMs"])
+		}
+		if sat, ok := ans.Data["satisfied"].(bool); !ok || !sat {
+			t.Fatalf("--for %q: want satisfied=true, got %v", zero, ans.Data["satisfied"])
+		}
+	}
+	// Non-delay duration flags must remain strictly positive.
+	for _, args := range [][]string{
+		{"a.txt", "--exists", "--timeout", "0s"},
+		{"a.txt", "--exists", "--timeout", "1s", "--poll", "0ms"},
+		{"a.txt", "--stable", "0s", "--timeout", "1s"},
+		{"a.txt", "--stable-for", "0ms", "--timeout", "1s"},
+		{"--port", "8080", "--probe-timeout", "0s", "--timeout", "1s"},
+		{"--url", "http://127.0.0.1:8080/health", "--request-timeout", "0s", "--timeout", "1s"},
+		{"a.txt", "--exists", "--timeout", "-1s"},
+	} {
+		if _, err := parseWaitArgs(args); failureExitCode(err) != 10 {
+			t.Errorf("%v: want exit 10, got %v", args, err)
+		}
+	}
+}
+
+func TestWait_MultiPidParseArgsAndAllCompat(t *testing.T) {
+	o, err := parseWaitArgs([]string{"--pid", "30", "--pid", "10", "--pid", "30", "--pid", "20", "--timeout", "5s"})
+	if err != nil {
+		t.Fatalf("multi-pid parse failed: %v", err)
+	}
+	if !slices.Equal(o.pids, []uint32{30, 10, 20}) || o.pid != 30 || !o.hasPID || o.pidAny {
+		t.Fatalf("unexpected dedup/order: pids=%v pid=%d pidAny=%v", o.pids, o.pid, o.pidAny)
+	}
+	if o.targetLabel() != "pids:30,10,20" || o.conditionLabel() != "pid-exit" {
+		t.Fatalf("unexpected labels: target=%q cond=%q", o.targetLabel(), o.conditionLabel())
+	}
+
+	// --all with --contains alone (or with one PID) remains an alias for --from-start.
+	o, err = parseWaitArgs([]string{"app.log", "--contains", "ok", "--all", "--timeout", "5s"})
+	if err != nil || !o.fromStart {
+		t.Fatalf("--contains --all: want fromStart=true, got o=%+v err=%v", o, err)
+	}
+	o, err = parseWaitArgs([]string{"app.log", "--contains", "ok", "--all", "--pid", "42", "--timeout", "5s"})
+	if err != nil || !o.fromStart {
+		t.Fatalf("--contains --all --pid 42: want fromStart=true, got o=%+v err=%v", o, err)
+	}
+	// With multiple PIDs, --all selects multi-PID wait-all without forcing --from-start.
+	o, err = parseWaitArgs([]string{"app.log", "--contains", "ok", "--all", "--pid", "10", "--pid", "20", "--timeout", "5s"})
+	if err != nil || o.fromStart || !o.pidAll {
+		t.Fatalf("--contains --all multi-pid: want fromStart=false pidAll=true, got o=%+v err=%v", o, err)
+	}
+
+	for _, bad := range [][]string{
+		{"--pid", "1", "--pid", "2", "--any", "--all", "--timeout", "5s"},
+		{"a.txt", "--exists", "--any", "--timeout", "5s"},
+		{"a.txt", "--exists", "--all", "--timeout", "5s"},
+		{"--port", "8080", "--any", "--timeout", "5s"},
+		{"--url", "http://127.0.0.1:8080", "--all", "--timeout", "5s"},
+	} {
+		if _, err := parseWaitArgs(bad); failureExitCode(err) != 10 {
+			t.Errorf("%v: want exit 10, got %v", bad, err)
+		}
+	}
+}
+
+func TestWait_SinglePidIncludesProcessesArray(t *testing.T) {
+	cmd := exec.Command("cmd.exe", "/c", "ping -n 1 127.0.0.1 >nul & exit 5")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start child: %v", err)
+	}
+	pid := uint32(cmd.Process.Pid)
+	defer func() { _ = cmd.Wait() }()
+
+	ans, code := runWaitJSONForTest(t, []string{"--pid", strconv.FormatUint(uint64(pid), 10), "--timeout", "5s"})
+	if code != 0 || ans.Data["matchedCondition"] != "pid-exit" {
+		t.Fatalf("single pid: want exit 0 pid-exit, got code=%d ans=%+v", code, ans)
+	}
+	if got, _ := ans.Data["pid"].(float64); uint32(got) != pid {
+		t.Fatalf("want data.pid=%d, got %v", pid, ans.Data["pid"])
+	}
+	if pc, _ := ans.Data["processExitCode"].(float64); int(pc) != 5 {
+		t.Fatalf("want data.processExitCode=5, got %v", ans.Data["processExitCode"])
+	}
+	procs, _ := ans.Data["processes"].([]interface{})
+	if len(procs) != 1 {
+		t.Fatalf("want 1 process entry, got %+v", ans.Data["processes"])
+	}
+	row := procs[0].(map[string]interface{})
+	if uint32(row["pid"].(float64)) != pid || row["status"] != "exited" || int(row["exitCode"].(float64)) != 5 {
+		t.Fatalf("unexpected process row: %+v", row)
+	}
+}
+
+func TestWait_MultiPidAllAnyMissingAndError(t *testing.T) {
+	oldOpen := waitOpenProcessFn
+	oldExit := waitProcessExitCodeFn
+	oldClose := waitCloseHandleFn
+	oldSleep := waitSleepOrSignalFn
+	defer func() {
+		waitOpenProcessFn = oldOpen
+		waitProcessExitCodeFn = oldExit
+		waitCloseHandleFn = oldClose
+		waitSleepOrSignalFn = oldSleep
+	}()
+	waitCloseHandleFn = func(windows.Handle) error { return nil }
+
+	// Helper to run deterministic handle states without spawning OS processes.
+	type fakeProc struct {
+		exitAfter int
+		exitCode  int
+		openErr   error
+	}
+	installTyped := func(procs map[uint32]*fakeProc, calls *int, maxHandles *int) {
+		polls := map[windows.Handle]int{}
+		byHandle := map[windows.Handle]*fakeProc{}
+		waitOpenProcessFn = func(pid uint32) (windows.Handle, error) {
+			fp, ok := procs[pid]
+			if !ok {
+				return 0, os.ErrNotExist
+			}
+			if fp.openErr != nil {
+				return 0, fp.openErr
+			}
+			h := windows.Handle(0x10000 + uintptr(pid))
+			byHandle[h] = fp
+			return h, nil
+		}
+		waitProcessExitCodeFn = func(h windows.Handle) (bool, int, error) {
+			fp := byHandle[h]
+			polls[h]++
+			if polls[h] >= fp.exitAfter {
+				return true, fp.exitCode, nil
+			}
+			return false, 0, nil
+		}
+		waitSleepOrSignalFn = func(_ context.Context, _ *waitCancelEvent, handles []windows.Handle, _ time.Duration) (int, bool) {
+			if calls != nil {
+				*calls++
+			}
+			if maxHandles != nil && len(handles) > *maxHandles {
+				*maxHandles = len(handles)
+			}
+			return -1, false
+		}
+	}
+
+	// 1. Default (--all) waits until both PIDs exit and deduplicates caller order.
+	installTyped(map[uint32]*fakeProc{
+		11: {exitAfter: 1, exitCode: 3},
+		22: {exitAfter: 3, exitCode: 9},
+	}, nil, nil)
+	ans, code := runWaitJSONForTest(t, []string{"--pid", "11", "--pid", "22", "--pid", "11", "--timeout", "5s"})
+	if code != 0 || ans.Status != "done" || ans.Data["matchedCondition"] != "pid-exit" {
+		t.Fatalf("multi-pid default all: code=%d ans=%+v", code, ans)
+	}
+	procs := ans.Data["processes"].([]interface{})
+	if len(procs) != 2 {
+		t.Fatalf("want 2 processes, got %+v", procs)
+	}
+	r0, r1 := procs[0].(map[string]interface{}), procs[1].(map[string]interface{})
+	if uint32(r0["pid"].(float64)) != 11 || r0["status"] != "exited" || int(r0["exitCode"].(float64)) != 3 ||
+		uint32(r1["pid"].(float64)) != 22 || r1["status"] != "exited" || int(r1["exitCode"].(float64)) != 9 {
+		t.Fatalf("unexpected rows: %+v, %+v", r0, r1)
+	}
+
+	// 2. --any succeeds as soon as the first PID exits while the other is still running.
+	installTyped(map[uint32]*fakeProc{
+		11: {exitAfter: 10, exitCode: 0},
+		22: {exitAfter: 2, exitCode: 7},
+	}, nil, nil)
+	ans, code = runWaitJSONForTest(t, []string{"--pid", "11", "--pid", "22", "--any", "--timeout", "5s"})
+	if code != 0 || uint32(ans.Data["pid"].(float64)) != 22 || int(ans.Data["processExitCode"].(float64)) != 7 {
+		t.Fatalf("multi-pid --any: code=%d ans=%+v", code, ans)
+	}
+	procs = ans.Data["processes"].([]interface{})
+	if procs[0].(map[string]interface{})["status"] != "running" || procs[1].(map[string]interface{})["status"] != "exited" {
+		t.Fatalf("multi-pid --any rows: %+v", procs)
+	}
+
+	// 3. Missing PIDs without --allow-missing fail with exit 11 naming the missing PIDs.
+	installTyped(map[uint32]*fakeProc{
+		11: {exitAfter: 1, exitCode: 0},
+	}, nil, nil)
+	ans, code = runWaitJSONForTest(t, []string{"--pid", "11", "--pid", "888", "--pid", "999", "--timeout", "5s"})
+	if code != 11 || !strings.Contains(ans.Message, "888") || !strings.Contains(ans.Message, "999") {
+		t.Fatalf("missing without --allow-missing: code=%d msg=%q", code, ans.Message)
+	}
+	procs = ans.Data["processes"].([]interface{})
+	if len(procs) != 3 || procs[1].(map[string]interface{})["status"] != "already-gone" {
+		t.Fatalf("missing rows: %+v", procs)
+	}
+
+	// 4. --allow-missing records already-gone and succeeds with --all and --any.
+	installTyped(map[uint32]*fakeProc{
+		11: {exitAfter: 2, exitCode: 4},
+	}, nil, nil)
+	ans, code = runWaitJSONForTest(t, []string{"--pid", "999", "--pid", "11", "--allow-missing", "--timeout", "5s"})
+	if code != 0 || ans.Data["matchedCondition"] != "pid-exit" {
+		t.Fatalf("allow-missing --all: code=%d ans=%+v", code, ans)
+	}
+	procs = ans.Data["processes"].([]interface{})
+	if procs[0].(map[string]interface{})["status"] != "already-gone" || procs[1].(map[string]interface{})["status"] != "exited" {
+		t.Fatalf("allow-missing --all rows: %+v", procs)
+	}
+	ans, code = runWaitJSONForTest(t, []string{"--pid", "999", "--pid", "888", "--allow-missing", "--timeout", "5s"})
+	if code != 0 || ans.Data["matchedCondition"] != "pid-missing" {
+		t.Fatalf("allow-missing all gone: code=%d ans=%+v", code, ans)
+	}
+
+	// 5. Open error in multi-PID mode records status="error" and fails non-zero under --all after runnable PIDs finish.
+	installTyped(map[uint32]*fakeProc{
+		11: {openErr: windows.ERROR_ACCESS_DENIED},
+		22: {exitAfter: 2, exitCode: 0},
+	}, nil, nil)
+	ans, code = runWaitJSONForTest(t, []string{"--pid", "11", "--pid", "22", "--timeout", "5s"})
+	if code == 0 {
+		t.Fatalf("expected non-zero exit when one PID has open error in --all, got ans=%+v", ans)
+	}
+	procs = ans.Data["processes"].([]interface{})
+	r0, r1 = procs[0].(map[string]interface{}), procs[1].(map[string]interface{})
+	if r0["status"] != "error" || r0["error"] == "" || r1["status"] != "exited" {
+		t.Fatalf("error rows: %+v, %+v", r0, r1)
+	}
+
+	// 6. > MAXIMUM_WAIT_OBJECTS (64) handles stay within 63 (+ cancel event = 64) and finish cleanly.
+	many := map[uint32]*fakeProc{}
+	args := make([]string, 0, 70*2+2)
+	for i := uint32(1); i <= 70; i++ {
+		many[i] = &fakeProc{exitAfter: 2, exitCode: 0}
+		args = append(args, "--pid", strconv.FormatUint(uint64(i), 10))
+	}
+	args = append(args, "--timeout", "5s")
+	maxHandles := 0
+	installTyped(many, nil, &maxHandles)
+	ans, code = runWaitJSONForTest(t, args)
+	if code != 0 || len(ans.Data["processes"].([]interface{})) != 70 {
+		t.Fatalf("70-pid wait: code=%d len=%d", code, len(ans.Data["processes"].([]interface{})))
+	}
+	if maxHandles == 0 || maxHandles >= waitMaximumObjects {
+		t.Fatalf("expected batched handles in 1..%d, got maxHandles=%d", waitMaximumObjects-1, maxHandles)
+	}
+}
+
+func TestWait_HandleBatchCoversAllHandles(t *testing.T) {
+	handles := make([]windows.Handle, 130)
+	for i := range handles {
+		handles[i] = windows.Handle(i + 1)
+	}
+	seen := make([]bool, len(handles))
+	start := 0
+	for step := 0; step < 3; step++ {
+		batch, idxs, next := waitHandleBatch(handles, start, 62)
+		if len(batch) != 62 || len(idxs) != 62 {
+			t.Fatalf("step %d: want batch size 62, got %d/%d", step, len(batch), len(idxs))
+		}
+		for _, idx := range idxs {
+			seen[idx] = true
+		}
+		start = next
+	}
+	for i, ok := range seen {
+		if !ok {
+			t.Fatalf("handle index %d was not covered across rotating batches", i)
 		}
 	}
 }

@@ -70,7 +70,7 @@ Friend Module SelfTestJobsSettings
         ' The queue rows follow the starter queues (JobPlanner.Starters: Queue 1, NAS, USB), so the expected list is built from them.
         Dim queueRows = JobPlanner.Starters.SelectMany(Function(n) {"queue-rule-" & SettingsPageJobs.QueueRowKey(n),
                                                                      "queue-hold-" & SettingsPageJobs.QueueRowKey(n)}).ToArray()
-        Dim expected = {"disk-lines", "clash-way", "clash-rule"}.Concat(queueRows).Concat({"queue-add"}).ToArray()
+        Dim expected = {"disk-lines", "progress-window", "clash-way", "clash-rule"}.Concat(queueRows).Concat({"queue-add"}).ToArray()
         Check("jobsset:rows", jobs.SequenceEqual(expected) AndAlso
                               history.SequenceEqual({"history-lines", "undo-all", "statistics-open"}), String.Join(",", jobs.Concat(history)))
     End Sub

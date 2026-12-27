@@ -239,17 +239,22 @@ Partial Public NotInheritable Class CommanderWindow
         End Try
     End Function
 
-    ' The tools of the right-click menu that fit the selection, as (name, run) pairs.
-    Friend Function ToolMenuExtras(c As ActionContext) As List(Of Tuple(Of String, Action))
-        Dim list As New List(Of Tuple(Of String, Action))()
+    ' The tools of the right-click menu that fit the selection, as (actionId, name, run) triples.
+    Friend Function ToolMenuActionExtras(c As ActionContext) As List(Of Tuple(Of String, String, Action))
+        Dim list As New List(Of Tuple(Of String, String, Action))()
         If c Is Nothing OrElse Places.IsInsideArchive(c.Folder) OrElse SecretPlace.IsInside(c.Folder) Then Return list
         For Each id In ToolMenuItems
             Dim a = Actions.Find(id)
             If a Is Nothing OrElse Not a.CanRun OrElse Not c.Fits(a) OrElse (a.IsEnabled IsNot Nothing AndAlso Not a.IsEnabled.Invoke()) Then Continue For
             Dim action = a
-            list.Add(Tuple.Create(a.Name(LanguageCode), New Action(Sub() RunAction(action, c))))
+            list.Add(Tuple.Create(a.Id, a.Name(LanguageCode), New Action(Sub() RunAction(action, c))))
         Next
         Return list
+    End Function
+
+    ' The tools of the right-click menu that fit the selection, as (name, run) pairs.
+    Friend Function ToolMenuExtras(c As ActionContext) As List(Of Tuple(Of String, Action))
+        Return ToolMenuActionExtras(c).Select(Function(t) Tuple.Create(t.Item2, t.Item3)).ToList()
     End Function
 
     ' The drive tools of one drive's right-click menu: test and clean of a removable drive, then safe removal.
@@ -263,6 +268,7 @@ Partial Public NotInheritable Class CommanderWindow
         For Each pair In {Tuple.Create("drive.test", False), Tuple.Create("drive.clean", True)}
             Dim clean = pair.Item2
             Dim mi As New MenuItem() With {.Header = (Actions.Find(pair.Item1).Name(LanguageCode) & "  " & entry.Letter).Replace("_", "__")}
+            SetMenuIcon(mi, MenuGlyphs.ForAction(pair.Item1))
             AddHandler mi.Click, Sub() DriveTool(entry.Root, clean)
             ' FILEDO-0425: F1 on the highlighted tool is the page of the tools.
             AddHandler mi.PreviewKeyDown,

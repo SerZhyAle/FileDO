@@ -32,6 +32,12 @@ Friend Module SelfTestExchange
 
     Friend Sub Run(root As String)
         CheckStatic(root)
+        CheckConnectionLifecycle(root)
+        SelfTestExchangeCli.Run(root)
+        SelfTestExchangeCircle.Run(root)
+        SelfTestExchangeLink.Run(root)
+        SelfTestMyDevices.Run(root)
+        SelfTestExchangeLocalHandover.Run(root)
         SelfTestDrive.Run(root)
         SelfTestDriveExchange.Run(root)
         CheckSend(root)
@@ -47,7 +53,7 @@ Friend Module SelfTestExchange
         CheckWithServer(root, fixture)
     End Sub
 
-    Private Sub CheckStatic(root As String)
+    Friend Sub CheckStatic(root As String)
         CommanderExchange.PlacesForTest = ScratchPlaces(root)
         Dim host = CommanderExchange.HostValues()
         Check("exch:product", host.Product = "filedo-windows")
@@ -78,6 +84,15 @@ Friend Module SelfTestExchange
                other.Contains(ExchangeTexts.T("exch.thisPc", lang)) OrElse Not other.Contains(ExchangeTexts.T("exch.offline", lang)) Then badLines.Add(lang)
         Next
         Check("exch:device-line-marks-this-pc", badLines.Count = 0, String.Join(",", badLines))
+        ' FILEDO-1593 (item JA): the default name, its 64-unit cut and what a sign-in keeps
+        Dim cut = ExchangeDeviceName.DefaultName(New String("a"c, 54) & Char.ConvertFromUtf32(&H1F600) & "tail")
+        Check("exch:device-name-default", ExchangeDeviceName.DefaultName(" " & ChrW(1) & "my " & vbTab & " pc ") = "my pc (FileDO)" AndAlso
+              ExchangeDeviceName.DefaultName("") = "Windows PC (FileDO)" AndAlso ExchangeDeviceName.DefaultName("X (filedo)") = "X (filedo)" AndAlso
+              cut = New String("a"c, 54) & " (FileDO)", cut)
+        Check("exch:device-name-kept", ExchangeDeviceName.ForSignIn(" Desk (old) ", "Stored") = "Desk (old)" AndAlso
+              ExchangeDeviceName.ForSignIn("", "MARK") = "MARK" AndAlso ExchangeDeviceName.ForSignIn("", "") = ExchangeDeviceName.DefaultName())
+        Check("exch:device-name-host", ExchangeDeviceName.HostPart("MARK (FMS Share)") = "MARK" AndAlso
+              ExchangeDeviceName.HostPart("Desk (old)") = "Desk (old)")
         Check("exch:program-names", CommanderExchange.ProgramName("filedo-windows", "en") = "FileDO Commander" AndAlso
               CommanderExchange.ProgramName("fms-windows", "en") = "Fast Media Sorter & Sharing for Windows" AndAlso
               CommanderExchange.ProgramName("fms-android", "ru").Contains("FastMediaSorter") AndAlso
@@ -88,7 +103,7 @@ Friend Module SelfTestExchange
         Dim network = {"server", "endpoint", "host", "port", "tls", "ip address", "certificate", "token"}
         Dim happy = {"exch.devices", "exch.button", "exch.signIn", "exch.signOut", "exch.signOut.ask", "exch.signOut.done", "exch.signedIn",
                      "exch.loading", "exch.online", "exch.offline", "exch.thisPc", "exch.open", "exch.dlg.title", "exch.dlg.intro",
-                     "exch.dlg.text", "exch.dlg.file", "exch.dlg.login", "exch.dlg.password", "exch.dlg.go", "exch.win.state",
+                     "exch.dlg.text", "exch.dlg.file", "exch.dlg.login", "exch.dlg.password", "exch.dlg.device", "exch.dlg.go", "exch.win.state",
                      "exch.win.program", "exch.win.isThisPc", "exch.win.takesFiles"}
         Dim networky = happy.Where(Function(k) network.Any(Function(w) ExchangeTexts.T(k, "en").ToLowerInvariant().Contains(w))).ToList()
         Check("exch:no-network-words", networky.Count = 0, String.Join(",", networky))
@@ -127,6 +142,242 @@ Friend Module SelfTestExchange
 
         CommanderExchange.ResetForTest()
         Check("exch:fresh-pc-signed-out", CommanderExchange.State() = ExchangeState.SignedOut AndAlso CommanderExchange.Devices().Count = 0)
+
+        Dim rId As String = Nothing, rFrom As String = "", rTo As String = "", rErr As String = ""
+        Dim rOk = CommanderWindow.ValidateDeviceRename(DevicePlace.PathOf("res-1", "sub"), "old.txt", "new.txt", rId, rFrom, rTo, rErr)
+        Dim renameLocalBad = SharedPrefs.Languages.Where(Function(lang)
+                                                             Dim txt = ExchangeTexts.T("exch.folder.run.rename", lang)
+                                                             Return txt.StartsWith("exch.", StringComparison.Ordinal) OrElse Not txt.Contains("{0}") OrElse Not txt.Contains("{1}")
+                                                         End Function).ToList()
+        Check("exch:remote-rename-wired",
+              CommanderWindow.IsAllowedOnDevice("file.rename") AndAlso rOk AndAlso rId = "res-1" AndAlso
+              rFrom = "sub/old.txt" AndAlso rTo = "sub/new.txt" AndAlso renameLocalBad.Count = 0,
+              $"allowed={CommanderWindow.IsAllowedOnDevice("file.rename")} ok={rOk} from={rFrom} to={rTo} badLang={String.Join(",", renameLocalBad)}")
+    End Sub
+
+    ' Fake disposable hold for deterministic single-owner connection lifecycle self-tests (FILEDO-1564).
+    Private NotInheritable Class FakeHold
+        Implements IAsyncDisposable
+
+        Public Disposed As Integer
+
+        Public Function DisposeAsync() As ValueTask Implements IAsyncDisposable.DisposeAsync
+            Threading.Interlocked.Increment(Disposed)
+            Return ValueTask.CompletedTask
+        End Function
+    End Class
+
+    Private Function IsConnectionLockFree(secretsDir As String) As Boolean
+        Dim lockPath = Path.Combine(secretsDir, ExchangeConnectionOwner.LockFileName)
+        If Not File.Exists(lockPath) Then Return True
+        Try
+            Using fs As New FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                Return True
+            End Using
+        Catch ex As IOException
+            Return False
+        End Try
+    End Function
+
+    Friend Sub CheckConnectionLifecycle(root As String)
+        Dim secrets = Path.Combine(root, "exchange-conn-secrets")
+        Directory.CreateDirectory(secrets)
+        Dim win1 As New Object()
+        Dim win2 As New Object()
+
+        ' 1. Signed out -> attaching a window acquires no hold and does not hold connection.lock.
+        Dim acquires1 = 0
+        Dim owner1 As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acquires1)
+                Return Task.FromResult(Of IAsyncDisposable)(New FakeHold())
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        Try
+            owner1.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            Check("exch:conn-signed-out-no-hold", Not owner1.IsOwner AndAlso acquires1 = 0 AndAlso IsConnectionLockFree(secrets),
+                  "isOwner=" & owner1.IsOwner & " acquires=" & acquires1)
+        Finally
+            owner1.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 2. Sign-in and sign-out lifecycle transitions.
+        Dim currentEntry = ""
+        Dim holds2 As New List(Of FakeHold)()
+        Dim events2 As New List(Of Boolean)()
+        Dim owner2 As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() currentEntry,
+            Function(id, ct)
+                Dim h As New FakeHold()
+                SyncLock holds2
+                    holds2.Add(h)
+                End SyncLock
+                Return Task.FromResult(Of IAsyncDisposable)(h)
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        AddHandler owner2.OwnershipChanged, Sub(s, v) events2.Add(v)
+        Try
+            owner2.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            currentEntry = "entry-1"
+            owner2.RefreshAsync().GetAwaiter().GetResult()
+            Dim signedInOk = owner2.IsOwner AndAlso owner2.HeldEntryId = "entry-1" AndAlso
+                             Not IsConnectionLockFree(secrets) AndAlso holds2.Count = 1 AndAlso events2.SequenceEqual({True})
+            currentEntry = ""
+            owner2.RefreshAsync().GetAwaiter().GetResult()
+            Dim signedOutOk = Not owner2.IsOwner AndAlso owner2.HeldEntryId = "" AndAlso
+                              IsConnectionLockFree(secrets) AndAlso holds2(0).Disposed = 1 AndAlso events2.SequenceEqual({True, False})
+            Check("exch:conn-sign-in-and-sign-out-lifecycle", signedInOk AndAlso signedOutOk,
+                  "signedIn=" & signedInOk & " signedOut=" & signedOutOk & " events=" & String.Join(",", events2))
+        Finally
+            owner2.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 3. Multiple windows in one process share one hold until the last window detaches.
+        Dim holds3 As New List(Of FakeHold)()
+        Dim owner3 As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "entry-1",
+            Function(id, ct)
+                Dim h As New FakeHold()
+                SyncLock holds3
+                    holds3.Add(h)
+                End SyncLock
+                Return Task.FromResult(Of IAsyncDisposable)(h)
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        Try
+            owner3.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            owner3.AttachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim bothOpenOk = owner3.OpenWindowCount = 2 AndAlso owner3.IsOwner AndAlso holds3.Count = 1
+            owner3.DetachWindowAsync(win1).GetAwaiter().GetResult()
+            Dim oneLeftOk = owner3.OpenWindowCount = 1 AndAlso owner3.IsOwner AndAlso holds3(0).Disposed = 0
+            owner3.DetachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim noneLeftOk = owner3.OpenWindowCount = 0 AndAlso Not owner3.IsOwner AndAlso holds3(0).Disposed = 1 AndAlso IsConnectionLockFree(secrets)
+            Check("exch:conn-multi-window-same-process", bothOpenOk AndAlso oneLeftOk AndAlso noneLeftOk,
+                  "both=" & bothOpenOk & " one=" & oneLeftOk & " none=" & noneLeftOk)
+        Finally
+            owner3.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 4. Single-owner contention and handoff across two independent owners sharing one SecretsDirectory.
+        Dim acquiresA = 0
+        Dim acquiresB = 0
+        Dim holdA As FakeHold = Nothing
+        Dim holdB As FakeHold = Nothing
+        Dim ownerA As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "entry-1",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acquiresA)
+                holdA = New FakeHold()
+                Return Task.FromResult(Of IAsyncDisposable)(holdA)
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        Dim ownerB As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "entry-1",
+            Function(id, ct)
+                Threading.Interlocked.Increment(acquiresB)
+                holdB = New FakeHold()
+                Return Task.FromResult(Of IAsyncDisposable)(holdB)
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        Try
+            ownerA.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            ownerB.AttachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim contendedOk = ownerA.IsOwner AndAlso acquiresA = 1 AndAlso Not ownerB.IsOwner AndAlso acquiresB = 0
+            ownerA.DetachWindowAsync(win1).GetAwaiter().GetResult()
+            Dim sw = Stopwatch.StartNew()
+            While Not ownerB.IsOwner AndAlso sw.ElapsedMilliseconds < 1500
+                Threading.Thread.Sleep(15)
+            End While
+            Dim handoffOk = Not ownerA.IsOwner AndAlso holdA IsNot Nothing AndAlso holdA.Disposed = 1 AndAlso
+                            ownerB.IsOwner AndAlso acquiresB = 1
+            ownerB.DetachWindowAsync(win2).GetAwaiter().GetResult()
+            Dim releaseOk = Not ownerB.IsOwner AndAlso holdB IsNot Nothing AndAlso holdB.Disposed = 1 AndAlso IsConnectionLockFree(secrets)
+            Check("exch:conn-single-owner-contention-and-handoff", contendedOk AndAlso handoffOk AndAlso releaseOk,
+                  "contended=" & contendedOk & " handoff=" & handoffOk & " release=" & releaseOk & " ms=" & sw.ElapsedMilliseconds)
+        Finally
+            ownerA.StopAsync(500).GetAwaiter().GetResult()
+            ownerB.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 5. RestartAsync disposes the previous hold and acquires a new one while raising ConnectionRestarted.
+        Dim holds5 As New List(Of FakeHold)()
+        Dim restartedCount = 0
+        Dim owner5 As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "entry-1",
+            Function(id, ct)
+                Dim h As New FakeHold()
+                SyncLock holds5
+                    holds5.Add(h)
+                End SyncLock
+                Return Task.FromResult(Of IAsyncDisposable)(h)
+            End Function,
+            Sub(r)
+            End Sub,
+            25)
+        AddHandler owner5.ConnectionRestarted, Sub(s, e) Threading.Interlocked.Increment(restartedCount)
+        Try
+            owner5.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            owner5.RestartAsync().GetAwaiter().GetResult()
+            Check("exch:conn-restart-reacquires",
+                  owner5.IsOwner AndAlso holds5.Count = 2 AndAlso holds5(0).Disposed = 1 AndAlso holds5(1).Disposed = 0 AndAlso restartedCount = 1,
+                  "holds=" & holds5.Count & " restarted=" & restartedCount)
+        Finally
+            owner5.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 6. Transient failure during hold acquisition releases connection.lock immediately.
+        Dim owner6 As New ExchangeConnectionOwner(
+            Function() secrets,
+            Function() "entry-1",
+            Function(id, ct) Task.FromException(Of IAsyncDisposable)(New IOException("network unreachable")),
+            Sub(r)
+            End Sub,
+            25)
+        Try
+            owner6.AttachWindowAsync(win1).GetAwaiter().GetResult()
+            Check("exch:conn-transient-failure-releases-lock", Not owner6.IsOwner AndAlso IsConnectionLockFree(secrets),
+                  "isOwner=" & owner6.IsOwner & " lockFree=" & IsConnectionLockFree(secrets))
+        Finally
+            owner6.StopAsync(500).GetAwaiter().GetResult()
+        End Try
+
+        ' 7. Public HoldConnectionAsync exists, FilesArriving forwards, and default roles omit opt-in capabilities.
+        Dim holdMethod = GetType(ExchangeKitClient).GetMethod("HoldConnectionAsync", New Type() {GetType(String), GetType(Threading.CancellationToken)})
+        Dim arrivingSeen = ""
+        Dim arrivingHandler As EventHandler(Of ExchangeKitFilesArrivingEventArgs) = Sub(s, e) arrivingSeen = e.EntryId
+        AddHandler CommanderExchange.FilesArriving, arrivingHandler
+        Try
+            CommanderExchange.RaiseFilesArrivingForTest("entry-push")
+        Finally
+            RemoveHandler CommanderExchange.FilesArriving, arrivingHandler
+        End Try
+        Dim defaultRoles = CommanderExchange.HostValues().Roles
+        Check("exch:conn-files-arriving-and-default-roles",
+              holdMethod IsNot Nothing AndAlso holdMethod.IsPublic AndAlso arrivingSeen = "entry-push" AndAlso
+              Not defaultRoles.Contains("resource-producer", StringComparer.Ordinal) AndAlso
+              Not defaultRoles.Contains("command-v1", StringComparer.Ordinal),
+              "holdMethod=" & (holdMethod IsNot Nothing).ToString() & " arriving=" & arrivingSeen & " roles=" & String.Join(",", defaultRoles))
+
+        ' 8. Command listener transient-failure retry backoff.
+        Dim seq = {0, 5, 15, 30}.Select(Function(n) CommanderWindow.NextCommandRetrySeconds(n)).ToArray()
+        Check("exch:conn-command-retry-backoff", seq.SequenceEqual({5, 15, 30, 30}), String.Join(",", seq))
     End Sub
 
     Private Function Row(name As String, presence As String, isThis As Boolean) As ExchangeDeviceRow
@@ -417,7 +668,7 @@ Friend Module SelfTestExchange
 
             Dim list = Wait(Function() CommanderExchange.ReadDevicesAsync())
             Dim mine = list.Rows.FirstOrDefault(Function(r) r.IsThisDevice)
-            Check("exch:server-device-list", Not list.Unreachable AndAlso mine IsNot Nothing AndAlso mine.Name = Environment.MachineName AndAlso
+            Check("exch:server-device-list", Not list.Unreachable AndAlso mine IsNot Nothing AndAlso mine.Name = ExchangeDeviceName.DefaultName() AndAlso
                   list.Rows.SequenceEqual(CommanderExchange.Ordered(list.Rows)), String.Join(",", list.Rows.Select(Function(r) r.Name & ":" & r.Presence)))
 
             CheckFilesWithServer(folder, control, list.Rows)

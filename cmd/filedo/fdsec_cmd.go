@@ -638,6 +638,9 @@ func parseFdsecArgs(args []string, verb string) (*fdsecOpts, error) {
 	if o.rename && o.haveTo {
 		return nil, usagef("rename and to do not combine: rename writes a random name beside the source; to names the destination exactly")
 	}
+	if !o.permanent && (verb == "secure" || verb == "unsecure") && envNoRecycle() {
+		o.permanent = true
+	}
 	return o, nil
 }
 

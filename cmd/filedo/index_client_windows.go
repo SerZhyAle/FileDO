@@ -120,10 +120,11 @@ func gatherSizesFromIndex(o *sizesOpts, absRoot string) *sizesResult {
 		folders: s.Rows(),
 		total: dirAgg{bytes: s.TotalBytes, files: s.TotalFiles, folders: s.TotalFolders,
 			incomplete: s.Incomplete},
-		rootFiles:  s.RootFiles,
-		rootBytes:  s.RootBytes,
-		unreadable: indexUnreadable(absRoot, s.Unreadable),
-		index:      &indexSource{asOf: a.AsOf, filledAt: a.FilledAt},
+		rootFiles:    s.RootFiles,
+		rootBytes:    s.RootBytes,
+		skippedLinks: s.SkippedLinks,
+		unreadable:   indexUnreadable(absRoot, s.Unreadable),
+		index:        &indexSource{asOf: a.AsOf, filledAt: a.FilledAt},
 	}
 }
 
@@ -131,16 +132,17 @@ func gatherSizesFromIndex(o *sizesOpts, absRoot string) *sizesResult {
 // tree with folders or files left out, of links only how many there are, and no
 // attributes, so it cannot tell a hidden entry.
 func indexCanList(o *listOpts) bool {
-	return !o.fullWalk && o.excludes == nil && !o.links && !o.noHidden
+	return !o.fullWalk && o.excludes == nil && !o.links && !o.noHidden && o.hashAlgo == "" && !o.fingerprint
 }
 
-// gatherListFromIndex is nil when the walk has to gather.
-func gatherListFromIndex(o *listOpts, absRoot string) *listResult {
-	if !indexCanList(o) {
-		return nil
-	}
+// listIndexRequest builds the service request for a list call; shared by the
+// CLI path and resident sessions so both ask the exact same question.
+func listIndexRequest(o *listOpts, absRoot string) servwire.Request {
 	req := servwire.Request{Op: servwire.OpList, Path: absRoot, MaxDepth: o.maxDepth, Names: o.names,
 		Kind: o.kind, SortBy: o.sortBy, Desc: o.desc, Limit: o.limit}
+	if o.summaryOnly {
+		req.Limit = 1 // the totals cover every match; the rows are dropped
+	}
 	if o.hasMinSize {
 		req.MinSize = &o.minSize
 	}
@@ -153,18 +155,35 @@ func gatherListFromIndex(o *listOpts, absRoot string) *listResult {
 	if o.hasOlder {
 		req.Older = &o.olderCut
 	}
-	a := askIndex(req)
+	return req
+}
+
+// gatherListFromIndex is nil when the walk has to gather.
+func gatherListFromIndex(o *listOpts, absRoot string) *listResult {
+	if !indexCanList(o) {
+		return nil
+	}
+	a := askIndex(listIndexRequest(o, absRoot))
 	if a == nil || a.List == nil {
 		return nil
 	}
 	l := a.List
+	unr := indexUnreadable(absRoot, l.Unreadable)
+	rootUnreadable := false
+	for _, u := range unr {
+		if u.path == absRoot {
+			rootUnreadable = true
+			break
+		}
+	}
 	res := &listResult{
 		matchedCount:   l.MatchedCount,
 		matchedBytes:   l.MatchedBytes,
 		scannedFiles:   l.ScannedFiles,
 		scannedFolders: l.ScannedFolders,
 		skippedLinks:   l.SkippedLinks,
-		unreadable:     indexUnreadable(absRoot, l.Unreadable),
+		unreadable:     unr,
+		rootUnreadable: rootUnreadable,
 		index:          &indexSource{asOf: a.AsOf, filledAt: a.FilledAt},
 	}
 	res.shown = l.Entries()

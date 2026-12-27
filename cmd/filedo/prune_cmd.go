@@ -65,7 +65,7 @@ func parsePruneArgs(args []string) (*pruneOpts, error) {
 				continue
 			}
 			switch key {
-			case "--older", "--older-than", "--keep-newest", "--keep", "--max-size", "--exclude", "--pin", "--depth":
+			case "--older", "--older-than", "--keep-newest", "--keep", "--max-files", "--max-size", "--sort", "--exclude", "--pin", "--depth":
 				v, err := consumeFlagValue(args, &i, key, inline, hasEq)
 				if err != nil {
 					return o, err
@@ -82,7 +82,7 @@ func parsePruneArgs(args []string) (*pruneOpts, error) {
 		pos = append(pos, tok)
 	}
 	if len(pos) != 1 {
-		return o, exitClassf(10, "prune takes one folder: filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-size <size>] [--apply]")
+		return o, exitClassf(10, "prune takes one folder: filedo prune <folder> [--older <dur>] [--keep-newest <N>] [--max-files <N>] [--max-size <size>] [--sort <name|mtime>] [--apply]")
 	}
 	o.target = pos[0]
 	if err := o.policy.Validate(); err != nil {
@@ -106,6 +106,12 @@ func (o *pruneOpts) setValue(key, v string) error {
 			return exitClassf(10, "%s expects a non-negative integer, not %q", key, v)
 		}
 		p.KeepNewest, p.HasKeepNewest = n, true
+	case "--max-files":
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < 0 {
+			return exitClassf(10, "%s expects a non-negative integer, not %q", key, v)
+		}
+		p.MaxFiles, p.HasMaxFiles = n, true
 	case "--max-size":
 		n, err := parseByteSize(v)
 		if err != nil {
@@ -115,6 +121,12 @@ func (o *pruneOpts) setValue(key, v string) error {
 			return exitClassf(10, "%s expects a size above zero, not %q", key, v)
 		}
 		p.MaxSizeBytes, p.HasMaxSize = n, true
+	case "--sort":
+		mode := strings.ToLower(strings.TrimSpace(v))
+		if mode != prune.SortMTime && mode != prune.SortName {
+			return exitClassf(10, "%s expects name or mtime, not %q", key, v)
+		}
+		p.Sort = mode
 	case "--exclude":
 		p.ExcludePatterns = append(p.ExcludePatterns, v)
 	case "--pin":
@@ -147,6 +159,9 @@ func handlePruneCommand(args []string, hl *HistoryLogger) error {
 		return rmErr
 	}
 	defer restoreModes()
+	if !o.permanent && envNoRecycle() {
+		o.permanent = true
+	}
 	return runPrune(o)
 }
 
@@ -282,6 +297,7 @@ func runPrune(o *pruneOpts) error {
 		runData("root", root)
 		runData("dryRun", dryRun)
 		runData("units", o.policy.Units)
+		runData("sort", o.policy.EffectiveSort())
 		runData("undoStorage", storage)
 		runData("budgetWarning", plan.BudgetWarning)
 		runData("candidates", pruneRows(plan.Candidates))

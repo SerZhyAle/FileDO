@@ -419,6 +419,84 @@ func TestUniversalUndo_FdsecSecureAndUnsecureDel(t *testing.T) {
 	}
 }
 
+func TestUndoListIncludesSetMetaRuns(t *testing.T) {
+	setupUndoTestEnv(t)
+	work := t.TempDir()
+	path := filepath.Join(work, "meta_sample.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Missing destination must not be reported recoverable.
+	if isEntryRecoverable(&undoEntryState{Op: undoOpSetMeta, Dst: filepath.Join(work, "missing.txt")}) {
+		t.Fatalf("expected missing set_meta target to be non-recoverable")
+	}
+
+	// 1. Finished touch run appears in undo list without --all and undo restores mtime.
+	origState, err := readMetaState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ansTouch, rawTouch, codeTouch := runJSONDispatch(t, "touch", "--modified", "--date", "2020-01-02 03:04:05", path, "--json")
+	if codeTouch != 0 || ansTouch.Undo == nil || !ansTouch.Undo.Available {
+		t.Fatalf("touch failed: code=%d undo=%+v raw=%s", codeTouch, ansTouch.Undo, rawTouch)
+	}
+	runs, _, hidden, err := listUndoRuns(50, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foundTouch bool
+	for _, r := range runs {
+		if r.RunID == ansTouch.Undo.RunID && r.Availability == "available" {
+			foundTouch = true
+		}
+	}
+	if !foundTouch {
+		t.Fatalf("touch run %d missing from undo list without --all (hidden=%d, runs=%+v)", ansTouch.Undo.RunID, hidden, runs)
+	}
+	ansUndoTouch, rawUndoTouch, codeUndoTouch := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ansTouch.Undo.RunID), "--json")
+	if codeUndoTouch != 0 || ansUndoTouch.Status != "done" {
+		t.Fatalf("undo touch failed: code=%d raw=%s", codeUndoTouch, rawUndoTouch)
+	}
+	afterTouch, err := readMetaState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !metaSameInstant(afterTouch.times.modified, origState.times.modified) {
+		t.Fatalf("touch undo did not restore mtime: got %v want %v", afterTouch.times.modified, origState.times.modified)
+	}
+
+	// 2. Finished attrib run appears in undo list without --all and undo restores attrs.
+	ansAttrib, rawAttrib, codeAttrib := runJSONDispatch(t, "attrib", "+r", path, "--json")
+	if codeAttrib != 0 || ansAttrib.Undo == nil || !ansAttrib.Undo.Available {
+		t.Fatalf("attrib failed: code=%d undo=%+v raw=%s", codeAttrib, ansAttrib.Undo, rawAttrib)
+	}
+	runs, _, hidden, err = listUndoRuns(50, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var foundAttrib bool
+	for _, r := range runs {
+		if r.RunID == ansAttrib.Undo.RunID && r.Availability == "available" {
+			foundAttrib = true
+		}
+	}
+	if !foundAttrib {
+		t.Fatalf("attrib run %d missing from undo list without --all (hidden=%d, runs=%+v)", ansAttrib.Undo.RunID, hidden, runs)
+	}
+	ansUndoAttrib, rawUndoAttrib, codeUndoAttrib := runJSONDispatch(t, "undo", fmt.Sprintf("%d", ansAttrib.Undo.RunID), "--json")
+	if codeUndoAttrib != 0 || ansUndoAttrib.Status != "done" {
+		t.Fatalf("undo attrib failed: code=%d raw=%s", codeUndoAttrib, rawUndoAttrib)
+	}
+	afterAttrib, err := readMetaState(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterAttrib.attrs&metaAttrMask != origState.attrs&metaAttrMask {
+		t.Fatalf("attrib undo did not restore attrs: got %v want %v", afterAttrib.attrs&metaAttrMask, origState.attrs&metaAttrMask)
+	}
+}
+
 func TestUniversalUndo_BatchParentUndoReversesAllSteps(t *testing.T) {
 	work, _ := setupUndoTestEnv(t)
 	srcDir := filepath.Join(work, "batch_src")

@@ -66,8 +66,8 @@ func TestExitCodeSetsCoverWhatACommandCanReturn(t *testing.T) {
 	seen := 0
 	for i := range cat.Commands {
 		c := &cat.Commands[i]
-		if c.Family == "app" || c.Family == "developer" || c.Name == "mcp" {
-			continue // the window program answers with its own closed list; mcp speaks a protocol
+		if c.Family == "app" || c.Family == "developer" || c.Name == "mcp" || c.Name == "engine serve" {
+			continue // the window program answers with its own closed list; mcp and engine serve speak a protocol
 		}
 		seen++
 		listed := listedCodes(c)

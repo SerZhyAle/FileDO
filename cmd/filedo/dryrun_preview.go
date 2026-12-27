@@ -666,6 +666,8 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 	if st.Header.RunID > 0 {
 		visited[st.Header.RunID] = true
 	}
+	elevated := undoProcessElevated()
+	var protection wipeProtection
 	// What the rows already passed (the later ones) take away, so an earlier row
 	// does not call its place taken (FILEDO-1381).
 	cleared := map[string]bool{}
@@ -673,6 +675,13 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 		e := st.Entries[i]
 		if e.Phase == undoPhaseAborted || e.Phase == undoPhaseIntent || e.UndoStatus == "restored" {
 			continue
+		}
+		if elevated && e.Op != undoOpChildRun {
+			if badPath, reason := checkElevatedUndoEntryPaths(&protection, e); reason != "" {
+				*conflicts++
+				runItem("conflict", badPath, reason)
+				continue
+			}
 		}
 		if e.Op == undoOpCreateDir {
 			if info, err := os.Lstat(e.Dst); err == nil {
@@ -754,11 +763,25 @@ func previewUndoEntries(st *undoRunState, visited map[int64]bool, planned, confl
 				runItem("lost", e.Dst, reason)
 			}
 		case undoOpDeleteTask:
+			if elevated && e.TaskXML != "" {
+				if _, reason := checkElevatedTaskUndoTrust(st.Header.RunID, e); reason != "" {
+					*conflicts++
+					runItem("conflict", e.Src, reason)
+					continue
+				}
+			}
 			if present, err := taskPresence(e.Src); err == nil && present {
 				*conflicts++
 				runItem("conflict", e.Src, errTaskExists.Error())
 			}
 		case undoOpCreateTask, undoOpReplaceTask:
+			if elevated && e.TaskXML != "" && (e.Op != undoOpReplaceTask || e.NewTaskXML != "") {
+				if _, reason := checkElevatedTaskUndoTrust(st.Header.RunID, e); reason != "" {
+					*conflicts++
+					runItem("conflict", e.Src, reason)
+					continue
+				}
+			}
 			if status, reason := checkRegisterTaskUndo(e); status == "conflict" {
 				*conflicts++
 				runItem("conflict", e.Src, reason)

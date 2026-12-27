@@ -116,6 +116,10 @@ type fileCopyOptions struct {
 	// streaming loop whatever they say.
 	UseOSCopyLarge bool
 	UseOSCopySmall bool
+	// CloneCopy says source and target share one block-cloning volume: a file
+	// over cloneCopyMinSize is handed to CopyFileExW and flushed before the
+	// rename (FILEDO-1704).
+	CloneCopy bool
 
 	// BufferSize takes a pooled buffer of this size when Buffer is nil and the
 	// file is not handed to Windows (FILEDO-0924); it goes back by itself.
@@ -216,7 +220,8 @@ func copyOneFile(ctx context.Context, src string, info os.FileInfo, dst string, 
 func (opt *fileCopyOptions) copiesThroughWindows(size int64) bool {
 	useOSCopy := benchWantsOSCopy() ||
 		(opt.UseOSCopyLarge && size > adaptiveLargeFileThreshold) ||
-		(opt.UseOSCopySmall && size <= adaptiveLargeFileThreshold)
+		(opt.UseOSCopySmall && size <= adaptiveLargeFileThreshold) ||
+		(opt.CloneCopy && size > cloneCopyMinSize)
 	return useOSCopy && !opt.Verify && !isReceiptEnabled()
 }
 
@@ -478,6 +483,9 @@ func copyOneFileResumable(ctx context.Context, src string, info os.FileInfo, dst
 	}
 	if opt.Verify && hasExpected && opt.OnVerified != nil {
 		opt.OnVerified(expected)
+	}
+	if opt.Verify && hasExpected && opt.OnHash != nil {
+		opt.OnHash(info.Size(), hex.EncodeToString(expected[:]))
 	}
 	if isReceiptEnabled() {
 		if hasExpected {

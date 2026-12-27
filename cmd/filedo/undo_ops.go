@@ -58,6 +58,49 @@ func canonicalUndoKey(p string) string {
 	return strings.ToLower(filepath.Clean(p))
 }
 
+// isSMBReservedDeviceName reports a bare Windows DOS device name that the
+// Windows SMB server refuses to open over a network share with
+// STATUS_ACCESS_DENIED (FILEDO-1725). Names with an extension or trailing
+// dot/space (e.g. NUL.txt, NUL.) and CONIN$/CONOUT$ are allowed by SMB.
+func isSMBReservedDeviceName(name string) bool {
+	switch strings.ToUpper(name) {
+	case "CON", "PRN", "AUX", "NUL",
+		"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+		"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
+		return true
+	}
+	return false
+}
+
+// uncDeviceNameInPath returns the first SMB-refused Windows device name
+// component in a network-share path, or "" if p is local or holds none.
+func uncDeviceNameInPath(p string) string {
+	plain := linkPlainPath(p)
+	if !linkIsUNC(plain) && !linkTargetIsNetwork(filepath.Dir(plain)) {
+		return ""
+	}
+	rest := plain[len(filepath.VolumeName(plain)):]
+	for _, seg := range strings.FieldsFunc(rest, func(r rune) bool { return r == '\\' || r == '/' }) {
+		if isSMBReservedDeviceName(seg) {
+			return seg
+		}
+	}
+	return ""
+}
+
+// explainUNCDeviceRefusal enriches an access-denied error on a network-share
+// path whose name is a Windows reserved device name, because the SMB server
+// refuses to open such entries even via literal paths or handle-relative opens.
+func explainUNCDeviceRefusal(path string, err error) error {
+	if err == nil || !errors.Is(err, os.ErrPermission) {
+		return err
+	}
+	if dev := uncDeviceNameInPath(path); dev != "" {
+		return fmt.Errorf("the network share refused the Windows device name %q (%w); delete it by its local path on the host", dev, err)
+	}
+	return err
+}
+
 func countFolderForUndo(root string) (files int64, totalBytes int64, err error) {
 	var totalFiles atomic.Int64
 	var totalSize atomic.Int64
@@ -75,7 +118,7 @@ func countFolderForUndo(root string) (files int64, totalBytes int64, err error) 
 			p := fsx.Child(task.dir, e.Name())
 			info, lerr := os.Lstat(p)
 			if lerr != nil {
-				return nil, lerr
+				return nil, explainUNCDeviceRefusal(p, lerr)
 			}
 			if isInspectReparseLink(p, info) {
 				// Never descend into junctions or symlinks inside a deleted folder.
@@ -109,12 +152,19 @@ func expandUndoTargets(rawTargets []string) ([]expandedUndoItem, error) {
 // expandTargetsFor is expandUndoTargets; with takeLinks a junction or symbolic
 // link is an item of its own (delete), otherwise it is refused.
 func expandTargetsFor(rawTargets []string, takeLinks bool) ([]expandedUndoItem, error) {
+	return expandTargetsForWith(nil, rawTargets, takeLinks)
+}
+
+func expandTargetsForWith(protection *wipeProtection, rawTargets []string, takeLinks bool) ([]expandedUndoItem, error) {
 	if len(rawTargets) == 0 {
 		return nil, exitClassf(10, "no target path specified")
 	}
 	var items []expandedUndoItem
 	seen := make(map[string]struct{})
-	var protection wipeProtection
+	if protection == nil {
+		var local wipeProtection
+		protection = &local
+	}
 	type undoParentFacts struct {
 		resolved        PathIdentity
 		found           bool
@@ -185,7 +235,7 @@ func expandTargetsFor(rawTargets []string, takeLinks bool) ([]expandedUndoItem, 
 			// A list run (FILEDO-0413) lists a failing item and goes on.
 			info, serr := os.Lstat(trimmed)
 			if serr != nil {
-				ierr := preRunError(fmt.Errorf("target %q is not accessible: %w", raw, serr))
+				ierr := preRunError(fmt.Errorf("target %q is not accessible: %w", raw, explainUNCDeviceRefusal(trimmed, serr)))
 				if listSkipItem(trimmed, ierr) {
 					continue
 				}
@@ -193,7 +243,7 @@ func expandTargetsFor(rawTargets []string, takeLinks bool) ([]expandedUndoItem, 
 			}
 			if takeLinks && isInspectReparseLink(trimmed, info) {
 				pf := getParentFacts(filepath.Dir(trimmed))
-				item, ierr := deleteLinkItem(&protection, trimmed, pf.insideProtected)
+				item, ierr := deleteLinkItem(protection, trimmed, pf.insideProtected)
 				if ierr != nil {
 					if listSkipItem(trimmed, ierr) {
 						continue
@@ -401,10 +451,154 @@ func summarizeTargetList(rawTargets []string) string {
 // delete command
 // ---------------------------------------------------------------------------
 
+// resolveDeleteTargets resolves delete targets while preserving destructive
+// safety checks on drive/share roots, reparse points, and system TEMP.
+// When allowMissing is true, absent targets and empty globs are returned in
+// skippedMissing instead of failing with exit 11.
+// When contentsOnly is true, each target must be a non-reparse, unprotected
+// folder and its immediate children are expanded for removal while keeping the
+// folder itself.
+func resolveDeleteTargets(rawTargets []string, allowMissing, contentsOnly bool) (items []expandedUndoItem, skippedMissing []string, err error) {
+	var protection wipeProtection
+	if !allowMissing && !contentsOnly {
+		items, err = expandTargetsForWith(&protection, rawTargets, true)
+		return items, nil, err
+	}
+
+	skippedMissing = make([]string, 0)
+	seenMissing := make(map[string]struct{})
+	addMissing := func(p string) {
+		key := strings.ToLower(p)
+		if _, dup := seenMissing[key]; dup {
+			return
+		}
+		seenMissing[key] = struct{}{}
+		skippedMissing = append(skippedMissing, p)
+	}
+
+	targets := rawTargets
+	if contentsOnly {
+		var childPaths []string
+		seenDirs := make(map[string]struct{})
+		for _, raw := range rawTargets {
+			if fsx.HasMask(raw) {
+				return nil, nil, exitClassf(10, "delete --contents-only takes folder paths, not a mask: %q", raw)
+			}
+			norm, nerr := normalizeInspectTarget(raw)
+			if nerr != nil {
+				return nil, nil, nerr
+			}
+			abs, aerr := fsx.Abs(norm)
+			if aerr != nil {
+				abs = norm
+			}
+			trimmed := trimTrailingSeparators(filepath.Clean(abs))
+			info, serr := os.Lstat(trimmed)
+			if serr != nil {
+				if allowMissing && errors.Is(serr, os.ErrNotExist) {
+					if perr := protection.checkUndoProtectedPath(trimmed); perr != nil {
+						return nil, nil, perr
+					}
+					addMissing(trimmed)
+					continue
+				}
+				return nil, nil, preRunError(fmt.Errorf("target %q is not accessible: %w", raw, serr))
+			}
+			if isInspectReparseLink(trimmed, info) {
+				return nil, nil, &jsonRefusalError{
+					code:   12,
+					reason: reasonProtectedTarget,
+					err:    fmt.Errorf("refusing reparse point %q (junction/symlink/mount point)", trimmed),
+				}
+			}
+			if perr := protection.checkUndoProtectedPath(trimmed); perr != nil {
+				return nil, nil, perr
+			}
+			if !info.IsDir() {
+				return nil, nil, exitClassf(10, "delete --contents-only expects a folder, and %s is a file", trimmed)
+			}
+			dkey := canonicalUndoKey(trimmed)
+			if _, dup := seenDirs[dkey]; dup {
+				continue
+			}
+			seenDirs[dkey] = struct{}{}
+			entries, rerr := os.ReadDir(trimmed)
+			if rerr != nil {
+				return nil, nil, preRunError(fmt.Errorf("cannot read folder %q: %w", trimmed, rerr))
+			}
+			for _, e := range entries {
+				childPaths = append(childPaths, fsx.Child(trimmed, e.Name()))
+			}
+		}
+		if len(childPaths) == 0 {
+			return nil, skippedMissing, nil
+		}
+		targets = childPaths
+	}
+
+	if !allowMissing {
+		items, err = expandTargetsForWith(&protection, targets, true)
+		return items, skippedMissing, err
+	}
+
+	var present []string
+	for _, raw := range targets {
+		norm, nerr := normalizeInspectTarget(raw)
+		if nerr != nil {
+			if listSkipItem(raw, nerr) {
+				continue
+			}
+			return nil, nil, nerr
+		}
+		if fsx.HasMask(norm) {
+			globbed, gerr := fsx.Glob(norm)
+			if gerr != nil {
+				ierr := exitClassf(10, "invalid pattern %q: %v", raw, gerr)
+				if listSkipItem(raw, ierr) {
+					continue
+				}
+				return nil, nil, ierr
+			}
+			if len(globbed) == 0 {
+				if r := wipeRootBySpelling(filepath.Dir(norm)); r != "" {
+					return nil, nil, protectedTargetError(filepath.Dir(norm), r)
+				}
+				addMissing(raw)
+				continue
+			}
+			sort.Strings(globbed)
+			present = append(present, globbed...)
+			continue
+		}
+		abs, aerr := fsx.Abs(norm)
+		if aerr != nil {
+			abs = norm
+		}
+		trimmed := trimTrailingSeparators(filepath.Clean(abs))
+		if _, serr := os.Lstat(trimmed); serr != nil {
+			if errors.Is(serr, os.ErrNotExist) {
+				if perr := protection.checkUndoProtectedPath(trimmed); perr != nil {
+					return nil, nil, perr
+				}
+				addMissing(trimmed)
+				continue
+			}
+		}
+		present = append(present, raw)
+	}
+	if len(present) == 0 {
+		return nil, skippedMissing, nil
+	}
+	items, err = expandTargetsForWith(&protection, present, true)
+	return items, skippedMissing, err
+}
+
 func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 	yesFlag := false
 	permanentFlag := false
 	emptyOnly := false
+	allowMissing := false
+	contentsOnly := false
 	var rawTargets []string
 	endOpts := false
 
@@ -425,11 +619,17 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 			case "--empty-only":
 				emptyOnly = true
 				continue
+			case "--allow-missing", "--if-exists", "--ignore-missing":
+				allowMissing = true
+				continue
+			case "--contents-only":
+				contentsOnly = true
+				continue
 			case "nohist", "no_history":
 				continue
 			}
 			if strings.HasPrefix(arg, "-") {
-				return exitClassf(10, "unknown option %q for delete (supported: --yes, --permanent, --empty-only, --json)", arg)
+				return exitClassf(10, "unknown option %q for delete (supported: --yes, --permanent, --empty-only, --allow-missing, --contents-only, --json)", arg)
 			}
 		}
 		rawTargets = append(rawTargets, arg)
@@ -453,14 +653,57 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 		if aerr := refuseAtomicWithPermanent("delete"); aerr != nil {
 			return aerr
 		}
+	} else if envNoRecycle() {
+		permanentFlag = true
+	}
+	if emptyOnly && contentsOnly {
+		return exitClassf(10, "delete --empty-only cannot be combined with --contents-only")
 	}
 	if emptyOnly {
-		return deleteEmptyFolders(rawTargets, yesFlag, permanentFlag)
+		return deleteEmptyFolders(rawTargets, yesFlag, permanentFlag, allowMissing)
 	}
 
-	items, err := expandTargetsFor(rawTargets, true)
+	items, skippedMissing, err := resolveDeleteTargets(rawTargets, allowMissing, contentsOnly)
 	if err != nil {
 		return err
+	}
+	trackItemStatus := allowMissing || contentsOnly
+	if trackItemStatus {
+		for _, p := range skippedMissing {
+			runItem("skippedMissing", p, "target not found")
+		}
+		runNumber("skippedMissing", len(skippedMissing))
+		runData("skippedMissing", skippedMissing)
+	}
+	if len(items) == 0 {
+		runNumber("plannedItems", int64(0))
+		runNumber("plannedFiles", int64(0))
+		runNumber("plannedBytes", int64(0))
+		runNumber("plannedFreeBytes", int64(0))
+		runNumber("deletedFiles", int64(0))
+		runNumber("deletedBytes", int64(0))
+		runNumber("freedBytes", int64(0))
+		if isDryRun() {
+			data := map[string]interface{}{
+				"dryRun":               true,
+				"undoFeasible":         !permanentFlag,
+				"undoStorage":          "none",
+				"requiresConfirmation": false,
+				"skippedMissing":       skippedMissing,
+			}
+			runSetData(data)
+			fmt.Printf("Dry run (delete): would delete 0 item(s) (%d skipped missing); nothing deleted.\n", len(skippedMissing))
+			return nil
+		}
+		runData("undoable", false)
+		runData("storage", "none")
+		runData("artifactsRemaining", false)
+		if contentsOnly && len(skippedMissing) == 0 {
+			fmt.Println("Folder is already empty (0 item(s) deleted).")
+		} else {
+			fmt.Printf("Nothing to delete (0 item(s) matched, %d skipped missing).\n", len(skippedMissing))
+		}
+		return nil
 	}
 
 	var totalFiles, totalBytes int64
@@ -520,6 +763,9 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 		}
 		if len(links) > 0 {
 			data["links"] = deleteLinkReport(links)
+		}
+		if trackItemStatus {
+			data["skippedMissing"] = skippedMissing
 		}
 		runSetData(data)
 		for _, it := range links {
@@ -638,6 +884,11 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 
 	if !canUndo {
 		removed, failed := removeLinkItems(nil, links)
+		if trackItemStatus {
+			for _, it := range removed {
+				runItem("deleted", it.Path, "")
+			}
+		}
 		deletedFiles, deletedBytes := int64(len(removed)), int64(0)
 		items := others
 		if len(items) == 1 {
@@ -651,6 +902,9 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 					deletedFiles += items[0].FileCount
 					deletedBytes += items[0].Size
 					recordReceiptDeleted("deleted", items[0].Path, items[0].Size)
+					if trackItemStatus {
+						runItem("deleted", items[0].Path, "")
+					}
 				}
 			}
 		} else {
@@ -672,6 +926,9 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 				deletedFiles += it.FileCount
 				deletedBytes += it.Size
 				recordReceiptDeleted("deleted", it.Path, it.Size)
+				if trackItemStatus {
+					runItem("deleted", it.Path, "")
+				}
 				jp.Step(deletedFiles, deletedBytes)
 			}
 		}
@@ -710,6 +967,11 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 
 	// Links go first and are restored last, after the folders around them.
 	removedLinks, linkErrs := removeLinkItems(j, links)
+	if trackItemStatus {
+		for _, it := range removedLinks {
+			runItem("deleted", it.Path, "")
+		}
+	}
 	deletedFiles, deletedBytes := int64(len(removedLinks)), int64(0)
 	// deletedItems counts what undo can bring back: an empty folder holds no
 	// file and is an item all the same (FILEDO-1379).
@@ -808,6 +1070,9 @@ func handleDeleteCommand(args []string, hl *HistoryLogger) error {
 			deletedFiles += it.FileCount
 			deletedBytes += it.Size
 			recordReceiptDeleted("deleted", it.Path, it.Size)
+			if trackItemStatus {
+				runItem("deleted", it.Path, "")
+			}
 		}
 		opErr = firstOfFailed(failed)
 		if werr := j.recordCompletions(completions); werr != nil && opErr == nil {
@@ -1003,12 +1268,28 @@ func deleteRecycleWaveSize(workers int, isBatchBackend bool) int {
 // errSourceChanged: another program wrote the file while it was read.
 var errSourceChanged = errors.New("the file changed while it was copied")
 
+var (
+	testCopyAfterStageWrite func(partialPath string)
+	testCopyAfterWaveIntent func()
+)
+
 // stageChangingSource is copyFileStageVerified for a tree that others work in: a
 // file that changed while it was read is read again, a few times. The returned
 // info is that of the version staged.
 func stageChangingSource(src, dst string, info os.FileInfo) (*fsx.PartialFile, string, os.FileInfo, error) {
+	return stageChangingSourceOwned(src, dst, info, nil)
+}
+
+func stageChangingSourceOwned(src, dst string, info os.FileInfo, onPartial func(string), onBytes ...func(int64)) (*fsx.PartialFile, string, os.FileInfo, error) {
 	for attempt := 1; ; attempt++ {
-		p, hx, err := copyFileStageVerified(src, dst, info)
+		var p *fsx.PartialFile
+		var hx string
+		var err error
+		if onPartial != nil {
+			p, hx, err = copyFileStageOwned(src, dst, info, onPartial, onBytes...)
+		} else {
+			p, hx, err = copyFileStageVerified(src, dst, info, onBytes...)
+		}
 		if !errors.Is(err, errSourceChanged) || attempt == 5 {
 			return p, hx, info, err
 		}
@@ -1021,24 +1302,51 @@ func stageChangingSource(src, dst string, info os.FileInfo) (*fsx.PartialFile, s
 	}
 }
 
+// reportStaged tells the listener of a staging copy, if any, about n more bytes.
+func reportStaged(onBytes []func(int64), n int64) {
+	if len(onBytes) > 0 && onBytes[0] != nil {
+		onBytes[0](n)
+	}
+}
+
 // copyFileStageVerified writes <dst>.filedo-partial, verifies written byte count
 // and returns the open PartialFile ready to Commit after setting aside the old target.
-func copyFileStageVerified(src, dst string, info os.FileInfo) (*fsx.PartialFile, string, error) {
+func copyFileStageVerified(src, dst string, info os.FileInfo, onBytes ...func(int64)) (*fsx.PartialFile, string, error) {
 	if isTurboMode() || isBackgroundMode() || (activeBenchKnobs() != nil && activeBenchKnobs().BufferBytes > 0) {
 		buf := make([]byte, scaledBufferSize(512<<10, 4<<20, 128<<10))
-		return copyFileStageVerifiedWithBuf(src, dst, info, buf)
+		return copyFileStageVerifiedWithBuf(src, dst, info, buf, onBytes...)
 	}
 	buf := moveStageBufPool.Get().([]byte)
 	defer moveStageBufPool.Put(buf)
-	return copyFileStageVerifiedWithBuf(src, dst, info, buf)
+	return copyFileStageVerifiedWithBuf(src, dst, info, buf, onBytes...)
 }
 
-func copyFileStageVerifiedWithBuf(src, dst string, info os.FileInfo, buf []byte) (*fsx.PartialFile, string, error) {
+// copyFileStageOwned writes a uniquely named partial file and invokes onPartial
+// as soon as the partial is created, before copying bytes.
+func copyFileStageOwned(src, dst string, info os.FileInfo, onPartial func(string), onBytes ...func(int64)) (*fsx.PartialFile, string, error) {
+	if isTurboMode() || isBackgroundMode() || (activeBenchKnobs() != nil && activeBenchKnobs().BufferBytes > 0) {
+		buf := make([]byte, scaledBufferSize(512<<10, 4<<20, 128<<10))
+		return copyFileStageWithBuf(src, dst, info, buf, true, onPartial, onBytes...)
+	}
+	buf := moveStageBufPool.Get().([]byte)
+	defer moveStageBufPool.Put(buf)
+	return copyFileStageWithBuf(src, dst, info, buf, true, onPartial, onBytes...)
+}
+
+func copyFileStageVerifiedWithBuf(src, dst string, info os.FileInfo, buf []byte, onBytes ...func(int64)) (*fsx.PartialFile, string, error) {
+	return copyFileStageWithBuf(src, dst, info, buf, false, nil, onBytes...)
+}
+
+func copyFileStageWithBuf(src, dst string, info os.FileInfo, buf []byte, unique bool, onPartial func(string), onBytes ...func(int64)) (*fsx.PartialFile, string, error) {
 	if err := makeFolder(filepath.Dir(dst)); err != nil {
 		return nil, "", err
 	}
 	if benchWantsOSCopy() {
-		return stageFileViaOS(src, dst, info, activeBenchKnobs().CacheMode)
+		p, hx, err := stageFileViaOS(src, dst, info, activeBenchKnobs().CacheMode, onBytes...)
+		if err == nil && onPartial != nil {
+			onPartial(p.PartialPath())
+		}
+		return p, hx, err
 	}
 	in, err := openBenchSource(nil, src)
 	if err != nil {
@@ -1046,14 +1354,23 @@ func copyFileStageVerifiedWithBuf(src, dst string, info os.FileInfo, buf []byte)
 	}
 	defer in.Close()
 
-	partial, err := createBenchPartial(dst)
+	var partial *fsx.PartialFile
+	if unique {
+		partial, err = createBenchPartialUnique(dst)
+	} else {
+		partial, err = createBenchPartial(dst)
+	}
 	if err != nil {
 		return nil, "", err
+	}
+	if onPartial != nil {
+		onPartial(partial.PartialPath())
 	}
 	partial.KeepFrom(src)
 
 	h := sha256.New()
 	var written int64
+	firedAfterWrite := false
 	for {
 		if runStopRequested() {
 			partial.Abort()
@@ -1070,8 +1387,13 @@ func copyFileStageVerifiedWithBuf(src, dst string, info os.FileInfo, buf []byte)
 				partial.Abort()
 				return nil, "", io.ErrShortWrite
 			}
+			if unique && !firedAfterWrite && testCopyAfterStageWrite != nil {
+				firedAfterWrite = true
+				testCopyAfterStageWrite(partial.PartialPath())
+			}
 			_, _ = h.Write(buf[:n])
 			written += int64(nw)
+			reportStaged(onBytes, int64(nw))
 		}
 		if rerr == io.EOF {
 			break
@@ -1103,13 +1425,13 @@ func copyFileStageVerifiedWithBuf(src, dst string, info os.FileInfo, buf []byte)
 // byte-range checkpointing when the source meets the resume threshold or
 // --resume was requested. On stop or transient error when keepOnStop is true,
 // confirmed partial progress is preserved on disk for a subsequent `move --resume`.
-func copyFileStageResumable(src, dst string, info os.FileInfo, resume, reset, keepOnStop bool) (*fsx.PartialFile, string, bool, bool, error) {
+func copyFileStageResumable(src, dst string, info os.FileInfo, resume, reset, keepOnStop bool, onBytes ...func(int64)) (*fsx.PartialFile, string, bool, bool, error) {
 	if reset {
 		cleanupCompletedCopyResume(src, dst)
 	}
 	useCheckpoint := info.Size() >= resumeMinBytesThreshold() || resume
 	if !useCheckpoint {
-		partial, shaHex, err := copyFileStageVerified(src, dst, info)
+		partial, shaHex, err := copyFileStageVerified(src, dst, info, onBytes...)
 		return partial, shaHex, false, false, err
 	}
 
@@ -1171,6 +1493,7 @@ func copyFileStageResumable(src, dst string, info os.FileInfo, resume, reset, ke
 			msg := fmt.Sprintf("Resuming move from %.1f%% (%s / %s)", pct, formatFileSize(plan.state.ConfirmedBytes), formatFileSize(info.Size()))
 			fmt.Printf("%s: %s\n", msg, dst)
 			EmitNoteEvent(msg)
+			reportStaged(onBytes, plan.state.ConfirmedBytes)
 		}
 	}
 	if !plan.resumed {
@@ -1207,6 +1530,9 @@ func copyFileStageResumable(src, dst string, info os.FileInfo, resume, reset, ke
 			nw, werr := rw.Write(buf[:n])
 			if nw > 0 && !plan.resumed {
 				_, _ = h.Write(buf[:nw])
+			}
+			if nw > 0 {
+				reportStaged(onBytes, int64(nw))
 			}
 			if werr != nil {
 				copyErr = werr
@@ -1373,7 +1699,8 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		return err
 	}
-	if err := checkUndoProtectedPath(dstNorm); err != nil {
+	var protection wipeProtection // shared across dst, source expansion and targetBase checks
+	if err := protection.checkUndoProtectedPath(dstNorm); err != nil {
 		return err
 	}
 
@@ -1392,6 +1719,8 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 		if aerr := refuseAtomicWithPermanent("move"); aerr != nil {
 			return aerr
 		}
+	} else if envNoRecycle() {
+		permanentFlag = true
 	}
 
 	if exactFlag {
@@ -1418,7 +1747,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 		return nil
 	}
 
-	srcItems, err := expandUndoTargets(rawSources)
+	srcItems, err := expandTargetsForWith(&protection, rawSources, false)
 	if err != nil {
 		return err
 	}
@@ -1496,7 +1825,6 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 	folderStep := false
 	var moveFolderDates []folderDate // read before the sources change (FILEDO-0481)
 
-	var protection wipeProtection // read once for all of them
 	for _, it := range srcItems {
 		targetBase := dstNorm
 		if multiIntoDir {
@@ -1956,6 +2284,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 		}
 		actionable = append(actionable, pl)
 	}
+	allPlans := plans
 	plans = actionable
 
 	if len(plans) == 0 && !folderStep {
@@ -2129,6 +2458,8 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 	madeFolders := newFolders(crossFolders)
 	seenCreatedDirs := make(map[string]bool)
 	jp := startJobProgress("move", totalFiles, totalBytes) // FILEDO-0412
+	listed := moveList{jp: jp, roots: crossDirCleanup}     // FILEDO-1640
+	listed.skipped(allPlans, plans)
 	for idx := 0; idx < len(plans); {
 		if runStopRequested() {
 			status = "stopped"
@@ -2165,6 +2496,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 			}
 		}
 		wave := plans[idx:waveEnd]
+		var waveFiles []*fileProgress // the listed files of a wave across volumes
 
 		parentSet := make(map[string]struct{}, len(wave))
 		var mkErr error
@@ -2277,6 +2609,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				}
 				if renErrs[i] != nil {
 					completions = append(completions, undoJournalLine{Seq: seq, Op: undoOpMove, Phase: undoPhaseAborted})
+					listed.ended(pl.src.Path, "failed", pl.src.Size)
 					if opErr == nil {
 						runItem("failed", pl.src.Path, renErrs[i].Error())
 						opErr = renErrs[i]
@@ -2293,6 +2626,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				}
 				movedFiles += pl.src.FileCount
 				movedBytes += pl.src.Size
+				listed.ended(pl.src.Path, "done", pl.src.Size)
 				recordMoveConflict(pl)
 				if isReceiptEnabled() {
 					if pl.src.IsDir {
@@ -2371,6 +2705,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					continue
 				}
 				abortLines = append(abortLines, undoJournalLine{Seq: waveSeqs[i], Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+				listed.ended(pl.src.Path, "failed", pl.src.Size)
 				if opErr == nil {
 					runItem("failed", pl.src.Path, dstErrs[i].Error())
 					opErr = dstErrs[i]
@@ -2404,6 +2739,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					if rErrs[ri] != nil {
 						dstErrs[waveIdx] = rErrs[ri]
 						recLines = append(recLines, undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
+						listed.ended(pl.src.Path, "failed", pl.src.Size)
 						if opErr == nil {
 							runItem("failed", pl.dst, rErrs[ri].Error())
 							opErr = rErrs[ri]
@@ -2459,6 +2795,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					if restored[i] || !canUndo {
 						doneLines = append(doneLines, undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseAborted})
 					}
+					listed.ended(pl.src.Path, "failed", pl.src.Size)
 					if opErr == nil {
 						runItem("failed", pl.src.Path, renErrs[i].Error())
 						opErr = renErrs[i]
@@ -2468,6 +2805,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				doneLines = append(doneLines, undoJournalLine{Seq: seq, Op: undoOpMoveReplace, Phase: undoPhaseDone})
 				movedFiles += pl.src.FileCount
 				movedBytes += pl.src.Size
+				listed.ended(pl.src.Path, "done", pl.src.Size)
 				recordMoveConflict(pl)
 				if isReceiptEnabled() {
 					if pl.src.IsDir {
@@ -2497,6 +2835,9 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				err           error
 			}
 			staged := make([]crossStageResult, len(wave))
+			// A file is listed while it stages and ends only after its original is
+			// gone; one the wave abandons is dropped without an ending.
+			waveFiles = make([]*fileProgress, len(wave))
 			var stageFailed atomic.Bool
 			var moveLargeSem chan struct{}
 			if benchWantsSizeSplit() {
@@ -2505,6 +2846,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 			parallelForEach(workers, wave, func() bool { return runStopRequested() || stageFailed.Load() }, func(i int, pl plannedMoveItem) {
 				srcInfo, serr := os.Lstat(pl.src.Path)
 				if serr != nil {
+					waveFiles[i] = listed.start(pl.src.Path, pl.src.Size)
 					staged[i].err = serr
 					stageFailed.Store(true)
 					return
@@ -2514,6 +2856,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					benchSizeSplitSerials.Add(1)
 					defer func() { <-moveLargeSem }()
 				}
+				waveFiles[i] = listed.start(pl.src.Path, srcInfo.Size())
 				if pl.alreadyCopied {
 					sum, _, herr := hashFileBufferedSHA256(context.Background(), pl.src.Path)
 					if herr != nil {
@@ -2531,7 +2874,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					staged[i] = crossStageResult{info: srcInfo, shaHex: hex.EncodeToString(sum[:]), resumed: true, alreadyCopied: true}
 					return
 				}
-				partial, shaHex, resFlag, keptPartial, sterr := copyFileStageResumable(pl.src.Path, pl.dst, srcInfo, resumeMode, resetMode, !isAtomicMode())
+				partial, shaHex, resFlag, keptPartial, sterr := copyFileStageResumable(pl.src.Path, pl.dst, srcInfo, resumeMode, resetMode, !isAtomicMode(), listed.onBytes(waveFiles[i]))
 				if sterr != nil {
 					staged[i].err = sterr
 					staged[i].keptPartial = keptPartial
@@ -2568,6 +2911,9 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 			}
 			if firstStageErr != nil || runStopRequested() {
 				for i := range wave {
+					if staged[i].err != nil && !isStopError(staged[i].err) {
+						endMoved(waveFiles, i, "failed")
+					}
 					if staged[i].partial != nil && !staged[i].keptPartial {
 						staged[i].partial.Abort()
 					}
@@ -2644,6 +2990,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 							staged[waveIdx].partial.Abort()
 							staged[waveIdx].partial = nil
 							recLines = append(recLines, undoJournalLine{Seq: seq, Op: undoOpMoveCross, Phase: undoPhaseAborted})
+							endMoved(waveFiles, waveIdx, "failed")
 							if opErr == nil {
 								runItem("failed", wave[waveIdx].dst, dErrs[di].Error())
 								opErr = dErrs[di]
@@ -2704,6 +3051,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 						displacedBytes -= pl.dstSize
 						_ = recordJournal([]undoJournalLine{{Seq: waveSeqs[i], Op: undoOpMoveCross, Phase: undoPhaseAborted}})
 					}
+					endMoved(waveFiles, i, "failed")
 					if opErr == nil {
 						runItem("failed", pl.dst, commitErrs[i].Error())
 						opErr = commitErrs[i]
@@ -2735,6 +3083,9 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					if opErr == nil {
 						opErr = werr
 					}
+					for _, i := range srcRemoveIdxs {
+						endMoved(waveFiles, i, "failed")
+					}
 					srcRemoveIdxs = nil
 				}
 			}
@@ -2756,6 +3107,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 				for si, waveIdx := range srcRemoveIdxs {
 					pl := wave[waveIdx]
 					if sErrs[si] != nil {
+						endMoved(waveFiles, waveIdx, "failed")
 						if opErr == nil {
 							runItem("failed", pl.src.Path, sErrs[si].Error())
 							opErr = sErrs[si]
@@ -2769,6 +3121,7 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 					})
 					movedFiles += pl.src.FileCount
 					movedBytes += pl.src.Size
+					endMoved(waveFiles, waveIdx, "done")
 					recordMoveConflict(pl)
 					if isReceiptEnabled() {
 						recordReceiptFile("moved", pl.src.Path, pl.dst, staged[waveIdx].info.Size(), staged[waveIdx].shaHex, isVerifiedMode())
@@ -2781,6 +3134,9 @@ func handleMoveCommand(args []string, hl *HistoryLogger) error {
 			if opErr != nil {
 				status = moveStatusOnErr(movedFiles)
 			}
+		}
+		for _, f := range waveFiles {
+			f.drop()
 		}
 
 		if opErr != nil {
@@ -3055,6 +3411,8 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		if aerr := refuseAtomicWithPermanent(verb); aerr != nil {
 			return aerr
 		}
+	} else if envNoRecycle() {
+		allowPermanent = true
 	}
 	if batch == nil {
 		if err := refuseCopyPaths(verb, sourcePath, targetPath); err != nil {
@@ -3088,6 +3446,12 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 	dirSource := make(map[string]string) // the source folder of a wanted one
 	excludes := newCopyExcludeTracker(copyExcludes)
 	var skippedIdentical, skippedOlder, skippedTie int64
+	var left []leftFile // the files the policy takes out of the run, for `progress`
+	var leftBytes int64
+	leave := func(path string, size int64) {
+		left = append(left, leftFile{path, size})
+		leftBytes += size
+	}
 	var collisions caseCollisionIndex
 	nameCollisions := 0 // a run that left names out never ends as done
 	collisionErr := func() error {
@@ -3166,6 +3530,7 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		}
 		if exists && !differs {
 			skippedIdentical++
+			leave(s, si.Size())
 			return nil
 		}
 
@@ -3179,10 +3544,12 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 			switch newerCompare(si.ModTime(), di.ModTime()) {
 			case newerSrcOlder:
 				skippedOlder++
+				leave(s, si.Size())
 				runConflictItem("skipped", d, "", string(ConflictNewer), "skipped-older")
 				return nil
 			case newerTie:
 				skippedTie++
+				leave(s, si.Size())
 				runConflictItem("skipped", d, "", string(ConflictNewer), "skipped-tie")
 				return nil
 			}
@@ -3390,6 +3757,8 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		policyData()
 		excludes.recordOutcome()
 		recordAtomicSuccess()
+		job, _ := openPolicyJob(verb, srcNorm, left)
+		job.Finish(copyJobCounts{skipped: int64(len(left)), skippedBytes: leftBytes})
 		fmt.Printf("Nothing to write (%d identical, %d older skipped, %d equal-mtime tie skipped%s).\n",
 			skippedIdentical, skippedOlder, skippedTie, exSuffix)
 		return collisionErr()
@@ -3479,10 +3848,22 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 
 	var replacedFiles, createdFiles, createdDirs, renamedFiles, copiedBytes, displacedBytes int64
 	var lastRenamedDst string
+	var singleVerifiedHash string
+	var singleVerifiedSize int64
 	var opErr error
 	status := "completed"
 	nextSeq := 0
 	seenCreatedDirs := make(map[string]bool)
+
+	// FILEDO-1616: the `progress` stream and its files; empty without an events file.
+	job, listed := openPolicyJob(verb, srcNorm, left)
+	progressCounts := func() copyJobCounts {
+		return copyJobCounts{
+			done: replacedFiles + createdFiles, doneBytes: copiedBytes,
+			total: int64(len(plans)), totalBytes: plannedBytes,
+			skipped: int64(len(left)), skippedBytes: leftBytes,
+		}
+	}
 
 	if len(missingDirs) > 0 {
 		var dirLines []undoJournalLine
@@ -3583,9 +3964,21 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				break
 			}
 		}
+		seqs := make([]int, len(wave))
+		for wi := range wave {
+			nextSeq++
+			seqs[wi] = nextSeq
+		}
+		stagedLogged := make([]atomic.Bool, len(wave))
 		stagedWave := make([]stagedReplace, len(wave))
+		waveFiles := make([]*fileProgress, len(wave)) // ended once the file is in place
+		job.Step(progressCounts, true)
 		parallelForEach(stageWorkers, wave, runStopRequested, func(wi int, pl plannedCopyReplace) {
-			p, hx, info, err := stageChangingSource(pl.src, pl.dst, pl.srcInfo)
+			waveFiles[wi] = listed.start(pl.src, pl.srcInfo.Size())
+			p, hx, info, err := stageChangingSourceOwned(pl.src, pl.dst, pl.srcInfo, func(partialPath string) {
+				stagedLogged[wi].Store(true)
+				_ = j.recordCompletions([]undoJournalLine{copyStageIntentLine(seqs[wi], pl, partialPath)})
+			}, listed.onBytes(waveFiles[wi]))
 			wave[wi].srcInfo = info
 			switch {
 			case err != nil:
@@ -3600,7 +3993,6 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 
 		// One flush takes the intents of the whole wave to disk before its first
 		// file is touched.
-		seqs := make([]int, len(wave))
 		binPlans := make([]binPlan, len(wave))
 		intents := make([]undoJournalLine, 0, len(wave))
 		for wi, pl := range wave {
@@ -3610,9 +4002,11 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 			if stagedWave[wi].err != nil {
 				break
 			}
-			nextSeq++
-			seqs[wi] = nextSeq
-			intents = append(intents, copyIntentLine(nextSeq, pl, stagedWave[wi].shaHex))
+			line := copyIntentLine(seqs[wi], pl, stagedWave[wi].shaHex)
+			if stagedWave[wi].partial != nil {
+				line.PartialPath = stagedWave[wi].partial.PartialPath()
+			}
+			intents = append(intents, line)
 			if pl.replace && canUndo {
 				binPlans[wi] = planBinItem(pl.dst)
 				intents[wi].PlannedData = binPlans[wi].data
@@ -3620,14 +4014,25 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		}
 		intentErr := j.recordEntries(intents)
 		if intentErr != nil {
-			for _, st := range stagedWave {
+			var aborts []undoJournalLine
+			for wi, st := range stagedWave {
 				if st.partial != nil {
 					st.partial.Abort()
 				}
+				if stagedLogged[wi].Load() {
+					aborts = append(aborts, undoJournalLine{Seq: seqs[wi], Op: copyOpForPlan(wave[wi]), Phase: undoPhaseAborted})
+				}
 			}
+			_ = j.recordCompletions(aborts)
 			opErr = intentErr
 			status = moveStatusOnErr(replacedFiles + createdFiles)
+			for _, f := range waveFiles {
+				f.drop()
+			}
 			break
+		}
+		if len(intents) > 0 && testCopyAfterWaveIntent != nil {
+			testCopyAfterWaveIntent()
 		}
 		settled := 0 // files of this wave whose outcome is in the journal
 
@@ -3716,6 +4121,10 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 					NewSha256: shaHex,
 				}})
 				replacedFiles++
+				if isSingleFile && sharedCopyUndo == nil && isVerifiedMode() && shaHex != "" {
+					singleVerifiedHash = shaHex
+					singleVerifiedSize = pl.srcInfo.Size()
+				}
 				recordReceiptFile("replaced", pl.src, pl.dst, pl.srcInfo.Size(), shaHex, isVerifiedMode())
 				reason := "replaced existing destination"
 				if pl.policy == string(ConflictNewer) {
@@ -3730,7 +4139,11 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 					if attempt > 0 {
 						again := pl
 						again.dst = finalDst
-						if werr := j.recordEntry(copyIntentLine(seq, again, shaHex)); werr != nil {
+						line := copyIntentLine(seq, again, shaHex)
+						if partial != nil {
+							line.PartialPath = partial.PartialPath()
+						}
+						if werr := j.recordEntry(line); werr != nil {
 							partial.Abort()
 							commitErr = werr
 							break
@@ -3794,6 +4207,10 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 					NewSha256: shaHex,
 				}})
 				createdFiles++
+				if isSingleFile && sharedCopyUndo == nil && isVerifiedMode() && shaHex != "" {
+					singleVerifiedHash = shaHex
+					singleVerifiedSize = pl.srcInfo.Size()
+				}
 				recordReceiptFile("copied", pl.src, finalDst, pl.srcInfo.Size(), shaHex, isVerifiedMode())
 				if pl.renamed {
 					renamedFiles++
@@ -3806,19 +4223,42 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 				batch.done[pl.item] = true
 			}
 			settled = wi + 1
+			waveFiles[wi].end("done", pl.srcInfo.Size())
+			job.Step(progressCounts, true)
 		}
 		if opErr != nil || status == "stopped" {
+			// A file that fails out of a batch is listed by its own run.
+			if status != "stopped" && batch == nil && settled < len(waveFiles) {
+				waveFiles[settled].end("failed", 0)
+			}
+			for _, f := range waveFiles {
+				f.drop()
+			}
 			// The file that failed has its own line; the ones after it were not touched.
-			if status != "stopped" {
+			if status != "stopped" && settled < len(intents) {
 				settled++
 			}
+			var aborts []undoJournalLine
 			for wi := settled; wi < len(intents); wi++ {
-				_ = j.recordCompletions([]undoJournalLine{{Seq: seqs[wi], Op: intents[wi].Op, Phase: undoPhaseAborted}})
+				aborts = append(aborts, undoJournalLine{Seq: seqs[wi], Op: intents[wi].Op, Phase: undoPhaseAborted})
 			}
+			for wi := len(intents); wi < len(wave); wi++ {
+				if stagedLogged[wi].Load() {
+					aborts = append(aborts, undoJournalLine{Seq: seqs[wi], Op: copyOpForPlan(wave[wi]), Phase: undoPhaseAborted})
+				}
+			}
+			_ = j.recordCompletions(aborts)
 			break
 		}
 		waveStart = waveEnd
 	}
+
+	counts := progressCounts()
+	if batch != nil {
+		// What a batch leaves is counted by the run that takes it up.
+		counts.total, counts.totalBytes = counts.done, counts.doneBytes
+	}
+	job.Finish(counts)
 
 	_ = j.closeFinish(status, replacedFiles+createdFiles, copiedBytes, displacedBytes)
 	if isAtomicMode() && (opErr != nil || status == "stopped") {
@@ -3890,6 +4330,9 @@ func runPolicyCopy(verb, sourcePath, targetPath string, policy ConflictPolicy, a
 		runArtifact("destination", artDst)
 		runUndo(canUndo, storage, j.runID)
 	}
+	if opErr == nil && status == "completed" && isSingleFile && sharedCopyUndo == nil && isVerifiedMode() && replacedFiles+createdFiles == 1 && singleVerifiedHash != "" {
+		recordProducedCopyHash(singleVerifiedHash, singleVerifiedSize)
+	}
 	if opErr == nil && status == "completed" {
 		recordAtomicSuccess()
 	}
@@ -3945,6 +4388,25 @@ func copyWaveEnd(plans []plannedCopyReplace, start, workers int) int {
 		end++
 	}
 	return end
+}
+
+func copyOpForPlan(pl plannedCopyReplace) string {
+	if pl.replace {
+		return undoOpReplace
+	}
+	return undoOpCreate
+}
+
+func copyStageIntentLine(seq int, pl plannedCopyReplace, partialPath string) undoJournalLine {
+	return undoJournalLine{
+		Seq:         seq,
+		Op:          copyOpForPlan(pl),
+		Phase:       undoPhaseIntent,
+		Src:         pl.src,
+		Dst:         pl.dst,
+		PartialPath: partialPath,
+		FileCount:   1,
+	}
 }
 
 // copyIntentLine is the journal line written before the file is touched. It
@@ -4067,7 +4529,7 @@ func handleUndoCommand(args []string, hl *HistoryLogger) error {
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			runNext(outcomeNext{Hint: queryMissingHints["undo"]})
-			return exitClassf(11, "run %d was not found", runID)
+			return exitClassf(11, "run %d was not found (it may have been permanent, already pruned, or never recorded)", runID)
 		}
 		return err
 	}
@@ -4149,6 +4611,9 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 	}
 	visited[runID] = true
 
+	elevated := undoProcessElevated()
+	var protection wipeProtection
+
 	var res undoExecOutcome
 	failErr := func(err error) string {
 		if errors.Is(err, os.ErrPermission) {
@@ -4229,7 +4694,7 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 			return undoStepOutcome{e.Seq, "restored", e.Src, ""}
 
 		case undoOpReplace:
-			_ = os.Remove(fsx.PartialName(e.Dst))
+			removeSafeUndoPartial(e)
 			rec := recycleRecord{InfoPath: e.RecycleInfo, DataPath: e.RecycleData, VolumeRoot: e.VolumeRoot}
 			if backFromBin(e, rec, e.Dst) {
 				removeUndoSwap(e)
@@ -4275,11 +4740,11 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 			return undoStepOutcome{e.Seq, status, e.Dst, reason}
 
 		case undoOpDeleteTask:
-			status, reason := undoDeleteTaskEntry(e)
+			status, reason := undoDeleteTaskEntry(runID, e)
 			return undoStepOutcome{e.Seq, status, e.Src, reason}
 
 		case undoOpCreateTask, undoOpReplaceTask:
-			status, reason := undoRegisterTaskEntry(e)
+			status, reason := undoRegisterTaskEntry(runID, e)
 			return undoStepOutcome{e.Seq, status, e.Src, reason}
 
 		case undoOpDeleteLink:
@@ -4456,6 +4921,14 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 
 	for idx := 0; idx < len(todo); {
 		e := todo[idx]
+		if elevated && e.Op != undoOpChildRun {
+			if badPath, reason := checkElevatedUndoEntryPaths(&protection, e); reason != "" {
+				_ = appendUndoLineToRun(st.Path, undoJournalLine{Kind: undoJournalUndoEntry, Seq: e.Seq, UndoStatus: "failed", Reason: reason})
+				recordUndoOutcome(e.Seq, "failed", badPath, reason)
+				idx++
+				continue
+			}
+		}
 		if e.Op == undoOpCreateDir {
 			info, serr := os.Lstat(e.Dst)
 			if errors.Is(serr, os.ErrNotExist) {
@@ -4647,6 +5120,11 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 				if cand.Op == undoOpDeleteDir || cand.Op == undoOpCreateDir || cand.Op == undoOpRemoveDir || cand.Op == undoOpChildRun || cand.IsDir {
 					break
 				}
+				if elevated {
+					if _, reason := checkElevatedUndoEntryPaths(&protection, cand); reason != "" {
+						break
+					}
+				}
 				if paths.overlaps(cand.Src) || paths.overlaps(cand.Dst) {
 					break
 				}
@@ -4687,6 +5165,8 @@ func executeUndoRunWithMode(runID int64, st *undoRunState, visited map[int64]boo
 	undoStatus := "undone"
 	if res.conflicts > 0 || res.lost > 0 || res.failed > 0 {
 		undoStatus = "undone_partial"
+	} else if elevated {
+		forgetElevatedRun(st.Path, st.Entries)
 	}
 	_ = appendUndoLineToRun(st.Path, undoJournalLine{
 		Kind:      undoJournalUndoDone,

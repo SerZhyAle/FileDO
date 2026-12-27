@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -130,7 +131,7 @@ func (pt *ProgressTracker) PrintProgress(operation string) {
 		left = -1
 	}
 	emitProgressEventLeft(pt.currentItem, pt.totalItems, pt.currentBytes, pt.totalBytes,
-		speedMBps*1024*1024, left, operation)
+		speedMBps*1024*1024, left, operation, nil, 0)
 }
 
 // SecondsLeft is the tracker's own estimate of the rest of the run, in whole
@@ -181,6 +182,7 @@ type jobProgress struct {
 	pt          *ProgressTracker
 	message     string
 	totalsFinal bool
+	files       progressFiles // per-file entries; empty unless a producer lists them
 }
 
 // startJobProgress opens the stream for one run and writes its first event.
@@ -280,8 +282,139 @@ func (j *jobProgress) emit(force bool) {
 			left = l
 		}
 	}
+	files, omitted := j.files.take()
 	emitProgressEventLeft(j.pt.currentItem, j.pt.totalItems, j.pt.currentBytes, j.pt.totalBytes,
-		j.pt.GetCurrentSpeed()*1024*1024, left, j.message)
+		j.pt.GetCurrentSpeed()*1024*1024, left, j.message, files, omitted)
+}
+
+// maxProgressFiles bounds `progress.data.files`; the rest of the entries is
+// counted in filesOmitted (CLI-EVENT-STREAM rule 20).
+const maxProgressFiles = 100
+
+// progressFiles holds what the next `progress` event says about single files:
+// the ones being copied and the ones that ended since the previous event.
+type progressFiles struct {
+	mu      sync.Mutex
+	active  []*fileProgress
+	ended   []progressFile // at most maxProgressFiles
+	omitted int            // endings the next event leaves out
+}
+
+// fileProgress is one file being copied. Every method is safe on nil, which is
+// what a run without an events file has.
+type fileProgress struct {
+	table  *progressFiles
+	name   string
+	total  int64
+	done   atomic.Int64
+	hidden bool // rule 13: the name is a value the product hides
+}
+
+func (t *progressFiles) newFile(name string, total int64) *fileProgress {
+	return &fileProgress{table: t, name: name, total: total, hidden: redactCredentialText(name) != name}
+}
+
+// start lists a file as being copied until end or drop.
+func (t *progressFiles) start(name string, total int64) *fileProgress {
+	f := t.newFile(name, total)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.active = append(t.active, f)
+	return f
+}
+
+// uncopied lists a file that ended without ever being copied.
+func (t *progressFiles) uncopied(name string, total int64, state string) {
+	f := t.newFile(name, total)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.addEnded(f, state)
+}
+
+// addEnded runs under t.mu.
+func (t *progressFiles) addEnded(f *fileProgress, state string) {
+	if f.hidden || len(t.ended) >= maxProgressFiles {
+		t.omitted++
+		return
+	}
+	t.ended = append(t.ended, f.entry(state))
+}
+
+// remove runs under t.mu.
+func (t *progressFiles) remove(f *fileProgress) {
+	for i, a := range t.active {
+		if a == f {
+			t.active = append(t.active[:i], t.active[i+1:]...)
+			return
+		}
+	}
+}
+
+func (f *fileProgress) entry(state string) progressFile {
+	done := f.done.Load()
+	if f.total > 0 && done > f.total {
+		done = f.total
+	}
+	return progressFile{Name: f.name, DoneBytes: done, TotalBytes: f.total, State: state}
+}
+
+// advance adds bytes copied.
+func (f *fileProgress) advance(n int64) {
+	if f != nil {
+		f.done.Add(n)
+	}
+}
+
+// end gives the file its one ending. A file that is done has size bytes.
+func (f *fileProgress) end(state string, size int64) {
+	if f == nil {
+		return
+	}
+	t := f.table
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.remove(f)
+	if state == "done" {
+		f.total = size
+		f.done.Store(size)
+	}
+	t.addEnded(f, state)
+}
+
+// drop takes a file off the list without an ending: the run was stopped, or a
+// later attempt of the same run reports it.
+func (f *fileProgress) drop() {
+	if f == nil {
+		return
+	}
+	t := f.table
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.remove(f)
+}
+
+// take builds the list of one event and forgets the endings it covered.
+func (t *progressFiles) take() ([]progressFile, int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	omitted := t.omitted
+	var out []progressFile
+	for _, f := range t.active {
+		if f.hidden || len(out) >= maxProgressFiles {
+			omitted++
+			continue
+		}
+		out = append(out, f.entry("copying"))
+	}
+	for _, e := range t.ended {
+		if len(out) >= maxProgressFiles {
+			omitted++
+			continue
+		}
+		out = append(out, e)
+	}
+	t.ended, t.omitted = t.ended[:0], 0
+	return out, omitted
 }
 
 // PrintProgressCustom prints custom progress format without ETA (for network operations)

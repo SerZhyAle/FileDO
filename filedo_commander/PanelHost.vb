@@ -152,6 +152,9 @@ Public NotInheritable Class PanelView
     Public ReadOnly Property UpButton As Button
     Public ReadOnly Property DrivesButton As Button
     Public ReadOnly Property HistoryButton As Button
+    Public ReadOnly Property PinRow As StackPanel
+    Public ReadOnly Property PinBox As PasswordBox
+    Public ReadOnly Property PinOpenButton As Button
 
     Private ReadOnly _lang As String
     Private _syncing As Boolean
@@ -200,8 +203,40 @@ Public NotInheritable Class PanelView
         buttons.Children.Add(UpButton)
         buttons.Children.Add(DrivesButton)
         buttons.Children.Add(HistoryButton)
+        PinBox = New PasswordBox() With {
+            .MinWidth = 180, .Margin = New Thickness(4), .Padding = New Thickness(6, 2, 6, 2),
+            .Background = role("SurfaceSunken"), .Foreground = role("TextPrimary"),
+            .CaretBrush = role("TextPrimary"), .BorderBrush = role("Accent"),
+            .VerticalContentAlignment = VerticalAlignment.Center
+        }
+        AutomationProperties.SetName(PinBox, ExchangeTexts.T("exch.folder.pin.title", languageCode))
+        PinOpenButton = New Button() With {
+            .Content = ExchangeTexts.T("exch.folder.pin.open", languageCode), .Margin = New Thickness(4),
+            .Padding = New Thickness(10, 2, 10, 2), .Background = role("Control"), .Foreground = role("TextPrimary"),
+            .IsEnabled = False
+        }
+        AddHandler PinBox.PasswordChanged, Sub() PinOpenButton.IsEnabled = PinBox.SecurePassword.Length > 0
+        AddHandler PinBox.KeyDown,
+            Sub(s, e)
+                If e.Key = Key.Enter Then
+                    If PinBox.SecurePassword.Length > 0 Then SubmitPin()
+                    e.Handled = True
+                ElseIf e.Key = Key.Escape Then
+                    PinBox.Clear()
+                    List.Focus()
+                    e.Handled = True
+                End If
+            End Sub
+        AddHandler PinOpenButton.Click, Sub() SubmitPin()
+        PinRow = New StackPanel() With {
+            .Orientation = Orientation.Horizontal, .HorizontalAlignment = HorizontalAlignment.Center,
+            .Margin = New Thickness(0, 6, 0, 2), .Visibility = Visibility.Collapsed
+        }
+        PinRow.Children.Add(PinBox)
+        PinRow.Children.Add(PinOpenButton)
         Dim stack As New StackPanel() With {.Margin = New Thickness(12)}
         stack.Children.Add(MessageText)
+        stack.Children.Add(PinRow)
         stack.Children.Add(buttons)
         MessagePanel = New Border() With {
             .Child = stack, .Visibility = Visibility.Collapsed,
@@ -245,12 +280,12 @@ Public NotInheritable Class PanelView
         End Set
     End Property
 
-    ' The folder changed on disk (FILEDO-0467): read it again with the marks, the cursor and the
-    ' scroll kept. Nothing happens while another read is on the way or the panel shows a message.
-    Public Async Function Refresh() As Task
-        ' One read at a time: changes seen during a read ask for one more.
+    ' The folder changed on disk (FILEDO-0467, FILEDO-1614): read it again with the marks, the cursor and
+    ' the scroll kept. Nothing happens while another read is on the way or the panel shows a message.
+    Public Async Function Refresh(Optional skipIfBusy As Boolean = False) As Task
+        ' One read at a time: watcher changes seen during a read ask for one more; periodic polls skip when busy.
         If Interlocked.Exchange(_refreshing, 1) = 1 Then
-            _stale = True
+            If Not skipIfBusy Then _stale = True
             Return
         End If
         Try
@@ -281,11 +316,48 @@ Public NotInheritable Class PanelView
                                                Sub()
                                                End Sub).ConfigureAwait(False)
         If outcome.Outcome <> ReadOutcome.Shown Then Return
+        If SameItems(before, outcome.Result.Items) Then Return
         _thumbnails?.CancelPending()
         Await Dispatcher.InvokeAsync(Sub()
                                          If before Is _raw AndAlso String.Equals(Folder, shown, StringComparison.OrdinalIgnoreCase) AndAlso
                                             String.Equals(_pending, shown, StringComparison.OrdinalIgnoreCase) Then ShowAgain(outcome.Result.Items)
                                      End Sub).Task.ConfigureAwait(False)
+    End Function
+
+    ' True when two reads returned the same entries (ignoring enumeration order) so a quiet network poll
+    ' does not redraw the list or cancel pending thumbnails.
+    Friend Shared Function SameItems(before As IReadOnlyList(Of PanelItem), after As IReadOnlyList(Of PanelItem)) As Boolean
+        If before Is Nothing OrElse after Is Nothing Then Return False
+        If before.Count <> after.Count Then Return False
+        Dim inOrder = True
+        For i = 0 To before.Count - 1
+            If Not ItemsMatch(before(i), after(i)) Then
+                inOrder = False
+                Exit For
+            End If
+        Next
+        If inOrder Then Return True
+        Dim map As New Dictionary(Of String, PanelItem)(before.Count, StringComparer.OrdinalIgnoreCase)
+        For Each item In before
+            If Not map.TryAdd(item.IdentityKey, item) Then Return False
+        Next
+        For Each item In after
+            Dim existing As PanelItem = Nothing
+            If Not map.TryGetValue(item.IdentityKey, existing) OrElse Not ItemsMatch(existing, item) Then Return False
+            map.Remove(item.IdentityKey)
+        Next
+        Return True
+    End Function
+
+    Private Shared Function ItemsMatch(a As PanelItem, b As PanelItem) As Boolean
+        Return a.IsParent = b.IsParent AndAlso
+               a.IsFolder = b.IsFolder AndAlso
+               a.Size = b.Size AndAlso
+               a.Modified = b.Modified AndAlso
+               a.Attributes = b.Attributes AndAlso
+               a.IsMissing = b.IsMissing AndAlso
+               String.Equals(a.Name, b.Name, StringComparison.Ordinal) AndAlso
+               String.Equals(a.IdentityKey, b.IdentityKey, StringComparison.OrdinalIgnoreCase)
     End Function
 
     Private Function EffectiveReadFunc(path As String) As Func(Of String, CancellationToken, FolderReader.Result)
@@ -524,7 +596,7 @@ Public NotInheritable Class PanelView
     End Sub
 
     Private Sub Go(folder As String, cursorName As String)
-        folder = NetworkDevices.Redirect(folder)
+        folder = DevicePlace.Resolve(NetworkDevices.Redirect(folder))
         Dim nav = Navigator
         If nav IsNot Nothing Then
             nav(folder, cursorName)
@@ -553,6 +625,14 @@ Public NotInheritable Class PanelView
         End Try
         Dim addonId As String = Nothing, addonInner As String = Nothing
         If AddonPlace.Split(full, addonId, addonInner) AndAlso addonInner.Length = 0 Then Return
+        ' FILEDO-1652: a linked device's list is a root; its folders' tops lead back to it.
+        If DevicePlace.IsListPath(full) Then Return
+        Dim cursor As String = Nothing
+        Dim list = DevicePlace.ListAbove(full, cursor)
+        If list IsNot Nothing Then
+            Go(list, cursor)
+            Return
+        End If
         Dim parent = Path.GetDirectoryName(full)
         If String.IsNullOrEmpty(parent) Then parent = NetworkDevices.ServerAbove(full)
         If String.IsNullOrEmpty(parent) Then Return
@@ -562,6 +642,30 @@ Public NotInheritable Class PanelView
     Public Sub Retry()
         If _messageState = "invalid" Then Return
         Dim target = If(String.IsNullOrEmpty(_pending), Folder, _pending)
+        If String.IsNullOrEmpty(target) Then Return
+        Dim pending = ShowFolder(target, List.CursorItem?.Name, keepMarks:=True)
+    End Sub
+
+    ' Stores the typed PIN in session memory, clears the box and returns the target folder to reread (Nothing when empty or not a device folder).
+    Friend Function StoreTypedPin() As String
+        If _messageState <> "pin" Then Return Nothing
+        Dim pin = PinBox.Password
+        If String.IsNullOrEmpty(pin) Then Return Nothing
+        PinBox.Clear()
+        Dim target = If(String.IsNullOrEmpty(_pending), Folder, _pending)
+        Dim resourceId As String = Nothing, inner As String = Nothing
+        If Not DevicePlace.Split(target, resourceId, inner) Then Return Nothing
+        Dim entry = DeviceSessions.EntryId()
+        If entry IsNot Nothing Then
+            DevicePins.Put(entry, resourceId, pin)
+            DeviceSessions.Drop(resourceId)
+        End If
+        Return target
+    End Function
+
+    ' Submits the typed PIN for the pending device folder, keeping it in session memory only, and rereads.
+    Public Sub SubmitPin()
+        Dim target = StoreTypedPin()
         If String.IsNullOrEmpty(target) Then Return
         Dim pending = ShowFolder(target, List.CursorItem?.Name, keepMarks:=True)
     End Sub
@@ -738,6 +842,7 @@ Public NotInheritable Class PanelView
         End If
         _thumbnails?.CancelPending()
         _columnFiller?.Cancel()
+        PinBox.Clear()
         _pending = path
         Dim token = cts.Token
         Dim wakes = Not WorkingListStore.IsWorkingListPath(path) AndAlso NetworkPlaces.Wakes(path)
@@ -822,7 +927,10 @@ Public NotInheritable Class PanelView
                 List.SetItems(New List(Of PanelItem)())
                 Dim code = If(outcome.Result Is Nothing, 0, outcome.Result.ErrorCode)
                 Dim words = If(outcome.Result?.Problem, TimedRead.ErrorText(code, _lang))
-                SetMessage("unreadable", outcome.Folder & Environment.NewLine & words, True)
+                ' A device's folder is named by its device, not spelled as its inner path.
+                Dim shown = If(DevicePlace.IsDevicePath(outcome.Folder) OrElse DevicePlace.IsListPath(outcome.Folder), DevicePlace.Caption(outcome.Folder), outcome.Folder)
+                Dim state = If(outcome.Result IsNot Nothing AndAlso outcome.Result.NeedsPin, "pin", "unreadable")
+                SetMessage(state, shown & Environment.NewLine & words, True)
         End Select
     End Sub
 
@@ -835,6 +943,7 @@ Public NotInheritable Class PanelView
         End If
         _thumbnails?.CancelPending()
         _columnFiller?.Cancel()
+        PinBox.Clear()
         _pending = rawPath
         _raw = New List(Of PanelItem)()
         List.SetItems(New List(Of PanelItem)())
@@ -850,12 +959,19 @@ Public NotInheritable Class PanelView
     End Sub
 
     Private Sub SetMessage(state As String, text As String, withButtons As Boolean)
+        Dim hadFocus = MessagePanel.IsKeyboardFocusWithin
         _messageState = state
+        PinBox.Clear()
         If state Is Nothing Then
+            PinRow.Visibility = Visibility.Collapsed
             MessagePanel.Visibility = Visibility.Collapsed
+            If hadFocus Then List.Focus()
         Else
+            Dim askPin = (state = "pin")
             MessageText.Text = text
-            RetryButton.Visibility = If(withButtons AndAlso state <> "invalid", Visibility.Visible, Visibility.Collapsed)
+            PinRow.Visibility = If(askPin, Visibility.Visible, Visibility.Collapsed)
+            If askPin Then PinOpenButton.IsEnabled = False
+            RetryButton.Visibility = If(withButtons AndAlso state <> "invalid" AndAlso Not askPin, Visibility.Visible, Visibility.Collapsed)
             UpButton.Visibility = If(withButtons, Visibility.Visible, Visibility.Collapsed)
             DrivesButton.Visibility = If(withButtons, Visibility.Visible, Visibility.Collapsed)
             HistoryButton.Visibility = If(withButtons, Visibility.Visible, Visibility.Collapsed)
@@ -863,6 +979,7 @@ Public NotInheritable Class PanelView
             MessagePanel.IsHitTestVisible = withButtons
             MessagePanel.BorderThickness = New Thickness(If(state = "empty", 0, 1))
             MessagePanel.Visibility = Visibility.Visible
+            If hadFocus AndAlso Not withButtons Then List.Focus()
         End If
         RaiseEvent MessageChanged(Me, EventArgs.Empty)
     End Sub
@@ -1172,7 +1289,19 @@ Public NotInheritable Class PanelHost
         View.List.SetColumnWidths(Me.State.ColumnWidths)
 
         AddHandler View.FolderShown, AddressOf OnFolderShown
-        AddHandler View.MessageChanged, Sub() UpdatePath()
+        AddHandler View.MessageChanged, Sub()
+                                           UpdatePath()
+                                           If _isActive AndAlso View.MessageState = "pin" AndAlso
+                                              Not (TypeOf Keyboard.FocusedElement Is TextBox) Then
+                                               Dispatcher.BeginInvoke(Threading.DispatcherPriority.Input,
+                                                                      Sub()
+                                                                          If _isActive AndAlso View.MessageState = "pin" AndAlso
+                                                                             Not (TypeOf Keyboard.FocusedElement Is TextBox) Then
+                                                                              View.PinBox.Focus()
+                                                                          End If
+                                                                      End Sub)
+                                           End If
+                                       End Sub
         AddHandler View.BranchChanged, Sub()
                                            UpdatePath()
                                            UpdateStatus()
@@ -1183,6 +1312,7 @@ Public NotInheritable Class PanelHost
         AddHandler View.List.ColumnsChanged, Sub() KeepView()
         AddHandler View.List.CustomViewChanged, AddressOf OnCustomViewChanged
         AddHandler View.List.GotKeyboardFocus, Sub() RaiseEvent Activated(Me, EventArgs.Empty)
+        AddHandler View.PinBox.GotKeyboardFocus, Sub() RaiseEvent Activated(Me, EventArgs.Empty)
         AddHandler PreviewMouseDown, Sub() RaiseEvent Activated(Me, EventArgs.Empty)
         RebuildTabs()
         UpdatePath()
@@ -1238,7 +1368,7 @@ Public NotInheritable Class PanelHost
             View.ShowInvalidPath(trimmed)
             Return
         End If
-        full = NetworkDevices.Redirect(full)
+        full = DevicePlace.Resolve(NetworkDevices.Redirect(full))
         If Not _walking AndAlso Not String.IsNullOrEmpty(View.Folder) AndAlso
            Not String.Equals(View.Folder, full, StringComparison.OrdinalIgnoreCase) Then
             _back.Add(View.Folder)
@@ -1606,6 +1736,10 @@ Public NotInheritable Class PanelHost
             parts.Add(Tuple.Create(WorkingListStore.NameOfPlace(folder), WorkingListStore.NormalizePlace(folder)))
             Return parts
         End If
+        If DevicePlace.IsListPath(folder) Then
+            parts.Add(Tuple.Create(DevicePlace.Caption(folder), folder))
+            Return parts
+        End If
         ' FILEDO-0448: the device list is named, not spelled as its path.
         If NetworkDevices.IsDevicesPath(folder) Then
             parts.Add(Tuple.Create(CommanderText.T("net.place"), NetworkDevices.Root))
@@ -1716,6 +1850,11 @@ Public NotInheritable Class PanelHost
             OpensWindowsMenu(b, Function() entry.Root)
             DriveButtons.Children.Add(b)
         Next
+        ' FILEDO-1652: each linked device after the drives.
+        For Each deviceButton In If(LinkedDeviceButtons?.Invoke(), Enumerable.Empty(Of Button)())
+            If _options.Flat Then deviceButton.BorderThickness = New Thickness(0)
+            DriveButtons.Children.Add(deviceButton)
+        Next
         ' FILEDO-0451: the account's devices after the drives.
         Dim extra = ExtraDriveButton?.Invoke()
         If extra IsNot Nothing Then DriveButtons.Children.Add(extra)
@@ -1740,6 +1879,9 @@ Public NotInheritable Class PanelHost
 
     ' A button the window puts after the drives (FILEDO-0451: "Devices"); Nothing = none.
     Public Property ExtraDriveButton As Func(Of UIElement)
+
+    ' FILEDO-1652: the window's buttons of the linked devices; Nothing or none on an unlinked PC.
+    Public Property LinkedDeviceButtons As Func(Of IEnumerable(Of Button))
 
     Public ReadOnly Property Drives As IReadOnlyList(Of DriveEntry)
         Get
@@ -1797,6 +1939,10 @@ Public NotInheritable Class PanelHost
         Dim root = DriveProbe.RootOf(If(View.Folder, ""))
         Dim entry = _drives.FirstOrDefault(Function(d) String.Equals(d.Root, root, StringComparison.OrdinalIgnoreCase))
         MarkDriveButtons()
+        If DevicePlace.IsListPath(View.Folder) Then
+            DriveText.Text = DevicePlace.Caption(View.Folder)
+            Return
+        End If
         If NetworkDevices.IsDevicesPath(View.Folder) Then
             DriveText.Text = CommanderText.T("net.place", _lang)
             Return

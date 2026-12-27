@@ -741,6 +741,14 @@ Friend Module SelfTestDeclaredActions
             Next
         Next
 
+        ' FILEDO-1619: the delete questions make the action the default; Esc still cancels.
+        Dim delWin = ConfirmPrompt.Build(Nothing, "Delete", "Delete a.txt?", "Delete", "en", role, confirmIsDefault:=True)
+        Dim delButtons = DirectCast(delWin.Content, StackPanel).Children.OfType(Of StackPanel)().Last().Children.OfType(Of Button)().ToList()
+        If Not delButtons.Any(Function(b) b.IsDefault AndAlso Not b.IsCancel) OrElse
+           Not delButtons.Any(Function(b) b.IsCancel AndAlso Not b.IsDefault) Then
+            problems.Add("bad-default:delete")
+        End If
+
         Check("declared:confirm-prompt-helper", problems.Count = 0,
               If(problems.Count = 0, "default-cancel and 5 langs ok", String.Join("; ", problems)))
     End Sub

@@ -21,7 +21,8 @@ import (
 //
 //	filedo text-info <file|folder|share>... [--name <glob>] [--depth <N>]
 //	                 [--only-mixed] [--only-issues] [--include-binary]
-//	                 [--include-git] [--limit <N>] [--encoding <name>] [--json] [nohist]
+//	                 [--include-git] [--limit <N>] [--encoding <name>] [--skip-online-only]
+//	                 [--json] [nohist]
 
 type textInfoOpts struct {
 	targets       []string
@@ -31,11 +32,16 @@ type textInfoOpts struct {
 	onlyIssues    bool
 	includeBinary bool
 	includeGit    bool
+	skipOnline    bool // --skip-online-only
 	limit         int
 	encoding      string
 }
 
 func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
+	return parseTextInfoArgsMode(args, true)
+}
+
+func parseTextInfoArgsMode(args []string, allowTargets bool) (*textInfoOpts, error) {
 	o := &textInfoOpts{}
 	endOpts := false
 
@@ -53,6 +59,9 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 			key, inlineVal, hasEq := splitFlagToken(tok)
 			switch key {
 			case "--name", "-name":
+				if !allowTargets {
+					return nil, exitClassf(10, "select --then text-info gets its files from select filters; put %s before --then", key)
+				}
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
@@ -68,6 +77,9 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 				continue
 
 			case "--depth", "-depth", "--max-depth", "-max-depth":
+				if !allowTargets {
+					return nil, exitClassf(10, "select --then text-info gets its files from select filters; put %s before --then", key)
+				}
 				v, err := consumeFlagValue(args, &i, key, inlineVal, hasEq)
 				if err != nil {
 					return nil, err
@@ -112,7 +124,17 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 				o.includeBinary = true
 				continue
 
+			case skipOnlineOnlyFlag, "-skip-online-only":
+				if hasEq {
+					return nil, exitClassf(10, "%s does not take a value", key)
+				}
+				o.skipOnline = true
+				continue
+
 			case "--include-git", "-include-git":
+				if !allowTargets {
+					return nil, exitClassf(10, "select --then text-info does not support %s; select controls folder scanning", key)
+				}
 				if hasEq {
 					return nil, exitClassf(10, "%s does not take a value", key)
 				}
@@ -136,13 +158,19 @@ func parseTextInfoArgs(args []string) (*textInfoOpts, error) {
 			}
 
 			if strings.HasPrefix(tok, "-") {
-				return nil, exitClassf(10, "unknown option %q for text-info", tok)
+				if allowTargets {
+					return nil, exitClassf(10, "unknown option %q for text-info", tok)
+				}
+				return nil, exitClassf(10, "unknown option %q for select --then text-info", tok)
 			}
+		}
+		if !allowTargets {
+			return nil, exitClassf(10, "select --then text-info gets its files from select; unexpected argument %q", tok)
 		}
 		o.targets = append(o.targets, tok)
 	}
 
-	if len(o.targets) == 0 {
+	if allowTargets && len(o.targets) == 0 {
 		return nil, exitClassf(10, "text-info requires a file, folder or share path: filedo text-info <path>... [--only-mixed] [--only-issues] [--name <glob>] [--json]")
 	}
 	return o, nil
@@ -292,6 +320,7 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		crFiles        int
 		noneEolFiles   int
 		bomFiles       int
+		onlineTally    onlineOnlyTally
 	)
 	encCounts := make(map[string]int)
 
@@ -359,21 +388,20 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		}
 	}
 
-	targetPaths := make([]string, len(targets))
-	for i, t := range targets {
-		targetPaths[i] = t.path
-	}
-	walkWorkers := workersForPaths(WorkloadMetadataWalk, targetPaths...)
-	readWorkers := workersForPaths(WorkloadCPURead, targetPaths...)
-	if singleFileMode {
-		walkWorkers = 1
-		readWorkers = 1
+	walkWorkers, readWorkers := 1, 1
+	if !singleFileMode {
+		targetPaths := make([]string, len(targets))
+		for i, t := range targets {
+			targetPaths[i] = t.path
+		}
+		walkWorkers, readWorkers = workersPairForPaths(WorkloadMetadataWalk, WorkloadCPURead, targetPaths...)
 	}
 
 	type textInfoJob struct {
 		fullPath    string
 		displayPath string
 		size        int64
+		online      bool // found by the walk, data not on this disk
 	}
 
 	var (
@@ -405,6 +433,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 					}
 					res, ferr := inspectTextFile(job.fullPath, job.size, o.encoding, showBinary)
 					memSem.release(budget)
+					if job.online && ferr == nil && job.size <= maxTextInfoFileBytes {
+						onlineTally.addRead()
+					}
 					if inspectStopped() {
 						continue
 					}
@@ -465,7 +496,8 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 				if leaveOutPagingFile(t.path, full) {
 					continue
 				}
-				fi, lerr := inspectLstat(full)
+				// The folder entry filters; only a file that passed is asked.
+				fi, lerr := inspectEntryInfo(de)
 				if lerr != nil {
 					localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
 					continue
@@ -483,17 +515,31 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 					subs = append(subs, walkDirTask{dir: full, rel: itemRel, depth: task.depth + 1})
 					continue
 				}
-				if !fi.Mode().IsRegular() || isPartialName(name) {
+				if !isInspectRegularFile(full, fi) || isPartialName(name) {
 					continue
 				}
 				if !inspectrule.MatchName(o.names, name, relS) {
+					continue
+				}
+				// The entry's size can be stale (open file, hard link).
+				if fi, lerr = inspectLstat(full); lerr != nil {
+					localUnr = append(localUnr, rawUnreadable{path: relS, err: lerr})
+					continue
+				}
+				if !isInspectRegularFile(full, fi) {
 					continue
 				}
 				display := relS
 				if len(targets) > 1 {
 					display = full
 				}
-				localJobs = append(localJobs, textInfoJob{fullPath: full, displayPath: display, size: fi.Size()})
+				online := isOnlineOnly(fi)
+				// A file over the inspection limit is not opened either way.
+				if online && o.skipOnline && fi.Size() <= maxTextInfoFileBytes {
+					onlineTally.addSkipped(display)
+					continue
+				}
+				localJobs = append(localJobs, textInfoJob{fullPath: full, displayPath: display, size: fi.Size(), online: online})
 			}
 
 			if len(localUnr) > 0 {
@@ -509,6 +555,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 					jobs <- job
 				} else {
 					res, ferr := inspectTextFile(job.fullPath, job.size, o.encoding, showBinary)
+					if job.online && ferr == nil && job.size <= maxTextInfoFileBytes {
+						onlineTally.addRead()
+					}
 					recordResult(job.displayPath, res, ferr)
 				}
 			}
@@ -563,7 +612,8 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		truncated = true
 	}
 
-	incomplete := len(unreadable) > 0
+	onlineSkipped, onlineEntries := onlineTally.report()
+	incomplete := len(unreadable) > 0 || onlineSkipped > 0
 	runNumber("scannedFiles", scannedFiles)
 	runNumber("textFiles", textFiles)
 	runNumber("binaryFiles", binaryFiles)
@@ -592,6 +642,9 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 	}
 	if len(unreadable) > 0 {
 		runData("unreadable", unreadable)
+	}
+	if onlineSkipped > 0 {
+		runData("onlineOnly", onlineEntries)
 	}
 
 	if singleFileMode && len(shown) == 1 {
@@ -653,12 +706,14 @@ func runTextInfo(o *textInfoOpts, hl *HistoryLogger) error {
 		}
 	}
 
-	if incomplete {
+	if len(unreadable) > 0 {
 		fmt.Printf("\nINCOMPLETE: %d path(s) could not be opened or read:\n", len(unreadable))
 		for _, u := range unreadable {
 			fmt.Printf("  %s: %s\n", u.Path, u.Reason)
 		}
-		return causes.classify(fmt.Errorf("text-info incomplete: %d path(s) could not be read", len(unreadable)))
+	}
+	if incomplete {
+		return causes.classify(fmt.Errorf("text-info incomplete: %d path(s) could not be read", len(unreadable)+onlineSkipped))
 	}
 	return nil
 }

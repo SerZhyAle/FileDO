@@ -47,7 +47,7 @@ Partial Public Class CommanderWindow
     ' hold the window for it.
     Friend Shared Function HasWindowsMenu(folder As String) As Boolean
         If String.IsNullOrEmpty(folder) OrElse Not Path.IsPathFullyQualified(folder) OrElse QuickViewContent.IsVirtualPath(folder) OrElse
-           WorkingListStore.IsWorkingListPath(folder) OrElse NetworkDevices.IsDevicesPath(folder) OrElse
+           WorkingListStore.IsWorkingListPath(folder) OrElse NetworkDevices.IsDevicesPath(folder) OrElse DevicePlace.IsListPath(folder) OrElse
            SecretPlace.IsInside(folder) OrElse Places.IsInsideArchive(folder) Then Return False
         Try
             ' A drive without a disk in it still has its menu (Eject, Format).

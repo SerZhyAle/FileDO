@@ -374,9 +374,9 @@ func TestVdRegister_NeverQuotesAStrayWord(t *testing.T) {
 			t.Errorf("the stray word was quoted back\n%s", out)
 		}
 	}
-	b, err := os.ReadFile(filepath.Join(wd, "history.json"))
-	if err != nil || !strings.Contains(string(b), "vd register takes no word but -all-users") {
-		t.Fatalf("history.json does not carry the refusal (%v)\n%s", err, b)
+	b := rawTestHistory(t, wd)
+	if !strings.Contains(string(b), "vd register takes no word but -all-users") {
+		t.Fatalf("history does not carry the refusal\n%s", b)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if strings.Contains(line, `"error"`) && strings.Contains(line, "Sw0rdfish77") {

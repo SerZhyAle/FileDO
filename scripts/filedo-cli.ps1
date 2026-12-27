@@ -23,7 +23,8 @@
 #   - and Get-FileDoMissingPath, the batched form of Test-FileDoPath (FILEDO-1443);
 #   - an existence question asked before any probe calls the program at once (FILEDO-1461);
 #   - repeated existence questions reuse a lazy resident `filedo mcp` client (FILEDO-1487);
-#   - Get-FileDoFileSize and Set-FileDoHidden (FILEDO-1466).
+#   - Get-FileDoFileSize and Set-FileDoHidden (FILEDO-1466);
+#   - Resolve-FileDoPath, Export-FileDoZipEntry, Get-FileDoUrlStatus, Get-FileDoUrlFile and Get-FileDoUrlText (FILEDO-1598).
 
 if (-not (Get-Variable -Name 'FileDoCliProbed' -Scope Script -ErrorAction SilentlyContinue)) {
     $script:FileDoCliProbed = $false
@@ -2551,5 +2552,416 @@ function Stop-FileDoProcess {
     } finally {
         $sw.Stop()
         Write-FileDoStatRecord -Step 'process-stop' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'process stop'
+    }
+}
+
+function ConvertTo-FileDoDurationSpec {
+    # Normalizes -Timeout (duration string or numeric seconds) and -TimeoutSec into both a CLI duration string
+    # and whole seconds for native Invoke-WebRequest -TimeoutSec (FILEDO-1598).
+    param(
+        [string]$Timeout = '',
+        [int]$TimeoutSec = 0
+    )
+    if (-not [string]::IsNullOrWhiteSpace($Timeout)) {
+        $trimmed = $Timeout.Trim()
+        $dur = if ($trimmed -match '^\d+(?:\.\d+)?$') { "${trimmed}s" } else { $trimmed }
+        $ms = ConvertTo-FileDoMilliseconds $dur
+        $sec = [Math]::Max(1, [int][Math]::Ceiling($ms / 1000.0))
+        return [pscustomobject]@{ Duration = $dur; Seconds = $sec }
+    }
+    if ($TimeoutSec -gt 0) {
+        return [pscustomobject]@{ Duration = "${TimeoutSec}s"; Seconds = $TimeoutSec }
+    }
+    return [pscustomobject]@{ Duration = ''; Seconds = 0 }
+}
+
+function Resolve-FileDoPath {
+    <#
+    .SYNOPSIS
+        Resolves a file-system path to its canonical on-disk path (links/junctions followed, on-disk letter case)
+        via `filedo exists <path> --resolve nohist --json`, falling back to `(Resolve-Path -LiteralPath $Path).Path`
+        when FileDO is disabled, unavailable, lacks `--resolve`, reports a different drive root, or the path is missing.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    $saved = Get-Variable -Name LASTEXITCODE -Scope Global -ValueOnly -ErrorAction Ignore
+    try {
+        if ((Test-FileDoCliOperation 'exists') -and (Test-FileDoCliOption -Operation 'exists' -Option '--resolve')) {
+            $full = ConvertTo-FileDoFullPath $Path
+            $res = Invoke-FileDoJson -Operation 'exists' -Arguments @('exists', $full, '--resolve') -AllowExitCodes @(0, 11) -NoStat
+            if ($res.Available -and $res.Ok -and $res.ExitCode -eq 0 -and $res.Json -and $res.Json.PSObject.Properties['data'] -and $res.Json.data -and @($res.Json.data.paths).Count -gt 0) {
+                $entry = @($res.Json.data.paths)[0]
+                if ($entry.exists -and $entry.PSObject.Properties['finalPath'] -and $entry.finalPath) {
+                    if ([string]::Equals([IO.Path]::GetPathRoot([string]$entry.finalPath), [IO.Path]::GetPathRoot($full), [StringComparison]::OrdinalIgnoreCase)) {
+                        $way = 'filedo'
+                        $exitCode = 0
+                        return [string]$entry.finalPath
+                    }
+                    $reason = 'root-mismatch'
+                } elseif (-not $entry.exists) {
+                    $reason = 'target-missing'
+                } else {
+                    $reason = 'field-missing'
+                }
+            } else {
+                $reason = if (-not $res.Available) { Get-FileDoFallbackReason 'op-missing' } else { 'filedo-failed' }
+            }
+        } else {
+            $reason = if (-not (Test-FileDoCliOperation 'exists')) { Get-FileDoFallbackReason 'op-missing' } else { Get-FileDoFallbackReason 'option-missing' }
+        }
+        $exitCode = 0
+        return (Resolve-Path -LiteralPath $Path).Path
+    } catch {
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        if (-not $reason) { $reason = 'error' }
+        throw
+    } finally {
+        $global:LASTEXITCODE = $saved
+        $sw.Stop()
+        Write-FileDoStatRecord -Step 'path-resolve' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'exists'
+    }
+}
+
+function Export-FileDoZipEntry {
+    <#
+    .SYNOPSIS
+        Extracts a single entry from a zip-format archive (.zip, .nupkg, .msix, .aab, .apk) to -Destination
+        via `filedo archive extract <zip> --entry <entry> --out <dst> [--no-undo] [--replace] nohist --json`,
+        falling back to `[IO.Compression.ZipFile]::OpenRead` + `ExtractToFile` when FileDO is disabled or unavailable.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$Entry,
+        [Parameter(Mandatory)][Alias('OutFile')][string]$Destination,
+        [switch]$Replace,
+        [switch]$IgnoreCase
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    try {
+        $overwrite = if ($PSBoundParameters.ContainsKey('Replace')) { [bool]$Replace } else { $true }
+        $srcFull = ConvertTo-FileDoFullPath $Path
+        $dstFull = ConvertTo-FileDoFullPath $Destination
+        $normEntry = $Entry.Replace('\', '/')
+        $dstParent = Split-Path -Parent $dstFull
+        if ($dstParent -and -not [IO.Directory]::Exists($dstParent)) {
+            [void][IO.Directory]::CreateDirectory($dstParent)
+        }
+
+        if (Test-FileDoCliOperation 'archive extract') {
+            $way = 'filedo'
+            $targetEntry = $normEntry
+            if ($IgnoreCase -and (Test-FileDoCliOperation 'archive list')) {
+                $listed = @(Get-FileDoZipEntry -Path $srcFull)
+                $matched = @($listed | Where-Object { $_.Name.Replace('\', '/') -ieq $normEntry } | ForEach-Object { $_.Name }) | Select-Object -First 1
+                if (-not $matched) {
+                    $exitCode = 11
+                    throw "Zip entry '$Entry' not found in '$Path'"
+                }
+                $targetEntry = [string]$matched
+            }
+            $argsList = New-Object System.Collections.Generic.List[string]
+            [void]$argsList.Add('archive')
+            [void]$argsList.Add('extract')
+            [void]$argsList.Add($srcFull)
+            [void]$argsList.Add('--entry')
+            [void]$argsList.Add($targetEntry)
+            [void]$argsList.Add('--out')
+            [void]$argsList.Add($dstFull)
+            if (Test-FileDoCliOption -Operation 'archive extract' -Option '--no-undo') {
+                [void]$argsList.Add('--no-undo')
+            }
+            if ($overwrite) {
+                [void]$argsList.Add('--replace')
+            }
+            $res = Invoke-FileDoJson -Operation 'archive extract' -Arguments $argsList.ToArray() -AllowExitCodes @(0, 11) -NoStat
+            $exitCode = $res.ExitCode
+            if (-not $res.Ok -or $res.ExitCode -ne 0) {
+                $why = if ($res.Json -and $res.Json.PSObject.Properties['message'] -and $res.Json.message) { [string]$res.Json.message } else { [string]$res.Friction }
+                throw "filedo archive extract failed for '$Entry' in '$Path' (exit $($res.ExitCode)): $why"
+            }
+            return
+        }
+
+        $reason = Get-FileDoFallbackReason 'op-missing'
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $zip = [IO.Compression.ZipFile]::OpenRead($srcFull)
+        try {
+            $found = $null
+            if ($IgnoreCase) {
+                $found = @($zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -ieq $normEntry }) | Select-Object -First 1
+            } else {
+                $found = $zip.GetEntry($normEntry)
+                if ($null -eq $found) {
+                    $found = @($zip.Entries | Where-Object { $_.FullName.Replace('\', '/') -ceq $normEntry }) | Select-Object -First 1
+                }
+            }
+            if ($null -eq $found) {
+                $exitCode = 11
+                throw "Zip entry '$Entry' not found in '$Path'"
+            }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($found, $dstFull, $overwrite)
+        } finally {
+            $zip.Dispose()
+        }
+        $exitCode = 0
+    } catch {
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        if ($way -eq 'fallback' -and -not $reason) { $reason = 'error' }
+        throw
+    } finally {
+        $sw.Stop()
+        Write-FileDoStatRecord -Step 'archive-extract' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'archive extract'
+    }
+}
+
+function Get-FileDoUrlStatus {
+    <#
+    .SYNOPSIS
+        Checks an HTTP(S) URL status code via `filedo fetch check`, falling back to `Invoke-WebRequest -UseBasicParsing`
+        (HEAD, retrying GET on 403/405/501) when FileDO is disabled, unavailable, or lacks `fetch check`.
+        Returns 0 on network, DNS, TLS, or timeout failure.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][Alias('Uri')][string]$Url,
+        [int]$MaxRedirects = 10,
+        [int]$TimeoutSec = 15,
+        [string]$Timeout = ''
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    try {
+        $spec = ConvertTo-FileDoDurationSpec -Timeout $Timeout -TimeoutSec $TimeoutSec
+        if (Test-FileDoCliOperation 'fetch check') {
+            $argsList = New-Object System.Collections.Generic.List[string]
+            [void]$argsList.Add('fetch')
+            [void]$argsList.Add('check')
+            [void]$argsList.Add($Url)
+            if ($MaxRedirects -le 0 -and (Test-FileDoCliOption -Operation 'fetch check' -Option '--no-follow')) {
+                [void]$argsList.Add('--no-follow')
+            } elseif ($MaxRedirects -ge 1) {
+                [void]$argsList.Add('--max-redirects')
+                [void]$argsList.Add([string]$MaxRedirects)
+            }
+            if ($spec.Duration) {
+                [void]$argsList.Add('--timeout')
+                [void]$argsList.Add($spec.Duration)
+            }
+            $res = Invoke-FileDoJson -Operation 'fetch check' -Arguments $argsList.ToArray() -AllowExitCodes @(0, 1, 2, 15) -NoStat
+            if ($res.Available) {
+                $way = 'filedo'
+                $exitCode = $res.ExitCode
+                if ($res.ExitCode -eq 0 -and $res.Json -and $res.Json.PSObject.Properties['data'] -and $res.Json.data -and $res.Json.data.PSObject.Properties['statusCode']) {
+                    return [int]$res.Json.data.statusCode
+                }
+                if ($res.ExitCode -in @(1, 2, 15)) {
+                    if ($res.Json -and $res.Json.PSObject.Properties['reason'] -and $res.Json.reason) { $reason = [string]$res.Json.reason }
+                    return 0
+                }
+                $way = 'fallback'
+                $reason = if ($res.Json -and $res.Json.PSObject.Properties['reason'] -and $res.Json.reason) { [string]$res.Json.reason } else { "exit-$($res.ExitCode)" }
+            } else {
+                $reason = Get-FileDoFallbackReason 'op-missing'
+            }
+        } else {
+            $reason = Get-FileDoFallbackReason 'op-missing'
+        }
+
+        $exitCode = 0
+        foreach ($method in 'Head', 'Get') {
+            $iwrParams = @{
+                Uri                = $Url
+                Method             = $method
+                UseBasicParsing    = $true
+                MaximumRedirection = [Math]::Max(0, $MaxRedirects)
+                ErrorAction        = 'Stop'
+            }
+            if ($spec.Seconds -gt 0) { $iwrParams['TimeoutSec'] = $spec.Seconds }
+            if ($PSVersionTable.PSVersion.Major -ge 7) { $iwrParams['SkipHttpErrorCheck'] = $true }
+            try {
+                $response = Invoke-WebRequest @iwrParams
+                $code = [int]$response.StatusCode
+            } catch {
+                $respObj = if ($_.Exception.PSObject.Properties['Response']) { $_.Exception.Response } else { $null }
+                if ($null -ne $respObj -and $respObj.PSObject.Properties['StatusCode']) {
+                    $code = [int]$respObj.StatusCode
+                } else {
+                    return 0
+                }
+            }
+            if ($method -eq 'Head' -and $code -in 403, 405, 501) { continue }
+            return $code
+        }
+        return 0
+    } finally {
+        $sw.Stop()
+        Write-FileDoStatRecord -Step 'fetch-check' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'fetch check'
+    }
+}
+
+function Get-FileDoUrlFile {
+    <#
+    .SYNOPSIS
+        Downloads an HTTP(S) URL to -Destination atomically via `filedo fetch get <url> <dst> --replace`,
+        falling back to `Invoke-WebRequest -UseBasicParsing -OutFile` when FileDO is disabled or unavailable.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][Alias('Uri')][string]$Url,
+        [Parameter(Mandatory)][Alias('OutFile', 'Path')][string]$Destination,
+        [int]$MaxRedirects = 10,
+        [int]$TimeoutSec = 0,
+        [string]$Timeout = ''
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    try {
+        $dstFull = ConvertTo-FileDoFullPath $Destination
+        $dstParent = Split-Path -Parent $dstFull
+        if ($dstParent -and -not [IO.Directory]::Exists($dstParent)) {
+            [void][IO.Directory]::CreateDirectory($dstParent)
+        }
+        $spec = ConvertTo-FileDoDurationSpec -Timeout $Timeout -TimeoutSec $TimeoutSec
+
+        if (Test-FileDoCliOperation 'fetch get') {
+            $way = 'filedo'
+            $argsList = New-Object System.Collections.Generic.List[string]
+            [void]$argsList.Add('fetch')
+            [void]$argsList.Add('get')
+            [void]$argsList.Add($Url)
+            [void]$argsList.Add($dstFull)
+            [void]$argsList.Add('--replace')
+            if ($MaxRedirects -ge 1) {
+                [void]$argsList.Add('--max-redirects')
+                [void]$argsList.Add([string]$MaxRedirects)
+            }
+            if ($spec.Duration) {
+                [void]$argsList.Add('--timeout')
+                [void]$argsList.Add($spec.Duration)
+            }
+            $res = Invoke-FileDoJson -Operation 'fetch get' -Arguments $argsList.ToArray() -AllowExitCodes @(0, 1, 15) -NoStat
+            $exitCode = $res.ExitCode
+            if (-not $res.Ok -or $res.ExitCode -ne 0) {
+                $why = if ($res.Json -and $res.Json.PSObject.Properties['message'] -and $res.Json.message) { [string]$res.Json.message } else { [string]$res.Friction }
+                throw "filedo fetch get failed for '$Url' (exit $($res.ExitCode)): $why"
+            }
+            return
+        }
+
+        $reason = Get-FileDoFallbackReason 'op-missing'
+        $iwrParams = @{
+            Uri                = $Url
+            OutFile            = $dstFull
+            UseBasicParsing    = $true
+            MaximumRedirection = [Math]::Max(0, $MaxRedirects)
+            ErrorAction        = 'Stop'
+        }
+        if ($spec.Seconds -gt 0) { $iwrParams['TimeoutSec'] = $spec.Seconds }
+        Invoke-WebRequest @iwrParams
+        $exitCode = 0
+    } catch {
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        if ($way -eq 'fallback' -and -not $reason) { $reason = 'error' }
+        throw
+    } finally {
+        $sw.Stop()
+        Write-FileDoStatRecord -Step 'fetch-get' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'fetch get'
+    }
+}
+
+function Get-FileDoUrlText {
+    <#
+    .SYNOPSIS
+        Downloads an HTTP(S) URL and returns its UTF-8 text (BOM honoured) via `filedo fetch get`,
+        falling back to `Invoke-WebRequest -UseBasicParsing` (handling both [byte[]] and [string] content)
+        when FileDO is disabled or unavailable.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][Alias('Uri')][string]$Url,
+        [int]$MaxRedirects = 10,
+        [int]$TimeoutSec = 0,
+        [string]$Timeout = ''
+    )
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $way = 'fallback'
+    $exitCode = 0
+    $reason = ''
+    try {
+        $spec = ConvertTo-FileDoDurationSpec -Timeout $Timeout -TimeoutSec $TimeoutSec
+
+        if (Test-FileDoCliOperation 'fetch get') {
+            $way = 'filedo'
+            $tmp = Join-Path ([IO.Path]::GetTempPath()) ('filedo-fetch-' + [guid]::NewGuid().ToString('N') + '.tmp')
+            try {
+                $argsList = New-Object System.Collections.Generic.List[string]
+                [void]$argsList.Add('fetch')
+                [void]$argsList.Add('get')
+                [void]$argsList.Add($Url)
+                [void]$argsList.Add($tmp)
+                [void]$argsList.Add('--replace')
+                if ($MaxRedirects -ge 1) {
+                    [void]$argsList.Add('--max-redirects')
+                    [void]$argsList.Add([string]$MaxRedirects)
+                }
+                if ($spec.Duration) {
+                    [void]$argsList.Add('--timeout')
+                    [void]$argsList.Add($spec.Duration)
+                }
+                $res = Invoke-FileDoJson -Operation 'fetch get' -Arguments $argsList.ToArray() -AllowExitCodes @(0, 1, 15) -NoStat
+                $exitCode = $res.ExitCode
+                if (-not $res.Ok -or $res.ExitCode -ne 0) {
+                    $why = if ($res.Json -and $res.Json.PSObject.Properties['message'] -and $res.Json.message) { [string]$res.Json.message } else { [string]$res.Friction }
+                    throw "filedo fetch get failed for '$Url' (exit $($res.ExitCode)): $why"
+                }
+                return [IO.File]::ReadAllText($tmp, [Text.Encoding]::UTF8)
+            } finally {
+                if ([IO.File]::Exists($tmp)) {
+                    try { [IO.File]::Delete($tmp) } catch { }
+                }
+            }
+        }
+
+        $reason = Get-FileDoFallbackReason 'op-missing'
+        $iwrParams = @{
+            Uri                = $Url
+            UseBasicParsing    = $true
+            MaximumRedirection = [Math]::Max(0, $MaxRedirects)
+            ErrorAction        = 'Stop'
+        }
+        if ($spec.Seconds -gt 0) { $iwrParams['TimeoutSec'] = $spec.Seconds }
+        $resp = Invoke-WebRequest @iwrParams
+        $exitCode = 0
+        if ($resp.Content -is [byte[]]) {
+            $ms = [IO.MemoryStream]::new([byte[]]$resp.Content)
+            try {
+                $sr = [IO.StreamReader]::new($ms, [Text.Encoding]::UTF8, $true)
+                try { return $sr.ReadToEnd() } finally { $sr.Dispose() }
+            } finally {
+                $ms.Dispose()
+            }
+        }
+        return [string]$resp.Content
+    } catch {
+        if ($exitCode -eq 0) { $exitCode = 1 }
+        if ($way -eq 'fallback' -and -not $reason) { $reason = 'error' }
+        throw
+    } finally {
+        $sw.Stop()
+        Write-FileDoStatRecord -Step 'fetch-get' -Way $way -Ms $sw.Elapsed.TotalMilliseconds -ExitCode $exitCode -Reason $reason -Operation 'fetch get'
     }
 }

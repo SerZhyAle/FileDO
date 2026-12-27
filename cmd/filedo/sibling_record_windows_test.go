@@ -156,18 +156,18 @@ func TestEnsureSiblingRecord_StartHook(t *testing.T) {
 	t.Cleanup(func() { version = oldVersion })
 
 	version = "dev"
-	ensureSiblingRecord(nil)
+	ensureSiblingRecord(nil, true)
 	if _, ok := readSiblingRecord(); ok {
 		t.Fatal("a development build must not write a record")
 	}
 
 	version = "2612181533"
-	ensureSiblingRecord([]string{"commands", "--json"})
+	ensureSiblingRecord([]string{"commands", "--json"}, true)
 	if _, ok := readSiblingRecord(); ok {
 		t.Fatal("the commands probe of a finder must not write a record")
 	}
 
-	ensureSiblingRecord([]string{"version"})
+	ensureSiblingRecord([]string{"version"}, true)
 	rec, ok := readSiblingRecord()
 	if !ok || !rec.complete() || !filepath.IsAbs(rec.Exe) || rec.Version != version || rec.ManifestVersion != siblingManifestVersion() {
 		t.Fatalf("first start must leave a complete record, got %+v ok=%v", rec, ok)
@@ -185,7 +185,7 @@ func TestEnsureSiblingRecord_StartHook(t *testing.T) {
 	if err := writeSiblingRecord(keep); err != nil {
 		t.Fatal(err)
 	}
-	ensureSiblingRecord(nil)
+	ensureSiblingRecord(nil, true)
 	if got, _ := readSiblingRecord(); got != keep {
 		t.Fatalf("a live record of another copy was changed: %+v", got)
 	}
@@ -194,9 +194,52 @@ func TestEnsureSiblingRecord_StartHook(t *testing.T) {
 	if err := os.Remove(foreign); err != nil {
 		t.Fatal(err)
 	}
-	ensureSiblingRecord(nil)
+	ensureSiblingRecord(nil, true)
 	if got, _ := readSiblingRecord(); got.Exe == foreign || !got.complete() {
 		t.Fatalf("a stale record was not replaced: %+v", got)
+	}
+}
+
+// FILEDO-1691: the disk check of another copy's complete record waits for a housekeeping turn; an
+// absent or incomplete record is still written at once, and a dead record is taken over on a turn.
+func TestEnsureSiblingRecord_ThrottledTurns(t *testing.T) {
+	siblingScratchRoot(t)
+	oldVersion := version
+	t.Cleanup(func() { version = oldVersion })
+	version = "2612182040"
+
+	ensureSiblingRecord([]string{"version"}, false)
+	if rec, ok := readSiblingRecord(); !ok || !rec.complete() {
+		t.Fatalf("an absent record must be written at the first start, got %+v ok=%v", rec, ok)
+	}
+
+	foreign := filepath.Join(t.TempDir(), "filedo.exe")
+	if err := os.WriteFile(foreign, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	keep := siblingRecord{Exe: foreign, Channel: "installer", Version: "2611010000", ManifestVersion: "1.0"}
+	if err := writeSiblingRecord(keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(foreign); err != nil {
+		t.Fatal(err)
+	}
+	ensureSiblingRecord(nil, false)
+	if got, _ := readSiblingRecord(); got != keep {
+		t.Fatalf("a non-turn start re-proved another copy's record on the disk: %+v", got)
+	}
+	ensureSiblingRecord(nil, true)
+	if got, _ := readSiblingRecord(); got.Exe == foreign || !got.complete() {
+		t.Fatalf("a dead record was not taken over on the first turn: %+v", got)
+	}
+
+	incomplete := siblingRecord{Exe: foreign, Version: "2611010000", ManifestVersion: "1.0"}
+	if err := writeSiblingRecord(incomplete); err != nil {
+		t.Fatal(err)
+	}
+	ensureSiblingRecord(nil, false)
+	if got, _ := readSiblingRecord(); got.Exe == foreign || !got.complete() {
+		t.Fatalf("an incomplete record must be written at once, even off a turn: %+v", got)
 	}
 }
 
@@ -236,7 +279,7 @@ func TestEnsureSiblingRecord_CarriedCopy(t *testing.T) {
 	t.Cleanup(func() { _ = os.Remove(marker) })
 
 	// With the marker beside it, a start writes no record.
-	ensureSiblingRecord([]string{"copy"})
+	ensureSiblingRecord([]string{"copy"}, true)
 	if _, ok := readSiblingRecord(); ok {
 		t.Fatal("a carried copy wrote an install record")
 	}
@@ -250,7 +293,7 @@ func TestEnsureSiblingRecord_CarriedCopy(t *testing.T) {
 	if err := writeSiblingRecord(keep); err != nil {
 		t.Fatal(err)
 	}
-	ensureSiblingRecord(nil)
+	ensureSiblingRecord(nil, true)
 	if got, _ := readSiblingRecord(); got != keep {
 		t.Fatalf("a carried copy changed the installed copy's record: %+v", got)
 	}
@@ -269,7 +312,7 @@ func TestEnsureSiblingRecord_CarriedCopy(t *testing.T) {
 	if err := writeSiblingRecord(siblingRecord{Exe: carried, Channel: "copy", Version: "2611010000", ManifestVersion: "1.0"}); err != nil {
 		t.Fatal(err)
 	}
-	ensureSiblingRecord(nil)
+	ensureSiblingRecord(nil, true)
 	if got, _ := readSiblingRecord(); got.Exe == carried || !got.complete() {
 		t.Fatalf("a record naming a carried copy was not replaced: %+v", got)
 	}

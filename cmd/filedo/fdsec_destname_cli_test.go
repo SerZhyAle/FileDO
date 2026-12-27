@@ -99,7 +99,7 @@ func destNames(t *testing.T, dir string) map[string]bool {
 	}
 	m := map[string]bool{}
 	for _, de := range des {
-		if de.Name() == seenRunCardsName { // state: card ids and dates, never a name
+		if de.Name() == seenRunCardsName || de.Name() == housekeepingMark { // state: ids and dates, never a name
 			continue
 		}
 		m[de.Name()] = true
@@ -209,12 +209,12 @@ func assertDestinationRefusal(t *testing.T, dir, out string, code int, events st
 	if got := destFindingReasons(t, events); len(got) != 1 || got[0] != fdsecReasonDestinationName {
 		t.Errorf("the error findings carry details.reason %q, want exactly [%q]\n%s", got, fdsecReasonDestinationName, events)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "history.json")); err == nil && bytes.Contains(b, []byte(destLeak)) {
+	if b := rawTestHistory(t, dir); bytes.Contains(b, []byte(destLeak)) {
 		t.Errorf("history.json holds the sealed name\n%s", b)
 	}
 	for name := range destNames(t, dir) {
 		switch name {
-		case "history.json", "events.jsonl", ".reveal-root":
+		case "history.json", historyPendingName, "events.jsonl", ".reveal-root":
 			continue
 		case runCardsDirName:
 			// A refused run is a run: with an events file it leaves a card
@@ -334,7 +334,7 @@ func TestDestName_RenameAndToStillRestoreIt(t *testing.T) {
 					assertRunCardsHideName(t, filepath.Join(dir, n))
 					continue
 				}
-				if !before[n] && n != "history.json" && n != "events.jsonl" && n != ".reveal-root" {
+				if !before[n] && n != "history.json" && n != historyPendingName && n != "events.jsonl" && n != ".reveal-root" {
 					renamed = append(renamed, n)
 				}
 			}
@@ -541,7 +541,7 @@ func TestDestName_FormatRefusalsStayDamage(t *testing.T) {
 					assertRunCardsHideName(t, filepath.Join(dir, name))
 					continue
 				}
-				if !before[name] && name != "history.json" && name != "events.jsonl" && name != ".reveal-root" {
+				if !before[name] && name != "history.json" && name != historyPendingName && name != "events.jsonl" && name != ".reveal-root" {
 					t.Errorf("%s appeared for a refused name", name)
 				}
 			}

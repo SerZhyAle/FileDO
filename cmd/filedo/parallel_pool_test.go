@@ -493,3 +493,279 @@ func TestParallelUndoDeleteMoveWipeAndInterruptedJournal(t *testing.T) {
 		t.Fatalf("interrupted file not restored: %q err=%v", b, err)
 	}
 }
+
+func TestWalkDirParallelLazyEquivalenceAndStop(t *testing.T) {
+	flat := t.TempDir()
+	for i := 0; i < 3; i++ {
+		if err := os.WriteFile(filepath.Join(flat, fmt.Sprintf("f%d.txt", i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tree := t.TempDir()
+	createSampleTreeForParallelTests(t, tree)
+
+	collectLazy := func(dir string, workers int) ([]string, int) {
+		var mu sync.Mutex
+		var out []string
+		probes := 0
+		err := walkDirParallelLazy(func() int {
+			probes++
+			return workers
+		}, walkDirTask{dir: dir, rel: ""}, nil, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+			if rerr != nil {
+				return nil, rerr
+			}
+			var subs []walkDirTask
+			var local []string
+			for _, de := range des {
+				itemRel := de.Name()
+				if task.rel != "" {
+					itemRel = filepath.Join(task.rel, de.Name())
+				}
+				full := filepath.Join(task.dir, de.Name())
+				if de.IsDir() {
+					subs = append(subs, walkDirTask{dir: full, rel: itemRel})
+				} else {
+					local = append(local, filepath.ToSlash(itemRel))
+				}
+			}
+			if len(local) > 0 {
+				mu.Lock()
+				out = append(out, local...)
+				mu.Unlock()
+			}
+			return subs, nil
+		})
+		if err != nil {
+			t.Fatalf("walkDirParallelLazy(%s, %d): %v", dir, workers, err)
+		}
+		sort.Strings(out)
+		return out, probes
+	}
+
+	flatOut, flatProbes := collectLazy(flat, 4)
+	if flatProbes != 0 || len(flatOut) != 3 {
+		t.Fatalf("flat lazy walk: probes=%d files=%d, want 0 and 3", flatProbes, len(flatOut))
+	}
+
+	seqOut, seqProbes := collectLazy(tree, 1)
+	parOut, parProbes := collectLazy(tree, 4)
+	if seqProbes != 1 || parProbes != 1 {
+		t.Fatalf("tree lazy walk probes: seq=%d par=%d, want 1 and 1", seqProbes, parProbes)
+	}
+	if !reflect.DeepEqual(seqOut, parOut) || len(seqOut) != 20 {
+		t.Fatalf("tree lazy walk mismatch: seq=%d par=%d", len(seqOut), len(parOut))
+	}
+
+	// Stop before root read: no probe.
+	probes := 0
+	err := walkDirParallelLazy(func() int {
+		probes++
+		return 4
+	}, walkDirTask{dir: tree}, func() bool { return true }, os.ReadDir, func(walkDirTask, []os.DirEntry, error) ([]walkDirTask, error) {
+		return nil, nil
+	})
+	if !errors.Is(err, errRunStopped) || probes != 0 {
+		t.Fatalf("pre-stopped lazy walk: err=%v probes=%d, want errRunStopped and 0", err, probes)
+	}
+
+	// Stop flipping true right after root read/visit even when subfolders exist: no probe.
+	var stopAfterRoot atomic.Bool
+	probes = 0
+	err = walkDirParallelLazy(func() int {
+		probes++
+		return 4
+	}, walkDirTask{dir: tree}, stopAfterRoot.Load, os.ReadDir, func(task walkDirTask, des []os.DirEntry, rerr error) ([]walkDirTask, error) {
+		stopAfterRoot.Store(true)
+		return []walkDirTask{{dir: filepath.Join(tree, "sub00"), rel: "sub00"}}, nil
+	})
+	if !errors.Is(err, errRunStopped) || probes != 0 {
+		t.Fatalf("post-root-stopped lazy walk: err=%v probes=%d, want errRunStopped and 0", err, probes)
+	}
+}
+
+func TestFlatWalksSkipDriveKindProbe(t *testing.T) {
+	saved := detectOpDriveKindFn
+	t.Cleanup(func() { detectOpDriveKindFn = saved })
+
+	var probes atomic.Int64
+	activeKind := OpDriveNVMe
+	detectOpDriveKindFn = func(string) OpDriveKind {
+		probes.Add(1)
+		return activeKind
+	}
+
+	flat := t.TempDir()
+	singleFile := filepath.Join(flat, "needle.txt")
+	if err := os.WriteFile(singleFile, []byte("hello needle\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(flat, "other.txt"), []byte("other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tree := t.TempDir()
+	createSampleTreeForParallelTests(t, tree)
+
+	// 1. list: depth 1 (flat and tree) and deep flat ask 0 times; deep tree asks once.
+	for _, tc := range []struct {
+		name  string
+		dir   string
+		depth int
+		want  int64
+	}{
+		{"list-depth1-flat", flat, 1, 0},
+		{"list-depth1-tree", tree, 1, 0},
+		{"list-deep-flat", flat, 0, 0},
+		{"list-deep-tree", tree, 0, 1},
+	} {
+		probes.Store(0)
+		if _, err := gatherList(&listOpts{target: tc.dir, kind: "file", sortBy: "name", maxDepth: tc.depth}, tc.dir); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if got := probes.Load(); got != tc.want {
+			t.Errorf("%s probes = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	// Golden order equivalence: HDD (1 worker) vs NVMe (lazy parallel).
+	listPaths := func(kind OpDriveKind) []string {
+		activeKind = kind
+		res, err := gatherList(&listOpts{target: tree, kind: "file", sortBy: "name", maxDepth: 0}, tree)
+		if err != nil {
+			t.Fatalf("gatherList(%s): %v", kind, err)
+		}
+		sort.Slice(res.shown, func(i, j int) bool { return res.shown[i].Path < res.shown[j].Path })
+		out := make([]string, len(res.shown))
+		for i, e := range res.shown {
+			out[i] = e.Path
+		}
+		return out
+	}
+	hddList := listPaths(OpDriveHDD)
+	nvmeList := listPaths(OpDriveNVMe)
+	if !reflect.DeepEqual(hddList, nvmeList) || len(hddList) != 20 {
+		t.Fatalf("list golden mismatch: hdd=%d nvme=%d", len(hddList), len(nvmeList))
+	}
+
+	// 2. sizes: flat asks 0 times, tree asks once (sizes depth 1 still descends to sum subfolders).
+	probes.Store(0)
+	if _, err := gatherSizes(&sizesOpts{target: flat, maxDepth: 1}, flat); err != nil {
+		t.Fatalf("sizes flat: %v", err)
+	}
+	if got := probes.Load(); got != 0 {
+		t.Errorf("sizes flat probes = %d, want 0", got)
+	}
+	probes.Store(0)
+	if _, err := gatherSizes(&sizesOpts{target: tree, maxDepth: 1}, tree); err != nil {
+		t.Fatalf("sizes tree: %v", err)
+	}
+	if got := probes.Load(); got != 1 {
+		t.Errorf("sizes tree probes = %d, want 1", got)
+	}
+
+	// 3. select: flat asks 0 times, tree asks once.
+	probes.Store(0)
+	if _, err := scanSelectFiles(&selectOpts{target: flat, sortBy: "name"}, nil); err != nil {
+		t.Fatalf("select flat: %v", err)
+	}
+	if got := probes.Load(); got != 0 {
+		t.Errorf("select flat probes = %d, want 0", got)
+	}
+	probes.Store(0)
+	if _, err := scanSelectFiles(&selectOpts{target: tree, sortBy: "name"}, nil); err != nil {
+		t.Fatalf("select tree: %v", err)
+	}
+	if got := probes.Load(); got != 1 {
+		t.Errorf("select tree probes = %d, want 1", got)
+	}
+
+	// 4. find-text and text-info: single file asks 0 times; folder asks once (not twice).
+	for _, tc := range []struct {
+		name string
+		args []string
+		want int64
+	}{
+		{"find-text-file", []string{"find-text", singleFile, "needle", "--json"}, 0},
+		{"find-text-dir", []string{"find-text", flat, "needle", "--json"}, 1},
+		{"text-info-file", []string{"text-info", singleFile, "--json"}, 0},
+		{"text-info-dir", []string{"text-info", flat, "--json"}, 1},
+	} {
+		probes.Store(0)
+		_, raw, code := runJSONDispatch(t, tc.args...)
+		if code != 0 {
+			t.Fatalf("%s failed: code=%d raw=%s", tc.name, code, raw)
+		}
+		if got := probes.Load(); got != tc.want {
+			t.Errorf("%s probes = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+
+	// 5. workersPairForPaths probes each path once and takes the conservative minimum per workload.
+	detectOpDriveKindFn = func(p string) OpDriveKind {
+		probes.Add(1)
+		if len(p) > 0 && (p[0] == 'H' || p[0] == 'h') {
+			return OpDriveHDD
+		}
+		return OpDriveNVMe
+	}
+	probes.Store(0)
+	wWalk, wRead := workersPairForPaths(WorkloadMetadataWalk, WorkloadCPURead, `N:\fast`, `H:\slow`)
+	if got := probes.Load(); got != 2 {
+		t.Errorf("workersPairForPaths probes = %d, want 2", got)
+	}
+	if wWalk != 1 || wRead != 1 {
+		t.Errorf("workersPairForPaths mixed NVMe+HDD = (%d, %d), want (1, 1)", wWalk, wRead)
+	}
+}
+
+func TestCachedVolumePathName(t *testing.T) {
+	savedFn := volumePathNameFn
+	t.Cleanup(func() { volumePathNameFn = savedFn })
+	opVolPathCache.Lock()
+	savedMap := opVolPathCache.byPath
+	opVolPathCache.byPath = nil
+	opVolPathCache.Unlock()
+	t.Cleanup(func() {
+		opVolPathCache.Lock()
+		opVolPathCache.byPath = savedMap
+		opVolPathCache.Unlock()
+	})
+
+	calls := 0
+	failNext := false
+	volumePathNameFn = func(p string) (string, error) {
+		calls++
+		if failNext {
+			return "", errors.New("transient error")
+		}
+		return `Z:\`, nil
+	}
+
+	p := `Z:\filedo-vol-cache-test\folder`
+	v1, err := cachedVolumePathName(p)
+	if err != nil || v1 != `Z:\` || calls != 1 {
+		t.Fatalf("first call: vol=%q err=%v calls=%d", v1, err, calls)
+	}
+	v2, err := cachedVolumePathName(filepath.Join(`z:\FILEDO-VOL-CACHE-TEST`, "folder"))
+	if err != nil || v2 != `Z:\` || calls != 1 {
+		t.Fatalf("second cached call: vol=%q err=%v calls=%d, want Z:\\, nil, 1", v2, err, calls)
+	}
+
+	failNext = true
+	pErr := `Z:\filedo-vol-cache-test\err`
+	if _, err := cachedVolumePathName(pErr); err == nil {
+		t.Fatal("expected transient error")
+	}
+	failNext = false
+	if v3, err := cachedVolumePathName(pErr); err != nil || v3 != `Z:\` || calls != 3 {
+		t.Fatalf("retry after uncached error: vol=%q err=%v calls=%d, want Z:\\, nil, 3", v3, err, calls)
+	}
+
+	// detectOpDriveKindReal reuses opVolPathCache without re-asking volumePathNameFn.
+	opDriveKindCache.Store(`Z:\`, OpDriveSSD)
+	t.Cleanup(func() { opDriveKindCache.Delete(`Z:\`) })
+	calls = 0
+	if got := detectOpDriveKindReal(p); got != OpDriveSSD || calls != 0 {
+		t.Fatalf("detectOpDriveKindReal cached path: kind=%s calls=%d, want SSD and 0", got, calls)
+	}
+}
